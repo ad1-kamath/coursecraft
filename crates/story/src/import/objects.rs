@@ -84,6 +84,10 @@ pub(crate) struct SlideCx<'a> {
     /// Object id → the time its timeline starts, ms.
     pub(crate) starts: HashMap<String, u32>,
     pub(crate) groups: Vec<Value>,
+    /// Source group GUID → its rectangle (`loc`: l, t, r, b), for every group on the
+    /// list being converted: a member that spills past its group was resized with
+    /// the group, and only its state copies were updated.
+    pub(crate) group_boxes: HashMap<String, (f32, f32, f32, f32)>,
     /// Object id → the interactive group the importer joined it to (state icons,
     /// checkbox boxes): the group holds the state, so triggers watch the group.
     pub(crate) group_of: HashMap<String, String>,
@@ -120,6 +124,7 @@ impl<'a> SlideCx<'a> {
             input_vars: HashMap::new(),
             starts: HashMap::new(),
             groups: Vec::new(),
+            group_boxes: HashMap::new(),
             group_of: HashMap::new(),
             pending_paths: Vec::new(),
             triggers: Vec::new(),
@@ -160,6 +165,8 @@ pub(crate) fn surface<'a>(
         .filter(|e| e.local() == "group")
         .filter_map(|e| guid(e, "g").map(|g| (g, *e)))
         .collect();
+    scx.group_boxes
+        .extend(group_els.iter().map(|(g, e)| ((*g).to_string(), ltrb(e))));
     // Groups first, so members can name the group whatever order they are stored in.
     // CourseCraft groups do not nest: an outermost group becomes one group record with
     // its own entrance and exit, and every group inside it stands for that record.
@@ -618,7 +625,14 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
     } else {
         el
     };
-    obj.insert("frame".into(), frame(place));
+    let mut place_frame = frame(place);
+    if let Some((w, h)) = resized_size(scx, el)
+        && let Value::Object(f) = &mut place_frame
+    {
+        f.insert("w".into(), json!(w));
+        f.insert("h".into(), json!(h));
+    }
+    obj.insert("frame".into(), place_frame);
     let mut timing = timing(el);
     // An entrance played by paragraph starts when the first paragraph does, earlier
     // or later than the object's own start: the published player shows the object
@@ -809,6 +823,39 @@ pub(crate) fn ltrb(el: &Item) -> (f32, f32, f32, f32) {
         get(|l| n_f32(&l.r)),
         get(|l| n_f32(&l.b)),
     )
+}
+
+/// The size the player draws an object at when a group resize left its own `loc`
+/// behind. Resizing a group updates the group and each member's state copies, but
+/// not always the member's own `loc` or text margins. When the object spills past
+/// its group by more than a pixel while its Normal state copy fits inside, the
+/// copy's size is the drawn one. `None` otherwise: an object outside a group, or
+/// one that agrees with its group, keeps its own `loc`.
+pub(crate) fn resized_size(scx: &SlideCx<'_>, el: &Item) -> Option<(f32, f32)> {
+    let (gl, gt, gr, gb) = *guid(el, "parentG").and_then(|g| scx.group_boxes.get(g))?;
+    let copy = normal_copy(el)?;
+    let (l, t, r, b) = ltrb(el);
+    let (x, y) = (l.min(r), t.min(b));
+    let (w, h) = ((r - l).abs(), (b - t).abs());
+    let (cl, ct, cr, cb) = ltrb(copy);
+    let (cw, ch) = ((cr - cl).abs(), (cb - ct).abs());
+    let (gx1, gy1) = (gr.max(gl), gb.max(gt));
+    let spills = x + w > gx1 + 1.0 || y + h > gy1 + 1.0;
+    let fits = x + cw <= gx1 + 1.0 && y + ch <= gy1 + 1.0;
+    let differs = (w - cw).abs() >= 1.0 || (h - ch).abs() >= 1.0;
+    let sane = cw.is_finite() && ch.is_finite() && cw >= 1.0 && ch >= 1.0;
+    (spills && fits && differs && sane)
+        .then_some((cw.min(MAX_OBJECT_FRAME_SIZE), ch.min(MAX_OBJECT_FRAME_SIZE)))
+}
+
+/// The first shape in an object's Normal state, the copy the player draws.
+pub(crate) fn normal_copy(el: &Item) -> Option<&Item> {
+    el.child("stateLst")?
+        .elements()
+        .take(32)
+        .find(|s| state_name(s.attr("name").unwrap_or_default()) == "normal")?
+        .child("shapeLst")
+        .and_then(first_child)
 }
 
 /// The object's rectangle from `loc` (absolute slide pixels).
@@ -1074,6 +1121,8 @@ fn shape_name(el: &Item) -> Option<String> {
         "snipSingleCorner" => "snip1Rect",
         "snipSameSideCorner" => "snip2SameRect",
         "snipDiagCorner" => "snip2DiagRect",
+        // Rounded top corners, square bottom: an arch or a tab.
+        "roundSameSideCorner" => "round2SameRect",
         other => other,
     };
     let kind = shape_kind_for_ooxml(ooxml)?;
@@ -1174,7 +1223,8 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
     Value::Object(m)
 }
 
-/// The corner cuts of a snipped rectangle, from the geometry child of `prstGeom`
+/// The corner cuts of a snipped rectangle (or the corner radius of a same-side rounded
+/// one), from the geometry child of `prstGeom`
 /// (same element name as the shape): `@corner` for one corner, `@l` and `@r` for
 /// two pairs. Values are fractions of the shorter side, like the model's.
 fn snip_cuts(el: &Item, shape: &str) -> Option<Vec<f32>> {
@@ -1188,6 +1238,12 @@ fn snip_cuts(el: &Item, shape: &str) -> Option<Vec<f32>> {
         "snip_single_corner" => Some(vec![frac("corner")?]),
         // Only the top pair is drawn: keep the larger cut.
         "snip_same_side" => {
+            let (l, r) = (frac("l").unwrap_or(0.0), frac("r").unwrap_or(0.0));
+            Some(vec![l.max(r)])
+        }
+        // Rounded the same way as the snips: `@r` rounds the top pair and `@l` the
+        // bottom pair (`r="0.5" l="0"` is an arch). Only the top pair is drawn.
+        "round_same_side" => {
             let (l, r) = (frac("l").unwrap_or(0.0), frac("r").unwrap_or(0.0));
             Some(vec![l.max(r)])
         }

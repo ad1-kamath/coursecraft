@@ -2082,3 +2082,77 @@ fn the_most_used_master_gives_the_course_theme_colours_and_palette() {
     assert_eq!(theme.palette.len(), 10);
     assert_eq!(theme.player, coursecraft_course::PlayerTheme::default());
 }
+
+#[test]
+fn same_side_rounded_corners_import_as_round_same_side() {
+    use coursecraft_course::ShapeKind;
+    // `r` rounds the top pair and `l` the bottom: `r="0.5" l="0"` is an arch.
+    let shapes = r#"
+  <roundSameSideCorner g="a1" name="Arch"><loc l="100" t="100" r="300" b="400" />
+    <bG><solidFill><clr><srgbClr val="007A86" /></clr></solidFill></bG>
+    <prstGeom><roundSameSideCorner vertexSet="true" l="0" r="0.5" /></prstGeom></roundSameSideCorner>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let arch = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape { shape, adjust, .. } = &arch.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(*shape, ShapeKind::RoundSameSide);
+    assert_eq!(adjust, &[0.5]);
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("roundSameSideCorner")),
+        "no longer reported as not imported"
+    );
+}
+
+#[test]
+fn a_member_left_behind_by_a_group_resize_draws_at_its_state_copy_size() {
+    // The group (and the card's state copies) were scaled to 75%; the card's own
+    // `loc` and text margins still give the old size. The player draws the copy.
+    let card = |g: &str, x: f32, own_r: f32, own_b: f32| {
+        format!(
+            r#"<roundRect g="{g}" name="Card {g}" parentG="grp" zOrder="0"><loc l="{x}" t="100" r="{own_r}" b="{own_b}" />
+    <bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG>
+    <text>{text}</text><textMargin l="15" t="230" r="15" b="10" /><bounds l="15" t="230" r="{br}" b="{bb}" /><margins l="0" t="0" r="0" b="0" />
+    <stateLst><state name="Normal"><shapeLst><roundRect g="{g}n"><loc l="0" t="0" r="280.8" b="270" />
+      <bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG>
+      <text>{text}</text><textMargin l="11" t="172" r="11" b="7" /><bounds l="11" t="172" r="269.8" b="263" /><margins l="0" t="0" r="0" b="0" /></roundRect></shapeLst></state></stateLst></roundRect>"#,
+            text = doc("Words", 12),
+            br = own_r - x - 15.0,
+            bb = own_b - 100.0 - 10.0,
+        )
+    };
+    let shapes = format!(
+        r#"{stale}{fresh}
+  <group g="grp" name="Cards" zOrder="0"><loc l="40" t="100" r="320.8" b="370" /></group>
+  {outside}"#,
+        stale = card("c1", 40.0, 414.4, 460.0),
+        // Agrees with its group: keeps its own size.
+        fresh = card("c2", 40.0, 320.8, 370.0),
+        // Not in a group: keeps its own size whatever its copy says.
+        outside = card("c3", 400.0, 774.4, 460.0).replace(r#" parentG="grp""#, ""),
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).unwrap();
+    let size = |o: &coursecraft_course::Object| {
+        (
+            (o.frame.w * 10.0).round() / 10.0,
+            (o.frame.h * 10.0).round() / 10.0,
+        )
+    };
+    let stale = by_name("Card c1");
+    assert_eq!(size(stale), (280.8, 270.0));
+    let ObjectKind::Shape { text: Some(t), .. } = &stale.kind else {
+        panic!("a shape with text")
+    };
+    let insets = t.style.insets.expect("text margins");
+    assert_eq!((insets.left, insets.top, insets.bottom), (11.0, 172.0, 7.0));
+    let fresh = by_name("Card c2");
+    assert_eq!(size(fresh), (280.8, 270.0));
+    let outside = by_name("Card c3");
+    assert_eq!(size(outside), (374.4, 360.0));
+}

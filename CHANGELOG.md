@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Storyline import**
+- Rounded-top shapes (arches and tabs, `roundSameSideCorner`) import as Round same side instead of being left out.
+- An object resized along with its group is drawn at the size the player uses. Storyline can leave the object's own size and text margins at the old size and update only its state copies; cards on a resized row now keep their real size and their text stays below their pictures.
+
 ## 0.8.7
 
 A quick fix release: the update prompt no longer names ArtCraft, the gradient eyedropper picks the right colour, and the seek bar starts at 0 on every new slide.
