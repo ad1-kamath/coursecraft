@@ -19,7 +19,7 @@ media, motion, variables, sliders, dials, several question kinds and many trigge
 | **K3 Import: quizzes** | All question kinds, feedback layers, banks and draws, results slide, pass mark, LMS reporting | rows marked K3 | 🟡 multiple choice and multiple response, banks, draws, results slides, pass mark and tracking import; freeform pick and drag-and-drop questions import; other kinds are reported and left as objects |
 | **K4 Import: media and motion** | Audio, video, animations, motion paths, transitions, timeline cue points, player settings | rows marked K4 | 🟡 audio, video, entrance/exit animations, transitions and straight motion paths import; curved paths, captions, cue points and player settings open |
 | **K5 Round-trip write** | Re-save an imported `.story` with edits, keeping every part and field we do not understand | K2–K4 plus write-side rows | design only |
-| **K6 Write from scratch** | Save a CourseCraft course as a `.story` the application opens without repair | K5 plus "what does the application require" rows | ❓ |
+| **K6 Write from scratch** | Save a CourseCraft course as a `.story` the application opens without repair | K5 plus "what does the application require" rows | 🟡 first load requirements in [writing.md](writing.md), from another tool's writer |
 
 The legal check in `docs/contributing.md` gates shipping K2 and later. K0–K1 and the notes are analysis.
 
