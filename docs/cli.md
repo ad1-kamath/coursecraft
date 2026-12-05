@@ -306,13 +306,15 @@ layer.update         -                        -          {"slide": id, "layer": 
 layer.delete         Edit/Delete layer        -          {"slide": id, "layer": id}
 layer.move           -                        -          {"slide": id, "layer": id, "to": usize}
 layer.duplicate      -                        -          {"slide": id, "layer": id}
-object.add           -                        -          {"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect, "name"?: string, "timing"?: Timing}
+object.add           -                        -          {"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing}
 object.update        -                        -          {"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null}
 object.reorder       Arrange/Bring forward    -          {"slide": id, "object": id, "index": usize}
 object.align         -                        -          {"slide": id, "objects": id[], "edge": "left"|"center"|"right"|"top"|"middle"|"bottom", "to"?: "selection"|"slide"}
 object.distribute    -                        -          {"slide": id, "objects": id[], "axis": "horizontal"|"vertical"}
 object.match_size    -                        -          {"slide": id, "objects": id[], "dimension": "width"|"height"|"both"}
 object.group         Arrange/Group            Ctrl+G     {"slide": id, "objects": id[]}
+spotlight.set_targets -                        -          {"slide": id, "object": id, "targets": id[]}
+spotlight.set_style  -                        -          {"slide": id, "object": id, "veil"?: color, "opacity"?: f32, "padding"?: f32, "hole"?: "match"|"rectangle"|"rounded"|"ellipse"}
 object.ungroup       Arrange/Ungroup          Ctrl+Shift+G {"slide": id, "objects": id[]}
 group.set_interactive -                        -          {"slide": id, "group": id, "interactive": bool, "name"?: string}
 group.update         -                        -          {"slide": id, "group": id, "name"?: string, "initial_state"?: string, "focus_order"?: u32|null, "description"?: string|null}
@@ -509,6 +511,24 @@ A shape or button may add `fill_style` instead of drawing its solid `fill`:
 ```
 
 Every object may also set `opacity` (`0..=1`, omitted when 1), `shadow` (`color`, `offset_x`, `offset_y`, `blur`) and `glow` (`color`, `size`). Use the `object.set_*` commands rather than writing them inside `kind`. See [course-model.md](spec/course-model.md#opacity-fills-and-effects).
+
+### Spotlights
+
+A `spotlight` dims the slide with a veil and leaves holes. Add one with `object.add`:
+
+```json
+{ "command": "object.add", "params": { "slide": "slide1", "kind": { "type": "spotlight", "targets": ["button1"] } } }
+```
+
+- Linked (`targets` lists object or group ids on the same layer): `frame` is optional and is set to the union of the targets; `timing.start_ms` defaults to the earliest target start, with no end; entrance and exit default to `fade` 500 ms; `decorative` is true. A group id gives one hole around the whole group.
+- Standalone (no `targets`): `kind.shape` and `frame` are required; the hole is that shape inside the frame.
+- `kind` also takes `veil` (`#RRGGBB`, default `#000000`), `opacity` (0..=1, default 0.6), `padding` (0..=200 px, default 8) and `hole` (`match`, `rectangle`, `rounded`, `ellipse`). Numbers are clamped.
+- `spotlight.set_targets` replaces the targets (it refuses a spotlight, an id on another layer, a missing id and an object inside a scrolling panel, naming the id). An empty list makes the spotlight standalone: it keeps its `shape`, or becomes a `rounded_rectangle` on its current frame.
+- `spotlight.set_style` changes `veil`, `opacity`, `padding` and `hole` (at least one).
+- A spotlight takes only the effects `animation.effects` lists under `spotlight` (`appear`, `fade`, `grow`, `shrink`); `object.set_animation` refuses any other effect on it, and refuses `shrink` on anything but a spotlight.
+- The frame of a linked spotlight follows its targets: `object.set_frame`, `object.align`, `object.distribute`, `object.match_size`, `object.set_path` and `object.set_crop` update it in the same undo step.
+- `object.delete` removes the object from every spotlight's `targets`; when the last target goes, the spotlight becomes standalone (`rounded_rectangle` on the removed frame). `object.ungroup` replaces a group target with one target per former member, and `object.group` replaces the groups it merges with the new group, both in the same undo step.
+- `object.duplicate` and `object.paste` link a copied spotlight to the copies of its targets when both are copied together; a spotlight copied alone keeps its original targets.
 
 ### Web objects and JavaScript
 

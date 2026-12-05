@@ -1,0 +1,7 @@
+[
+  { "input": "start" },
+  { "input": "tick", "ms": 1000 },
+  { "input": "tick", "ms": 2500 },
+  { "input": "tick", "ms": 2500 },
+  { "input": "tick", "ms": 3000 }
+]

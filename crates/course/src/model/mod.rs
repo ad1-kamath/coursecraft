@@ -19,12 +19,13 @@ pub use objects::{
     MAX_TEXT_SIZE, MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_RADIO_OPTIONS,
     MarkerIcon, MeterStyle, MotionPath, NumberScheme, Object, ObjectKind, Orientation, Outline,
     PATH_MAX_POINTS, PATH_MIN_POINTS, Paragraph, Path, PathPoint, PathStyle, PathSubpath,
-    PictureFillMode, Point, RadioOption, RevealShape, ScrollBar, Sequence, Shadow, ShapeKind,
-    ShapeText, StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS,
-    TABLE_MAX_CELLS, TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset, TableRow,
-    TableStyle, TextRun, TimerFormat, Timing, Trim, VAlign, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES,
-    WEB_MAX_FILES, WebSource, clamp_lottie_speed, clamp_opacity, clamp_panel_offset, d500, d1000,
-    format_timer_text, icon_fill, icon_padding, is_image_src, is_safe_media_path,
+    PictureFillMode, Point, RadioOption, RevealShape, SPOTLIGHT_DEFAULT_OPACITY,
+    SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, ScrollBar, Sequence, Shadow, ShapeKind,
+    ShapeText, SpotlightHole, StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN,
+    TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset,
+    TableRow, TableStyle, TextRun, TimerFormat, Timing, Trim, VAlign, WEB_DEFAULT_ENTRY,
+    WEB_MAX_BYTES, WEB_MAX_FILES, WebSource, clamp_lottie_speed, clamp_opacity, clamp_panel_offset,
+    d500, d1000, format_timer_text, icon_fill, icon_padding, is_image_src, is_safe_media_path,
     is_timer_remaining_variable_on, is_valid_link_url, is_valid_web_entry,
     is_valid_web_folder_path, is_valid_web_url, normalize_rotation, normalize_table_fractions,
     path_frame_and_points, safe_clamp, safe_clamp_ord, snap_to_step, sort_and_repair_cues,
@@ -44,8 +45,8 @@ pub use theme::{
     normalize_weight, run_weight,
 };
 pub use triggers::{
-    Action, CmpOp, CompletionStatus, Condition, Event, MAX_JAVASCRIPT_BYTES, SlideTarget,
-    TimelineTarget, Trigger, ValueSource, VarOp,
+    Action, CmpOp, CompletionStatus, Condition, Event, MAX_JAVASCRIPT_BYTES, RANDOM_BOUND_LIMIT,
+    RandomRange, SlideTarget, TimelineTarget, Trigger, ValueSource, VarOp,
 };
 pub use types::{
     BACKGROUND_AUDIO_ID, BUILTIN_STATES, BackgroundAudio, BankDraw, BaseSlideView, CHROME_STRINGS,

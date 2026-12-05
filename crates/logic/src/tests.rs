@@ -10844,6 +10844,99 @@ fn variable_to_variable_set_and_compare_and_ignore_case_text_ops() {
 }
 
 #[test]
+fn a_random_value_is_a_repeatable_whole_number_in_its_range() {
+    use coursecraft_course::{RandomRange, ValueSource};
+
+    let mut c = course();
+    c.variables.push(coursecraft_course::VariableDef {
+        name: "Roll".into(),
+        value: Value::Number(0.0),
+    });
+    let s = c.slide_mut("s-intro").unwrap();
+    s.triggers.clear();
+    // Reversed bounds read the other way round; fractions round to whole numbers.
+    s.triggers.push(Trigger {
+        action: Action::SetVariable {
+            variable: "Roll".into(),
+            op: VarOp::Assign,
+            value: Some(ValueSource::Random {
+                random: RandomRange { min: 6.2, max: 0.9 },
+            }),
+        },
+        when: Event::Click {
+            object: "btn-start".into(),
+        },
+        condition: None,
+        disabled: false,
+    });
+
+    let rolls = |seed: u32| {
+        let mut p = Player::with_draw_seed(&c, seed).expect("player");
+        p.handle(&Input::Start);
+        p.handle(&Input::Tick { ms: 1000 });
+        (0..200)
+            .map(|_| {
+                p.handle(&click("btn-start"));
+                match p.variable("Roll") {
+                    Some(Value::Number(n)) => *n,
+                    other => panic!("Roll is {other:?}"),
+                }
+            })
+            .collect::<Vec<f64>>()
+    };
+    let a = rolls(3);
+    assert_eq!(a, rolls(3), "the same seed gives the same picks");
+    assert_ne!(a, rolls(4), "another seed gives other picks");
+    assert!(
+        a.iter()
+            .all(|n| n.fract() == 0.0 && (1.0..=6.0).contains(n))
+    );
+    for face in 1..=6 {
+        assert!(a.contains(&f64::from(face)), "{face} never came up");
+    }
+}
+
+#[test]
+fn a_random_value_with_bad_bounds_warns_and_changes_nothing() {
+    use coursecraft_course::{RandomRange, ValueSource};
+
+    let mut c = course();
+    c.variables.push(coursecraft_course::VariableDef {
+        name: "Roll".into(),
+        value: Value::Number(5.0),
+    });
+    let s = c.slide_mut("s-intro").unwrap();
+    s.triggers.clear();
+    s.triggers.push(Trigger {
+        action: Action::SetVariable {
+            variable: "Roll".into(),
+            op: VarOp::Add,
+            value: Some(ValueSource::Random {
+                random: RandomRange {
+                    min: f64::NAN,
+                    max: 3.0,
+                },
+            }),
+        },
+        when: Event::Click {
+            object: "btn-start".into(),
+        },
+        condition: None,
+        disabled: false,
+    });
+    // The validator refuses the course, so drive the runtime past it.
+    let mut p = Player::new_unvalidated(&c);
+    p.handle(&Input::Start);
+    p.handle(&Input::Tick { ms: 1000 });
+    let out = p.handle(&click("btn-start"));
+    assert_eq!(p.variable("Roll"), Some(&Value::Number(5.0)));
+    assert!(
+        out.iter()
+            .any(|e| matches!(e, Effect::Warning { message } if message.contains("random range")))
+    );
+}
+
+#[test]
 fn jump_to_scene_and_last_visited_history_and_resume() {
     use coursecraft_course::SlideTarget;
 

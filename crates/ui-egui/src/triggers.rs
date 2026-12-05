@@ -313,6 +313,10 @@ pub fn describe_value_source(source: &ValueSource) -> String {
     match source {
         ValueSource::Constant(v) => describe_value(v),
         ValueSource::Variable { variable } => variable.clone(),
+        ValueSource::Random { random } => random.whole_bounds().map_or_else(
+            || "a random number".to_owned(),
+            |(lo, hi)| format!("a random number from {lo} to {hi}"),
+        ),
     }
 }
 
@@ -393,6 +397,11 @@ pub fn describe_action(action: &Action, slide: &Slide) -> String {
         Action::OpenUrl { url } => format!("Open URL {url}"),
         Action::MoveOnPath { object, path } => {
             format!("Move {} along {path}", object_name(slide, object))
+        }
+        Action::Emphasize { object, emphasis } => {
+            let effect = coursecraft_course::emphasis_def(&emphasis.effect.id)
+                .map_or(emphasis.effect.id.as_str(), |d| d.label);
+            format!("Emphasize {} with {effect}", object_name(slide, object))
         }
         Action::RunJavaScript { code } => {
             let first = code.lines().next().unwrap_or_default().trim();
@@ -673,7 +682,8 @@ fn row_highlight(trigger: &Trigger, target: &str) -> Option<RowHighlight> {
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
         | Action::StopMedia { object }
-        | Action::MoveOnPath { object, .. } => object == target,
+        | Action::MoveOnPath { object, .. }
+        | Action::Emphasize { object, .. } => object == target,
         Action::StartTimer { timer }
         | Action::PauseTimer { timer }
         | Action::ResetTimer { timer } => timer == target,
@@ -927,6 +937,7 @@ pub enum ActionTag {
     ExitCourse,
     OpenUrl,
     MoveOnPath,
+    Emphasize,
     RunJavaScript,
     LightboxSlide,
     CloseLightbox,
@@ -959,6 +970,7 @@ impl ActionTag {
             Self::ExitCourse => "Exit course",
             Self::OpenUrl => "Open URL",
             Self::MoveOnPath => "Move on path",
+            Self::Emphasize => "Emphasize",
             Self::RunJavaScript => "Run JavaScript",
             Self::LightboxSlide => "Lightbox slide",
             Self::CloseLightbox => "Close lightbox",
@@ -968,7 +980,7 @@ impl ActionTag {
         }
     }
 
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::JumpToSlide,
         Self::ShowLayer,
         Self::HideLayer,
@@ -989,6 +1001,7 @@ impl ActionTag {
         Self::ExitCourse,
         Self::OpenUrl,
         Self::MoveOnPath,
+        Self::Emphasize,
         Self::RunJavaScript,
         Self::LightboxSlide,
         Self::CloseLightbox,
@@ -1114,6 +1127,11 @@ pub struct TriggerFormState {
     pub set_var_val_bool: bool,
     pub set_var_val_num: f64,
     pub set_var_val_text: String,
+    /// The value is a random whole number between `set_var_rand_min` and
+    /// `set_var_rand_max` (number variables only; wins over `set_var_use_var`).
+    pub set_var_random: bool,
+    pub set_var_rand_min: f64,
+    pub set_var_rand_max: f64,
     pub media_object: String,
     /// The timeline a pause or resume names; kept as loaded (no control yet).
     pub timeline_target: Option<coursecraft_course::TimelineTarget>,
@@ -1121,6 +1139,12 @@ pub struct TriggerFormState {
     pub open_url: String,
     pub move_path_object: String,
     pub move_path_id: String,
+    /// Emphasize: the object, the effect id, one pass in ms and how many passes.
+    pub emph_object: String,
+    pub emph_effect: String,
+    pub emph_duration_ms: u32,
+    pub emph_repeat: u8,
+    pub emph_easing: coursecraft_course::Easing,
     pub javascript_code: String,
     pub lightbox_slide_id: String,
     pub timer_object: String,
@@ -1227,12 +1251,20 @@ impl TriggerFormState {
             set_var_val_bool: false,
             set_var_val_num: 0.0,
             set_var_val_text: String::new(),
+            set_var_random: false,
+            set_var_rand_min: 1.0,
+            set_var_rand_max: 10.0,
             media_object: first_media_object_id(slide, course).unwrap_or_default(),
             timeline_target: None,
             complete_status: CompletionStatus::Completed,
             open_url: String::new(),
             move_path_object: first_obj_id.clone(),
             move_path_id: first_path_id,
+            emph_object: first_obj_id.clone(),
+            emph_effect: "pulse".to_owned(),
+            emph_duration_ms: 500,
+            emph_repeat: 1,
+            emph_easing: coursecraft_course::Easing::Linear,
             javascript_code: String::new(),
             timer_object: first_timer_id.clone(),
             event_timer_object: first_timer_id,
@@ -1345,6 +1377,11 @@ impl TriggerFormState {
                             s.set_var_use_var = true;
                             s.set_var_src_var = src.clone();
                         }
+                        ValueSource::Random { random } => {
+                            s.set_var_random = true;
+                            s.set_var_rand_min = random.min;
+                            s.set_var_rand_max = random.max;
+                        }
                     }
                 }
             }
@@ -1387,6 +1424,14 @@ impl TriggerFormState {
                 s.action_tag = ActionTag::MoveOnPath;
                 s.move_path_object = object.clone();
                 s.move_path_id = path.clone();
+            }
+            Action::Emphasize { object, emphasis } => {
+                s.action_tag = ActionTag::Emphasize;
+                s.emph_object = object.clone();
+                s.emph_effect = emphasis.effect.id.clone();
+                s.emph_duration_ms = emphasis.duration_ms;
+                s.emph_repeat = emphasis.repeat;
+                s.emph_easing = emphasis.easing;
             }
             Action::RunJavaScript { code } => {
                 s.action_tag = ActionTag::RunJavaScript;
@@ -1566,6 +1611,15 @@ impl TriggerFormState {
                     .unwrap_or(ValueKind::Number);
                 let value = if self.set_var_op == VarOp::Toggle {
                     None
+                } else if self.set_var_random && var_kind == ValueKind::Number {
+                    let random = coursecraft_course::RandomRange {
+                        min: self.set_var_rand_min,
+                        max: self.set_var_rand_max,
+                    };
+                    if random.whole_bounds().is_none() {
+                        return Err("Random range must be two finite numbers".to_owned());
+                    }
+                    Some(ValueSource::Random { random })
                 } else if self.set_var_use_var {
                     if self.set_var_src_var.trim().is_empty() {
                         return Err("Source variable cannot be empty".to_owned());
@@ -1630,6 +1684,25 @@ impl TriggerFormState {
                 Action::MoveOnPath {
                     object: self.move_path_object.clone(),
                     path: self.move_path_id.clone(),
+                }
+            }
+            ActionTag::Emphasize => {
+                if self.emph_object.trim().is_empty() {
+                    return Err("Target object cannot be empty".to_owned());
+                }
+                Action::Emphasize {
+                    object: self.emph_object.clone(),
+                    emphasis: coursecraft_course::Emphasis {
+                        effect: coursecraft_course::EmphasisEffect {
+                            id: self.emph_effect.clone(),
+                        },
+                        start_ms: 0,
+                        duration_ms: self.emph_duration_ms.clamp(1, 60_000),
+                        easing: self.emph_easing,
+                        repeat: self
+                            .emph_repeat
+                            .clamp(1, coursecraft_course::MAX_EMPHASIS_REPEAT),
+                    },
                 }
             }
             ActionTag::RunJavaScript => {
@@ -3126,11 +3199,57 @@ pub(crate) fn render_action_fields(
             });
 
             if form.set_var_op != VarOp::Toggle {
+                // A random number only fits a number variable.
+                if var_kind != ValueKind::Number {
+                    form.set_var_random = false;
+                }
                 trigger_row(ui, "Source", |ui| {
-                    ui.selectable_value(&mut form.set_var_use_var, false, "A value");
-                    ui.selectable_value(&mut form.set_var_use_var, true, "Another variable");
+                    if ui
+                        .selectable_label(
+                            !form.set_var_use_var && !form.set_var_random,
+                            tl!("A value"),
+                        )
+                        .clicked()
+                    {
+                        form.set_var_use_var = false;
+                        form.set_var_random = false;
+                    }
+                    if ui
+                        .selectable_label(
+                            form.set_var_use_var && !form.set_var_random,
+                            tl!("Another variable"),
+                        )
+                        .clicked()
+                    {
+                        form.set_var_use_var = true;
+                        form.set_var_random = false;
+                    }
+                    if var_kind == ValueKind::Number
+                        && ui
+                            .selectable_label(form.set_var_random, tl!("A random number"))
+                            .clicked()
+                    {
+                        form.set_var_random = true;
+                    }
                 });
-                if form.set_var_use_var {
+                if form.set_var_random {
+                    trigger_row(ui, "Between", |ui| {
+                        ui.add(
+                            DragValue::new(&mut form.set_var_rand_min)
+                                .speed(1.0)
+                                .fixed_decimals(0),
+                        );
+                        ui.label(tl!("and"));
+                        ui.add(
+                            DragValue::new(&mut form.set_var_rand_max)
+                                .speed(1.0)
+                                .fixed_decimals(0),
+                        )
+                        .on_hover_text(tl!(
+                            "A whole number, both ends included, picked each time the trigger runs"
+                        ));
+                    });
+                } else if form.set_var_use_var {
                     if form.set_var_src_var.is_empty() {
                         form.set_var_src_var = crate::variables::default_variable(course);
                     }
@@ -3283,6 +3402,64 @@ pub(crate) fn render_action_fields(
                             ui.selectable_value(&mut form.move_path_id, p.clone(), p);
                         }
                     });
+            });
+        }
+        ActionTag::Emphasize => {
+            trigger_row(ui, "Object", |ui| {
+                tall_combo(ui, "action_emph_obj_combo")
+                    .selected_text(object_label(slide, &form.emph_object))
+                    .show_ui(ui, |ui| {
+                        let layer_objects = slide.layers.iter().flat_map(|l| l.objects.iter());
+                        for obj in slide.objects.iter().chain(layer_objects) {
+                            if matches!(obj.kind, coursecraft_course::ObjectKind::Spotlight { .. })
+                            {
+                                continue;
+                            }
+                            let label = object_label(slide, &obj.id);
+                            ui.selectable_value(&mut form.emph_object, obj.id.clone(), label);
+                        }
+                    });
+            });
+            trigger_row(ui, "Effect", |ui| {
+                let current = coursecraft_course::emphasis_def(&form.emph_effect)
+                    .map_or(form.emph_effect.clone(), |d| tl!(d.label).to_string());
+                tall_combo(ui, "action_emph_effect_combo")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for def in coursecraft_course::EMPHASIS {
+                            if ui
+                                .selectable_label(form.emph_effect == def.id, tl!(def.label))
+                                .on_hover_text(tl!(def.hint))
+                                .clicked()
+                            {
+                                form.emph_effect = def.id.to_owned();
+                                form.emph_duration_ms = def.default_duration_ms;
+                            }
+                        }
+                    });
+            });
+            trigger_row(ui, "Duration", |ui| {
+                let mut secs = f64::from(form.emph_duration_ms) / 1000.0;
+                if ui
+                    .add(
+                        DragValue::new(&mut secs)
+                            .speed(0.05)
+                            .range(0.01..=60.0)
+                            .fixed_decimals(2)
+                            .suffix(" s"),
+                    )
+                    .changed()
+                {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let ms = (secs * 1000.0).round().clamp(1.0, 60_000.0) as u32;
+                    form.emph_duration_ms = ms;
+                }
+            });
+            trigger_row(ui, "Repeat", |ui| {
+                ui.add(
+                    DragValue::new(&mut form.emph_repeat)
+                        .range(1..=coursecraft_course::MAX_EMPHASIS_REPEAT),
+                );
             });
         }
         ActionTag::RunJavaScript => {
@@ -4048,6 +4225,10 @@ pub(crate) fn render_condition_editor(
                             }
                         }
                     },
+                    // Only `set_variable` takes a random value; the validator rejects it here.
+                    ValueSource::Random { .. } => {
+                        ui.label(tl!("a random number (not allowed in a condition)"));
+                    }
                 }
             });
         }

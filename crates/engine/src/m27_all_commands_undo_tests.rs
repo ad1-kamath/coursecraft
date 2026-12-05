@@ -688,6 +688,25 @@ fn fixture_session() -> Session {
     );
 
     let obj_table = make_table_obj("obj_table");
+    let mut obj_spot = base_object(
+        "obj_spot",
+        ObjectKind::Spotlight {
+            targets: vec!["obj_shape3".into()],
+            hole: coursecraft_course::SpotlightHole::Match,
+            shape: None,
+            adjust: Vec::new(),
+            veil: Color("#000000".into()),
+            opacity: 0.6,
+            padding: 8.0,
+        },
+        Rect {
+            x: 360.0,
+            y: 40.0,
+            w: 100.0,
+            h: 60.0,
+        },
+    );
+    obj_spot.decorative = true;
 
     let s1 = &mut c.scenes[0].slides[0];
     s1.objects = vec![
@@ -709,6 +728,7 @@ fn fixture_session() -> Session {
         obj_meter,
         obj_path,
         obj_table,
+        obj_spot,
         obj_ig1,
         obj_ig2,
         obj_icon,
@@ -1202,6 +1222,14 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.match_size",
             json!({ "slide": "slide1", "objects": ["obj_shape", "obj_shape2"], "dimension": "both" }),
+        ),
+        (
+            "spotlight.set_targets",
+            json!({ "slide": "slide1", "object": "obj_spot", "targets": ["obj_shape", "obj_shape2"] }),
+        ),
+        (
+            "spotlight.set_style",
+            json!({ "slide": "slide1", "object": "obj_spot", "veil": "#102030", "opacity": 0.4, "padding": 12.0, "hole": "ellipse" }),
         ),
         (
             "object.group",

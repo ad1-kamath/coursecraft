@@ -27,6 +27,7 @@ switch to its tab, except when the object is just inserted.
 | Audio Tools | **Options** | an audio object |
 | Table Tools | **Design**, **Layout** | a table or a table cell |
 | Icon Tools | **Format** | a library icon |
+| Spotlight Tools | **Format** | a spotlight (also with other objects selected, to link them) |
 | Question Tools | **Design** | the slide is a question slide (any selection) |
 
 Several captions can show at once (Question Tools + Drawing Tools). If the current tab disappears
@@ -169,6 +170,32 @@ Colour, Padding and Background Border. Every edit there is one `icon.set`.
 | | No Background, Circle, Square, Rounded Square | S | `icon.set` `{background}` | ✅ | keeps the background colour; a new background is white with 20% padding |
 | Arrange and Align | as Drawing Tools | | | ✅ | Rotate holds the flips (`object.set_rotation`, `object.flip`) |
 | Size ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | ↘ opens the Size and Position panel |
+| Publish | Preview | LS | | ✅ | |
+
+## Spotlight Tools › Format
+
+Shown when the selection holds a spotlight (course-model.md › Spotlight). It edits the one
+spotlight in the selection, so Ctrl-click the objects to light up while the spotlight stays
+selected, then press **Link Selected**. Two spotlights selected are not one to edit: the controls
+are disabled with "Select one spotlight". Insert › Spotlight adds one (ribbon.md › Insert), and the
+canvas outlines a selected spotlight's holes. A linked spotlight has no move or resize handles on
+the canvas (its frame follows its targets; move the targets instead); a standalone spotlight keeps
+them.
+
+| Group | Control | Kind | Action | Status | Notes |
+|---|---|---|---|---|---|
+| Targets | Link Selected | L | `spotlight.set_targets` (current + the other selected objects) | ✅ | a whole selected group links by its group id; disabled with its reason when nothing else is selected or an object sits in a scrolling panel |
+| | Unlink | S | `spotlight.set_targets` `[]` | ✅ | the spotlight becomes standalone on its frame |
+| | Linked Objects ▾ | SS | — | ✅ | the targets' names (or ids) |
+| Veil | Veil Color ▾ | SS | `spotlight.set_style` `{veil}` | ✅ | colour picker |
+| | Opacity | N | `spotlight.set_style` `{opacity}` | ✅ | 0–100 % |
+| | Padding | N | `spotlight.set_style` `{padding}` | ✅ | 0–200 px |
+| Hole | Match Object, Rectangle, Rounded, Ellipse | S | `spotlight.set_style` `{hole}` | ✅ | drawn only for a linked spotlight; on for the current outline |
+| | Change Shape ▾ | SS | `object.update` `{kind}` | ✅ | drawn only for a standalone spotlight: Rectangle, Rounded Rectangle, Oval, Triangle, Diamond, Hexagon, Octagon, Heart |
+| Reveal | Reveal Effects gallery | G | `object.set_animation` `{which: entrance}` | ✅ | the four `SPOTLIGHT_EFFECTS` (Appear, Fade in, Grow, Close in); each tile is drawn by `sample_spotlight_effect` and plays on hover; a pick keeps the duration and easing and plays it once on the canvas |
+| | Duration, Easing ▾, Preview | N, SS, S | `object.set_animation` | ✅ | Duration in seconds; Preview plays it once on the canvas: the veil and holes at the effect's sample, targets at rest (`spotlight_preview_sample`), the veil hidden again after it |
+| Hide | Hide Effects gallery | G | `object.set_animation` `{which: exit}` | ✅ | Disappear, Fade out, Open, Close |
+| | Duration, Easing ▾, Preview | N, SS, S | `object.set_animation` | ✅ | as Reveal |
 | Publish | Preview | LS | | ✅ | |
 
 ## Question Tools › Design

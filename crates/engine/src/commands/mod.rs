@@ -28,6 +28,7 @@ use question::{
     default_multiple_choice_question, ensure_question_support, move_to, question_insert,
 };
 mod slide;
+mod spotlight;
 use slide::{
     bank_create, clamp_frame, fresh_id_in, kind_prefix, new_bank_slide_with_id, next_fresh_id,
     remap_object_glue, remap_object_glues, remap_trigger, results_button,
@@ -768,7 +769,7 @@ static REGISTRY: &[Command] = &[
         label: "Insert object",
         menu: "",
         shortcut: None,
-        params: r#"{"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect, "name"?: string, "timing"?: Timing}"#,
+        params: r#"{"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,
@@ -839,6 +840,28 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::SingleSlide,
         slide_validation: true,
         run: object::object_group,
+    },
+    Command {
+        id: "spotlight.set_targets",
+        label: "Link spotlight",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object": id, "targets": id[]}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: spotlight::spotlight_set_targets,
+    },
+    Command {
+        id: "spotlight.set_style",
+        label: "Spotlight style",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object": id, "veil"?: color, "opacity"?: f32, "padding"?: f32, "hole"?: "match"|"rectangle"|"rounded"|"ellipse"}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: spotlight::spotlight_set_style,
     },
     Command {
         id: "object.ungroup",

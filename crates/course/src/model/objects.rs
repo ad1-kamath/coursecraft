@@ -1766,6 +1766,94 @@ pub enum ObjectKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         style: Option<TableStyle>,
     },
+    /// A veil over the slide with holes cut where its targets are (see the Spotlight section
+    /// of `docs/spec/course-model.md`). Targets are object or group ids on the same layer.
+    /// With no targets the spotlight is standalone and its hole is `shape` inside the
+    /// object's frame.
+    Spotlight {
+        /// Ids of the objects or groups the holes follow. Omitted when empty.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        targets: Vec<String>,
+        /// The hole's outline. `match` follows each target's own outline. Omitted when `match`.
+        #[serde(default, skip_serializing_if = "SpotlightHole::is_match")]
+        hole: SpotlightHole,
+        /// The standalone hole's shape. Needed (and only used) when there are no targets.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shape: Option<ShapeKind>,
+        /// The standalone shape's adjust handles. Omitted when empty.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        adjust: Vec<f32>,
+        /// The veil colour. Omitted when black.
+        #[serde(
+            default = "spotlight_veil",
+            skip_serializing_if = "is_default_spotlight_veil"
+        )]
+        veil: Color,
+        /// The veil's opacity, 0..=1. Omitted when [`SPOTLIGHT_DEFAULT_OPACITY`].
+        #[serde(
+            default = "spotlight_opacity",
+            skip_serializing_if = "is_default_spotlight_opacity"
+        )]
+        opacity: f32,
+        /// Extra room around each hole, in slide pixels. Omitted when
+        /// [`SPOTLIGHT_DEFAULT_PADDING`].
+        #[serde(
+            default = "spotlight_padding",
+            skip_serializing_if = "is_default_spotlight_padding"
+        )]
+        padding: f32,
+    },
+}
+
+/// The outline of a spotlight's holes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpotlightHole {
+    /// Each hole follows its target's own outline.
+    #[default]
+    Match,
+    Rectangle,
+    Rounded,
+    Ellipse,
+}
+
+impl SpotlightHole {
+    /// Serde skip helper.
+    #[must_use]
+    pub const fn is_match(&self) -> bool {
+        matches!(self, Self::Match)
+    }
+}
+
+/// Largest spotlight `padding`, in slide pixels.
+pub const SPOTLIGHT_MAX_PADDING: f32 = 200.0;
+/// The default veil opacity of a spotlight.
+pub const SPOTLIGHT_DEFAULT_OPACITY: f32 = 0.6;
+/// The default hole padding of a spotlight, in slide pixels.
+pub const SPOTLIGHT_DEFAULT_PADDING: f32 = 8.0;
+
+fn spotlight_veil() -> Color {
+    Color("#000000".into())
+}
+
+fn is_default_spotlight_veil(color: &Color) -> bool {
+    color.0 == "#000000"
+}
+
+fn spotlight_opacity() -> f32 {
+    SPOTLIGHT_DEFAULT_OPACITY
+}
+
+fn is_default_spotlight_opacity(value: &f32) -> bool {
+    (*value - SPOTLIGHT_DEFAULT_OPACITY).abs() <= f32::EPSILON
+}
+
+fn spotlight_padding() -> f32 {
+    SPOTLIGHT_DEFAULT_PADDING
+}
+
+fn is_default_spotlight_padding(value: &f32) -> bool {
+    (*value - SPOTLIGHT_DEFAULT_PADDING).abs() <= f32::EPSILON
 }
 
 /// One row of a table. `height` is its fraction of the table's height.

@@ -266,6 +266,8 @@ pub enum UiAction {
     InputCheckbox,
     InputRadio,
     Marker,
+    /// Insert › Spotlight: link the selected objects, or pick a shape to draw.
+    Spotlight,
     ScrollPanel,
     Trigger,
     Interaction,
@@ -341,6 +343,10 @@ pub enum Gallery {
     Emphasis,
     /// Table Tools › Design › Table Styles: presets in the theme colours.
     TableStyles,
+    /// Spotlight Tools › Reveal: the spotlight's entrance (`SPOTLIGHT_EFFECTS`).
+    SpotlightReveal,
+    /// Spotlight Tools › Hide: the spotlight's exit (`SPOTLIGHT_EFFECTS`).
+    SpotlightHide,
 }
 
 /// What an effect option acts on.
@@ -377,6 +383,7 @@ pub enum Context {
     Audio,
     Table,
     Icon,
+    Spotlight,
     Question,
 }
 
@@ -392,6 +399,7 @@ impl Context {
             Context::Audio => "Audio Tools",
             Context::Table => "Table Tools",
             Context::Icon => "Icon Tools",
+            Context::Spotlight => "Spotlight Tools",
             Context::Question => "Question Tools",
         }
     }
@@ -452,6 +460,29 @@ pub enum ContextOp {
     /// Open the Question panel.
     QuestionPanel,
     QuestionShuffle,
+    /// Spotlight Tools › Link Selected: add the other selected objects (whole groups by their
+    /// group id) to the selected spotlight's targets.
+    SpotlightLink,
+    /// Spotlight Tools › Unlink: make the spotlight standalone.
+    SpotlightUnlink,
+    /// Linked Objects ▾: the names of the spotlight's targets.
+    SpotlightTargets,
+    /// Veil Color ▾.
+    SpotlightVeil,
+    /// The veil's opacity, 0–100 %.
+    SpotlightOpacity,
+    /// Room around each hole, in slide pixels.
+    SpotlightPadding,
+    /// The holes' outline (linked spotlights only).
+    SpotlightHole(coursecraft_course::SpotlightHole),
+    /// Change Shape ▾ (standalone spotlights only).
+    SpotlightShape,
+    /// The Reveal (entrance) or Hide (exit) duration, in seconds.
+    SpotlightDuration(Motion),
+    /// The Reveal or Hide easing ▾.
+    SpotlightEasing(Motion),
+    /// Play the Reveal or Hide once on the canvas.
+    SpotlightPreview(Motion),
 }
 
 /// A split control's ▾ menu.
@@ -490,6 +521,14 @@ pub enum UiMenu {
     TableBorders,
     /// Table Tools › Cell Margins ▾: margin presets.
     TableMargins,
+    /// Spotlight Tools › Linked Objects ▾: the target names.
+    SpotlightTargets,
+    /// Spotlight Tools › Veil Color ▾: the colour picker.
+    SpotlightVeil,
+    /// Spotlight Tools › Change Shape ▾: the standalone hole's shapes.
+    SpotlightShapes,
+    /// Spotlight Tools › Easing ▾ of the Reveal or Hide.
+    SpotlightEasing(Motion),
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
@@ -1516,6 +1555,16 @@ const INSERT: &[Group] = &[
                 Icon::Flag,
                 Large,
                 Ui(UiAction::Marker),
+            ),
+            helped(
+                item(
+                    "insert.spotlight",
+                    "Spotlight",
+                    Icon::Sun,
+                    Large,
+                    Ui(UiAction::Spotlight),
+                ),
+                "Dim the slide around the selected objects, or draw a spotlight shape.",
             ),
             helped(
                 item(
@@ -2814,6 +2863,194 @@ const ICON_FORMAT: &[Group] = &[
     PUBLISH,
 ];
 
+const SPOTLIGHT_FORMAT: &[Group] = &[
+    Group {
+        id: "spotlight_targets",
+        label: "Targets",
+        launcher: None,
+        items: &[
+            helped(
+                item(
+                    "spotlight_fmt.link",
+                    "Link Selected",
+                    Icon::Link,
+                    Large,
+                    ctx(ContextOp::SpotlightLink),
+                ),
+                "Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.",
+            ),
+            item(
+                "spotlight_fmt.unlink",
+                "Unlink",
+                Icon::X,
+                Small,
+                ctx(ContextOp::SpotlightUnlink),
+            ),
+            split(
+                "spotlight_fmt.targets",
+                "Linked Objects",
+                Icon::ListBullets,
+                SmallSplit,
+                ctx(ContextOp::SpotlightTargets),
+                Menu::Ui(UiMenu::SpotlightTargets),
+            ),
+        ],
+    },
+    Group {
+        id: "spotlight_veil",
+        label: "Veil",
+        launcher: None,
+        items: &[
+            split(
+                "spotlight_fmt.veil",
+                "Veil Color",
+                Icon::Palette,
+                SmallSplit,
+                ctx(ContextOp::SpotlightVeil),
+                Menu::Ui(UiMenu::SpotlightVeil),
+            ),
+            item(
+                "spotlight_fmt.opacity",
+                "Opacity",
+                Icon::Circle,
+                Kind::Number { width: 64.0 },
+                ctx(ContextOp::SpotlightOpacity),
+            ),
+            item(
+                "spotlight_fmt.padding",
+                "Padding",
+                Icon::Square,
+                Kind::Number { width: 64.0 },
+                ctx(ContextOp::SpotlightPadding),
+            ),
+        ],
+    },
+    Group {
+        id: "spotlight_hole",
+        label: "Hole",
+        launcher: None,
+        items: &[
+            item(
+                "spotlight_fmt.hole_match",
+                "Match Object",
+                Icon::Shapes,
+                Small,
+                ctx(ContextOp::SpotlightHole(
+                    coursecraft_course::SpotlightHole::Match,
+                )),
+            ),
+            item(
+                "spotlight_fmt.hole_rectangle",
+                "Rectangle",
+                Icon::Square,
+                Small,
+                ctx(ContextOp::SpotlightHole(
+                    coursecraft_course::SpotlightHole::Rectangle,
+                )),
+            ),
+            item(
+                "spotlight_fmt.hole_rounded",
+                "Rounded",
+                Icon::Rectangle,
+                Small,
+                ctx(ContextOp::SpotlightHole(
+                    coursecraft_course::SpotlightHole::Rounded,
+                )),
+            ),
+            item(
+                "spotlight_fmt.hole_ellipse",
+                "Ellipse",
+                Icon::Circle,
+                Small,
+                ctx(ContextOp::SpotlightHole(
+                    coursecraft_course::SpotlightHole::Ellipse,
+                )),
+            ),
+            split(
+                "spotlight_fmt.shape",
+                "Change Shape",
+                Icon::Shapes,
+                SmallSplit,
+                ctx(ContextOp::SpotlightShape),
+                Menu::Ui(UiMenu::SpotlightShapes),
+            ),
+        ],
+    },
+    Group {
+        id: "spotlight_reveal",
+        label: "Reveal",
+        launcher: None,
+        items: &[
+            item(
+                "spotlight_fmt.reveal",
+                "Reveal Effects",
+                Icon::Sparkle,
+                Kind::Gallery { tiles: 4 },
+                Ui(UiAction::Gallery(Gallery::SpotlightReveal)),
+            ),
+            item(
+                "spotlight_fmt.reveal_duration",
+                "Duration",
+                Icon::Clock,
+                Kind::Number { width: 56.0 },
+                ctx(ContextOp::SpotlightDuration(Motion::Entrance)),
+            ),
+            split(
+                "spotlight_fmt.reveal_easing",
+                "Easing",
+                Icon::Sparkle,
+                SmallSplit,
+                ctx(ContextOp::SpotlightEasing(Motion::Entrance)),
+                Menu::Ui(UiMenu::SpotlightEasing(Motion::Entrance)),
+            ),
+            item(
+                "spotlight_fmt.reveal_preview",
+                "Preview",
+                Icon::Play,
+                Small,
+                ctx(ContextOp::SpotlightPreview(Motion::Entrance)),
+            ),
+        ],
+    },
+    Group {
+        id: "spotlight_hide",
+        label: "Hide",
+        launcher: None,
+        items: &[
+            item(
+                "spotlight_fmt.hide",
+                "Hide Effects",
+                Icon::Sparkle,
+                Kind::Gallery { tiles: 4 },
+                Ui(UiAction::Gallery(Gallery::SpotlightHide)),
+            ),
+            item(
+                "spotlight_fmt.hide_duration",
+                "Duration",
+                Icon::Clock,
+                Kind::Number { width: 56.0 },
+                ctx(ContextOp::SpotlightDuration(Motion::Exit)),
+            ),
+            split(
+                "spotlight_fmt.hide_easing",
+                "Easing",
+                Icon::Sparkle,
+                SmallSplit,
+                ctx(ContextOp::SpotlightEasing(Motion::Exit)),
+                Menu::Ui(UiMenu::SpotlightEasing(Motion::Exit)),
+            ),
+            item(
+                "spotlight_fmt.hide_preview",
+                "Preview",
+                Icon::Play,
+                Small,
+                ctx(ContextOp::SpotlightPreview(Motion::Exit)),
+            ),
+        ],
+    },
+    PUBLISH,
+];
+
 const PICTURE_FORMAT: &[Group] = &[
     Group {
         id: "picture_adjust",
@@ -3626,6 +3863,12 @@ pub const CONTEXT_TABS: &[ContextTab] = &[
     context_tab(Context::Table, "table_design", "Design", TABLE_DESIGN),
     context_tab(Context::Table, "table_layout", "Layout", TABLE_LAYOUT),
     context_tab(Context::Icon, "icon_format", "Format", ICON_FORMAT),
+    context_tab(
+        Context::Spotlight,
+        "spotlight_format",
+        "Format",
+        SPOTLIGHT_FORMAT,
+    ),
     context_tab(
         Context::Question,
         "question_design",

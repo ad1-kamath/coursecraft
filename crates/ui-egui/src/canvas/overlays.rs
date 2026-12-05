@@ -5,9 +5,9 @@ use super::drag_handles::{
     crop_local_screen, crop_screen_rect, crop_xform, finite_rect,
 };
 use super::hit_test::{
-    HANDLE_HIT_PX, cursor_for_angle, get_handle_centers, handle_cursor, handle_on_line, is_locked,
-    rotate_handle_center, rotate_point_2d, rotated_handle_centers, selected_state_extra_geometry,
-    selection_handle_avoid_zones,
+    HANDLE_HIT_PX, cursor_for_angle, get_handle_centers, handle_cursor, handle_on_line,
+    is_linked_spotlight, is_locked, rotate_handle_center, rotate_point_2d, rotated_handle_centers,
+    selected_state_extra_geometry, selection_handle_avoid_zones, spotlight_outlines,
 };
 use super::path_edit::{connector_site_target, connector_sites, connector_snap};
 use crate::{DrawTool, Editor, PlacementTool, tl};
@@ -448,7 +448,9 @@ pub(super) fn draw_placement_preview(
     let p = coursecraft_render::palette(ui.ctx());
     let screen_rect = t.to_screen_rect(drag.frame);
     let fill = Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), 24);
-    if let Some(PlacementTool::Shape(kind)) = editor.ui.placement_tool {
+    if let Some(PlacementTool::Shape(kind) | PlacementTool::Spotlight(kind)) =
+        editor.ui.placement_tool
+    {
         coursecraft_render::paint_shape(painter, screen_rect, kind, &[], fill);
         let outline = coursecraft_render::ResolvedOutline {
             color: p.accent,
@@ -669,6 +671,10 @@ pub(super) fn draw_handles_and_outline(
             FontId::new(11.0, egui::FontFamily::Name("phosphor".into())),
             Color32::WHITE,
         );
+        return;
+    }
+    if ids.iter().any(|id| is_linked_spotlight(editor, id)) {
+        // A linked spotlight's frame follows its targets: outlines only, no handles.
         return;
     }
 
@@ -1211,6 +1217,52 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
     }
     if do_done {
         editor.exit_edit_state();
+    }
+}
+
+/// Each selected spotlight's holes outlined with a dashed line, and a thin connector from
+/// each hole to the target it follows. A click on the outline picks the spotlight
+/// (`hit_test::pick_spotlight_outline`).
+pub(super) fn draw_spotlight_outlines(
+    editor: &Editor,
+    painter: &Painter,
+    t: &SlideTransform,
+    ui: &Ui,
+) {
+    let selected = editor.selection.ids();
+    if selected.is_empty() {
+        return;
+    }
+    let outlines = spotlight_outlines(&editor.session.course, &editor.selection, Some(&selected));
+    if outlines.is_empty() {
+        return;
+    }
+    let p = coursecraft_render::palette(ui.ctx());
+    let stroke = Stroke::new(1.5, p.accent);
+    let thin = Stroke::new(1.0, p.accent);
+    for outline in outlines {
+        let screen: Vec<Pos2> = outline
+            .contour
+            .iter()
+            .map(|pt| t.to_screen_pos(*pt))
+            .filter(|pt| pt.is_finite())
+            .collect();
+        for (i, a) in screen.iter().enumerate() {
+            let b = screen.get(i + 1).or_else(|| screen.first()).unwrap_or(a);
+            draw_dashed_line(painter, *a, *b, stroke, 6.0, 4.0);
+        }
+        // Connector: from the top of the hole to the top of its target.
+        let Some(target) = outline.target else {
+            continue;
+        };
+        let Some(top) = screen.iter().copied().min_by(|a, b| a.y.total_cmp(&b.y)) else {
+            continue;
+        };
+        let to = t.to_screen_pos(target.center_top());
+        if to.is_finite() && (to - top).length() > 0.5 {
+            painter.line_segment([top, to], thin);
+            painter.circle_filled(to, 2.0, p.accent);
+        }
     }
 }
 

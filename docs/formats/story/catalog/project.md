@@ -61,8 +61,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| (text) | 2 (2) | bool |  | ❓ | ignored |
+| (element) | 2 (2) |  | Report to an LMS | 🟡 | ignored |
+| (text) | 2 (2) | bool | The setting's value | 🟡 | ignored |
 
 ### `VideoTarget`
 
@@ -101,7 +101,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 282 (1) |  |  | ❓ | ignored |
+| (element) | 282 (1) |  | AI captions state: changed, needs approval | 🟡 | ignored |
 | `@modified` | 282 (1) | bool |  | ❓ | ignored |
 | `@needsApproval` | 282 (1) | bool |  | ❓ | ignored |
 
@@ -111,8 +111,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 12 (2) |  |  | ❓ | ignored |
-| (text) | 12 (2) | text |  | ❓ | ignored |
+| (element) | 12 (2) |  | Alt text | 🟡 | ignored |
+| (text) | 12 (2) | text | The setting's value | 🟡 | ignored |
 
 ### `ao`
 
@@ -141,7 +141,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21 (21) |  |  | ❓ | ignored |
+| (element) | 21 (21) |  | Publish audio settings | 🟡 | ignored |
 
 ### `backgroundAudio`
 
@@ -149,7 +149,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
+| (element) | 2 (2) |  | Background audio of the project | 🟡 | ignored |
 | `@g` | 2 (2) | guid |  | ❓ | ignored |
 | `@noBgAudio` | 2 (2) | bool |  | ❓ | ignored |
 | `@verG` | 2 (2) | guid |  | ❓ | ignored |
@@ -169,7 +169,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Editor view settings: grid, guides, snapping | 🟡 | ignored |
 | `@lockGuides` | 27 (27) | bool |  | ❓ | ignored |
 | `@showGrid` | 29 (29) | bool |  | ❓ | ignored |
 | `@showGuides` | 29 (29) | bool |  | ❓ | ignored |
@@ -208,7 +208,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Editor's current context | 🟡 | ignored |
 | `@g` | 29 (29) | guid |  | ❓ | ignored |
 | `@verG` | 29 (29) | guid |  | ❓ | ignored |
 
@@ -218,7 +218,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Editor's current list | 🟡 | ignored |
 
 ### `defaultVoice`
 
@@ -226,7 +226,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Default text-to-speech voice | 🟡 | ignored |
 | `@gender` | 3 (3) | token |  | ❓ | ignored |
 | `@gender` = `Female` | 2 (2) |  |  | ❓ | ignored |
 | `@gender` = `Male` | 1 (1) |  |  | ❓ | ignored |
@@ -261,7 +261,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21 (21) |  |  | ❓ | ignored |
+| (element) | 21 (21) |  | Duration | 🟡 | ignored |
 
 ### `encPkg`
 
@@ -269,7 +269,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 40 (2) |  |  | ❓ | ignored |
+| (element) | 40 (2) |  | Encoding package: brightness, contrast, volume | 🟡 | ignored |
 | `@brightness` | 40 (2) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@contrast` | 40 (2) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@setting` | 40 (2) | text |  | ❓ | ignored |
@@ -281,7 +281,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21 (21) |  |  | ❓ | ignored |
+| (element) | 21 (21) |  | Audio encoding: bit rate and frequency | 🟡 | ignored |
 | `@bitrate` | 21 (21) | int [48.0 … 160.0] |  | ❓ | ignored |
 | `@frequency` | 21 (21) | int [22050.0 … 44100.0] |  | ❓ | ignored |
 
@@ -438,7 +438,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 40 (2) |  |  | ❓ | ignored |
+| (element) | 40 (2) |  | File | 🟡 | ignored |
 
 ### `ftp`
 
@@ -462,7 +462,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21 (21) |  |  | ❓ | ignored |
+| (element) | 21 (21) |  | Publish compression setting | 🟡 | ignored |
 
 ### `gridSpacing`
 
@@ -470,7 +470,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Editor grid spacing | 🟡 | ignored |
 | `@cx` | 29 (29) | int [8.0 … 8.0] |  | ❓ | ignored |
 | `@cy` | 29 (29) | int [8.0 … 8.0] |  | ❓ | ignored |
 
@@ -489,7 +489,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 256 (29) |  |  | ❓ | ignored |
+| (element) | 256 (29) |  | Editor guide at a position | 🟡 | ignored |
 | `@pos` | 256 (29) | int [-860.0 … 910.0] |  | ❓ | ignored |
 
 ### `guideLst`
@@ -498,7 +498,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 58 (29) |  |  | ❓ | ignored |
+| (element) | 58 (29) |  | Editor guides | 🟡 | ignored |
 
 ### `horz`
 
@@ -506,7 +506,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 58 (29) |  |  | ❓ | ignored |
+| (element) | 58 (29) |  | Horizontal editor guides | 🟡 | ignored |
 
 ### `id`
 
@@ -564,7 +564,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
+| (element) | 5 (5) |  | Translation language of the project | 🟡 | ignored |
 | `@formality` | 5 (5) | token |  | ❓ | ignored |
 | `@g` | 5 (5) | guid |  | ❓ | ignored |
 | `@name` | 5 (5) | token |  | ❓ | ignored |
@@ -576,7 +576,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
+| (element) | 5 (5) |  | Translation languages | 🟡 | ignored |
 | `@primary-name` | 5 (5) | token |  | ❓ | ignored |
 
 ### `lesson`
@@ -626,7 +626,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 38 (1) |  |  | ❓ | ignored |
+| (element) | 38 (1) |  | Lower-right corner | 🟡 | ignored |
 | `@x` | 38 (1) | int [1309.0 … 1923.0] |  | ❓ | ignored |
 | `@y` | 38 (1) | int [1076.0 … 1081.0] |  | ❓ | ignored |
 
@@ -677,7 +677,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 40 (2) |  |  | ❓ | ignored |
+| (element) | 40 (2) |  | Minimum size | 🟡 | ignored |
 | `@h` | 40 (2) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@w` | 40 (2) | int [0.0 … 0.0] |  | ❓ | ignored |
 
@@ -704,7 +704,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 40 (2) |  |  | ❓ | ignored |
+| (element) | 40 (2) |  | Overlay with an alpha | 🟡 | ignored |
 | `@alpha` | 40 (2) | int [100.0 … 100.0] |  | ❓ | ignored |
 
 ### `password`
@@ -738,7 +738,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 580 (11) |  |  | ❓ | ignored |
+| (element) | 580 (11) |  | Audio file properties: samples, channels, bits | 🟡 | ignored |
 | `@bits` | 580 (11) | int [3246.0 … 8128512.0] |  | ❓ | ignored |
 | `@bytes` | 580 (11) | int [3386.0 … 8128590.0] |  | ❓ | ignored |
 | `@channels` | 580 (11) | int [1.0 … 1.0] |  | ❓ | ignored |
@@ -756,7 +756,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
+| (element) | 2 (2) |  | Publish to Word settings | 🟡 | ignored |
 
 ### `quizslideid`
 
@@ -764,7 +764,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18 (18) |  |  | ❓ | ignored |
+| (element) | 18 (18) |  | Quiz slide id | 🟡 | ignored |
 
 ### `reachProjectIds`
 
@@ -780,7 +780,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Screen recordings | 🟡 | ignored |
 | `@selRecId` | 29 (29) | guid |  | ❓ | ignored |
 
 ### `recording`
@@ -789,7 +789,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21 (21) |  |  | ❓ | ignored |
+| (element) | 21 (21) |  | Recording audio format: bits and frequency | 🟡 | ignored |
 | `@bits` | 21 (21) | int [16.0 … 16.0] |  | ❓ | ignored |
 | `@frequency` | 21 (21) | int [22050.0 … 44100.0] |  | ❓ | ignored |
 
@@ -799,8 +799,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| (text) | 2 (2) | bool |  | ❓ | ignored |
+| (element) | 2 (2) |  | Report to an LRS | 🟡 | ignored |
+| (text) | 2 (2) | bool | The setting's value | 🟡 | ignored |
 
 ### `sceneLst`
 
@@ -824,7 +824,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (1) |  |  | ❓ | ignored |
+| (element) | 2 (1) |  | Slice of media: start and end | 🟡 | ignored |
 | `@end` | 2 (1) | int [9031.0 … 9031.0] |  | ❓ | ignored |
 | `@start` | 2 (1) | int [501.0 … 501.0] |  | ❓ | ignored |
 
@@ -834,8 +834,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18 (18) |  |  | ❓ | ignored |
-| (text) | 18 (18) | int [-1.0 … -1.0] |  | ❓ | ignored |
+| (element) | 18 (18) |  | Slides viewed tracking | 🟡 | ignored |
+| (text) | 18 (18) | int [-1.0 … -1.0] | The setting's value | 🟡 | ignored |
 
 ### `source`
 
@@ -946,8 +946,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18 (18) |  |  | ❓ | ignored |
-| (text) | 18 (18) | token |  | ❓ | ignored |
+| (element) | 18 (18) |  | Tracking mode | 🟡 | ignored |
+| (text) | 18 (18) | token | The setting's value | 🟡 | ignored |
 
 ### `trim`
 
@@ -955,7 +955,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 40 (2) |  |  | ❓ | ignored |
+| (element) | 40 (2) |  | Media trim: on/off and the hidden length | 🟡 | ignored |
 | `@enabled` | 40 (2) | bool |  | ❓ | ignored |
 | `@hiddenMS` | 40 (2) | int [0.0 … 0.0] |  | ❓ | ignored |
 
@@ -965,7 +965,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 38 (1) |  |  | ❓ | ignored |
+| (element) | 38 (1) |  | Upper-left corner | 🟡 | ignored |
 | `@x` | 38 (1) | int [0.0 … 481.0] |  | ❓ | ignored |
 | `@y` | 38 (1) | int [0.0 … 5.0] |  | ❓ | ignored |
 
@@ -975,7 +975,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 88 (5) |  |  | ❓ | ignored |
+| (element) | 88 (5) |  | Saved editor window state: size | 🟡 | ignored |
 | `@h` | 88 (5) | int [0.0 … 1080.0] |  | ❓ | ignored |
 | `@w` | 88 (5) | int [0.0 … 1920.0] |  | ❓ | ignored |
 
@@ -1027,7 +1027,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 58 (29) |  |  | ❓ | ignored |
+| (element) | 58 (29) |  | Vertical editor guides | 🟡 | ignored |
 
 ### `viewPr`
 
@@ -1035,7 +1035,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Editor view properties | 🟡 | ignored |
 
 ### `window`
 
@@ -1043,7 +1043,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 38 (1) |  |  | ❓ | ignored |
+| (element) | 38 (1) |  | Editor window | 🟡 | ignored |
 
 ### `word`
 
@@ -1060,7 +1060,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 39800 (1) |  |  | ❓ | ignored |
+| (element) | 39800 (1) |  | One word's start and end time in a narration | 🟡 | ignored |
 | `@end` | 39800 (1) | int [159.0 … 91860.0] |  | ❓ | ignored |
 | `@start` | 39800 (1) | int [9.0 … 91260.0] |  | ❓ | ignored |
 | `@word` | 39800 (1) | bool, float, int, text, token [0.0 … 2048.0] |  | ❓ | ignored |
@@ -1071,4 +1071,4 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 296 (1) |  |  | ❓ | ignored |
+| (element) | 296 (1) |  | Word timings of a narration | 🟡 | ignored |

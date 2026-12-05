@@ -36,6 +36,7 @@ pub mod sequence;
 pub mod shape_fill;
 pub mod shape_geometry;
 pub mod snapshot;
+pub mod spotlight;
 pub mod text_layout;
 pub mod ticker;
 pub mod vector_icon;
@@ -75,6 +76,8 @@ mod review_tests;
 mod shape_tests;
 #[cfg(test)]
 mod shaped_picture_tests;
+#[cfg(test)]
+mod spotlight_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

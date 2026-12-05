@@ -178,6 +178,31 @@ fn side(code: &str) -> Option<&'static str> {
     })
 }
 
+/// An emphasis animation (`emphAnims` child) as a CourseCraft `Emphasis`, or the
+/// source kind when there is no equivalent. `@amt` (low, medium, high) picks the
+/// stronger effect for a high pulse; `@eas` is the easing direction.
+pub(crate) fn emphasis(el: &Item) -> Result<Value, String> {
+    let amount = el.attr("amt").unwrap_or("medium");
+    let id = match el.local() {
+        "pulseEmphasisAnimation" if amount == "high" => "grow_shrink",
+        "pulseEmphasisAnimation" => "pulse",
+        "flashEmphasisAnimation" => "blink",
+        other => return Err(other.to_owned()),
+    };
+    let duration = el
+        .attr("dur")
+        .and_then(iso_duration_ms)
+        .unwrap_or(1000)
+        .clamp(1, 60_000);
+    let easing = match el.attr("eas") {
+        Some("in") => "ease_in",
+        Some("inOut" | "both") => "ease_in_out",
+        Some("none" | "lin") => "linear",
+        _ => "ease_out",
+    };
+    Ok(json!({ "effect": { "type": id }, "duration_ms": duration, "easing": easing }))
+}
+
 pub(crate) fn easing(el: &Item) -> &'static str {
     match (el.attr("easingType"), el.attr("easingDir")) {
         (Some("lin") | None, _) | (_, Some("none")) => "linear",

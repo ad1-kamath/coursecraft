@@ -49,12 +49,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@acc` | 163 (3) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@aniDur` | 163 (3) | duration | Path timing; the path is reported | 🟡 | reported |
 | `@autoFit` | 163 (3) | token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@autoFit` = `none` | 145 (2) |  |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 18 (3) |  |  | ❓ | ignored |
+| `@autoFit` = `none` | 145 (2) |  | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 18 (3) |  | Unset: the style's default applies | 🟡 | ignored |
 | `@autoReverse` | 163 (3) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@defHorzAlign` | 163 (3) | token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@defHorzAlign` = `c` | 145 (2) |  |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 18 (3) |  |  | ❓ | ignored |
+| `@defHorzAlign` = `c` | 145 (2) |  | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 18 (3) |  | Left (text boxes, placeholders) | 🟡 | ignored |
 | `@dir` | 163 (3) | token | Direction the path was drawn in | 🟡 | ignored |
 | `@dir` = `l` | 66 (1) | with `<margins>`, `<margins>@b`, `<margins>@l`, `<margins>@r`, `<margins>@t` |  | ❓ | unreviewed |
 | `@dir` = `r` | 44 (1) | with `<margins>`, `<margins>@b`, `<margins>@l`, `<margins>@r`, `<margins>@t` |  | ❓ | unreviewed |
@@ -66,8 +66,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@g` | 163 (3) | guid | Path id, named by `Move` triggers | ✅ | parsed |
 | `@handCur` | 163 (3) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@horzAlign` | 163 (3) | token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@horzAlign` = `c` | 145 (2) |  |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 18 (3) |  |  | ❓ | unreviewed |
+| `@horzAlign` = `c` | 145 (2) |  | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 18 (3) |  | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
 | `@id` | 163 (3) | int [-1.0 … 6.0] | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@initState` | 163 (3) | empty | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@name` | 163 (3) | text | Object attributes a path also carries; not used | 🟡 | ignored |
@@ -79,19 +79,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@rtl` | 163 (3) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@shapeG` | 163 (3) | guid | Object the path moves | ✅ | parsed |
 | `@shdw` | 163 (3) | bool, token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@shdw` = `false` | 145 (2) |  |  | ❓ | ignored |
-| `@shdw` = `none` | 18 (3) |  |  | ❓ | ignored |
+| `@shdw` = `false` | 145 (2) |  | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 18 (3) |  | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 163 (3) | int [107271.0 … 107271.0] | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@textDir` | 163 (3) | token | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@timeManagerVisibilityLocked` | 163 (3) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@typeName` | 163 (3) | empty, text | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@verG` | 163 (3) | guid | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@vertAlign` | 163 (3) | token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@vertAlign` = `m` | 145 (2) |  |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 18 (3) |  |  | ❓ | unreviewed |
+| `@vertAlign` = `m` | 145 (2) |  | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 18 (3) |  | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
 | `@wrap` | 163 (3) | bool, token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@wrap` = `true` | 145 (2) |  |  | ❓ | unreviewed |
-| `@wrap` = `none` | 18 (3) |  |  | ❓ | unreviewed |
+| `@wrap` = `true` | 145 (2) |  | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 18 (3) |  | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 163 (3) | int [2.0 … 43.0] | Object attributes a path also carries; not used | 🟡 | ignored |
 
 ### `bounce`
@@ -310,9 +310,9 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@rot` | 1857 (9) | int [-1.0 … -1.0] | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@rtl` | 1857 (9) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@scrollOverflow` | 1793 (2) | bool, token | Object attributes a path also carries; not used | 🟡 | ignored |
-| `@scrollOverflow` = `false` | 1769 (1) |  |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 17 (2) | with `@typeName` |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 7 (1) | with `@typeName` |  | ❓ | ignored |
+| `@scrollOverflow` = `false` | 1769 (1) |  | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 17 (2) | with `@typeName` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 7 (1) | with `@typeName` | Scroll bar on overflow | 🟡 | ignored |
 | `@scrollbar` | 6 (1) | bool | Object attributes a path also carries; not used | 🟡 | ignored |
 | `@shapeG` | 1857 (9) | guid | Object the path moves | ✅ | parsed |
 | `@shdw` | 1857 (9) | bool, token | Object attributes a path also carries; not used | 🟡 | ignored |
@@ -337,7 +337,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 81 (6) |  |  | ❓ | ignored |
+| (element) | 81 (6) |  | Timeline marker: name and time | 🟡 | ignored |
 | `@g` | 81 (6) | guid |  | ❓ | ignored |
 | `@id` | 81 (6) | int [1.0 … 9.0] |  | ❓ | ignored |
 | `@name` | 81 (6) | text |  | ❓ | ignored |
@@ -350,7 +350,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2985 (29) |  |  | ❓ | ignored |
+| (element) | 2985 (29) |  | Timeline markers | 🟡 | ignored |
 | `@nextId` | 2985 (29) | int [0.0 … 9.0] |  | ❓ | ignored |
 
 ### `paraTmCtx`

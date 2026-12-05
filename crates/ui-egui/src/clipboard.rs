@@ -250,7 +250,8 @@ fn action_refs_only_copied(action: &Action, copied: &BTreeSet<String>) -> bool {
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }
         | Action::ResetTimer { timer: object }
-        | Action::MoveOnPath { object, .. } => copied.contains(object),
+        | Action::MoveOnPath { object, .. }
+        | Action::Emphasize { object, .. } => copied.contains(object),
         Action::JumpToSlide { .. }
         | Action::ShowLayer { .. }
         | Action::HideLayer { .. }

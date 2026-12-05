@@ -174,6 +174,92 @@ pub fn insert_shape(editor: &mut Editor, kind: ShapeKind) {
     editor.ui.draw = None;
 }
 
+/// `base` numbered with the first free `base n` among the current slide's object names.
+pub(crate) fn next_object_name(editor: &Editor, base: &str) -> String {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return base.to_owned();
+    };
+    for n in 1..=10_000u32 {
+        let candidate = format!("{base} {n}");
+        let taken = slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
+            .any(|object| object.name == candidate);
+        if !taken {
+            return candidate;
+        }
+    }
+    base.to_owned()
+}
+
+/// Insert › Spotlight. With objects selected it adds a spotlight linked to them at once
+/// (a wholly selected group is linked by its group id; spotlights are left out); with none
+/// it opens the shape gallery without the draw tools, whose pick arms
+/// [`PlacementTool::Spotlight`].
+pub fn insert_spotlight(editor: &mut Editor, _requests: &mut Vec<EditorRequest>) {
+    editor.flush_pending_edits();
+    let selected = editor.selection.ids();
+    if selected.is_empty() {
+        editor.ui.shape_gallery_category = None;
+        editor.ui.shape_gallery_query.clear();
+        editor.ui.shape_gallery_spotlight = true;
+        editor.ui.show_shape_gallery_window = true;
+        return;
+    }
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return;
+    };
+    let mut targets: Vec<String> = Vec::new();
+    for id in &selected {
+        let Some((obj, _)) = slide.object(id) else {
+            continue;
+        };
+        if matches!(obj.kind, coursecraft_course::ObjectKind::Spotlight { .. }) {
+            continue;
+        }
+        let whole_group = obj.group.as_deref().filter(|gid| {
+            slide.group(gid).is_some()
+                && slide
+                    .group_members(gid)
+                    .iter()
+                    .all(|member| selected.contains(&member.id))
+        });
+        let target = whole_group.map_or_else(|| id.clone(), str::to_owned);
+        if !targets.contains(&target) {
+            targets.push(target);
+        }
+    }
+    if targets.is_empty() {
+        editor.set_status(crate::tl!("Select the objects to light up first"));
+        return;
+    }
+    let name = next_object_name(editor, "Spotlight");
+    let result = editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": editor.selection.slide,
+            "layer": editor.selection.layer,
+            "kind": { "type": "spotlight", "targets": targets },
+            "name": name,
+        }),
+    );
+    if let Some(id) = result
+        .as_ref()
+        .and_then(|r| r.get("id"))
+        .and_then(serde_json::Value::as_str)
+    {
+        editor.selection.set_many([id.to_owned()]);
+    }
+}
+
+/// Arm the placement tool for a standalone spotlight whose hole is `kind`.
+pub fn insert_spotlight_shape(editor: &mut Editor, kind: ShapeKind) {
+    editor.ui.placement_tool = Some(PlacementTool::Spotlight(kind));
+    editor.ui.placement_drag = None;
+    editor.ui.draw = None;
+}
+
 /// Arm a drawing tool.
 pub fn insert_draw(editor: &mut Editor, tool: DrawTool) {
     editor.ui.placement_tool = Some(PlacementTool::Draw(tool));

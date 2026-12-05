@@ -754,11 +754,11 @@ element! {
         positive_completion: Flag = "positiveCompletion",
         /// `@randomMax`: Highest random number.
         ///
-        /// 🟡 Import: ignored. Seen as: int [0.0 … 20.0].
+        /// 🟡 Import: mapped. Seen as: int [0.0 … 20.0].
         random_max: Num = "randomMax",
         /// `@randomMin`: Lowest random number.
         ///
-        /// 🟡 Import: ignored. Seen as: int [0.0 … 9.0].
+        /// 🟡 Import: mapped. Seen as: int [0.0 … 9.0].
         random_min: Num = "randomMin",
         /// `@resumeG`: Target of `ResumeTimeline`, read as `@pauseG`.
         ///
@@ -770,7 +770,7 @@ element! {
         time: Duration = "time",
         /// `@useRandom`: Assign a random number between `@randomMin` and `@randomMax`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         use_random: Flag = "useRandom",
         /// `@useVar`: Take the value from a variable instead of a literal.
         ///

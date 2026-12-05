@@ -26,8 +26,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| (text) | 1 (1) | token |  | ❓ | ignored |
+| (element) | 1 (1) |  | Player trigger action | 🟡 | ignored |
+| (text) | 1 (1) | token | The setting's value | 🟡 | ignored |
 
 ### `AssetGuid`
 
@@ -44,8 +44,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | guid |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player data block id | 🟡 | ignored |
+| (text) | 29 (29) | guid | The setting's value | 🟡 | ignored |
 
 ### `ChicoStageObjectId`
 
@@ -69,8 +69,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Show result icons in the player menu | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `Icon`
 
@@ -87,8 +87,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Whether the player settings are the master copy | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `IsUserDefinedTitle`
 
@@ -96,8 +96,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Whether the author typed the title shown in the player | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `LanguageControlsTextDirection`
 
@@ -105,8 +105,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
-| (text) | 5 (5) | bool |  | ❓ | ignored |
+| (element) | 5 (5) |  | The player language sets the text direction | 🟡 | ignored |
+| (text) | 5 (5) | bool | The setting's value | 🟡 | ignored |
 
 ### `MenuFlow`
 
@@ -114,8 +114,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | token |  | ❓ | ignored |
+| (element) | 29 (29) |  | How the menu lets the learner move (free or restricted) | 🟡 | ignored |
+| (text) | 29 (29) | token | The setting's value | 🟡 | ignored |
 | (text) = `free` | 28 (28) |  |  | ❓ | ignored |
 | (text) = `restricted` | 1 (1) |  |  | ❓ | ignored |
 
@@ -125,8 +125,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Whether the player settings were changed from the preset | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `NewMotionPath`
 
@@ -143,8 +143,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
+| (element) | 27 (27) |  | Kind of the player's Next button | 🟡 | ignored |
+| (text) | 27 (27) | token | The setting's value | 🟡 | ignored |
 | (text) = `icon` | 25 (25) |  |  | ❓ | ignored |
 | (text) = `icontext` | 2 (2) |  |  | ❓ | ignored |
 
@@ -154,8 +154,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
+| (element) | 27 (27) |  | Kind of the player's Previous button | 🟡 | ignored |
+| (text) | 27 (27) | token | The setting's value | 🟡 | ignored |
 | (text) = `icon` | 25 (25) |  |  | ❓ | ignored |
 | (text) = `icontext` | 2 (2) |  |  | ❓ | ignored |
 
@@ -165,8 +165,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 9 (9) |  | Show the search box in the menu tab | 🟡 | ignored |
+| (text) | 9 (9) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowClosedCaptionsControl`
 
@@ -174,8 +174,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 9 (9) |  | Show the captions control | 🟡 | ignored |
+| (text) | 9 (9) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowFullscreenControl`
 
@@ -183,8 +183,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| (text) | 8 (8) | bool |  | ❓ | ignored |
+| (element) | 8 (8) |  | Show the full screen control | 🟡 | ignored |
+| (text) | 8 (8) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowPlaybackSpeedControl`
 
@@ -192,8 +192,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| (text) | 8 (8) | bool |  | ❓ | ignored |
+| (element) | 8 (8) |  | Show the playback speed control | 🟡 | ignored |
+| (text) | 8 (8) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowPresenter`
 
@@ -201,8 +201,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Show the presenter | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowSeekBar`
 
@@ -210,8 +210,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 9 (9) |  | Show the seek bar | 🟡 | ignored |
+| (text) | 9 (9) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowSettingsControl`
 
@@ -219,8 +219,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 9 (9) |  | Show the settings control | 🟡 | ignored |
+| (text) | 9 (9) | bool | The setting's value | 🟡 | ignored |
 
 ### `ShowVolumeControl`
 
@@ -228,8 +228,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 9 (9) |  | Show the volume control | 🟡 | ignored |
+| (text) | 9 (9) | bool | The setting's value | 🟡 | ignored |
 
 ### `SubmitButtonType`
 
@@ -237,8 +237,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
+| (element) | 27 (27) |  | Kind of the player's Submit button | 🟡 | ignored |
+| (text) | 27 (27) | token | The setting's value | 🟡 | ignored |
 | (text) = `icon` | 25 (25) |  |  | ❓ | ignored |
 | (text) = `icontext` | 2 (2) |  |  | ❓ | ignored |
 
@@ -248,8 +248,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 7 (7) | token |  | ❓ | ignored |
+| (element) | 29 (29) |  | How the player shows the timer | 🟡 | ignored |
+| (text) | 7 (7) | token | The setting's value | 🟡 | ignored |
 | (text) = `elapsed` | 4 (4) |  |  | ❓ | ignored |
 | (text) = `none` | 2 (2) |  |  | ❓ | ignored |
 | (text) = `totalelapsed` | 1 (1) |  |  | ❓ | ignored |
@@ -269,7 +269,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18 (18) |  |  | ❓ | ignored |
+| (element) | 18 (18) |  | Player accessibility settings | 🟡 | ignored |
 | `@skipnavigation` | 18 (18) | bool |  | ❓ | ignored |
 
 ### `browseroptions`
@@ -278,7 +278,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
+| (element) | 2 (2) |  | Window options for opening content | 🟡 | ignored |
 | `@action` | 2 (2) | token |  | ❓ | ignored |
 | `@browserControls` | 2 (2) | token |  | ❓ | ignored |
 | `@customwindowsize` | 2 (2) | token |  | ❓ | ignored |
@@ -290,7 +290,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Browser and window size settings of the published player | 🟡 | ignored |
 | `@allowresize` | 29 (29) | bool |  | ❓ | ignored |
 | `@browsersize` | 29 (29) | token |  | ❓ | ignored |
 | `@browsersize` = `Optimal` | 27 (27) |  |  | ❓ | ignored |
@@ -315,8 +315,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | bool |  | ❓ | ignored |
+| (element) | 27 (27) |  | Player without its frame | 🟡 | ignored |
+| (text) | 27 (27) | bool | The setting's value | 🟡 | ignored |
 
 ### `clickoutsideobjectguids`
 
@@ -332,9 +332,9 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 14536 (29) |  |  | ❓ | ignored |
+| (element) | 14536 (29) |  | One player colour: name, value, alpha, gradient stop | 🟡 | ignored |
 | `@alpha` | 7637 (29) | int [0.0 … 100.0] |  | ❓ | ignored |
-| `@name` | 6899 (29) | token |  | ❓ | ignored |
+| `@name` | 6899 (29) | token | Name of the player colour slot | 🟡 | ignored |
 | `@rgb` | 7637 (29) | token |  | ❓ | ignored |
 | `@stop` | 7637 (29) | int [0.0 … 255.0] |  | ❓ | ignored |
 
@@ -344,8 +344,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1193 (29) |  |  | ❓ | ignored |
-| `@name` | 1193 (29) | token |  | ❓ | ignored |
+| (element) | 1193 (29) |  | Group of player colours | 🟡 | ignored |
+| `@name` | 1193 (29) | token | Name of the group of player colour slots | 🟡 | ignored |
 
 ### `colors`
 
@@ -353,7 +353,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6906 (29) |  |  | ❓ | ignored |
+| (element) | 6906 (29) |  | List of player colours | 🟡 | ignored |
 
 ### `colorscheme`
 
@@ -361,8 +361,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@name` | 29 (29) | token |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player colour scheme | 🟡 | ignored |
+| `@name` | 29 (29) | token | Name of the player colour scheme | 🟡 | ignored |
 | `@theme` | 28 (28) | empty |  | ❓ | ignored |
 
 ### `conditions`
@@ -379,7 +379,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player control options | 🟡 | ignored |
 
 ### `courseThumbnail`
 
@@ -387,7 +387,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 8 (8) |  | Course thumbnail picture | 🟡 | ignored |
 | `@AssetName` | 8 (8) | empty |  | ❓ | ignored |
 | `@assetguid` | 8 (8) | guid |  | ❓ | ignored |
 | `@imageSourceType` | 8 (8) | empty |  | ❓ | ignored |
@@ -406,7 +406,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 8 (8) |  | Custom player colours | 🟡 | ignored |
 
 ### `dark`
 
@@ -414,7 +414,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 8 (8) |  | Dark variant of the player theme | 🟡 | ignored |
 
 ### `dropobjectguids`
 
@@ -430,7 +430,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6906 (29) |  |  | ❓ | ignored |
+| (element) | 6906 (29) |  | Player colour fill: kind and rotation | 🟡 | ignored |
 | `@rotation` | 6906 (29) | int [0.0 … 90.0] |  | ❓ | ignored |
 | `@type` | 6901 (29) | token |  | ❓ | ignored |
 
@@ -440,7 +440,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 56 (29) |  |  | ❓ | ignored |
+| (element) | 56 (29) |  | Colours of the player frame | 🟡 | ignored |
 
 ### `glossary`
 
@@ -448,7 +448,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player glossary | 🟡 | ignored |
 
 ### `group_colors`
 
@@ -456,7 +456,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1193 (29) |  |  | ❓ | ignored |
+| (element) | 1193 (29) |  | Colours of one player colour group | 🟡 | ignored |
 
 ### `hoverobjectguids`
 
@@ -489,7 +489,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 58 (29) |  |  | ❓ | ignored |
+| (element) | 58 (29) |  | List of items | 🟡 | ignored |
 
 ### `light`
 
@@ -497,7 +497,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 8 (8) |  | Light variant of the player theme | 🟡 | ignored |
 
 ### `link`
 
@@ -505,7 +505,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Player resource link | 🟡 | ignored |
 | `@alignment` | 3 (3) | token |  | ❓ | ignored |
 | `@checked` | 3 (3) | bool |  | ❓ | ignored |
 | `@id` | 3 (3) | token |  | ❓ | ignored |
@@ -518,7 +518,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player resource links | 🟡 | ignored |
 
 ### `listitem`
 
@@ -526,13 +526,13 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 116 (29) |  |  | ❓ | ignored |
+| (element) | 116 (29) |  | One player list item | 🟡 | ignored |
 | `@description` | 100 (25) | token |  | ❓ | ignored |
 | `@group` | 116 (29) | token |  | ❓ | ignored |
 | `@group` = `sidebar` | 86 (29) |  |  | ❓ | ignored |
 | `@group` = `linkright` | 30 (29) |  |  | ❓ | ignored |
 | `@index` | 116 (29) | int [-1.0 … 2.0] |  | ❓ | ignored |
-| `@name` | 116 (29) | token |  | ❓ | ignored |
+| `@name` | 116 (29) | token | Name of the list item | 🟡 | ignored |
 | `@value` | 116 (29) | bool |  | ❓ | ignored |
 
 ### `listitems`
@@ -541,7 +541,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player list items | 🟡 | ignored |
 
 ### `localizedDescription`
 
@@ -557,7 +557,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player logo picture | 🟡 | ignored |
 | `@AssetName` | 29 (29) | empty |  | ❓ | ignored |
 | `@assetguid` | 29 (29) | guid |  | ❓ | ignored |
 | `@imageSourceType` | 8 (8) | empty |  | ❓ | ignored |
@@ -568,7 +568,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 8 (8) |  | Alt text of the player logo | 🟡 | ignored |
 | `@altText` | 8 (8) | empty |  | ❓ | ignored |
 | `@defaultAltText` | 8 (8) | empty |  | ❓ | ignored |
 | `@enabled` | 8 (8) | bool |  | ❓ | ignored |
@@ -579,7 +579,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player navigation settings | 🟡 | ignored |
 | `@allowfinishwithoutanswering` | 29 (29) | bool |  | ❓ | ignored |
 | `@answersubmission` | 17 (17) | token |  | ❓ | ignored |
 | `@forcescroll` | 29 (29) | bool |  | ❓ | ignored |
@@ -590,13 +590,13 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 888 (29) |  |  | ❓ | ignored |
+| (element) | 888 (29) |  | One player option | 🟡 | ignored |
 | `@adaptiveVideo` | 2 (2) | bool |  | ❓ | ignored |
 | `@audio` | 21 (21) | int [48.0 … 160.0] |  | ❓ | ignored |
 | `@default` | 116 (29) | bool, empty |  | ❓ | ignored |
 | `@description` | 87 (29) | text, token |  | ❓ | ignored |
 | `@jpeg` | 21 (21) | int [80.0 … 100.0] |  | ❓ | ignored |
-| `@name` | 867 (29) | token |  | ❓ | ignored |
+| `@name` | 867 (29) | token | Name of the player option | 🟡 | ignored |
 | `@normalizeAudio` | 21 (21) | int [0.0 … 1.0] |  | ❓ | ignored |
 | `@type` | 119 (29) | token |  | ❓ | ignored |
 | `@type` = `boolean` | 58 (29) | with `@default`, `@description` |  | ❓ | ignored |
@@ -612,8 +612,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 145 (29) |  |  | ❓ | ignored |
-| `@name` | 145 (29) | token |  | ❓ | ignored |
+| (element) | 145 (29) |  | Group of player options | 🟡 | ignored |
+| `@name` | 145 (29) | token | Name of the group of player options | 🟡 | ignored |
 
 ### `optiongroups`
 
@@ -621,7 +621,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | List of player option groups | 🟡 | ignored |
 
 ### `optionlist`
 
@@ -629,8 +629,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@name` | 29 (29) | token |  | ❓ | ignored |
+| (element) | 29 (29) |  | List of player options | 🟡 | ignored |
+| `@name` | 29 (29) | token | Name of the list of player options | 🟡 | ignored |
 
 ### `options`
 
@@ -638,7 +638,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1001 (29) |  |  | ❓ | ignored |
+| (element) | 1001 (29) |  | Player options | 🟡 | ignored |
 | `@screenshotsize` | 2 (2) | int [0.0 … 1.0] |  | ❓ | ignored |
 | `@showlayers` | 2 (2) | bool |  | ❓ | ignored |
 | `@shownotes` | 2 (2) | bool |  | ❓ | ignored |
@@ -649,7 +649,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (2) |  |  | ❓ | ignored |
+| (element) | 3 (2) |  | Background of the page around the player | 🟡 | ignored |
 
 ### `player`
 
@@ -666,7 +666,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@guid` | 29 (29) | guid |  | ❓ | ignored |
 | `@inheritedfrom` | 29 (29) | text |  | ❓ | ignored |
 | `@modified` | 29 (29) | bool |  | ❓ | ignored |
-| `@name` | 29 (29) | text |  | ❓ | ignored |
+| `@name` | 29 (29) | text | Name of the player preset | 🟡 | ignored |
 | `@product` | 29 (29) | token |  | ❓ | ignored |
 | `@restrictbuttons` | 28 (28) | bool |  | ❓ | ignored |
 | `@soundeffects` | 1 (1) | bool |  | ❓ | ignored |
@@ -680,8 +680,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
+| (element) | 27 (27) |  | Kind of player: `unified` (the modern player) or `classic` | 🟡 | ignored |
+| (text) | 27 (27) | token | The setting's value | 🟡 | ignored |
 | (text) = `unified` | 25 (25) |  |  | ❓ | ignored |
 | (text) = `classic` | 2 (2) |  |  | ❓ | ignored |
 
@@ -691,7 +691,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 850 (29) |  |  | ❓ | ignored |
+| (element) | 850 (29) |  | Player properties | 🟡 | ignored |
 
 ### `property`
 
@@ -699,7 +699,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 72 (25) |  |  | ❓ | ignored |
+| (element) | 72 (25) |  | One player property: name and value | 🟡 | ignored |
 | `@name` | 72 (25) | token |  | ❓ | ignored |
 | `@value` | 72 (25) | int [0.0 … 0.0] |  | ❓ | ignored |
 
@@ -709,7 +709,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player resources | 🟡 | ignored |
 | `@description` | 29 (29) | text |  | ❓ | ignored |
 
 ### `resumesettings`
@@ -718,7 +718,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player resume settings | 🟡 | ignored |
 | `@ignorecookie` | 29 (29) | bool |  | ❓ | ignored |
 | `@restartresume` | 29 (29) | token |  | ❓ | ignored |
 | `@restartresume` = `Prompt` | 27 (27) |  |  | ❓ | ignored |
@@ -730,8 +730,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Right-to-left player layout | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `searchboxinmenutab`
 
@@ -739,8 +739,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Show the search box in the menu tab | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `settingsAnalytics`
 
@@ -748,7 +748,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 8 (8) |  | Hash of the player settings, for analytics | 🟡 | ignored |
 | `@hashCode` | 8 (8) | int [-1032465494.0 … 1650340070.0] |  | ❓ | ignored |
 
 ### `showclosedcaptionscontrol`
@@ -757,8 +757,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 28 (28) |  |  | ❓ | ignored |
-| (text) | 28 (28) | bool |  | ❓ | ignored |
+| (element) | 28 (28) |  | Show the captions control | 🟡 | ignored |
+| (text) | 28 (28) | bool | The setting's value | 🟡 | ignored |
 
 ### `showseekbar`
 
@@ -766,8 +766,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Show the seek bar | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `showsettingscontrol`
 
@@ -775,8 +775,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 10 (10) |  |  | ❓ | ignored |
-| (text) | 10 (10) | bool |  | ❓ | ignored |
+| (element) | 10 (10) |  | Show the settings control | 🟡 | ignored |
+| (text) | 10 (10) | bool | The setting's value | 🟡 | ignored |
 
 ### `showvolumecontrol`
 
@@ -784,8 +784,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 29 (29) |  | Show the volume control | 🟡 | ignored |
+| (text) | 29 (29) | bool | The setting's value | 🟡 | ignored |
 
 ### `statesobjectsguids`
 
@@ -820,7 +820,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@products` = `sl,qm,en` | 58 (29) |  |  | ❓ | ignored |
 | `@products` = `pr` | 56 (28) |  |  | ❓ | ignored |
 | `@products` = `sl,qm,en,pr` | 29 (29) |  |  | ❓ | ignored |
-| (text) | 5045 (29) | text, token |  | ❓ | ignored |
+| (text) | 5045 (29) | text, token | The setting's value | 🟡 | ignored |
 
 ### `strings`
 
@@ -828,7 +828,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player text strings | 🟡 | ignored |
 
 ### `terms`
 
@@ -836,7 +836,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Glossary terms | 🟡 | ignored |
 
 ### `textlabels`
 
@@ -844,7 +844,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Player text labels for one language | 🟡 | ignored |
 | `@code` | 29 (29) | token |  | ❓ | ignored |
 | `@code` = `en-US` | 28 (28) |  |  | ❓ | ignored |
 | `@code` = `it-IT` | 1 (1) |  |  | ❓ | ignored |
@@ -857,8 +857,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| (text) | 8 (8) | token |  | ❓ | ignored |
+| (element) | 8 (8) |  | Player theme kind (light, dark or custom) | 🟡 | ignored |
+| (text) | 8 (8) | token | The setting's value | 🟡 | ignored |
 | (text) = `dark` | 6 (6) |  |  | ❓ | ignored |
 | (text) = `light` | 2 (2) |  |  | ❓ | ignored |
 
@@ -868,7 +868,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 39 (27) |  |  | ❓ | ignored |
+| (element) | 39 (27) |  | Player theme colour | 🟡 | ignored |
 
 ### `trigger`
 
@@ -876,7 +876,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Player trigger | 🟡 | ignored |
 | `@HasCustomEditor` | 3 (3) | bool |  | ❓ | ignored |
 | `@alloweditofdata` | 3 (3) | token |  | ❓ | ignored |
 | `@g` | 3 (3) | guid |  | ❓ | ignored |
@@ -890,7 +890,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Player trigger data | 🟡 | ignored |
 | `@actionName` | 3 (3) | token |  | ❓ | ignored |
 | `@actionsubtype` | 3 (3) | token |  | ❓ | ignored |
 | `@animationGuid` | 3 (3) | guid |  | ❓ | ignored |
@@ -955,7 +955,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Player triggers | 🟡 | ignored |
 
 ### `unifiedcolorscheme`
 
@@ -963,7 +963,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
+| (element) | 27 (27) |  | Player colour scheme shared by classic and modern players | 🟡 | ignored |
 | `@name` | 27 (27) | text |  | ❓ | ignored |
 | `@theme` | 27 (27) | token |  | ❓ | ignored |
 

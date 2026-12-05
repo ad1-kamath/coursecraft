@@ -1691,6 +1691,7 @@ pub(super) fn kind_prefix(kind: &ObjectKind) -> &'static str {
         ObjectKind::Path { .. } => "path",
         ObjectKind::Icon { .. } => "icon",
         ObjectKind::Table { .. } => "table",
+        ObjectKind::Spotlight { .. } => "spotlight",
     }
 }
 
@@ -1826,7 +1827,8 @@ fn remap_value_source(
         coursecraft_course::ValueSource::Variable { variable } => {
             remap_variable_name(variable, objects, course)
         }
-        coursecraft_course::ValueSource::Constant(_) => true,
+        coursecraft_course::ValueSource::Constant(_)
+        | coursecraft_course::ValueSource::Random { .. } => true,
     }
 }
 
@@ -1900,7 +1902,8 @@ fn remap_action(action: &mut Action, r: &Remap<'_>) -> bool {
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }
         | Action::ResetTimer { timer: object }
-        | Action::MoveOnPath { object, .. } => remap_object(object, r),
+        | Action::MoveOnPath { object, .. }
+        | Action::Emphasize { object, .. } => remap_object(object, r),
         Action::SetVariable {
             variable, value, ..
         } => {
@@ -2134,6 +2137,7 @@ fn remap_copied_group_list(
     taken: &mut BTreeSet<String>,
     object_map: &BTreeMap<String, String>,
     trigger_targets: &mut BTreeMap<String, String>,
+    all_groups: &mut BTreeMap<String, String>,
 ) {
     if groups.is_empty() {
         return;
@@ -2145,6 +2149,7 @@ fn remap_copied_group_list(
         taken.insert(new_id.clone());
         group.id = new_id.clone();
         group_map.insert(old_id.clone(), new_id.clone());
+        all_groups.insert(old_id.clone(), new_id.clone());
         if group.interactive && !object_map.contains_key(&old_id) {
             trigger_targets.insert(old_id, new_id);
         }
@@ -2156,14 +2161,17 @@ fn remap_copied_group_list(
     }
 }
 
+/// Give the copied slide's groups fresh ids. Returns the trigger-target map (objects and
+/// interactive groups) and the map of every copied group.
 fn remap_copied_slide_groups(
     slide: &mut Slide,
     taken: &mut BTreeSet<String>,
     object_map: &BTreeMap<String, String>,
-) -> BTreeMap<String, String> {
+) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let mut trigger_targets = object_map.clone();
+    let mut all_groups = BTreeMap::new();
     if slide.groups.is_empty() && slide.layers.iter().all(|l| l.groups.is_empty()) {
-        return trigger_targets;
+        return (trigger_targets, all_groups);
     }
     taken.extend(super::all_group_ids(slide));
     remap_copied_group_list(
@@ -2172,6 +2180,7 @@ fn remap_copied_slide_groups(
         taken,
         object_map,
         &mut trigger_targets,
+        &mut all_groups,
     );
     for layer in &mut slide.layers {
         remap_copied_group_list(
@@ -2180,9 +2189,10 @@ fn remap_copied_slide_groups(
             taken,
             object_map,
             &mut trigger_targets,
+            &mut all_groups,
         );
     }
-    trigger_targets
+    (trigger_targets, all_groups)
 }
 
 /// Give a slide, its layers and objects fresh ids, then rewrite every internal
@@ -2219,11 +2229,25 @@ fn copy_slide(
         }
     }
 
-    let trigger_targets = remap_copied_slide_groups(&mut slide, &mut taken, &object_map);
+    let (trigger_targets, group_map) =
+        remap_copied_slide_groups(&mut slide, &mut taken, &object_map);
 
     remap_object_glues(&mut slide.objects, &object_map);
     for layer in &mut slide.layers {
         remap_object_glues(&mut layer.objects, &object_map);
+    }
+    // A spotlight follows the copies of its objects and groups.
+    for object in slide
+        .objects
+        .iter_mut()
+        .chain(slide.layers.iter_mut().flat_map(|l| l.objects.iter_mut()))
+    {
+        super::spotlight::remap_copied_targets(&mut object.kind, &|target| {
+            object_map
+                .get(target)
+                .or_else(|| group_map.get(target))
+                .cloned()
+        });
     }
 
     let new_slide_id = fresh_id("slide", course.all_slide_ids());

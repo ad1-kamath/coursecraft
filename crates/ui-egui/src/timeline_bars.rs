@@ -349,6 +349,7 @@ pub fn kind_icon(kind: &ObjectKind) -> Icon {
         ObjectKind::Path { .. } => Icon::Path,
         ObjectKind::Icon { .. } => Icon::Circle,
         ObjectKind::Table { .. } => Icon::Rows,
+        ObjectKind::Spotlight { .. } => Icon::Sun,
         #[allow(unreachable_patterns)]
         _ => Icon::Square,
     }

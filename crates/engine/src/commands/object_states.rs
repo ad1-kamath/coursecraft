@@ -842,6 +842,7 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
     let is_timer = slide
         .object(&oid)
         .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::Timer { .. }));
+    let removed_frame = slide.object(&oid).map(|(object, _)| object.frame);
     let before = slide.local_ids().count();
     slide.objects.retain(|o| o.id != oid);
     for l in &mut slide.layers {
@@ -853,6 +854,17 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
         )));
     }
     let removed_groups = super::remove_empty_group_records(slide);
+    // A spotlight stops following the deleted object (or the group that went with it); the last
+    // target going leaves a standalone rounded spotlight on its frame.
+    {
+        let gone: Vec<&str> = std::iter::once(oid.as_str())
+            .chain(removed_groups.iter().map(String::as_str))
+            .collect();
+        super::spotlight::rewrite_targets(slide, removed_frame, &|target| {
+            gone.contains(&target).then(Vec::new)
+        });
+        super::spotlight::sync_frames(slide);
+    }
     // A draggable object no longer lists the deleted object as a drop target.
     for object in slide
         .objects
@@ -1071,7 +1083,16 @@ pub(super) fn object_set_animation(s: &mut Session, p: &Json) -> Result<Json> {
             if a.duration_ms < 1 || a.duration_ms > 60000 {
                 return Err(bad(C, "animation duration_ms must be 1..=60000"));
             }
-            check_effect(C, &a.effect)?;
+            let is_spotlight = s
+                .course
+                .slide(&sid)
+                .and_then(|slide| slide.object(&oid))
+                .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::Spotlight { .. }));
+            if is_spotlight {
+                check_spotlight_effect(C, &a)?;
+            } else {
+                check_effect(C, &a.effect)?;
+            }
             Some(a)
         }
     };
@@ -1115,6 +1136,12 @@ pub(super) fn object_set_animation(s: &mut Session, p: &Json) -> Result<Json> {
 /// the parser and validator only warn.)
 fn check_effect(cmd: &str, effect: &coursecraft_course::AnimEffect) -> Result<()> {
     let Some(def) = effect.def() else {
+        if coursecraft_course::spotlight_effect_def(&effect.id).is_some() {
+            return Err(bad(
+                cmd,
+                format!("effect {:?} is only for a spotlight", effect.id),
+            ));
+        }
         return Err(bad(
             cmd,
             format!(
@@ -1132,6 +1159,37 @@ fn check_effect(cmd: &str, effect: &coursecraft_course::AnimEffect) -> Result<()
     Ok(())
 }
 
+/// A spotlight takes only the effects of the spotlight registry, with no options or text
+/// sequence.
+fn check_spotlight_effect(cmd: &str, animation: &Animation) -> Result<()> {
+    if coursecraft_course::spotlight_effect_def(&animation.effect.id).is_none() {
+        return Err(bad(
+            cmd,
+            format!(
+                "a spotlight cannot use the effect {:?}; `animation.effects` lists them under `spotlight`",
+                animation.effect.id
+            ),
+        ));
+    }
+    let bare = coursecraft_course::AnimEffect {
+        id: animation.effect.id.clone(),
+        ..coursecraft_course::AnimEffect::default()
+    };
+    if animation.effect != bare {
+        return Err(bad(
+            cmd,
+            "a spotlight effect takes no options (no direction, shape, spokes, orientation, distance or turn)",
+        ));
+    }
+    if !animation.sequence.is_as_one() {
+        return Err(bad(
+            cmd,
+            "a spotlight plays as one object; sequence must be as_one",
+        ));
+    }
+    Ok(())
+}
+
 /// `animation.effects`: the effect registries (entrance/exit and emphasis), for agents and
 /// tools.
 pub(super) fn animation_effects(_s: &mut Session, _p: &Json) -> Result<Json> {
@@ -1140,6 +1198,7 @@ pub(super) fn animation_effects(_s: &mut Session, _p: &Json) -> Result<Json> {
         "fallback": coursecraft_course::FALLBACK_EFFECT,
         "emphasis": coursecraft_course::EMPHASIS,
         "emphasis_fallback": coursecraft_course::FALLBACK_EMPHASIS,
+        "spotlight": coursecraft_course::SPOTLIGHT_EFFECTS,
     }))
 }
 

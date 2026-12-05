@@ -335,6 +335,77 @@ fn paint_pieces(painter: &Painter, art: Rect, pieces: Vec<Piece>, ink: Color32, 
     }
 }
 
+/// The sample a spotlight effect tile draws: `at` is the effect's progress (0 start, 1 end),
+/// `None` the still icon part way through.
+#[must_use]
+pub fn spotlight_sample(
+    id: &str,
+    exit: bool,
+    at: Option<f32>,
+) -> coursecraft_logic::spotlight::SpotlightEffectSample {
+    use coursecraft_logic::spotlight::{SpotlightPhase, sample_spotlight_effect};
+    let phase = if exit {
+        SpotlightPhase::Exit
+    } else {
+        SpotlightPhase::Entrance
+    };
+    sample_spotlight_effect(id, phase, at.unwrap_or(0.6), false)
+}
+
+/// Paint a spotlight effect's icon into `art`: the card is the target, `veil` dims the stage
+/// around its hole (outlined in `hole`), as `sample_spotlight_effect` says at `at`.
+pub fn paint_spotlight(
+    painter: &Painter,
+    art: Rect,
+    id: &str,
+    exit: bool,
+    veil: Color32,
+    hole: Color32,
+    at: Option<f32>,
+) {
+    let s = spotlight_sample(id, exit, at);
+    let k = (art.width() / STAGE.x).min(art.height() / STAGE.y);
+    let origin = art.center() - STAGE * k / 2.0;
+    let map = |p: Pos2| origin + p.to_vec2() * k;
+    let painter = painter.with_clip_rect(art.intersect(painter.clip_rect()));
+    let stage = Rect::from_min_max(map(Pos2::ZERO), map(pos2(STAGE.x, STAGE.y)));
+    let card = Rect::from_min_max(
+        map(pos2(CARD.x, CARD.y)),
+        map(pos2(CARD.x + CARD.w, CARD.y + CARD.h)),
+    );
+    painter.rect_filled(card, 2.0, washed(hole, None, 0.35));
+    // The hole grows from nothing to the card, then toward covering the stage.
+    let half = card.size() / 2.0 + vec2(2.0, 2.0) * k;
+    let cover = coursecraft_logic::spotlight::hole_scale_to_cover(
+        (STAGE.x / 2.0, STAGE.y / 2.0),
+        (CARD.w / 2.0 + 2.0, CARD.h / 2.0 + 2.0),
+        Size {
+            w: STAGE.x as u32,
+            h: STAGE.y as u32,
+        },
+    );
+    let grow = s.hole_scale * (1.0 + (cover - 1.0) * s.toward_cover);
+    let grow = if grow.is_finite() { grow.max(0.0) } else { 1.0 };
+    let gap = Rect::from_center_size(card.center(), half * 2.0 * grow);
+    let dim = washed(veil, None, s.veil_alpha * 0.7);
+    if dim.a() > 0 {
+        let gap = gap.intersect(stage);
+        for band in [
+            Rect::from_min_max(stage.min, pos2(stage.max.x, gap.min.y)),
+            Rect::from_min_max(pos2(stage.min.x, gap.max.y), stage.max),
+            Rect::from_min_max(pos2(stage.min.x, gap.min.y), pos2(gap.min.x, gap.max.y)),
+            Rect::from_min_max(pos2(gap.max.x, gap.min.y), pos2(stage.max.x, gap.max.y)),
+        ] {
+            if band.is_positive() {
+                painter.rect_filled(band, 0.0, dim);
+            }
+        }
+    }
+    if gap.is_positive() && s.veil_alpha > 0.0 {
+        painter.rect_stroke(gap, 2.0, Stroke::new(1.0, hole), egui::StrokeKind::Outside);
+    }
+}
+
 /// An option icon.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Glyph {

@@ -359,6 +359,8 @@ mod spacing_tests;
 #[cfg(test)]
 mod spell_check_tests;
 #[cfg(test)]
+mod spotlight_ui_tests;
+#[cfg(test)]
 mod style_toggles_tests;
 #[cfg(test)]
 mod templates_tests;

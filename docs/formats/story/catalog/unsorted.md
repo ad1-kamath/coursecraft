@@ -12,12 +12,12 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1033` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1036` | 1 (1) | text |  | ❓ | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses custom text styles | 🟡 | ignored |
+| `@description-10` | 1 (1) | text | Name of the feature in Spanish (language id 10) | 🟡 | ignored |
+| `@description-1033` | 1 (1) | text | Name of the feature in English (language id 1033) | 🟡 | ignored |
+| `@description-1036` | 1 (1) | text | Name of the feature in French (language id 1036) | 🟡 | ignored |
+| `@description-7` | 1 (1) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 1 (1) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `InsertSvgPicture2`
 
@@ -25,12 +25,12 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1033` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1036` | 1 (1) | text |  | ❓ | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses SVG pictures | 🟡 | ignored |
+| `@description-10` | 1 (1) | text | Name of the feature in Spanish (language id 10) | 🟡 | ignored |
+| `@description-1033` | 1 (1) | text | Name of the feature in English (language id 1033) | 🟡 | ignored |
+| `@description-1036` | 1 (1) | text | Name of the feature in French (language id 1036) | 🟡 | ignored |
+| `@description-7` | 1 (1) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 1 (1) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `QuestionCorrectVariable`
 
@@ -38,12 +38,12 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1033` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1036` | 1 (1) | text |  | ❓ | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses the built-in question-correct variable | 🟡 | ignored |
+| `@description-10` | 1 (1) | text | Name of the feature in Spanish (language id 10) | 🟡 | ignored |
+| `@description-1033` | 1 (1) | text | Name of the feature in English (language id 1033) | 🟡 | ignored |
+| `@description-1036` | 1 (1) | text | Name of the feature in French (language id 1036) | 🟡 | ignored |
+| `@description-7` | 1 (1) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 1 (1) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `RevisitQuestionNavigationOption`
 
@@ -51,12 +51,12 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1033` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1036` | 1 (1) | text |  | ❓ | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses the revisit option for question navigation | 🟡 | ignored |
+| `@description-10` | 1 (1) | text | Name of the feature in Spanish (language id 10) | 🟡 | ignored |
+| `@description-1033` | 1 (1) | text | Name of the feature in English (language id 1033) | 🟡 | ignored |
+| `@description-1036` | 1 (1) | text | Name of the feature in French (language id 1036) | 🟡 | ignored |
+| `@description-7` | 1 (1) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 1 (1) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `TextStyleHyperlinks`
 
@@ -64,12 +64,12 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1033` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1036` | 1 (1) | text |  | ❓ | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses hyperlink text styles | 🟡 | ignored |
+| `@description-10` | 1 (1) | text | Name of the feature in Spanish (language id 10) | 🟡 | ignored |
+| `@description-1033` | 1 (1) | text | Name of the feature in English (language id 1033) | 🟡 | ignored |
+| `@description-1036` | 1 (1) | text | Name of the feature in French (language id 1036) | 🟡 | ignored |
+| `@description-7` | 1 (1) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 1 (1) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `act`
 
@@ -124,28 +124,28 @@ Elements the census found that no area page claims yet. Move each block to its a
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 1 (1) |  | A question's title box → `text` object, the question's `prompt_object` | ✅ | mapped |
-| `@acc` | 1 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 1 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 1 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 1 (1) | token |  | ❓ | ignored |
-| `@g` | 1 (1) | guid |  | ❓ | ignored |
-| `@handCur` | 1 (1) | bool |  | ❓ | ignored |
-| `@horzAlign` | 1 (1) | token |  | ❓ | ignored |
-| `@id` | 1 (1) | int [-1.0 … -1.0] |  | ❓ | ignored |
-| `@initState` | 1 (1) | empty |  | ❓ | ignored |
-| `@name` | 1 (1) | text |  | ❓ | ignored |
-| `@rot` | 1 (1) | int [-1.0 … -1.0] |  | ❓ | ignored |
-| `@rtl` | 1 (1) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 1 (1) | token |  | ❓ | ignored |
-| `@shdw` | 1 (1) | token |  | ❓ | ignored |
-| `@state` | 1 (1) | int [107271.0 … 107271.0] |  | ❓ | ignored |
-| `@textDir` | 1 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 1 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 1 (1) | empty |  | ❓ | ignored |
-| `@verG` | 1 (1) | guid |  | ❓ | ignored |
-| `@vertAlign` | 1 (1) | token |  | ❓ | ignored |
-| `@wrap` | 1 (1) | token |  | ❓ | ignored |
-| `@zOrder` | 1 (1) | int [6.0 … 6.0] |  | ❓ | ignored |
+| `@acc` | 1 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 1 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 1 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 1 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@g` | 1 (1) | guid | Object id (GUID); triggers and conditions point at it | 🟡 | ignored |
+| `@handCur` | 1 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
+| `@horzAlign` | 1 (1) | token | Text alignment used when the paragraphs set none | 🟡 | ignored |
+| `@id` | 1 (1) | int [-1.0 … -1.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | ignored |
+| `@initState` | 1 (1) | empty | State shown when the slide starts | 🟡 | ignored |
+| `@name` | 1 (1) | text | Object name shown in the timeline | 🟡 | ignored |
+| `@rot` | 1 (1) | int [-1.0 … -1.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | ignored |
+| `@rtl` | 1 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 1 (1) | token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@shdw` | 1 (1) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@state` | 1 (1) | int [107271.0 … 107271.0] | Bit field of editor flags | 🟡 | ignored |
+| `@textDir` | 1 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 1 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 1 (1) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
+| `@verG` | 1 (1) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@vertAlign` | 1 (1) | token | Vertical text alignment | 🟡 | ignored |
+| `@wrap` | 1 (1) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@zOrder` | 1 (1) | int [6.0 … 6.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | ignored |
 
 ### `reviewItem`
 
@@ -153,8 +153,8 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 25 (1) |  |  | ❓ | ignored |
-| (text) | 25 (1) | guid |  | ❓ | ignored |
+| (element) | 25 (1) |  | Review comment item | 🟡 | ignored |
+| (text) | 25 (1) | guid | The setting's value | 🟡 | ignored |
 
 ### `svgasset`
 
@@ -162,7 +162,7 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 66 (1) |  |  | ❓ | ignored |
+| (element) | 66 (1) |  | SVG picture in the media library | 🟡 | ignored |
 | `@addDT` | 66 (1) | token |  | ❓ | ignored |
 | `@bytes` | 66 (1) | int [691.0 … 15195.0] |  | ❓ | ignored |
 | `@displayName` | 66 (1) | text, token |  | ❓ | ignored |
@@ -180,34 +180,34 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (1) |  |  | ❓ | ignored |
-| `@acc` | 3 (1) | bool |  | ❓ | ignored |
+| (element) | 3 (1) |  | True/false question object | 🟡 | ignored |
+| `@acc` | 3 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@allowDrop` | 3 (1) | bool |  | ❓ | ignored |
 | `@ansG` | 3 (1) | guid |  | ❓ | ignored |
-| `@autoFit` | 3 (1) | token |  | ❓ | ignored |
+| `@autoFit` | 3 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@canCopy` | 3 (1) | bool |  | ❓ | ignored |
 | `@canDel` | 3 (1) | bool |  | ❓ | ignored |
-| `@defHorzAlign` | 3 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 3 (1) | token |  | ❓ | ignored |
-| `@g` | 3 (1) | guid |  | ❓ | ignored |
+| `@defHorzAlign` | 3 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 3 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@g` | 3 (1) | guid | Object id (GUID); triggers and conditions point at it | 🟡 | ignored |
 | `@hScroll` | 3 (1) | bool |  | ❓ | ignored |
-| `@handCur` | 3 (1) | bool |  | ❓ | ignored |
-| `@horzAlign` | 3 (1) | token |  | ❓ | ignored |
-| `@id` | 3 (1) | int [1.0 … 1.0] |  | ❓ | ignored |
-| `@initState` | 3 (1) | empty |  | ❓ | ignored |
-| `@name` | 3 (1) | empty |  | ❓ | ignored |
-| `@rot` | 3 (1) | int [-1.0 … -1.0] |  | ❓ | ignored |
-| `@rtl` | 3 (1) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 3 (1) | token |  | ❓ | ignored |
-| `@shdw` | 3 (1) | token |  | ❓ | ignored |
-| `@state` | 3 (1) | int [107399.0 … 107399.0] |  | ❓ | ignored |
-| `@textDir` | 3 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 3 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 3 (1) | empty |  | ❓ | ignored |
-| `@verG` | 3 (1) | guid |  | ❓ | ignored |
-| `@vertAlign` | 3 (1) | token |  | ❓ | ignored |
-| `@wrap` | 3 (1) | bool |  | ❓ | ignored |
-| `@zOrder` | 3 (1) | int [2.0 … 2.0] |  | ❓ | ignored |
+| `@handCur` | 3 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
+| `@horzAlign` | 3 (1) | token | Text alignment used when the paragraphs set none | 🟡 | ignored |
+| `@id` | 3 (1) | int [1.0 … 1.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | ignored |
+| `@initState` | 3 (1) | empty | State shown when the slide starts | 🟡 | ignored |
+| `@name` | 3 (1) | empty | Object name shown in the timeline | 🟡 | ignored |
+| `@rot` | 3 (1) | int [-1.0 … -1.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | ignored |
+| `@rtl` | 3 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 3 (1) | token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@shdw` | 3 (1) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@state` | 3 (1) | int [107399.0 … 107399.0] | Bit field of editor flags | 🟡 | ignored |
+| `@textDir` | 3 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 3 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 3 (1) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
+| `@verG` | 3 (1) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@vertAlign` | 3 (1) | token | Vertical text alignment | 🟡 | ignored |
+| `@wrap` | 3 (1) | bool | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@zOrder` | 3 (1) | int [2.0 … 2.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | ignored |
 
 ### `ttsProps`
 
@@ -215,7 +215,7 @@ Elements the census found that no area page claims yet. Move each block to its a
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (1) |  |  | ❓ | ignored |
+| (element) | 8 (1) |  | Text-to-speech settings | 🟡 | ignored |
 | `@generateCC` | 8 (1) | bool |  | ❓ | ignored |
 | `@synthTxt` | 8 (1) | text |  | ❓ | ignored |
 

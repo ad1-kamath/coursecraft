@@ -152,6 +152,12 @@ pub enum Action {
         object: String,
         path: String,
     },
+    /// Play an emphasis effect on an object now, from rest, on the object's
+    /// timeline clock. `emphasis.start_ms` is ignored.
+    Emphasize {
+        object: String,
+        emphasis: super::objects::Emphasis,
+    },
     /// Pause a timeline: the trigger owner's (its layer, or the base slide) unless
     /// `timeline` names another one on the same slide.
     PauseTimeline {
@@ -259,7 +265,50 @@ pub enum CompletionStatus {
 #[serde(untagged)]
 pub enum ValueSource {
     Constant(Value),
-    Variable { variable: String },
+    Variable {
+        variable: String,
+    },
+    /// A whole number picked at random between `min` and `max` (both included)
+    /// each time the action runs. Only for `set_variable` on a number variable.
+    Random {
+        random: RandomRange,
+    },
+}
+
+/// Bounds of a [`ValueSource::Random`] value. Both ends are rounded to whole
+/// numbers and included; a reversed range is read the other way round.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RandomRange {
+    pub min: f64,
+    pub max: f64,
+}
+
+/// Largest absolute bound a random range may have (2^53, the last whole number an
+/// `f64` holds exactly).
+pub const RANDOM_BOUND_LIMIT: f64 = 9_007_199_254_740_992.0;
+
+impl RandomRange {
+    /// The whole-number bounds `(low, high)` with `low <= high`, or `None` when a
+    /// bound is not finite or beyond [`RANDOM_BOUND_LIMIT`].
+    #[must_use]
+    pub fn whole_bounds(&self) -> Option<(i64, i64)> {
+        let ok = |n: f64| n.is_finite() && n.abs() <= RANDOM_BOUND_LIMIT;
+        if !ok(self.min) || !ok(self.max) {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let (a, b) = (self.min.round() as i64, self.max.round() as i64);
+        Some((a.min(b), a.max(b)))
+    }
+
+    /// `random 1–20`, for maps and reports.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.whole_bounds().map_or_else(
+            || "random (invalid range)".to_owned(),
+            |(lo, hi)| format!("random {lo}–{hi}"),
+        )
+    }
 }
 
 impl ValueSource {
@@ -267,14 +316,14 @@ impl ValueSource {
     pub fn as_constant(&self) -> Option<&Value> {
         match self {
             Self::Constant(v) => Some(v),
-            Self::Variable { .. } => None,
+            Self::Variable { .. } | Self::Random { .. } => None,
         }
     }
 
     #[must_use]
     pub fn as_variable(&self) -> Option<&str> {
         match self {
-            Self::Constant(_) => None,
+            Self::Constant(_) | Self::Random { .. } => None,
             Self::Variable { variable } => Some(variable.as_str()),
         }
     }

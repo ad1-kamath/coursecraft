@@ -560,6 +560,15 @@ pub enum Visual {
     Icon(ResolvedIcon),
     /// A grid of rich-text cells with fills and borders.
     Table(ResolvedTable),
+    /// A spotlight's veil over the whole slide (`slide`, in slide coordinates)
+    /// with its holes. Never hit: clicks pass through to what is below.
+    Spotlight {
+        sample: coursecraft_logic::SpotlightSample,
+        slide: egui::Rect,
+        /// The spotlight's object id, so the editor can tell whose veil this is. It is
+        /// not a hit: the item's `hit` stays [`Hit::None`].
+        object: String,
+    },
 }
 
 /// A single item ready for drawing, positioned in slide coordinates.
@@ -2455,6 +2464,9 @@ fn compose_object_opts(
             loop_playback: *loop_playback,
             speed: coursecraft_course::clamp_lottie_speed(*speed),
         },
+        // A spotlight's veil follows the player's clock: `spotlight_item`
+        // draws it at play time.
+        ObjectKind::Spotlight { .. } => return None,
     };
 
     let visible = !matches!(visual, Visual::Audio { .. });
@@ -3531,12 +3543,16 @@ fn sample_base_object(
         .get(&obj.id)
         .copied()
         .unwrap_or((0.0, 0.0));
-    Some(coursecraft_logic::ObjectSample {
+    let moved = coursecraft_logic::ObjectSample {
         offset: (
             anim_sample.offset.0 + motion_offset.0 + drag_pos.0,
             anim_sample.offset.1 + motion_offset.1 + drag_pos.1,
         ),
         ..anim_sample
+    };
+    Some(match player.running_emphasis_sample(obj) {
+        Some(over) => moved.then(&over),
+        None => moved,
     })
 }
 
@@ -3559,7 +3575,12 @@ fn sample_base_object_parts(
         player.course().slide_size,
         reduced,
     )?;
-    let extra = (whole.offset.0 - own.offset.0, whole.offset.1 - own.offset.1);
+    let emph = player.running_emphasis_sample(obj);
+    let emph_offset = emph.as_ref().map_or((0.0, 0.0), |e| e.offset);
+    let extra = (
+        whole.offset.0 - own.offset.0 - emph_offset.0,
+        whole.offset.1 - own.offset.1 - emph_offset.1,
+    );
     let sampled = coursecraft_logic::sample_timed_parts_reduced(
         obj,
         player.state().base.ms,
@@ -3571,9 +3592,15 @@ fn sample_base_object_parts(
     Some(
         sampled
             .into_iter()
-            .map(|s| coursecraft_logic::ObjectSample {
-                offset: (s.offset.0 + extra.0, s.offset.1 + extra.1),
-                ..s
+            .map(|s| {
+                let s = coursecraft_logic::ObjectSample {
+                    offset: (s.offset.0 + extra.0, s.offset.1 + extra.1),
+                    ..s
+                };
+                match emph.as_ref() {
+                    Some(e) => s.then(e),
+                    None => s,
+                }
             })
             .collect(),
     )
@@ -3597,6 +3624,10 @@ fn push_base_items(
     let theme = Some(&player.course().theme);
     let base_clock_ms = player.state().base.ms;
     for obj in &slide.objects {
+        if matches!(obj.kind, ObjectKind::Spotlight { .. }) {
+            items.extend(spotlight_item(player, obj));
+            continue;
+        }
         let current_state = player.object_state(&obj.id).unwrap_or(obj.start_state());
         if current_state == "hidden" {
             continue;
@@ -3712,6 +3743,10 @@ fn push_layer_items(
             |c| c.ms,
         );
         for obj in &layer.objects {
+            if matches!(obj.kind, ObjectKind::Spotlight { .. }) {
+                items.extend(spotlight_item(player, obj));
+                continue;
+            }
             let current_state = player.object_state(&obj.id).unwrap_or(obj.start_state());
             if current_state == "hidden" || !is_visible_at(&obj.timing, layer_clock_ms) {
                 continue;
@@ -3928,6 +3963,75 @@ pub fn compose_with_pointer(
     pressed: Option<&str>,
 ) -> Vec<DrawItem> {
     compose_inner(player, hovered, pressed, None)
+}
+
+/// The veil of spotlight `obj` at the player's clock, over the whole slide,
+/// or `None` when it is not on screen. It never takes a press, so clicks
+/// reach whatever is below (triggers.md › Spotlight).
+fn spotlight_item(player: &Player<'_>, obj: &Object) -> Option<DrawItem> {
+    let sample = player.sample_spotlight(&obj.id)?;
+    let slide = crate::spotlight::slide_rect(player.course().slide_size);
+    Some(DrawItem {
+        hit: Hit::None,
+        rect: slide,
+        visual: Visual::Spotlight {
+            sample,
+            slide,
+            object: obj.id.clone(),
+        },
+        dimmed: false,
+        opacity: 1.0,
+        clip: None,
+        rotation: 0.0,
+        flip_h: false,
+        flip_v: false,
+        shadow: None,
+        glow: None,
+        media_time_ms: None,
+        links: Vec::new(),
+        show_table_overflow: false,
+        clip_rect: None,
+        mark: None,
+        is_state_extra: false,
+        anim: AnimLook::IDENTITY,
+        group_anim: None,
+    })
+}
+
+/// The spotlight's veil at rest ([`coursecraft_logic::spotlight_rest_sample`]), for the
+/// authoring canvas where no player runs. Never hit, and never drawn (opacity 0): it only
+/// keeps the spotlight's place in the drawing order, for the hole-outline hit test and for
+/// the editor's timeline preview, which swaps it for the veil at the playhead
+/// ([`coursecraft_logic::spotlight_timed_sample`]). A static slide shows no veil.
+fn authoring_spotlight_item(course: &Course, slide: &Slide, obj: &Object) -> Option<DrawItem> {
+    let (_, layer) = slide.object(&obj.id)?;
+    let sample = coursecraft_logic::spotlight_rest_sample(slide, layer, obj, course.slide_size)?;
+    let rect = crate::spotlight::slide_rect(course.slide_size);
+    Some(DrawItem {
+        hit: Hit::None,
+        rect,
+        visual: Visual::Spotlight {
+            sample,
+            slide: rect,
+            object: obj.id.clone(),
+        },
+        dimmed: false,
+        opacity: 0.0,
+        clip: None,
+        rotation: 0.0,
+        flip_h: false,
+        flip_v: false,
+        shadow: None,
+        glow: None,
+        media_time_ms: None,
+        links: Vec::new(),
+        show_table_overflow: false,
+        clip_rect: None,
+        mark: None,
+        is_state_extra: false,
+        anim: AnimLook::IDENTITY,
+        group_anim: None,
+    })
 }
 
 fn compose_inner(
@@ -4500,10 +4604,20 @@ pub fn slide_background_with_override<'a>(
 
 fn compose_authoring_object(
     course: &Course,
+    slide: &Slide,
     obj: &Object,
     theme: Option<&coursecraft_course::Theme>,
     text_style: Option<(&coursecraft_course::NamedTextStyle, &[String])>,
 ) -> Vec<DrawItem> {
+    // The veil keeps its place but draws only on the timeline, and never takes a hit.
+    if matches!(obj.kind, ObjectKind::Spotlight { .. }) {
+        if obj.editor_hidden {
+            return Vec::new();
+        }
+        return authoring_spotlight_item(course, slide, obj)
+            .into_iter()
+            .collect();
+    }
     if let Some((style, target_ids)) = text_style
         && matches!(obj.kind, ObjectKind::Text { .. })
         && target_ids.iter().any(|id| id == &obj.id)
@@ -4577,7 +4691,7 @@ pub fn compose_authoring_layers_with_override(
     // 2. Base objects
     if !hide_base {
         for obj in &slide.objects {
-            let mut obj_items = compose_authoring_object(course, obj, theme, ov.text_style);
+            let mut obj_items = compose_authoring_object(course, slide, obj, theme, ov.text_style);
             for item in &mut obj_items {
                 item.dimmed = item.dimmed || dim_base || obj.initial_state == "hidden";
             }
@@ -4654,7 +4768,7 @@ pub fn compose_authoring_layers_with_override(
             continue;
         }
         for obj in &layer.objects {
-            let mut obj_items = compose_authoring_object(course, obj, theme, ov.text_style);
+            let mut obj_items = compose_authoring_object(course, slide, obj, theme, ov.text_style);
             for item in &mut obj_items {
                 if is_extra {
                     item.hit = Hit::None;

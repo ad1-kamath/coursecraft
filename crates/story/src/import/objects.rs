@@ -77,6 +77,10 @@ pub(crate) struct SlideCx<'a> {
     pub(crate) present: HashSet<String>,
     /// Source motion-path GUID → (object id, path id).
     pub(crate) paths: HashMap<String, (String, String)>,
+    /// (object GUID, emphasis GUID) → the emphasis an Emphasize action plays, or the
+    /// name of an emphasis kind that has no equivalent. An emphasis GUID is unique
+    /// only inside its object: copies of an object keep it.
+    pub(crate) emphasis: HashMap<(String, String), Result<Value, String>>,
     /// Object id → its state names as CourseCraft stores them.
     pub(crate) states: HashMap<String, Vec<String>>,
     /// Object id → the variable an input object (slider, dial, text entry) writes.
@@ -133,6 +137,7 @@ impl<'a> SlideCx<'a> {
             skip_placeholders: false,
             placeholders: HashMap::new(),
             master_placeholders: HashMap::new(),
+            emphasis: HashMap::new(),
             counter: 0,
         }
     }
@@ -698,6 +703,20 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
             .find_map(|e| e.child("animEffect")?.child(key).and_then(first_child));
         if let Some(a) = effect {
             obj.insert(field.into(), animation(cx, scx, a));
+        }
+    }
+    // Emphasis effects wait on the object for an Emphasize trigger to play them.
+    if let (Some(shape), Some(list)) = (
+        guid(el, "g"),
+        el.child("animEffect").and_then(|a| a.child("emphAnims")),
+    ) {
+        for e in list.elements() {
+            if let Some(anim) = guid(e, "g") {
+                scx.emphasis.insert(
+                    (shape.to_owned(), anim.to_owned()),
+                    crate::import::timeline::emphasis(e),
+                );
+            }
         }
     }
     if let Some(group) = guid(el, "parentG").and_then(|g| scx.ids.get(g))

@@ -1345,6 +1345,48 @@ fn check_media_src(cx: &mut Ctx<'_>, src: &str) {
     }
 }
 
+/// A spotlight's own fields: its standalone shape, veil colour, opacity and padding.
+fn check_spotlight_kind(cx: &mut Ctx<'_>, kind: &ObjectKind) {
+    let ObjectKind::Spotlight {
+        targets,
+        shape,
+        veil,
+        opacity,
+        padding,
+        ..
+    } = kind
+    else {
+        return;
+    };
+    if targets.is_empty() && shape.is_none() {
+        cx.err_at(
+            "kind/shape",
+            "a spotlight without targets needs a shape for its hole",
+        );
+    }
+    if !veil.is_valid() {
+        cx.err_at(
+            "kind/veil",
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", veil.0),
+        );
+    }
+    if !opacity.is_finite() || !(0.0..=1.0).contains(opacity) {
+        cx.warn_at(
+            "kind/opacity",
+            "spotlight opacity must be in 0..=1; it is clamped",
+        );
+    }
+    if !padding.is_finite() || !(0.0..=crate::SPOTLIGHT_MAX_PADDING).contains(padding) {
+        cx.warn_at(
+            "kind/padding",
+            format!(
+                "spotlight padding must be in 0..={}; it is clamped",
+                crate::SPOTLIGHT_MAX_PADDING
+            ),
+        );
+    }
+}
+
 fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms: u32) {
     match &o.kind {
         ObjectKind::Shape { fill, .. } if !fill.is_valid() => {
@@ -1524,6 +1566,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                 );
             }
         }
+        ObjectKind::Spotlight { .. } => check_spotlight_kind(cx, &o.kind),
         ObjectKind::Button {
             fill,
             fill_style,
@@ -2000,13 +2043,57 @@ pub(super) fn check_animations(
 }
 
 fn check_object_animations(cx: &mut Ctx<'_>, o: &Object) {
+    // A spotlight's entrance and exit are checked against its own registry; only the emphasis
+    // checks of the generic path apply to it.
+    let spotlight = matches!(o.kind, ObjectKind::Spotlight { .. });
+    if spotlight {
+        check_spotlight_animations(cx, o);
+    }
     check_animations(
         cx,
-        o.entrance.as_ref(),
-        o.exit.as_ref(),
+        o.entrance.as_ref().filter(|_| !spotlight),
+        o.exit.as_ref().filter(|_| !spotlight),
         &o.emphasis,
         "an object",
     );
+}
+
+/// A spotlight plays only the effects in the spotlight registry, always as one object.
+fn check_spotlight_animations(cx: &mut Ctx<'_>, o: &Object) {
+    for (which, anim) in [("entrance", &o.entrance), ("exit", &o.exit)] {
+        let Some(anim) = anim else { continue };
+        if crate::spotlight_effect_def(&anim.effect.id).is_none() {
+            cx.err_at(
+                &format!("{which}/effect/type"),
+                format!(
+                    "a spotlight cannot use the effect `{}`; use appear, fade, grow or shrink",
+                    anim.effect.id
+                ),
+            );
+        }
+        if anim.duration_ms == 0 || anim.duration_ms > 60000 {
+            cx.err_at(
+                &format!("{which}/duration_ms"),
+                "animation duration_ms must be 1..=60000",
+            );
+        }
+        let bare = crate::AnimEffect {
+            id: anim.effect.id.clone(),
+            ..crate::AnimEffect::default()
+        };
+        if anim.effect != bare {
+            cx.err_at(
+                &format!("{which}/effect"),
+                "a spotlight effect takes no options (no direction, shape, spokes, orientation, distance or turn)",
+            );
+        }
+        if !anim.sequence.is_as_one() {
+            cx.err_at(
+                &format!("{which}/sequence"),
+                "a spotlight plays as one object; sequence must be as_one",
+            );
+        }
+    }
 }
 
 /// Warn about animations that the object's or group's time window or the timeline cuts off. The
