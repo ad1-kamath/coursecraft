@@ -630,14 +630,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
     } else {
         el
     };
-    let mut place_frame = frame(place);
-    if let Some((w, h)) = resized_size(scx, el)
-        && let Value::Object(f) = &mut place_frame
-    {
-        f.insert("w".into(), json!(w));
-        f.insert("h".into(), json!(h));
-    }
-    obj.insert("frame".into(), place_frame);
+    obj.insert("frame".into(), placed_frame(scx, el, place));
     let mut timing = timing(el);
     // An entrance played by paragraph starts when the first paragraph does, earlier
     // or later than the object's own start: the published player shows the object
@@ -875,6 +868,19 @@ pub(crate) fn normal_copy(el: &Item) -> Option<&Item> {
         .find(|s| state_name(s.attr("name").unwrap_or_default()) == "normal")?
         .child("shapeLst")
         .and_then(first_child)
+}
+
+/// The frame of `place`, at the size the player draws `el` when a group resize left
+/// its own `loc` behind (see `resized_size`).
+fn placed_frame(scx: &SlideCx<'_>, el: &Item, place: &Item) -> Value {
+    let mut place_frame = frame(place);
+    if let Some((w, h)) = resized_size(scx, el)
+        && let Value::Object(f) = &mut place_frame
+    {
+        f.insert("w".into(), json!(w));
+        f.insert("h".into(), json!(h));
+    }
+    place_frame
 }
 
 /// The object's rectangle from `loc` (absolute slide pixels).
