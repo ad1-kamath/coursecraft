@@ -428,68 +428,14 @@ fn d9_5_forbidden_content_on_master_slides() {
     h.editor.selection.slide = mid.clone();
     h.idle_frame();
 
-    // Engine refuses Audio, Video, Lottie, Layer, Trigger, Question, Draw on master ID.
-    assert!(
-        h.editor
-            .session
-            .execute(
-                "object.add",
-                &serde_json::json!({
-                    "slide": mid,
-                    "kind": { "type": "audio", "src": "a.wav" },
-                    "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
-                }),
-            )
-            .is_err()
-    );
-    assert!(
-        h.editor
-            .session
-            .execute(
-                "object.add",
-                &serde_json::json!({
-                    "slide": mid,
-                    "kind": { "type": "video", "src": "v.mp4" },
-                    "frame": { "x": 10.0, "y": 10.0, "w": 160.0, "h": 90.0 }
-                }),
-            )
-            .is_err()
-    );
-    assert!(
-        h.editor
-            .session
-            .execute(
-                "object.add",
-                &serde_json::json!({
-                    "slide": mid,
-                    "kind": { "type": "lottie", "src": "a.json" },
-                    "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 100.0 }
-                }),
-            )
-            .is_err()
-    );
+    // Engine refuses Layer, Question and Draw on a master. Media, states and triggers
+    // are allowed since M76 (interactive masters).
     assert!(
         h.editor
             .session
             .execute(
                 "layer.add",
                 &serde_json::json!({ "slide": mid, "name": "L" })
-            )
-            .is_err()
-    );
-    assert!(
-        h.editor
-            .session
-            .execute(
-                "trigger.add",
-                &serde_json::json!({
-                    "slide": mid,
-                    "trigger": {
-                        "id": "t1",
-                        "event": { "type": "timeline_starts" },
-                        "action": { "type": "pause_timeline" }
-                    }
-                }),
             )
             .is_err()
     );
@@ -511,6 +457,47 @@ fn d9_5_forbidden_content_on_master_slides() {
             )
             .is_err()
     );
+
+    // Since M76 a video and a trigger are accepted on a master.
+    let video = h
+        .editor
+        .session
+        .execute(
+            "object.add",
+            &serde_json::json!({
+                "slide": mid,
+                "kind": { "type": "video", "src": "v.mp4" },
+                "frame": { "x": 0, "y": 0, "w": 100, "h": 60 }
+            }),
+        )
+        .expect("object.add video on master");
+    let button = h
+        .editor
+        .session
+        .execute(
+            "object.add",
+            &serde_json::json!({
+                "slide": mid,
+                "kind": { "type": "button", "label": "Go" },
+                "frame": { "x": 0, "y": 70, "w": 100, "h": 40 }
+            }),
+        )
+        .expect("object.add button on master")["id"]
+        .clone();
+    assert!(video["id"].is_string());
+    h.editor
+        .session
+        .execute(
+            "trigger.add",
+            &serde_json::json!({
+                "slide": mid,
+                "trigger": {
+                    "action": { "action": "jump_to_slide", "target": "next" },
+                    "when": { "event": "click", "object": button }
+                }
+            }),
+        )
+        .expect("trigger.add on master");
 
     assert!(
         h.editor

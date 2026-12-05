@@ -30,6 +30,10 @@ pub(crate) enum PendingAction {
     ImportPptx,
     /// Import a specific PowerPoint file (for example from drag-and-drop).
     ImportPptxPath(PathBuf),
+    /// Pick a SCORM package (`.zip`) to import.
+    ImportScorm,
+    /// Import SCORM package bytes already read from this file (for example from drag-and-drop).
+    ImportScormBytes(PathBuf, Vec<u8>),
     /// Open this kept version as a new, unsaved copy.
     OpenVersion(PathBuf),
 }
@@ -81,6 +85,25 @@ pub(crate) fn title_changed(last: &mut Option<String>, title: &str) -> bool {
     }
     *last = Some(title.to_owned());
     true
+}
+
+/// The bytes of a `.zip` file when it is a SCORM package (a zip with `imsmanifest.xml` at its
+/// root). An unreadable or other file gives `None`, so it takes the usual path and error.
+fn read_scorm_zip(path: &Path) -> Option<Vec<u8>> {
+    if !has_extension_ignore_ascii_case(path, "zip") {
+        return None;
+    }
+    std::fs::read(path)
+        .ok()
+        .filter(|bytes| coursecraft_scorm_import::looks_like_scorm(bytes))
+}
+
+/// The course title an import falls back to: the file name without its extension.
+fn import_title(path: &Path) -> String {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Imported course")
+        .to_owned()
 }
 
 /// Restore prompt for `path` when a newer autosave exists next to it.
@@ -391,10 +414,10 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.ttf, *.otf)",
+                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
-                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "ttf", "otf",
+                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "srt", "ttf", "otf",
                 ],
             )
             .pick_files()
@@ -408,10 +431,10 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.ttf, *.otf)",
+                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
-                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "ttf", "otf",
+                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "srt", "ttf", "otf",
                 ],
             )
             .pick_file()
@@ -818,6 +841,10 @@ impl EditorApp {
             }
             return;
         }
+        if let Some(bytes) = read_scorm_zip(&path) {
+            self.finish_import_scorm(&bytes, &import_title(&path));
+            return;
+        }
         if let Some(prompt) = restore_prompt_for_path(&path) {
             self.restore_prompt = Some(prompt);
         } else {
@@ -890,6 +917,14 @@ impl EditorApp {
             }
             PendingAction::ImportPptxPath(path) => {
                 self.import_pptx_file(&path);
+            }
+            PendingAction::ImportScorm => {
+                if let Some(path) = files::pick_scorm_file() {
+                    self.import_scorm_file(&path);
+                }
+            }
+            PendingAction::ImportScormBytes(path, bytes) => {
+                self.finish_import_scorm(&bytes, &import_title(&path));
             }
         }
     }
@@ -1035,6 +1070,15 @@ impl EditorApp {
         if self.updates.request_check() == updates::CheckRequest::AlreadyChecking {
             self.editor
                 .set_status(coursecraft_ui_egui::tl!("Checking for updates…"));
+        }
+    }
+
+    /// Run an import that replaces the course now, or after the unsaved-changes prompt.
+    fn start_import(&mut self, action: PendingAction, ctx: &egui::Context) {
+        if self.project.is_dirty(&self.editor.session) {
+            self.pending_action = Some(action);
+        } else {
+            self.execute_pending_action(action, ctx);
         }
     }
 
@@ -1214,13 +1258,8 @@ impl EditorApp {
                     }
                 }
             }
-            EditorRequest::PickPptx => {
-                if self.project.is_dirty(&self.editor.session) {
-                    self.pending_action = Some(PendingAction::ImportPptx);
-                } else {
-                    self.execute_pending_action(PendingAction::ImportPptx, ctx);
-                }
-            }
+            EditorRequest::PickPptx => self.start_import(PendingAction::ImportPptx, ctx),
+            EditorRequest::PickScorm => self.start_import(PendingAction::ImportScorm, ctx),
             EditorRequest::PickDocument => {
                 if let Some(path) = files::pick_document_file() {
                     let name = path
@@ -1247,6 +1286,9 @@ impl EditorApp {
             }
             EditorRequest::SaveTranslation { xliff } => {
                 self.save_translation(&xliff);
+            }
+            EditorRequest::SaveText { text, file_name } => {
+                self.save_text(&text, &file_name);
             }
             EditorRequest::SaveImage {
                 png,
@@ -1518,6 +1560,13 @@ impl EditorApp {
                 self.guard_unsaved(PendingAction::ImportPptxPath(path.to_path_buf()), ctx);
                 continue;
             }
+            if let Some(bytes) = read_scorm_zip(path) {
+                self.guard_unsaved(
+                    PendingAction::ImportScormBytes(path.to_path_buf(), bytes),
+                    ctx,
+                );
+                continue;
+            }
             if lower.ends_with(".story") {
                 if coursecraft_story::IMPORT_ENABLED {
                     self.guard_unsaved(PendingAction::OpenPath(path.to_path_buf()), ctx);
@@ -1534,7 +1583,7 @@ impl EditorApp {
                 || lower.ends_with(".m4a");
             let is_video = lower.ends_with(".mp4") || lower.ends_with(".webm");
             let is_lottie = lower.ends_with(".lottie") || lower.ends_with(".json");
-            let is_vtt = lower.ends_with(".vtt");
+            let is_vtt = lower.ends_with(".vtt") || lower.ends_with(".srt");
             let is_image = lower.ends_with(".png")
                 || lower.ends_with(".jpg")
                 || lower.ends_with(".jpeg")
@@ -1632,6 +1681,17 @@ impl EditorApp {
         }
     }
 
+    /// Ask where to save a text file (such as the course report), then write it.
+    fn save_text(&mut self, text: &str, file_name: &str) {
+        let Some(path) = files::pick_text_save_file(file_name) else {
+            return;
+        };
+        match files::write_atomic(&path, text.as_bytes()) {
+            Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
+            Err(e) => self.error_modal = Some(format!("Failed to save {file_name}: {e}")),
+        }
+    }
+
     /// Ask where to save a rendered PNG, then write it.
     fn save_image(&mut self, png: &[u8], suggested_name: &str) {
         let Some(path) = files::pick_image_save_file(suggested_name) else {
@@ -1699,6 +1759,20 @@ impl EditorApp {
             self.editor.set_translation_report(
                 coursecraft_ui_egui::translation::import_report_text(&report),
             );
+        }
+    }
+
+    fn import_scorm_file(&mut self, path: &Path) {
+        match std::fs::read(path) {
+            Ok(bytes) => self.finish_import_scorm(&bytes, &import_title(path)),
+            Err(e) => {
+                let msg = coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read SCORM package: {error}",
+                    &[("error", &e.to_string())],
+                );
+                self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+                self.editor.ui.error_history.push(msg);
+            }
         }
     }
 
@@ -1794,6 +1868,32 @@ impl EditorApp {
         }
     }
 
+    /// Hand an installed-font index to the editor: the font lists, the provider that
+    /// draws installed fonts, and the cached index.
+    pub(crate) fn install_system_fonts(
+        &mut self,
+        index: std::sync::Arc<
+            coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex,
+        >,
+    ) {
+        self.editor.ui.system_fonts = Some(
+            index
+                .families()
+                .iter()
+                .map(|family| coursecraft_ui_egui::SystemFontChoice {
+                    name: family.name.clone(),
+                    embedding_restricted: family.embedding_restricted,
+                })
+                .collect(),
+        );
+        let provider: std::sync::Arc<dyn coursecraft_ui_egui::SystemFontProvider> =
+            std::sync::Arc::new(coursecraft_ui_egui::IndexFontProvider(
+                std::sync::Arc::clone(&index),
+            ));
+        self.editor.set_system_font_provider(Some(provider));
+        self.system_font_index = Some(index);
+    }
+
     /// Poll the background font scan and hand its result to the editor.
     pub(crate) fn poll_system_fonts(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.system_fonts_rx.take() else {
@@ -1801,22 +1901,7 @@ impl EditorApp {
         };
         match rx.try_recv() {
             Ok(index) => {
-                self.editor.ui.system_fonts = Some(
-                    index
-                        .families()
-                        .iter()
-                        .map(|family| coursecraft_ui_egui::SystemFontChoice {
-                            name: family.name.clone(),
-                            embedding_restricted: family.embedding_restricted,
-                        })
-                        .collect(),
-                );
-                let provider: std::sync::Arc<dyn coursecraft_ui_egui::SystemFontProvider> =
-                    std::sync::Arc::new(coursecraft_ui_egui::IndexFontProvider(
-                        std::sync::Arc::clone(&index),
-                    ));
-                self.editor.set_system_font_provider(Some(provider));
-                self.system_font_index = Some(index);
+                self.install_system_fonts(index);
                 ctx.request_repaint();
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {

@@ -71,7 +71,7 @@ pub(crate) fn course_with_states(n_custom: usize) -> Course {
 }
 
 #[test]
-fn u01_states_tab_visible_on_normal_slide_and_hidden_in_master_view() {
+fn u01_states_tab_visible_on_normal_slide_and_in_master_view() {
     let mut h = TestHarness::new(course_with_states(2));
     h.idle_frame();
 
@@ -84,20 +84,15 @@ fn u01_states_tab_visible_on_normal_slide_and_hidden_in_master_view() {
 
     h.editor.enter_master_view();
     h.idle_frame();
-    assert_ne!(
-        h.editor.ui.bottom_tab,
-        BottomTab::States,
-        "entering Master view must reset bottom_tab away from States"
-    );
+    // Entering Master view opens the Timeline, and the strip keeps States and Triggers.
     assert_eq!(h.editor.ui.bottom_tab, BottomTab::Timeline);
-    // The bottom tab strip should not offer "States" in Master view.
     assert!(
-        h.find_text("Triggers").is_none(),
-        "Triggers is hidden in Master view"
+        h.find_text("Triggers").is_some(),
+        "Triggers is offered in Master view"
     );
     assert!(
-        h.find_text("States").is_none(),
-        "States tab must be hidden in Master view"
+        h.find_text("States").is_some(),
+        "States tab is offered in Master view"
     );
 }
 

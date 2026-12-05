@@ -278,7 +278,7 @@ fn add_state_refuses_reserved_empty_too_long_duplicate_master_or_over_limit() {
         );
     }
 
-    // Master slide refusal
+    // Masters take states since M76
     let m_id = ok(&mut s, "master.add", json!({ "title": "M" }))["id"]
         .as_str()
         .unwrap()
@@ -295,12 +295,10 @@ fn add_state_refuses_reserved_empty_too_long_duplicate_master_or_over_limit() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        s.execute(
-            "object.add_state",
-            &json!({ "slide": m_id, "object": m_obj, "state": { "name": "hover" } })
-        )
-        .is_err()
+    ok(
+        &mut s,
+        "object.add_state",
+        json!({ "slide": m_id, "object": m_obj, "state": { "name": "hover" } }),
     );
 
     // Limit refusal (> 32)
@@ -379,7 +377,7 @@ fn reorder_state_refuses_out_of_range_or_unknown_state() {
 }
 
 #[test]
-fn paste_onto_master_strips_states_and_resets_initial_state() {
+fn paste_onto_master_keeps_states_and_initial_state() {
     let mut s = Session::blank("Master Paste");
     let m_id = ok(&mut s, "master.add", json!({ "title": "M" }))["id"]
         .as_str()
@@ -404,8 +402,8 @@ fn paste_onto_master_strips_states_and_resets_initial_state() {
     let new_id = pasted["id"].as_str().unwrap();
     let master = s.course.master(&m_id).unwrap();
     let (obj, _) = master.object(new_id).unwrap();
-    assert!(obj.states.is_empty());
-    assert_eq!(obj.initial_state, "normal");
+    assert_eq!(obj.states.len(), 1);
+    assert_eq!(obj.initial_state, "active");
 }
 
 #[test]
@@ -1130,7 +1128,7 @@ fn copy_paste_duplicate_and_template_preserve_state_extras() {
         .expect("template slide object should preserve extras");
     assert_eq!(tpl_obj.states[0].extras[0].id, "badge");
 
-    // 5. object.paste onto a master strips states (including extras)
+    // 5. object.paste onto a master keeps states (including extras) since M76
     let master = ok(&mut s, "master.add", json!({ "title": "M" }));
     let master_id = master["id"].as_str().unwrap().to_owned();
     let btn = s
@@ -1148,8 +1146,8 @@ fn copy_paste_duplicate_and_template_preserve_state_extras() {
     );
     let mp_id = master_paste["ids"][0].as_str().unwrap().to_owned();
     let (mp_obj, _) = s.course.slide(&master_id).unwrap().object(&mp_id).unwrap();
-    assert!(mp_obj.states.is_empty());
-    assert_eq!(mp_obj.initial_state, "normal");
+    assert_eq!(mp_obj.states.len(), 1);
+    assert_eq!(mp_obj.states[0].extras.len(), 1);
 }
 
 #[test]

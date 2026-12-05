@@ -234,6 +234,9 @@ pub struct PretendLmsSession {
 
 impl PretendLmsSession {
     /// Start a new simulated LMS/LRS session for `course` under `standard`.
+    ///
+    /// Every `course` passed to a session is the course the player plays: the authored
+    /// course resolved with [`Course::for_play`], so suspend data names master objects.
     #[must_use]
     pub fn new(standard: LmsTestStandard, course: &Course) -> Self {
         let uuid_seq = Rc::new(Cell::new(0));
@@ -419,6 +422,8 @@ impl PretendLmsSession {
         let expected_vars = player.state().variables.clone();
         let expected_answers = player.state().answers.clone();
 
+        // Resolving an already resolved course borrows it, so this costs nothing in the preview.
+        let course = &*course.for_play();
         let plan = self.finish_and_relaunch(course, player.state(), elapsed_ms);
         let resumed_player = match plan.resume {
             Some(saved) => Player::resume(course, saved)
@@ -699,8 +704,9 @@ impl PretendLmsSession {
         let location = if !self.last_location.is_empty() {
             self.last_location.clone()
         } else if !suspend_str.is_empty()
-            && let Ok(decoded) = decode_suspend(course, suspend_str)
-            && let Ok(resumed) = Player::resume(course, decoded)
+            && let play = course.for_play()
+            && let Ok(decoded) = decode_suspend(&play, suspend_str)
+            && let Ok(resumed) = Player::resume(&play, decoded)
             && let Some(slide) = resumed.current_slide()
         {
             slide.id.clone()

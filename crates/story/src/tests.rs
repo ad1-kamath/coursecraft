@@ -40,21 +40,26 @@ fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn doc(text: &str, size: u32) -> String {
+pub(crate) fn doc(text: &str, size: u32) -> String {
     esc(&format!(
         r##"<Document><Content><Block><Style Justification="Center" /><Span Text="{text}"><Style FontSize="{size}" FontIsBold="True" ForegroundColor="#112233" /></Span></Block></Content></Document>"##
     ))
 }
 
 const VAR_SCORE: &str = "11111111-0000-0000-0000-000000000001";
-const VAR_NAME: &str = "11111111-0000-0000-0000-000000000002";
+pub(crate) const VAR_NAME: &str = "11111111-0000-0000-0000-000000000002";
 const SLIDE_A: &str = "22222222-0000-0000-0000-000000000001";
 const SLIDE_B: &str = "22222222-0000-0000-0000-000000000002";
 const BUTTON: &str = "33333333-0000-0000-0000-000000000001";
 const LAYER: &str = "44444444-0000-0000-0000-000000000001";
-const ASSET: &str = "55555555-0000-0000-0000-000000000001";
+pub(crate) const ASSET: &str = "55555555-0000-0000-0000-000000000001";
 
 fn story_xml(media_hash: &str, media_len: usize) -> String {
+    story_xml_with(media_hash, media_len, "")
+}
+
+/// [`story_xml`] with `library` (more `mediaLst` entries) appended.
+fn story_xml_with(media_hash: &str, media_len: usize, library: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?><story id="p">
 <varLst>
@@ -63,7 +68,7 @@ fn story_xml(media_hash: &str, media_len: usize) -> String {
   <var g="99999999-0000-0000-0000-000000000009" name="Project.Progress" dataType="num" val="0" type="builtIn" />
 </varLst>
 <mediaLst><mediaLst>
-  <media g="{ASSET}" type="Png" bytes="{bytes}"><md5Checksum><stream>{media_hash}</stream></md5Checksum></media>
+  <media g="{ASSET}" type="Png" bytes="{bytes}"><md5Checksum><stream>{media_hash}</stream></md5Checksum></media>{library}
 </mediaLst></mediaLst>
 <sceneLst>
   <scene g="s1" name="Intro"><sldIdLst><sldId>RslideA</sldId><sldId>RslideB</sldId></sldIdLst></scene>
@@ -384,6 +389,21 @@ fn themed_package(slide_bg: &str, layout_bg: &str) -> Vec<u8> {
 /// [`themed_package`] with objects in the master's, the layout's and the slide's
 /// `shapeLst`, in that order.
 fn themed_package_with(slide_bg: &str, layout_bg: &str, shapes: [&str; 3]) -> Vec<u8> {
+    themed_package_master(
+        slide_bg,
+        layout_bg,
+        r#"<solidFill><clr><schemeClr val="dk2" /></clr></solidFill>"#,
+        shapes,
+    )
+}
+
+/// [`themed_package_with`] with `master_bg` inside the used master's `bg`.
+fn themed_package_master(
+    slide_bg: &str,
+    layout_bg: &str,
+    master_bg: &str,
+    shapes: [&str; 3],
+) -> Vec<u8> {
     let [master_shapes, layout_shapes, slide_shapes] = shapes;
     let rels = |body: &str| {
         format!(
@@ -419,7 +439,7 @@ fn themed_package_with(slide_bg: &str, layout_bg: &str, shapes: [&str; 3]) -> Ve
         ),
         (
             "story/slideMasters/slideMaster2.xml",
-            format!(r#"<master g="m1" name="Clean"><bg><solidFill><clr><schemeClr val="dk2" /></clr></solidFill></bg><clrLst><dk2><srgbClr val="001F35" /></dk2></clrLst><shapeLst>{master_shapes}</shapeLst></master>"#).into_bytes(),
+            format!(r#"<master g="m1" name="Clean"><bg>{master_bg}</bg><clrLst><dk2><srgbClr val="001F35" /></dk2></clrLst><shapeLst>{master_shapes}</shapeLst></master>"#).into_bytes(),
         ),
         (
             "story/slideMasters/_rels/slideMaster2.xml.rels",
@@ -655,12 +675,15 @@ fn a_layout_button_takes_clicks_on_every_slide() {
         .unwrap()
         .course;
     let slide = &c.scenes[0].slides[0];
-    let button = slide
+    assert!(slide.objects.is_empty() && slide.triggers.is_empty());
+    let master = &c.masters[0];
+    assert_eq!(slide.master.as_deref(), Some(master.id.as_str()));
+    let button = master
         .objects
         .iter()
         .find(|o| o.name == "Next")
-        .expect("a layout object with a trigger is copied onto the slide");
-    let t = serde_json::to_value(&slide.triggers).unwrap();
+        .expect("a layout object with a trigger stays on the master");
+    let t = serde_json::to_value(&master.triggers).unwrap();
     assert_eq!(t[0]["when"]["event"], "click");
     assert_eq!(t[0]["when"]["object"], button.id.as_str());
     assert_eq!(t[0]["action"]["action"], "jump_to_slide");
@@ -1165,17 +1188,33 @@ fn a_question_times_its_rows_gives_feedback_by_choice_and_enables_submit_on_a_pi
 }
 
 /// The test project with one slide made of `bg` and `shapes`.
-fn one_slide(bg: &str, shapes: &str) -> Vec<u8> {
+pub(crate) fn one_slide(bg: &str, shapes: &str) -> Vec<u8> {
     one_slide_with(bg, shapes, &[])
 }
 
 fn one_slide_with(bg: &str, shapes: &str, extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
-    let hash = md5_hex(PNG_1X1);
+    one_slide_media(PNG_1X1, bg, shapes, extra)
+}
+
+/// [`one_slide_with`] with `media` as the library picture's file.
+fn one_slide_media(media: &[u8], bg: &str, shapes: &str, extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    one_slide_library(media, "", bg, shapes, extra)
+}
+
+/// [`one_slide_media`] with more library entries.
+fn one_slide_library(
+    media: &[u8],
+    library: &str,
+    bg: &str,
+    shapes: &str,
+    extra: &[(&str, Vec<u8>)],
+) -> Vec<u8> {
+    let hash = md5_hex(media);
     let slide = format!(
         r#"<?xml version="1.0" encoding="utf-8"?><sld g="{SLIDE_A}" name="One">{bg}<shapeLst>{shapes}</shapeLst></sld>"#
     );
     let mut parts: Vec<(&str, Vec<u8>)> = vec![
-        ("story/story.xml", story_xml(&hash, PNG_1X1.len()).into_bytes()),
+        ("story/story.xml", story_xml_with(&hash, media.len(), library).into_bytes()),
         (
             "_rels/.rels",
             br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="main" Target="/story/story.xml" Id="R1" /></Relationships>"#.to_vec(),
@@ -1186,7 +1225,7 @@ fn one_slide_with(bg: &str, shapes: &str, extra: &[(&str, Vec<u8>)]) -> Vec<u8> 
         ),
         ("story/slides/slide.xml", slide.into_bytes()),
         ("story/slides/slide2.xml", slide_b().into_bytes()),
-        ("story/media/R5abcdefghij.jpg", PNG_1X1.to_vec()),
+        ("story/media/R5abcdefghij.jpg", media.to_vec()),
         ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
     ];
     parts.extend(extra.iter().map(|(name, bytes)| (*name, bytes.clone())));
@@ -2081,4 +2120,624 @@ fn the_most_used_master_gives_the_course_theme_colours_and_palette() {
     assert_eq!(dark2.color.0, "#001F35", "the master's own slot");
     assert_eq!(theme.palette.len(), 10);
     assert_eq!(theme.player, coursecraft_course::PlayerTheme::default());
+}
+
+/// A box at (100, 200) and one motion path element on it, imported.
+fn path_on_a_box(path: &str) -> crate::Imported {
+    let shapes = format!(
+        r#"<roundRect g="o1" name="Box"><loc l="100" t="200" r="200" b="260" /></roundRect>{path}"#
+    );
+    import_story(&one_slide("", &shapes), "T").unwrap()
+}
+
+fn path_notes(imported: &crate::Imported) -> Vec<String> {
+    imported
+        .report
+        .notes
+        .iter()
+        .filter(|n| n.kind == NoteKind::MotionPath)
+        .map(|n| n.detail.clone())
+        .collect()
+}
+
+fn no_errors(c: &coursecraft_course::Course) {
+    let errors: Vec<_> = c
+        .validate()
+        .into_iter()
+        .filter(|i| i.severity == coursecraft_course::Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+fn close(p: coursecraft_course::Point, x: f32, y: f32) -> bool {
+    (p.x - x).abs() < 0.01 && (p.y - y).abs() < 0.01
+}
+
+#[test]
+fn custom_curve_path_becomes_a_smooth_curve() {
+    let imported = path_on_a_box(
+        r#"<customPath g="p1" shapeG="o1" rot="-1" aniDur="PT2S" relativeStart="true" pathType="curve"><loc l="0" t="0" r="300" b="100" /><pts><pt x="0" y="0" /><pt x="0.5" y="1" /><pt x="1" y="0" /></pts></customPath>"#,
+    );
+    let c = &imported.course;
+    let path = &c.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert!(path.relative);
+    assert_eq!(path.duration_ms, 2000);
+    assert_eq!(path.points.len(), 3);
+    assert!(close(path.points[0], 0.0, 0.0));
+    assert!(close(path.points[1], 150.0, 100.0));
+    assert!(close(path.points[2], 300.0, 0.0));
+    assert_eq!(path.controls.len(), 2);
+    let [c1, c2] = path.controls[0].expect("a curve");
+    assert!(close(c1, 25.0, 100.0 / 6.0), "{c1:?}");
+    assert!(close(c2, 100.0, 100.0), "{c2:?}");
+    assert!(path.controls[1].is_some());
+    assert!(path_notes(&imported).is_empty());
+    no_errors(c);
+}
+
+#[test]
+fn custom_free_path_is_a_polyline() {
+    let imported = path_on_a_box(
+        r#"<customPath g="p1" shapeG="o1" rot="-1" relativeStart="true" pathType="free"><loc l="10" t="10" r="110" b="60" /><pts><pt x="0" y="0" /><pt x="1" y="0" /><pt x="1" y="1" /></pts></customPath>"#,
+    );
+    let path = &imported.course.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert_eq!(path.points.len(), 3);
+    assert!(close(path.points[2], 100.0, 50.0));
+    assert!(path.controls.is_empty());
+    no_errors(&imported.course);
+}
+
+#[test]
+fn custom_path_with_500_points_keeps_100() {
+    let pts: String = (0..500)
+        .map(|i| format!(r#"<pt x="{}" y="0" />"#, f64::from(i) / 499.0))
+        .collect();
+    let imported = path_on_a_box(&format!(
+        r#"<customPath g="p1" shapeG="o1" relativeStart="true" pathType="curve"><loc l="0" t="0" r="499" b="10" /><pts>{pts}</pts></customPath>"#
+    ));
+    let path = &imported.course.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert_eq!(path.points.len(), 100);
+    assert!(close(path.points[0], 0.0, 0.0));
+    assert!(close(path.points[99], 499.0, 0.0));
+    assert_eq!(path.controls.len(), 99);
+    no_errors(&imported.course);
+}
+
+#[test]
+fn turn_path_down_leaves_horizontally() {
+    let imported = path_on_a_box(
+        r#"<turnPath g="p1" shapeG="o1" rot="-1" relativeStart="true" dir="d"><loc l="0" t="0" r="-31" b="47" /></turnPath>"#,
+    );
+    let path = &imported.course.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert_eq!(path.points.len(), 2);
+    assert!(close(path.points[0], 0.0, 0.0));
+    assert!(close(path.points[1], -31.0, 47.0));
+    let [c1, c2] = path.controls[0].expect("a curve");
+    assert!(c1.y.abs() < 0.01 && c1.x < 0.0, "{c1:?}");
+    assert!((c2.x + 31.0).abs() < 0.01 && c2.y > 0.0, "{c2:?}");
+    no_errors(&imported.course);
+}
+
+#[test]
+fn circle_shape_path_is_four_curves_from_the_top() {
+    let imported = path_on_a_box(
+        r#"<shapePath g="p1" shapeG="o1" rot="-1" relativeStart="true" shapeType="cir"><loc l="-17.5" t="0" r="17.5" b="35" /></shapePath>"#,
+    );
+    let path = &imported.course.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert_eq!(path.points.len(), 5);
+    assert!(close(path.points[0], 0.0, 0.0));
+    assert!(close(path.points[1], 17.5, 17.5), "clockwise: right next");
+    assert!(close(path.points[2], 0.0, 35.0));
+    assert!(close(path.points[4], 0.0, 0.0));
+    assert_eq!(path.controls.len(), 4);
+    assert!(path.controls.iter().all(Option::is_some));
+    no_errors(&imported.course);
+}
+
+#[test]
+fn arc_path_is_still_reported() {
+    let imported = path_on_a_box(
+        r#"<arcPath g="p1" shapeG="o1" rot="-1" dir="d"><loc l="0" t="0" r="50" b="50" /></arcPath><shapePath g="p2" shapeG="o1" rot="-1" shapeType="sq"><loc l="0" t="0" r="5" b="5" /></shapePath><turnPath g="p3" shapeG="o1" rot="30" dir="d"><loc l="0" t="0" r="5" b="5" /></turnPath>"#,
+    );
+    assert!(
+        imported.course.scenes[0].slides[0].objects[0]
+            .motion_paths
+            .is_empty()
+    );
+    let notes = path_notes(&imported);
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(notes.iter().any(|n| n.contains("arcPath")), "{notes:?}");
+}
+
+#[test]
+fn orient_reverse_auto_reverse_and_relative_start_map() {
+    let imported = path_on_a_box(
+        r#"<customPath g="p1" shapeG="o1" rot="-1" orientShape="true" reverse="true" autoReverse="true" relativeStart="false" pathType="free"><loc l="50" t="60" r="150" b="160" /><pts><pt x="0" y="0" /><pt x="1" y="1" /></pts></customPath>"#,
+    );
+    let path = &imported.course.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert!(path.orient && path.reverse && path.auto_reverse);
+    assert!(!path.relative);
+    assert!(close(path.points[0], 100.0, 200.0), "{:?}", path.points);
+    assert!(close(path.points[1], 200.0, 300.0));
+    no_errors(&imported.course);
+}
+
+#[test]
+fn line_path_keeps_relative_start_orient_and_auto_reverse() {
+    let imported = path_on_a_box(
+        r#"<linePath g="p1" shapeG="o1" rot="-1" orientShape="true" autoReverse="true" relativeStart="false"><loc l="0" t="0" r="40" b="-30" /></linePath>"#,
+    );
+    let path = &imported.course.scenes[0].slides[0].objects[0].motion_paths[0];
+    assert!(!path.relative);
+    assert!(path.orient && path.auto_reverse && !path.reverse);
+    // The first play lands where a relative path did: the object's origin plus the offsets.
+    assert!(close(path.points[0], 100.0, 200.0), "{:?}", path.points);
+    assert!(close(path.points[1], 140.0, 170.0));
+    no_errors(&imported.course);
+}
+
+#[test]
+fn reversed_absolute_line_path_swaps_its_points_and_a_returning_one_does_not_fold() {
+    let shapes = r#"<roundRect g="o1" name="Box"><loc l="100" t="200" r="200" b="260" /><trigLst><trig type="user"><data event="OnStart" action="Move"><other moveG="o1" motionPathG="p1" time="PT0S" /></data><condLst /></trig></trigLst></roundRect><linePath g="p1" shapeG="o1" reverse="true" autoReverse="true" relativeStart="false"><loc l="0" t="0" r="0" b="90" /></linePath>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let obj = &imported.course.scenes[0].slides[0].objects[0];
+    assert!(
+        obj.entrance.is_none(),
+        "a path that comes back stays a path"
+    );
+    let path = &obj.motion_paths[0];
+    assert!(!path.relative && path.auto_reverse && !path.reverse);
+    assert!(close(path.points[0], 100.0, 290.0), "{:?}", path.points);
+    assert!(close(path.points[1], 100.0, 200.0));
+    no_errors(&imported.course);
+}
+
+#[test]
+fn restart_project_maps_to_restart_course() {
+    let restart_slide = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><sld g="{SLIDE_B}" name="End"><shapeLst>
+  <btn g="again" name="Again"><loc l="0" t="0" r="100" b="40" />
+    <trigLst><trig type="user"><data event="OnClick" action="restartProject" actSubType="next" /></trig></trigLst></btn>
+</shapeLst></sld>"#
+    );
+    let hash = md5_hex(PNG_1X1);
+    let bytes = zip(&[
+        ("story/story.xml", story_xml(&hash, PNG_1X1.len()).into_bytes()),
+        (
+            "_rels/.rels",
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="main" Target="/story/story.xml" Id="R1" /></Relationships>"#.to_vec(),
+        ),
+        (
+            "story/_rels/story.xml.rels",
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="slide" Target="/story/slides/slide.xml" Id="RslideA" /><Relationship Type="slide" Target="/story/slides/slide2.xml" Id="RslideB" /></Relationships>"#.to_vec(),
+        ),
+        ("story/slides/slide.xml", slide_a().into_bytes()),
+        ("story/slides/slide2.xml", restart_slide.into_bytes()),
+        ("story/media/R5abcdefghij.jpg", PNG_1X1.to_vec()),
+        ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
+    ]);
+    let imported = import_story(&bytes, "T").unwrap();
+    let slide = &imported.course.scenes[0].slides[1];
+    assert_eq!(slide.triggers.len(), 1, "{:#?}", slide.triggers);
+    assert_eq!(slide.triggers[0].action, Action::RestartCourse);
+    assert!(
+        matches!(&slide.triggers[0].when, Event::Click { object } if object == &slide.objects[0].id)
+    );
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("restartProject")),
+        "no longer reported"
+    );
+}
+
+#[test]
+fn oval_hotspot_is_a_clear_ellipse_that_takes_clicks() {
+    let shapes = r#"<clkAreaOval g="hot" name="Zone"><loc l="0" t="0" r="100" b="60" /><trigLst><trig type="user"><data event="OnClick" action="jumpToSlide" actSubType="next" /><condLst /></trig></trigLst></clkAreaOval>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let slide = &imported.course.scenes[0].slides[0];
+    assert_eq!(slide.objects.len(), 1);
+    let kind = serde_json::to_value(&slide.objects[0].kind).unwrap();
+    assert_eq!(kind["type"], "shape");
+    assert_eq!(kind["shape"], "ellipse");
+    assert_eq!(kind["fill"], "#00000000");
+    assert_eq!(slide.triggers.len(), 1, "the click trigger is kept");
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.kind == NoteKind::Object),
+        "no object note"
+    );
+}
+
+/// A `gradFill` with `stops` as (`pos`, RGB hex), written in the order given.
+fn grad_fill(kind: &str, angle: &str, stops: &[(u32, &str)]) -> String {
+    let stops: String = stops
+        .iter()
+        .map(|(pos, hex)| {
+            format!(r#"<stop g="s{pos}" pos="{pos}"><clr><srgbClr val="{hex}" /></clr></stop>"#)
+        })
+        .collect();
+    format!(
+        r#"<gradFill type="{kind}" style="def" rot="true" angle="{angle}"><centerPt x="0.5" y="0.5" /><stops>{stops}</stops></gradFill>"#
+    )
+}
+
+/// A rectangle filled with `fill`, with `states` in its `stateLst`.
+fn filled_rect(fill: &str, states: &str) -> String {
+    format!(
+        r#"<rect g="r1" name="Box"><loc l="10" t="10" r="210" b="110" /><bG>{fill}</bG>{states}</rect>"#
+    )
+}
+
+fn linear(style: Option<&coursecraft_course::FillStyle>) -> (f32, Vec<(f32, String)>) {
+    match style {
+        Some(coursecraft_course::FillStyle::Linear { angle, stops }) => (
+            *angle,
+            stops
+                .iter()
+                .map(|s| (s.position, s.color.0.clone()))
+                .collect(),
+        ),
+        other => panic!("a linear gradient, found {other:?}"),
+    }
+}
+
+fn no_repairs(imported: &crate::Imported) {
+    let repaired: Vec<_> = imported
+        .report
+        .notes
+        .iter()
+        .filter(|n| n.kind == NoteKind::Repaired)
+        .collect();
+    assert!(repaired.is_empty(), "{repaired:?}");
+}
+
+fn first_shape(bytes: &[u8]) -> (coursecraft_course::Object, crate::Imported) {
+    let imported = import_story(bytes, "T").unwrap();
+    let o = imported.course.scenes[0].slides[0].objects[0].clone();
+    (o, imported)
+}
+
+#[test]
+fn gradient_fill_keeps_every_stop_and_angle() {
+    let g = grad_fill(
+        "lin",
+        "0",
+        &[(100, "00FF00"), (0, "FF0000"), (50, "FFFF00")],
+    );
+    let (o, _) = first_shape(&one_slide("", &filled_rect(&g, "")));
+    let ObjectKind::Shape {
+        fill, fill_style, ..
+    } = &o.kind
+    else {
+        panic!("a shape")
+    };
+    assert_eq!(fill.0, "#FF0000", "the first stop is the solid fallback");
+    let (angle, stops) = linear(fill_style.as_ref());
+    assert_eq!(angle, 0.0);
+    assert_eq!(
+        stops,
+        [
+            (0.0, "#FF0000".to_string()),
+            (0.5, "#FFFF00".to_string()),
+            (1.0, "#00FF00".to_string())
+        ],
+        "sorted by position"
+    );
+}
+
+#[test]
+fn unset_gradient_angle_is_90() {
+    for unset in ["3.40282347E+38", "-3.4028235E+38"] {
+        let g = grad_fill("lin", unset, &[(0, "FF0000"), (100, "0000FF")]);
+        let (o, _) = first_shape(&one_slide("", &filled_rect(&g, "")));
+        let ObjectKind::Shape { fill_style, .. } = &o.kind else {
+            panic!("a shape")
+        };
+        assert_eq!(linear(fill_style.as_ref()).0, 90.0, "{unset}");
+    }
+}
+
+#[test]
+fn twelve_stops_are_thinned_to_ten() {
+    let stops: Vec<(u32, String)> = (0..12u32)
+        .map(|i| (i * 100 / 11, format!("{:02X}0000", i * 20)))
+        .collect();
+    let refs: Vec<(u32, &str)> = stops.iter().map(|(p, h)| (*p, h.as_str())).collect();
+    let g = grad_fill("lin", "45", &refs);
+    let (o, imported) = first_shape(&one_slide("", &filled_rect(&g, "")));
+    let ObjectKind::Shape { fill_style, .. } = &o.kind else {
+        panic!("a shape")
+    };
+    let (angle, kept) = linear(fill_style.as_ref());
+    assert_eq!(angle, 45.0);
+    assert_eq!(kept.len(), coursecraft_course::MAX_GRADIENT_STOPS);
+    assert_eq!(kept.first().unwrap(), &(0.0, "#000000".to_string()));
+    assert_eq!(kept.last().unwrap(), &(1.0, "#DC0000".to_string()));
+    assert!(kept.windows(2).all(|w| w[0].0 < w[1].0), "{kept:?}");
+    no_repairs(&imported);
+}
+
+#[test]
+fn radial_type_is_linear_with_a_note() {
+    let g = grad_fill("rad", "90", &[(0, "FF0000"), (100, "0000FF")]);
+    let (o, imported) = first_shape(&one_slide("", &filled_rect(&g, "")));
+    let ObjectKind::Shape { fill_style, .. } = &o.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(linear(fill_style.as_ref()).0, 90.0);
+    assert!(
+        imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("gradient") && n.detail.contains("rad")),
+        "{:?}",
+        imported.report.notes
+    );
+}
+
+#[test]
+fn hover_state_gradient_becomes_state_fill_style() {
+    let solid = r#"<solidFill><clr><srgbClr val="112233" /></clr></solidFill>"#;
+    let g = grad_fill("lin", "90", &[(0, "FF0000"), (100, "0000FF")]);
+    let states = format!(
+        r#"<stateLst><state name="Normal" /><state name="Hover"><shapeLst><rect><bG>{g}</bG></rect></shapeLst></state></stateLst>"#
+    );
+    let (o, _) = first_shape(&one_slide("", &filled_rect(solid, &states)));
+    let hover = o.states.iter().find(|s| s.name == "hover").expect("hover");
+    let (angle, stops) = linear(hover.fill_style.as_ref());
+    assert_eq!(angle, 90.0);
+    assert_eq!(stops.len(), 2);
+    assert_eq!(hover.fill.as_ref().unwrap().0, "#FF0000");
+
+    // And back: a solid hover over a gradient base drops the gradient.
+    let states = format!(
+        r#"<stateLst><state name="Hover"><shapeLst><rect><bG>{solid}</bG></rect></shapeLst></state></stateLst>"#
+    );
+    let (o, _) = first_shape(&one_slide("", &filled_rect(&g, &states)));
+    let hover = o.states.iter().find(|s| s.name == "hover").expect("hover");
+    assert!(hover.clear_fill_style && hover.fill_style.is_none());
+    assert_eq!(hover.fill.as_ref().unwrap().0, "#112233");
+}
+
+#[test]
+fn slide_gradient_background_becomes_background_fill() {
+    let g = grad_fill("lin", "90", &[(0, "102030"), (100, "405060")]);
+    let imported = import_story(&one_slide(&format!("<bg>{g}</bg>"), ""), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    assert_eq!(s.background.as_ref().unwrap().0, "#102030", "first stop");
+    let (angle, stops) = linear(s.background_fill.as_ref());
+    assert_eq!(angle, 90.0);
+    assert_eq!(stops.len(), 2);
+    assert!(s.objects.is_empty(), "no background rectangle");
+    no_repairs(&imported);
+}
+
+#[test]
+fn master_gradient_background_reaches_its_slides() {
+    let g = grad_fill("lin", "180", &[(0, "AA0000"), (100, "00AA00")]);
+    let master_shape = r#"<rect g="m-r" name="Bar"><loc l="0" t="0" r="100" b="10" /></rect>"#;
+    let c = import_story(
+        &themed_package_master("", "", &g, [master_shape, "", ""]),
+        "T",
+    )
+    .unwrap()
+    .course;
+    let s = &c.scenes[0].slides[0];
+    assert_eq!(s.background.as_ref().unwrap().0, "#AA0000");
+    assert_eq!(linear(s.background_fill.as_ref()).0, 180.0);
+    let master = c.masters.first().expect("a master for the bar");
+    assert_eq!(linear(master.background_fill.as_ref()).0, 180.0);
+
+    // The slide's own colour wins over its master's gradient.
+    let own = r#"<solidFill><clr><srgbClr val="445566" /></clr></solidFill>"#;
+    let c = import_story(&themed_package_master(own, "", &g, ["", "", ""]), "T")
+        .unwrap()
+        .course;
+    let s = &c.scenes[0].slides[0];
+    assert_eq!(s.background.as_ref().unwrap().0, "#445566");
+    assert!(s.background_fill.is_none());
+}
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let pixels = vec![0u8; (w * h * 4) as usize];
+    coursecraft_media::encode_png_rgba(w, h, &pixels).unwrap()
+}
+
+/// A picture of the library asset with a `crop` of `scale` and `rect` (l, t, r, b).
+fn cropped_pic(scale: (&str, &str), rect: (f32, f32, f32, f32)) -> String {
+    let (l, t, r, b) = rect;
+    format!(
+        r#"<pic g="p1" name="Picture" assetG="{ASSET}"><loc l="0" t="0" r="300" b="200" /><crop scaleX="{}" scaleY="{}"><rect l="{l}" t="{t}" r="{r}" b="{b}" /></crop></pic>"#,
+        scale.0, scale.1
+    )
+}
+
+fn crop_of(media: &[u8], pic: &str) -> (Option<coursecraft_course::CropRect>, bool, bool) {
+    let (o, _) = first_shape(&one_slide_media(media, "", pic, &[]));
+    let ObjectKind::Image { crop, .. } = &o.kind else {
+        panic!("an image")
+    };
+    (*crop, o.flip_h, o.flip_v)
+}
+
+#[test]
+fn crop_inside_the_picture_becomes_crop() {
+    let pic = cropped_pic(("0.5", "0.5"), (100.0, 50.0, 600.0, 450.0));
+    let (crop, h, v) = crop_of(&png(1000, 800), &pic);
+    let c = crop.expect("a crop");
+    assert!((c.x - 0.1).abs() < 1e-4, "{c:?}");
+    assert!((c.y - 0.0625).abs() < 1e-4, "{c:?}");
+    assert!((c.w - 0.5).abs() < 1e-4, "{c:?}");
+    assert!((c.h - 0.5).abs() < 1e-4, "{c:?}");
+    assert!(!h && !v);
+}
+
+#[test]
+fn crop_that_does_not_fit_means_already_cropped() {
+    let pic = cropped_pic(("0.5", "0.5"), (0.0, 0.0, 721.3, 999.2));
+    assert_eq!(crop_of(&png(400, 300), &pic).0, None);
+}
+
+#[test]
+fn crop_of_the_whole_picture_is_no_crop() {
+    let pic = cropped_pic(("0.5", "0.5"), (0.0, 0.0, 400.9, 299.4));
+    assert_eq!(crop_of(&png(400, 300), &pic).0, None);
+    // Non-finite or negative rects are ignored too.
+    let pic = cropped_pic(("0.5", "0.5"), (-5.0, 0.0, 100.0, 100.0));
+    assert_eq!(crop_of(&png(400, 300), &pic).0, None);
+}
+
+#[test]
+fn negative_scale_mirrors() {
+    let pic = cropped_pic(("-0.5", "0.5"), (0.0, 0.0, 400.0, 300.0));
+    let (crop, h, v) = crop_of(&png(400, 300), &pic);
+    assert_eq!(crop, None);
+    assert!(h && !v);
+    let pic = cropped_pic(("0.5", "-0.5"), (0.0, 0.0, 400.0, 300.0));
+    let (_, h, v) = crop_of(&png(400, 300), &pic);
+    assert!(!h && v);
+}
+
+const CAPTIONS: &str = "66666666-0000-0000-0000-000000000001";
+
+/// A slide with one sound, text-to-speech voice or video whose caption entry is a
+/// `Vtt` or `Srt`-bodied file.
+fn captions_story(shapes: &str, caption_bytes: &[u8]) -> Vec<u8> {
+    let library = format!(
+        r#"<media g="{CAPTIONS}" type="Vtt" bytes="{}"><md5Checksum><stream>{}</stream></md5Checksum></media>"#,
+        caption_bytes.len(),
+        md5_hex(caption_bytes)
+    );
+    one_slide_library(
+        PNG_1X1,
+        &library,
+        "",
+        shapes,
+        &[("story/media/R6captions.vtt", caption_bytes.to_vec())],
+    )
+}
+
+fn caption_of(imported: &crate::Imported, name: &str) -> serde_json::Value {
+    let c = serde_json::to_value(&imported.course).unwrap();
+    let objects = c["scenes"][0]["slides"][0]["objects"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let o = objects
+        .iter()
+        .find(|o| o["name"] == name)
+        .unwrap_or_else(|| panic!("{name}: {objects:?}"));
+    o["kind"]["captions"].clone()
+}
+
+#[test]
+fn sound_captions_link_to_their_vtt() {
+    let vtt = b"\xef\xbb\xbfWEBVTT\r\n\r\n00:00:00.000 --> 00:00:01.000\r\nHi\r\n";
+    let shapes = format!(
+        r#"<sound g="music" name="Music" assetG="{ASSET}"><loc l="-40" t="40" r="-10" b="70" /><sndProps volume="100" advMode="auto" ccG="{CAPTIONS}" /></sound>"#
+    );
+    let imported = import_story(&captions_story(&shapes, vtt), "T").unwrap();
+    let captions = caption_of(&imported, "Music");
+    let name = captions.as_str().expect("captions linked");
+    assert!(name.ends_with(".vtt"), "{name}");
+    assert!(imported.media.iter().any(|(p, b)| p == name && b == vtt));
+}
+
+#[test]
+fn tts_captions_link_through_dacc() {
+    let vtt = b"WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHi\n";
+    let shapes = format!(
+        r#"<tts g="voice" name="Voice" assetG="{ASSET}"><loc l="-40" t="0" r="-10" b="30" /><sndProps volume="100" advMode="user" /><ttsPrps st="TextToSpeech" daccG="{CAPTIONS}" /></tts>"#
+    );
+    let imported = import_story(&captions_story(&shapes, vtt), "T").unwrap();
+    assert!(
+        caption_of(&imported, "Voice")
+            .as_str()
+            .is_some_and(|n| n.ends_with(".vtt"))
+    );
+}
+
+#[test]
+fn an_srt_library_entry_is_converted_to_vtt() {
+    let srt = b"1\r\n00:00:00,000 --> 00:00:01,000\r\nHi\r\n";
+    let shapes = format!(
+        r#"<sound g="music" name="Music" assetG="{ASSET}"><loc l="-40" t="40" r="-10" b="70" /><sndProps volume="100" advMode="auto" ccG="{CAPTIONS}" /></sound>"#
+    );
+    let imported = import_story(&captions_story(&shapes, srt), "T").unwrap();
+    let captions = caption_of(&imported, "Music");
+    let name = captions.as_str().expect("captions linked");
+    let (_, bytes) = imported.media.iter().find(|(p, _)| p == name).unwrap();
+    assert!(bytes.starts_with(b"WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHi"));
+}
+
+#[test]
+fn missing_captions_entry_is_noted_once() {
+    let shapes = format!(
+        r#"<sound g="music" name="Music" assetG="{ASSET}"><loc l="-40" t="40" r="-10" b="70" /><sndProps volume="100" advMode="auto" ccG="77777777-0000-0000-0000-000000000009" /><ttsPrps daccG="77777777-0000-0000-0000-000000000009" /></sound>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    assert!(caption_of(&imported, "Music").is_null());
+    let notes: Vec<_> = imported
+        .report
+        .notes
+        .iter()
+        .filter(|n| n.detail.contains("captions"))
+        .collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+}
+
+#[test]
+fn a_captions_link_to_a_picture_is_noted_and_copies_nothing() {
+    let shapes = format!(
+        r#"<sound g="music" name="Music" assetG="{ASSET}"><loc l="-40" t="40" r="-10" b="70" /><sndProps volume="100" advMode="auto" ccG="{ASSET}" /></sound>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    assert!(caption_of(&imported, "Music").is_null());
+    // Only the sound's own file (the same part, reused as its audio); no second copy.
+    assert_eq!(imported.media.len(), 1);
+    assert!(
+        imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("not a caption file"))
+    );
+}
+
+#[test]
+fn story_report_lists_the_fonts_section() {
+    let mut report = crate::ImportReport {
+        slides: 1,
+        scenes: 1,
+        ..crate::ImportReport::default()
+    };
+    let plain = report.summary_text();
+    report.fonts = Some(coursecraft_open_fonts::FontsAdded::default());
+    assert_eq!(
+        report.summary_text(),
+        plain,
+        "an empty fonts result adds nothing"
+    );
+    report.fonts = Some(coursecraft_open_fonts::FontsAdded {
+        stand_ins: vec![coursecraft_open_fonts::StandIn {
+            family: "Calibri".into(),
+            open_family: "Carlito",
+        }],
+        without: vec!["Brush Script MT".into()],
+        ..coursecraft_open_fonts::FontsAdded::default()
+    });
+    assert_eq!(
+        report.summary_text(),
+        format!(
+            "{plain}\nFonts: Calibri stands in as Carlito (open-licence fonts, added under the \
+             names the file uses).\nNo open font stands in for: Brush Script MT (shown as Inter)."
+        )
+    );
 }

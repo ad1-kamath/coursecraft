@@ -21,6 +21,7 @@ pub mod animation;
 pub mod font;
 pub mod metafile;
 pub mod picture;
+pub mod srt;
 pub mod svg;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod system_fonts;
@@ -41,6 +42,7 @@ pub use picture::{
     MAX_REENCODE_PIXELS, MAX_SHRINK_PIXELS, PictureTarget, ReencodedPicture, ShrunkPicture,
     fit_to_limits, fit_within, reencode_picture, resize_rgba, shrink_to_limits,
 };
+pub use srt::{parse_srt, tidy_cues, to_webvtt};
 pub use svg::{MAX_SVG_BYTES, MAX_SVG_ELEMENTS, MAX_SVG_TEXT_CHARS, decode_svg, svg_natural_size};
 pub use webvtt::{CaptionError, Cue, cue_text_at, parse_webvtt};
 
@@ -179,6 +181,16 @@ pub fn sniff_picture_format(bytes: &[u8]) -> Option<PictureFormat> {
         Format::WebP => Some(PictureFormat::WebP),
         _ => None,
     }
+}
+
+/// The upright pixel size of a PNG, JPEG, GIF or WebP picture, read from its header only
+/// (no pixel is decoded). `None` for SVG, other formats, a zero side and unreadable bytes.
+#[must_use]
+pub fn picture_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    sniff_picture_format(bytes)?;
+    craft_image_codecs::probe_size(bytes)
+        .ok()
+        .filter(|(w, h)| *w > 0 && *h > 0)
 }
 
 /// The upright size of a picture from its header, checked against `limits` (RGBA8 bytes).

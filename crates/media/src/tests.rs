@@ -816,3 +816,15 @@ fn system_index_keeps_every_weight_and_picks_the_nearest() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn picture_size_reads_png_and_jpeg_headers() {
+    use crate::picture_size;
+    assert_eq!(picture_size(&make_png_2x2()), Some((2, 2)));
+    assert_eq!(picture_size(&make_jpeg_2x2()), Some((2, 2)));
+    let wide = encode_png_rgba(7, 3, &[0; 7 * 3 * 4]).unwrap();
+    assert_eq!(picture_size(&wide), Some((7, 3)));
+    assert_eq!(picture_size(b"<svg viewBox=\"0 0 10 10\"/>"), None);
+    assert_eq!(picture_size(b"not a picture"), None);
+    assert_eq!(picture_size(&wide[..20]), None, "a cut header");
+}

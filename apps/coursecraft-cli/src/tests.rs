@@ -2921,3 +2921,285 @@ fn import_story_refuses_a_damaged_project_and_writes_nothing() {
     assert_ne!(code, ExitCode::SUCCESS);
     assert!(!out.exists(), "nothing is written");
 }
+
+fn publish_hello_scorm(dir: &Path) -> PathBuf {
+    let course = dir.join("hello.json");
+    std::fs::write(&course, HELLO_JSON).expect("write course");
+    let player = dir.join("player");
+    std::fs::create_dir_all(&player).expect("player dir");
+    std::fs::write(player.join("index.html"), "<!doctype html><html></html>")
+        .expect("write fake index.html");
+    let zip_out = dir.join("hello.zip");
+    let code = crate::main_with_args([
+        "coursecraft-cli".into(),
+        "publish".into(),
+        course.into_os_string(),
+        "--player".into(),
+        player.into_os_string(),
+        "-o".into(),
+        zip_out.clone().into_os_string(),
+        "--standard".into(),
+        "scorm2004".into(),
+    ]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    zip_out
+}
+
+#[test]
+fn import_scorm_writes_a_project_and_lists_notes() {
+    let dir = scratch_dir("import-scorm-ok");
+    let package = publish_hello_scorm(&dir);
+    let out = dir.join("hello.ccraft");
+    let cli = <Cli as clap::Parser>::try_parse_from([
+        "coursecraft-cli",
+        "import-scorm",
+        package.to_str().expect("utf8"),
+        "-o",
+        out.to_str().expect("utf8"),
+    ])
+    .expect("parse import-scorm");
+    let code = run(cli).expect("import-scorm succeeds");
+    assert_eq!(code, ExitCode::SUCCESS);
+    let bytes = std::fs::read(&out).expect("read ccraft");
+    let project = open_project(&bytes).expect("open project");
+    let hello = Course::from_json(HELLO_JSON).expect("hello course");
+    assert_eq!(project.course.title, hello.title);
+    assert!(!project.course.scenes.is_empty());
+
+    // The text the command prints: the summary line comes first.
+    let out2 = dir.join("again.ccraft");
+    let summary = crate::import_scorm_to(&package, &out2).expect("summary");
+    assert!(summary.starts_with("Restored: "), "{summary}");
+    assert!(summary.contains("slide(s)"), "{summary}");
+}
+
+#[test]
+fn import_scorm_of_a_hand_built_hello_package_is_restored() {
+    let mut writer = coursecraft_pptx::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = coursecraft_pptx::zip::write::SimpleFileOptions::default();
+    for (name, data) in [
+        (
+            "imsmanifest.xml",
+            "<manifest><schemaversion>1.2</schemaversion></manifest>",
+        ),
+        ("course.json", HELLO_JSON),
+    ] {
+        writer.start_file(name, options).expect("start file");
+        writer.write_all(data.as_bytes()).expect("write file");
+    }
+    let bytes = writer.finish().expect("finish zip").into_inner();
+    let imported = coursecraft_scorm_import::import_scorm(&bytes, "T").expect("import");
+    assert_eq!(
+        imported.report.kind,
+        coursecraft_scorm_import::ImportKind::Restored
+    );
+    assert_eq!(
+        imported.course.title,
+        Course::from_json(HELLO_JSON).expect("hello").title
+    );
+}
+
+#[test]
+fn import_scorm_of_a_non_package_fails_cleanly() {
+    let dir = scratch_dir("import-scorm-bad");
+    let package = dir.join("plain.zip");
+    let out = dir.join("plain.ccraft");
+    std::fs::write(
+        &package,
+        coursecraft_pptx::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()))
+            .finish()
+            .expect("empty zip")
+            .into_inner(),
+    )
+    .expect("write zip");
+    let cli = <Cli as clap::Parser>::try_parse_from([
+        "coursecraft-cli",
+        "import-scorm",
+        package.to_str().expect("utf8"),
+        "-o",
+        out.to_str().expect("utf8"),
+    ])
+    .expect("parse import-scorm");
+    let err = run(cli).expect_err("not a package");
+    assert!(err.contains("plain.zip"), "{err}");
+    assert!(err.contains("imsmanifest.xml"), "{err}");
+    assert!(!out.exists(), "nothing is written");
+}
+
+/// A one-slide `.story` whose only text is in `font`.
+fn story_using_font(font: &str) -> Vec<u8> {
+    let text = format!(
+        r#"<Document><Content><Block><Span Text="Hi"><Style FontFamily="{font}" FontSize="20" /></Span></Block></Content></Document>"#
+    )
+    .replace('&', "&amp;")
+    .replace('<', "&lt;")
+    .replace('>', "&gt;")
+    .replace('"', "&quot;");
+    let story = r#"<?xml version="1.0" encoding="utf-8"?><story id="p"><varLst /><mediaLst><mediaLst /></mediaLst>
+<sceneLst><scene g="s1" name="Intro"><sldIdLst><sldId>RslideA</sldId></sldIdLst></scene></sceneLst>
+<propLst><prop id="15"><sz w="1280" h="720" /></prop></propLst></story>"#;
+    let slide = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><sld g="22222222-0000-0000-0000-000000000001" name="One"><shapeLst>
+<textBox g="t1" name="Title"><loc l="100" t="50" r="600" b="150" /><text>{text}</text></textBox>
+</shapeLst></sld>"#
+    );
+    let parts: [(&str, Vec<u8>); 5] = [
+        ("story/story.xml", story.as_bytes().to_vec()),
+        (
+            "_rels/.rels",
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="main" Target="/story/story.xml" Id="R1" /></Relationships>"#.to_vec(),
+        ),
+        (
+            "story/_rels/story.xml.rels",
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="slide" Target="/story/slides/slide.xml" Id="RslideA" /></Relationships>"#.to_vec(),
+        ),
+        ("story/slides/slide.xml", slide.into_bytes()),
+        (
+            "[Content_Types].xml",
+            b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />"
+                .to_vec(),
+        ),
+    ];
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut out);
+        for (name, bytes) in parts {
+            w.start_file(name, zip::write::SimpleFileOptions::default())
+                .expect("zip entry");
+            w.write_all(&bytes).expect("zip write");
+        }
+        w.finish().expect("zip finish");
+    }
+    out.into_inner()
+}
+
+#[test]
+fn import_story_prints_the_fonts_lines() {
+    let dir = scratch_dir("import-story-fonts");
+    let project = dir.join("fonts.story");
+    std::fs::write(&project, story_using_font("Calibri")).expect("write project");
+    let out = dir.join("fonts.ccraft");
+    let text = crate::import_story_to(&project, &out, &|_| false).expect("import");
+    assert!(
+        text.contains("Fonts: Calibri stands in as Carlito (open-licence fonts, added under the names the file uses)."),
+        "{text}"
+    );
+    let bytes = std::fs::read(&out).expect("read ccraft");
+    let saved = open_project(&bytes).expect("open project");
+    assert_eq!(
+        saved
+            .course
+            .fonts
+            .iter()
+            .filter(|f| f.family == "Calibri")
+            .count(),
+        4
+    );
+    assert!(
+        saved
+            .media
+            .iter()
+            .any(|(path, _)| path == "fonts/calibri/OFL.txt"),
+        "{:?}",
+        saved.media.iter().map(|(p, _)| p).collect::<Vec<_>>()
+    );
+}
+
+/// M76: import, save through the control host, reopen, publish: the open font's licence
+/// survives the save and ships beside its faces.
+#[test]
+fn open_font_licence_survives_save_and_publish() {
+    use coursecraft_control::ControlHost as _;
+    let dir = scratch_dir("open-font-licence-save");
+    let project = dir.join("fonts.story");
+    std::fs::write(&project, story_using_font("Calibri")).expect("write project");
+    let imported = dir.join("imported.ccraft");
+    crate::import_story_to(&project, &imported, &|_| false).expect("import");
+
+    let mut host = coursecraft_control::HeadlessHost::open_path(&imported).expect("open");
+    let saved = dir.join("saved.ccraft");
+    host.save(Some(&saved)).expect("save");
+    let reopened = open_project(&std::fs::read(&saved).expect("read")).expect("reopen");
+    assert!(
+        reopened
+            .media
+            .iter()
+            .any(|(p, _)| p == "fonts/calibri/OFL.txt"),
+        "{:?}",
+        reopened.media.iter().map(|(p, _)| p).collect::<Vec<_>>()
+    );
+
+    let player = dir.join("player");
+    std::fs::create_dir_all(&player).expect("player dir");
+    std::fs::write(player.join("index.html"), "<!doctype html><html></html>").expect("index");
+    let zip_out = dir.join("pkg.zip");
+    let code = crate::main_with_args([
+        "coursecraft-cli".into(),
+        "publish".into(),
+        saved.into_os_string(),
+        "--player".into(),
+        player.into_os_string(),
+        "-o".into(),
+        zip_out.clone().into_os_string(),
+    ]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(&zip_out).expect("zip")))
+        .expect("open zip");
+    assert!(
+        archive
+            .index_for_name("media/fonts/calibri/OFL.txt")
+            .is_some()
+    );
+}
+
+#[test]
+fn cli_report_writes_markdown_and_json_and_exits_on_fix_items() {
+    let dir = scratch_dir("test-cli-report");
+    let clean = dir.join("clean.json");
+    std::fs::write(&clean, A11Y_CLEAN).unwrap();
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, A11Y_BAD).unwrap();
+
+    let args = |out: &std::path::Path, json: bool| crate::ReportArgs {
+        standard: None,
+        seeds: 1,
+        no_test: false,
+        by_slide: false,
+        json,
+        out: Some(out.to_path_buf()),
+    };
+    let mut sink = Vec::new();
+
+    let md = dir.join("clean.md");
+    let code = crate::run_report(&clean, &args(&md, false), &mut sink).expect("clean report");
+    assert_eq!(code, ExitCode::SUCCESS);
+    let text = std::fs::read_to_string(&md).unwrap();
+    assert!(text.starts_with("# Course report: "), "{text}");
+    assert!(text.contains("## Fix before publishing (0)"), "{text}");
+    assert!(text.contains("Test course: "), "{text}");
+
+    let json = dir.join("bad.report.json");
+    let code = crate::run_report(&bad, &args(&json, true), &mut sink).expect("bad report");
+    assert_eq!(code, ExitCode::FAILURE);
+    let value: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+    assert!(value["counts"]["fix_before_publishing"].as_u64().unwrap() > 0);
+    assert_eq!(value["findings"][0]["bucket"], "fix_before_publishing");
+    let summary = String::from_utf8(sink).unwrap();
+    assert!(summary.contains("to fix before publishing"), "{summary}");
+
+    let mut stdout = Vec::new();
+    let no_test = crate::ReportArgs {
+        no_test: true,
+        by_slide: true,
+        out: None,
+        ..args(&md, false)
+    };
+    let code = crate::run_report(&clean, &no_test, &mut stdout).expect("no-test report");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(
+        String::from_utf8(stdout)
+            .unwrap()
+            .contains("Test course: not run")
+    );
+}

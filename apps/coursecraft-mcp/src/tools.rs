@@ -97,6 +97,33 @@ pub fn all_tools() -> Vec<ToolDef> {
             }),
         },
         ToolDef {
+            name: "course_report",
+            description: "Course report: every publish check (validation, Logic Guard, accessibility) and the Test course (Course Autopilot) results, sorted into Fix before publishing, Check in Preview and Nothing to do. Returns JSON with a `markdown` copy to hand to a reviewer.",
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "standard": {
+                        "type": "string",
+                        "enum": ["scorm12", "scorm2004", "cmi5", "xapi", "lti", "web"],
+                        "description": "Target to check for (defaults to last publish standard or scorm12)"
+                    },
+                    "seeds": {
+                        "type": "integer",
+                        "description": "Question-bank draw seeds for Test course (1..=20, default 10)"
+                    },
+                    "test": {
+                        "type": "boolean",
+                        "description": "Run Test course (default true); false reports the static checks only"
+                    },
+                    "view": {
+                        "type": "string",
+                        "enum": ["issue", "slide"],
+                        "description": "Order of the Markdown copy: by issue (default) or by slide"
+                    }
+                }
+            }),
+        },
+        ToolDef {
             name: "simulate",
             description: "Simulate player inputs on the course and return emitted effects.",
             input_schema: serde_json::json!({
@@ -303,6 +330,20 @@ pub fn call_tool(
             }
             backend
                 .call("course.prove", Json::Object(params))
+                .map(as_text_content)
+        }
+
+        "course_report" => {
+            let mut params = serde_json::Map::new();
+            for key in ["standard", "seeds", "test", "view"] {
+                if let Some(value) = args.get(key)
+                    && !value.is_null()
+                {
+                    params.insert(key.to_string(), value.clone());
+                }
+            }
+            backend
+                .call("course.report", Json::Object(params))
                 .map(as_text_content)
         }
 

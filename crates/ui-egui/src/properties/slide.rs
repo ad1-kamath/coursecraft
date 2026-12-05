@@ -1135,6 +1135,29 @@ pub fn show_animations_section(
                         }
                     });
 
+                    // Path options: one checkbox row each, labels looked up by
+                    // `inspector_row` (Orient to path, Reverse, Play back to start).
+                    for (label, key, value) in [
+                        ("Orient to path", "orient", path.orient),
+                        ("Reverse", "reverse", path.reverse),
+                        ("Play back to start", "auto_reverse", path.auto_reverse),
+                    ] {
+                        inspector_row(ui, label, |ui| {
+                            let mut on = value;
+                            if ui.checkbox(&mut on, "").changed() && on != value {
+                                action_to_run = Some((
+                                    "object.update_motion_path",
+                                    serde_json::json!({
+                                        "slide": slide.id,
+                                        "object": obj.id,
+                                        "path": path.id,
+                                        key: on,
+                                    }),
+                                ));
+                            }
+                        });
+                    }
+
                     // Duration: drag value and easing combo on one row.
                     inspector_row(ui, "Duration", |ui| {
                         let dur_id = ui.make_persistent_id(("mp_duration", path.id.as_str()));

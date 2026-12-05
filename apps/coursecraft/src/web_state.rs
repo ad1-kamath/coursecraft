@@ -43,10 +43,14 @@ pub enum WebPendingAction {
     OpenTemplate(TemplateId),
     /// Import a PowerPoint (`.pptx`) file.
     ImportPptx,
+    /// Import a SCORM package (`.zip`).
+    ImportScorm,
     /// Open a dropped `.ccraft` project buffered in `WebUnsavedState::pending_drop`.
     OpenDroppedProject,
     /// Import a dropped `.pptx` deck buffered in `WebUnsavedState::pending_drop`.
     ImportDroppedPptx,
+    /// Import a dropped SCORM package buffered in `WebUnsavedState::pending_drop`.
+    ImportDroppedScorm,
 }
 
 /// Tracks unsaved-changes revision and any pending course-replacing action on the web.

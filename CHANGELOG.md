@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Import**
+- `.story`: gradient fills keep every stop and the angle, gradient slide and master backgrounds, picture crops and mirroring, oval hotspots, curved, turning and circle motion paths (with orient to the path, reverse and play back to start), the restart-course action, and caption files linked to audio, text-to-speech and video.
+- PowerPoint: curved motion paths and gradient slide backgrounds.
+- Open-licence fonts (desktop app and command line): fonts a `.story` or `.pptx` names but the computer lacks get an open stand-in under the same name (Calibri as Carlito, Century Gothic as Montserrat, Segoe UI as Source Sans 3, …). The import report lists which fonts stood in and which have none.
+
+**Editor and player**
+- Motion paths can be curves, face along the path, run backwards and play back to the start.
+- New trigger action Restart course.
+- A slide or master background can be a gradient or a picture fill.
+- Captions: SRT files are accepted and stored as WebVTT.
+
 ## 0.8.7
 
 A quick fix release: the update prompt no longer names ArtCraft, the gradient eyedropper picks the right colour, and the seek bar starts at 0 on every new slide.

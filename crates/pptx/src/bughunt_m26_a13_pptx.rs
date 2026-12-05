@@ -443,10 +443,14 @@ fn m53_b35_background_shape_uses_actual_non_16_9_slide_size() {
     let imp = import_pptx(&bytes, "BgSize").expect("import");
     let sz = imp.course.slide_size;
     assert_ne!((sz.w, sz.h), (1280, 720));
-    let bg = &imp.course.scenes[0].slides[0].objects[0];
-    assert_eq!(bg.id, "slide-bg");
-    assert!((bg.frame.w - sz.w as f32).abs() < 0.01);
-    assert!((bg.frame.h - sz.h as f32).abs() < 0.01);
+    // M76: the gradient is the slide's `background_fill`, drawn over the whole slide
+    // whatever its size, so there is no rectangle to size.
+    let slide = &imp.course.scenes[0].slides[0];
+    assert!(slide.objects.is_empty(), "{:?}", slide.objects);
+    assert!(matches!(
+        slide.background_fill,
+        Some(coursecraft_course::FillStyle::Linear { .. })
+    ));
 }
 
 #[test]

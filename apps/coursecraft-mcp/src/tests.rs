@@ -92,7 +92,7 @@ fn test_mcp_tools_list_contains_every_tool_with_schema() {
     let tools = responses[0]["result"]["tools"]
         .as_array()
         .expect("tools array");
-    assert_eq!(tools.len(), 15);
+    assert_eq!(tools.len(), 16);
 
     let expected_names = [
         "command_list",
@@ -101,6 +101,7 @@ fn test_mcp_tools_list_contains_every_tool_with_schema() {
         "course_inspect",
         "validate",
         "prove",
+        "course_report",
         "simulate",
         "selection_get",
         "selection_set",

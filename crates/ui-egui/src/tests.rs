@@ -2747,6 +2747,7 @@ fn describe_covers_all_action_and_event_variants() {
         title: "Slide 1".to_owned(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         transition: None,
         master: None,
         objects: vec![
@@ -2972,6 +2973,7 @@ fn describe_covers_all_action_and_event_variants() {
             "Complete course with status incomplete",
         ),
         (Action::ExitCourse, "Exit course"),
+        (Action::RestartCourse, "Restart course"),
         (
             Action::OpenUrl {
                 url: "https://example.com".into(),
@@ -8275,12 +8277,20 @@ fn referenced_media_and_rewrite_walk_state_fill_style_path_fill_style_and_video_
     renames.insert("state-bg.png".to_string(), "state-bg-2.png".to_string());
     renames.insert("path-bg.png".to_string(), "path-bg-2.png".to_string());
     renames.insert("poster-s.png".to_string(), "poster-s-2.png".to_string());
+    renames.insert("slide-bg.png".to_string(), "slide-bg-2.png".to_string());
+    course.scenes[0].slides[0].background_fill = Some(coursecraft_course::FillStyle::Picture {
+        src: "slide-bg.png".into(),
+        mode: coursecraft_course::PictureFillMode::Stretch,
+        tile_scale: [1.0, 1.0],
+    });
+    assert!(referenced_media_srcs(&course).contains("slide-bg.png"));
     rewrite_slide_media_srcs(&mut course.scenes[0].slides[0], &renames);
 
     let after = referenced_media_srcs(&course);
     assert!(after.contains("state-bg-2.png"), "{after:?}");
     assert!(after.contains("path-bg-2.png"), "{after:?}");
     assert!(after.contains("poster-s-2.png"), "{after:?}");
+    assert!(after.contains("slide-bg-2.png"), "{after:?}");
 }
 
 #[test]
@@ -12400,14 +12410,16 @@ fn entering_and_leaving_master_view_restores_the_slide_and_hides_tabs() {
     assert_eq!(harness.editor.selection.slide, master);
     assert_eq!(harness.editor.ui.inspector_tab, InspectorTab::Slide);
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Timeline);
+    // Masters carry states and triggers since M76.
     assert!(
-        !harness
+        harness
             .editor
             .ui
             .timeline
             .tab_rects
             .contains_key("Triggers")
     );
+    assert!(harness.editor.ui.timeline.tab_rects.contains_key("States"));
     // Masters keep the Variables tab: they show built-in variables.
     assert!(
         harness
@@ -22436,4 +22448,47 @@ fn media_file_name_rejects_traversal_and_control_chars() {
     assert_eq!(crate::media_file_name("foo\\bar.png"), "bar.png");
     assert_eq!(crate::media_file_name("a\x00b\n.png"), "ab.png");
     assert_eq!(crate::media_file_name(""), "media");
+}
+
+/// M76: an open font's `OFL.txt` is saved with its faces, though nothing names it.
+#[test]
+fn used_media_keeps_the_licence_beside_an_open_font() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    course.fonts.push(coursecraft_course::FontFace {
+        family: "Calibri".into(),
+        style: coursecraft_course::FontStyle::Regular,
+        weight: None,
+        src: "fonts/calibri/regular.ttf".into(),
+    });
+    let mut editor = Editor::new(course);
+    editor.set_media(vec![
+        (
+            "fonts/calibri/regular.ttf".to_owned(),
+            std::sync::Arc::from(&b"F"[..]),
+        ),
+        (
+            "fonts/calibri/OFL.txt".to_owned(),
+            std::sync::Arc::from(&b"L"[..]),
+        ),
+        (
+            "fonts/other/OFL.txt".to_owned(),
+            std::sync::Arc::from(&b"L"[..]),
+        ),
+    ]);
+    let kept: Vec<String> = editor.used_media().into_iter().map(|(k, _)| k).collect();
+    assert!(
+        kept.contains(&"fonts/calibri/OFL.txt".to_owned()),
+        "{kept:?}"
+    );
+    assert!(
+        !kept.contains(&"fonts/other/OFL.txt".to_owned()),
+        "{kept:?}"
+    );
+    // A licence is optional: a missing one is not missing media.
+    assert!(
+        !editor
+            .missing_media()
+            .iter()
+            .any(|m| m.ends_with("OFL.txt"))
+    );
 }

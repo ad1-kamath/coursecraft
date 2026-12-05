@@ -1101,3 +1101,74 @@ fn m49_s1_pptx_group_appear_omits_empty_record_and_sanitizes_hostile_spid() {
     assert_eq!(obj_by_name(slide, "C").timing.start_ms, 300);
     assert_eq!(obj_by_name(slide, "D").timing.start_ms, 300);
 }
+
+/// One shape `Mover` with one motion path `path` started with the slide.
+fn import_one_motion(path: &str) -> coursecraft_course::Course {
+    let shapes = rect_shape_xml(2, "Mover", 914_400, 914_400);
+    let timing = format!(
+        r#"
+    <p:timing>
+      <p:tnLst>
+        <p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst>
+          <p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>
+            <p:par><p:cTn id="3"><p:childTnLst>
+              <p:par><p:cTn id="10" presetID="0" presetClass="path" nodeType="withEffect" dur="1000">
+                <p:childTnLst>
+                  <p:animMotion path="{path}" origin="layout" pathEditMode="relative">
+                    <p:cBhvr><p:cTn id="11" dur="1000"/><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cBhvr>
+                  </p:animMotion>
+                </p:childTnLst>
+              </p:cTn></p:par>
+            </p:childTnLst></p:cTn></p:par>
+          </p:childTnLst></p:cTn></p:seq>
+        </p:childTnLst></p:cTn></p:par>
+      </p:tnLst>
+    </p:timing>"#
+    );
+    import_and_validate(&shapes, &timing).0
+}
+
+#[test]
+fn motion_curve_command_keeps_its_controls() {
+    let course = import_one_motion("M 0 0 C 0.1 0 0.2 0.1 0.2 0.2 E");
+    let mp = &obj_by_name(&course.scenes[0].slides[0], "Mover").motion_paths[0];
+    assert_eq!(
+        mp.points,
+        vec![Point { x: 0.0, y: 0.0 }, Point { x: 256.0, y: 144.0 }]
+    );
+    assert_eq!(mp.controls.len(), 1);
+    let [c1, c2] = mp.controls[0].expect("a curve");
+    assert!((c1.x - 128.0).abs() < 0.01 && c1.y.abs() < 0.01, "{c1:?}");
+    assert!(
+        (c2.x - 256.0).abs() < 0.01 && (c2.y - 72.0).abs() < 0.01,
+        "{c2:?}"
+    );
+}
+
+#[test]
+fn motion_relative_curve_subtracts_the_start_from_its_controls() {
+    let course = import_one_motion("M 0.1 0.1 L 0.2 0.1 C 0.3 0.1 0.3 0.2 0.2 0.2 E");
+    let mp = &obj_by_name(&course.scenes[0].slides[0], "Mover").motion_paths[0];
+    assert_eq!(mp.points.len(), 3);
+    assert_eq!(mp.points[0], Point { x: 0.0, y: 0.0 });
+    assert_eq!(mp.controls.len(), 2);
+    assert!(mp.controls[0].is_none(), "the L segment is straight");
+    let [c1, _] = mp.controls[1].expect("a curve");
+    assert!((c1.x - 256.0).abs() < 0.01 && c1.y.abs() < 0.01, "{c1:?}");
+}
+
+#[test]
+fn motion_long_curved_path_falls_back_to_polyline() {
+    let mut path = String::from("M 0 0");
+    for i in 1..=150 {
+        let x = f64::from(i) / 1000.0;
+        path.push_str(&format!(" C {x} 0.01 {x} 0.02 {x} 0"));
+    }
+    path.push_str(" E");
+    let course = import_one_motion(&path);
+    let mp = &obj_by_name(&course.scenes[0].slides[0], "Mover").motion_paths[0];
+    assert!(mp.controls.is_empty());
+    assert!((2..=100).contains(&mp.points.len()));
+    assert_eq!(mp.points[0], Point { x: 0.0, y: 0.0 });
+    assert!((mp.points.last().unwrap().x - 192.0).abs() < 0.01);
+}

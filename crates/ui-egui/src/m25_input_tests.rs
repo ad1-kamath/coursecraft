@@ -502,6 +502,10 @@ fn clicking_motion_path_point_without_moving_does_not_commit_undo_step() {
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 0.0 }],
         duration_ms: 1000,
         easing: Default::default(),
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     });
     let obj_x = btn.frame.x;
     let obj_y = btn.frame.y;

@@ -526,6 +526,12 @@ impl StrictLrs {
             return LrsResponse::text(403, "LMS.LaunchData is written by the LMS only");
         }
 
+        if method.eq_ignore_ascii_case("PUT")
+            && let Some(resp) = self.check_state_concurrency(headers, self.state.contains_key(&key))
+        {
+            return resp;
+        }
+
         if method.eq_ignore_ascii_case("PUT") || method.eq_ignore_ascii_case("POST") {
             self.state.insert(
                 key,
@@ -546,6 +552,39 @@ impl StrictLrs {
         }
 
         LrsResponse::text(405, "Method Not Allowed")
+    }
+
+    /// Concurrency headers on a State PUT, as xAPI 2.0 (IEEE 9274.1.1) requires
+    /// and LRSs such as lrsql already enforce: overwriting a document needs
+    /// `If-Match` or `If-None-Match` (409 without), and a header that guesses
+    /// wrong fails with 412. ETags are not computed, so any `If-Match` value
+    /// matches an existing document.
+    fn check_state_concurrency(
+        &mut self,
+        headers: &[(String, String)],
+        exists: bool,
+    ) -> Option<LrsResponse> {
+        let if_match = header_value(headers, "If-Match");
+        let if_none_match = header_value(headers, "If-None-Match");
+        if exists && if_match.is_none() && if_none_match.is_none() {
+            self.record_violation(
+                "xapi",
+                "XAPI-STATE-PUT-CONCURRENCY",
+                "If-Match",
+                "PUT overwrites an existing State document without If-Match or If-None-Match",
+                Some("409"),
+            );
+            return Some(LrsResponse::text(
+                409,
+                "If-Match or If-None-Match header is required for existing document.",
+            ));
+        }
+        if (exists && if_none_match.is_some_and(|v| v.trim() == "*"))
+            || (!exists && if_match.is_some())
+        {
+            return Some(LrsResponse::text(412, "Precondition Failed"));
+        }
+        None
     }
 
     /// Snapshot of current LRS state for test assertions.

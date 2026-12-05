@@ -162,6 +162,7 @@ pub trait ControlHost {
         if let Some(ss) = start_slide {
             course.start_slide = Some(ss.to_string());
         }
+        let course = course.for_play();
         let player_res = match seed {
             Some(s) => {
                 let seed_u32 = u32::try_from(s)
@@ -345,7 +346,9 @@ impl HeadlessHost {
         let mut media: Vec<(String, Vec<u8>)> = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-        for key in files {
+        // An open font's licence is kept with its faces when the media hold it.
+        let licences = coursecraft_course::font_licence_keys(&self.session.course);
+        for key in files.into_iter().chain(licences) {
             if let MediaFetch::Ready(bytes) = self.media_source.get(&key)
                 && seen.insert(key.clone())
             {

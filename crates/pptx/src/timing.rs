@@ -491,7 +491,7 @@ fn schedule_main_sequence(
                     });
                 }
                 PresetClass::Path => {
-                    if let Some((points, relative)) =
+                    if let Some((points, controls, relative)) =
                         parse_anim_motion(eff.ctn_node, layout, &obj_name, tracker)
                     {
                         let obj = &mut objects[obj_idx];
@@ -502,6 +502,10 @@ fn schedule_main_sequence(
                             duration_ms: eff.duration_ms,
                             easing: eff.easing,
                             relative,
+                            controls,
+                            orient: false,
+                            reverse: false,
+                            auto_reverse: false,
                         });
                         let when = if start_ms == 0 {
                             Event::TimelineStarts { layer: None }
@@ -571,7 +575,7 @@ fn schedule_interactive_sequence(
 
             match eff.preset_class {
                 PresetClass::Path => {
-                    if let Some((points, relative)) =
+                    if let Some((points, controls, relative)) =
                         parse_anim_motion(eff.ctn_node, layout, &obj_name, tracker)
                     {
                         let obj = &mut objects[obj_idx];
@@ -582,6 +586,10 @@ fn schedule_interactive_sequence(
                             duration_ms: eff.duration_ms,
                             easing: eff.easing,
                             relative,
+                            controls,
+                            orient: false,
+                            reverse: false,
+                            auto_reverse: false,
                         });
                         for trigger_id in &trigger_obj_ids {
                             triggers.push(Trigger {
@@ -694,12 +702,19 @@ fn check_repeat_count(ctn: &XmlNode, obj_name: &str, tracker: &mut SlideTracker)
     }
 }
 
+/// A motion path's anchors and, per segment, the cubic Bézier's two control points
+/// (`None`: straight), in the path's own fraction-of-slide space.
+type PathGeometry = (Vec<(f64, f64)>, Vec<Option<[(f64, f64); 2]>>);
+
+/// Per segment of an imported path, the cubic Bézier's two control points (`None`: straight).
+type PathControls = Vec<Option<[Point; 2]>>;
+
 fn parse_anim_motion(
     ctn: &XmlNode,
     layout: &SlideLayout,
     obj_name: &str,
     tracker: &mut SlideTracker,
-) -> Option<(Vec<Point>, bool)> {
+) -> Option<(Vec<Point>, PathControls, bool)> {
     let children = ctn.child("childTnLst")?;
     let anim_motion = children.child("animMotion")?;
     let path_str = anim_motion.attr("path").unwrap_or("").trim();
@@ -712,8 +727,8 @@ fn parse_anim_motion(
         .attr("pathEditMode")
         .is_some_and(|m| m.eq_ignore_ascii_case("fixed"));
 
-    let mut raw_points = match parse_motion_path_grammar(path_str) {
-        Some(pts) if pts.len() >= 2 => pts,
+    let (mut raw_points, mut raw_controls) = match parse_motion_path_grammar(path_str) {
+        Some((pts, controls)) if pts.len() >= 2 => (pts, controls),
         _ => {
             tracker.report_animation(format!(
                 "Malformed or degenerate motion path skipped on {obj_name}"
@@ -722,43 +737,86 @@ fn parse_anim_motion(
         }
     };
 
+    // Too many anchors for a path: the curves are flattened into straight steps and the
+    // polyline is thinned, as before curves were kept.
     if raw_points.len() > MAX_MOTION_PATH_POINTS {
-        raw_points = downsample_points(&raw_points, MAX_MOTION_PATH_POINTS);
+        raw_points = downsample_points(
+            &flatten_path(&raw_points, &raw_controls),
+            MAX_MOTION_PATH_POINTS,
+        );
+        raw_controls = Vec::new();
+    }
+    if raw_controls.iter().all(Option::is_none) {
+        raw_controls = Vec::new();
     }
 
-    let mut points: Vec<Point> = raw_points
+    let scale = |(nx, ny): (f64, f64)| Point {
+        x: (nx * f64::from(layout.slide_size.w)).clamp(-MAX_MOTION_COORD, MAX_MOTION_COORD) as f32,
+        y: (ny * f64::from(layout.slide_size.h)).clamp(-MAX_MOTION_COORD, MAX_MOTION_COORD) as f32,
+    };
+    let mut points: Vec<Point> = raw_points.into_iter().map(scale).collect();
+    let mut controls: PathControls = raw_controls
         .into_iter()
-        .map(|(nx, ny)| {
-            let sx =
-                (nx * f64::from(layout.slide_size.w)).clamp(-MAX_MOTION_COORD, MAX_MOTION_COORD);
-            let sy =
-                (ny * f64::from(layout.slide_size.h)).clamp(-MAX_MOTION_COORD, MAX_MOTION_COORD);
-            Point {
-                x: sx as f32,
-                y: sy as f32,
-            }
-        })
+        .map(|c| c.map(|[a, b]| [scale(a), scale(b)]))
         .collect();
 
     if relative
         && let Some(&first) = points.first()
         && (first.x != 0.0 || first.y != 0.0)
     {
-        for pt in &mut points {
+        let shift = |pt: &mut Point| {
             pt.x = (f64::from(pt.x) - f64::from(first.x)).clamp(-MAX_MOTION_COORD, MAX_MOTION_COORD)
                 as f32;
             pt.y = (f64::from(pt.y) - f64::from(first.y)).clamp(-MAX_MOTION_COORD, MAX_MOTION_COORD)
                 as f32;
-        }
+        };
+        points.iter_mut().for_each(shift);
+        controls.iter_mut().flatten().flatten().for_each(shift);
     }
 
-    Some((points, relative))
+    Some((points, controls, relative))
 }
 
-fn parse_motion_path_grammar(path_str: &str) -> Option<Vec<(f64, f64)>> {
+/// The polyline of a path: each curved segment split into [`BEZIER_SUBDIVISIONS`] steps.
+fn flatten_path(points: &[(f64, f64)], controls: &[Option<[(f64, f64); 2]>]) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    let Some(&first) = points.first() else {
+        return out;
+    };
+    out.push(first);
+    for (i, w) in points.windows(2).enumerate() {
+        let (p0, p3) = (w[0], w[1]);
+        match controls.get(i).copied().flatten() {
+            Some([p1, p2]) => {
+                for step in 1..BEZIER_SUBDIVISIONS {
+                    let t = step as f64 / BEZIER_SUBDIVISIONS as f64;
+                    let mt = 1.0 - t;
+                    let bx = mt * mt * mt * p0.0
+                        + 3.0 * mt * mt * t * p1.0
+                        + 3.0 * mt * t * t * p2.0
+                        + t * t * t * p3.0;
+                    let by = mt * mt * mt * p0.1
+                        + 3.0 * mt * mt * t * p1.1
+                        + 3.0 * mt * t * t * p2.1
+                        + t * t * t * p3.1;
+                    out.push((bx, by));
+                }
+                // The last step is the anchor itself (no `0 × ∞` at t = 1).
+                out.push(p3);
+            }
+            None => out.push(p3),
+        }
+    }
+    out
+}
+
+/// The anchors and per-segment controls of an `animMotion@path` (`M`, `L`, `C`, `Z`,
+/// `E`, lower case relative). A `C` keeps its two control points.
+fn parse_motion_path_grammar(path_str: &str) -> Option<PathGeometry> {
     let tokens = tokenize_motion_path(path_str);
     let mut idx = 0usize;
     let mut pts: Vec<(f64, f64)> = Vec::new();
+    let mut controls: Vec<Option<[(f64, f64); 2]>> = Vec::new();
     let mut start = (0.0, 0.0);
     let mut cur = (0.0, 0.0);
 
@@ -770,6 +828,16 @@ fn parse_motion_path_grammar(path_str: &str) -> Option<Vec<(f64, f64)>> {
         }
         *i += 1;
         Some(val)
+    };
+    // Every anchor after the first ends a segment.
+    let push = |pts: &mut Vec<(f64, f64)>,
+                controls: &mut Vec<Option<[(f64, f64); 2]>>,
+                pt: (f64, f64),
+                c: Option<[(f64, f64); 2]>| {
+        if !pts.is_empty() {
+            controls.push(c);
+        }
+        pts.push(pt);
     };
 
     while let Some(cmd) = tokens.get(idx) {
@@ -785,7 +853,7 @@ fn parse_motion_path_grammar(path_str: &str) -> Option<Vec<(f64, f64)>> {
                 };
                 start = pt;
                 cur = pt;
-                pts.push(pt);
+                push(&mut pts, &mut controls, pt, None);
             }
             "L" | "l" => {
                 let x = next_num(&tokens, &mut idx)?;
@@ -796,7 +864,7 @@ fn parse_motion_path_grammar(path_str: &str) -> Option<Vec<(f64, f64)>> {
                     (x, y)
                 };
                 cur = pt;
-                pts.push(pt);
+                push(&mut pts, &mut controls, pt, None);
             }
             "C" | "c" => {
                 let x1 = next_num(&tokens, &mut idx)?;
@@ -814,25 +882,16 @@ fn parse_motion_path_grammar(path_str: &str) -> Option<Vec<(f64, f64)>> {
                 } else {
                     ((x1, y1), (x2, y2), (x, y))
                 };
-                let p0 = cur;
-                for step in 1..=BEZIER_SUBDIVISIONS {
-                    let t = step as f64 / BEZIER_SUBDIVISIONS as f64;
-                    let mt = 1.0 - t;
-                    let bx = mt * mt * mt * p0.0
-                        + 3.0 * mt * mt * t * p1.0
-                        + 3.0 * mt * t * t * p2.0
-                        + t * t * t * p3.0;
-                    let by = mt * mt * mt * p0.1
-                        + 3.0 * mt * mt * t * p1.1
-                        + 3.0 * mt * t * t * p2.1
-                        + t * t * t * p3.1;
-                    pts.push((bx, by));
+                if pts.is_empty() {
+                    // A curve with no `M` before it starts where the pen is.
+                    pts.push(cur);
                 }
+                push(&mut pts, &mut controls, p3, Some([p1, p2]));
                 cur = p3;
             }
             "Z" | "z" => {
                 if pts.last().copied() != Some(start) {
-                    pts.push(start);
+                    push(&mut pts, &mut controls, start, None);
                 }
                 cur = start;
             }
@@ -841,7 +900,7 @@ fn parse_motion_path_grammar(path_str: &str) -> Option<Vec<(f64, f64)>> {
         }
     }
 
-    Some(pts)
+    Some((pts, controls))
 }
 
 fn tokenize_motion_path(path_str: &str) -> Vec<String> {
@@ -1602,7 +1661,11 @@ mod tests {
         assert!(mp_a.relative);
         assert_eq!(mp_a.points.first().copied(), Some(Point { x: 0.0, y: 0.0 }));
         assert_eq!(mp_a.points.last().copied(), Some(Point { x: 0.0, y: 0.0 }));
-        assert!(mp_a.points.len() >= 10 && mp_a.points.len() <= MAX_MOTION_PATH_POINTS);
+        // M, L, C and Z: four anchors, the C segment curved.
+        assert_eq!(mp_a.points.len(), 4);
+        assert_eq!(mp_a.controls.len(), 3);
+        assert!(mp_a.controls[1].is_some());
+        assert!(mp_a.controls[0].is_none() && mp_a.controls[2].is_none());
 
         assert_eq!(objects[1].motion_paths.len(), 1);
         assert_eq!(objects[2].initial_state, "hidden");

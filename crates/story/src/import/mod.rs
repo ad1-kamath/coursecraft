@@ -26,6 +26,7 @@
 pub(crate) mod checkbox;
 pub(crate) mod colors;
 pub(crate) mod context;
+pub(crate) mod forms;
 pub(crate) mod masters;
 pub(crate) mod objects;
 pub(crate) mod package;
@@ -128,9 +129,16 @@ pub(crate) fn run(
     // Draw slides: (scene, position in it, bank GUID, how many it draws).
     let mut draws: Vec<(usize, usize, String, Option<u32>)> = Vec::new();
     let mut master_list: Vec<Value> = Vec::new();
-    // Layout index → the CourseCraft master made from it (`None` when every object
-    // plays) and the objects copied onto each slide.
+    // Layout index → the CourseCraft master made from it (`None` when nothing of the
+    // layout and its master is the same on every slide) and what each slide gets.
     let mut master_for: HashMap<usize, (Option<String>, masters::MasterParts)> = HashMap::new();
+    // Layout index → the numbers of the slides made from it.
+    let mut slides_of: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (n, (_, root)) in planned.iter().enumerate() {
+        if let Some((li, _, _)) = masters.parts(guid(root, "layoutG")) {
+            slides_of.entry(li).or_default().push(n.saturating_add(1));
+        }
+    }
     // The master text styles each slide uses, for the course's built-in styles.
     let mut style_sets: Vec<(Vec<text::MasterTextStyle>, usize)> = Vec::new();
     // Master index → how many slides use it; the most used one gives the theme.
@@ -180,10 +188,9 @@ pub(crate) fn run(
                 let mut parts = masters::convert(
                     &mut cx,
                     (master, layout_el),
-                    n.saturating_add(1),
+                    slides_of.get(&li).map_or(&[][..], Vec::as_slice),
                     &mid,
-                    palette,
-                    &fonts,
+                    (palette, &fonts),
                     background,
                 );
                 let mid = parts.master.take().map(|m| {
@@ -192,7 +199,13 @@ pub(crate) fn run(
                 });
                 (mid, parts)
             });
-            masters::place_on_slide(&mut slide, mid.as_deref(), parts);
+            masters::place_on_slide(
+                &mut cx,
+                &mut slide,
+                mid.as_deref(),
+                parts,
+                n.saturating_add(1),
+            );
         }
         match place {
             Place::Scene(si) => {

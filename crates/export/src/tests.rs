@@ -601,6 +601,37 @@ mod encoder {
     }
 
     #[test]
+    fn restart_ends_the_video_without_a_frame_of_the_restarted_start() {
+        // M76: s2 restarts the course at 500 ms. The video stops there, like at an exit,
+        // with no frame of the restarted s1 after s2.
+        let json = r#"{"schema_version":1,"id":"r","title":"R","scenes":[{"id":"sc","title":"S","slides":[
+            {"id":"s1","title":"One","duration_ms":1000,"objects":[]},
+            {"id":"s2","title":"Two","duration_ms":1000,"objects":[],"triggers":[{"when":{"event":"timeline_reaches","ms":500},"action":{"action":"restart_course"}}]}
+        ]}]}"#;
+        let course = coursecraft_course::Course::from_json(json).expect("course");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut drawn = Vec::new();
+        let report = export_mp4(
+            &course,
+            &NoMedia,
+            &dir.path().join("restart.mp4"),
+            &test_options(),
+            &mut |progress| {
+                drawn.push(progress.slide_index);
+                true
+            },
+        )
+        .expect("export with restart");
+        assert!(drawn.contains(&1), "s2 was drawn: {drawn:?}");
+        assert_eq!(
+            drawn.last(),
+            Some(&1),
+            "no frame after the restart: {drawn:?}"
+        );
+        assert!(report.skipped_questions.is_empty(), "{report:?}");
+    }
+
+    #[test]
     fn cancelling_leaves_no_file() {
         let course = hello_course();
         let dir = tempfile::tempdir().expect("temp dir");

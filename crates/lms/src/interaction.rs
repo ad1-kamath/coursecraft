@@ -168,13 +168,51 @@ fn append_within_limit(prefix: &str, suffix: &str, max_len: usize) -> String {
     truncate_utf16(&out, max_len)
 }
 
+/// Keep only `[A-Za-z0-9_]`, replacing anything else with `_`: the token
+/// alphabet of response ids and pairs. SCORM allows `-` and `:` in a
+/// `short_identifier_type`, but Moodle's SCORM 2004 runtime accepts only
+/// `[A-Za-z0-9_.]` there and silently drops the whole response otherwise
+/// (found by `cargo xtask lms-conformance`). `.` stays out: it is the SCORM 1.2
+/// pair separator.
+#[must_use]
+pub fn sanitize_response_token(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
 /// Sanitize `raw` and ensure uniqueness against `seen` within `max_len` UTF-16
 /// code units, appending a deterministic FNV-1a hex suffix on collision.
 pub(crate) fn unique_sanitized_id(raw: &str, seen: &mut HashSet<String>, max_len: usize) -> String {
+    unique_id_with(raw, seen, max_len, sanitize_identifier)
+}
+
+/// [`unique_sanitized_id`] for response tokens ([`sanitize_response_token`]).
+pub(crate) fn unique_response_token(
+    raw: &str,
+    seen: &mut HashSet<String>,
+    max_len: usize,
+) -> String {
+    unique_id_with(raw, seen, max_len, sanitize_response_token)
+}
+
+fn unique_id_with(
+    raw: &str,
+    seen: &mut HashSet<String>,
+    max_len: usize,
+    sanitize: fn(&str) -> String,
+) -> String {
     if max_len == 0 {
         return String::new();
     }
-    let sanitized = sanitize_identifier(raw);
+    let sanitized = sanitize(raw);
     let base = truncate_utf16(&sanitized, max_len);
     if !seen.contains(&base) {
         seen.insert(base.clone());
@@ -342,7 +380,7 @@ impl QuestionIds {
         if let Some(mapped) = self.map.get(raw) {
             return mapped.clone();
         }
-        let unique = unique_sanitized_id(raw, &mut self.seen, SHORT_ID_LIMIT);
+        let unique = unique_response_token(raw, &mut self.seen, SHORT_ID_LIMIT);
         self.map.insert(raw.to_owned(), unique.clone());
         unique
     }

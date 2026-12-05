@@ -162,8 +162,9 @@ fn m49_s5_timeline_is_visible_in_master_view_and_shows_master_objects() {
         fixed.find_text("Master Banner").is_some(),
         "master object should appear in timeline"
     );
-    assert!(fixed.find_text_in("States", timeline_rect).is_none());
-    assert!(fixed.find_text_in("Triggers", timeline_rect).is_none());
+    // Masters carry states and triggers since M76.
+    assert!(fixed.find_text_in("States", timeline_rect).is_some());
+    assert!(fixed.find_text_in("Triggers", timeline_rect).is_some());
     // Masters keep the Variables tab: they show built-in variables.
     assert!(fixed.find_text_in("Variables", timeline_rect).is_some());
     assert!(fixed.find_text_in("Question", timeline_rect).is_none());

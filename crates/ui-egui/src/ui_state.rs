@@ -458,6 +458,8 @@ pub struct CourseUiState {
     pub(crate) audit_dirty: bool,
     pub(crate) audit_dirty_since: Option<f64>,
     pub show_validation_window: bool,
+    /// Check course › Course report groups by slide instead of by issue.
+    pub course_report_by_slide: bool,
     pub show_error_history_window: bool,
     pub pptx_import_report: Option<String>,
     pub show_export_translation: bool,
@@ -664,6 +666,7 @@ impl Default for CourseUiState {
             audit_dirty: false,
             audit_dirty_since: None,
             show_validation_window: false,
+            course_report_by_slide: false,
             show_error_history_window: false,
             pptx_import_report: None,
             show_export_translation: false,

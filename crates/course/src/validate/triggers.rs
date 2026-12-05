@@ -286,6 +286,7 @@ fn check_action(
         | Action::PrintSlide
         | Action::CompleteCourse { .. }
         | Action::ExitCourse
+        | Action::RestartCourse
         | Action::CloseLightbox => {}
         Action::LightboxSlide { slide: target } => {
             if target == &slide.id {

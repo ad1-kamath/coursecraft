@@ -1,0 +1,19 @@
+[package]
+name = "coursecraft-scorm-import"
+description = "CourseCraft SCORM package import (L3): read a SCORM 1.2 or 2004 zip into a Course plus media, safely."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+coursecraft-course.workspace = true
+craft-html.workspace = true
+craft-sniff.workspace = true
+craft-xml.workspace = true
+craft-zip.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -296,7 +296,7 @@ fn e15_copy_paste_duplicate_and_template_preserve_widened_state_overrides() {
         .0;
     assert_widened_visited(&pasted_obj.states[0]);
 
-    // 3. object.paste onto a master slide strips states and resets initial_state = "normal".
+    // 3. object.paste onto a master slide keeps the states (masters carry states since M76).
     let master_paste = h
         .editor
         .run(
@@ -316,8 +316,7 @@ fn e15_copy_paste_duplicate_and_template_preserve_widened_state_overrides() {
         .and_then(|s| s.object(&master_obj_id))
         .expect("master pasted object")
         .0;
-    assert!(master_obj.states.is_empty());
-    assert_eq!(master_obj.initial_state, "normal");
+    assert_widened_visited(&master_obj.states[0]);
 
     // 4. slide.duplicate preserves widened StateDef overrides.
     let sdup_reply = h

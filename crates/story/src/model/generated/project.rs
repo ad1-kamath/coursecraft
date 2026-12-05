@@ -82,7 +82,7 @@ element! {
         audio_quality: Num = "audioQuality",
         /// `@dimensions`: Per-target publish options.
         ///
-        /// 🟡 Import: ignored. Seen as: int [0.0 … 0.0].
+        /// 🟡 Import: ignored. Seen as: int [0.0 … 1.0].
         dimensions: Num = "dimensions",
         /// `@isNextButtonHonored`: Per-target publish options.
         ///
@@ -94,7 +94,7 @@ element! {
         is_normalized: Flag = "isNormalized",
         /// `@videoQuality`: Per-target publish options.
         ///
-        /// 🟡 Import: ignored. Seen as: int [2.0 … 2.0].
+        /// 🟡 Import: ignored. Seen as: int [2.0 … 3.0].
         video_quality: Num = "videoQuality",
     }
 }
@@ -384,6 +384,10 @@ token_enum! {
 token_enum! {
     /// The values of `<defaultVoice>`'s `@id`.
     DefaultVoiceId {
+        /// `Olivia`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Olivia = "Olivia",
         /// `Justin`: ❓ Not studied yet.
         ///
         /// ❓ Import: ignored.
@@ -392,10 +396,6 @@ token_enum! {
         ///
         /// ❓ Import: ignored.
         Liv = "Liv",
-        /// `Olivia`: ❓ Not studied yet.
-        ///
-        /// ❓ Import: ignored.
-        Olivia = "Olivia",
     }
 }
 
@@ -1032,7 +1032,7 @@ element! {
     ///
     /// Inside: `defmgs`, `hLinkLst`, `items`.
     ///
-    /// Holds: `AssetGuid`, `Icon`, `txtHlink`.
+    /// Holds: `AssetGuid`, `Icon`, `localizedOriginalUrl`, `localizedTitle`, `localizedUrl`, `txtHlink`.
     ItemEl = "item" {
         /// `@guid`: Publish state and menu items; see the census for each.
         ///
@@ -1056,7 +1056,7 @@ element! {
         title: String = "title",
         /// `@url`: Publish state and menu items; see the census for each.
         ///
-        /// 🟡 Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: text, token.
         url: String = "url",
         /// `@value`: Publish state and menu items; see the census for each.
         ///
@@ -1138,6 +1138,10 @@ token_enum! {
         ///
         /// ✅ Import: ignored.
         Edition2 = "Edition2",
+        /// `Edition4`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Edition4 = "Edition4",
         /// `Edition3`: Publish and LMS settings; credentials, server names and the encoded LRS password are never read.
         ///
         /// ✅ Import: ignored.
@@ -1178,7 +1182,7 @@ element! {
     ///
     /// ✅ Import: ignored.
     ///
-    /// Inside: `state`.
+    /// Inside: `reach360`, `state`.
     ///
     /// Holds: `LrsData`, `ReportToLms`, `course`, `lesson`, `trackingData`.
     Lms = "lms" {
@@ -1282,7 +1286,7 @@ element! {
         add_dt: String = "addDT",
         /// `@bytes`: File size: finds the file when no checksum matches.
         ///
-        /// ✅ Import: parsed. Seen as: int [0.0 … 6261585.0].
+        /// ✅ Import: parsed. Seen as: int [0.0 … 34931740.0].
         bytes: Num = "bytes",
         /// `@displayName`: Library name.
         ///
@@ -1411,6 +1415,8 @@ element! {
     /// ❓ Import: ignored.
     ///
     /// Inside: `backgroundAudio`.
+    ///
+    /// Holds: `bgPlaylist`.
     Playlists = "playlists" {
     }
 }
@@ -1436,11 +1442,11 @@ element! {
     Props = "props" {
         /// `@bits`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [3246.0 … 8128512.0].
+        /// ❓ Import: ignored. Seen as: int [3246.0 … 19203840.0].
         bits: Num = "bits",
         /// `@bytes`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [3386.0 … 8128590.0].
+        /// ❓ Import: ignored. Seen as: int [3386.0 … 19203918.0].
         bytes: Num = "bytes",
         /// `@channels`: ❓ Not studied yet.
         ///
@@ -1460,7 +1466,7 @@ element! {
         orig_file: String = "origFile",
         /// `@sampleCnt`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [1623.0 … 4064256.0].
+        /// ❓ Import: ignored. Seen as: int [1623.0 … 9601920.0].
         sample_cnt: Num = "sampleCnt",
         /// `@samples`: ❓ Not studied yet.
         ///
@@ -1586,11 +1592,11 @@ element! {
     Slice = "slice" {
         /// `@end`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [9031.0 … 9031.0].
+        /// ❓ Import: ignored. Seen as: int [5025.0 … 12807.0].
         end: Num = "end",
         /// `@start`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [501.0 … 501.0].
+        /// ❓ Import: ignored. Seen as: int [501.0 … 9127.0].
         start: Num = "start",
     }
 }
@@ -2092,7 +2098,7 @@ element! {
         end: Num = "end",
         /// `@start`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [9.0 … 91260.0].
+        /// ❓ Import: ignored. Seen as: int [0.0 … 91260.0].
         start: Num = "start",
         /// `@word`: ❓ Not studied yet.
         ///

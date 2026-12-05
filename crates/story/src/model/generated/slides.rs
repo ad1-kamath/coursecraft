@@ -406,6 +406,10 @@ token_enum! {
         ///
         /// 🟡 Import: ignored.
         Show = "show",
+        /// `hide`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Hide = "hide",
     }
 }
 
@@ -600,6 +604,20 @@ token_enum! {
 }
 
 token_enum! {
+    /// The values of `<sldLayer>`'s `@resetModeInheritable`.
+    SldLayerResetModeInheritable {
+        /// `n`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        N = "n",
+        /// `y`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Y = "y",
+    }
+}
+
+token_enum! {
     /// The values of `<sldLayer>`'s `@seek`.
     SldLayerSeek {
         /// `auto`: ❓ Not studied yet.
@@ -638,6 +656,10 @@ element! {
         ///
         /// ✅ Import: parsed. Seen as: guid.
         g: Guid = "g",
+        /// `@hideAllInheritable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        hide_all_inheritable: Flag = "hideAllInheritable",
         /// `@hideEnd`: Hide when its timeline ends → `hide_when_timeline_ends`.
         ///
         /// ✅ Import: mapped. Seen as: bool.
@@ -685,7 +707,7 @@ element! {
         /// `@resetModeInheritable`: ❓ Not studied yet.
         ///
         /// ❓ Import: ignored. Seen as: token.
-        reset_mode_inheritable: String = "resetModeInheritable",
+        reset_mode_inheritable: SldLayerResetModeInheritable = "resetModeInheritable",
         /// `@role`: Empty for content; on masters and layouts the kind (`Content`, `Feedback`, `Correct`, `Incorrect`, `TryAgain`, `Review`, `Blank`, …)
         ///
         /// 🟡 Import: ignored. Seen as: empty.
@@ -758,7 +780,7 @@ element! {
     ///
     /// 🟡 Import: ignored.
     ///
-    /// Inside: `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
+    /// Inside: `aisound`, `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     SldSz = "sldSz" {
         /// `@h`: Slide size in an escaped document.
         ///

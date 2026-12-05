@@ -17,6 +17,7 @@
 pub mod autopilot;
 mod commands;
 mod connectors;
+pub mod course_report;
 mod delta;
 pub mod pretend_lms;
 pub mod slide_size;
@@ -280,6 +281,7 @@ impl Session {
                     title: "Slide 1".into(),
                     duration_ms: 5000,
                     background: None,
+                    background_fill: None,
                     objects: Vec::new(),
                     layers: Vec::new(),
                     groups: Vec::new(),
@@ -951,6 +953,8 @@ mod bughunt_undo_tests;
 #[cfg(test)]
 mod connector_tests;
 #[cfg(test)]
+mod course_report_tests;
+#[cfg(test)]
 mod csv_tests;
 #[cfg(test)]
 mod find_tests;
@@ -970,6 +974,8 @@ mod m51_autopilot_tests;
 mod m51_pretend_lms_tests;
 #[cfg(test)]
 mod m66_button_text_tests;
+#[cfg(test)]
+mod m76_master_commands_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

@@ -119,6 +119,11 @@ pub enum MediaOwner<'a> {
         id: &'a str,
         title: &'a str,
     },
+    /// A slide's (or master's) picture `background_fill`.
+    SlideBackground {
+        container: SlideContainer<'a>,
+        slide: &'a Slide,
+    },
     Object {
         container: SlideContainer<'a>,
         slide: Option<&'a Slide>,
@@ -253,8 +258,30 @@ pub fn referenced_media_keys(course: &Course) -> (BTreeSet<String>, Vec<String>)
     (files, prefixes)
 }
 
-/// Visit every media reference on a single `slide` (base objects, then each
-/// layer's objects) with [`SlideContainer::Detached`] and `slide: Some(slide)`.
+/// The licence keys a save keeps with the course fonts: `fonts/<dir>/OFL.txt` for each
+/// font whose `src` is `fonts/<dir>/<file>` (open-licence faces added on import keep
+/// their licence beside them). Nothing references a licence, and it is optional: a
+/// caller keeps it only when the media hold it, and never reports it missing.
+#[must_use]
+pub fn font_licence_keys(course: &Course) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for font in &course.fonts {
+        let mut parts = font.src.split('/');
+        if let (Some("fonts"), Some(dir), Some(file), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+            && !dir.trim().is_empty()
+            && !file.is_empty()
+            && dir != "."
+            && dir != ".."
+        {
+            out.insert(format!("fonts/{dir}/OFL.txt"));
+        }
+    }
+    out
+}
+
+/// Visit every media reference on a single `slide` (its picture background, base
+/// objects, then each layer's objects) with [`SlideContainer::Detached`] and `slide: Some(slide)`.
 pub fn visit_slide_media<'a>(slide: &'a Slide, visit: &mut dyn FnMut(MediaRef<'a>)) {
     visit_slide_with_container(slide, SlideContainer::Detached, visit);
 }
@@ -270,6 +297,18 @@ fn visit_slide_with_container<'a>(
     container: SlideContainer<'a>,
     visit: &mut dyn FnMut(MediaRef<'a>),
 ) {
+    if let Some(src) = slide
+        .background_fill
+        .as_ref()
+        .and_then(crate::FillStyle::picture_src)
+    {
+        visit(MediaRef {
+            src,
+            role: MediaRole::PictureFill,
+            owner: MediaOwner::SlideBackground { container, slide },
+            web_entry: None,
+        });
+    }
     for object in &slide.objects {
         visit_object_with_owner(object, container, Some(slide), None, visit);
     }

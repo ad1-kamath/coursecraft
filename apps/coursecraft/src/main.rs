@@ -264,6 +264,11 @@ pub(crate) struct EditorApp {
     pub(crate) pptx_import_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) pptx_import_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
+    /// Chosen SCORM package bytes from File -> Import SCORM Package (already guarded).
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) scorm_import_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) scorm_import_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
     /// Unsaved-changes guard and pending action for the web editor.
     #[cfg(target_arch = "wasm32")]
     pub(crate) web_unsaved: web_state::WebUnsavedState,
@@ -598,10 +603,42 @@ impl EditorApp {
         }
     }
 
+    /// The installed fonts: the background scan's index, or a scan now when it has not
+    /// finished (waiting for a running background scan, else scanning now; the result is
+    /// handed to the editor and kept, so it is never scanned twice), so an import never
+    /// adds a stand-in for a font this computer has.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn installed_font_index(
+        &mut self,
+    ) -> std::sync::Arc<coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex> {
+        if let Some(index) = &self.system_font_index {
+            return std::sync::Arc::clone(index);
+        }
+        // A background scan is running: wait for it rather than scan twice.
+        let index = self
+            .system_fonts_rx
+            .take()
+            .and_then(|rx| rx.recv_timeout(std::time::Duration::from_secs(60)).ok())
+            .unwrap_or_else(|| {
+                std::sync::Arc::new(
+                    coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default(),
+                )
+            });
+        self.install_system_fonts(std::sync::Arc::clone(&index));
+        index
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn finish_import_story(&mut self, bytes: &[u8], title: &str) {
         match coursecraft_story::import_story(bytes, title) {
-            Ok(imported) => {
+            Ok(mut imported) => {
+                // Open-licence stand-ins for the fonts this computer does not have.
+                let index = self.installed_font_index();
+                imported.report.fonts = Some(coursecraft_open_fonts::attach(
+                    &mut imported.course,
+                    &mut imported.media,
+                    &|name| index.has_family(name),
+                ));
                 self.editor.replace_course(imported.course);
                 self.editor.set_media(into_arc_media(imported.media));
                 self.project = Project::new(self.editor.session.revision);
@@ -622,16 +659,69 @@ impl EditorApp {
         }
     }
 
-    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    /// Import SCORM package bytes as a new, unsaved course and show the report.
+    fn finish_import_scorm(&mut self, bytes: &[u8], title: &str) {
+        // The browser build has far less memory: the inflated package and the media kept are
+        // each held to 512 MiB, one file to 256 MiB.
+        #[cfg(target_arch = "wasm32")]
+        let imported = coursecraft_scorm_import::import_scorm_with_limits(
+            bytes,
+            title,
+            coursecraft_scorm_import::Limits {
+                max_total_bytes: 512 * 1024 * 1024,
+                max_part_bytes: 256 * 1024 * 1024,
+                ..coursecraft_scorm_import::Limits::default()
+            },
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        let imported = coursecraft_scorm_import::import_scorm(bytes, title);
+        match imported {
+            Ok(imported) => {
+                self.editor.replace_course(imported.course);
+                self.editor.set_media(into_arc_media(imported.media));
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.project = Project::new(self.editor.session.revision);
+                    // Not saved yet: closing prompts, and Save asks where to write the .ccraft.
+                    self.project.saved_revision = u64::MAX;
+                    self.reset_autosaver();
+                }
+                #[cfg(target_arch = "wasm32")]
+                self.web_unsaved.mark_dirty_after_import();
+                self.editor
+                    .set_import_report(imported.report.summary_text());
+            }
+            Err(e) => {
+                let msg = coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to import SCORM package: {error}",
+                    &[("error", &e.to_string())],
+                );
+                self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+                self.editor.ui.error_history.push(msg);
+            }
+        }
+    }
+
     fn finish_import_pptx(&mut self, bytes: &[u8], title: &str) {
         match coursecraft_pptx::import_pptx(bytes, title) {
             Ok(mut imported) => {
+                // One installed-font index for the missing list and the stand-ins. Open-licence
+                // stand-ins for the fonts this computer does not have; the browser build
+                // carries no font files and the report says so.
                 #[cfg(not(target_arch = "wasm32"))]
-                if let Some(index) = self.system_font_index.as_ref() {
-                    imported
-                        .report
-                        .filter_installed_fonts(|name| index.has_family(name));
-                }
+                let index = self.installed_font_index();
+                #[cfg(not(target_arch = "wasm32"))]
+                let is_installed = |name: &str| index.has_family(name);
+                #[cfg(not(target_arch = "wasm32"))]
+                imported.report.filter_installed_fonts(is_installed);
+                #[cfg(target_arch = "wasm32")]
+                let is_installed = |_: &str| false;
+                let added = coursecraft_open_fonts::attach(
+                    &mut imported.course,
+                    &mut imported.media,
+                    &is_installed,
+                );
+                imported.report.apply_open_fonts(&added);
                 self.editor.replace_course(imported.course);
                 let media_arc = into_arc_media(imported.media);
                 self.editor.set_media(media_arc);
@@ -1036,6 +1126,14 @@ impl EditorApp {
                 self.finish_import_pptx(&bytes, title);
             }
 
+            while let Ok((name, bytes)) = self.scorm_import_rx.try_recv() {
+                let title = std::path::Path::new(&name)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Imported course");
+                self.finish_import_scorm(&bytes, title);
+            }
+
             while let Ok((name, bytes)) = self.document_rx.try_recv() {
                 self.apply_document_file(&name, &bytes);
             }
@@ -1071,6 +1169,21 @@ impl EditorApp {
                             .and_then(|s| s.to_str())
                             .unwrap_or("Imported course");
                         self.finish_import_pptx(&bytes, title);
+                    }
+                } else if lower.ends_with(".zip")
+                    && coursecraft_scorm_import::looks_like_scorm(&bytes)
+                {
+                    if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
+                        web_state::WebPendingAction::ImportDroppedScorm,
+                        name,
+                        bytes,
+                        self.editor.session.revision,
+                    ) {
+                        let title = std::path::Path::new(&name)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("Imported course");
+                        self.finish_import_scorm(&bytes, title);
                     }
                 } else if lower.ends_with(".ttf") || lower.ends_with(".otf") {
                     self.editor.import_font(&name, &bytes);
@@ -1118,6 +1231,7 @@ impl EditorApp {
                             | EditorRequest::OpenExample(_)
                             | EditorRequest::OpenTemplate(_)
                             | EditorRequest::PickPptx
+                            | EditorRequest::PickScorm
                     )
                 {
                     continue;
@@ -1241,6 +1355,9 @@ impl EditorApp {
                     EditorRequest::PickPptx => {
                         self.guard_web_unsaved(web_state::WebPendingAction::ImportPptx, ui.ctx());
                     }
+                    EditorRequest::PickScorm => {
+                        self.guard_web_unsaved(web_state::WebPendingAction::ImportScorm, ui.ctx());
+                    }
                     EditorRequest::PickDocument => {
                         let tx = self.document_tx.clone();
                         let ctx = ui.ctx().clone();
@@ -1348,6 +1465,32 @@ impl EditorApp {
                         self.editor.set_status("Saving works in the desktop app.");
                     }
                     EditorRequest::ExportMedia { src } => self.web_export_media(&src),
+                    EditorRequest::SaveText { text, file_name } => {
+                        let mime = if file_name.ends_with(".json") {
+                            "application/json"
+                        } else {
+                            "text/markdown"
+                        };
+                        match wasm_app::web_download_bytes(&file_name, text.as_bytes(), mime) {
+                            Ok(()) => {
+                                self.editor
+                                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                        "Downloaded {name}",
+                                        &[("name", &coursecraft_ui_egui::i18n::ltr(&file_name))],
+                                    ))
+                            }
+                            Err(e) => {
+                                self.editor
+                                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                        "Couldn't download {name}: {error}",
+                                        &[
+                                            ("name", &coursecraft_ui_egui::i18n::ltr(&file_name)),
+                                            ("error", &e.to_string()),
+                                        ],
+                                    ))
+                            }
+                        }
+                    }
                     EditorRequest::SetRecentCommands(_)
                     | EditorRequest::SetPreviewOnHover(_)
                     | EditorRequest::SetTextUnit(_) => {}

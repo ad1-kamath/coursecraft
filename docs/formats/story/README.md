@@ -56,6 +56,13 @@ guessing from names alone: element names are hints, not proof.
    and `coursecraft-pptx`).
 6. **Lossless is the goal, best effort is the floor.** Import maps what CourseCraft can represent
    and reports the rest. A future writer must keep parts it does not understand rather than drop them.
+7. **Public notes from other open-source projects are leads, not proof.** Facts about the format
+   that another open-source project publishes (in its docs or code) may seed an importer rule when
+   no sample of our own holds the structure. Read them for the facts only: never copy their code,
+   text or templates, and respect their licence. Name the source in the module that uses it, mark
+   every such rule "from public notes, to verify" in the [knowledge roadmap](knowledge-roadmap.md),
+   and check it against a sample of our own before calling it ✅ or 🟡. The form question kinds in
+   `crates/story/src/import/forms.rs` came this way, from the Midline importer (MPL-2.0).
 
 ## Method: differential samples
 

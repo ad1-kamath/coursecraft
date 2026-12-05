@@ -516,3 +516,42 @@ fn a3_9_plain_xapi_relaunch_same_registration_no_collision() {
         lrs.violations()
     );
 }
+
+#[test]
+fn state_put_needs_a_concurrency_header_to_overwrite() {
+    let (mut lrs, auth, _) = setup_cmi5("Normal", None);
+    let q = format!(
+        "stateId=coursecraft.progress&activityId={ACTIVITY}&agent=%7B%22account%22%3A%7B%22homePage%22%3A%22http%3A%2F%2F127.0.0.1%22%2C%22name%22%3A%22learner-1%22%7D%7D&registration={REG}"
+    );
+    let with = |name: &str| {
+        let mut headers = hdrs(&auth);
+        headers.push((name.to_owned(), "*".to_owned()));
+        headers
+    };
+    // Nothing stored yet: If-Match guesses wrong, If-None-Match creates it.
+    assert_eq!(
+        lrs.handle_state("PUT", &q, &with("If-Match"), b"{}").status,
+        412
+    );
+    assert_eq!(
+        lrs.handle_state("PUT", &q, &with("If-None-Match"), b"{}")
+            .status,
+        204
+    );
+    // Overwriting needs a header, as lrsql and xAPI 2.0 require.
+    assert_eq!(lrs.handle_state("PUT", &q, &hdrs(&auth), b"{}").status, 409);
+    assert!(
+        lrs.violations()
+            .iter()
+            .any(|v| v.rule == "XAPI-STATE-PUT-CONCURRENCY")
+    );
+    assert_eq!(
+        lrs.handle_state("PUT", &q, &with("If-None-Match"), b"{}")
+            .status,
+        412
+    );
+    assert_eq!(
+        lrs.handle_state("PUT", &q, &with("If-Match"), b"{}").status,
+        204
+    );
+}

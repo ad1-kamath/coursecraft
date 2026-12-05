@@ -89,6 +89,7 @@ fn thumbnail_fingerprint(course: &Course, slide: &Slide, course_visual_fp: u64) 
     fnv_hash_json!(h, 12, &slide.objects);
     fnv_hash_json!(h, 13, &slide.question);
     fnv_hash_json!(h, 14, &slide.draw);
+    fnv_hash_json!(h, 19, &slide.background_fill);
     if let Some(draw) = slide.draw.as_ref() {
         h.write_sep(15);
         if let Some(bank) = course.bank(&draw.bank) {
@@ -100,6 +101,7 @@ fn thumbnail_fingerprint(course: &Course, slide: &Slide, course_visual_fp: u64) 
     if let Some(master) = slide.master.as_deref().and_then(|id| course.master(id)) {
         fnv_hash_json!(h, 16, &master.background);
         fnv_hash_json!(h, 17, &master.objects);
+        fnv_hash_json!(h, 18, &master.background_fill);
     }
     h.finish()
 }
@@ -3070,6 +3072,33 @@ mod tests {
             source: egui::MouseWheelSource::Wheel,
             modifiers: Modifiers::NONE,
         }
+    }
+
+    /// M76: a slide's or its master's `background_fill` changes the thumbnail fingerprint.
+    #[test]
+    fn thumbnail_fingerprint_tracks_background_fill() {
+        let json = r#"{"schema_version":1,"id":"bf","title":"BF","slide_size":{"w":1280,"h":720},"masters":[{"id":"m1","title":"M","objects":[]}],"scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"S0","master":"m1","objects":[]}]}]}"#;
+        let mut course = Course::from_json(json).expect("course parses");
+        let fill = coursecraft_course::FillStyle::Picture {
+            src: "media/bg.png".into(),
+            mode: coursecraft_course::PictureFillMode::Stretch,
+            tile_scale: [1.0, 1.0],
+        };
+        let fp = |c: &Course| super::thumbnail_fingerprint(c, &c.scenes[0].slides[0], 0);
+        let base = fp(&course);
+        course.scenes[0].slides[0].background_fill = Some(fill.clone());
+        let with_slide = fp(&course);
+        assert_ne!(
+            base, with_slide,
+            "slide background_fill must change the fingerprint"
+        );
+        course.scenes[0].slides[0].background_fill = None;
+        course.masters[0].background_fill = Some(fill);
+        let with_master = fp(&course);
+        assert_ne!(
+            base, with_master,
+            "master background_fill must change the fingerprint"
+        );
     }
 
     /// SL-05: ThumbnailCache stays capped at 128 in Standard mode (and 32 in Lite mode)

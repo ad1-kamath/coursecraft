@@ -356,12 +356,15 @@ fn asking_for_a_bottom_tab_brings_its_panel_forward() {
 }
 
 #[test]
-fn in_master_view_the_bottom_panels_say_why_they_are_empty() {
+fn in_master_view_the_triggers_panel_works_and_the_question_panel_says_why_it_is_empty() {
     let mut h = harness(true);
     h.editor.ui.master_view = true;
     h.editor.ui.bottom_tab = crate::BottomTab::Triggers;
     frames(&mut h, 2);
-    assert!(h.find_text("Slide masters have no triggers.").is_some());
+    assert!(h.find_text("Slide masters have no triggers.").is_none());
+    h.editor.ui.bottom_tab = crate::BottomTab::Question;
+    frames(&mut h, 2);
+    assert!(h.find_text("Slide masters have no question.").is_some());
 }
 
 #[test]

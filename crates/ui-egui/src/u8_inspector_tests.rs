@@ -557,3 +557,58 @@ fn shape_outline_corners_control_updates_join_and_undoes_in_one_step() {
     h.idle_frame();
     assert_eq!(h.editor.session.course, before);
 }
+
+/// M76: the three path option rows (Orient to path, Reverse, Play back to start)
+/// in each motion path card dispatch `object.update_motion_path` with their key.
+#[test]
+fn animate_panel_toggles_path_options() {
+    let mut h = TestHarness::new(inspector_test_course());
+    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.selection.set_many(["obj_text"]);
+    h.idle_frame();
+    for (label, key) in [
+        ("Orient to path", "orient"),
+        ("Reverse", "reverse"),
+        ("Play back to start", "auto_reverse"),
+    ] {
+        for _ in 0..6 {
+            if h.find_text(label)
+                .is_some_and(|p| p.y > 120.0 && p.y < 600.0)
+            {
+                break;
+            }
+            h.scroll_over(pos2(1140.0, 400.0), -200.0);
+        }
+        let row = h.find_text(label).unwrap_or_else(|| panic!("{label} row"));
+        let panel = h.right_panel_rect();
+        let check = h
+            .last_widgets
+            .iter()
+            .filter(|w| {
+                w.role == egui::accesskit::Role::CheckBox
+                    && panel.contains(w.bounds.center())
+                    && (w.bounds.center().y - row.y).abs() < 10.0
+            })
+            .map(|w| w.bounds.center())
+            .next()
+            .unwrap_or_else(|| panic!("{label} checkbox"));
+        let before = h.editor.session.course.clone();
+        h.click_at(check);
+        h.idle_frame();
+        let slide = h.editor.session.course.slide("s1").unwrap();
+        let (obj, _) = slide.object("obj_text").unwrap();
+        let mp = &obj.motion_paths[0];
+        let on = match key {
+            "orient" => mp.orient,
+            "reverse" => mp.reverse,
+            _ => mp.auto_reverse,
+        };
+        assert!(on, "{label} sets {key}");
+        h.press(Key::Z, Modifiers::COMMAND);
+        h.idle_frame();
+        assert_eq!(
+            h.editor.session.course, before,
+            "{label} undoes in one step"
+        );
+    }
+}

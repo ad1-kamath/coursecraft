@@ -7,7 +7,9 @@ use serde_json::{Map, Value, json};
 
 use super::context::Ctx;
 use super::objects::{PendingTrigger, SlideCx, ltrb};
-use super::values::{elements, f, first_child, flag, g, guid, ms};
+use super::values::{elements, f, first_child, flag, g, guid, ms, num, num_f32};
+use coursecraft_course::Point;
+
 use crate::NoteKind;
 use crate::model::{CondLst, Data, DataAction, DataEvent, Duration, Element, Item, Other};
 use crate::xml::iso_duration_ms;
@@ -194,27 +196,39 @@ pub(crate) fn is_motion_path(name: &str) -> bool {
     )
 }
 
-/// A straight-line motion path becomes a relative two-point path on its target.
-/// Curved and freeform paths are reported: their geometry is not decoded yet.
+/// A motion path on its target: a straight `linePath` becomes a two-point path
+/// (reversed by swapping its points, so it can fold into the entrance); curved, turning,
+/// freeform and circle paths keep their geometry ([`path_geometry`]). Arc paths, other
+/// shape paths and rotated paths are reported.
 pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
     let (Some(target), Some(path)) = (guid(el, "shapeG"), guid(el, "g")) else {
         return;
     };
-    if el.local() != "linePath" {
-        cx.report.note(
-            Some(scx.slide_no),
-            NoteKind::MotionPath,
-            format!("{} path", el.local()),
-        );
-        return;
-    }
-    let (l, t, r, b) = ltrb(el);
-    let (dx, dy) = (r - l, b - t);
     let duration = el
         .attr("aniDur")
         .and_then(iso_duration_ms)
         .unwrap_or(1000)
         .clamp(1, 60_000);
+    if el.local() != "linePath" {
+        let (points, controls) = match path_geometry(el) {
+            Ok(geometry) => geometry,
+            Err(why) => {
+                cx.report
+                    .note(Some(scx.slide_no), NoteKind::MotionPath, why);
+                return;
+            }
+        };
+        let value = path_value(el, json!(points), &controls, duration, true);
+        scx.pending_paths.push(PendingPath {
+            target_guid: target.to_string(),
+            path_guid: path.to_string(),
+            value,
+            arrive: None,
+        });
+        return;
+    }
+    let (l, t, r, b) = ltrb(el);
+    let (dx, dy) = (r - l, b - t);
     // A reversed path runs from its far end back to where the object sits, so the
     // object arrives at its authored place.
     let reversed = flag(el, "reverse") == Some(true);
@@ -223,13 +237,9 @@ pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
     } else {
         json!([{ "x": 0.0, "y": 0.0 }, { "x": dx, "y": dy }])
     };
-    let value = json!({
-        "points": points,
-        "duration_ms": duration,
-        "easing": easing(el),
-        "relative": true,
-    });
-    let arrive = reversed.then_some(Arrival {
+    let value = path_value(el, points, &[], duration, false);
+    // A path that comes back cannot stand in for an entrance.
+    let arrive = (reversed && flag(el, "autoReverse") != Some(true)).then_some(Arrival {
         offset: (dx, dy),
         duration_ms: duration,
         easing: easing(el),
@@ -240,6 +250,206 @@ pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
         value,
         arrive,
     });
+}
+
+/// A motion path's JSON: `points` (relative to the first; [`place_absolute`] moves an
+/// absolute path onto its object later), `controls` when a segment is curved, timing,
+/// `relative` from `relativeStart`, and `orient` / `auto_reverse` (and `reverse` when
+/// `reverse_flag`: a line path reverses by swapping its points instead).
+fn path_value(
+    el: &Item,
+    points: Value,
+    controls: &[Option<[Point; 2]>],
+    duration: u32,
+    reverse_flag: bool,
+) -> Value {
+    let mut value = Map::new();
+    value.insert("points".into(), points);
+    if controls.iter().any(Option::is_some) {
+        value.insert("controls".into(), json!(controls));
+    }
+    value.insert("duration_ms".into(), json!(duration));
+    value.insert("easing".into(), json!(easing(el)));
+    value.insert(
+        "relative".into(),
+        json!(flag(el, "relativeStart") != Some(false)),
+    );
+    for (attr, key) in [
+        ("orientShape", "orient"),
+        ("reverse", "reverse"),
+        ("autoReverse", "auto_reverse"),
+    ] {
+        if (reverse_flag || key != "reverse") && flag(el, attr) == Some(true) {
+            value.insert(key.into(), json!(true));
+        }
+    }
+    Value::Object(value)
+}
+
+/// Per segment of a path, the cubic Bézier's two control points (`None`: straight).
+type Controls = Vec<Option<[Point; 2]>>;
+
+/// `.story` path points read, at most.
+const MAX_PATH_POINTS_READ: usize = 10_000;
+/// Anchors a path keeps (the model's limit).
+const MAX_PATH_ANCHORS: usize = 100;
+/// The farthest a path coordinate may sit (the model's limit).
+const MAX_PATH_COORD: f32 = 100_000.0;
+/// A quarter ellipse as a cubic Bézier: how far along the tangent its controls sit.
+const QUARTER_K: f32 = 0.5523;
+
+/// The anchors and per-segment controls of a curved, turning, freeform or circle path,
+/// made relative to its first anchor. `Err` names why the path is left out (the note).
+pub(crate) fn path_geometry(el: &Item) -> Result<(Vec<Point>, Controls), &'static str> {
+    let kind = el.local();
+    if kind == "arcPath" {
+        return Err("arcPath path");
+    }
+    if num(el, "rot").is_some_and(|r| r != -1.0 && r != 0.0) {
+        return Err("rotated motion path");
+    }
+    let (l, t, r, b) = ltrb(el);
+    let (dx, dy) = (r - l, b - t);
+    let at = |x: f32, y: f32| Point { x, y };
+    let (points, controls) = match kind {
+        "customPath" => {
+            let pts: Vec<Point> = el
+                .child("pts")
+                .map(|pts| {
+                    pts.children("pt")
+                        .take(MAX_PATH_POINTS_READ)
+                        .filter_map(|pt| {
+                            let (px, py) = (num_f32(pt, "x")?, num_f32(pt, "y")?);
+                            Some(at(l + px * dx, t + py * dy))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if pts.len() < 2 {
+                return Err("customPath without two points");
+            }
+            let pts = thin(pts, MAX_PATH_ANCHORS);
+            let controls = if el.attr("pathType") == Some("curve") {
+                catmull_rom(&pts)
+            } else {
+                Vec::new()
+            };
+            (pts, controls)
+        }
+        "turnPath" => {
+            let k = QUARTER_K;
+            let c = match el.attr("dir") {
+                // Leaves horizontally, ends vertical.
+                Some("d" | "u") => [at(l + k * dx, t), at(r, b - k * dy)],
+                // Leaves vertically, ends horizontal.
+                Some("l" | "r") => [at(l, t + k * dy), at(r - k * dx, b)],
+                _ => return Err("turnPath with an unknown direction"),
+            };
+            (vec![at(l, t), at(r, b)], vec![Some(c)])
+        }
+        "shapePath" => {
+            if el.attr("shapeType") != Some("cir") {
+                return Err("shapePath other than a circle");
+            }
+            let (cx, cy) = (l + dx / 2.0, t + dy / 2.0);
+            let (kx, ky) = (QUARTER_K * dx / 2.0, QUARTER_K * dy / 2.0);
+            let (top, right, bottom, left) = (at(cx, t), at(r, cy), at(cx, b), at(l, cy));
+            // Clockwise from the top centre.
+            let controls = vec![
+                Some([at(cx + kx, t), at(r, cy - ky)]),
+                Some([at(r, cy + ky), at(cx + kx, b)]),
+                Some([at(cx - kx, b), at(l, cy + ky)]),
+                Some([at(l, cy - ky), at(cx - kx, t)]),
+            ];
+            (vec![top, right, bottom, left, top], controls)
+        }
+        _ => return Err("motion path of an unknown kind"),
+    };
+    let Some(&first) = points.first() else {
+        return Err("motion path without points");
+    };
+    let rel = |p: Point| at(clamp_coord(p.x - first.x), clamp_coord(p.y - first.y));
+    Ok((
+        points.into_iter().map(rel).collect(),
+        controls
+            .into_iter()
+            .map(|c| c.map(|[a, b]| [rel(a), rel(b)]))
+            .collect(),
+    ))
+}
+
+fn clamp_coord(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(-MAX_PATH_COORD, MAX_PATH_COORD)
+    } else {
+        0.0
+    }
+}
+
+/// A smooth curve through `points` (Catmull-Rom, tension ½) as cubic Bézier controls, one
+/// pair per segment: Pᵢ + (Pᵢ₊₁ − Pᵢ₋₁)/6 and Pᵢ₊₁ − (Pᵢ₊₂ − Pᵢ)/6, the end points repeated.
+pub(crate) fn catmull_rom(points: &[Point]) -> Controls {
+    let get = |i: usize| points.get(i).or(points.last()).copied();
+    (0..points.len().saturating_sub(1))
+        .filter_map(|i| {
+            let p0 = get(i.saturating_sub(1))?;
+            let p1 = get(i)?;
+            let p2 = get(i + 1)?;
+            let p3 = get(i + 2)?;
+            Some(Some([
+                Point {
+                    x: p1.x + (p2.x - p0.x) / 6.0,
+                    y: p1.y + (p2.y - p0.y) / 6.0,
+                },
+                Point {
+                    x: p2.x - (p3.x - p1.x) / 6.0,
+                    y: p2.y - (p3.y - p1.y) / 6.0,
+                },
+            ]))
+        })
+        .collect()
+}
+
+/// At most `max` of `points`, evenly spaced, the first and last kept.
+pub(crate) fn thin(points: Vec<Point>, max: usize) -> Vec<Point> {
+    if points.len() <= max || max < 2 {
+        return points;
+    }
+    let last = points.len() - 1;
+    (0..max)
+        .filter_map(|i| points.get(i * last / (max - 1)).copied())
+        .collect()
+}
+
+/// Move an absolute path (`relative: false`, points relative to its first) so it starts
+/// at the object's frame origin.
+fn place_absolute(value: &mut Value, origin: (f64, f64)) {
+    if value.get("relative").and_then(Value::as_bool) != Some(false) {
+        return;
+    }
+    let shift = |p: &mut Value| {
+        if let Value::Object(p) = p {
+            for (key, by) in [("x", origin.0), ("y", origin.1)] {
+                let v = p.get(key).and_then(Value::as_f64).unwrap_or(0.0) + by;
+                let v = if v.is_finite() {
+                    v.clamp(-f64::from(MAX_PATH_COORD), f64::from(MAX_PATH_COORD))
+                } else {
+                    0.0
+                };
+                p.insert(key.into(), json!(v));
+            }
+        }
+    };
+    if let Some(Value::Array(points)) = value.get_mut("points") {
+        points.iter_mut().for_each(shift);
+    }
+    if let Some(Value::Array(controls)) = value.get_mut("controls") {
+        for pair in controls {
+            if let Value::Array(pair) = pair {
+                pair.iter_mut().for_each(shift);
+            }
+        }
+    }
 }
 
 /// Attach motion paths to the objects they move, once every object has an id.
@@ -294,6 +504,13 @@ pub(crate) fn attach_paths(
         }
         let path_id = scx.new_id("path", None);
         let mut value = p.value;
+        let origin = |key: &str| {
+            obj.get("frame")
+                .and_then(|f| f.get(key))
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+        };
+        place_absolute(&mut value, (origin("x"), origin("y")));
         if let Value::Object(m) = &mut value {
             m.insert("id".into(), json!(path_id));
         }

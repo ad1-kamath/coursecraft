@@ -274,6 +274,7 @@ pub enum UiAction {
     ResultsSlide,
     Certificate,
     ImportPptx,
+    ImportScorm,
     ImportQuestions,
     ImportDocument,
     ImportOutline,
@@ -1567,6 +1568,13 @@ const IMPORT_MENU: &[Item] = &[
         Icon::MicrosoftPowerpointLogo,
         Small,
         Ui(UiAction::ImportPptx),
+    ),
+    item(
+        "import.scorm",
+        "SCORM Package…",
+        Icon::FilePlus,
+        Small,
+        Ui(UiAction::ImportScorm),
     ),
     item(
         "import.questions",

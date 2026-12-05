@@ -1852,3 +1852,69 @@ fn m53_b37_keepalive_skips_progress_when_combined_with_critical_exceeds_cap() {
         vec!["initialized", "passed", "completed", "terminated"]
     );
 }
+
+fn progress_puts(lrs: &FakeLrs) -> Vec<&LrsRequest> {
+    lrs.requests
+        .iter()
+        .filter(|r| r.method == LrsMethod::Put && r.url.contains("coursecraft.progress"))
+        .collect()
+}
+
+fn header<'a>(request: &'a LrsRequest, name: &str) -> Option<&'a str> {
+    request
+        .headers
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+}
+
+#[test]
+fn progress_put_creates_then_overwrites_with_concurrency_headers() {
+    let course = hello_course();
+    let mut lrs = xapi_lrs();
+    let mut bridge = XapiBridge::new(xapi_params(), Flavor::Xapi, &course);
+    let (_, _, mut now) = handshake(&mut bridge, &mut lrs, &course);
+    let (player, _) = play(&mut bridge, &mut lrs, &course, &pass_inputs(), &mut now);
+    let _ = settle(&mut bridge, &mut lrs, &course, &mut now);
+    let _ = bridge.finish_session(&mut lrs, &course, Some(player.state()), 60_000);
+
+    let puts = progress_puts(&lrs);
+    assert!(
+        puts.len() >= 2,
+        "expected several progress writes, got {}",
+        puts.len()
+    );
+    // The start-up GET said 404: the first write creates the document...
+    assert_eq!(header(puts[0], "If-None-Match"), Some("*"));
+    assert_eq!(header(puts[0], "If-Match"), None);
+    // ...and every later write overwrites it.
+    for put in &puts[1..] {
+        assert_eq!(header(put, "If-Match"), Some("*"));
+        assert_eq!(header(put, "If-None-Match"), None);
+    }
+}
+
+#[test]
+fn progress_put_overwrites_a_saved_document_and_recovers_from_412() {
+    let course = hello_course();
+    let mut lrs = FakeLrs::new()
+        .with(
+            LrsMethod::Get,
+            "coursecraft.progress",
+            200,
+            r#"{"completed":false,"passed":false}"#,
+        )
+        .with(LrsMethod::Put, "coursecraft.progress", 412, "");
+    let mut bridge = XapiBridge::new(xapi_params(), Flavor::Xapi, &course);
+    let (_, _, mut now) = handshake(&mut bridge, &mut lrs, &course);
+    let (player, _) = play(&mut bridge, &mut lrs, &course, &pass_inputs(), &mut now);
+    let _ = settle(&mut bridge, &mut lrs, &course, &mut now);
+    let _ = bridge.finish_session(&mut lrs, &course, Some(player.state()), 60_000);
+
+    let puts = progress_puts(&lrs);
+    assert!(puts.len() >= 2, "expected a retry, got {}", puts.len());
+    // A saved document: overwrite it. The LRS says 412 (it was gone), so the
+    // next write creates it instead.
+    assert_eq!(header(puts[0], "If-Match"), Some("*"));
+    assert_eq!(header(puts[1], "If-None-Match"), Some("*"));
+}

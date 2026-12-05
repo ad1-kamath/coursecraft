@@ -29,5 +29,10 @@ js-sys.workspace = true
 wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "HtmlSelectElement", "HtmlOptionElement", "HtmlButtonElement", "HtmlImageElement", "Node", "NodeList", "Event", "FocusEvent", "KeyboardEvent", "CssStyleDeclaration", "HtmlCollection", "console", "Performance", "EventTarget", "PageTransitionEvent", "MediaQueryList", "Location", "Storage"] }
 
+[features]
+# Test-only `window.__coursecraftDrive` input hook for `cargo xtask lms-conformance`.
+# Never enabled in a shipped player.
+conformance-hook = []
+
 [lints]
 workspace = true

@@ -1453,8 +1453,10 @@ fn interaction_record_covers_every_question_kind_on_the_showcase() {
     );
     let record = interaction_record(&course, "s-q-hs", &state).expect("hotspot record");
     assert_eq!(record.kind, InteractionKind::Choice);
-    assert_eq!(record.learner, Response::Ids(vec!["r-red".into()]));
-    assert_eq!(record.correct, vec![Response::Ids(vec!["r-red".into()])]);
+    // Response tokens are `[A-Za-z0-9_]` only: Moodle's SCORM 2004 runtime
+    // drops a response with `-` in it.
+    assert_eq!(record.learner, Response::Ids(vec!["r_red".into()]));
+    assert_eq!(record.correct, vec![Response::Ids(vec!["r_red".into()])]);
 
     let drops = vec![
         ("item-scorm".into(), "box-l0".into()),
@@ -1464,7 +1466,12 @@ fn interaction_record_covers_every_question_kind_on_the_showcase() {
     let state = answered_state("s-q-dd", LearnerResponse::Pairs(drops.clone()), 1, true);
     let record = interaction_record(&course, "s-q-dd", &state).expect("drag record");
     assert_eq!(record.kind, InteractionKind::Matching);
-    assert_eq!(record.correct, vec![Response::Pairs(drops)]);
+    let tokens: Vec<(String, String)> = drops
+        .iter()
+        .map(|(item, target): &(String, String)| (item.replace('-', "_"), target.replace('-', "_")))
+        .collect();
+    assert_eq!(record.correct, vec![Response::Pairs(tokens.clone())]);
+    assert_eq!(record.learner, Response::Pairs(tokens));
 }
 
 #[test]
@@ -3132,7 +3139,7 @@ fn labels_drop_accents_and_punctuation_and_fall_back_to_ids() {
         true,
     );
     let record = interaction_record(&course, "s-q-mc", &state).expect("record");
-    assert_eq!(record.learner, Response::Ids(vec!["mc-b".into()]));
+    assert_eq!(record.learner, Response::Ids(vec!["mc_b".into()]));
 }
 
 #[test]
@@ -3214,4 +3221,82 @@ fn m69_s7_with_lms_status_survives_start() {
             "{saved:?} / {over:?}"
         );
     }
+}
+
+#[test]
+fn restart_writes_fresh_suspend_data_and_commits() {
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "restart-lms",
+            "title": "Restart",
+            "variables": [{ "name": "count", "value": 1 }],
+            "scenes": [{
+                "id": "sc",
+                "title": "Main",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "One",
+                        "objects": [
+                            { "id": "next", "kind": { "type": "button", "label": "Next" }, "frame": { "x": 0, "y": 0, "w": 100, "h": 40 } },
+                            { "id": "set", "kind": { "type": "button", "label": "Set" }, "frame": { "x": 0, "y": 50, "w": 100, "h": 40 } }
+                        ],
+                        "triggers": [
+                            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "next" } },
+                            { "action": { "action": "set_variable", "variable": "count", "op": "assign", "value": 7 }, "when": { "event": "click", "object": "set" } }
+                        ]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Two",
+                        "objects": [
+                            { "id": "restart", "kind": { "type": "button", "label": "Restart" }, "frame": { "x": 0, "y": 0, "w": 100, "h": 40 } }
+                        ],
+                        "triggers": [
+                            { "action": { "action": "restart_course" }, "when": { "event": "click", "object": "restart" } }
+                        ]
+                    }
+                ]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid restart course");
+    let mut player = Player::new(&course).expect("player");
+    let mut api = FakeApi::new();
+    let mut bridge = LmsBridge::new();
+    let _ = bridge.start(&mut api, &course);
+    for input in [Input::Start, click("set"), click("next")] {
+        let effects = player.handle(&input);
+        let _ = bridge.after_input(&mut api, &course, player.state(), &effects, 0);
+    }
+    let effects = player.handle(&click("restart"));
+    assert!(effects.contains(&Effect::Restarted), "{effects:?}");
+    let calls_before = api.calls.len();
+    let warnings = bridge.after_input(&mut api, &course, player.state(), &effects, 0);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let new_calls = &api.calls[calls_before..];
+    let suspend_at = new_calls
+        .iter()
+        .rposition(|c| matches!(c, Call::SetValue(k, _) if k == "cmi.suspend_data"))
+        .expect("suspend_data written");
+    let commit_at = new_calls
+        .iter()
+        .rposition(|c| *c == Call::Commit)
+        .expect("committed");
+    assert!(suspend_at < commit_at);
+    assert!(!bridge.is_finished());
+    let saved = api.store.get("cmi.suspend_data").expect("saved");
+    let state = coursecraft_logic::decode_suspend(&course, saved).expect("decodes");
+    assert_eq!(state.slide, 0);
+    assert_eq!(state.visited.len(), 1);
+    assert!(state.visited.contains("s1"));
+    assert_eq!(state.variables.get("count"), Some(&Value::Number(1.0)));
+    assert_eq!(
+        api.store
+            .get("cmi.core.lesson_location")
+            .map(String::as_str),
+        Some("s1")
+    );
 }

@@ -13,19 +13,19 @@
 
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
-| Project and file | 7 | 3 | 1 | 2 |
-| Structure: scenes, slides, masters | 11 | 1 | 6 | 0 |
+| Project and file | 9 | 3 | 1 | 2 |
+| Structure: scenes, slides, masters | 12 | 1 | 6 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 18 | 4 | 8 | 0 |
 | Media | 11 | 3 | 4 | 1 |
 | Interactivity | 13 | 3 | 2 | 0 |
 | Animation, transitions, timeline | 22 | 1 | 5 | 0 |
 | Questions and quizzes | 10 | 3 | 3 | 0 |
-| Player, preview, publish | 19 | 4 | 5 | 2 |
+| Player, preview, publish | 20 | 4 | 5 | 2 |
 | Editor shell and panels | 14 | 9 | 2 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **151** | **35** | **42** | **12** |
+| **Total** | **154** | **35** | **42** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -36,8 +36,10 @@ Counted from the tables below; recount when a row changes.
 | New, Open, Save, Save As | File menu | ✅ | — |
 | Recent projects | File › Open Recent (names) | 🟡 thumbnails missing | M38 |
 | Start screen / File page with start actions and Recent | File page from the File tab and on launch (`file_page.rs`, its Start section is the welcome screen), Recent with first-slide thumbnails; news to come | 🟡 news | M38 |
-| Import PowerPoint | File › Import | ✅ | — |
+| Import PowerPoint | File › Import; fonts the deck uses that are not installed get open-licence stand-ins (desktop and CLI) | ✅ | — |
+| Import a SCORM package | File › Import › SCORM Package…, File › Open or drag and drop of a SCORM `.zip` (new unsaved project with an import report); `coursecraft-cli import-scorm`. Restores a CourseCraft package exactly, converts other SCORM 1.2 / 2004 packages (`docs/formats/scorm/importer.md`) | ✅ | M75 |
 | Open a Storyline project (`.story`) | File › Open (and drag and drop) imports it as a new unsaved project; `coursecraft-cli import-story`. Experimental since 0.8.0: the import report starts with a partial-support note (`coursecraft_story::EXPERIMENTAL_NOTE`) | 🟡 experimental; gaps in `docs/formats/story/importer.md` and `knowledge-roadmap.md` | M56–M65 |
+| Open-licence stand-ins for missing fonts on import | `.story` and PowerPoint import on desktop and in the CLI add OFL faces (`coursecraft-open-fonts`: Carlito for Calibri, Liberation for Arial / Times / Courier, Montserrat for Century Gothic, …) under the file's font names, with their `OFL.txt`, published beside the faces; the import report lists what stood in and what has none. The browser build adds none and says so | ✅ | M77 |
 | Import questions (CSV / spreadsheet) | File › Import | ✅ | — |
 | Translation export / import (XLIFF) | File › Translation | ✅ | — |
 | Version history, autosave and recovery | `version_history.rs` | ✅ | — |
@@ -60,6 +62,7 @@ Counted from the tables below; recount when a row changes.
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
 | Apply layout; reset slide to layout | `slide.set_master` | 🟡 reset ⛔ | M41 |
 | Slide masters and layouts (insert, rename, delete) | `master.*` | ✅ | — |
+| Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | — | ⛔ | M41 |
 | Hide background graphics | — | ⛔ | M41 |
 | Feedback layouts | — | ⛔ | M41 |
@@ -150,7 +153,7 @@ Counted from the tables below; recount when a row changes.
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | trim only | 🟡 | M40 |
-| Closed captions (add, import, export, delete) | `object.set_captions` | 🟡 | M40 |
+| Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions` | 🟡 | M40 |
 | AI audio (sound effects, music) | — | ⛔ | M43 |
 | Audio options dialog | — | 🟡 | M40 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
@@ -163,9 +166,9 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Triggers: actions, events (including the learner picking a question choice), conditions | `trigger.*` | ✅ | — |
+| Triggers: actions (including Restart course), events (including the learner picking a question choice), conditions | `trigger.*` | ✅ | — |
 | Object / slide / layer / player trigger sections | `triggers.rs` | ✅ | — |
-| Variables panel: Course and Built-in views, search, add, rename everywhere (triggers, conditions, inputs, `%Name%` text), change type, initial value, duplicate, delete (refused with the reason while used), use counts, copy `%Name%`; slide masters get the built-ins only | `variable.*`, `variables.rs` | ✅ | — |
+| Variables panel: Course and Built-in views, search, add, rename everywhere (triggers, conditions, inputs, `%Name%` text), change type, initial value, duplicate, delete (refused with the reason while used), use counts, copy `%Name%`; slide masters list course and built-in variables too | `variable.*`, `variables.rs` | ✅ | — |
 | Built-in variables: course, scene, slide, menu, question, quiz, learner and player values (41, one registry `coursecraft_course::BUILTINS`), "variable changes" triggers on built-ins, time spent per course, scene and slide; imported from `.story` | `Builtin` | ✅ | — |
 | Buttons, hotspots, markers | `object.add`, `object.set_marker`; no hotspot object yet (hotspot questions and the Hotspot reveal interaction only) | 🟡 | M38 |
 | Sliders, dials | `Slider`, `Dial` | ✅ | — |
@@ -204,7 +207,7 @@ Counted from the tables below; recount when a row changes.
 | Effect icons and Effect Options menu | Each gallery tile draws its effect with the effect's own sample function (entrance green, exit red, plays on hover); Effect Options ▾ has one section per option of the effect, with icons (`ribbon/effect_art.rs`) | ✅ | M46 |
 | Transition effect options | Transitions › Effect Options ▾ and the Slide inspector: direction (eight), orientation, in/out, shape, spokes | ✅ | M46 |
 | Transitions pack (15 transitions) | `TransitionEffect`: Fade, Fade through black, Push, Cover, Uncover, Reveal, Wipe, Split, Zoom, Shape, Clock, Dissolve, Random bars, Blinds, Checkerboard, with drawn gallery icons | ✅ | M46 |
-| Path options | | 🟡 | M42 |
+| Path options | Animate inspector, each motion path card: Relative, **Orient to path**, **Reverse** and **Play back to start** (auto-reverse) rows (`object.update_motion_path` `orient`, `reverse`, `auto_reverse`); curved paths (Bézier `controls`) drawn on the canvas as a dashed curve, and moving an anchor carries its controls. Loop, speed, path presets and Bézier handle editing are missing | 🟡 | M59 |
 | Emphasis animations | 12 effects (`object.add_emphasis`, `set_emphasis`, `remove_emphasis`); Animations › Emphasis gallery, the Animate inspector's Emphasis card, amber strips on object and group timeline bars | ✅ | M46 |
 | Animation painter | Animations › Animation Painter (`object.copy_animation`) between objects or groups | ✅ | M46 |
 | Sequence by paragraph (build steps) | `Animation.sequence`: as one, by paragraph, by letter (Effect Options ▾ and the Animate inspector's cards) | ✅ | M46 |
@@ -265,6 +268,7 @@ Counted from the tables below; recount when a row changes.
 | Preview: LMS test panel (SCORM 1.2, SCORM 2004, cmi5, xAPI, Close and reopen) | `preview_lms.rs` (`F6`) | ✅ | M51 |
 | Logic Guard pre-flight checks and one-click fixes | Check Course (`status.rs`) and Publish pre-flight (`publish.rs`) | ✅ | M51 |
 | Course Autopilot automated learner proof (pass, fail, resume, bank draws) | Publish › Test course (`publish.rs`), `coursecraft-cli prove`, MCP `prove` | ✅ | M51 |
+| Course report: every publish check and the Test course results in three buckets (Fix before publishing, Check in Preview, Nothing to do), by issue or by slide, as Markdown or JSON | Check Course › Course report (`course_report_ui.rs`: Copy report, Save report…, Save JSON…), `coursecraft-cli report`, `course.report`, MCP `course_report` (`coursecraft_engine::course_report`) | ✅ | — |
 | Swipe in player | — | ⛔ | M41 |
 | Publish quality setting: video (H.264, VP9, AV1; quality; max resolution) and audio (AAC, MP3, Opus; bitrate; channels; sample rate) | `course.set_publish_settings {output}` (Course settings › General › Output quality; the web editor draws the video row disabled: video re-encodes in the desktop app and the CLI) | ✅ | M43 |
 | Report to external LRS alongside LMS | | ⛔ verify | M43 |

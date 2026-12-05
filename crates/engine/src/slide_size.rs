@@ -364,15 +364,23 @@ fn scale_object(o: &mut Object, m: Map) {
         scale_glow(glow, m);
     }
     for path in &mut o.motion_paths {
-        for point in &mut path.points {
-            if path.relative {
+        // Curve controls live in the same space as the anchors, so they move alike.
+        let relative = path.relative;
+        let project = |point: &mut coursecraft_course::Point| {
+            if relative {
                 point.x = clamp_coord(m.len(point.x));
                 point.y = clamp_coord(m.len(point.y));
             } else {
                 point.x = clamp_coord(m.x(point.x));
                 point.y = clamp_coord(m.y(point.y));
             }
-        }
+        };
+        path.points.iter_mut().for_each(project);
+        path.controls
+            .iter_mut()
+            .flatten()
+            .flat_map(|pair| pair.iter_mut())
+            .for_each(project);
     }
     for state in &mut o.states {
         scale_state(state, m);
@@ -490,6 +498,7 @@ fn scale_object(o: &mut Object, m: Map) {
 }
 
 fn scale_slide(slide: &mut Slide, m: Map) {
+    scale_fill_style(slide.background_fill.as_mut(), m);
     for object in &mut slide.objects {
         scale_object(object, m);
     }

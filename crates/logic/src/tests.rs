@@ -3267,6 +3267,10 @@ fn move_on_path_and_animation_completes_suite() {
             duration_ms: 1000,
             easing: Easing::Linear,
             relative: true,
+            controls: Vec::new(),
+            orient: false,
+            reverse: false,
+            auto_reverse: false,
         },
         MotionPath {
             id: "p2".into(),
@@ -3274,6 +3278,10 @@ fn move_on_path_and_animation_completes_suite() {
             duration_ms: 1000,
             easing: Easing::Linear,
             relative: true,
+            controls: Vec::new(),
+            orient: false,
+            reverse: false,
+            auto_reverse: false,
         },
     ];
 
@@ -3370,6 +3378,10 @@ fn motion_path_pausing_and_timeline_end_and_reset() {
         duration_ms: 1000,
         easing: Easing::Linear,
         relative: true,
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     }];
     s.triggers.push(Trigger {
         action: Action::MoveOnPath {
@@ -3560,6 +3572,10 @@ fn entrance_trigger_ignores_path_and_exit_completions() {
         duration_ms: 200,
         easing: Easing::Linear,
         relative: true,
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     });
     s.triggers.push(Trigger {
         action: Action::MoveOnPath {
@@ -3606,6 +3622,10 @@ fn motion_path_runtime_state_not_in_suspend_data() {
         duration_ms: 1000,
         easing: Easing::Linear,
         relative: true,
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     }];
     s.triggers.push(Trigger {
         action: Action::MoveOnPath {
@@ -5381,6 +5401,8 @@ fn a_master_changes_no_play_time_effects() {
     master.triggers.clear();
     master.layers.clear();
     master.question = None;
+    // Only a drawing object: buttons on a master now play (M76) and must not share ids.
+    master.objects.truncate(1);
     master.objects[0].id = "master-object".to_owned();
     with_master.masters.push(master);
     with_master.scenes[0].slides[0].master = Some("m1".to_owned());
@@ -11957,6 +11979,10 @@ fn w01_next_wake_ms_immediate_during_entrance_exit_and_motion_path() {
         duration_ms: 600,
         easing: Easing::Linear,
         relative: true,
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     }];
 
     let mut p = Player::new(&c).expect("player");
@@ -12356,6 +12382,7 @@ fn gb_03_course() -> Course {
         title: "Interactive groups".into(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: vec![
             make_obj(
                 "m-bg",
@@ -12800,6 +12827,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         title: "Keyboard order".into(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: vec![
             btn_before,
             member_btn,
@@ -13167,6 +13195,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         title: "Suspend groups".into(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: vec![
             make_obj("a1", Some("g-sel"), vec![st("selected"), st("custom_gold")]),
             make_obj("a2", Some("g-sel"), vec![st("hover")]),
@@ -14905,7 +14934,7 @@ fn m49_s4_master_objects_stay_noninteractive_unfocusable_and_event_free() {
             "objects": [
                 {
                     "id": "m_btn",
-                    "kind": { "type": "button", "label": "Master Button" },
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" },
                     "frame": { "x": 100, "y": 100, "w": 140, "h": 50 },
                     "entrance": { "effect": { "type": "fade" }, "duration_ms": 400, "easing": "linear" }
                 },
@@ -14941,7 +14970,8 @@ fn m49_s4_master_objects_stay_noninteractive_unfocusable_and_event_free() {
     let mut p = Player::new(&c).expect("player");
     p.handle(&Input::Start);
 
-    // Master button must never join keyboard focus order or accept FocusChanged.
+    // A static master object (a button would play since M76) never joins keyboard focus
+    // order or accepts FocusChanged.
     assert!(
         !p.keyboard_objects().iter().any(|id| id == "m_btn"),
         "master button must not appear in keyboard_objects: {:?}",

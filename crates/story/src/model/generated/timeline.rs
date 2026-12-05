@@ -10,9 +10,9 @@ element! {
     ///
     /// ✅ Import: mapped.
     ///
-    /// Inside: `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
+    /// Inside: `aisound`, `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     ///
-    /// Holds: `entr`, `exit`.
+    /// Holds: `emphAnims`, `entr`, `exit`.
     AnimEffect = "animEffect" {
     }
 }
@@ -312,9 +312,9 @@ token_enum! {
 }
 
 element! {
-    /// `<customPath>`: Curved, turning, freeform or shape motion path; reported.
+    /// `<customPath>`: Freeform motion path → `motion_paths` on the moved object: the points of `pts`, relative to the first, at most 100 kept.
     ///
-    /// 🟡 Import: reported.
+    /// 🟡 Import: mapped.
     ///
     /// Inside: `shapeLst`.
     ///
@@ -324,29 +324,29 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         acc: Flag = "acc",
-        /// `@aniDur`: Path timing; the path is reported.
+        /// `@aniDur`: Duration → `duration_ms`.
         ///
-        /// 🟡 Import: reported. Seen as: duration.
+        /// ✅ Import: mapped. Seen as: duration.
         ani_dur: Duration = "aniDur",
         /// `@autoFit`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: token.
         auto_fit: String = "autoFit",
-        /// `@autoReverse`: Object attributes a path also carries; not used.
+        /// `@autoReverse`: Travels there and back → `auto_reverse`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         auto_reverse: Flag = "autoReverse",
         /// `@defHorzAlign`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: token.
         def_horz_align: String = "defHorzAlign",
-        /// `@easingDir`: Path timing; the path is reported.
+        /// `@easingDir`: Easing → `easing`.
         ///
-        /// 🟡 Import: reported. Seen as: token.
+        /// ✅ Import: mapped. Seen as: token.
         easing_dir: String = "easingDir",
-        /// `@easingType`: Path timing; the path is reported.
+        /// `@easingType`: Easing → `easing`.
         ///
-        /// 🟡 Import: reported. Seen as: token.
+        /// ✅ Import: mapped. Seen as: token.
         easing_type: CustomPathEasingType = "easingType",
         /// `@editCtx`: Object attributes a path also carries; not used.
         ///
@@ -376,29 +376,29 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         name: String = "name",
-        /// `@orientShape`: Object attributes a path also carries; not used.
+        /// `@orientShape`: Turns the object to follow the path → `orient`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         orient_shape: Flag = "orientShape",
         /// `@originLocked`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         origin_locked: Flag = "originLocked",
-        /// `@pathType`: Object attributes a path also carries; not used.
+        /// `@pathType`: `curve`: a smooth curve through the points (Catmull-Rom, as Bézier controls); otherwise (`free`) a polyline.
         ///
-        /// 🟡 Import: ignored. Seen as: token.
+        /// 🟡 Import: mapped. Seen as: token.
         path_type: String = "pathType",
-        /// `@relativeStart`: Object attributes a path also carries; not used.
+        /// `@relativeStart`: Starts from where the object is (`true`) or from its authored place (`false`: the object's frame origin plus each offset from the first point) → `relative`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         relative_start: Flag = "relativeStart",
-        /// `@reverse`: Path timing; the path is reported.
+        /// `@reverse`: Played from the end back to the start → `reverse`.
         ///
-        /// 🟡 Import: reported. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         reverse: Flag = "reverse",
-        /// `@rot`: Object attributes a path also carries; not used.
+        /// `@rot`: Rotation of the path; set (not -1 or 0), the path is reported.
         ///
-        /// 🟡 Import: ignored. Seen as: int [-1.0 … -1.0].
+        /// 🟡 Import: reported. Seen as: int [-1.0 … -1.0].
         rot: Num = "rot",
         /// `@rtl`: Object attributes a path also carries; not used.
         ///
@@ -758,7 +758,7 @@ element! {
     ///
     /// ❓ Import: ignored.
     ///
-    /// Inside: `checkBox`, `clkAreaRect`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `freePickManyIntr`, `freePickOneIntr`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `minus`, `multiChoiceIntr`, `oval`, `radio`, `rect`, `roundRect`, `rsltBtn`, `rsltsIntr`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `table`, `textBox`, `triangle`, `trueFalseIntr`, `video`.
+    /// Inside: `btn`, `checkBox`, `clkAreaOval`, `clkAreaRect`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freePickManyIntr`, `freePickOneIntr`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiply`, `oval`, `radio`, `rect`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `table`, `textBox`, `textEntry`, `triangle`, `trueFalseIntr`, `video`.
     Issues = "issues" {
     }
 }
@@ -928,7 +928,7 @@ token_enum! {
 }
 
 element! {
-    /// `<linePath>`: Straight motion path → `motion_paths` on the moved object (relative two points)
+    /// `<linePath>`: Straight motion path → `motion_paths` on the moved object (two points)
     ///
     /// ✅ Import: mapped.
     ///
@@ -948,9 +948,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: token.
         auto_fit: LinePathAutoFit = "autoFit",
-        /// `@autoReverse`: Object attributes a path also carries; not used.
+        /// `@autoReverse`: Travels there and back → `auto_reverse`; such a path never folds into the entrance.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         auto_reverse: Flag = "autoReverse",
         /// `@defHorzAlign`: Object attributes a path also carries; not used.
         ///
@@ -1000,17 +1000,17 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         new_autofit: Flag = "newAutofit",
-        /// `@orientShape`: Object attributes a path also carries; not used.
+        /// `@orientShape`: Turns the object to follow the path → `orient`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         orient_shape: Flag = "orientShape",
         /// `@originLocked`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         origin_locked: Flag = "originLocked",
-        /// `@relativeStart`: Object attributes a path also carries; not used.
+        /// `@relativeStart`: Starts from where the object is (`true`) or from its authored place (`false`: the object's frame origin plus each offset) → `relative`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         relative_start: Flag = "relativeStart",
         /// `@reverse`: Played from the end back to the start; with an immediate own `Move`, folds into the entrance.
         ///
@@ -1088,7 +1088,7 @@ element! {
         g: Guid = "g",
         /// `@id`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [1.0 … 9.0].
+        /// ❓ Import: ignored. Seen as: int [1.0 … 20.0].
         id: Num = "id",
         /// `@name`: ❓ Not studied yet.
         ///
@@ -1096,7 +1096,7 @@ element! {
         name: String = "name",
         /// `@t`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [0.0 … 41250.0].
+        /// ❓ Import: ignored. Seen as: int [0.0 … 90250.0].
         t: Num = "t",
         /// `@verG`: ❓ Not studied yet.
         ///
@@ -1116,7 +1116,7 @@ element! {
     Markers = "markers" {
         /// `@nextId`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [0.0 … 9.0].
+        /// ❓ Import: ignored. Seen as: int [0.0 … 21.0].
         next_id: Num = "nextId",
     }
 }
@@ -1192,9 +1192,9 @@ element! {
 }
 
 element! {
-    /// `<shapePath>`: Curved, turning, freeform or shape motion path; reported.
+    /// `<shapePath>`: Shape motion path → `motion_paths`: a circle as four curves, clockwise from the top centre of `loc`; other shapes are reported.
     ///
-    /// 🟡 Import: reported.
+    /// 🟡 Import: mapped.
     ///
     /// Inside: `shapeLst`.
     ///
@@ -1204,29 +1204,29 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         acc: Flag = "acc",
-        /// `@aniDur`: Path timing; the path is reported.
+        /// `@aniDur`: Duration → `duration_ms`.
         ///
-        /// 🟡 Import: reported. Seen as: duration.
+        /// ✅ Import: mapped. Seen as: duration.
         ani_dur: Duration = "aniDur",
         /// `@autoFit`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: token.
         auto_fit: String = "autoFit",
-        /// `@autoReverse`: Object attributes a path also carries; not used.
+        /// `@autoReverse`: Travels there and back → `auto_reverse`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         auto_reverse: Flag = "autoReverse",
         /// `@defHorzAlign`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: token.
         def_horz_align: String = "defHorzAlign",
-        /// `@easingDir`: Path timing; the path is reported.
+        /// `@easingDir`: Easing → `easing`.
         ///
-        /// 🟡 Import: reported. Seen as: token.
+        /// ✅ Import: mapped. Seen as: token.
         easing_dir: String = "easingDir",
-        /// `@easingType`: Path timing; the path is reported.
+        /// `@easingType`: Easing → `easing`.
         ///
-        /// 🟡 Import: reported. Seen as: token.
+        /// ✅ Import: mapped. Seen as: token.
         easing_type: String = "easingType",
         /// `@editCtx`: Object attributes a path also carries; not used.
         ///
@@ -1256,25 +1256,25 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         name: String = "name",
-        /// `@orientShape`: Object attributes a path also carries; not used.
+        /// `@orientShape`: Turns the object to follow the path → `orient`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         orient_shape: Flag = "orientShape",
         /// `@originLocked`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         origin_locked: Flag = "originLocked",
-        /// `@relativeStart`: Object attributes a path also carries; not used.
+        /// `@relativeStart`: Starts from where the object is (`true`) or from its authored place (`false`: the object's frame origin plus each offset from the first point) → `relative`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         relative_start: Flag = "relativeStart",
-        /// `@reverse`: Path timing; the path is reported.
+        /// `@reverse`: Played from the end back to the start → `reverse`.
         ///
-        /// 🟡 Import: reported. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         reverse: Flag = "reverse",
-        /// `@rot`: Object attributes a path also carries; not used.
+        /// `@rot`: Rotation of the path; set (not -1 or 0), the path is reported.
         ///
-        /// 🟡 Import: ignored. Seen as: int [-1.0 … -1.0].
+        /// 🟡 Import: reported. Seen as: int [-1.0 … -1.0].
         rot: Num = "rot",
         /// `@rtl`: Object attributes a path also carries; not used.
         ///
@@ -1284,9 +1284,9 @@ element! {
         ///
         /// ✅ Import: parsed. Seen as: guid.
         shape_g: Guid = "shapeG",
-        /// `@shapeType`: Object attributes a path also carries; not used.
+        /// `@shapeType`: The shape: `cir` (circle) is imported, others are reported.
         ///
-        /// 🟡 Import: ignored. Seen as: token.
+        /// 🟡 Import: mapped. Seen as: token.
         shape_type: String = "shapeType",
         /// `@shdw`: Object attributes a path also carries; not used.
         ///
@@ -1444,7 +1444,7 @@ element! {
         max: Num = "max",
         /// `@min`: Length bounds of the media or object.
         ///
-        /// 🟡 Import: ignored. Seen as: int [250.0 … 250.0].
+        /// 🟡 Import: ignored. Seen as: int [125.0 … 250.0].
         min: Num = "min",
         /// `@name`: Name on the timeline.
         ///
@@ -1710,7 +1710,7 @@ element! {
     ///
     /// ✅ Import: mapped.
     ///
-    /// Inside: `arc`, `arcPath`, `btn`, `btnPh`, `char`, `charShapeState`, `checkBox`, `checkShapeState`, `chevron`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedBackLayer`, `feedbackTextBox`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `layout`, `line`, `linePath`, `master`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `p`, `panTime`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `radioShapeState`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `sld`, `sldLayer`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `state`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
+    /// Inside: `aisound`, `arc`, `arcPath`, `btn`, `btnPh`, `char`, `charShapeState`, `checkBox`, `checkShapeState`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedBackLayer`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `layout`, `line`, `linePath`, `master`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `p`, `panTime`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `radioShapeState`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `sld`, `sldLayer`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `state`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     ///
     /// Holds: `paraTmCtx`, `sndTmCtx`, `tmCtx`, `txtTmCtx`, `vidTmCtx`.
     TmCtxLst = "tmCtxLst" {
@@ -1726,7 +1726,7 @@ element! {
     ///
     /// ✅ Import: mapped.
     ///
-    /// Inside: `arc`, `arcPath`, `bankSld`, `btn`, `btnPh`, `char`, `charShapeState`, `checkBox`, `checkShapeState`, `chevron`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedBackLayer`, `feedbackTextBox`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `layout`, `line`, `linePath`, `master`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `p`, `panTime`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `radioShapeState`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `sld`, `sldLayer`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `state`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
+    /// Inside: `aisound`, `arc`, `arcPath`, `bankSld`, `btn`, `btnPh`, `char`, `charShapeState`, `checkBox`, `checkShapeState`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedBackLayer`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `layout`, `line`, `linePath`, `master`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `p`, `panTime`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `radioShapeState`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `sld`, `sldLayer`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `state`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     ///
     /// Holds: `markers`.
     TmProps = "tmProps" {
@@ -1786,9 +1786,9 @@ token_enum! {
 }
 
 element! {
-    /// `<turnPath>`: Curved, turning, freeform or shape motion path; reported.
+    /// `<turnPath>`: Turning motion path → `motion_paths`: one quarter-ellipse curve from (`l`, `t`) to (`r`, `b`) of `loc`.
     ///
-    /// 🟡 Import: reported.
+    /// 🟡 Import: mapped.
     ///
     /// Inside: `shapeLst`.
     ///
@@ -1798,33 +1798,33 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         acc: Flag = "acc",
-        /// `@aniDur`: Path timing; the path is reported.
+        /// `@aniDur`: Duration → `duration_ms`.
         ///
-        /// 🟡 Import: reported. Seen as: duration.
+        /// ✅ Import: mapped. Seen as: duration.
         ani_dur: Duration = "aniDur",
         /// `@autoFit`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: token.
         auto_fit: String = "autoFit",
-        /// `@autoReverse`: Object attributes a path also carries; not used.
+        /// `@autoReverse`: Travels there and back → `auto_reverse`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         auto_reverse: Flag = "autoReverse",
         /// `@defHorzAlign`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: token.
         def_horz_align: String = "defHorzAlign",
-        /// `@dir`: Direction the path was drawn in.
+        /// `@dir`: Which way the turn leaves: `d`/`u` horizontally (ends vertical), `l`/`r` vertically (ends horizontal)
         ///
-        /// 🟡 Import: ignored. Seen as: token.
+        /// 🟡 Import: mapped. Seen as: token.
         dir: String = "dir",
-        /// `@easingDir`: Path timing; the path is reported.
+        /// `@easingDir`: Easing → `easing`.
         ///
-        /// 🟡 Import: reported. Seen as: token.
+        /// ✅ Import: mapped. Seen as: token.
         easing_dir: TurnPathEasingDir = "easingDir",
-        /// `@easingType`: Path timing; the path is reported.
+        /// `@easingType`: Easing → `easing`.
         ///
-        /// 🟡 Import: reported. Seen as: token.
+        /// ✅ Import: mapped. Seen as: token.
         easing_type: TurnPathEasingType = "easingType",
         /// `@editCtx`: Object attributes a path also carries; not used.
         ///
@@ -1854,25 +1854,25 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         name: String = "name",
-        /// `@orientShape`: Object attributes a path also carries; not used.
+        /// `@orientShape`: Turns the object to follow the path → `orient`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         orient_shape: Flag = "orientShape",
         /// `@originLocked`: Object attributes a path also carries; not used.
         ///
         /// 🟡 Import: ignored. Seen as: bool.
         origin_locked: Flag = "originLocked",
-        /// `@relativeStart`: Object attributes a path also carries; not used.
+        /// `@relativeStart`: Starts from where the object is (`true`) or from its authored place (`false`: the object's frame origin plus each offset from the first point) → `relative`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         relative_start: Flag = "relativeStart",
-        /// `@reverse`: Path timing; the path is reported.
+        /// `@reverse`: Played from the end back to the start → `reverse`.
         ///
-        /// 🟡 Import: reported. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         reverse: Flag = "reverse",
-        /// `@rot`: Object attributes a path also carries; not used.
+        /// `@rot`: Rotation of the path; set (not -1 or 0), the path is reported.
         ///
-        /// 🟡 Import: ignored. Seen as: int [-1.0 … -1.0].
+        /// 🟡 Import: reported. Seen as: int [-1.0 … -1.0].
         rot: Num = "rot",
         /// `@rtl`: Object attributes a path also carries; not used.
         ///
@@ -1992,7 +1992,7 @@ element! {
         asset_start: Num = "assetStart",
         /// `@dur`: How long it shows → `timing.end_ms` unless it stays to the end.
         ///
-        /// ✅ Import: mapped. Seen as: int [3875.0 … 120750.0].
+        /// ✅ Import: mapped. Seen as: int [1215.0 … 120750.0].
         dur: Num = "dur",
         /// `@g`: Id and version GUID.
         ///
@@ -2008,7 +2008,7 @@ element! {
         max: Num = "max",
         /// `@min`: Length bounds of the media or object.
         ///
-        /// 🟡 Import: ignored. Seen as: int [250.0 … 250.0].
+        /// 🟡 Import: ignored. Seen as: int [125.0 … 250.0].
         min: Num = "min",
         /// `@name`: Name on the timeline.
         ///

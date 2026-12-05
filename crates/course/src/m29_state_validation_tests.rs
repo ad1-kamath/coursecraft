@@ -44,7 +44,7 @@ fn course_with_slide_object(obj_json: serde_json::Value) -> Course {
 }
 
 #[test]
-fn master_object_with_states_produces_validation_warning_naming_master() {
+fn master_object_with_states_is_valid_and_no_longer_warns() {
     let course = course_with_master_object(serde_json::json!({
         "id": "btn-1",
         "name": "Master Button",
@@ -55,15 +55,11 @@ fn master_object_with_states_produces_validation_warning_naming_master() {
     let issues = course.validate();
     assert!(
         issues.iter().all(|i| i.severity != Severity::Error),
-        "existing courses with states on masters must still open (warning only): {issues:?}"
+        "states on masters are allowed (they play on each slide using the master): {issues:?}"
     );
     assert!(
-        issues.iter().any(|i| {
-            i.severity == Severity::Warning
-                && i.message.contains("Title Master")
-                && i.path.contains("/masters/0/objects/0/states")
-        }),
-        "expected warning naming the master: {issues:?}"
+        issues.iter().all(|i| !i.message.contains("Title Master")),
+        "no warning about master states any more: {issues:?}"
     );
 }
 

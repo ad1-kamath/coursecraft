@@ -281,6 +281,13 @@ impl AutopilotRunner {
         if let Some(err) = course.first_error() {
             return Err(format!("Course cannot be played: {}", err.message));
         }
+        // Learners play the resolved course: master triggers and playing master objects in
+        // each slide (M76). No copy when no master needs it.
+        let course = if course.masters_need_play() {
+            course.for_play().into_owned()
+        } else {
+            course
+        };
         // Verify Player can initialize with seed 1.
         let _ = Player::with_draw_seed(&course, 1)
             .map_err(|issues| format!("Course cannot start ({} issue(s))", issues.len()))?;
@@ -612,7 +619,8 @@ impl AutopilotRunner {
     fn note_effects_on_active(active: &mut ActiveLearner, effects: &[Effect]) {
         for effect in effects {
             match effect {
-                Effect::Exit => {
+                // A restart would loop the walk: the learner stops there, as at exit.
+                Effect::Exit | Effect::Restarted => {
                     active.exited = true;
                 }
                 Effect::QuestionAnswered { attempts_left, .. } => {
@@ -1091,6 +1099,7 @@ fn is_safe_exploratory_object(
             Action::RetryQuiz
             | Action::ReviewQuiz
             | Action::ExitCourse
+            | Action::RestartCourse
             | Action::SubmitQuestion
             | Action::LightboxSlide { .. } => return false,
             _ => {}

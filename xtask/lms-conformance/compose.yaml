@@ -1,0 +1,106 @@
+# LMS conformance services for `cargo xtask lms-conformance`.
+#
+# Every port binds to 127.0.0.1 only. Images are pinned; see
+# docs/testing/lms-conformance.md before changing a version.
+#
+# Profiles:
+#   fast   - browser + harness (scorm-again, an independent SCORM 1.2/2004 runtime)
+#   lrs    - lrsql, an independent xAPI LRS
+#   moodle - Moodle 4.5 with MariaDB
+#   ilias  - ILIAS 10 with MariaDB
+# `cargo xtask lms-conformance` starts `fast`; `--all` starts every profile.
+
+name: coursecraft-lms-conformance
+
+services:
+  browser:
+    image: selenium/standalone-chromium:156.0-20261124
+    profiles: [fast, lrs, moodle, ilias]
+    shm_size: 2g
+    environment:
+      SE_NODE_MAX_SESSIONS: "1"
+      SE_NODE_SESSION_TIMEOUT: "600"
+      SE_VNC_NO_PASSWORD: "1"
+    ports:
+      - "127.0.0.1:${CC_WEBDRIVER_PORT:-4444}:4444"
+
+  harness:
+    build: ./harness
+    profiles: [fast, lrs, moodle, ilias]
+    volumes:
+      - ${CC_PACKAGES:?CC_PACKAGES must name the published packages folder}:/usr/share/nginx/html/packages:ro
+    ports:
+      - "127.0.0.1:${CC_HARNESS_PORT:-8790}:80"
+
+  lrs:
+    image: yetanalytics/lrsql:v0.9.14
+    profiles: [lrs]
+    command: /lrsql/bin/run_sqlite.sh
+    environment:
+      LRSQL_API_KEY_DEFAULT: conformance-key
+      LRSQL_API_SECRET_DEFAULT: conformance-secret
+      LRSQL_ADMIN_USER_DEFAULT: conformance
+      LRSQL_ADMIN_PASS_DEFAULT: conformance-pass
+      LRSQL_ALLOW_ALL_ORIGINS: "true"
+    ports:
+      - "127.0.0.1:${CC_LRS_PORT:-8791}:8080"
+
+  moodledb:
+    image: bitnamilegacy/mariadb:11.4
+    profiles: [moodle]
+    environment:
+      ALLOW_EMPTY_PASSWORD: "yes"
+      MARIADB_USER: moodle
+      MARIADB_PASSWORD: moodlepw
+      MARIADB_DATABASE: moodle
+      MARIADB_CHARACTER_SET: utf8mb4
+      MARIADB_COLLATE: utf8mb4_unicode_ci
+
+  moodle:
+    image: bitnamilegacy/moodle:4.5.4
+    profiles: [moodle]
+    depends_on: [moodledb]
+    environment:
+      MOODLE_DATABASE_TYPE: mariadb
+      MOODLE_DATABASE_HOST: moodledb
+      MOODLE_DATABASE_USER: moodle
+      MOODLE_DATABASE_PASSWORD: moodlepw
+      MOODLE_DATABASE_NAME: moodle
+      MOODLE_USERNAME: admin
+      MOODLE_PASSWORD: Conformance#1
+      MOODLE_EMAIL: admin@example.invalid
+      MOODLE_HOST: moodle:8080
+      MOODLE_SKIP_BOOTSTRAP: "no"
+    volumes:
+      - ./moodle:/conformance:ro
+      - ${CC_PACKAGES}:/packages:ro
+    ports:
+      - "127.0.0.1:${CC_MOODLE_PORT:-8792}:8080"
+
+  iliasdb:
+    image: mysql:8.0
+    profiles: [ilias]
+    # ILIAS needs utf8 (utf8mb3): with utf8mb4 its schema dump exceeds the row size.
+    command: --character-set-server=utf8mb3 --collation-server=utf8mb3_general_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: conformance
+      MYSQL_DATABASE: ilias
+
+  ilias:
+    image: srsolutions/ilias:10-php8.3-apache
+    profiles: [ilias]
+    depends_on: [iliasdb]
+    environment:
+      ILIAS_AUTO_SETUP: "1"
+      ILIAS_DB_HOST: iliasdb
+      ILIAS_DB_USER: root
+      ILIAS_DB_PASSWORD: conformance
+      ILIAS_HTTP_PATH: http://ilias
+      ILIAS_ROOT_PASSWORD: Conformance#1
+      ILIAS_MAX_UPLOAD_SIZE: 512M
+    volumes:
+      - ./ilias:/conformance:ro
+      - ./ilias/client.cnf:/etc/mysql/conf.d/zz-conformance.cnf:ro
+      - ${CC_PACKAGES}:/packages:ro
+    ports:
+      - "127.0.0.1:${CC_ILIAS_PORT:-8793}:80"

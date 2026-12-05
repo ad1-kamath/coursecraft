@@ -21,16 +21,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `bg`
 
-11027 uses in 29 projects, in `sld`, `layout`, `master`, `bankSld`; parents `state`, `radioShapeState`, `layout`, `sldLayer`, `sld`, `feedBackLayer`, … 6 more.
+12825 uses in 33 projects, in `sld`, `layout`, `master`, `bankSld`; parents `state`, `radioShapeState`, `layout`, `sldLayer`, `sld`, `feedBackLayer`, … 6 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 11027 (29) |  | Background of a slide, master or layout: its `solidFill` → `background` (a slide without one shows its layout's, else its master's) | ✅ | mapped |
-| `@bsG` | 3 (3) | guid | Background style references | ❓ | ignored |
-| `@clrSchmOvr` | 850 (13) | token | Background style references | ❓ | ignored |
-| `@penAlign` | 1286 (2) | token | Background style references | ❓ | ignored |
-| `@qsG` | 237 (8) | guid | Background style references | ❓ | ignored |
-| `@shine` | 4209 (22) | bool | Background style references | ❓ | ignored |
+| (element) | 12825 (33) |  | Background of a slide, master or layout: its `solidFill` → `background` (a slide without one shows its layout's, else its master's) | ✅ | mapped |
+| `@bsG` | 6 (4) | guid | Background style references | ❓ | ignored |
+| `@clrSchmOvr` | 1061 (16) | token | Background style references | ❓ | ignored |
+| `@penAlign` | 1444 (5) | token | Background style references | ❓ | ignored |
+| `@penAlign` = `Center` | 1411 (5) | with `<foreClr>`, `<glow>`, `<glow>@spread`, `<glow>@type`, `<gradOvrlyFill>` |  | ❓ | ignored |
+| `@penAlign` = `Outset` | 33 (1) | with `<foreClr>`, `<glow>`, `<glow>@spread`, `<glow>@type`, `<gradOvrlyFill>` |  | ❓ | ignored |
+| `@qsG` | 380 (10) | guid | Background style references | ❓ | ignored |
+| `@shine` | 4729 (25) | bool | Background style references | ❓ | ignored |
 
 ### `charShapeState`
 
@@ -58,91 +60,91 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `checkShapeState`
 
-105 uses in 2 projects, in `sld`; parents `stateLst`.
+185 uses in 3 projects, in `sld`; parents `stateLst`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 105 (2) |  | State definitions of a character, checkbox or radio button | 🟡 | ignored |
-| `@clrScheme` | 105 (2) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@defG` | 105 (2) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@g` | 105 (2) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@id` | 105 (2) | int [0.0 … 0.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@isDrawingThemeUpgraded` | 105 (2) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@layoutG` | 105 (2) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@name` | 105 (2) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@resetMode` | 105 (2) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@role` | 105 (2) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@showMasterSp` | 105 (2) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@showPlay` | 105 (2) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@state` | 105 (2) | int [2.0 … 2.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@stateG` | 105 (2) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@timeManagerVisibilityLocked` | 105 (2) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@typeName` | 105 (2) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@verG` | 105 (2) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| (element) | 185 (3) |  | State definitions of a character, checkbox or radio button | 🟡 | ignored |
+| `@clrScheme` | 185 (3) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@defG` | 185 (3) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@g` | 185 (3) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@id` | 185 (3) | int [0.0 … 0.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@isDrawingThemeUpgraded` | 185 (3) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@layoutG` | 185 (3) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@name` | 185 (3) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@resetMode` | 185 (3) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@role` | 185 (3) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@showMasterSp` | 185 (3) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@showPlay` | 185 (3) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@state` | 185 (3) | int [2.0 … 2.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@stateG` | 185 (3) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 185 (3) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@typeName` | 185 (3) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@verG` | 185 (3) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
 
 ### `radioShapeState`
 
-1930 uses in 5 projects, in `sld`; parents `stateLst`.
+2035 uses in 6 projects, in `sld`; parents `stateLst`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1930 (5) |  | State definitions of a character, checkbox or radio button | 🟡 | ignored |
-| `@clrScheme` | 1930 (5) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@defG` | 1930 (5) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@g` | 1930 (5) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@id` | 1930 (5) | int [0.0 … 0.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@isDrawingThemeUpgraded` | 1930 (5) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@layoutG` | 1930 (5) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@name` | 1930 (5) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@resetMode` | 1930 (5) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@role` | 1930 (5) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@showMasterSp` | 1930 (5) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@showPlay` | 1930 (5) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@state` | 1930 (5) | int [0.0 … 2.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@stateG` | 1930 (5) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@timeManagerVisibilityLocked` | 1930 (5) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@typeName` | 1930 (5) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
-| `@verG` | 1930 (5) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| (element) | 2035 (6) |  | State definitions of a character, checkbox or radio button | 🟡 | ignored |
+| `@clrScheme` | 2035 (6) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@defG` | 2035 (6) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@g` | 2035 (6) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@id` | 2035 (6) | int [0.0 … 0.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@isDrawingThemeUpgraded` | 2035 (6) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@layoutG` | 2035 (6) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@name` | 2035 (6) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@resetMode` | 2035 (6) | token | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@role` | 2035 (6) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@showMasterSp` | 2035 (6) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@showPlay` | 2035 (6) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@state` | 2035 (6) | int [0.0 … 2.0] | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@stateG` | 2035 (6) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 2035 (6) | bool | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@typeName` | 2035 (6) | empty | Surface attribute of a state definition that is not read | 🟡 | ignored |
+| `@verG` | 2035 (6) | guid | Surface attribute of a state definition that is not read | 🟡 | ignored |
 
 ### `shapeSz`
 
-8961 uses in 29 projects, in `sld`, `layout`, `master`; parents `state`, `radioShapeState`, `checkShapeState`, `charShapeState`.
+10384 uses in 33 projects, in `sld`, `layout`, `master`; parents `state`, `radioShapeState`, `checkShapeState`, `charShapeState`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8961 (29) |  | Size of the state copy | 🟡 | ignored |
-| `@h` | 8961 (29) | int [0.0 … 0.0] | Size of the state copy | 🟡 | ignored |
-| `@w` | 8961 (29) | int [0.0 … 0.0] | Size of the state copy | 🟡 | ignored |
+| (element) | 10384 (33) |  | Size of the state copy | 🟡 | ignored |
+| `@h` | 10384 (33) | int [0.0 … 0.0] | Size of the state copy | 🟡 | ignored |
+| `@w` | 10384 (33) | int [0.0 … 0.0] | Size of the state copy | 🟡 | ignored |
 
 ### `state`
 
-6854 uses in 29 projects, in `sld`, `layout`, `master`, `state`; parents `stateLst`, `prop#xml`.
+8096 uses in 33 projects, in `sld`, `layout`, `master`, `state`; parents `stateLst`, `prop#xml`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6854 (29) |  | One state: a surface holding a copy of the object; the copy's fill and text that differ from the base are kept. A Normal copy becomes the base look | ✅ | mapped |
-| `@clrScheme` | 6833 (29) | token | Colour scheme name | 🟡 | ignored |
-| `@clrSchemeOvr` | 1286 (2) | token | Colour scheme override | ❓ | ignored |
-| `@defG` | 6833 (29) | guid | Definition the state copy comes from | ❓ | ignored |
-| `@g` | 6833 (29) | guid | Surface id; slides are found by it from jumps, layers from show/hide actions | ✅ | parsed |
-| `@id` | 6833 (29) | int [0.0 … 0.0] | Small index within the parent | 🟡 | ignored |
-| `@isDrawingThemeUpgraded` | 6783 (28) | bool | Editor upgrade marker | 🟡 | ignored |
-| `@layoutG` | 6833 (29) | guid | Layout the surface is made from, by the layout's `internalG` (or `g`) | ✅ | parsed |
-| `@name` | 6833 (29) | bool, int, text, token [0.0 … 100.0] | State name; built-ins map to CourseCraft names (Normal, Hover, Down, Visited, Selected, Disabled, Hidden) | ✅ | mapped |
-| `@resetMode` | 6833 (29) | token | Revisit behaviour: `auto` resumes saved state, `y` resets, `n` keeps | 🟡 | ignored |
-| `@role` | 6833 (29) | empty | Empty for content; on masters and layouts the kind (`Content`, `Feedback`, `Correct`, `Incorrect`, `TryAgain`, `Review`, `Blank`, …) | 🟡 | ignored |
-| `@showMasterSp` | 6833 (29) | bool | Named for drawing master objects, but the player draws them while it is `false` too | ✅ | ignored |
-| `@showPlay` | 6833 (29) | bool | Show the play control | ❓ | ignored |
-| `@state` | 6833 (29) | int [0.0 … 2.0] | Bit field | ❓ | ignored |
-| `@stateG` | 6833 (29) | guid | State reference | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 6833 (29) | bool | Editor timeline panel lock | 🟡 | ignored |
-| `@typeName` | 6833 (29) | empty | Editor type name | ❓ | ignored |
-| `@verG` | 6833 (29) | guid | Version GUID, changes on every save | ✅ | ignored |
+| (element) | 8096 (33) |  | One state: a surface holding a copy of the object; the copy's fill and text that differ from the base are kept. A Normal copy becomes the base look | ✅ | mapped |
+| `@clrScheme` | 8071 (33) | token | Colour scheme name | 🟡 | ignored |
+| `@clrSchemeOvr` | 1475 (5) | token | Colour scheme override | ❓ | ignored |
+| `@defG` | 8071 (33) | guid | Definition the state copy comes from | ❓ | ignored |
+| `@g` | 8071 (33) | guid | Surface id; slides are found by it from jumps, layers from show/hide actions | ✅ | parsed |
+| `@id` | 8071 (33) | int [0.0 … 0.0] | Small index within the parent | 🟡 | ignored |
+| `@isDrawingThemeUpgraded` | 8021 (32) | bool | Editor upgrade marker | 🟡 | ignored |
+| `@layoutG` | 8071 (33) | guid | Layout the surface is made from, by the layout's `internalG` (or `g`) | ✅ | parsed |
+| `@name` | 8071 (33) | bool, int, text, token [0.0 … 100.0] | State name; built-ins map to CourseCraft names (Normal, Hover, Down, Visited, Selected, Disabled, Hidden) | ✅ | mapped |
+| `@resetMode` | 8071 (33) | token | Revisit behaviour: `auto` resumes saved state, `y` resets, `n` keeps | 🟡 | ignored |
+| `@role` | 8071 (33) | empty | Empty for content; on masters and layouts the kind (`Content`, `Feedback`, `Correct`, `Incorrect`, `TryAgain`, `Review`, `Blank`, …) | 🟡 | ignored |
+| `@showMasterSp` | 8071 (33) | bool | Named for drawing master objects, but the player draws them while it is `false` too | ✅ | ignored |
+| `@showPlay` | 8071 (33) | bool | Show the play control | ❓ | ignored |
+| `@state` | 8071 (33) | int [0.0 … 2.0] | Bit field | ❓ | ignored |
+| `@stateG` | 8071 (33) | guid | State reference | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 8071 (33) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 8071 (33) | empty | Editor type name | ❓ | ignored |
+| `@verG` | 8071 (33) | guid | Version GUID, changes on every save | ✅ | ignored |
 
 ### `stateLst`
 
-34112 uses in 29 projects, in `sld`, `layout`, `master`, `bankSld`; parents `shape`, `roundRect`, `textBox`, `radio`, `btnPh`, `pic`, … 51 more.
+38700 uses in 33 projects, in `sld`, `layout`, `master`, `bankSld`; parents `shape`, `roundRect`, `textBox`, `btnPh`, `radio`, `pic`, … 55 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 34112 (29) |  | Object states (at most 32) → `states` | ✅ | mapped |
+| (element) | 38700 (33) |  | Object states (at most 32) → `states` | ✅ | mapped |

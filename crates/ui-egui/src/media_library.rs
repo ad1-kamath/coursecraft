@@ -145,6 +145,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         .media_refs_cache
         .ensure(editor.session.revision, &editor.session.course);
     let references = std::sync::Arc::clone(&editor.ui.media_refs_cache.references);
+    let licences = coursecraft_course::font_licence_keys(&editor.session.course);
     let mut action = None;
     let has_slide = !editor.ui.master_view
         && editor
@@ -220,9 +221,9 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
             action = Some(Action::Export(src));
         }
 
-        let selected_unused = selected
-            .as_deref()
-            .is_some_and(|src| editor.media.contains(src) && used_count(&references, src) == 0);
+        let selected_unused = selected.as_deref().is_some_and(|src| {
+            editor.media.contains(src) && used_count(&references, &licences, src) == 0
+        });
         let delete_reason = if selected.is_none() {
             tl!("Select an unused file to delete")
         } else {
@@ -244,7 +245,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         let has_unused = editor
             .media
             .iter()
-            .any(|(src, _)| used_count(&references, src) == 0);
+            .any(|(src, _)| used_count(&references, &licences, src) == 0);
         if crate::quiet_button_enabled(
             ui,
             tl!("Delete unused"),
@@ -360,8 +361,11 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                             let size_resp =
                                 ui.add(Label::new(format_size(*size)).sense(Sense::click()));
                             let used_resp = ui.add(
-                                Label::new(format!("Used by {}", used_count(&references, src)))
-                                    .sense(Sense::click()),
+                                Label::new(format!(
+                                    "Used by {}",
+                                    used_count(&references, &licences, src)
+                                ))
+                                .sense(Sense::click()),
                             );
                             let row_hovered = thumb_resp.hovered()
                                 || name_resp.hovered()
@@ -510,7 +514,8 @@ fn apply(editor: &mut Editor, action: Option<Action>) {
         Action::Export(src) => editor.request(EditorRequest::ExportMedia { src }),
         Action::DeleteSelected(src) => {
             let references = media_references(&editor.session.course);
-            if editor.media.contains(&src) && used_count(&references, &src) == 0 {
+            let licences = coursecraft_course::font_licence_keys(&editor.session.course);
+            if editor.media.contains(&src) && used_count(&references, &licences, &src) == 0 {
                 editor.ui.media_library.confirm = Some(DeleteTarget::Selected(src));
             } else {
                 editor.set_status("That file is used; remove its references first.");
@@ -533,7 +538,8 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
     let to_delete = match &target {
         DeleteTarget::Selected(src) => {
             let references = media_references(&editor.session.course);
-            if editor.media.contains(src) && used_count(&references, src) == 0 {
+            let licences = coursecraft_course::font_licence_keys(&editor.session.course);
+            if editor.media.contains(src) && used_count(&references, &licences, src) == 0 {
                 vec![src.clone()]
             } else {
                 Vec::new()
@@ -810,19 +816,28 @@ fn reference_matches(reference: &str, src: &str) -> bool {
     reference == src || (reference.ends_with('/') && src.starts_with(reference))
 }
 
-fn used_count(references: &[MediaReference], src: &str) -> usize {
-    references
+/// How many things use `src`. An open font's licence (`fonts/<dir>/OFL.txt`, see
+/// [`coursecraft_course::font_licence_keys`]) counts as used by its font, so "Delete
+/// unused" never strips a licence the save keeps beside the font.
+fn used_count(
+    references: &[MediaReference],
+    licences: &std::collections::BTreeSet<String>,
+    src: &str,
+) -> usize {
+    let refs = references
         .iter()
         .filter(|reference| reference_matches(&reference.src, src))
-        .count()
+        .count();
+    refs.saturating_add(usize::from(licences.contains(src)))
 }
 
-fn unused_srcs(editor: &Editor) -> Vec<String> {
+pub(crate) fn unused_srcs(editor: &Editor) -> Vec<String> {
     let references = media_references(&editor.session.course);
+    let licences = coursecraft_course::font_licence_keys(&editor.session.course);
     editor
         .media
         .iter()
-        .filter(|(src, _)| used_count(&references, src) == 0)
+        .filter(|(src, _)| used_count(&references, &licences, src) == 0)
         .map(|(src, _)| src.clone())
         .collect()
 }

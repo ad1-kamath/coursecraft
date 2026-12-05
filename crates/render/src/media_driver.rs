@@ -367,7 +367,7 @@ impl MediaDriver {
                         self.backend.seek(object, *ms);
                     }
                 }
-                Effect::Exit => self.stop_all(),
+                Effect::Exit | Effect::Restarted => self.stop_all(),
                 _ => {}
             }
         }

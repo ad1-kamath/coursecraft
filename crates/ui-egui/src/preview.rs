@@ -1,6 +1,7 @@
 //! In-editor course preview window.
 //!
-//! Plays a clone of the current course starting at the selected slide.
+//! Plays a clone of the current course, resolved with [`Course::for_play`], starting at the
+//! selected slide.
 //!
 //! # Safety and Memory Architecture
 //! To avoid leaking memory per preview without relying on `unsafe`, `Box::leak`,
@@ -195,7 +196,8 @@ fn default_lms_standard(course: &Course) -> LmsTestStandard {
 
 /// State for the in-editor course preview window.
 pub struct Preview {
-    /// Owned copy of the course being previewed.
+    /// Owned copy of the course being previewed, resolved for play with
+    /// [`Course::for_play`] (master triggers and playing master objects in each slide).
     pub course: Course,
     /// The course's own start slide, which Restart goes back to.
     course_start: Option<String>,
@@ -312,6 +314,9 @@ fn record_effects(
             }
             Effect::Exit => {
                 *ended = true;
+            }
+            Effect::Restarted => {
+                *ended = false;
             }
             Effect::RunJavaScript { .. } => {
                 log.push("JavaScript runs in the published course".to_owned());
@@ -681,7 +686,14 @@ impl Preview {
     #[must_use]
     pub fn new_subset(course: &Course, subset: Option<&[String]>) -> Self {
         let course_start = course.start_slide.clone();
-        let course_clone = course.clone();
+        // Errors are the authored course's; the preview plays the resolved one, with master
+        // triggers and playing master objects in each slide (M76).
+        let errors: Vec<Issue> = course
+            .validate()
+            .into_iter()
+            .filter(|i| i.severity == Severity::Error)
+            .collect();
+        let course_clone = course.for_play().into_owned();
         let subset_owned: Option<Vec<String>> = subset.and_then(|ids| {
             let filtered: Vec<String> = ids.iter().filter(|id| !id.is_empty()).cloned().collect();
             if filtered.is_empty() {
@@ -693,12 +705,6 @@ impl Preview {
         let referenced_vars =
             referenced_variables_in_course_subset(&course_clone, subset_owned.as_deref());
         let lms_standard = default_lms_standard(&course_clone);
-
-        let errors: Vec<Issue> = course_clone
-            .validate()
-            .into_iter()
-            .filter(|i| i.severity == Severity::Error)
-            .collect();
 
         if !errors.is_empty() {
             return Self {

@@ -837,6 +837,50 @@ fn m54_i15_prove_accepts_lti_and_web_standards() {
 }
 
 #[test]
+fn course_report_returns_buckets_and_markdown() {
+    let mut host = HeadlessHost::new(Session::blank("Report"), None);
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "course.report",
+        "params": { "standard": "scorm2004", "seeds": 1, "view": "slide" }
+    });
+    let resp = dispatch(&mut host, &req, "");
+    let result = resp.get("result").unwrap_or_else(|| panic!("{resp:?}"));
+    assert_eq!(result["target"], "scorm2004");
+    assert_eq!(result["test_course"]["status"], "ran");
+    assert!(result["counts"]["nothing_to_do"].is_u64());
+    assert!(result["ready_to_publish"].is_boolean());
+    let markdown = result["markdown"].as_str().unwrap_or_default();
+    assert!(markdown.contains("Checked for: SCORM 2004"), "{markdown}");
+
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "course.report",
+        "params": { "test": false }
+    });
+    let resp = dispatch(&mut host, &req, "");
+    assert_eq!(
+        resp["result"]["test_course"]["status"], "not_run",
+        "{resp:?}"
+    );
+
+    for bad in [
+        json!({ "view": "page" }),
+        json!({ "test": "yes" }),
+        json!({ "standard": 3 }),
+    ] {
+        let req = json!({ "jsonrpc": "2.0", "id": 3, "method": "course.report", "params": bad });
+        let resp = dispatch(&mut host, &req, "");
+        assert!(
+            resp.get("error").is_some(),
+            "{bad} should be refused: {resp:?}"
+        );
+    }
+}
+
+#[test]
 fn m54_i15_preview_run_inputs_respects_seed() {
     use coursecraft_course::{BankDraw, QuestionBank};
 

@@ -1,0 +1,657 @@
+//! Course report: every publish check and the Course Autopilot (Test course)
+//! results in one place, sorted into three buckets.
+//!
+//! - **Fix before publishing**: validation errors, accessibility errors and
+//!   Test course failures (a learner stuck, a run that does not complete or
+//!   completes when it should not, resume, LMS calls refused, resume data
+//!   over the limit).
+//! - **Check in Preview**: warnings, Logic Guard findings, accessibility
+//!   warnings and notes, and what Test course cannot play (manual tests).
+//! - **Nothing to do**: the checks that found nothing.
+//!
+//! The report is pure data: [`course_report`] reads the course and an
+//! optional [`AutopilotReport`], and [`CourseReport::to_markdown`] or serde
+//! JSON writes it out. The CLI (`report`), MCP (`course_report`) and the
+//! editor's Check course dialog share it.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+
+use coursecraft_course::issue_path::{format_issue_path, issue_slide};
+use coursecraft_course::logic_guard::{LogicFix, check_logic_guard, suggest_logic_fix};
+use coursecraft_course::{AuditFinding, AuditSeverity, Course, Issue, Severity};
+use serde::Serialize;
+
+use crate::autopilot::{AutopilotReport, LearnerOutcome};
+use crate::pretend_lms::LmsTestStandard;
+
+/// Where a finding sits in the report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bucket {
+    FixBeforePublishing,
+    CheckInPreview,
+    NothingToDo,
+}
+
+impl Bucket {
+    /// Heading used in the written report.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::FixBeforePublishing => "Fix before publishing",
+            Self::CheckInPreview => "Check in Preview",
+            Self::NothingToDo => "Nothing to do",
+        }
+    }
+}
+
+/// Which check produced a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    Validation,
+    LogicGuard,
+    Accessibility,
+    TestCourse,
+}
+
+impl Source {
+    /// Name used in the written report.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Validation => "Validation",
+            Self::LogicGuard => "Logic Guard",
+            Self::Accessibility => "Accessibility",
+            Self::TestCourse => "Test course",
+        }
+    }
+}
+
+/// The play slide a finding is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReportSlide {
+    pub id: String,
+    /// 1-based, in course order.
+    pub number: usize,
+    pub title: String,
+}
+
+impl ReportSlide {
+    fn label(&self) -> String {
+        let title = self.title.trim();
+        if title.is_empty() {
+            format!("Slide {}", self.number)
+        } else {
+            format!("Slide {} ({title})", self.number)
+        }
+    }
+}
+
+/// One finding of one check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReportFinding {
+    pub bucket: Bucket,
+    pub source: Source,
+    /// Stable id of the check (`"alt-text"`, `"stuck"`, `"error"`, ...).
+    pub check: String,
+    /// WCAG success criterion, for accessibility findings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub criterion: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slide: Option<ReportSlide>,
+    /// Readable place: `Slide 3 (Quiz) › Submit`, `Course`, `Variables › score`.
+    pub location: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object: Option<String>,
+    /// JSON pointer into `course.json`, for validation and Logic Guard findings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+/// One check that ran, with how many findings it had.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReportCheck {
+    pub source: Source,
+    pub label: &'static str,
+    pub findings: usize,
+    /// The most serious bucket of its findings, or `nothing_to_do`.
+    pub bucket: Bucket,
+}
+
+/// Counts per bucket. `nothing_to_do` counts checks, the others findings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct BucketCounts {
+    pub fix_before_publishing: usize,
+    pub check_in_preview: usize,
+    pub nothing_to_do: usize,
+}
+
+/// Whether Test course ran for this report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum TestCourseRun {
+    NotRun,
+    /// Test course could not start, usually because the course has errors
+    /// (they are listed under Fix before publishing).
+    CouldNotRun {
+        reason: String,
+    },
+    Ran {
+        passed: bool,
+        summary: String,
+    },
+}
+
+/// How the written report is ordered.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ReportView {
+    /// Bucket, then check.
+    #[default]
+    ByIssue,
+    /// Slide in course order, then bucket.
+    BySlide,
+}
+
+/// The course report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CourseReport {
+    pub course_title: String,
+    /// The target "Check for" was set to: some checks depend on it.
+    pub target: LmsTestStandard,
+    pub test_course: TestCourseRun,
+    pub counts: BucketCounts,
+    pub checks: Vec<ReportCheck>,
+    /// Sorted by bucket, then slide number, then check.
+    pub findings: Vec<ReportFinding>,
+    /// Checks only a person can do.
+    pub manual_checks: Vec<String>,
+}
+
+/// Build the course report. `test` is a Test course run against `target`,
+/// when one was made.
+#[must_use]
+pub fn course_report(
+    course: &Course,
+    target: LmsTestStandard,
+    test: Option<&AutopilotReport>,
+) -> CourseReport {
+    let slides = SlideIndex::new(course);
+    let mut findings = Vec::new();
+    let mut checks = Vec::new();
+
+    let (validation, logic) = validation_findings(course);
+    checks.push(check(Source::Validation, "Course data", &validation));
+    checks.push(check(Source::LogicGuard, "Trigger logic", &logic));
+    findings.extend(validation);
+    findings.extend(logic);
+
+    let audit = course.audit();
+    let a11y: Vec<ReportFinding> = audit
+        .findings
+        .iter()
+        .map(|f| audit_finding(course, &slides, f))
+        .collect();
+    checks.push(check(Source::Accessibility, "Automated checks", &a11y));
+    findings.extend(a11y);
+
+    let test_course = match test {
+        Some(report) => {
+            for (label, found) in test_findings(report, &slides) {
+                checks.push(check(Source::TestCourse, label, &found));
+                findings.extend(found);
+            }
+            TestCourseRun::Ran {
+                passed: report.passed,
+                summary: report.plain_summary(),
+            }
+        }
+        None => TestCourseRun::NotRun,
+    };
+
+    findings.sort_by(|a, b| {
+        (a.bucket, slide_order(a), a.source, &a.check).cmp(&(
+            b.bucket,
+            slide_order(b),
+            b.source,
+            &b.check,
+        ))
+    });
+    let counts = BucketCounts {
+        fix_before_publishing: count(&findings, Bucket::FixBeforePublishing),
+        check_in_preview: count(&findings, Bucket::CheckInPreview),
+        nothing_to_do: checks.iter().filter(|c| c.findings == 0).count(),
+    };
+    CourseReport {
+        course_title: course.title.clone(),
+        target,
+        test_course,
+        counts,
+        checks,
+        findings,
+        manual_checks: audit
+            .manual_checks
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect(),
+    }
+}
+
+impl CourseReport {
+    /// Record that Test course could not start (see [`TestCourseRun::CouldNotRun`]).
+    #[must_use]
+    pub fn with_test_error(mut self, reason: impl Into<String>) -> Self {
+        self.test_course = TestCourseRun::CouldNotRun {
+            reason: reason.into(),
+        };
+        self
+    }
+
+    /// True when nothing is in "Fix before publishing" and Test course, if
+    /// asked for, could run.
+    #[must_use]
+    pub const fn ready_to_publish(&self) -> bool {
+        self.counts.fix_before_publishing == 0
+            && !matches!(self.test_course, TestCourseRun::CouldNotRun { .. })
+    }
+
+    /// The report as Markdown, to keep with the course or send to a reviewer.
+    #[must_use]
+    pub fn to_markdown(&self, view: ReportView) -> String {
+        let mut out = String::new();
+        let title = if self.course_title.trim().is_empty() {
+            "Untitled course"
+        } else {
+            self.course_title.trim()
+        };
+        let _ = writeln!(out, "# Course report: {}\n", md_text(title));
+        let _ = writeln!(out, "Checked for: {}", self.target.label());
+        match &self.test_course {
+            TestCourseRun::NotRun => {
+                let _ = writeln!(out, "Test course: not run");
+            }
+            TestCourseRun::CouldNotRun { reason } => {
+                let _ = writeln!(out, "Test course: could not run ({})", md_text(reason));
+            }
+            TestCourseRun::Ran { summary, .. } => {
+                let _ = writeln!(out, "Test course: {}", md_text(summary));
+            }
+        }
+        let _ = writeln!(
+            out,
+            "\n| {} | {} | {} |\n|---|---|---|\n| {} | {} | {} |",
+            Bucket::FixBeforePublishing.label(),
+            Bucket::CheckInPreview.label(),
+            Bucket::NothingToDo.label(),
+            self.counts.fix_before_publishing,
+            self.counts.check_in_preview,
+            self.counts.nothing_to_do,
+        );
+        match view {
+            ReportView::ByIssue => self.write_by_issue(&mut out),
+            ReportView::BySlide => self.write_by_slide(&mut out),
+        }
+        let passed: Vec<&ReportCheck> = self.checks.iter().filter(|c| c.findings == 0).collect();
+        let _ = writeln!(
+            out,
+            "\n## {} ({})\n",
+            Bucket::NothingToDo.label(),
+            passed.len()
+        );
+        if passed.is_empty() {
+            let _ = writeln!(out, "Every check has something to look at.");
+        }
+        for c in passed {
+            let _ = writeln!(out, "- {}: {}", c.source.label(), c.label);
+        }
+        if !self.manual_checks.is_empty() {
+            let _ = writeln!(out, "\n## Checks only a person can do\n");
+            for m in &self.manual_checks {
+                let _ = writeln!(out, "- {}", md_text(m));
+            }
+        }
+        out
+    }
+
+    fn write_by_issue(&self, out: &mut String) {
+        for bucket in [Bucket::FixBeforePublishing, Bucket::CheckInPreview] {
+            let found: Vec<&ReportFinding> = self
+                .findings
+                .iter()
+                .filter(|f| f.bucket == bucket)
+                .collect();
+            let _ = writeln!(out, "\n## {} ({})\n", bucket.label(), found.len());
+            if found.is_empty() {
+                let _ = writeln!(out, "None.");
+            }
+            for f in found {
+                let _ = writeln!(out, "- **{}**: {}", md_text(&f.location), finding_line(f));
+            }
+        }
+    }
+
+    fn write_by_slide(&self, out: &mut String) {
+        let mut groups: BTreeMap<usize, (String, Vec<&ReportFinding>)> = BTreeMap::new();
+        for f in &self.findings {
+            let (key, label) = f
+                .slide
+                .as_ref()
+                .map_or_else(|| (0, "Course".to_owned()), |s| (s.number, s.label()));
+            groups
+                .entry(key)
+                .or_insert_with(|| (label, Vec::new()))
+                .1
+                .push(f);
+        }
+        if groups.is_empty() {
+            let _ = writeln!(out, "\nNo findings.");
+        }
+        for (label, found) in groups.values() {
+            let _ = writeln!(out, "\n## {} ({})\n", md_text(label), found.len());
+            for f in found {
+                let _ = writeln!(
+                    out,
+                    "- {}: **{}**: {}",
+                    f.bucket.label(),
+                    md_text(&f.location),
+                    finding_line(f)
+                );
+            }
+        }
+    }
+}
+
+fn finding_line(f: &ReportFinding) -> String {
+    let mut line = md_text(&f.message);
+    if let Some(fix) = &f.fix
+        && !fix.trim().is_empty()
+    {
+        let _ = write!(line, " Fix: {}", md_text(fix));
+    }
+    let tag = match &f.criterion {
+        Some(criterion) => format!("{}, {criterion}", f.source.label()),
+        None => f.source.label().to_owned(),
+    };
+    let _ = write!(line, " _({tag})_");
+    line
+}
+
+/// Course text in a Markdown line: no line breaks, no stray emphasis or HTML.
+fn md_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\r' | '\n' | '\t' => out.push(' '),
+            '*' | '_' | '`' | '<' | '>' | '[' | ']' | '|' | '\\' | '#' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn count(findings: &[ReportFinding], bucket: Bucket) -> usize {
+    findings.iter().filter(|f| f.bucket == bucket).count()
+}
+
+fn slide_order(f: &ReportFinding) -> usize {
+    f.slide.as_ref().map_or(0, |s| s.number)
+}
+
+fn check(source: Source, label: &'static str, findings: &[ReportFinding]) -> ReportCheck {
+    ReportCheck {
+        source,
+        label,
+        findings: findings.len(),
+        bucket: findings
+            .iter()
+            .map(|f| f.bucket)
+            .min()
+            .unwrap_or(Bucket::NothingToDo),
+    }
+}
+
+/// Play slides by id, in course order.
+struct SlideIndex(HashMap<String, ReportSlide>);
+
+impl SlideIndex {
+    fn new(course: &Course) -> Self {
+        let mut map = HashMap::new();
+        let slides = course.scenes.iter().flat_map(|scene| scene.slides.iter());
+        for (i, slide) in slides.enumerate() {
+            map.entry(slide.id.clone()).or_insert_with(|| ReportSlide {
+                id: slide.id.clone(),
+                number: i.saturating_add(1),
+                title: slide.title.clone(),
+            });
+        }
+        Self(map)
+    }
+
+    fn get(&self, id: Option<&str>) -> Option<ReportSlide> {
+        id.and_then(|id| self.0.get(id)).cloned()
+    }
+}
+
+fn validation_findings(course: &Course) -> (Vec<ReportFinding>, Vec<ReportFinding>) {
+    let logic: HashSet<(String, String)> = check_logic_guard(course)
+        .into_iter()
+        .map(|i| (i.path, i.message))
+        .collect();
+    let mut validation = Vec::new();
+    let mut guard = Vec::new();
+    for issue in course.validate() {
+        let is_logic = issue.severity == Severity::Warning
+            && logic.contains(&(issue.path.clone(), issue.message.clone()));
+        let finding = issue_finding(course, &issue, is_logic);
+        if is_logic {
+            guard.push(finding);
+        } else {
+            validation.push(finding);
+        }
+    }
+    (validation, guard)
+}
+
+fn issue_finding(course: &Course, issue: &Issue, logic: bool) -> ReportFinding {
+    let (bucket, check) = match issue.severity {
+        Severity::Error => (Bucket::FixBeforePublishing, "error"),
+        Severity::Warning => (Bucket::CheckInPreview, "warning"),
+    };
+    let fix = suggest_logic_fix(course, &issue.path, &issue.message).map(|fix| {
+        match fix {
+            LogicFix::MoveTriggerBefore { .. } => "Move the trigger before the jump",
+            LogicFix::KeepOtherLayersVisible { .. } => "Keep the other layers visible",
+            LogicFix::AllowBaseClicks { .. } => "Allow clicks on the base slide",
+        }
+        .to_owned()
+    });
+    ReportFinding {
+        bucket,
+        source: if logic {
+            Source::LogicGuard
+        } else {
+            Source::Validation
+        },
+        check: check.to_owned(),
+        criterion: None,
+        slide: issue_slide(course, &issue.path).map(|(number, slide)| ReportSlide {
+            id: slide.id.clone(),
+            number,
+            title: slide.title.clone(),
+        }),
+        location: format_issue_path(course, &issue.path),
+        object: None,
+        path: Some(issue.path.clone()),
+        message: issue.message.clone(),
+        fix,
+    }
+}
+
+fn audit_finding(course: &Course, slides: &SlideIndex, f: &AuditFinding) -> ReportFinding {
+    let slide = slides.get(f.slide.as_deref());
+    let object_name = f.object.as_deref().map(|id| {
+        course
+            .play_slide(f.slide.as_deref().unwrap_or_default())
+            .and_then(|s| s.object(id))
+            .map(|(o, _)| o.name.trim())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(id)
+            .to_owned()
+    });
+    let mut location = slide
+        .as_ref()
+        .map_or_else(|| "Course".to_owned(), ReportSlide::label);
+    if let Some(name) = &object_name {
+        let _ = write!(location, " › {name}");
+    }
+    ReportFinding {
+        bucket: match f.severity {
+            AuditSeverity::Error => Bucket::FixBeforePublishing,
+            AuditSeverity::Warning | AuditSeverity::Note => Bucket::CheckInPreview,
+        },
+        source: Source::Accessibility,
+        check: f.check.to_owned(),
+        criterion: Some(f.criterion.to_owned()),
+        slide,
+        location,
+        object: f.object.clone(),
+        path: None,
+        message: f.message.clone(),
+        fix: Some(f.fix.clone()).filter(|s| !s.trim().is_empty()),
+    }
+}
+
+fn test_finding(
+    bucket: Bucket,
+    check: &str,
+    slide: Option<ReportSlide>,
+    message: String,
+) -> ReportFinding {
+    ReportFinding {
+        bucket,
+        source: Source::TestCourse,
+        check: check.to_owned(),
+        criterion: None,
+        location: slide
+            .as_ref()
+            .map_or_else(|| "Course".to_owned(), ReportSlide::label),
+        slide,
+        object: None,
+        path: None,
+        message,
+        fix: None,
+    }
+}
+
+/// Test course findings, one group per check.
+fn test_findings(
+    report: &AutopilotReport,
+    slides: &SlideIndex,
+) -> Vec<(&'static str, Vec<ReportFinding>)> {
+    let fix = Bucket::FixBeforePublishing;
+    let learner = |check: &str, who: &str, outcome: &LearnerOutcome| match outcome {
+        LearnerOutcome::Failed(reason) => {
+            vec![test_finding(fix, check, None, format!("{who}: {reason}"))]
+        }
+        LearnerOutcome::NeedsManualTest(note) => vec![test_finding(
+            Bucket::CheckInPreview,
+            check,
+            None,
+            format!("{who} needs a manual test: {note}"),
+        )],
+        // Stuck runs are listed once, under "Stuck slides".
+        LearnerOutcome::Passed | LearnerOutcome::Stuck { .. } => Vec::new(),
+    };
+    let stuck = report
+        .stuck_slides
+        .iter()
+        .map(|s| {
+            test_finding(
+                fix,
+                "stuck",
+                slides.get(Some(&s.slide_id)),
+                format!("{} learner stuck: {}", s.learner, s.reason),
+            )
+        })
+        .collect();
+    let mut bank = Vec::new();
+    if report.bank_seeds_passed < report.bank_seeds_run {
+        bank.push(test_finding(
+            fix,
+            "bank-draws",
+            None,
+            format!(
+                "{} of {} question bank draws did not pass",
+                report
+                    .bank_seeds_run
+                    .saturating_sub(report.bank_seeds_passed),
+                report.bank_seeds_run
+            ),
+        ));
+    }
+    let mut suspend = Vec::new();
+    if report.suspend_overflow {
+        suspend.push(test_finding(
+            fix,
+            "resume-data",
+            None,
+            format!(
+                "Resume data reaches {} characters; {} allows {}",
+                report.peak_suspend_bytes,
+                report.standard.label(),
+                report.suspend_limit
+            ),
+        ));
+    }
+    let lms = report
+        .lms_violations
+        .iter()
+        .map(|v| {
+            test_finding(
+                fix,
+                "lms-call",
+                None,
+                format!("{} {} ({}): {}", v.standard, v.rule, v.element, v.message),
+            )
+        })
+        .collect();
+    let manual = report
+        .manual_tests
+        .iter()
+        .map(|m| {
+            test_finding(
+                Bucket::CheckInPreview,
+                "manual-test",
+                slides.get(m.slide_id.as_deref()),
+                m.reason.clone(),
+            )
+        })
+        .collect();
+    vec![
+        (
+            "Right answers complete the course",
+            learner("pass", "Right-answer learner", &report.pass_outcome),
+        ),
+        (
+            "Wrong answers do not pass",
+            learner("fail", "Wrong-answer learner", &report.fail_outcome),
+        ),
+        (
+            "Resume returns to the same place",
+            learner("resume", "Resume", &report.resume_outcome),
+        ),
+        ("No learner gets stuck", stuck),
+        ("Question bank draws", bank),
+        ("Resume data fits the LMS", suspend),
+        ("The LMS accepts every call", lms),
+        ("Everything can be played automatically", manual),
+    ]
+}

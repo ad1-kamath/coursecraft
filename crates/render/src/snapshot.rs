@@ -106,6 +106,9 @@ pub fn snapshot_player(
     ppp: f32,
     select: PlayerSnapshotSelect,
 ) -> Result<RgbaImage, RenderError> {
+    // Play the resolved course: master triggers and playing master objects in each slide.
+    let resolved = course.for_play();
+    let course: &Course = &resolved;
     let title = course.title.clone();
     let mut frame = PlayerFrame::new();
     match select {
@@ -128,13 +131,13 @@ pub fn snapshot_player(
     } else if select == PlayerSnapshotSelect::Start {
         // Not started: the first slide as it looks before entry.
         (
-            Some(Player::new(&course).map_err(playable_error)?),
+            Some(Player::new(course).map_err(playable_error)?),
             String::new(),
         )
     } else {
         let paused = select == PlayerSnapshotSelect::Paused;
         let at_end = select == PlayerSnapshotSelect::Ended;
-        let (player, id) = snapshot_player_state(&course, slide, paused, at_end)?;
+        let (player, id) = snapshot_player_state(course, slide, paused, at_end)?;
         (Some(player), id)
     };
 
@@ -144,7 +147,7 @@ pub fn snapshot_player(
         ppp,
         |ctx| {
             apply_style(ctx, ThemeMode::Dark);
-            crate::install_course_fonts(ctx, &course, media);
+            crate::install_course_fonts(ctx, course, media);
             let mut style = (*ctx.global_style()).clone();
             style.animation_time = 0.0;
             ctx.set_global_style(style);

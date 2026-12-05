@@ -34,13 +34,14 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `AppVersion`
 
-29 uses in 29 projects, in `Properties`; parents `Properties`.
+33 uses in 33 projects, in `Properties`; parents `Properties`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | Build that saved the project; shown in the import report | ✅ | parsed |
-| (text) | 29 (29) | token | Version string | ✅ | parsed |
+| (element) | 33 (33) |  | Build that saved the project; shown in the import report | ✅ | parsed |
+| (text) | 33 (33) | token | Version string | ✅ | parsed |
 | (text) = `3.25.18088.0` | 4 (4) |  |  | ❓ | ignored |
+| (text) = `3.124.37782.0` | 2 (2) |  |  | ❓ | ignored |
 | (text) = `3.129.38633.0` | 2 (2) |  |  | ❓ | ignored |
 | (text) = `3.26.18601.0` | 2 (2) |  |  | ❓ | ignored |
 | (text) = `3.38.21779.0` | 2 (2) |  |  | ❓ | ignored |
@@ -48,7 +49,9 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | (text) = `3.73.29904.0` | 2 (2) |  |  | ❓ | ignored |
 | (text) = `3.99.34516.0` | 2 (2) |  |  | ❓ | ignored |
 | (text) = `3.0.14.0` | 1 (1) |  |  | ❓ | ignored |
-| (text) = `3.124.37782.0` | 1 (1) |  |  | ❓ | ignored |
+| (text) = `3.119.37185.0` | 1 (1) |  |  | ❓ | ignored |
+| (text) = `3.123.37616.0` | 1 (1) |  |  | ❓ | ignored |
+| (text) = `3.125.37980.0` | 1 (1) |  |  | ❓ | ignored |
 | (text) = `3.20.16814.0` | 1 (1) |  |  | ❓ | ignored |
 | (text) = `3.30.19518.0` | 1 (1) |  |  | ❓ | ignored |
 | (text) = `3.34.20804.0` | 1 (1) |  |  | ❓ | ignored |
@@ -63,25 +66,25 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `Application`
 
-29 uses in 29 projects, in `Properties`; parents `Properties`.
+33 uses in 33 projects, in `Properties`; parents `Properties`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
-| (text) | 29 (29) | text | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
+| (element) | 33 (33) |  | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
+| (text) | 33 (33) | text | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
 
 ### `BackgroundAudio`
 
-2 uses in 2 projects, in `features`; parents `features`.
+3 uses in 3 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 2 (2) | token | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| (element) | 3 (3) |  |  | ❓ | ignored |
+| `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 3 (3) | token | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `BackupPath`
 
@@ -107,93 +110,93 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `Company`
 
-29 uses in 29 projects, in `Properties`; parents `Properties`.
+33 uses in 33 projects, in `Properties`; parents `Properties`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
-| (text) | 29 (29) | text | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
+| (element) | 33 (33) |  | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
+| (text) | 33 (33) | text | App name, company and backup path (a path names a machine and its user); never read | ✅ | ignored |
 
 ### `CompleteCourseTrigger`
 
-2 uses in 2 projects, in `features`; parents `features`.
+3 uses in 3 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 3 (3) |  |  | ❓ | ignored |
+| `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@fixable` | 2 (2) | bool |  | ❓ | ignored |
 
 ### `CustomFeedbackColors`
 
-2 uses in 2 projects, in `features`; parents `features`.
+6 uses in 6 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| (element) | 6 (6) |  |  | ❓ | ignored |
+| `@description-10` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 4 (4) | text |  | ❓ | ignored |
+| `@fixable` | 6 (6) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `CustomShapeName`
 
-25 uses in 25 projects, in `features`; parents `features`.
+29 uses in 29 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 25 (25) |  |  | ❓ | ignored |
-| `@description-10` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 14 (14) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 29 (29) |  |  | ❓ | ignored |
+| `@description-10` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 11 (11) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 8 (8) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-7` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 12 (12) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `Default`
 
-169 uses in 29 projects, in `Types`; parents `Types`.
+200 uses in 33 projects, in `Types`; parents `Types`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 169 (29) |  | Content type by extension / by part name | ✅ | ignored |
-| `@ContentType` | 169 (29) | text | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` | 169 (29) | token | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `jpg` | 29 (29) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `psmdcp` | 29 (29) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `rels` | 29 (29) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `xml` | 29 (29) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `png` | 24 (24) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `mp3` | 11 (11) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `emf` | 8 (8) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `vtt` | 4 (4) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `mpeg` | 3 (3) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `bin` | 1 (1) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `gif` | 1 (1) |  | Content type by extension / by part name | ✅ | ignored |
-| `@Extension` = `svg` | 1 (1) |  |  | ❓ | ignored |
+| (element) | 200 (33) |  | Content type by extension / by part name | ✅ | ignored |
+| `@ContentType` | 200 (33) | text | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` | 200 (33) | token | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `jpg` | 33 (33) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `psmdcp` | 33 (33) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `rels` | 33 (33) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `xml` | 33 (33) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `png` | 28 (28) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `mp3` | 14 (14) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `emf` | 9 (9) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `mpeg` | 6 (6) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `vtt` | 5 (5) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `bin` | 2 (2) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `gif` | 2 (2) |  | Content type by extension / by part name | ✅ | ignored |
+| `@Extension` = `svg` | 2 (2) |  |  | ❓ | ignored |
 
 ### `Directwrite`
 
-27 uses in 27 projects, in `features`; parents `features`.
+31 uses in 31 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| `@description-10` | 18 (18) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 18 (18) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 18 (18) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| `@description-10` | 22 (22) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 17 (17) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 22 (22) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 22 (22) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 13 (13) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 8 (8) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-7` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 12 (12) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `DisabledTriggers`
 
@@ -210,17 +213,17 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `FeedbackMasterProperties`
 
-2 uses in 2 projects, in `features`; parents `features`.
+6 uses in 6 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| (element) | 6 (6) |  |  | ❓ | ignored |
+| `@description-10` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 4 (4) | text |  | ❓ | ignored |
+| `@fixable` | 6 (6) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `MediaLibrary`
 
@@ -251,47 +254,47 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `ModernButtonStyle`
 
-25 uses in 25 projects, in `features`; parents `features`.
+29 uses in 29 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 25 (25) |  |  | ❓ | ignored |
-| `@description-10` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 14 (14) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 29 (29) |  |  | ❓ | ignored |
+| `@description-10` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 11 (11) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 8 (8) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-7` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 12 (12) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `ModernPlayer`
 
-25 uses in 25 projects, in `features`; parents `features`.
+29 uses in 29 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 25 (25) |  |  | ❓ | ignored |
-| `@description-10` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 14 (14) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 29 (29) |  |  | ❓ | ignored |
+| `@description-10` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 11 (11) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 8 (8) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-7` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 12 (12) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `MultipleQuizTracking`
 
-2 uses in 2 projects, in `features`; parents `features`.
+3 uses in 3 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 3 (3) |  |  | ❓ | ignored |
+| `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `NotesTextStyles`
 
@@ -308,38 +311,72 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `Override`
 
-1345 uses in 29 projects, in `Types`; parents `Types`.
+1638 uses in 33 projects, in `Types`; parents `Types`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1345 (29) |  | Content type by extension / by part name | ✅ | ignored |
-| `@ContentType` | 1345 (29) | text | Content type by extension / by part name | ✅ | ignored |
-| `@PartName` | 1345 (29) | path | Content type by extension / by part name | ✅ | ignored |
+| (element) | 1638 (33) |  | Content type by extension / by part name | ✅ | ignored |
+| `@ContentType` | 1638 (33) | text | Content type by extension / by part name | ✅ | ignored |
+| `@PartName` | 1638 (33) | path | Content type by extension / by part name | ✅ | ignored |
 
 ### `PlaceholderParagraphFormatting`
 
-26 uses in 26 projects, in `features`; parents `features`.
+30 uses in 30 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 26 (26) |  |  | ❓ | ignored |
-| `@description-10` | 17 (17) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 17 (17) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 17 (17) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 30 (30) |  |  | ❓ | ignored |
+| `@description-10` | 21 (21) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 21 (21) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 21 (21) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 12 (12) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 8 (8) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-7` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 12 (12) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `Properties`
 
-29 uses in 29 projects, in `Properties`.
+33 uses in 33 projects, in `Properties`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | `docProps/app.xml` root | 🟡 | parsed |
+| (element) | 33 (33) |  | `docProps/app.xml` root | 🟡 | parsed |
 
 ### `RandomVariables`
+
+4 uses in 4 projects, in `features`; parents `features`.
+
+| Field | Seen | Kinds | Meaning | Mark | Status |
+|---|---|---|---|---|---|
+| (element) | 4 (4) |  |  | ❓ | ignored |
+| `@description-10` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-2052` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 1 (1) | text |  | ❓ | ignored |
+| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+
+### `Relationship`
+
+7163 uses in 33 projects, in `Relationships`; parents `Relationships`.
+
+| Field | Seen | Kinds | Meaning | Mark | Status |
+|---|---|---|---|---|---|
+| (element) | 7163 (33) |  | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
+| `@Id` | 7163 (33) | token | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
+| `@Target` | 7163 (33) | path | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
+| `@Type` | 7163 (33) | path, text, token | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
+
+### `Relationships`
+
+732 uses in 33 projects, in `Relationships`.
+
+| Field | Seen | Kinds | Meaning | Mark | Status |
+|---|---|---|---|---|---|
+| (element) | 732 (33) |  | Relationships of a part; the package reader follows them (main part, theme, masters, layouts, slides) | ✅ | parsed |
+
+### `RoundedCorners`
 
 3 uses in 3 projects, in `features`; parents `features`.
 
@@ -347,56 +384,25 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 |---|---|---|---|---|---|
 | (element) | 3 (3) |  |  | ❓ | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 2 (2) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-2052` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-
-### `Relationship`
-
-6319 uses in 29 projects, in `Relationships`; parents `Relationships`.
-
-| Field | Seen | Kinds | Meaning | Mark | Status |
-|---|---|---|---|---|---|
-| (element) | 6319 (29) |  | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
-| `@Id` | 6319 (29) | token | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
-| `@Target` | 6319 (29) | path | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
-| `@Type` | 6319 (29) | path, text, token | One relationship: `Id`, `Type`, `Target` | ✅ | parsed |
-
-### `Relationships`
-
-650 uses in 29 projects, in `Relationships`.
-
-| Field | Seen | Kinds | Meaning | Mark | Status |
-|---|---|---|---|---|---|
-| (element) | 650 (29) |  | Relationships of a part; the package reader follows them (main part, theme, masters, layouts, slides) | ✅ | parsed |
-
-### `RoundedCorners`
-
-1 uses in 1 projects, in `features`; parents `features`.
-
-| Field | Seen | Kinds | Meaning | Mark | Status |
-|---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 1 (1) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-7` | 1 (1) | text |  | ❓ | ignored |
+| `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `SlideNumbers`
 
-2 uses in 2 projects, in `features`; parents `features`.
+3 uses in 3 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| (element) | 3 (3) |  |  | ❓ | ignored |
+| `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `SoundCompressionOption`
 
@@ -426,58 +432,58 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `TextScrolling2`
 
-2 uses in 2 projects, in `features`; parents `features`.
-
-| Field | Seen | Kinds | Meaning | Mark | Status |
-|---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
-
-### `TextScrolling3`
-
-2 uses in 2 projects, in `features`; parents `features`.
-
-| Field | Seen | Kinds | Meaning | Mark | Status |
-|---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool | Whether an older build can drop the feature | 🟡 | ignored |
-
-### `TextStyles`
-
 3 uses in 3 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 3 (3) |  |  | ❓ | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text |  | ❓ | ignored |
 | `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
-### `TextToSpeech`
+### `TextScrolling3`
 
-3 uses in 3 projects, in `features`; parents `features`.
+5 uses in 5 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
-| `@description-10` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1033` | 1 (1) | text |  | ❓ | ignored |
-| `@description-1036` | 1 (1) | text |  | ❓ | ignored |
-| `@description-7` | 1 (1) | text |  | ❓ | ignored |
-| `@fixable` | 1 (1) | bool |  | ❓ | ignored |
+| (element) | 5 (5) |  |  | ❓ | ignored |
+| `@description-10` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 3 (3) | text |  | ❓ | ignored |
+| `@fixable` | 5 (5) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+
+### `TextStyles`
+
+7 uses in 7 projects, in `features`; parents `features`.
+
+| Field | Seen | Kinds | Meaning | Mark | Status |
+|---|---|---|---|---|---|
+| (element) | 7 (7) |  |  | ❓ | ignored |
+| `@description-10` | 7 (7) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 7 (7) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 7 (7) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 4 (4) | text |  | ❓ | ignored |
+| `@fixable` | 7 (7) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+
+### `TextToSpeech`
+
+4 uses in 4 projects, in `features`; parents `features`.
+
+| Field | Seen | Kinds | Meaning | Mark | Status |
+|---|---|---|---|---|---|
+| (element) | 4 (4) |  |  | ❓ | ignored |
+| `@description-10` | 2 (2) | text |  | ❓ | ignored |
+| `@description-1033` | 2 (2) | text |  | ❓ | ignored |
+| `@description-1036` | 2 (2) | text |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@fixable` | 2 (2) | bool |  | ❓ | ignored |
 
 ### `TriggersSeekTimeline`
 
@@ -494,74 +500,74 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `Types`
 
-29 uses in 29 projects, in `Types`.
+33 uses in 33 projects, in `Types`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | `[Content_Types].xml` root; read by the package reader, not the importer | ✅ | ignored |
+| (element) | 33 (33) |  | `[Content_Types].xml` root; read by the package reader, not the importer | ✅ | ignored |
 
 ### `UseNewFontScaling`
 
-5 uses in 5 projects, in `features`; parents `features`.
+9 uses in 9 projects, in `features`; parents `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
-| `@description-10` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1033` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-1036` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
-| `@fixable` | 5 (5) | bool | Whether an older build can drop the feature | 🟡 | ignored |
+| (element) | 9 (9) |  |  | ❓ | ignored |
+| `@description-10` | 9 (9) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1031` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1033` | 9 (9) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-1036` | 9 (9) | text | Feature description in one interface language | 🟡 | ignored |
+| `@description-7` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
+| `@fixable` | 9 (9) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `features`
 
-28 uses in 28 projects, in `features`.
+32 uses in 32 projects, in `features`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 28 (28) |  | Feature manifest: features the project uses, so older builds can refuse it | 🟡 | ignored |
+| (element) | 32 (32) |  | Feature manifest: features the project uses, so older builds can refuse it | 🟡 | ignored |
 
 ### `publish`
 
-50 uses in 29 projects, in `summary`, `state`; parents `summary`, `state`.
+58 uses in 33 projects, in `summary`, `state`; parents `summary`, `state`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 50 (29) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@activetargetindex` | 21 (21) | int [0.0 … 4.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@activetargetindexprefix` | 21 (21) | token | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| (element) | 58 (33) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@activetargetindex` | 25 (25) | int [0.0 … 4.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@activetargetindexprefix` | 25 (25) | token | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
 | `@activetargetindexprefix` = `web_` | 12 (12) | with `@activetargetindex` | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@activetargetindexprefix` = `a360_` | 6 (6) | with `@activetargetindex` | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@activetargetindexprefix` = `lms_` | 3 (3) | with `@activetargetindex`, `@directory` | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@additionalstepcount` | 29 (29) | int [-1.0 … -1.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@directory` | 21 (21) | empty, path | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@navigationcount` | 29 (29) | int [2.0 … 444.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@requiresplayerbottombar` | 29 (29) | bool | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@requiresplayertopbar` | 29 (29) | bool | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@slidecount` | 29 (29) | int [2.0 … 444.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
-| `@startobjectpath` | 29 (29) | text, token | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@activetargetindexprefix` = `a360_` | 8 (8) | with `@activetargetindex` | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@activetargetindexprefix` = `lms_` | 5 (5) | with `@activetargetindex`, `@directory` | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@additionalstepcount` | 33 (33) | int [-1.0 … -1.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@directory` | 25 (25) | empty, path | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@navigationcount` | 33 (33) | int [2.0 … 444.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@requiresplayerbottombar` | 33 (33) | bool | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@requiresplayertopbar` | 33 (33) | bool | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@slidecount` | 33 (33) | int [2.0 … 444.0] | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| `@startobjectpath` | 33 (33) | text, token | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
 
 ### `scenes`
 
-29 uses in 29 projects, in `summary`; parents `summary`.
+33 uses in 33 projects, in `summary`; parents `summary`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| (element) | 33 (33) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
 
 ### `slides`
 
-92 uses in 29 projects, in `summary`; parents `scene`.
+100 uses in 33 projects, in `summary`; parents `scene`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 92 (29) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| (element) | 100 (33) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
 
 ### `summary`
 
-29 uses in 29 projects, in `summary`.
+33 uses in 33 projects, in `summary`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |
+| (element) | 33 (33) |  | Summary part: a copy of scenes and slides for quick listing | 🟡 | ignored |

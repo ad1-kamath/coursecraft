@@ -98,6 +98,23 @@ fn a_section_shows_its_choices() {
     );
 }
 
+#[test]
+fn file_import_lists_scorm_package() {
+    let mut h = with_ribbon();
+    open_page(&mut h);
+    let import = h.find_text("Import").expect("Import entry");
+    h.click_at(import);
+    h.idle_frame();
+    let scorm = h.find_text("SCORM Package…").expect("SCORM choice");
+    let requests = h.click_at_requests(scorm);
+    assert!(
+        requests
+            .iter()
+            .any(|r| matches!(r, EditorRequest::PickScorm)),
+        "{requests:?}"
+    );
+}
+
 fn welcome() -> TestHarness {
     let mut h = with_ribbon();
     h.editor.ui.show_welcome = true;

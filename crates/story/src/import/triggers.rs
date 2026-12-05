@@ -130,6 +130,15 @@ fn build(
     Ok(out)
 }
 
+/// Whether a trigger's meaning depends on the slide's place in its scene: a jump to
+/// the next or previous scene names no scene, so each slide resolves it from its own
+/// (`Ctx::next_scene`). A master's or layout's such trigger is converted slide by slide.
+pub(crate) fn scene_relative(p: &PendingTrigger<'_>) -> bool {
+    p.trig.first::<Data>().is_some_and(|data| {
+        data.action == Some(DataAction::JumpToScene) && scene_target(data).is_none()
+    })
+}
+
 /// `scene@jumpG`: the scene a scene jump names.
 fn scene_target(data: &Data) -> Option<&str> {
     data.first::<Scene>().and_then(|s| g(&s.jump_g))
@@ -420,7 +429,8 @@ fn drop_events(
 
 fn object_ref(scx: &SlideCx<'_>, g: Option<&str>, what: &str) -> Res<String> {
     g.and_then(|g| scx.ids.get(g))
-        .filter(|id| id.starts_with("obj"))
+        // A master's and layout's objects are `mobj…` (`SlideCx::in_master`).
+        .filter(|id| id.starts_with("obj") || id.starts_with("mobj"))
         .cloned()
         .map_or_else(
             || skip(format!("{what} on an object that was not imported")),
@@ -544,6 +554,7 @@ fn action_json(
             return skip("submit a question that was not converted");
         }
         DataAction::ExitProject => json!({ "action": "exit_course" }),
+        DataAction::RestartProject => json!({ "action": "restart_course" }),
         DataAction::CompleteCourse => {
             json!({ "action": "complete_course", "status": "completed" })
         }

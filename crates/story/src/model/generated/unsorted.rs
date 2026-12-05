@@ -3,7 +3,37 @@
 
 //! Elements on the `docs/formats/story/catalog/unsorted.md` page.
 
-use crate::model::{Flag, Guid, Num};
+use crate::model::{Duration, Flag, Guid, Num};
+
+element! {
+    /// `<AiAudio>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `features`.
+    AiAudio = "AiAudio" {
+        /// `@description-10`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_10: String = "description-10",
+        /// `@description-1033`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1033: String = "description-1033",
+        /// `@description-1036`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1036: String = "description-1036",
+        /// `@description-7`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_7: String = "description-7",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
+    }
+}
 
 element! {
     /// `<CustomTextStyles>`: ❓ Not studied yet.
@@ -16,6 +46,70 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: text.
         description_10: String = "description-10",
+        /// `@description-1033`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1033: String = "description-1033",
+        /// `@description-1036`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1036: String = "description-1036",
+        /// `@description-7`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_7: String = "description-7",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
+    }
+}
+
+element! {
+    /// `<ElseTrigger>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `features`.
+    ElseTriggerUpper = "ElseTrigger" {
+        /// `@description-10`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_10: String = "description-10",
+        /// `@description-1031`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1031: String = "description-1031",
+        /// `@description-1033`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1033: String = "description-1033",
+        /// `@description-1036`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1036: String = "description-1036",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
+    }
+}
+
+element! {
+    /// `<EmphasisAnimations>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `features`.
+    EmphasisAnimations = "EmphasisAnimations" {
+        /// `@description-10`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_10: String = "description-10",
+        /// `@description-1031`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        description_1031: String = "description-1031",
         /// `@description-1033`: ❓ Not studied yet.
         ///
         /// ❓ Import: ignored. Seen as: text.
@@ -66,6 +160,66 @@ element! {
 }
 
 element! {
+    /// `<MergedShapes>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `features`.
+    MergedShapes = "MergedShapes" {
+        /// `@description-10`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_10: String = "description-10",
+        /// `@description-1033`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1033: String = "description-1033",
+        /// `@description-1036`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1036: String = "description-1036",
+        /// `@description-7`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_7: String = "description-7",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
+    }
+}
+
+element! {
+    /// `<NewEmphasisAnimations>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `features`.
+    NewEmphasisAnimations = "NewEmphasisAnimations" {
+        /// `@description-10`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_10: String = "description-10",
+        /// `@description-1031`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1031: String = "description-1031",
+        /// `@description-1033`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1033: String = "description-1033",
+        /// `@description-1036`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1036: String = "description-1036",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
+    }
+}
+
+element! {
     /// `<QuestionCorrectVariable>`: ❓ Not studied yet.
     ///
     /// ❓ Import: ignored.
@@ -92,6 +246,46 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: bool.
         fixable: Flag = "fixable",
+    }
+}
+
+element! {
+    /// `<ReachTarget>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `state`.
+    ReachTarget = "ReachTarget" {
+        /// `@format`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        format: String = "format",
+        /// `@ios`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [0.0 … 0.0].
+        ios: Num = "ios",
+        /// `@offline`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [1.0 … 1.0].
+        offline: Num = "offline",
+    }
+}
+
+element! {
+    /// `<ReachTargetPublishScope>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `state`.
+    ReachTargetPublishScope = "ReachTargetPublishScope" {
+        /// `@guid`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        guid: Guid = "guid",
+        /// `@scope`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        scope: String = "scope",
     }
 }
 
@@ -156,6 +350,36 @@ element! {
 }
 
 element! {
+    /// `<VideoPlayerPauseOnClickSetting>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `features`.
+    VideoPlayerPauseOnClickSetting = "VideoPlayerPauseOnClickSetting" {
+        /// `@description-10`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_10: String = "description-10",
+        /// `@description-1031`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1031: String = "description-1031",
+        /// `@description-1033`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1033: String = "description-1033",
+        /// `@description-1036`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_1036: String = "description-1036",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
+    }
+}
+
+element! {
     /// `<act>`: ❓ Not studied yet.
     ///
     /// ❓ Import: ignored.
@@ -180,12 +404,322 @@ element! {
 }
 
 element! {
+    /// `<aiAudioTts>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `audio`.
+    AiAudioTts = "aiAudioTts" {
+        /// `@checksum`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        checksum: String = "checksum",
+        /// `@generateCaptions`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        generate_captions: Flag = "generateCaptions",
+        /// `@modelId`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        model_id: String = "modelId",
+        /// `@publicOwnerId`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        public_owner_id: String = "publicOwnerId",
+        /// `@publicVoiceId`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        public_voice_id: String = "publicVoiceId",
+        /// `@publicVoiceName`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        public_voice_name: String = "publicVoiceName",
+        /// `@similarityBoost`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [1.0 … 1.0].
+        similarity_boost: Num = "similarityBoost",
+        /// `@speakerBoost`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        speaker_boost: Flag = "speakerBoost",
+        /// `@speed`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [1.0 … 1.0].
+        speed: Num = "speed",
+        /// `@stability`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: float [0.5 … 0.5].
+        stability: Num = "stability",
+        /// `@style`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [0.0 … 0.0].
+        style: Num = "style",
+        /// `@text`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        text: String = "text",
+        /// `@voiceId`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        voice_id: String = "voiceId",
+    }
+}
+
+element! {
+    /// `<aisound>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: unreviewed.
+    ///
+    /// Inside: `shapeLst`.
+    ///
+    /// Holds: `animEffect`, `bG`, `childLst`, `dialData`, `hLink`, `langAltText`, `loc`, `propBag`, `sldSz`, `sndProps`, `stateLst`, `tmCtxLst`, `tmProps`, `trigLst`, `ttsPrps`.
+    Aisound = "aisound" {
+        /// `@acc`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        acc: Flag = "acc",
+        /// `@assetG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: guid.
+        asset_g: Guid = "assetG",
+        /// `@editCtx`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        edit_ctx: String = "editCtx",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: guid.
+        g: Guid = "g",
+        /// `@handCur`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        hand_cur: Flag = "handCur",
+        /// `@id`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [1.0 … 1.0].
+        id: Num = "id",
+        /// `@initState`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: empty.
+        init_state: String = "initState",
+        /// `@name`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        name: String = "name",
+        /// `@rot`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [-1.0 … -1.0].
+        rot: Num = "rot",
+        /// `@state`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [106503.0 … 106503.0].
+        state: Num = "state",
+        /// `@timeManagerVisibilityLocked`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        time_manager_visibility_locked: Flag = "timeManagerVisibilityLocked",
+        /// `@typeName`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        type_name: String = "typeName",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+        /// `@zOrder`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [1.0 … 8.0].
+        z_order: Num = "zOrder",
+    }
+}
+
+element! {
+    /// `<bgPlaylist>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `playlists`.
+    ///
+    /// Holds: `tracks`.
+    BgPlaylist = "bgPlaylist" {
+        /// `@autoPlay`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        auto_play: Flag = "autoPlay",
+        /// `@dipVol`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        dip_vol: Flag = "dipVol",
+        /// `@fade`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fade: Flag = "fade",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        g: Guid = "g",
+        /// `@loop`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        loop_: Flag = "loop",
+        /// `@name`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        name: String = "name",
+        /// `@pauseForVid`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        pause_for_vid: Flag = "pauseForVid",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+        /// `@volPct`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [50.0 … 50.0].
+        vol_pct: Num = "volPct",
+    }
+}
+
+element! {
+    /// `<bgTrack>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `tracks`.
+    BgTrack = "bgTrack" {
+        /// `@assetG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        asset_g: Guid = "assetG",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        g: Guid = "g",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+    }
+}
+
+element! {
+    /// `<courseDueDate>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `reach360`.
+    CourseDueDate = "courseDueDate" {
+        /// `@date`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        date: String = "date",
+        /// `@days`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [14.0 … 14.0].
+        days: Num = "days",
+        /// `@dueType`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        due_type: String = "dueType",
+    }
+}
+
+element! {
+    /// `<courseDuration>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `reach360`.
+    CourseDuration = "courseDuration" {
+        /// `@hours`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [0.0 … 0.0].
+        hours: Num = "hours",
+        /// `@minutes`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [30.0 … 30.0].
+        minutes: Num = "minutes",
+    }
+}
+
+element! {
     /// `<dC>`: ❓ Not studied yet.
     ///
     /// ❓ Import: ignored.
     ///
     /// Inside: `act`, `hov`, `vis`.
     DC = "dC" {
+    }
+}
+
+element! {
+    /// `<elseTrigger>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `data`.
+    ///
+    /// Holds: `condLst`, `data`.
+    ElseTrigger = "elseTrigger" {
+        /// `@copiedG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        copied_g: Guid = "copiedG",
+        /// `@edit`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        edit: String = "edit",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        g: Guid = "g",
+        /// `@group`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        group: String = "group",
+        /// `@name`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        name: String = "name",
+        /// `@type`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        type_: String = "type",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+    }
+}
+
+element! {
+    /// `<emphAnims>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `animEffect`.
+    ///
+    /// Holds: `flashEmphasisAnimation`, `pulseEmphasisAnimation`.
+    EmphAnims = "emphAnims" {
+    }
+}
+
+element! {
+    /// `<emphasisAnimationData>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `data`.
+    EmphasisAnimationData = "emphasisAnimationData" {
+        /// `@EmphasisAnimationGuid`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        emphasis_animation_guid: Guid = "EmphasisAnimationGuid",
+        /// `@ShapeGuid`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        shape_guid: Guid = "ShapeGuid",
     }
 }
 
@@ -198,6 +732,36 @@ element! {
     ///
     /// Holds: `srgbClr`.
     FC = "fC" {
+    }
+}
+
+element! {
+    /// `<flashEmphasisAnimation>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `emphAnims`.
+    FlashEmphasisAnimation = "flashEmphasisAnimation" {
+        /// `@amt`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        amt: String = "amt",
+        /// `@dur`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: duration.
+        dur: Duration = "dur",
+        /// `@eas`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        eas: String = "eas",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        g: Guid = "g",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
     }
 }
 
@@ -338,6 +902,366 @@ element! {
 }
 
 element! {
+    /// `<localizedOriginalUrl>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `item`.
+    LocalizedOriginalUrl = "localizedOriginalUrl" {
+    }
+}
+
+element! {
+    /// `<localizedTitle>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `item`.
+    LocalizedTitle = "localizedTitle" {
+    }
+}
+
+element! {
+    /// `<localizedUrl>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `item`.
+    LocalizedUrl = "localizedUrl" {
+    }
+}
+
+element! {
+    /// `<localizedValue1>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `trigCond`.
+    LocalizedValue1 = "localizedValue1" {
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@autoFit`.
+    MergedShapeAutoFit {
+        /// `none`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        None = "none",
+        /// `def`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Def = "def",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@defHorzAlign`.
+    MergedShapeDefHorzAlign {
+        /// `c`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        C = "c",
+        /// `l`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        L = "l",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@initState`.
+    MergedShapeInitState {
+        /// ``: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Empty = "",
+        /// `Normal`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Normal = "Normal",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@mergeAction`.
+    MergedShapeMergeAction {
+        /// `intersect`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Intersect = "intersect",
+        /// `subtract`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Subtract = "subtract",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@scrollOverflow`.
+    MergedShapeScrollOverflow {
+        /// `true`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        True = "true",
+        /// `none`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        None = "none",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@shdw`.
+    MergedShapeShdw {
+        /// `false`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        False = "false",
+        /// `none`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        None = "none",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@vertAlign`.
+    MergedShapeVertAlign {
+        /// `m`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        M = "m",
+        /// `not`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Not = "not",
+    }
+}
+
+token_enum! {
+    /// The values of `<mergedShape>`'s `@wrap`.
+    MergedShapeWrap {
+        /// `true`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        True = "true",
+        /// `none`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        None = "none",
+    }
+}
+
+element! {
+    /// `<mergedShape>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `prstGeom`, `shapeLst`.
+    ///
+    /// Holds: `animEffect`, `bG`, `bounds`, `childLst`, `dialData`, `hLink`, `hLinkLst`, `issues`, `langAltText`, `langText`, `loc`, `localizedPlainText`, `margins`, `parLst`, `pathPoints`, `pathTypes`, `plain`, `propBag`, `prstGeom`, `resize`, `sldSz`, `stateLst`, `textMargin`, `tmCtxLst`, `tmProps`, `trigLst`.
+    MergedShape = "mergedShape" {
+        /// `@acc`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        acc: Flag = "acc",
+        /// `@autoFit`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        auto_fit: MergedShapeAutoFit = "autoFit",
+        /// `@defHorzAlign`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        def_horz_align: MergedShapeDefHorzAlign = "defHorzAlign",
+        /// `@editCtx`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        edit_ctx: String = "editCtx",
+        /// `@fromFreeformImport`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        from_freeform_import: Flag = "fromFreeformImport",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        g: Guid = "g",
+        /// `@handCur`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        hand_cur: Flag = "handCur",
+        /// `@horzAlign`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        horz_align: String = "horzAlign",
+        /// `@id`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [-1.0 … 8.0].
+        id: Num = "id",
+        /// `@initState`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty, token.
+        init_state: MergedShapeInitState = "initState",
+        /// `@mergeAction`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        merge_action: MergedShapeMergeAction = "mergeAction",
+        /// `@name`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        name: String = "name",
+        /// `@parentG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        parent_g: Guid = "parentG",
+        /// `@rot`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [-1.0 … 357.0].
+        rot: Num = "rot",
+        /// `@rtl`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        rtl: Flag = "rtl",
+        /// `@scrollOverflow`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool, token.
+        scroll_overflow: MergedShapeScrollOverflow = "scrollOverflow",
+        /// `@shdw`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool, token.
+        shdw: MergedShapeShdw = "shdw",
+        /// `@state`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [106503.0 … 107271.0].
+        state: Num = "state",
+        /// `@textDir`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        text_dir: String = "textDir",
+        /// `@timeManagerVisibilityLocked`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        time_manager_visibility_locked: Flag = "timeManagerVisibilityLocked",
+        /// `@typeName`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty, text.
+        type_name: String = "typeName",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+        /// `@vertAlign`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        vert_align: MergedShapeVertAlign = "vertAlign",
+        /// `@vertexSet`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        vertex_set: Flag = "vertexSet",
+        /// `@wrap`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool, token.
+        wrap: MergedShapeWrap = "wrap",
+        /// `@zOrder`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: int [0.0 … 3.0].
+        z_order: Num = "zOrder",
+    }
+}
+
+element! {
+    /// `<pathPoints>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `mergedShape`.
+    ///
+    /// Holds: `pt`.
+    PathPoints = "pathPoints" {
+    }
+}
+
+element! {
+    /// `<pathTypes>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Text: ❓ Not studied yet. (❓)
+    ///
+    /// Inside: `mergedShape`.
+    PathTypes = "pathTypes" {
+    }
+}
+
+token_enum! {
+    /// The values of `<pulseEmphasisAnimation>`'s `@amt`.
+    PulseEmphasisAnimationAmt {
+        /// `high`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        High = "high",
+        /// `medium`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Medium = "medium",
+    }
+}
+
+element! {
+    /// `<pulseEmphasisAnimation>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `emphAnims`.
+    PulseEmphasisAnimation = "pulseEmphasisAnimation" {
+        /// `@amt`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        amt: PulseEmphasisAnimationAmt = "amt",
+        /// `@dur`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: duration.
+        dur: Duration = "dur",
+        /// `@eas`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        eas: String = "eas",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        g: Guid = "g",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+    }
+}
+
+element! {
+    /// `<reach360>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `state`.
+    ///
+    /// Holds: `courseDueDate`, `courseDuration`, `lms`.
+    Reach360 = "reach360" {
+        /// `@courseCompletionCertificateEnabled`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        course_completion_certificate_enabled: Flag = "courseCompletionCertificateEnabled",
+        /// `@courseDueDateEnabled`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        course_due_date_enabled: Flag = "courseDueDateEnabled",
+        /// `@courseDurationEnabled`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        course_duration_enabled: Flag = "courseDurationEnabled",
+    }
+}
+
+element! {
     /// `<reviewItem>`: ❓ Not studied yet.
     ///
     /// ❓ Import: ignored.
@@ -398,6 +1322,18 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: guid.
         ver_g: Guid = "verG",
+    }
+}
+
+element! {
+    /// `<tracks>`: ❓ Not studied yet.
+    ///
+    /// ❓ Import: ignored.
+    ///
+    /// Inside: `bgPlaylist`.
+    ///
+    /// Holds: `bgTrack`.
+    Tracks = "tracks" {
     }
 }
 

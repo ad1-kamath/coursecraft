@@ -990,9 +990,11 @@ dependencies = [
  "coursecraft-export",
  "coursecraft-format",
  "coursecraft-mcp",
+ "coursecraft-open-fonts",
  "coursecraft-pptx",
  "coursecraft-publish",
  "coursecraft-scorm",
+ "coursecraft-scorm-import",
  "coursecraft-story",
  "coursecraft-ui-egui",
  "coursecraft-xapi",
@@ -1035,10 +1037,12 @@ dependencies = [
  "coursecraft-logic",
  "coursecraft-lti",
  "coursecraft-lti-server",
+ "coursecraft-open-fonts",
  "coursecraft-pptx",
  "coursecraft-publish",
  "coursecraft-render",
  "coursecraft-scorm",
+ "coursecraft-scorm-import",
  "coursecraft-story",
  "coursecraft-strict-lms",
  "coursecraft-ui-egui",
@@ -1214,6 +1218,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "coursecraft-open-fonts"
+version = "0.8.7"
+dependencies = [
+ "coursecraft-course",
+ "skrifa",
+]
+
+[[package]]
 name = "coursecraft-playback"
 version = "0.8.7"
 dependencies = [
@@ -1254,6 +1266,7 @@ dependencies = [
  "coursecraft-course",
  "coursecraft-logic",
  "coursecraft-media",
+ "coursecraft-open-fonts",
  "craft-metafile",
  "kurbo",
  "quick-xml 0.41.0",
@@ -1309,6 +1322,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "coursecraft-scorm-import"
+version = "0.8.7"
+dependencies = [
+ "coursecraft-course",
+ "craft-html",
+ "craft-sniff",
+ "craft-xml",
+ "craft-zip",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "coursecraft-spell"
 version = "0.8.7"
 dependencies = [
@@ -1320,7 +1346,9 @@ name = "coursecraft-story"
 version = "0.8.7"
 dependencies = [
  "coursecraft-course",
+ "coursecraft-logic",
  "coursecraft-media",
+ "coursecraft-open-fonts",
  "craft-drawingml",
  "craft-metafile",
  "craft-opc",
@@ -1471,6 +1499,11 @@ version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=63196e66f3033a6623eb629af95a104d26986725#63196e66f3033a6623eb629af95a104d26986725"
 
 [[package]]
+name = "craft-html"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=a83c3b4e3487186b359dec7dbee16c4e7f9d4b42#a83c3b4e3487186b359dec7dbee16c4e7f9d4b42"
+
+[[package]]
 name = "craft-i18n"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=63196e66f3033a6623eb629af95a104d26986725#63196e66f3033a6623eb629af95a104d26986725"
@@ -1569,6 +1602,11 @@ dependencies = [
  "log",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "craft-sniff"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=a83c3b4e3487186b359dec7dbee16c4e7f9d4b42#a83c3b4e3487186b359dec7dbee16c4e7f9d4b42"
 
 [[package]]
 name = "craft-tiff"
@@ -6574,11 +6612,14 @@ name = "xtask"
 version = "0.8.7"
 dependencies = [
  "coursecraft-course",
+ "coursecraft-lms",
+ "coursecraft-logic",
  "coursecraft-story",
  "coursecraft-strict-lms",
  "kurbo",
  "roxmltree",
  "serde_json",
+ "ureq",
 ]
 
 [[package]]

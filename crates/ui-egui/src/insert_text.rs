@@ -500,12 +500,7 @@ pub fn show_reference_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         Err(reason) => tl!(reason),
         Ok(()) => tl!("Select or type a valid variable name"),
     };
-    // A slide master shows built-in variables only.
-    let master = editor.ui.master_view;
-    let entries: Vec<ReferenceEntry> = reference_entries(&editor.session.course)
-        .into_iter()
-        .filter(|e| e.builtin || !master)
-        .collect();
+    let entries: Vec<ReferenceEntry> = reference_entries(&editor.session.course);
     let response = Dialog::new(tl!("Reference"))
         .id(Id::unique("insert_reference_window"))
         .open(&mut open)

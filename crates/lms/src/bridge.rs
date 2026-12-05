@@ -722,6 +722,12 @@ impl LmsBridge {
                 Effect::Exit => {
                     should_finish = true;
                 }
+                // The fresh progress replaces the saved one at once. A status or score
+                // already reported stays: SCORM cannot take a completion back.
+                Effect::Restarted => {
+                    durable_changed = true;
+                    needs_commit = true;
+                }
                 Effect::LayerShown { .. }
                 | Effect::LayerHidden { .. }
                 | Effect::Media { .. }

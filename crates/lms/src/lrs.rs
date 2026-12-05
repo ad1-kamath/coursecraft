@@ -142,6 +142,9 @@ struct ProgressDoc {
     revision: u64,
     in_flight: Option<(u64, u64)>,
     last_put_ms: Option<u64>,
+    /// Whether the LRS holds the document: from the start-up GET (200 or 404),
+    /// then from each PUT. Picks the concurrency header of the next PUT.
+    exists: Option<bool>,
 }
 
 /// Bridges runtime effects to xAPI statements and cmi5 state.
@@ -346,7 +349,8 @@ impl XapiBridge {
                 | Effect::StateChanged { .. }
                 | Effect::VariableChanged { .. }
                 | Effect::LightboxOpened { .. }
-                | Effect::LightboxClosed { .. } => {
+                | Effect::LightboxClosed { .. }
+                | Effect::Restarted => {
                     durable_changed = true;
                 }
                 Effect::Exit => {
@@ -578,6 +582,11 @@ impl XapiBridge {
         warnings: &mut Vec<String>,
     ) {
         let learner_name = self.learner_name();
+        self.progress.exists = match status {
+            404 => Some(false),
+            200..=299 => Some(true),
+            _ => None,
+        };
         let plan = if status == 404 {
             StartPlan {
                 resume: None,
@@ -705,6 +714,15 @@ impl XapiBridge {
             self.queue.clear();
             self.progress.dirty = false;
             return;
+        }
+        match status {
+            200..=299 => self.progress.exists = Some(true),
+            // 409: the LRS wants a concurrency header for a document it holds.
+            // 412: the header we sent guessed wrong. Either way the next PUT
+            // (the document is still dirty) uses the other header.
+            409 => self.progress.exists = Some(true),
+            412 => self.progress.exists = self.progress.exists.map(|exists| !exists),
+            _ => {}
         }
         if (200..300).contains(&status)
             && revision == self.progress.revision
@@ -940,7 +958,7 @@ impl XapiBridge {
             id,
             method: LrsMethod::Put,
             url,
-            headers: self.json_headers(),
+            headers: self.progress_put_headers(),
             body: Some(body),
             keepalive: false,
         });
@@ -984,7 +1002,7 @@ impl XapiBridge {
                 id,
                 method: LrsMethod::Put,
                 url,
-                headers: self.json_headers(),
+                headers: self.progress_put_headers(),
                 body: Some(body),
                 keepalive: true,
             });
@@ -1091,6 +1109,19 @@ impl XapiBridge {
     fn json_headers(&self) -> Vec<(String, String)> {
         let mut headers = self.read_headers();
         headers.push(("Content-Type".to_string(), "application/json".to_string()));
+        headers
+    }
+
+    /// Headers for a PUT of `coursecraft.progress`. xAPI 2.0 and LRSs such as
+    /// lrsql refuse to overwrite a document without a concurrency header
+    /// (409), so the PUT says whether it expects the document to exist.
+    fn progress_put_headers(&self) -> Vec<(String, String)> {
+        let mut headers = self.json_headers();
+        match self.progress.exists {
+            Some(true) => headers.push(("If-Match".to_string(), "*".to_string())),
+            Some(false) => headers.push(("If-None-Match".to_string(), "*".to_string())),
+            None => {}
+        }
         headers
     }
 

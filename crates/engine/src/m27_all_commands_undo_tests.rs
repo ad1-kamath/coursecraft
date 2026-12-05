@@ -123,6 +123,7 @@ fn make_empty_slide(id: &str, title: &str) -> Slide {
         title: title.into(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),
@@ -438,6 +439,10 @@ fn fixture_session() -> Session {
         duration_ms: 1000,
         easing: Default::default(),
         relative: true,
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     }];
     obj_shape.emphasis = vec![coursecraft_course::Emphasis::new("pulse", 0)];
 
@@ -2308,11 +2313,12 @@ fn u05_scoped_validation_matches_full_validation_across_all_commands() {
             json!({ "slide": "slide1", "object": "obj_shape", "state": { "name": "bad_state", "fill": "not-hex" } }),
         ),
         (
-            "invalid_master_video_object",
+            // A video on a master is valid since M76; a bad colour still is not.
+            "invalid_master_bad_color",
             "object.add",
             json!({
                 "slide": "master1",
-                "kind": { "type": "video", "src": "media/clip.mp4" },
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "nope" },
                 "frame": { "x": 10.0, "y": 10.0, "w": 160.0, "h": 90.0 }
             }),
         ),

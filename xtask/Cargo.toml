@@ -7,11 +7,14 @@ publish = false
 
 [dependencies]
 coursecraft-course.workspace = true
+coursecraft-lms = { workspace = true, features = ["strict-adapters"] }
+coursecraft-logic.workspace = true
 coursecraft-story.workspace = true
 coursecraft-strict-lms.workspace = true
 serde_json.workspace = true
 kurbo.workspace = true
 roxmltree = "0.21"
+ureq.workspace = true
 
 [lints]
 workspace = true

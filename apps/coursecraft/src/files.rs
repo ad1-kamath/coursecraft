@@ -818,7 +818,7 @@ pub fn pick_font_files() -> Vec<PathBuf> {
 #[must_use]
 pub fn pick_captions_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Captions (*.vtt)", &["vtt"])
+        .add_filter("Captions (*.vtt, *.srt)", &["vtt", "srt"])
         .pick_file()
 }
 
@@ -828,6 +828,15 @@ pub fn pick_captions_file() -> Option<PathBuf> {
 pub fn pick_pptx_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter("PowerPoint Presentation (*.pptx)", &["pptx"])
+        .pick_file()
+}
+
+/// Open a native file picker dialog to select a SCORM package (.zip).
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_scorm_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("SCORM package (*.zip)", &["zip"])
         .pick_file()
 }
 
@@ -905,6 +914,32 @@ pub fn pick_image_save_file(default_name: &str) -> Option<PathBuf> {
     })
 }
 
+/// Open a native save dialog for a text file the editor made, such as the
+/// course report. The filter follows `default_name`'s extension (`.md`,
+/// `.json`), which is added back if the author removes it.
+pub fn pick_text_save_file(default_name: &str) -> Option<PathBuf> {
+    let ext = Path::new(default_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("txt")
+        .to_owned();
+    let label = match ext.as_str() {
+        "md" => "Markdown (*.md)",
+        "json" => "JSON (*.json)",
+        _ => "Text (*.txt)",
+    };
+    rfd::FileDialog::new()
+        .add_filter(label, &[ext.as_str()])
+        .set_file_name(default_name)
+        .save_file()
+        .map(|mut path| {
+            if path.extension().is_none() {
+                path.set_extension(&ext);
+            }
+            path
+        })
+}
+
 /// Open a native save dialog for a media file taken out of the course.
 ///
 /// The dialog proposes `default_name` and filters on its extension.
@@ -978,6 +1013,7 @@ pub fn pick_open_file() -> Option<PathBuf> {
                 &["ccraft", "json"],
             )
             .add_filter("Storyline Project, experimental (*.story)", &["story"])
+            .add_filter("SCORM package (*.zip)", &["zip"])
     } else {
         dialog.add_filter(
             "CourseCraft Project (*.ccraft, *.json)",

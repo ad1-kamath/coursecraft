@@ -326,3 +326,96 @@ fn rectangular_clip_turns_with_the_object() {
     assert_eq!(px(&img, 600, 420), WHITE);
     assert_eq!(px(&img, 680, 420), WHITE);
 }
+
+/// M76: a course whose box (rotated 10°) runs an oriented path that turns from
+/// heading right to heading down, started by `timeline_starts`. With `hide_layer`,
+/// a layer hiding the base objects is shown too, so the forced-layer compose path
+/// is exercised.
+fn oriented_course(hide_layer: bool) -> Course {
+    let mut triggers = vec![serde_json::json!({
+        "when": { "event": "timeline_starts" },
+        "action": { "action": "move_on_path", "object": "box", "path": "p" }
+    })];
+    let mut layers = Vec::new();
+    if hide_layer {
+        triggers.push(serde_json::json!({
+            "when": { "event": "timeline_starts" },
+            "action": { "action": "show_layer", "layer": "l1" }
+        }));
+        layers.push(serde_json::json!({
+            "id": "l1", "name": "Hide", "duration_ms": 5000,
+            "hide_base_objects": true, "objects": []
+        }));
+    }
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m76-orient",
+        "title": "M76 orient",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "s1",
+            "title": "Scene",
+            "slides": [{
+                "id": "slide1",
+                "title": "Slide",
+                "background": "#FFFFFF",
+                "duration_ms": 3000,
+                "objects": [{
+                    "id": "box",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                    "frame": { "x": 100, "y": 100, "w": 100, "h": 100 },
+                    "rotation": 10,
+                    "motion_paths": [{
+                        "id": "p",
+                        "duration_ms": 500,
+                        "easing": "linear",
+                        "orient": true,
+                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }, { "x": 100.0, "y": 100.0 }]
+                    }]
+                }],
+                "layers": layers,
+                "triggers": triggers
+            }]
+        }]
+    });
+    Course::from_json(&json.to_string()).expect("valid course")
+}
+
+#[test]
+fn oriented_path_rotates_the_drawn_item() {
+    use coursecraft_logic::{Input, Player};
+    let c = oriented_course(false);
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::Tick { ms: 1000 });
+    let items = crate::compose::compose(&player);
+    let item = items
+        .iter()
+        .find(|i| i.hit == Hit::Object("box".into()))
+        .expect("box item");
+    assert!(
+        (item.rotation - 100.0).abs() < 0.01,
+        "rotation {}",
+        item.rotation
+    );
+}
+
+#[test]
+fn oriented_path_rotates_the_drawn_item_with_forced_layers() {
+    use coursecraft_logic::{Input, Player};
+    let c = oriented_course(true);
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::Tick { ms: 1000 });
+    assert!(player.base_objects_hidden());
+    let items = crate::compose::compose_with_layers(&player, Some(&[]));
+    let item = items
+        .iter()
+        .find(|i| i.hit == Hit::Object("box".into()))
+        .expect("box item");
+    assert!(
+        (item.rotation - 100.0).abs() < 0.01,
+        "rotation {}",
+        item.rotation
+    );
+}

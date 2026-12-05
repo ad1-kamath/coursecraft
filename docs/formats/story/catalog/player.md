@@ -31,21 +31,21 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `AssetGuid`
 
-1 uses in 1 projects, in `player`; parents `item`.
+2 uses in 2 projects, in `player`; parents `item`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| (text) | 1 (1) | guid |  | ❓ | ignored |
+| (element) | 2 (2) |  |  | ❓ | ignored |
+| (text) | 2 (2) | guid |  | ❓ | ignored |
 
 ### `BlockGuid`
 
-29 uses in 29 projects, in `player`; parents `resources`.
+33 uses in 33 projects, in `player`; parents `resources`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | guid |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | guid |  | ❓ | ignored |
 
 ### `ChicoStageObjectId`
 
@@ -65,68 +65,68 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `EnableResultsIcons`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `Icon`
 
-1 uses in 1 projects, in `player`; parents `item`.
+2 uses in 2 projects, in `player`; parents `item`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
-| (text) | 1 (1) | base64 |  | ❓ | ignored |
+| (element) | 2 (2) |  |  | ❓ | ignored |
+| (text) | 2 (2) | base64 |  | ❓ | ignored |
 
 ### `IsMaster`
 
-29 uses in 29 projects, in `player`; parents `textlabels`.
+33 uses in 33 projects, in `player`; parents `textlabels`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `IsUserDefinedTitle`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `LanguageControlsTextDirection`
 
-5 uses in 5 projects, in `player`; parents `player`.
+9 uses in 9 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
-| (text) | 5 (5) | bool |  | ❓ | ignored |
+| (element) | 9 (9) |  |  | ❓ | ignored |
+| (text) | 9 (9) | bool |  | ❓ | ignored |
 
 ### `MenuFlow`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | token |  | ❓ | ignored |
-| (text) = `free` | 28 (28) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | token |  | ❓ | ignored |
+| (text) = `free` | 32 (32) |  |  | ❓ | ignored |
 | (text) = `restricted` | 1 (1) |  |  | ❓ | ignored |
 
 ### `Modified`
 
-29 uses in 29 projects, in `player`; parents `textlabels`.
+33 uses in 33 projects, in `player`; parents `textlabels`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `NewMotionPath`
 
@@ -139,138 +139,138 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `NextButtonType`
 
-27 uses in 27 projects, in `player`; parents `player`.
+31 uses in 31 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
-| (text) = `icon` | 25 (25) |  |  | ❓ | ignored |
-| (text) = `icontext` | 2 (2) |  |  | ❓ | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| (text) | 31 (31) | token |  | ❓ | ignored |
+| (text) = `icon` | 26 (26) |  |  | ❓ | ignored |
+| (text) = `icontext` | 5 (5) |  |  | ❓ | ignored |
 
 ### `PreviousButtonType`
 
-27 uses in 27 projects, in `player`; parents `player`.
+31 uses in 31 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
-| (text) = `icon` | 25 (25) |  |  | ❓ | ignored |
-| (text) = `icontext` | 2 (2) |  |  | ❓ | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| (text) | 31 (31) | token |  | ❓ | ignored |
+| (text) = `icon` | 26 (26) |  |  | ❓ | ignored |
+| (text) = `icontext` | 5 (5) |  |  | ❓ | ignored |
 
 ### `SearchBoxInMenuTab`
 
-9 uses in 9 projects, in `player`; parents `player`.
+13 uses in 13 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 13 (13) |  |  | ❓ | ignored |
+| (text) | 13 (13) | bool |  | ❓ | ignored |
 
 ### `ShowClosedCaptionsControl`
 
-9 uses in 9 projects, in `player`; parents `player`.
+13 uses in 13 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 13 (13) |  |  | ❓ | ignored |
+| (text) | 13 (13) | bool |  | ❓ | ignored |
 
 ### `ShowFullscreenControl`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| (text) | 8 (8) | bool |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
+| (text) | 12 (12) | bool |  | ❓ | ignored |
 
 ### `ShowPlaybackSpeedControl`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| (text) | 8 (8) | bool |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
+| (text) | 12 (12) | bool |  | ❓ | ignored |
 
 ### `ShowPresenter`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `ShowSeekBar`
 
-9 uses in 9 projects, in `player`; parents `player`.
+13 uses in 13 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 13 (13) |  |  | ❓ | ignored |
+| (text) | 13 (13) | bool |  | ❓ | ignored |
 
 ### `ShowSettingsControl`
 
-9 uses in 9 projects, in `player`; parents `player`.
+13 uses in 13 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 13 (13) |  |  | ❓ | ignored |
+| (text) | 13 (13) | bool |  | ❓ | ignored |
 
 ### `ShowVolumeControl`
 
-9 uses in 9 projects, in `player`; parents `player`.
+13 uses in 13 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
-| (text) | 9 (9) | bool |  | ❓ | ignored |
+| (element) | 13 (13) |  |  | ❓ | ignored |
+| (text) | 13 (13) | bool |  | ❓ | ignored |
 
 ### `SubmitButtonType`
 
-27 uses in 27 projects, in `player`; parents `player`.
+31 uses in 31 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
-| (text) = `icon` | 25 (25) |  |  | ❓ | ignored |
-| (text) = `icontext` | 2 (2) |  |  | ❓ | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| (text) | 31 (31) | token |  | ❓ | ignored |
+| (text) = `icon` | 26 (26) |  |  | ❓ | ignored |
+| (text) = `icontext` | 5 (5) |  |  | ❓ | ignored |
 
 ### `TimerFormat`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 7 (7) | token |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 9 (9) | token |  | ❓ | ignored |
 | (text) = `elapsed` | 4 (4) |  |  | ❓ | ignored |
-| (text) = `none` | 2 (2) |  |  | ❓ | ignored |
+| (text) = `none` | 4 (4) |  |  | ❓ | ignored |
 | (text) = `totalelapsed` | 1 (1) |  |  | ❓ | ignored |
 
 ### `accent`
 
-4 uses in 2 projects, in `player`; parents `dark`, `light`.
+6 uses in 3 projects, in `player`; parents `dark`, `light`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 4 (2) |  |  | ❓ | ignored |
-| `@name` | 2 (1) | token |  | ❓ | ignored |
+| (element) | 6 (3) |  |  | ❓ | ignored |
+| `@name` | 4 (2) | token |  | ❓ | ignored |
 
 ### `accessibilitysettings`
 
-18 uses in 18 projects, in `player`; parents `player`.
+22 uses in 22 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18 (18) |  |  | ❓ | ignored |
-| `@skipnavigation` | 18 (18) | bool |  | ❓ | ignored |
+| (element) | 22 (22) |  |  | ❓ | ignored |
+| `@skipnavigation` | 22 (22) | bool |  | ❓ | ignored |
 
 ### `browseroptions`
 
@@ -286,37 +286,37 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `browsersettings`
 
-29 uses in 29 projects, in `player`; parents `navigationsettings`.
+33 uses in 33 projects, in `player`; parents `navigationsettings`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@allowresize` | 29 (29) | bool |  | ❓ | ignored |
-| `@browsersize` | 29 (29) | token |  | ❓ | ignored |
-| `@browsersize` = `Optimal` | 27 (27) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@allowresize` | 33 (33) | bool |  | ❓ | ignored |
+| `@browsersize` | 33 (33) | token |  | ❓ | ignored |
+| `@browsersize` = `Optimal` | 31 (31) |  |  | ❓ | ignored |
 | `@browsersize` = `Current` | 2 (2) |  |  | ❓ | ignored |
-| `@modernplayersize` | 5 (5) | token |  | ❓ | ignored |
-| `@newwindow` | 29 (29) | bool |  | ❓ | ignored |
-| `@playersize` | 29 (29) | token |  | ❓ | ignored |
-| `@playersize` = `Locked` | 26 (26) |  |  | ❓ | ignored |
+| `@modernplayersize` | 9 (9) | token |  | ❓ | ignored |
+| `@newwindow` | 33 (33) | bool |  | ❓ | ignored |
+| `@playersize` | 33 (33) | token |  | ❓ | ignored |
+| `@playersize` = `Locked` | 30 (30) |  |  | ❓ | ignored |
 | `@playersize` = `Scaled` | 3 (3) |  |  | ❓ | ignored |
-| `@preventUpscale` | 5 (5) | bool |  | ❓ | ignored |
-| `@responsivephoneorientation` | 29 (29) | token |  | ❓ | ignored |
-| `@responsivephoneorientation` = `LandscapeAndPortrait` | 25 (25) |  |  | ❓ | ignored |
-| `@responsivephoneorientation` = `LandscapeOnly` | 4 (4) |  |  | ❓ | ignored |
-| `@responsivetabletorientation` | 29 (29) | token |  | ❓ | ignored |
-| `@responsivetabletorientation` = `LandscapeAndPortrait` | 25 (25) |  |  | ❓ | ignored |
-| `@responsivetabletorientation` = `LandscapeOnly` | 4 (4) |  |  | ❓ | ignored |
-| `@showcontrols` | 29 (29) | bool |  | ❓ | ignored |
+| `@preventUpscale` | 9 (9) | bool |  | ❓ | ignored |
+| `@responsivephoneorientation` | 33 (33) | token |  | ❓ | ignored |
+| `@responsivephoneorientation` = `LandscapeAndPortrait` | 28 (28) |  |  | ❓ | ignored |
+| `@responsivephoneorientation` = `LandscapeOnly` | 5 (5) |  |  | ❓ | ignored |
+| `@responsivetabletorientation` | 33 (33) | token |  | ❓ | ignored |
+| `@responsivetabletorientation` = `LandscapeAndPortrait` | 28 (28) |  |  | ❓ | ignored |
+| `@responsivetabletorientation` = `LandscapeOnly` | 5 (5) |  |  | ❓ | ignored |
+| `@showcontrols` | 33 (33) | bool |  | ❓ | ignored |
 
 ### `chromeless`
 
-27 uses in 27 projects, in `player`; parents `player`.
+31 uses in 31 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | bool |  | ❓ | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| (text) | 31 (31) | bool |  | ❓ | ignored |
 
 ### `clickoutsideobjectguids`
 
@@ -328,42 +328,42 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `color`
 
-14536 uses in 29 projects, in `player`; parents `colors`, `group_colors`.
+16660 uses in 33 projects, in `player`; parents `colors`, `group_colors`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 14536 (29) |  |  | ❓ | ignored |
-| `@alpha` | 7637 (29) | int [0.0 … 100.0] |  | ❓ | ignored |
-| `@name` | 6899 (29) | token |  | ❓ | ignored |
-| `@rgb` | 7637 (29) | token |  | ❓ | ignored |
-| `@stop` | 7637 (29) | int [0.0 … 255.0] |  | ❓ | ignored |
+| (element) | 16660 (33) |  |  | ❓ | ignored |
+| `@alpha` | 8753 (33) | int [0.0 … 100.0] |  | ❓ | ignored |
+| `@name` | 7907 (33) | token |  | ❓ | ignored |
+| `@rgb` | 8753 (33) | token |  | ❓ | ignored |
+| `@stop` | 8753 (33) | int [0.0 … 255.0] |  | ❓ | ignored |
 
 ### `color_group`
 
-1193 uses in 29 projects, in `player`; parents `frame_colors`.
+1369 uses in 33 projects, in `player`; parents `frame_colors`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1193 (29) |  |  | ❓ | ignored |
-| `@name` | 1193 (29) | token |  | ❓ | ignored |
+| (element) | 1369 (33) |  |  | ❓ | ignored |
+| `@name` | 1369 (33) | token |  | ❓ | ignored |
 
 ### `colors`
 
-6906 uses in 29 projects, in `player`; parents `fill`.
+7920 uses in 33 projects, in `player`; parents `fill`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6906 (29) |  |  | ❓ | ignored |
+| (element) | 7920 (33) |  |  | ❓ | ignored |
 
 ### `colorscheme`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@name` | 29 (29) | token |  | ❓ | ignored |
-| `@theme` | 28 (28) | empty |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@name` | 33 (33) | token |  | ❓ | ignored |
+| `@theme` | 32 (32) | empty |  | ❓ | ignored |
 
 ### `conditions`
 
@@ -375,46 +375,46 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `control_options`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `courseThumbnail`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| `@AssetName` | 8 (8) | empty |  | ❓ | ignored |
-| `@assetguid` | 8 (8) | guid |  | ❓ | ignored |
-| `@imageSourceType` | 8 (8) | empty |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
+| `@AssetName` | 12 (12) | empty |  | ❓ | ignored |
+| `@assetguid` | 12 (12) | guid |  | ❓ | ignored |
+| `@imageSourceType` | 12 (12) | empty |  | ❓ | ignored |
 
 ### `custom`
 
-8 uses in 8 projects, in `player`; parents `customColors`.
+12 uses in 12 projects, in `player`; parents `customColors`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
 
 ### `customColors`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
 
 ### `dark`
 
-8 uses in 8 projects, in `player`; parents `customColors`.
+12 uses in 12 projects, in `player`; parents `customColors`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
 
 ### `dropobjectguids`
 
@@ -426,37 +426,37 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `fill`
 
-6906 uses in 29 projects, in `player`; parents `color`, `accent`, `pageBackground`.
+7920 uses in 33 projects, in `player`; parents `color`, `pageBackground`, `accent`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6906 (29) |  |  | ❓ | ignored |
-| `@rotation` | 6906 (29) | int [0.0 … 90.0] |  | ❓ | ignored |
-| `@type` | 6901 (29) | token |  | ❓ | ignored |
+| (element) | 7920 (33) |  |  | ❓ | ignored |
+| `@rotation` | 7920 (33) | int [0.0 … 90.0] |  | ❓ | ignored |
+| `@type` | 7911 (33) | token |  | ❓ | ignored |
 
 ### `frame_colors`
 
-56 uses in 29 projects, in `player`; parents `colorscheme`, `unifiedcolorscheme`.
+64 uses in 33 projects, in `player`; parents `colorscheme`, `unifiedcolorscheme`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 56 (29) |  |  | ❓ | ignored |
+| (element) | 64 (33) |  |  | ❓ | ignored |
 
 ### `glossary`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `group_colors`
 
-1193 uses in 29 projects, in `player`; parents `color_group`.
+1369 uses in 33 projects, in `player`; parents `color_group`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1193 (29) |  |  | ❓ | ignored |
+| (element) | 1369 (33) |  |  | ❓ | ignored |
 
 ### `hoverobjectguids`
 
@@ -468,12 +468,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `internetConnectivityCheckingMode`
 
-5 uses in 5 projects, in `player`; parents `player`.
+9 uses in 9 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
-| (text) | 5 (5) | token |  | ❓ | ignored |
+| (element) | 9 (9) |  |  | ❓ | ignored |
+| (text) | 9 (9) | token |  | ❓ | ignored |
 
 ### `intersectobjectguids`
 
@@ -485,19 +485,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `items`
 
-58 uses in 29 projects, in `player`; parents `links`, `resources`.
+66 uses in 33 projects, in `player`; parents `links`, `resources`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 58 (29) |  |  | ❓ | ignored |
+| (element) | 66 (33) |  |  | ❓ | ignored |
 
 ### `light`
 
-8 uses in 8 projects, in `player`; parents `customColors`.
+12 uses in 12 projects, in `player`; parents `customColors`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
 
 ### `link`
 
@@ -514,278 +514,278 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `links`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `listitem`
 
-116 uses in 29 projects, in `player`; parents `listitems`.
+132 uses in 33 projects, in `player`; parents `listitems`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 116 (29) |  |  | ❓ | ignored |
-| `@description` | 100 (25) | token |  | ❓ | ignored |
-| `@group` | 116 (29) | token |  | ❓ | ignored |
-| `@group` = `sidebar` | 86 (29) |  |  | ❓ | ignored |
-| `@group` = `linkright` | 30 (29) |  |  | ❓ | ignored |
-| `@index` | 116 (29) | int [-1.0 … 2.0] |  | ❓ | ignored |
-| `@name` | 116 (29) | token |  | ❓ | ignored |
-| `@value` | 116 (29) | bool |  | ❓ | ignored |
+| (element) | 132 (33) |  |  | ❓ | ignored |
+| `@description` | 116 (29) | token |  | ❓ | ignored |
+| `@group` | 132 (33) | token |  | ❓ | ignored |
+| `@group` = `sidebar` | 98 (33) |  |  | ❓ | ignored |
+| `@group` = `linkright` | 34 (33) |  |  | ❓ | ignored |
+| `@index` | 132 (33) | int [-1.0 … 2.0] |  | ❓ | ignored |
+| `@name` | 132 (33) | token |  | ❓ | ignored |
+| `@value` | 132 (33) | bool |  | ❓ | ignored |
 
 ### `listitems`
 
-29 uses in 29 projects, in `player`; parents `optionlist`.
+33 uses in 33 projects, in `player`; parents `optionlist`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `localizedDescription`
 
-3 uses in 3 projects, in `player`; parents `resources`.
+7 uses in 7 projects, in `player`; parents `resources`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 7 (7) |  |  | ❓ | ignored |
 
 ### `logo`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@AssetName` | 29 (29) | empty |  | ❓ | ignored |
-| `@assetguid` | 29 (29) | guid |  | ❓ | ignored |
-| `@imageSourceType` | 8 (8) | empty |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@AssetName` | 33 (33) | empty |  | ❓ | ignored |
+| `@assetguid` | 33 (33) | guid |  | ❓ | ignored |
+| `@imageSourceType` | 12 (12) | empty |  | ❓ | ignored |
 
 ### `logoAltTextOptions`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| `@altText` | 8 (8) | empty |  | ❓ | ignored |
-| `@defaultAltText` | 8 (8) | empty |  | ❓ | ignored |
-| `@enabled` | 8 (8) | bool |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
+| `@altText` | 12 (12) | empty |  | ❓ | ignored |
+| `@defaultAltText` | 12 (12) | empty |  | ❓ | ignored |
+| `@enabled` | 12 (12) | bool |  | ❓ | ignored |
 
 ### `navigationsettings`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@allowfinishwithoutanswering` | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@allowfinishwithoutanswering` | 33 (33) | bool |  | ❓ | ignored |
 | `@answersubmission` | 17 (17) | token |  | ❓ | ignored |
-| `@forcescroll` | 29 (29) | bool |  | ❓ | ignored |
+| `@forcescroll` | 33 (33) | bool |  | ❓ | ignored |
 
 ### `option`
 
-888 uses in 29 projects, in `player`, `state`; parents `options`, `global_publishcompression`.
+1040 uses in 33 projects, in `player`, `state`; parents `options`, `global_publishcompression`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 888 (29) |  |  | ❓ | ignored |
-| `@adaptiveVideo` | 2 (2) | bool |  | ❓ | ignored |
-| `@audio` | 21 (21) | int [48.0 … 160.0] |  | ❓ | ignored |
-| `@default` | 116 (29) | bool, empty |  | ❓ | ignored |
-| `@description` | 87 (29) | text, token |  | ❓ | ignored |
-| `@jpeg` | 21 (21) | int [80.0 … 100.0] |  | ❓ | ignored |
-| `@name` | 867 (29) | token |  | ❓ | ignored |
-| `@normalizeAudio` | 21 (21) | int [0.0 … 1.0] |  | ❓ | ignored |
-| `@type` | 119 (29) | token |  | ❓ | ignored |
-| `@type` = `boolean` | 58 (29) | with `@default`, `@description` |  | ❓ | ignored |
-| `@type` = `integer` | 29 (29) |  |  | ❓ | ignored |
-| `@type` = `time_format` | 28 (28) | with `@description` |  | ❓ | ignored |
+| (element) | 1040 (33) |  |  | ❓ | ignored |
+| `@adaptiveVideo` | 6 (6) | bool |  | ❓ | ignored |
+| `@audio` | 25 (25) | int [48.0 … 160.0] |  | ❓ | ignored |
+| `@default` | 132 (33) | bool, empty |  | ❓ | ignored |
+| `@description` | 99 (33) | text, token |  | ❓ | ignored |
+| `@jpeg` | 25 (25) | int [80.0 … 100.0] |  | ❓ | ignored |
+| `@name` | 1015 (33) | token |  | ❓ | ignored |
+| `@normalizeAudio` | 25 (25) | int [0.0 … 1.0] |  | ❓ | ignored |
+| `@type` | 135 (33) | token |  | ❓ | ignored |
+| `@type` = `boolean` | 66 (33) | with `@default`, `@description` |  | ❓ | ignored |
+| `@type` = `integer` | 33 (33) |  |  | ❓ | ignored |
+| `@type` = `time_format` | 32 (32) | with `@description` |  | ❓ | ignored |
 | `@type` = `string` | 4 (1) |  |  | ❓ | ignored |
-| `@value` | 839 (29) | bool, color, empty, int, text, token [135.0 … 135.0] |  | ❓ | ignored |
-| `@video` | 21 (21) | int [5.0 … 9.0] |  | ❓ | ignored |
+| `@value` | 983 (33) | bool, color, empty, int, text, token [135.0 … 135.0] |  | ❓ | ignored |
+| `@video` | 25 (25) | int [5.0 … 9.0] |  | ❓ | ignored |
 
 ### `optiongroup`
 
-145 uses in 29 projects, in `player`; parents `optiongroups`.
+169 uses in 33 projects, in `player`; parents `optiongroups`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 145 (29) |  |  | ❓ | ignored |
-| `@name` | 145 (29) | token |  | ❓ | ignored |
+| (element) | 169 (33) |  |  | ❓ | ignored |
+| `@name` | 169 (33) | token |  | ❓ | ignored |
 
 ### `optiongroups`
 
-29 uses in 29 projects, in `player`; parents `control_options`.
+33 uses in 33 projects, in `player`; parents `control_options`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `optionlist`
 
-29 uses in 29 projects, in `player`; parents `options`.
+33 uses in 33 projects, in `player`; parents `options`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@name` | 29 (29) | token |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@name` | 33 (33) | token |  | ❓ | ignored |
 
 ### `options`
 
-1001 uses in 29 projects, in `player`, `state`; parents `option`, `optiongroup`, `publishtoword`.
+1177 uses in 33 projects, in `player`, `state`; parents `option`, `optiongroup`, `publishtoword`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1001 (29) |  |  | ❓ | ignored |
-| `@screenshotsize` | 2 (2) | int [0.0 … 1.0] |  | ❓ | ignored |
-| `@showlayers` | 2 (2) | bool |  | ❓ | ignored |
-| `@shownotes` | 2 (2) | bool |  | ❓ | ignored |
+| (element) | 1177 (33) |  |  | ❓ | ignored |
+| `@screenshotsize` | 6 (6) | int [0.0 … 1.0] |  | ❓ | ignored |
+| `@showlayers` | 6 (6) | bool |  | ❓ | ignored |
+| `@shownotes` | 6 (6) | bool |  | ❓ | ignored |
 
 ### `pageBackground`
 
-3 uses in 2 projects, in `player`; parents `light`, `dark`.
+7 uses in 6 projects, in `player`; parents `light`, `dark`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (2) |  |  | ❓ | ignored |
+| (element) | 7 (6) |  |  | ❓ | ignored |
 
 ### `player`
 
-29 uses in 29 projects, in `player`.
+33 uses in 33 projects, in `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  | Player settings part (an escaped document); not imported | 🟡 | ignored |
-| `@captionFontScale` | 8 (8) | int [100.0 … 150.0] |  | ❓ | ignored |
-| `@closedcaptionsfontname` | 28 (28) | text |  | ❓ | ignored |
-| `@fontname` | 29 (29) | text |  | ❓ | ignored |
-| `@fontscale` | 29 (29) | int [100.0 … 122.0] |  | ❓ | ignored |
+| (element) | 33 (33) |  | Player settings part (an escaped document); not imported | 🟡 | ignored |
+| `@captionFontScale` | 12 (12) | int [100.0 … 150.0] |  | ❓ | ignored |
+| `@closedcaptionsfontname` | 32 (32) | text |  | ❓ | ignored |
+| `@fontname` | 33 (33) | text |  | ❓ | ignored |
+| `@fontscale` | 33 (33) | int [100.0 … 122.0] |  | ❓ | ignored |
 | `@framename` | 1 (1) | token |  | ❓ | ignored |
-| `@guid` | 29 (29) | guid |  | ❓ | ignored |
-| `@inheritedfrom` | 29 (29) | text |  | ❓ | ignored |
-| `@modified` | 29 (29) | bool |  | ❓ | ignored |
-| `@name` | 29 (29) | text |  | ❓ | ignored |
-| `@product` | 29 (29) | token |  | ❓ | ignored |
-| `@restrictbuttons` | 28 (28) | bool |  | ❓ | ignored |
+| `@guid` | 33 (33) | guid |  | ❓ | ignored |
+| `@inheritedfrom` | 33 (33) | text |  | ❓ | ignored |
+| `@modified` | 33 (33) | bool |  | ❓ | ignored |
+| `@name` | 33 (33) | text |  | ❓ | ignored |
+| `@product` | 33 (33) | token |  | ❓ | ignored |
+| `@restrictbuttons` | 32 (32) | bool |  | ❓ | ignored |
 | `@soundeffects` | 1 (1) | bool |  | ❓ | ignored |
-| `@unifiedclosedcaptionsfontname` | 28 (28) | text, token |  | ❓ | ignored |
-| `@unifiedfontname` | 28 (28) | text, token |  | ❓ | ignored |
-| `@version` | 29 (29) | int [3.0 … 3.0] |  | ❓ | ignored |
+| `@unifiedclosedcaptionsfontname` | 32 (32) | text, token |  | ❓ | ignored |
+| `@unifiedfontname` | 32 (32) | text, token |  | ❓ | ignored |
+| `@version` | 33 (33) | int [3.0 … 3.0] |  | ❓ | ignored |
 
 ### `playerType`
 
-27 uses in 27 projects, in `player`; parents `player`.
+31 uses in 31 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| (text) | 27 (27) | token |  | ❓ | ignored |
-| (text) = `unified` | 25 (25) |  |  | ❓ | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| (text) | 31 (31) | token |  | ❓ | ignored |
+| (text) = `unified` | 29 (29) |  |  | ❓ | ignored |
 | (text) = `classic` | 2 (2) |  |  | ❓ | ignored |
 
 ### `properties`
 
-850 uses in 29 projects, in `player`; parents `option`.
+998 uses in 33 projects, in `player`; parents `option`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 850 (29) |  |  | ❓ | ignored |
+| (element) | 998 (33) |  |  | ❓ | ignored |
 
 ### `property`
 
-72 uses in 25 projects, in `player`; parents `properties`.
+88 uses in 29 projects, in `player`; parents `properties`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 72 (25) |  |  | ❓ | ignored |
-| `@name` | 72 (25) | token |  | ❓ | ignored |
-| `@value` | 72 (25) | int [0.0 … 0.0] |  | ❓ | ignored |
+| (element) | 88 (29) |  |  | ❓ | ignored |
+| `@name` | 88 (29) | token |  | ❓ | ignored |
+| `@value` | 88 (29) | int [0.0 … 0.0] |  | ❓ | ignored |
 
 ### `resources`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@description` | 29 (29) | text |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@description` | 33 (33) | text |  | ❓ | ignored |
 
 ### `resumesettings`
 
-29 uses in 29 projects, in `player`; parents `navigationsettings`.
+33 uses in 33 projects, in `player`; parents `navigationsettings`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@ignorecookie` | 29 (29) | bool |  | ❓ | ignored |
-| `@restartresume` | 29 (29) | token |  | ❓ | ignored |
-| `@restartresume` = `Prompt` | 27 (27) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@ignorecookie` | 33 (33) | bool |  | ❓ | ignored |
+| `@restartresume` | 33 (33) | token |  | ❓ | ignored |
+| `@restartresume` = `Prompt` | 31 (31) |  |  | ❓ | ignored |
 | `@restartresume` = `Never` | 2 (2) |  |  | ❓ | ignored |
 
 ### `righttoleft`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `searchboxinmenutab`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `settingsAnalytics`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| `@hashCode` | 8 (8) | int [-1032465494.0 … 1650340070.0] |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
+| `@hashCode` | 12 (12) | int [-1413075976.0 … 2011359317.0] |  | ❓ | ignored |
 
 ### `showclosedcaptionscontrol`
 
-28 uses in 28 projects, in `player`; parents `player`.
+32 uses in 32 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 28 (28) |  |  | ❓ | ignored |
-| (text) | 28 (28) | bool |  | ❓ | ignored |
+| (element) | 32 (32) |  |  | ❓ | ignored |
+| (text) | 32 (32) | bool |  | ❓ | ignored |
 
 ### `showseekbar`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `showsettingscontrol`
 
-10 uses in 10 projects, in `player`; parents `player`.
+14 uses in 14 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 10 (10) |  |  | ❓ | ignored |
-| (text) | 10 (10) | bool |  | ❓ | ignored |
+| (element) | 14 (14) |  |  | ❓ | ignored |
+| (text) | 14 (14) | bool |  | ❓ | ignored |
 
 ### `showvolumecontrol`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| (text) | 29 (29) | bool |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| (text) | 33 (33) | bool |  | ❓ | ignored |
 
 ### `statesobjectsguids`
 
@@ -805,70 +805,70 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `string`
 
-5045 uses in 29 projects, in `player`; parents `strings`.
+5948 uses in 33 projects, in `player`; parents `strings`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5045 (29) |  | One player string in the course language; the feedback titles name a feedback layer's title | 🟡 | parsed |
-| `@id` | 5045 (29) | text, token | Which string (`KnownPlayerString.…`) | 🟡 | parsed |
-| `@products` | 5045 (29) | empty, token |  | ❓ | ignored |
-| `@products` = `` | 2392 (29) |  |  | ❓ | ignored |
-| `@products` = `sl,qm` | 1132 (29) |  |  | ❓ | ignored |
-| `@products` = `qm` | 1026 (29) |  |  | ❓ | ignored |
-| `@products` = `sl` | 184 (29) |  |  | ❓ | ignored |
-| `@products` = `en` | 168 (28) |  |  | ❓ | ignored |
-| `@products` = `sl,qm,en` | 58 (29) |  |  | ❓ | ignored |
-| `@products` = `pr` | 56 (28) |  |  | ❓ | ignored |
-| `@products` = `sl,qm,en,pr` | 29 (29) |  |  | ❓ | ignored |
-| (text) | 5045 (29) | text, token |  | ❓ | ignored |
+| (element) | 5948 (33) |  | One player string in the course language; the feedback titles name a feedback layer's title | 🟡 | parsed |
+| `@id` | 5948 (33) | text, token | Which string (`KnownPlayerString.…`) | 🟡 | parsed |
+| `@products` | 5948 (33) | empty, token |  | ❓ | ignored |
+| `@products` = `` | 3045 (33) |  |  | ❓ | ignored |
+| `@products` = `sl,qm` | 1279 (33) |  |  | ❓ | ignored |
+| `@products` = `qm` | 1080 (33) |  |  | ❓ | ignored |
+| `@products` = `sl` | 213 (33) |  |  | ❓ | ignored |
+| `@products` = `en` | 174 (29) |  |  | ❓ | ignored |
+| `@products` = `sl,qm,en` | 66 (33) |  |  | ❓ | ignored |
+| `@products` = `pr` | 58 (29) |  |  | ❓ | ignored |
+| `@products` = `sl,qm,en,pr` | 33 (33) |  |  | ❓ | ignored |
+| (text) | 5948 (33) | text, token |  | ❓ | ignored |
 
 ### `strings`
 
-29 uses in 29 projects, in `player`; parents `textlabels`.
+33 uses in 33 projects, in `player`; parents `textlabels`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `terms`
 
-29 uses in 29 projects, in `player`; parents `glossary`.
+33 uses in 33 projects, in `player`; parents `glossary`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
 
 ### `textlabels`
 
-29 uses in 29 projects, in `player`; parents `player`.
+33 uses in 33 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
-| `@code` | 29 (29) | token |  | ❓ | ignored |
-| `@code` = `en-US` | 28 (28) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |
+| `@code` | 33 (33) | token |  | ❓ | ignored |
+| `@code` = `en-US` | 32 (32) |  |  | ❓ | ignored |
 | `@code` = `it-IT` | 1 (1) |  |  | ❓ | ignored |
-| `@language` | 29 (29) | empty |  | ❓ | ignored |
-| `@name` | 29 (29) | text, token |  | ❓ | ignored |
+| `@language` | 33 (33) | empty |  | ❓ | ignored |
+| `@name` | 33 (33) | text, token |  | ❓ | ignored |
 
 ### `themeKind`
 
-8 uses in 8 projects, in `player`; parents `player`.
+12 uses in 12 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8 (8) |  |  | ❓ | ignored |
-| (text) | 8 (8) | token |  | ❓ | ignored |
-| (text) = `dark` | 6 (6) |  |  | ❓ | ignored |
-| (text) = `light` | 2 (2) |  |  | ❓ | ignored |
+| (element) | 12 (12) |  |  | ❓ | ignored |
+| (text) | 12 (12) | token |  | ❓ | ignored |
+| (text) = `dark` | 8 (8) |  |  | ❓ | ignored |
+| (text) = `light` | 4 (4) |  |  | ❓ | ignored |
 
 ### `themecolor`
 
-39 uses in 27 projects, in `player`; parents `color`.
+49 uses in 31 projects, in `player`; parents `color`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 39 (27) |  |  | ❓ | ignored |
+| (element) | 49 (31) |  |  | ❓ | ignored |
 
 ### `trigger`
 
@@ -959,18 +959,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `unifiedcolorscheme`
 
-27 uses in 27 projects, in `player`; parents `player`.
+31 uses in 31 projects, in `player`; parents `player`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 27 (27) |  |  | ❓ | ignored |
-| `@name` | 27 (27) | text |  | ❓ | ignored |
-| `@theme` | 27 (27) | token |  | ❓ | ignored |
+| (element) | 31 (31) |  |  | ❓ | ignored |
+| `@name` | 31 (31) | text |  | ❓ | ignored |
+| `@theme` | 31 (31) | token |  | ❓ | ignored |
 
 ### `valuetypes`
 
-29 uses in 29 projects, in `player`; parents `control_options`.
+33 uses in 33 projects, in `player`; parents `control_options`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  |  | ❓ | ignored |

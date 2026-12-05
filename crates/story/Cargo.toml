@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 coursecraft-course.workspace = true
 coursecraft-media.workspace = true
+coursecraft-open-fonts.workspace = true
 craft-drawingml.workspace = true
 craft-opc.workspace = true
 craft-xml.workspace = true
@@ -17,6 +18,7 @@ sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+coursecraft-logic.workspace = true
 craft-metafile = { workspace = true, features = ["write"] }
 kurbo.workspace = true
 zip.workspace = true
