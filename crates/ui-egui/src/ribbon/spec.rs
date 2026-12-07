@@ -298,6 +298,8 @@ pub enum UiAction {
     /// and bring it forward. Never closes it.
     PanelAt(crate::dock::Panel, Option<crate::panels::Section>),
     ResetPanels,
+    /// View › Panels › More panels ▾: its menu lists every panel as a toggle.
+    MorePanels,
     ThemeLight,
     ThemeDark,
     ThemeSystem,
@@ -505,6 +507,8 @@ pub enum UiMenu {
     Preview,
     /// Arrange ▾ (the Arrange menu's commands).
     Arrange,
+    /// More panels ▾: every panel by family, open ones checked.
+    Panels,
     /// Design › Fonts ▾ (built-in heading and body pairs, Create New Theme Fonts…).
     ThemeFonts,
     /// Shape ▾ (the shape gallery).
@@ -1925,6 +1929,17 @@ const VIEW: &[Group] = &[
                     Ui(UiAction::Panel(crate::dock::Panel::Text)),
                 ),
                 "Every text setting: font, paragraph, text box. Opens by itself when you edit text.",
+            ),
+            helped(
+                split(
+                    "view.more_panels",
+                    "More panels",
+                    Icon::SidebarSimple,
+                    SmallSplit,
+                    Ui(UiAction::MorePanels),
+                    Menu::Ui(UiMenu::Panels),
+                ),
+                "Every panel, grouped by kind. Tick one to show it, untick to hide it.",
             ),
             helped(
                 item(
