@@ -1786,23 +1786,27 @@ fn m79_media_bytes_moved_zero_copy_for_single_and_shared_entries() {
         Some(shared_js.as_slice())
     );
 
-    // Restored package: media bytes match exactly.
-    let course = coursecraft_course::Course::from_json(HELLO).unwrap();
+    // Restored package: media bytes match exactly for both regular files and web folders.
+    let course = coursecraft_course::Course::from_json(REFERENCE).unwrap();
     let mut restored_files: Vec<(String, Vec<u8>)> = vec![
         (
             "imsmanifest.xml".into(),
             b"<manifest><schemaversion>1.2</schemaversion></manifest>".to_vec(),
         ),
-        ("course.json".into(), HELLO.as_bytes().to_vec()),
+        ("course.json".into(), REFERENCE.as_bytes().to_vec()),
     ];
+    let mut added = std::collections::HashSet::new();
     for r in media_references(&course) {
-        if r.src.ends_with('/') {
-            restored_files.push((format!("media/{}index.html", r.src), b"<p>w</p>".to_vec()));
+        let (path, data) = if r.src.ends_with('/') {
+            (format!("media/{}index.html", r.src), b"<p>w</p>".to_vec())
         } else {
-            restored_files.push((
+            (
                 format!("media/{}", r.src),
                 format!("bytes:{}", r.src).into_bytes(),
-            ));
+            )
+        };
+        if added.insert(path.clone()) {
+            restored_files.push((path, data));
         }
     }
     let refs: Vec<(&str, &[u8])> = restored_files
@@ -1811,14 +1815,97 @@ fn m79_media_bytes_moved_zero_copy_for_single_and_shared_entries() {
         .collect();
     let restored = import_scorm(&zip(&refs), "T").unwrap();
     assert_eq!(restored.report.kind, ImportKind::Restored);
+    assert!(
+        restored.report.notes.is_empty(),
+        "{:?}",
+        restored.report.notes
+    );
+    assert!(!restored.media.is_empty());
+    let mut saw_file = false;
+    let mut saw_folder = false;
     for r in media_references(&course) {
-        if !r.src.ends_with('/') {
-            let got = restored
-                .media
-                .iter()
-                .find(|(k, _)| k == &r.src)
-                .map(|(_, b)| b.as_slice());
-            assert_eq!(got, Some(format!("bytes:{}", r.src).as_bytes()));
+        let (key, expected) = if r.src.ends_with('/') {
+            saw_folder = true;
+            (format!("{}index.html", r.src), b"<p>w</p>".to_vec())
+        } else {
+            saw_file = true;
+            (r.src.clone(), format!("bytes:{}", r.src).into_bytes())
+        };
+        let got = restored
+            .media
+            .iter()
+            .find(|(k, _)| k == &key)
+            .map(|(_, b)| b.as_slice());
+        assert_eq!(
+            got,
+            Some(expected.as_slice()),
+            "missing or mismatched {key}"
+        );
+    }
+    assert!(saw_file && saw_folder);
+}
+
+/// M79-2: restoring a course with case-variant references to the same package entry copies it once
+/// and notes the duplicate instead of reporting the entry as missing after `pkg.take()`.
+#[test]
+fn m79_restore_case_variant_reference_notes_duplicate_not_missing() {
+    let variant_json = REFERENCE.replace(
+        r#"{ "name": "alt", "src": "alt-state.png" }"#,
+        r#"{ "name": "alt", "src": "ALT-STATE.PNG" }"#,
+    );
+    assert_ne!(variant_json, REFERENCE);
+    let base = coursecraft_course::Course::from_json(REFERENCE).unwrap();
+    let expected = b"exact-alt-state-bytes";
+    let mut files: Vec<(String, Vec<u8>)> = vec![
+        (
+            "imsmanifest.xml".into(),
+            b"<manifest><schemaversion>1.2</schemaversion></manifest>".to_vec(),
+        ),
+        ("course.json".into(), variant_json.into_bytes()),
+    ];
+    let mut added = std::collections::HashSet::new();
+    for r in media_references(&base) {
+        let (path, data) = if r.src.ends_with('/') {
+            (format!("media/{}index.html", r.src), b"<p>w</p>".to_vec())
+        } else if r.src == "alt-state.png" {
+            (format!("media/{}", r.src), expected.to_vec())
+        } else {
+            (format!("media/{}", r.src), r.src.as_bytes().to_vec())
+        };
+        if added.insert(path.clone()) {
+            files.push((path, data));
         }
     }
+    let refs: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_slice()))
+        .collect();
+    let imported = import_scorm(&zip(&refs), "T").unwrap();
+    assert_eq!(imported.report.kind, ImportKind::Restored);
+    let matching: Vec<_> = imported
+        .media
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case("alt-state.png"))
+        .collect();
+    assert_eq!(matching.len(), 1, "{matching:?}");
+    assert_eq!(matching[0].0, "alt-state.png");
+    assert_eq!(matching[0].1.as_slice(), expected);
+    assert!(
+        imported.report.notes.iter().any(|n| {
+            n.detail.contains("ALT-STATE.PNG")
+                && n.detail
+                    .contains("is the same package file as an earlier media path")
+        }),
+        "{:?}",
+        imported.report.notes
+    );
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("is missing from the package")),
+        "{:?}",
+        imported.report.notes
+    );
 }
