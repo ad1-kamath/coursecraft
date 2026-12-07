@@ -126,6 +126,12 @@ pub(crate) fn initial_course_and_media(blank: bool) -> coursecraft_ui_egui::Load
         .unwrap_or_else(|_| blank_course())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) enum ScormImportJobError {
+    Read(String),
+    Import(coursecraft_scorm_import::ScormImportError),
+}
+
 pub(crate) struct EditorApp {
     pub(crate) editor: Editor,
     /// One background AI call at a time, on both desktop and web.
@@ -186,6 +192,11 @@ pub(crate) struct EditorApp {
     /// A background PDF or Word review export while one is running.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) export_review_rx: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    /// A background SCORM package import while one is running.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) scorm_import_job_rx: Option<
+        std::sync::mpsc::Receiver<Result<coursecraft_scorm_import::Imported, ScormImportJobError>>,
+    >,
     /// A background scan of the computer's installed fonts, while one is running.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_fonts_rx: Option<
@@ -659,22 +670,8 @@ impl EditorApp {
         }
     }
 
-    /// Import SCORM package bytes as a new, unsaved course and show the report.
-    fn finish_import_scorm(&mut self, bytes: &[u8], title: &str) {
-        // The browser build has far less memory: the inflated package and the media kept are
-        // each held to 512 MiB, one file to 256 MiB.
-        #[cfg(target_arch = "wasm32")]
-        let imported = coursecraft_scorm_import::import_scorm_with_limits(
-            bytes,
-            title,
-            coursecraft_scorm_import::Limits {
-                max_total_bytes: 512 * 1024 * 1024,
-                max_part_bytes: 256 * 1024 * 1024,
-                ..coursecraft_scorm_import::Limits::default()
-            },
-        );
-        #[cfg(not(target_arch = "wasm32"))]
-        let imported = coursecraft_scorm_import::import_scorm(bytes, title);
+    /// Apply the outcome of a SCORM package import on the UI thread.
+    fn apply_import_scorm(&mut self, imported: Result<coursecraft_scorm_import::Imported, String>) {
         match imported {
             Ok(imported) => {
                 self.editor.replace_course(imported.course);
@@ -685,21 +682,42 @@ impl EditorApp {
                     // Not saved yet: closing prompts, and Save asks where to write the .ccraft.
                     self.project.saved_revision = u64::MAX;
                     self.reset_autosaver();
+                    self.editor
+                        .set_status(coursecraft_ui_egui::tl!("SCORM package imported."));
                 }
                 #[cfg(target_arch = "wasm32")]
                 self.web_unsaved.mark_dirty_after_import();
                 self.editor
                     .set_import_report(imported.report.summary_text());
             }
-            Err(e) => {
-                let msg = coursecraft_ui_egui::i18n::translate_with(
-                    "Failed to import SCORM package: {error}",
-                    &[("error", &e.to_string())],
-                );
+            Err(msg) => {
                 self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
                 self.editor.ui.error_history.push(msg);
             }
         }
+    }
+
+    /// Import SCORM package bytes as a new, unsaved course and show the report.
+    #[cfg(target_arch = "wasm32")]
+    fn finish_import_scorm(&mut self, bytes: &[u8], title: &str) {
+        // The browser build has far less memory: the inflated package and the media kept are
+        // each held to 512 MiB, one file to 256 MiB.
+        let imported = coursecraft_scorm_import::import_scorm_with_limits(
+            bytes,
+            title,
+            coursecraft_scorm_import::Limits {
+                max_total_bytes: 512 * 1024 * 1024,
+                max_part_bytes: 256 * 1024 * 1024,
+                ..coursecraft_scorm_import::Limits::default()
+            },
+        )
+        .map_err(|e| {
+            coursecraft_ui_egui::i18n::translate_with(
+                "Failed to import SCORM package: {error}",
+                &[("error", &e.to_string())],
+            )
+        });
+        self.apply_import_scorm(imported);
     }
 
     fn finish_import_pptx(&mut self, bytes: &[u8], title: &str) {
@@ -807,6 +825,7 @@ impl EditorApp {
             self.poll_publish(ui.ctx());
             self.poll_export(ui.ctx());
             self.poll_export_review(ui.ctx());
+            self.poll_scorm_import(ui.ctx());
             self.poll_system_fonts(ui.ctx());
             self.updates.tick(ui.ctx());
 
