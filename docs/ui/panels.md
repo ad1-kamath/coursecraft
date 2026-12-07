@@ -1,6 +1,6 @@
 # Settings panels: what the ↘ launcher opens
 
-> Part of [the ribbon plan](README.md). **Status:** step 1 built, steps 2 (Text) and 4 (bottom tabs) partly built.
+> Part of [the ribbon plan](README.md). **Status:** step 1 built; steps 2 (Text), 3 (Size and Position, Shape Style), 4 (bottom tabs) and 6 (Grid and Guides) partly built.
 > **Written:** 2026-11-23. Status marks as in README. Long-term plan: it starts in M38 and grows with every milestone after it.
 
 The ↘ in a group's caption opens a **dock panel** rather than a modal dialog: the author can keep
@@ -40,12 +40,12 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 
 | Ribbon group | ↘ today |
 |---|---|
-| Home › Font | disabled: "the Font dialog" |
-| Home › Paragraph | disabled: "the Paragraph dialog" |
+| Home › Font | Text panel at Font ✅ |
+| Home › Paragraph | Text panel at Paragraph ✅ |
 | Home › Drawing | Shape Style panel at Fill ✅ |
 | Design › Background | Slide inspector |
 | Animations › Size and Position | Size and Position panel at Size ✅ (the button too) |
-| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Video Options, Audio Options, Background | listed in [contextual-tabs.md](contextual-tabs.md), not wired |
+| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); most open the matching panel or the Format inspector (`PanelAt`), Background opens the Slide inspector |
 
 Every other group has no ↘.
 

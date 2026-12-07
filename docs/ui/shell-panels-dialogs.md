@@ -38,7 +38,7 @@ Top to bottom:
 
 | Feature | Status | Notes |
 |---|---|---|
-| Scene combo; mouse wheel switches scenes | 🟡 | `slides.rs`; add wheel |
+| Scene combo; mouse wheel switches scenes | ⛔ | `slides.rs` lists scenes as headers; no combo box or wheel switching |
 | Thumbnails numbered `scene.slide Title` | ✅ | |
 | Flow arrows between slides; link icon at the end | ⛔ | from slide navigation triggers |
 | Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview | 🟡 | |
@@ -47,7 +47,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ⛔,
-Ctrl+wheel zoom 🟡, double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
+Ctrl+wheel zoom and fit ⛔ (fixed card size in a scrolling area), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In the Course Map the right panel shows **Slide Properties**:
 
 | Field | Values | Action | Status |
@@ -71,9 +71,10 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 | Bars with entrance/exit wedges; drag start, end, ends | ✅ (a selected bar's entrance and exit lengths drag from handles on their strips) |
 | Bars show the object's kind icon and text preview | ✅ |
 | Horizontal scrollbar under the track | ✅ |
-| Expand ▸ for paragraph build steps | ⛔ (needs Sequence By Paragraph) |
-| Cue points: **C** while playing, snap, Create Cue Point at Playhead | ✅ (`slide.add_cue`) verify the C key |
-| Footer: Play, Stop, zoom, duration | ✅ |
+| Expand ▸ for paragraph build steps | ⛔ (the timeline expands group rows only; sequence by paragraph itself is built) |
+| Cue points: **C** while playing, snap, Create Cue Point at Playhead | ✅ (`slide.add_cue`; `C` with the timeline focused) |
+| Header: Play/Pause and duration | ✅ |
+| Stop button, zoom control | ⛔ (zoom is pinch or wheel plus the scrollbar) |
 | Row right-click menu (below) | 🟡 |
 
 Notes tab: per-slide text, background follows the player colours, optional learner-facing tab
@@ -137,7 +138,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Version History | File › Version History… | `version_history.rs` | ✅ Open as copy; **Delete** asks first, because a deleted version cannot be restored |
 | Saving… | File › Save, Save As, Save as folder | `crates/ui-egui/src/saving_modal.rs`, `apps/coursecraft/src/save_job.rs` | ✅ blocking box with a spinner while the save runs on a worker thread; keys, clicks and drops are ignored; a window close waits for the save; autosave never shows it |
 | Restore autosave | opening a project with a newer autosave | `apps/coursecraft` | ✅ Restore or Discard; Escape or a click outside opens the saved file and keeps the autosave |
-| Create New Theme Fonts | Design › Fonts ▾ | `font_picker.rs` | ⛔ heading + body + sample + name |
+| Create New Theme Fonts | Design › Fonts ▾ | `theme_dialog.rs` (`show_theme_fonts_window`) | ✅ heading + body pickers, live sample, Save as `course.set_theme`; no custom preset name |
 | Trigger | Triggers › New | `triggers.rs` (inline editor) | 🟡 add the dialog form: Action, target, When, Object, Conditions |
 | Insert Slide | New Slide ▾ | `slides::show_new_slide_popup`, `interaction_gallery.rs` | 🟡 one dialog with filters (Type, In Use), search, sort, preview pane, multi-select |
 | Insert Question | New Slide › Graded/Survey/Custom | `toolbar::insert_question` | 🟡 same dialog, question tiles |
@@ -157,5 +158,5 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 
 Keep the existing shortcuts (`shortcuts.rs`; `Ctrl+Alt+N` for New Course on web when no text field or modal has focus). Add: Ctrl+K / Cmd+K Command Search ✅, Ctrl+F1 collapse ribbon ✅, Alt key tips on
 Windows ⛔, **C** add cue point while the timeline plays (verify), F12 preview slide ✅,
-Ctrl+F12 preview course (verify), Ctrl+wheel zoom in Course Map and canvas, Shift+wheel zoom
+Ctrl+F12 preview from here, Shift+F12 preview the whole course, Ctrl+wheel zoom in Course Map and canvas, Shift+wheel zoom
 canvas ⛔. Pressing **Escape** during canvas inline text edit commits and keeps typed text in one undo step while keeping the object selected; a second **Escape** clears selection.

@@ -47,6 +47,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Opening a lightbox ends the learner's pause.
 - The seek bar does nothing while reviewing answers.
 - An embedded PDF is shown without the locked-down frame only when its folder holds nothing but that PDF. With other files beside it the PDF stays locked down (and may not show in Chrome or Edge); the Publish window now says so.
+- The check now reports a Next rule on a question bank slide that names a missing variable, a video cue id with spaces or symbols, a state name with a leading or trailing space, and (as a warning) two slides that share one stored identity.
 
 ## 0.8.8
 
