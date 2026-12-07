@@ -13,19 +13,19 @@
 
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
-| Project and file | 7 | 3 | 1 | 2 |
-| Structure: scenes, slides, masters | 11 | 1 | 6 | 0 |
+| Project and file | 8 | 2 | 1 | 2 |
+| Structure: scenes, slides, masters | 9 | 4 | 5 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 18 | 4 | 8 | 0 |
 | Media | 11 | 3 | 4 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 23 | 1 | 5 | 0 |
+| Animation, transitions, timeline | 24 | 1 | 4 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 19 | 4 | 5 | 2 |
-| Editor shell and panels | 16 | 9 | 2 | 0 |
+| Editor shell and panels | 15 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **157** | **35** | **42** | **12** |
+| **Total** | **156** | **37** | **41** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -34,7 +34,7 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | New, Open, Save, Save As | File menu | ✅ | — |
-| Recent projects | File › Open Recent (names) | 🟡 thumbnails missing | M38 |
+| Recent projects | File › Open Recent, first-slide thumbnails on the File page (`recent_previews.rs`) | ✅ | — |
 | Start screen / File page with start actions and Recent | File page from the File tab and on launch (`file_page.rs`, its Start section is the welcome screen), Recent with first-slide thumbnails; news to come | 🟡 news | M38 |
 | Import PowerPoint | File › Import | ✅ | — |
 | Open a Storyline project (`.story`) | File › Open (and drag and drop) imports it as a new unsaved project; `coursecraft-cli import-story`. Experimental since 0.8.0: the import report starts with a partial-support note (`coursecraft_story::EXPERIMENTAL_NOTE`) | 🟡 experimental; gaps in `docs/formats/story/importer.md` and `knowledge-roadmap.md` | M56–M65 |
@@ -52,14 +52,14 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | Scenes; new scene; rename | `scene.*` | ✅ | — |
-| Start section (start flag) | — | ⛔ needs model field + runtime rule | M41 |
-| Course Map: cards, zoom, fit | `course_map.rs` | ✅ | — |
+| Start section (start flag) | `course.update {start_slide}` sets the start slide and the player honours it; no scene-level start, map flag or ribbon control | 🟡 | M41 |
+| Course Map: cards, zoom, fit | `course_map.rs`: cards in a scrolling area; no zoom or fit control | 🟡 zoom and fit ⛔ | M42 |
 | Course Map: collapse scene cards, branch lines between scenes | — | ⛔ | M42 |
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
 | Apply layout; reset slide to layout | `slide.set_master` | 🟡 reset ⛔ | M41 |
-| Slide masters and layouts (insert, rename, delete) | `master.*` | ✅ | — |
+| Slide masters and layouts (insert, rename, delete) | `master.*`: masters only; masters have no layouts yet | 🟡 layouts ⛔ | M41 |
 | Master: Preserve, Title checkbox, Insert Placeholder | — | ⛔ | M41 |
 | Hide background graphics | — | ⛔ | M41 |
 | Feedback layouts | — | ⛔ | M41 |
@@ -202,7 +202,7 @@ Counted from the tables below; recount when a row changes.
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
 | Timeline bars show the object's kind and text | `timeline_bars.rs`: kind icon and first line of the text (text, shape text, button label, media file name) at the start of each bar's visible part | ✅ | — |
 | Timeline horizontal scrollbar | `timeline_bars.rs`: always under the track; drag the thumb to pan a zoomed timeline, click the trough to page | ✅ | — |
-| Full entrance gallery (16 effects) | Animations › Entrance / Exit galleries (`ribbon/gallery.rs`): 26 effects from the registry, each also as an exit | ✅ | M46 |
+| Full entrance gallery (26 effects) | Animations › Entrance / Exit galleries (`ribbon/gallery.rs`): 26 effects from the registry, each also as an exit | ✅ | M46 |
 | Effect icons and Effect Options menu | Each gallery tile draws its effect with the effect's own sample function (entrance green, exit red, plays on hover); Effect Options ▾ has one section per option of the effect, with icons (`ribbon/effect_art.rs`) | ✅ | M46 |
 | Transition effect options | Transitions › Effect Options ▾ and the Slide inspector: direction (eight), orientation, in/out, shape, spokes | ✅ | M46 |
 | Transitions pack (15 transitions) | `TransitionEffect`: Fade, Fade through black, Push, Cover, Uncover, Reveal, Wipe, Split, Zoom, Shape, Clock, Dissolve, Random bars, Blinds, Checkerboard, with drawn gallery icons | ✅ | M46 |
@@ -215,7 +215,7 @@ Counted from the tables below; recount when a row changes.
 | Timeline: fit to longest, reset, align to playhead/cue | — | ⛔ | M42 |
 | Timing dialog | — | ⛔ | M42 |
 | Camera zoom | — | ⛔ | M42 |
-| C key adds a cue point while playing | | ⛔ verify | M42 |
+| C key adds a cue point while playing | `shortcuts.rs`: with the timeline focused, `C` runs `slide.add_cue` at the playhead | ✅ | — |
 | Timeline row context menu complete | | ⛔ | M42 |
 
 ## Questions and quizzes
@@ -284,19 +284,19 @@ Counted from the tables below; recount when a row changes.
 | Live hover previews on the slide | `hover_preview.rs` (Themes, Theme fonts, Text styles, Slide layouts, Transitions; toggled in Preferences) | ✅ | — |
 | Keyboard shortcuts sheet | `shortcuts.rs` | ✅ | — |
 | Light / dark editor | View › Theme | ✅ | — |
-| Scenes panel with scene combo | `slides.rs` | ✅ | — |
+| Scenes panel with scene combo | `slides.rs`: scenes are headers in the slide list; no scene combo box | 🟡 | M38 |
 | Triggers panel | `triggers.rs` | ✅ | — |
 | Slide layers panel | `layers.rs`; docked, a panel of its own to the right of the Timeline's group | ✅ | — |
 | Timeline, States, Notes tabs | `timeline.rs`, `states.rs`; docked, Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, tabbed together by default (`dock.rs`); with the Notes panel open the Slide inspector leaves the notes to it | ✅ | — |
 | Canvas zoom and fit | | ✅ | — |
 | Tooltips with name, shortcut and help | | 🟡 | M38 |
 | Status bar: slide n of m, size, theme, zoom | `status.rs` | 🟡 | M38 |
-| Scene combo: mouse wheel switches scenes | | 🟡 | M38 |
+| Scene combo: mouse wheel switches scenes | no scene combo yet | ⛔ | M38 |
 | Right-click menus complete (canvas, timeline, scenes) | | 🟡 | M38 |
 | Collapse panels | | 🟡 | M38 |
 | Slide Properties in the Course Map | | 🟡 | M38 |
-| **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
-| Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text; the other categories to come | 🟡 | M38–M43 |
+| **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
+| Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text, Grid and Guides, Size and Position and Shape Style; the other categories to come | 🟡 | M38–M43 |
 | Quick access toolbar | Save, Undo, Redo, Undo History left of the tab strip; Customize to come | 🟡 | M38 |
 | Collapse ribbon | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | — |
 | View tabs for open slides | `doc_tabs.rs`: a Course Map tab, then a tab per opened slide (× closes it), under the ribbon | ✅ | — |

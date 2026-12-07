@@ -139,7 +139,7 @@ A course may carry one track that plays across every slide:
 
 A `lottie` object plays a `.json` or `.lottie` file under `media/` through the shared media runtime. `loop` defaults to `true`, `autoplay` to `true`, and `speed` to `1`; all three are omitted from JSON when default, so existing courses stay byte-identical.
 
-- `speed` is finite and clamped into `0.1..=4` when a file loads and when `object.set_lottie` stores it. The player advances the animation at `elapsed × speed`.
+- `speed` is finite and clamped into `0.1..=4` when a file loads and when `object.set_lottie` stores it. The runtime's media clock advances in real time (`tick` ms, unscaled); the renderer multiplies that clock by `speed` to find the animation frame.
 - Triggers `play_media`, `pause_media`, `toggle_media` and `stop_media` act on a Lottie object exactly as they do on audio and video. An `autoplay` animation starts when its timeline reaches `timing.start_ms`. `media_ends` fires at the end of a non-looping run; a looping animation never ends.
 - Playback position belongs to `coursecraft-logic` (`PlayerState.media_clocks`), is runtime-only, and is never encoded in `suspend_data`. A paused animation keeps its position; a stopped one forgets it and shows frame 0 again.
 - The animation is fitted into the object frame preserving its aspect ratio, then rotated, flipped and faded like any object. The canvas, thumbnails and static renders show frame 0; preview and the player follow the media clock, and offscreen player mode advances it with `--at-ms`.
@@ -171,7 +171,7 @@ A `video` object may carry cue points, omitted when empty so existing courses sa
 ```
 
 - `at_ms` is milliseconds from the start of the video. It is finite, at least 0, and within the video's known duration when that duration is known (the owning slide or layer duration, the only duration in the model). Cues are stably sorted by `at_ms` on load; a non-finite or negative time is repaired to 0.
-- `id` is unique within the object, and `name` is non-empty. At most 200 cues are allowed. `pause` is omitted when false. A pausing cue stops playback and holds the video until a trigger resumes it.
+- `id` is 1-128 characters of `[A-Za-z0-9_-]` and unique within the object, and `name` is non-empty. At most 200 cues are allowed. `pause` is omitted when false. A pausing cue stops playback and holds the video until a trigger resumes it.
 - The event `cue_reached { object, cue }` fires when playback crosses the cue going forward. See [triggers.md](triggers.md#interactive-video-cues) for the runtime rules.
 - `video.add_cue`, `video.set_cue`, `video.remove_cue` and `video.add_question_cue` edit cues in one undo step. Deleting a cue also deletes every `cue_reached` trigger naming it in the same undo step. `video.add_question_cue` creates a pausing cue, a layer containing a question layout and the triggers that show the layer and resume the video. The layer hides the base objects, because the video element draws above the slide and would otherwise cover the question.
 
@@ -331,8 +331,8 @@ An author can add TrueType or OpenType files with File ▸ Add font…, or throu
 ```
 
 - `style` is `regular`, `bold`, `italic` or `bold_italic`. A family may register any subset of faces.
-- `weight` (`100..=900`, optional) is the face's weight read from the file (OS/2 `usWeightClass`); omitted when it is the style's own (`700` for the bold styles, else `400`). A family may register several faces of one style at different weights (Light, Regular, Medium…); `(family, style, weight)` is unique.
-- At most 40 faces per course. A family name is trimmed, stripped of control characters, and 1–64 characters. `(family, style)` is unique, compared case-insensitively.
+- `weight` (`100..=900`, optional) is the face's weight read from the file (OS/2 `usWeightClass`); omitted when it is the style's own (`700` for the bold styles, else `400`). A family may register several faces of one style at different weights (Light, Regular, Medium…); `(family, style, weight)` is unique, with the family compared case-insensitively.
+- At most 40 faces per course. A family name is trimmed, stripped of control characters, and 1–64 characters. Faces are keyed by (family compared case-insensitively, style, weight), as in the line above.
 - `src` is a safe relative media path under `fonts/` ending in `.ttf`, `.otf`, `.ttc` or `.otc`. The file must parse as TrueType/OpenType and be at most 15 MiB. The editor validates the bytes before copying them and the `course.add_font` command enforces the model rules.
 - `TextStyle.font`, `TextRun.font` and `Theme.font` may name `Inter`, a registered course family, or (on desktop) an installed system font. A run's `font` overrides its style. Rendering resolves a family at the text's weight in order:
   1. course-embedded face: the registered face of that family closest to the weight (CSS order: up to 500, lighter faces first; above, heavier first), upright or italic as asked when the family has it,
@@ -493,7 +493,7 @@ Layer options beyond the basic flags are omitted from JSON when default, so exis
 
 `Slide.revisit` uses the same `auto | reset | resume` values and applies when entering an already-visited slide. See `triggers.md` for the runtime rules.
 
-`Slide.uid` is the slide's stable identity, in UUID text form, omitted when empty. Saved learner progress names slides by it, so it survives a course update: an id can be reused after a delete and a fresh import renumbers ids, a uid cannot. A slide with no stored uid uses one derived from the course id and its slide id (`Slide::effective_uid`), so courses made before uids existed stay byte-identical. The engine gives every scene or bank slide that a command adds (add, duplicate, paste, import, a free id reused) a fresh uid; edits, moves, undo and redo keep it, and a slide that only changed id keeps a stored uid. Fresh uids are derived from the course before and after the command, never from a clock or random source, so the same commands always build the same course. The Storyline importer derives it from the slide's Storyline GUID. Masters and templates are never played and keep none. See "Suspend and resume" in `triggers.md`.
+`Slide.uid` is the slide's stable identity, in UUID text form, omitted when empty. Saved learner progress names slides by it, so it survives a course update: an id can be reused after a delete and a fresh import renumbers ids, a uid cannot. A slide with no stored uid uses one derived from the course id and its slide id (`Slide::effective_uid`), so courses made before uids existed stay byte-identical. The engine gives every scene or bank slide that a command adds (add, duplicate, paste, import, a free id reused) a fresh uid; edits, moves, undo and redo keep it, and a slide that only changed id keeps a stored uid. Fresh uids are derived from the course before and after the command, never from a clock or random source, so the same commands always build the same course. The Storyline importer derives it from the slide's Storyline GUID. A stored uid must be unique across scene and bank slides: two slides with different ids that share one get a validation warning (`duplicate slide uid`; a warning because a slide inserted from the template library keeps the uid it was saved with). Masters and templates are never played and keep none. See "Suspend and resume" in `triggers.md`.
 
 ### Groups
 
@@ -571,7 +571,7 @@ Validation rules for `Group` records and interactive groups:
 | `draw.count` | How many questions to draw. At least 1 and at most the size of the bank. |
 
 - Bank ids are valid names (1-128 chars of `[A-Za-z0-9_-]`) and unique among banks. Bank titles follow the same rule scenes use: they must not be empty.
-- Every bank slide goes through the same checks as a scene slide, at path `/banks/{i}/slides/{j}`. Slide ids are unique across scenes, masters, templates and banks.
+- Every bank slide goes through the same checks as a scene slide, at path `/banks/{i}/slides/{j}`, including its `player.next_requires` rule (a variable that does not exist or is not true/false is an error). Slide ids are unique across scenes, masters, templates and banks.
 - Every bank slide must have a question, and must not itself carry `draw`.
 - A slide with `draw` must not have a question. Its `bank` must exist, and its `count` must be at least 1 and at most the size of that bank.
 - Across the whole course, the `count`s drawn from one bank add up to at most that bank's size, so two draws from one bank never need the same question.
@@ -713,7 +713,7 @@ Built-in names have player meaning:
 
 Any other name is a custom state you change with `change_state`.
 
-Validation limits and warnings: an object may have at most 32 custom states (`MAX_STATES_PER_OBJECT`), and state names are trimmed, non-empty, and at most 64 characters (`MAX_STATE_NAME_CHARS`). Redefining `normal` is an error; defining `hidden` as a `StateDef`, exceeding 32 states, exceeding 64 characters, or placing states on a master slide object produces a validation warning (so older courses still open), while authoring commands refuse to create them.
+Validation limits and warnings: an object may have at most 32 custom states (`MAX_STATES_PER_OBJECT`), and state names are trimmed, non-empty, and at most 64 characters (`MAX_STATE_NAME_CHARS`). Redefining `normal` is an error; a name with leading or trailing space (only possible in hand-edited JSON, since commands trim) is a warning because trigger targets compare names exactly; defining `hidden` as a `StateDef`, exceeding 32 states, exceeding 64 characters, or placing states on a master slide object produces a validation warning (so older courses still open), while authoring commands refuse to create them.
 
 ## Questions
 

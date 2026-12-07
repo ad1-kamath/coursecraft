@@ -38,7 +38,7 @@ Top to bottom:
 
 | Feature | Status | Notes |
 |---|---|---|
-| Scene combo; mouse wheel switches scenes | 🟡 | `slides.rs`; add wheel |
+| Scene combo; mouse wheel switches scenes | ⛔ | `slides.rs` lists scenes as headers; no combo box or wheel switching |
 | Thumbnails numbered `scene.slide Title` | ✅ | |
 | Flow arrows between slides; link icon at the end | ⛔ | from slide navigation triggers |
 | Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview | 🟡 | |
@@ -47,7 +47,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ⛔,
-Ctrl+wheel zoom 🟡, double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
+Ctrl+wheel zoom and fit ⛔ (fixed card size in a scrolling area), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In the Course Map the right panel shows **Slide Properties**:
 
 | Field | Values | Action | Status |

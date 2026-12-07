@@ -116,10 +116,10 @@ Shown when the Course Map view tab is active.
 | | Cut | S | `ui:edit.cut` | ✅ | |
 | | Copy | S | `ui:edit.copy` | ✅ | |
 | Scenes | New Scene | L | `scene.add` | ✅ | `toolbar::add_new_scene` |
-| | Start Section | T | `course.update` `{start_scene}` (new field) | ⛔ | the course model has no start-section field yet; the course starts at the first slide. Needs the field, a flag in the map and a runtime rule in `triggers.md` |
-| | Question Banks | LS | `bank.create`, `ui:banks.manage` | ✅ | ▾ New Question Bank, Manage Banks…, Import Questions from CSV… |
+| | Start Section | T | `course.update` `{start_slide}` | ⛔ | drawn disabled ("a start section other than the first"). The model has `start_slide` (`course.update` sets or clears it, the player starts there); what is missing is a scene-level start, a flag in the map and the ribbon control. |
+| | Question Banks | LS | `bank.create`, `ui:banks.manage` | ⛔ | drawn disabled: ribbon wiring (use Question banks in the slides panel). ▾ New Question Bank, Manage Banks…, Import Questions from CSV… are in the panel |
 | Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `template.add_slide` | 🟡 | ▾ menu below |
-| | Apply Layout | SS | `slide.set_master` | ✅ | hovering a layout previews it live on the slide |
+| | Apply Layout | SS | `slide.set_master` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |
 | | Reset | S | `slide.set_master` (reapply) | ⛔ | reset placeholders to the layout |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
@@ -151,7 +151,7 @@ Shown when the Course Map view tab is active.
 | | Format Painter | S | `ui:formatPainter` | ✅ | double-click keeps it on |
 | | Select All | S | `ui:edit.selectAll` | ✅ | from Edit › Select All |
 | Slide | New Slide | LS | as Course Map | ✅ | |
-| | Apply Layout | SS | `slide.set_master` | ✅ | hovering a layout previews it live on the slide |
+| | Apply Layout | SS | `slide.set_master` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |
 | | Focus Order | S | `ui:focusOrder` | ✅ | Focus Order window (`focus_order.rs`): grouped by layer (base first, each layer a section; reorder inside a section only), drag, reset; OK sets `focus_order` 1..n in one undo step; closes when the slide or course changes under it. Lists only keyboard-focusable objects: the player reads text and pictures to a screen reader in drawing order, so a reading-order list for them is a feature gap |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | Font ↘ | Text Styles | LS | `text_style.apply`, `text_style.create` | ✅ | ▾ the built-in styles (Normal Text, Heading 1–4) then the course styles (hovering previews on selected text objects), New Style from Selection, Manage Styles… (built-ins can be reset, not renamed or deleted) |
@@ -179,7 +179,7 @@ Shown when the Course Map view tab is active.
 | | Find / Replace | SS | `course.find`, `course.replace` | ✅ | `find.rs` |
 | | ↘ Paragraph | — | `UiAction::PanelAt(Text, Paragraph)` | ✅ | opens the Text settings panel at Paragraph |
 | Drawing ↘ | Arrange | LS | `object.reorder`, `object.align`, `object.distribute`, `object.group`, `group.set_interactive` | ✅ | ▾ Order, Group, Ungroup, Make button from group / Remove button behaviour, Align, Rotate (as Edit › Order/Align) |
-| | Quick Styles | LS | `object.apply_style` | ✅ | |
+| | Quick Styles | LS | `object.apply_style` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens the Shape Style panel at Outline |
 | | Shape Effect | SS | `object.set_shadow`, `object.set_glow` | 🟡 | opens the Shape Style panel; Shadow ✅, Glow ✅, Reflection ⛔, Soft Edges ⛔ |
@@ -212,7 +212,7 @@ Shown when the Course Map view tab is active.
 | | Slide Number | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
 | | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`, 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
 | | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
-| | Hyperlink | S | `text.set_link` | ✅ | |
+| | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | Interactive Objects | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles |
 | | Slider | LS | `object.add` `{slider}` | ✅ | `input_insert.rs` |
 | | Dial | LS | `object.add` `{dial}` | ✅ | |
@@ -235,7 +235,7 @@ Shown when the Course Map view tab is active.
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
 | Questions | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds) |
-| | Question Banks | LS | `bank.*` | ✅ (drawn disabled: ribbon wiring) |
+| | Question Banks | LS | `bank.*` | ⛔ drawn disabled: ribbon wiring (use Question banks in the slides panel) |
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |
 | Masters | Slide Master | L | `ui:view.master` | ✅ |
@@ -250,7 +250,7 @@ Shown when the Course Map view tab is active.
 | Themes | theme gallery | G | `course.set_theme` | ✅ | `ribbon/gallery.rs`: eight built-in themes of our own (accent, background, text), ▾ shows them all, the current one is marked, and hovering a tile previews it live on the slide; Colours and Fonts open the theme window (`theme_dialog.rs`), whose Player chrome section has Dark and Light presets (`player_mode` with a matching bar) |
 | Theme options | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`) |
 | | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font}` | ✅ | the main button opens the Create New Theme Fonts window (heading and body fonts) directly; ▾ lists font pairs (heading / body, with live hover preview on the slide) and Create New Theme Fonts… |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ⛔ | |
 | Publish | Preview | LS | | ✅ | |
 

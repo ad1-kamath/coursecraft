@@ -379,8 +379,8 @@ Plan by Gemini 4 Neon: `docs/testing/m37-plan.md`; report: `docs/testing/m37-rep
 PR #6 by LucaFontanot, updated and cleaned up for clean-room by Gemini 4 Neon (`docs/testing/pr6-update-report.md`). Released as 0.5.0; the work below continues.
 
 CourseCraft's tabbed ribbon and dockable panel workspace. Plan and full inventory:
-`docs/ui/` (start at `docs/ui/README.md`). Feature-level status: `docs/ui/feature-parity.md`
-(2026-11-24: 110 built, 38 partly, 59 not yet, 12 not planned). Layout and look follow
+`docs/ui/` (start at `docs/ui/README.md`). Feature-level status and its current counts:
+`docs/ui/feature-parity.md` (summary table). Layout and look follow
 `DESIGN.md`. Hand checks: `docs/release-checklist.md` § 9.
 
 0. **Foundation** (owner decision 2026-11-23): the new UI is built on `craft-ui` and localized
