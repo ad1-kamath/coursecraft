@@ -27,6 +27,7 @@ mod model;
 mod named_styles;
 pub mod outline;
 mod player_settings;
+pub mod question_layout;
 pub mod recolor;
 mod shapes;
 pub mod strings;
@@ -793,6 +794,9 @@ pub fn is_disallowed_interactive_group_member(obj: &Object, question: Option<&Qu
     question.is_some_and(|q| {
         q.hotspot_image.as_deref() == Some(obj.id.as_str())
             || q.drag_items.iter().any(|d| d.item == obj.id)
+            || q.choices
+                .iter()
+                .any(|c| c.object.as_deref() == Some(obj.id.as_str()))
     })
 }
 
@@ -833,6 +837,8 @@ mod m51_logic_guard_tests;
 mod m69_media_keys_tests;
 #[cfg(test)]
 mod m69_s8_decorative_tests;
+#[cfg(test)]
+mod m77_question_layout_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

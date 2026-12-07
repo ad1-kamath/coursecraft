@@ -971,6 +971,8 @@ mod m51_pretend_lms_tests;
 #[cfg(test)]
 mod m66_button_text_tests;
 #[cfg(test)]
+mod m77_question_layout_tests;
+#[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
 mod slide_uid_tests;

@@ -442,6 +442,10 @@ question.add_region  -                        -          {"slide": id, "shape"?:
 question.update_region -                        -          {"slide": id, "id": string, "shape"?: HotspotShape, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "correct"?: bool, "label"?: string}
 question.remove_region -                        -          {"slide": id, "id": string}
 question.set_markers -                        -          {"slide": id, "markers"?: number, "require_all_regions"?: bool}
+question.set_choice_frame -                    -          {"slide": id, "choice": id, "frame": {x,y,w,h}|null}
+question.set_prompt_frame -                    -          {"slide": id, "frame": {x,y,w,h}|null}
+question.set_choice_object -                   -          {"slide": id, "choice": id, "object": id|null}
+question.reset_layout -                        -          {"slide": id}
 question.add_drag_item -                        -          {"slide": id, "item": string, "target": string}
 question.update_drag_item -                        -          {"slide": id, "item": string, "target": string, "new_item"?: string}
 question.remove_drag_item -                        -          {"slide": id, "item": string}

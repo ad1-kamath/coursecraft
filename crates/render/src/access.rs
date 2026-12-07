@@ -810,7 +810,7 @@ fn push_question_nodes(
         disabled: false,
         current: false,
         target: None,
-        rect: question_prompt_rect(player, question),
+        rect: question_prompt_rect(player, slide, question),
         screen: false,
     });
     let grouped_choice = matches!(
@@ -1411,11 +1411,23 @@ fn is_question_control(target: &FocusTarget) -> bool {
 
 /// Is this object non-interactive content on this frame?
 fn content_object(slide: &Slide, list: &[FocusTarget], object: &Object) -> bool {
-    if object.decorative || slide.interactive_group_of_object(&object.id).is_some() {
+    if object.decorative
+        || is_choice_object(slide, &object.id)
+        || slide.interactive_group_of_object(&object.id).is_some()
+    {
         return false;
     }
     let target = FocusTarget::Object(object.id.clone());
     !list.contains(&target) && !list.contains(&FocusTarget::DragItem(object.id.clone()))
+}
+
+/// Whether `id` is the object that draws one of the slide's answer texts. It is read as
+/// part of that answer, never on its own.
+fn is_choice_object(slide: &Slide, id: &str) -> bool {
+    slide
+        .question
+        .as_ref()
+        .is_some_and(|q| q.choices.iter().any(|c| c.object.as_deref() == Some(id)))
 }
 
 fn content_node(
@@ -1425,7 +1437,10 @@ fn content_node(
     object: &Object,
     key: String,
 ) -> Option<AccessNode> {
-    if object.decorative || slide.interactive_group_of_object(&object.id).is_some() {
+    if object.decorative
+        || is_choice_object(slide, &object.id)
+        || slide.interactive_group_of_object(&object.id).is_some()
+    {
         return None;
     }
     if matches!(object.kind, ObjectKind::Audio { .. }) {
@@ -2185,7 +2200,7 @@ fn target_node(
             Some(AccessNode {
                 key: format!("choice:{}:{}", slide.id, choice.id),
                 role,
-                label: player.display_text(&choice.text),
+                label: choice_label(player, items, choice),
                 value: mark_value(player, mark),
                 options: Vec::new(),
                 checked: Some(player.state().selected.contains(&choice.id)),
@@ -2893,6 +2908,31 @@ fn hotspot_item<'a>(items: &'a [DrawItem], id: &str) -> Option<&'a DrawItem> {
     })
 }
 
+/// What a screen reader says for an answer: the text of the object that draws it, when it
+/// has one with text, else the answer's own text.
+fn choice_label(
+    player: &Player<'_>,
+    items: &[DrawItem],
+    choice: &coursecraft_course::Choice,
+) -> String {
+    let own = choice.object.as_ref().and_then(|_| {
+        // The object's own draw item took the choice's hit (see `retarget_choice_object_hits`).
+        let item = items.iter().rev().find(|item| {
+            !item.is_state_extra
+                && !matches!(item.visual, Visual::ChoiceRow { .. })
+                && matches!(
+                    &item.hit,
+                    Hit::Choice(hit) | Hit::QuestionChrome(hit) if hit == &choice.id
+                )
+        })?;
+        item_text(item).filter(|text| !text.trim().is_empty())
+    });
+    own.map_or_else(
+        || player.display_text(&choice.text),
+        |text| player.display_text(&text),
+    )
+}
+
 fn item_text(item: &DrawItem) -> Option<String> {
     match &item.visual {
         Visual::Text { runs, .. } => Some(runs.iter().map(|r| r.text.as_str()).collect()),
@@ -3157,9 +3197,28 @@ fn master_content_node(player: &Player<'_>, master: &Slide, object: &Object) -> 
     })
 }
 
-fn question_prompt_rect(player: &Player<'_>, question: &coursecraft_course::Question) -> Rect {
+fn question_prompt_rect(
+    player: &Player<'_>,
+    slide: &Slide,
+    question: &coursecraft_course::Question,
+) -> Rect {
     let size = player.course().slide_size;
-    crate::compose::question_prompt_rect_in(size.w as f32, size.h as f32, question.frame.as_ref())
+    match coursecraft_course::question_layout::question_layout(
+        slide,
+        size.w as f32,
+        size.h as f32,
+        &[],
+    ) {
+        Some(layout) => Rect::from_min_size(
+            egui::pos2(layout.prompt.x, layout.prompt.y),
+            egui::vec2(layout.prompt.w, layout.prompt.h),
+        ),
+        None => crate::compose::question_prompt_rect_in(
+            size.w as f32,
+            size.h as f32,
+            question.frame.as_ref(),
+        ),
+    }
 }
 
 fn sequence_order(player: &Player<'_>, question: &coursecraft_course::Question) -> Vec<String> {

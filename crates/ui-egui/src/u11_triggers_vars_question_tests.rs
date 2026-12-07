@@ -640,6 +640,7 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
         correct_when: None,
         frame: None,
         prompt_object: None,
+        prompt_frame: None,
     });
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));

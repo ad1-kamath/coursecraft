@@ -211,6 +211,19 @@ them.
 | AI | Edit Question / Insert Question | L | — | ⛔ | an Edit Question button opens the Question panel |
 | Publish | Player / Preview / Publish | | | ✅ | |
 
+**Question panel, placing text and answers (multiple choice, multiple response, true/false, likert).**
+On the canvas the drawn question text and each answer row are items: click one to pick it
+(a dashed outline shows on all of them while no object is selected), drag to move it, drag a
+handle to resize it; each drag ends in one undo step (`question.set_prompt_frame` or
+`question.set_choice_frame`). The Question panel's Choices line has **Reset layout**
+(`question.reset_layout`), disabled with "Nothing has been moved" until something was placed, and
+each answer has a **Use text box…** picker (`question.set_choice_object`) listing the base-layer
+text and button objects that are free (no click trigger, not draggable, not used by another answer
+or as the prompt object) plus None; while the slide has nothing to offer, one disabled line under the
+answers reads "Use text box… (add one first)", with the reason (add a text box or button to the slide) on hover (the docked panel
+is short, so there is no row per answer). Picked handles show the same resize cursors as objects. An
+answer drawn by a text box has no canvas item of its own: the text box is an ordinary object.
+
 The right panel gains a **Question** pane with a **Form View | Slide View** toggle (today
 `question.rs` shows the question editor in the inspector).
 
