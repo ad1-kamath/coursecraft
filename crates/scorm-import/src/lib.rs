@@ -60,6 +60,14 @@ pub struct Limits {
     pub max_scenes: usize,
     /// Largest HTML page read.
     pub max_html_bytes: u64,
+    /// Largest XML document parsed (manifest or QTI), in bytes.
+    pub max_xml_bytes: usize,
+    /// Most XML nodes allowed in one parsed document.
+    pub max_xml_nodes: usize,
+    /// Most `<resource>` elements allowed in `imsmanifest.xml`.
+    pub max_resources: usize,
+    /// Most `<file>` elements allowed in one `<resource>`.
+    pub max_files_per_resource: usize,
 }
 
 impl Default for Limits {
@@ -73,6 +81,10 @@ impl Default for Limits {
             max_slides: 1_000,
             max_scenes: 100,
             max_html_bytes: 64 * 1024 * 1024,
+            max_xml_bytes: 16 * 1024 * 1024,
+            max_xml_nodes: 200_000,
+            max_resources: 10_000,
+            max_files_per_resource: 10_000,
         }
     }
 }

@@ -71,10 +71,11 @@ impl Package {
     /// The stored name matching `path`: exact, else ignoring case. Query and fragment are dropped.
     pub(crate) fn find(&self, path: &str) -> Option<&str> {
         let clean = path.split(['?', '#']).next().unwrap_or("");
+        let decoded = resolve("", clean)?;
         let i = self
             .exact
-            .get(clean)
-            .or_else(|| self.lower.get(&clean.to_lowercase()))?;
+            .get(&decoded)
+            .or_else(|| self.lower.get(&decoded.to_lowercase()))?;
         self.entries.get(*i).map(|(n, _)| n.as_str())
     }
 
@@ -97,33 +98,75 @@ fn open_error(e: ZipError, what: &'static str) -> ScormImportError {
     }
 }
 
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Percent-decode one path segment, refusing encoded separators, null bytes, invalid UTF-8,
+/// backslashes, colons, and control characters.
+fn decode_segment(seg: &str) -> Option<String> {
+    let bytes = seg.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(&b) = bytes.get(i) {
+        if b == b'%' {
+            if let (Some(&hi), Some(&lo)) = (bytes.get(i + 1), bytes.get(i + 2))
+                && let (Some(h), Some(l)) = (hex_nibble(hi), hex_nibble(lo))
+            {
+                let decoded = (h << 4) | l;
+                if decoded == b'/' || decoded == b'\\' || decoded == 0 {
+                    return None;
+                }
+                out.push(decoded);
+                i += 3;
+                continue;
+            }
+            out.push(b'%');
+            i += 1;
+        } else {
+            out.push(b);
+            i += 1;
+        }
+    }
+    let decoded = String::from_utf8(out).ok()?;
+    if decoded.contains(['/', '\\', ':']) || decoded.chars().any(char::is_control) {
+        return None;
+    }
+    Some(decoded)
+}
+
 /// Resolve `reference` against the folder of `base_file`, staying inside the package.
 ///
 /// `None` for an absolute path, a path climbing above the root, a backslash, a colon (a
-/// scheme or drive), a control character, or an empty result. Query and fragment are dropped.
+/// scheme or drive), a control character, invalid UTF-8, encoded separators (`%2f`, `%5c`,
+/// `%00`), or an empty result. Query and fragment are dropped.
 pub(crate) fn resolve(base_file: &str, reference: &str) -> Option<String> {
     let reference = reference.split(['?', '#']).next().unwrap_or("");
-    if reference.is_empty()
-        || reference.starts_with('/')
-        || reference.contains(['\\', ':'])
-        || reference.chars().any(char::is_control)
-    {
+    if reference.is_empty() || reference.starts_with('/') {
         return None;
     }
-    let mut parts: Vec<&str> = match base_file.rfind('/') {
-        Some(i) => base_file[..i]
+    let mut parts: Vec<String> = match base_file.rfind('/') {
+        Some(i) => base_file
+            .get(..i)?
             .split('/')
             .filter(|s| !s.is_empty())
+            .map(str::to_owned)
             .collect(),
         None => Vec::new(),
     };
-    for seg in reference.split('/') {
-        match seg {
+    for raw_seg in reference.split('/') {
+        let seg = decode_segment(raw_seg)?;
+        match seg.as_str() {
             "" | "." => {}
             ".." => {
                 parts.pop()?;
             }
-            s => parts.push(s),
+            _ => parts.push(seg),
         }
     }
     if parts.is_empty() {

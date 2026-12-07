@@ -192,7 +192,11 @@ impl<'a> Ctx<'a> {
             web: crate::web::WebState::default(),
             slides_made: 0,
             has_questions: false,
-            qti: qti::QtiState::new(limits.max_html_bytes),
+            qti: qti::QtiState::with_xml_limits(
+                limits.max_html_bytes,
+                limits.max_xml_bytes,
+                limits.max_xml_nodes,
+            ),
             storyline: None,
             storyline_done: false,
         }

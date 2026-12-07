@@ -46,13 +46,27 @@ pub(crate) struct QtiItem {
 /// so a distinct file is parsed and charged once per import and later references reuse them.
 pub(crate) struct QtiState {
     pub(crate) budget: u64,
+    max_xml_bytes: usize,
+    max_xml_nodes: usize,
     cache: HashMap<String, Vec<QtiItem>>,
 }
 
 impl QtiState {
+    #[cfg(test)]
     pub(crate) fn new(budget: u64) -> QtiState {
+        let defaults = crate::Limits::default();
+        Self::with_xml_limits(budget, defaults.max_xml_bytes, defaults.max_xml_nodes)
+    }
+
+    pub(crate) fn with_xml_limits(
+        budget: u64,
+        max_xml_bytes: usize,
+        max_xml_nodes: usize,
+    ) -> QtiState {
         QtiState {
             budget,
+            max_xml_bytes,
+            max_xml_nodes,
             cache: HashMap::new(),
         }
     }
@@ -81,7 +95,7 @@ fn read_file(
     notes: &mut Vec<String>,
 ) -> Vec<QtiItem> {
     let mut items = Vec::new();
-    let Some(root) = load(pkg, href, &mut state.budget, notes) else {
+    let Some(root) = load(pkg, href, state, notes) else {
         return items;
     };
     match root.local() {
@@ -125,7 +139,7 @@ fn read_file(
                     continue;
                 }
                 let mut found = Vec::new();
-                if let Some(doc) = load(pkg, &target, &mut state.budget, notes) {
+                if let Some(doc) = load(pkg, &target, state, notes) {
                     if doc.local() == "assessmentItem" {
                         item_2x(&doc, &mut found, notes);
                     } else {
@@ -150,24 +164,24 @@ fn read_file(
 }
 
 /// Read one QTI file under the per-file cap and the import's parse budget.
-fn load(pkg: &Package, name: &str, budget: &mut u64, notes: &mut Vec<String>) -> Option<El> {
+fn load(pkg: &Package, name: &str, state: &mut QtiState, notes: &mut Vec<String>) -> Option<El> {
     let bytes = pkg.get(name)?;
     let len = bytes.len() as u64;
     if len > MAX_FILE_BYTES {
         notes.push(format!("{name} is too large to read as QTI."));
         return None;
     }
-    if len > *budget {
+    if len > state.budget {
         if !notes.iter().any(|n| n.contains("budget")) {
             notes.push(
                 "The QTI files are over the size budget, so the rest were skipped (budget).".into(),
             );
         }
-        *budget = 0;
+        state.budget = 0;
         return None;
     }
-    *budget -= len;
-    let doc = parse(bytes);
+    state.budget -= len;
+    let doc = parse(bytes, state.max_xml_bytes, state.max_xml_nodes);
     if doc.is_none() {
         notes.push(format!("{name} could not be read as QTI."));
     }
@@ -247,8 +261,14 @@ fn choice(id: &str, text: &str, correct: bool) -> Choice {
     }
 }
 
-fn parse(bytes: &[u8]) -> Option<El> {
+fn parse(bytes: &[u8], max_xml_bytes: usize, max_xml_nodes: usize) -> Option<El> {
+    let xml_limits = craft_xml::Limits {
+        max_input: max_xml_bytes,
+        max_nodes: max_xml_nodes,
+        ..craft_xml::Limits::DEFAULT
+    };
     Options {
+        limits: xml_limits,
         names: Names::Local,
         ns_decls: false,
         ..Options::default()
@@ -946,7 +966,7 @@ mod tests {
 
     #[test]
     fn many_text_nodes_stay_capped_and_fast() {
-        let body = "<b>w</b>x".repeat(100_000);
+        let body = "<b>w</b>x".repeat(50_000);
         let xml = format!(
             r#"<assessmentItem title="Big"><responseDeclaration identifier="R"><correctResponse><value>a</value></correctResponse></responseDeclaration>
 <itemBody><p>{body}</p><textEntryInteraction responseIdentifier="R"/></itemBody></assessmentItem>"#
@@ -959,9 +979,9 @@ mod tests {
 
     #[test]
     fn match_with_many_choices_and_values_stays_linear() {
-        // Before each correct value was looked up by a scan of the choices: 100 000 of each
-        // was about 10^10 comparisons.
-        let n = 100_000;
+        // Before each correct value was looked up by a scan of the choices: 50 000 of each
+        // was about 2.5e9 comparisons.
+        let n = 50_000;
         let choices: String = (0..n)
             .map(|i| format!("<simpleAssociableChoice identifier=\"k{i}\"/>"))
             .collect();
@@ -1034,5 +1054,19 @@ mod tests {
         assert!(started.elapsed().as_secs() < 120);
         assert!(items.is_empty());
         assert!(notes.len() <= 2, "{}", notes.len());
+    }
+
+    /// M79-4: a QTI XML file exceeding `max_xml_nodes` is refused cleanly with a note.
+    #[test]
+    fn m79_qti_respects_xml_node_limit() {
+        let xml = choice_item("1", &["A"], &[("A", "x"), ("B", "y"), ("C", "z")]);
+        let pkg = package(&[("q.xml", &xml)]);
+        let mut state = QtiState::with_xml_limits(u64::MAX / 2, 1024 * 1024, 5);
+        let (items, notes) = read(&pkg, "q.xml", &mut state);
+        assert!(items.is_empty());
+        assert!(
+            notes.iter().any(|n| n.contains("could not be read as QTI")),
+            "{notes:?}"
+        );
     }
 }

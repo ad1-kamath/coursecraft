@@ -636,7 +636,7 @@ fn stored(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn huge_titles_are_cut_on_every_slide() {
-    let huge = "x".repeat(10 * 1024 * 1024);
+    let huge = "x".repeat(3 * 1024 * 1024);
     let m = format!(
         r#"<manifest><organizations default="o"><organization identifier="o"><title>{huge}</title>
 <item identifier="a"><title>{huge}</title></item>
@@ -1585,4 +1585,72 @@ fn two_items_sharing_one_qti_resource_both_get_questions() {
         .filter(|s| s.question.is_some())
         .count();
     assert_eq!(questions, 2);
+}
+
+/// M79-1: percent-encoded hrefs resolve to their decoded package entry and import cleanly.
+#[test]
+fn m79_percent_encoded_href_resolves() {
+    assert_eq!(
+        resolve("imsmanifest.xml", "My%20Page.html").as_deref(),
+        Some("My Page.html")
+    );
+    let bytes = zip(&[("My Page.html", b"<h1>Hello</h1><p>World</p>")]);
+    let pkg = Package::open(&bytes, &Limits::default()).unwrap();
+    assert_eq!(pkg.find("My%20Page.html?x=1"), Some("My Page.html"));
+
+    let manifest = r#"<manifest xmlns="http://www.imsglobal.org/xsd/imscp_v1p1">
+<organizations default="o"><organization identifier="o"><title>T</title>
+<item identifier="i1" identifierref="r1"><title>Intro</title></item>
+</organization></organizations>
+<resources><resource identifier="r1" href="My%20Page.html"><file href="My%20Page.html"/></resource></resources>
+</manifest>"#;
+    let scorm = zip(&[
+        ("imsmanifest.xml", manifest.as_bytes()),
+        ("My Page.html", b"<h1>Hello</h1><p>World</p>"),
+    ]);
+    let imported = import_scorm(&scorm, "T").unwrap();
+    assert_valid(&imported.course);
+    let slide = imported.course.slides().next().unwrap();
+    let texts: Vec<_> = slide
+        .objects
+        .iter()
+        .filter_map(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.iter().any(|t| t.contains("World")), "{texts:?}");
+}
+
+/// M79-1: percent-encoded traversal, separators, null bytes, and invalid UTF-8 are refused.
+#[test]
+fn m79_percent_encoded_unsafe_hrefs_are_refused() {
+    let bytes = zip(&[("a.html", b"<p>ok</p>")]);
+    let pkg = Package::open(&bytes, &Limits::default()).unwrap();
+    for bad in ["%2e%2e/secret", "a%5cb", "a%2fb", "a%00b", "%ff.html"] {
+        assert_eq!(resolve("imsmanifest.xml", bad), None, "resolve {bad}");
+        assert_eq!(pkg.find(bad), None, "find {bad}");
+    }
+
+    let manifest = r#"<manifest xmlns="http://www.imsglobal.org/xsd/imscp_v1p1">
+<organizations default="o"><organization identifier="o"><title>T</title>
+<item identifier="i1" identifierref="r1"><title>Bad1</title></item>
+<item identifier="i2" identifierref="r2"><title>Bad2</title></item>
+</organization></organizations>
+<resources>
+<resource identifier="r1" href="%2e%2e/secret"/>
+<resource identifier="r2" href="a%5cb"/>
+</resources>
+</manifest>"#;
+    let scorm = zip(&[("imsmanifest.xml", manifest.as_bytes())]);
+    let imported = import_scorm(&scorm, "T").unwrap();
+    assert!(
+        imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("outside the package")),
+        "{:?}",
+        imported.report.notes
+    );
 }

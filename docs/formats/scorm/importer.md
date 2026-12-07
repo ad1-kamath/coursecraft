@@ -122,6 +122,7 @@ inside the limit and notes the rest, or is refused with a message that says why.
 | Whole package inflated | 2 GiB (512 MiB in the web build), and at most 200 x the zip's own size (never below 1 MiB) |
 | Media kept | Media and interactive-page copies together at most the whole-package limit (2 GiB; 512 MiB in the web build), so an import holds about twice the package at most; past it, the rest is left out with one note |
 | Manifest items | 5 000; nesting 32 (iterative walk, no recursion on input depth) |
+| Manifest & QTI XML | 16 MiB input, 200 000 nodes; 10 000 resources per manifest, 10 000 files per resource |
 | Titles | item and organization titles cut to 200 characters |
 | Slides produced | 1 000; scenes 100 |
 | HTML converted | 64 MiB across the import, counted once per page; every reading of a static page (one read again after it left the cache of the last 4 too) counts against 4 x that; pages past either keep their title only, with one note. An interactive page is read once per import |
@@ -134,9 +135,7 @@ inside the limit and notes the rest, or is refused with a message that says why.
 A reference that names no entry exactly is looked up again case-insensitively (packages made on
 Windows mix `Index.HTML` and `index.html`); query and fragment are ignored for the lookup.
 
-Every reference in the package (`href`, `src`, `xml:base`) is resolved against its file's folder and
-must stay inside the package: `..` above the root, absolute paths, `\`, `:` and control characters
-are refused. Media is checked by its bytes (`craft-sniff`), not its name: a picture, sound or
+Every reference in the package (`href`, `src`, `xml:base`) is resolved against its file's folder, percent-decoded per path segment (refusing `%2f`, `%5c`, `%00`, and invalid UTF-8), and must stay inside the package: `..` above the root, absolute paths, `\`, `:` and control characters are refused. Media is checked by its bytes (`craft-sniff`), not its name: a picture, sound or
 video that a static page uses is left out with a note when its bytes are another kind of file
 (bytes `craft-sniff` cannot name, such as SVG, are kept). Media keys replace `\`, `:`, `"`, `?`,
 `#` and control characters with `_`, and never start with `web/` in any case. The built course is
