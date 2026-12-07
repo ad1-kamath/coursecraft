@@ -2,6 +2,7 @@
   "data_file_errors": 0,
   "data_files": 419,
   "min_files_for_values": 1,
+  "names_not_listed": 51,
   "nodes": {
     "#root.captions": {
       "count": 141,
@@ -599,12 +600,8 @@
           "kinds": {
             "bool": 2
           },
-          "values": {
-            "true": {
-              "count": 2,
-              "files": 2
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "prompt": {
           "count": 2,
@@ -612,12 +609,8 @@
           "kinds": {
             "bool": 2
           },
-          "values": {
-            "true": {
-              "count": 2,
-              "files": 2
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "slideId": {
           "count": 2,
@@ -1428,16 +1421,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "icon": {
-              "count": 1,
-              "files": 1
-            },
-            "icontext": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         },
         "previous": {
           "count": 2,
@@ -1445,16 +1430,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "icon": {
-              "count": 1,
-              "files": 1
-            },
-            "icontext": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         },
         "submit": {
           "count": 2,
@@ -1462,16 +1439,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "icon": {
-              "count": 1,
-              "files": 1
-            },
-            "icontext": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         }
       },
       "files": 2,
@@ -1786,16 +1755,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "free": {
-              "count": 1,
-              "files": 1
-            },
-            "restricted": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         },
         "tooltips": {
           "count": 2,
@@ -1996,15 +1957,6 @@
     "#root.frame.controlOptions.sidebarOptions.tabs": {
       "count": 2,
       "fields": {
-        "linkRight": {
-          "count": 2,
-          "files": 1,
-          "kinds": {
-            "array": 1,
-            "object": 1
-          },
-          "values": {}
-        },
         "sidebar": {
           "count": 4,
           "files": 2,
@@ -2021,46 +1973,6 @@
       },
       "roots": {
         "#root.frame": 2
-      }
-    },
-    "#root.frame.controlOptions.sidebarOptions.tabs.linkRight": {
-      "count": 1,
-      "fields": {
-        "name": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
-        "properties": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "object": 1
-          },
-          "values": {}
-        }
-      },
-      "files": 1,
-      "parents": {
-        "#root.frame.controlOptions.sidebarOptions.tabs": 1
-      },
-      "roots": {
-        "#root.frame": 1
-      }
-    },
-    "#root.frame.controlOptions.sidebarOptions.tabs.linkRight.properties": {
-      "count": 1,
-      "fields": {},
-      "files": 1,
-      "parents": {
-        "#root.frame.controlOptions.sidebarOptions.tabs.linkRight": 1
-      },
-      "roots": {
-        "#root.frame": 1
       }
     },
     "#root.frame.controlOptions.sidebarOptions.tabs.sidebar": {
@@ -2257,12 +2169,9 @@
             "landscape": {
               "count": 2,
               "files": 2
-            },
-            "portrait": {
-              "count": 1,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "tablet": {
           "count": 5,
@@ -2275,12 +2184,9 @@
             "landscape": {
               "count": 2,
               "files": 2
-            },
-            "portrait": {
-              "count": 1,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         }
       },
       "files": 2,
@@ -2725,12 +2631,9 @@
             "appear": {
               "count": 271,
               "files": 2
-            },
-            "tween": {
-              "count": 1,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "videoZoom": {
           "count": 272,
@@ -2838,12 +2741,9 @@
             "fill": {
               "count": 268,
               "files": 2
-            },
-            "swf": {
-              "count": 4,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         }
       },
       "files": 2,
@@ -2968,12 +2868,8 @@
           "kinds": {
             "string-token": 4
           },
-          "values": {
-            "normal": {
-              "count": 4,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "url": {
           "count": 4,
@@ -3257,15 +3153,12 @@
             "string-token": 102
           },
           "values": {
-            "evenodd": {
-              "count": 4,
-              "files": 1
-            },
             "nonzero": {
               "count": 98,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "filter": {
           "count": 281,
@@ -3445,10 +3338,6 @@
               "count": 1870,
               "files": 2
             },
-            "pattern": {
-              "count": 1,
-              "files": 1
-            },
             "stop": {
               "count": 810,
               "files": 2
@@ -3465,7 +3354,8 @@
               "count": 1025,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "offset": {
           "count": 810,
@@ -3503,15 +3393,6 @@
             }
           }
         },
-        "patternImage": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "bool": 1
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
         "patternTransform": {
           "count": 4,
           "files": 1,
@@ -3521,31 +3402,14 @@
           },
           "values": {}
         },
-        "patternUnits": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {
-            "userSpaceOnUse": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
         "preserveAspectRatio": {
           "count": 1,
           "files": 1,
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "none": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "result": {
           "count": 562,
@@ -3921,16 +3785,8 @@
           "kinds": {
             "string-token": 3
           },
-          "values": {
-            "rotate": {
-              "count": 1,
-              "files": 1
-            },
-            "translate": {
-              "count": 2,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         }
       },
       "files": 1,
@@ -3944,15 +3800,6 @@
     "#svg.style": {
       "count": 11,
       "fields": {
-        "fontStyle": {
-          "count": 2,
-          "files": 1,
-          "kinds": {
-            "string-token": 2
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
         "fontWeight": {
           "count": 9,
           "files": 2,
@@ -4048,8 +3895,6 @@
         "#root.slide.actionGroups": 1317,
         "objgroup.actionGroups": 1075,
         "quiz.actionGroups": 2,
-        "slidedraw.actionGroups": 1,
-        "stategroup.actionGroups": 627,
         "vectorshape.actionGroups": 4309
       },
       "roots": {
@@ -4161,26 +4006,14 @@
     "addpairresponse": {
       "count": 52,
       "fields": {
-        "interactionId": {
-          "count": 52,
-          "files": 1,
-          "kinds": {
-            "string-id": 52
-          },
-          "open": true
-        },
         "kind": {
           "count": 52,
           "files": 1,
           "kinds": {
             "string-token": 52
           },
-          "values": {
-            "addpairresponse": {
-              "count": 52,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "typea": {
           "count": 52,
@@ -4188,12 +4021,8 @@
           "kinds": {
             "string-token": 52
           },
-          "values": {
-            "string": {
-              "count": 52,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "typeb": {
           "count": 52,
@@ -4201,12 +4030,8 @@
           "kinds": {
             "string-token": 52
           },
-          "values": {
-            "string": {
-              "count": 52,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "valuea": {
           "count": 52,
@@ -4263,16 +4088,9 @@
             "set": {
               "count": 11261,
               "files": 2
-            },
-            "sub": {
-              "count": 137,
-              "files": 1
-            },
-            "toggle": {
-              "count": 16,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 2
         },
         "value": {
           "count": 11672,
@@ -4324,10 +4142,6 @@
               "count": 10127,
               "files": 2
             },
-            "number": {
-              "count": 137,
-              "files": 1
-            },
             "property": {
               "count": 272,
               "files": 2
@@ -4344,7 +4158,8 @@
               "count": 504,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "value": {
           "count": 11672,
@@ -4511,12 +4326,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "up": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "returntextatend": {
           "count": 802,
@@ -4760,12 +4571,8 @@
           "kinds": {
             "string-token": 33
           },
-          "values": {
-            "jssvg": {
-              "count": 33,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "kind": {
           "count": 598,
@@ -4856,19 +4663,6 @@
             "string-id": 598
           },
           "open": true
-        },
-        "videoType": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {
-            "mp4": {
-              "count": 1,
-              "files": 1
-            }
-          }
         },
         "width": {
           "count": 598,
@@ -5714,12 +5508,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "close_player": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -5865,12 +5655,9 @@
             "lte": {
               "count": 79,
               "files": 2
-            },
-            "noteq": {
-              "count": 20,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "typea": {
           "count": 5457,
@@ -5883,10 +5670,6 @@
               "count": 1706,
               "files": 2
             },
-            "string": {
-              "count": 72,
-              "files": 1
-            },
             "valueref": {
               "count": 2,
               "files": 2
@@ -5895,7 +5678,8 @@
               "count": 3677,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "typeb": {
           "count": 5457,
@@ -5919,12 +5703,9 @@
             "string": {
               "count": 997,
               "files": 2
-            },
-            "var": {
-              "count": 137,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "valuea": {
           "count": 5457,
@@ -6383,12 +6164,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "exe_animation": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objRef": {
           "count": 10,
@@ -6424,12 +6201,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "string": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 10,
@@ -6457,12 +6230,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "boolean": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 10,
@@ -6649,15 +6418,6 @@
     "hide": {
       "count": 507,
       "fields": {
-        "animationId": {
-          "count": 85,
-          "files": 1,
-          "kinds": {
-            "string-token": 85
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
         "kind": {
           "count": 507,
           "files": 2,
@@ -6702,12 +6462,9 @@
             "appear": {
               "count": 422,
               "files": 2
-            },
-            "custom": {
-              "count": 85,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         }
       },
       "files": 2,
@@ -7251,23 +7008,12 @@
             "string-token": 79
           },
           "values": {
-            "matching": {
-              "count": 2,
-              "files": 1
-            },
             "multiplechoice": {
               "count": 73,
               "files": 2
-            },
-            "multipleresponse": {
-              "count": 1,
-              "files": 1
-            },
-            "truefalse": {
-              "count": 3,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 3
         }
       },
       "files": 2,
@@ -7438,12 +7184,9 @@
             "slide": {
               "count": 253,
               "files": 2
-            },
-            "slidedraw": {
-              "count": 2,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         }
       },
       "files": 2,
@@ -7463,12 +7206,8 @@
           "kinds": {
             "string-token": 7
           },
-          "values": {
-            "media_pause": {
-              "count": 7,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objRef": {
           "count": 7,
@@ -7496,12 +7235,8 @@
           "kinds": {
             "string-token": 7
           },
-          "values": {
-            "string": {
-              "count": 7,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 7,
@@ -7677,12 +7412,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "media_toggle": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objRef": {
           "count": 1,
@@ -7710,12 +7441,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "string": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 1,
@@ -7866,15 +7593,12 @@
             "string-token": 1065
           },
           "values": {
-            "button": {
-              "count": 31,
-              "files": 1
-            },
             "text": {
               "count": 1034,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "actionGroups": {
           "count": 1065,
@@ -8282,14 +8006,6 @@
           "values": {},
           "values_not_listed": 1
         },
-        "hotlinkId": {
-          "count": 2,
-          "files": 1,
-          "kinds": {
-            "string-id": 2
-          },
-          "open": true
-        },
         "imagedata": {
           "count": 2,
           "files": 1,
@@ -8629,12 +8345,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "normal": {
-              "count": 2,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "url": {
           "count": 2,
@@ -8678,12 +8390,8 @@
           "kinds": {
             "string-token": 1034
           },
-          "values": {
-            "objref": {
-              "count": 1034,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "type": {
           "count": 1034,
@@ -8691,12 +8399,8 @@
           "kinds": {
             "string-token": 1034
           },
-          "values": {
-            "string": {
-              "count": 1034,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 1034,
@@ -8767,12 +8471,8 @@
           "kinds": {
             "string-token": 24
           },
-          "values": {
-            "ondragconnect": {
-              "count": 24,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -8802,12 +8502,8 @@
           "kinds": {
             "string-token": 6
           },
-          "values": {
-            "ondragend": {
-              "count": 6,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -8836,12 +8532,8 @@
           "kinds": {
             "string-token": 16
           },
-          "values": {
-            "ondragout": {
-              "count": 16,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -8871,12 +8563,8 @@
           "kinds": {
             "string-token": 6
           },
-          "values": {
-            "ondragover": {
-              "count": 6,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -8905,12 +8593,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "ondragstart": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -8939,12 +8623,8 @@
           "kinds": {
             "string-token": 4
           },
-          "values": {
-            "onmediacomplete": {
-              "count": 4,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -9121,12 +8801,8 @@
           "kinds": {
             "string-token": 9
           },
-          "values": {
-            "onpropchanged": {
-              "count": 9,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objRef": {
           "count": 9,
@@ -9638,12 +9314,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "open_url": {
-              "count": 2,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "location": {
           "count": 2,
@@ -9765,12 +9437,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "_blank": {
-              "count": 2,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "windowsize": {
           "count": 2,
@@ -9778,12 +9446,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "default": {
-              "count": 2,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -9871,12 +9535,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "pair": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "statementid": {
           "count": 10,
@@ -9904,12 +9564,8 @@
           "kinds": {
             "string-token": 48
           },
-          "values": {
-            "pause_animations": {
-              "count": 48,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objRef": {
           "count": 48,
@@ -9937,12 +9593,8 @@
           "kinds": {
             "string-token": 48
           },
-          "values": {
-            "string": {
-              "count": 48,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 48,
@@ -10018,12 +9670,8 @@
           "kinds": {
             "string-token": 140
           },
-          "values": {
-            "playnextdrawslide": {
-              "count": 140,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,
@@ -10132,16 +9780,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "all": {
-              "count": 1,
-              "files": 1
-            },
-            "partial": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         },
         "sliderefs": {
           "count": 14,
@@ -10158,16 +9798,8 @@
           "kinds": {
             "string-token": 2
           },
-          "values": {
-            "all": {
-              "count": 1,
-              "files": 1
-            },
-            "viewed": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         }
       },
       "files": 2,
@@ -10315,12 +9947,8 @@
           "kinds": {
             "string-token": 6
           },
-          "values": {
-            "resume_timeline": {
-              "count": 6,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objRef": {
           "count": 6,
@@ -10348,12 +9976,8 @@
           "kinds": {
             "string-token": 6
           },
-          "values": {
-            "string": {
-              "count": 6,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "value": {
           "count": 6,
@@ -10645,19 +10269,12 @@
             "string-token": 4
           },
           "values": {
-            "action": {
-              "count": 1,
-              "files": 1
-            },
             "quiz": {
               "count": 2,
               "files": 2
-            },
-            "view": {
-              "count": 1,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 2
         },
         "viewThreshold": {
           "count": 4,
@@ -11648,13 +11265,8 @@
           },
           "max": 0.0,
           "min": 0.0,
-          "values": {
-            "$Rotation": {
-              "count": 204,
-              "files": 1
-            }
-          },
-          "values_not_listed": 1
+          "values": {},
+          "values_not_listed": 2
         },
         "dsx": {
           "count": 808,
@@ -11686,13 +11298,8 @@
           },
           "max": 100.0,
           "min": 100.0,
-          "values": {
-            "$Rotation": {
-              "count": 204,
-              "files": 1
-            }
-          },
-          "values_not_listed": 1
+          "values": {},
+          "values_not_listed": 2
         },
         "endrelative": {
           "count": 808,
@@ -11934,12 +11541,8 @@
           "kinds": {
             "string-token": 3
           },
-          "values": {
-            "set_course_status": {
-              "count": 3,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "status": {
           "count": 3,
@@ -12243,12 +11846,8 @@
           "kinds": {
             "string-token": 3
           },
-          "values": {
-            "setdrawreview": {
-              "count": 3,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "review": {
           "count": 3,
@@ -12721,12 +12320,8 @@
           "kinds": {
             "string-token": 147
           },
-          "values": {
-            "InvalidPrompt": {
-              "count": 147,
-              "files": 2
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 2,
@@ -12747,15 +12342,12 @@
             "string-token": 451
           },
           "values": {
-            "never": {
-              "count": 11,
-              "files": 1
-            },
             "oncomplete": {
               "count": 440,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "kind": {
           "count": 451,
@@ -13516,26 +13108,14 @@
     "slidedraw": {
       "count": 1,
       "fields": {
-        "actionGroups": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "object": 1
-          },
-          "values": {}
-        },
         "elapsedtimemode": {
           "count": 1,
           "files": 1,
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "normal": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "exitaction": {
           "count": 1,
@@ -13559,12 +13139,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "slidedraw": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "lmsId": {
           "count": 1,
@@ -13641,26 +13217,6 @@
       "files": 1,
       "parents": {
         "scene": 1
-      },
-      "roots": {
-        "#root.data": 1
-      }
-    },
-    "slidedraw.actionGroups": {
-      "count": 1,
-      "fields": {
-        "*": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "object": 1
-          },
-          "values": {}
-        }
-      },
-      "files": 1,
-      "parents": {
-        "slidedraw": 1
       },
       "roots": {
         "#root.data": 1
@@ -13872,15 +13428,12 @@
             "string-token": 363
           },
           "values": {
-            "dialog": {
-              "count": 272,
-              "files": 1
-            },
             "layer": {
               "count": 91,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "resume": {
           "count": 911,
@@ -14268,16 +13821,9 @@
             "slide": {
               "count": 256,
               "files": 2
-            },
-            "slidebank": {
-              "count": 20,
-              "files": 1
-            },
-            "slidedraw": {
-              "count": 1,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 2
         }
       },
       "files": 2,
@@ -14376,15 +13922,6 @@
           },
           "max": 0.0,
           "min": 0.0,
-          "values": {},
-          "values_not_listed": 1
-        },
-        "hotlinkId": {
-          "count": 22,
-          "files": 1,
-          "kinds": {
-            "string-empty": 22
-          },
           "values": {},
           "values_not_listed": 1
         },
@@ -14790,12 +14327,8 @@
           "kinds": {
             "string-token": 22
           },
-          "values": {
-            "normal": {
-              "count": 22,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "url": {
           "count": 22,
@@ -14970,14 +14503,6 @@
     "stategroup": {
       "count": 117,
       "fields": {
-        "actionGroups": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "object": 117
-          },
-          "values": {}
-        },
         "actionstates": {
           "count": 455,
           "files": 1,
@@ -15124,12 +14649,8 @@
           "kinds": {
             "string-token": 117
           },
-          "values": {
-            "stategroup": {
-              "count": 117,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objects": {
           "count": 449,
@@ -15153,158 +14674,6 @@
             },
             "true": {
               "count": 112,
-              "files": 1
-            }
-          }
-        },
-        "rotateXPos": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "float": 10,
-            "int": 107
-          },
-          "max": 250.0,
-          "min": 26.0,
-          "values": {
-            "116.5": {
-              "count": 2,
-              "files": 1
-            },
-            "128": {
-              "count": 4,
-              "files": 1
-            },
-            "132": {
-              "count": 2,
-              "files": 1
-            },
-            "142.5": {
-              "count": 2,
-              "files": 1
-            },
-            "150": {
-              "count": 12,
-              "files": 1
-            },
-            "151": {
-              "count": 2,
-              "files": 1
-            },
-            "166.5": {
-              "count": 2,
-              "files": 1
-            },
-            "186": {
-              "count": 2,
-              "files": 1
-            },
-            "193.5": {
-              "count": 4,
-              "files": 1
-            },
-            "194": {
-              "count": 2,
-              "files": 1
-            },
-            "250": {
-              "count": 6,
-              "files": 1
-            },
-            "26": {
-              "count": 8,
-              "files": 1
-            },
-            "32": {
-              "count": 11,
-              "files": 1
-            },
-            "47": {
-              "count": 2,
-              "files": 1
-            },
-            "95": {
-              "count": 2,
-              "files": 1
-            },
-            "97": {
-              "count": 54,
-              "files": 1
-            }
-          }
-        },
-        "rotateYPos": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "float": 61,
-            "int": 56
-          },
-          "max": 297.0,
-          "min": 26.0,
-          "values": {
-            "121": {
-              "count": 2,
-              "files": 1
-            },
-            "128": {
-              "count": 4,
-              "files": 1
-            },
-            "164": {
-              "count": 2,
-              "files": 1
-            },
-            "202.5": {
-              "count": 2,
-              "files": 1
-            },
-            "26": {
-              "count": 8,
-              "files": 1
-            },
-            "260": {
-              "count": 2,
-              "files": 1
-            },
-            "297": {
-              "count": 2,
-              "files": 1
-            },
-            "30": {
-              "count": 12,
-              "files": 1
-            },
-            "32": {
-              "count": 13,
-              "files": 1
-            },
-            "42.5": {
-              "count": 54,
-              "files": 1
-            },
-            "45": {
-              "count": 3,
-              "files": 1
-            },
-            "45.5": {
-              "count": 1,
-              "files": 1
-            },
-            "47.5": {
-              "count": 2,
-              "files": 1
-            },
-            "50": {
-              "count": 6,
-              "files": 1
-            },
-            "59.5": {
-              "count": 2,
-              "files": 1
-            },
-            "69": {
-              "count": 2,
               "files": 1
             }
           }
@@ -15371,45 +14740,6 @@
             }
           }
         },
-        "shapemaskId": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "string-empty": 117
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
-        "shuffleLock": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "bool": 117
-          },
-          "values": {
-            "false": {
-              "count": 117,
-              "files": 1
-            }
-          }
-        },
-        "tabEnabled": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "bool": 117
-          },
-          "values": {
-            "false": {
-              "count": 113,
-              "files": 1
-            },
-            "true": {
-              "count": 4,
-              "files": 1
-            }
-          }
-        },
         "tabIndex": {
           "count": 117,
           "files": 1,
@@ -15419,19 +14749,6 @@
           "max": 98.0,
           "min": -1.0,
           "open": true
-        },
-        "useHandCursor": {
-          "count": 117,
-          "files": 1,
-          "kinds": {
-            "bool": 117
-          },
-          "values": {
-            "true": {
-              "count": 117,
-              "files": 1
-            }
-          }
         },
         "variables": {
           "count": 893,
@@ -15579,26 +14896,6 @@
         "#root.slide": 117
       }
     },
-    "stategroup.actionGroups": {
-      "count": 117,
-      "fields": {
-        "*": {
-          "count": 627,
-          "files": 1,
-          "kinds": {
-            "object": 627
-          },
-          "values": {}
-        }
-      },
-      "files": 1,
-      "parents": {
-        "stategroup": 117
-      },
-      "roots": {
-        "#root.slide": 117
-      }
-    },
     "stategroup.dragdrop": {
       "count": 10,
       "fields": {
@@ -15709,12 +15006,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "snap": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "multidrop": {
           "count": 10,
@@ -15793,12 +15086,8 @@
           "kinds": {
             "string-token": 10
           },
-          "values": {
-            "statement": {
-              "count": 10,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "lmstext": {
           "count": 10,
@@ -15924,16 +15213,8 @@
           "kinds": {
             "string-token": 69
           },
-          "values": {
-            "button": {
-              "count": 40,
-              "files": 1
-            },
-            "image": {
-              "count": 29,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         },
         "alpha": {
           "count": 69,
@@ -16087,22 +15368,10 @@
           "kinds": {
             "string-token": 69
           },
-          "values": {
-            "svgimage": {
-              "count": 69,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "morphReferenceName": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "string-id": 69
-          },
-          "open": true
-        },
-        "referenceName": {
           "count": 69,
           "files": 1,
           "kinds": {
@@ -16119,154 +15388,6 @@
           "values": {
             "true": {
               "count": 69,
-              "files": 1
-            }
-          }
-        },
-        "rotateXPos": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "float": 32,
-            "int": 37
-          },
-          "max": 595.0,
-          "min": 47.0,
-          "values": {
-            "116.5": {
-              "count": 4,
-              "files": 1
-            },
-            "128": {
-              "count": 12,
-              "files": 1
-            },
-            "142.5": {
-              "count": 4,
-              "files": 1
-            },
-            "151": {
-              "count": 4,
-              "files": 1
-            },
-            "186": {
-              "count": 4,
-              "files": 1
-            },
-            "194": {
-              "count": 4,
-              "files": 1
-            },
-            "400": {
-              "count": 1,
-              "files": 1
-            },
-            "47": {
-              "count": 4,
-              "files": 1
-            },
-            "47.5": {
-              "count": 1,
-              "files": 1
-            },
-            "49": {
-              "count": 1,
-              "files": 1
-            },
-            "528": {
-              "count": 1,
-              "files": 1
-            },
-            "575.5": {
-              "count": 23,
-              "files": 1
-            },
-            "595": {
-              "count": 1,
-              "files": 1
-            },
-            "60": {
-              "count": 1,
-              "files": 1
-            },
-            "95": {
-              "count": 4,
-              "files": 1
-            }
-          }
-        },
-        "rotateYPos": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "float": 30,
-            "int": 39
-          },
-          "max": 575.5,
-          "min": 49.0,
-          "values": {
-            "121": {
-              "count": 4,
-              "files": 1
-            },
-            "128": {
-              "count": 12,
-              "files": 1
-            },
-            "164": {
-              "count": 4,
-              "files": 1
-            },
-            "202": {
-              "count": 2,
-              "files": 1
-            },
-            "202.5": {
-              "count": 2,
-              "files": 1
-            },
-            "260": {
-              "count": 4,
-              "files": 1
-            },
-            "297": {
-              "count": 4,
-              "files": 1
-            },
-            "346.5": {
-              "count": 1,
-              "files": 1
-            },
-            "357": {
-              "count": 1,
-              "files": 1
-            },
-            "477": {
-              "count": 1,
-              "files": 1
-            },
-            "49": {
-              "count": 1,
-              "files": 1
-            },
-            "50": {
-              "count": 1,
-              "files": 1
-            },
-            "575.5": {
-              "count": 23,
-              "files": 1
-            },
-            "59.5": {
-              "count": 4,
-              "files": 1
-            },
-            "60": {
-              "count": 1,
-              "files": 1
-            },
-            "69": {
-              "count": 4,
               "files": 1
             }
           }
@@ -16329,28 +15450,6 @@
             }
           }
         },
-        "shapemaskId": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "string-empty": 69
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
-        "shuffleLock": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "bool": 69
-          },
-          "values": {
-            "false": {
-              "count": 69,
-              "files": 1
-            }
-          }
-        },
         "states": {
           "count": 40,
           "files": 1,
@@ -16359,19 +15458,6 @@
             "object": 22
           },
           "values": {}
-        },
-        "tabEnabled": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "bool": 69
-          },
-          "values": {
-            "true": {
-              "count": 69,
-              "files": 1
-            }
-          }
         },
         "tabIndex": {
           "count": 69,
@@ -16383,19 +15469,6 @@
           "min": 0.0,
           "values": {},
           "values_not_listed": 41
-        },
-        "useHandCursor": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "bool": 69
-          },
-          "values": {
-            "true": {
-              "count": 69,
-              "files": 1
-            }
-          }
         },
         "width": {
           "count": 69,
@@ -16625,15 +15698,6 @@
           "values": {},
           "values_not_listed": 1
         },
-        "hotlinkId": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "string-empty": 69
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
         "imagedata": {
           "count": 69,
           "files": 1,
@@ -16785,12 +15849,8 @@
           "kinds": {
             "string-token": 69
           },
-          "values": {
-            "normal": {
-              "count": 69,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "url": {
           "count": 69,
@@ -16890,12 +15950,8 @@
           "kinds": {
             "string-token": 7
           },
-          "values": {
-            "table": {
-              "count": 7,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "alpha": {
           "count": 7,
@@ -16921,29 +15977,6 @@
           },
           "values": {}
         },
-        "colsCount": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "int": 7
-          },
-          "max": 4.0,
-          "min": 2.0,
-          "values": {
-            "2": {
-              "count": 2,
-              "files": 1
-            },
-            "3": {
-              "count": 4,
-              "files": 1
-            },
-            "4": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
         "depth": {
           "count": 7,
           "files": 1,
@@ -16967,19 +16000,6 @@
             "object": 1
           },
           "values": {}
-        },
-        "headerRows": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "bool": 7
-          },
-          "values": {
-            "false": {
-              "count": 7,
-              "files": 1
-            }
-          }
         },
         "height": {
           "count": 7,
@@ -17034,12 +16054,8 @@
           "kinds": {
             "string-token": 7
           },
-          "values": {
-            "table": {
-              "count": 7,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "objects": {
           "count": 137,
@@ -17063,61 +16079,6 @@
             }
           }
         },
-        "rotateXPos": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "float": 7
-          },
-          "max": 873.5,
-          "min": 873.5,
-          "values": {
-            "873.5": {
-              "count": 7,
-              "files": 1
-            }
-          }
-        },
-        "rotateYPos": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "float": 2,
-            "int": 5
-          },
-          "max": 275.0,
-          "min": 167.0,
-          "values": {
-            "167": {
-              "count": 1,
-              "files": 1
-            },
-            "222": {
-              "count": 1,
-              "files": 1
-            },
-            "232.5": {
-              "count": 1,
-              "files": 1
-            },
-            "237": {
-              "count": 1,
-              "files": 1
-            },
-            "242.5": {
-              "count": 1,
-              "files": 1
-            },
-            "254": {
-              "count": 1,
-              "files": 1
-            },
-            "275": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
         "rotation": {
           "count": 7,
           "files": 1,
@@ -17129,29 +16090,6 @@
           "values": {
             "0": {
               "count": 7,
-              "files": 1
-            }
-          }
-        },
-        "rowsCount": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "int": 7
-          },
-          "max": 7.0,
-          "min": 4.0,
-          "values": {
-            "4": {
-              "count": 1,
-              "files": 1
-            },
-            "6": {
-              "count": 3,
-              "files": 1
-            },
-            "7": {
-              "count": 3,
               "files": 1
             }
           }
@@ -17199,41 +16137,6 @@
             }
           }
         },
-        "shapemaskId": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "string-empty": 7
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
-        "shuffleLock": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "bool": 7
-          },
-          "values": {
-            "false": {
-              "count": 7,
-              "files": 1
-            }
-          }
-        },
-        "tabEnabled": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "bool": 7
-          },
-          "values": {
-            "false": {
-              "count": 7,
-              "files": 1
-            }
-          }
-        },
         "tabIndex": {
           "count": 7,
           "files": 1,
@@ -17244,19 +16147,6 @@
           "min": 4.0,
           "values": {
             "4": {
-              "count": 7,
-              "files": 1
-            }
-          }
-        },
-        "useHandCursor": {
-          "count": 7,
-          "files": 1,
-          "kinds": {
-            "bool": 7
-          },
-          "values": {
-            "true": {
               "count": 7,
               "files": 1
             }
@@ -17483,10 +16373,6 @@
               "count": 3518,
               "files": 2
             },
-            "hiddentext": {
-              "count": 1194,
-              "files": 1
-            },
             "richvartext": {
               "count": 409,
               "files": 2
@@ -17499,7 +16385,8 @@
               "count": 64,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "uniqueId": {
           "count": 3582,
@@ -17828,12 +16715,8 @@
           "kinds": {
             "string-token": 4272
           },
-          "values": {
-            "asIs": {
-              "count": 4272,
-              "files": 2
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "elevation": {
           "count": 4556,
@@ -17923,17 +16806,6 @@
               "files": 1
             }
           }
-        },
-        "languageId": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "int": 1
-          },
-          "max": 0.0,
-          "min": 0.0,
-          "values": {},
-          "values_not_listed": 1
         },
         "leading": {
           "count": 5694,
@@ -18049,12 +16921,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "normal": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "underlineThickness": {
           "count": 5694,
@@ -18407,19 +17275,12 @@
               "count": 285,
               "files": 2
             },
-            "H2": {
-              "count": 71,
-              "files": 1
-            },
-            "H3": {
-              "count": 11,
-              "files": 1
-            },
             "P": {
               "count": 5200,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 2
         },
         "trailingMargin": {
           "count": 3608,
@@ -18454,12 +17315,8 @@
           "kinds": {
             "string-token": 769
           },
-          "values": {
-            "asIs": {
-              "count": 769,
-              "files": 2
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "elevation": {
           "count": 848,
@@ -18642,15 +17499,12 @@
               "count": 89,
               "files": 2
             },
-            "period": {
-              "count": 24,
-              "files": 1
-            },
             "plain": {
               "count": 3577,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "size": {
           "count": 3713,
@@ -18971,12 +17825,8 @@
           "kinds": {
             "string-token": 5121
           },
-          "values": {
-            "asIs": {
-              "count": 5121,
-              "files": 2
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "elevation": {
           "count": 5121,
@@ -19690,12 +18540,9 @@
             "easein": {
               "count": 1863,
               "files": 2
-            },
-            "easeinout": {
-              "count": 6,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "path": {
           "count": 3738,
@@ -19773,12 +18620,8 @@
           "kinds": {
             "string-token": 85
           },
-          "values": {
-            "exit": {
-              "count": 85,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "settings": {
           "count": 7806,
@@ -19796,23 +18639,12 @@
             "string-token": 3903
           },
           "values": {
-            "box": {
-              "count": 706,
-              "files": 1
-            },
-            "circle": {
-              "count": 432,
-              "files": 1
-            },
-            "split": {
-              "count": 24,
-              "files": 1
-            },
             "wipe": {
               "count": 2741,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 3
         }
       },
       "files": 2,
@@ -19875,16 +18707,9 @@
             "cubic": {
               "count": 6675,
               "files": 2
-            },
-            "exponetial": {
-              "count": 1,
-              "files": 1
-            },
-            "quintic": {
-              "count": 76,
-              "files": 1
             }
-          }
+          },
+          "values_not_listed": 2
         },
         "easingdir": {
           "count": 6752,
@@ -19893,19 +18718,12 @@
             "string-token": 6752
           },
           "values": {
-            "easein": {
-              "count": 1,
-              "files": 1
-            },
-            "easeinout": {
-              "count": 20,
-              "files": 1
-            },
             "easeout": {
               "count": 6731,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 2
         },
         "path": {
           "count": 13504,
@@ -19975,12 +18793,8 @@
           "kinds": {
             "string-token": 204
           },
-          "values": {
-            "linear": {
-              "count": 204,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "easingdir": {
           "count": 204,
@@ -19988,12 +18802,8 @@
           "kinds": {
             "string-token": 204
           },
-          "values": {
-            "easeinout": {
-              "count": 204,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "path": {
           "count": 408,
@@ -20282,15 +19092,12 @@
               "count": 3798,
               "files": 2
             },
-            "number": {
-              "count": 1,
-              "files": 1
-            },
             "string": {
               "count": 3517,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "value": {
           "count": 7316,
@@ -20333,10 +19140,6 @@
               "count": 622,
               "files": 2
             },
-            "checkbox": {
-              "count": 16,
-              "files": 1
-            },
             "image": {
               "count": 525,
               "files": 2
@@ -20349,7 +19152,8 @@
               "count": 8958,
               "files": 2
             }
-          }
+          },
+          "values_not_listed": 1
         },
         "actionGroups": {
           "count": 753,
@@ -21360,16 +20164,8 @@
           "kinds": {
             "string-token": 18
           },
-          "values": {
-            "snap": {
-              "count": 12,
-              "files": 1
-            },
-            "stackrandom": {
-              "count": 6,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 2
         },
         "multidrop": {
           "count": 18,
@@ -21452,12 +20248,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "text": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "alpha": {
           "count": 1,
@@ -21513,14 +20305,6 @@
             }
           }
         },
-        "controlColors": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "object": 1
-          },
-          "values": {}
-        },
         "data": {
           "count": 1,
           "files": 1,
@@ -21528,19 +20312,6 @@
             "object": 1
           },
           "values": {}
-        },
-        "defaultAction": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {
-            "onpress": {
-              "count": 1,
-              "files": 1
-            }
-          }
         },
         "depth": {
           "count": 1,
@@ -21595,12 +20366,8 @@
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "video": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         },
         "loop": {
           "count": 1,
@@ -21666,14 +20433,6 @@
             }
           }
         },
-        "referenceName": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-id": 1
-          },
-          "open": true
-        },
         "resume": {
           "count": 1,
           "files": 1,
@@ -21682,36 +20441,6 @@
           },
           "values": {
             "true": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
-        "rotateXPos": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "int": 1
-          },
-          "max": 960.0,
-          "min": 960.0,
-          "values": {
-            "960": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
-        "rotateYPos": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "int": 1
-          },
-          "max": 450.0,
-          "min": 450.0,
-          "values": {
-            "450": {
               "count": 1,
               "files": 1
             }
@@ -21775,15 +20504,6 @@
             }
           }
         },
-        "shapemaskId": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-empty": 1
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
         "showcontrols": {
           "count": 1,
           "files": 1,
@@ -21792,32 +20512,6 @@
           },
           "values": {
             "false": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
-        "shuffleLock": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "bool": 1
-          },
-          "values": {
-            "false": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
-        "tabEnabled": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "bool": 1
-          },
-          "values": {
-            "true": {
               "count": 1,
               "files": 1
             }
@@ -21833,19 +20527,6 @@
           "min": 11.0,
           "values": {
             "11": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
-        "useHandCursor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "bool": 1
-          },
-          "values": {
-            "true": {
               "count": 1,
               "files": 1
             }
@@ -21948,122 +20629,6 @@
         "#root.slide": 1
       }
     },
-    "video.controlColors": {
-      "count": 1,
-      "fields": {
-        "accentColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "backgroundColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "hoverBorderColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "iconColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "iconHoverColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "panelBg": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "panelBorder": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "panelText": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "seekBgColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "seekLoadedColor": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "selectBg": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "selectBorder": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        },
-        "volumeThumb": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-color": 1
-          },
-          "open": true
-        }
-      },
-      "files": 1,
-      "parents": {
-        "video": 1
-      },
-      "roots": {
-        "#root.slide": 1
-      }
-    },
     "video.data": {
       "count": 1,
       "fields": {
@@ -22075,15 +20640,6 @@
           },
           "max": 0.0,
           "min": 0.0,
-          "values": {},
-          "values_not_listed": 1
-        },
-        "hotlinkId": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-empty": 1
-          },
           "values": {},
           "values_not_listed": 1
         },
@@ -22144,29 +20700,14 @@
           "values": {},
           "values_not_listed": 1
         },
-        "posterAssetId": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "int": 1
-          },
-          "max": 115.0,
-          "min": 115.0,
-          "values": {},
-          "values_not_listed": 1
-        },
         "progindex": {
           "count": 1,
           "files": 1,
           "kinds": {
             "string-token": 1
           },
-          "values": {
-            "prog_index.m3u8": {
-              "count": 1,
-              "files": 1
-            }
-          }
+          "values": {},
+          "values_not_listed": 1
         }
       },
       "files": 1,

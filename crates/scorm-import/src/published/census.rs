@@ -33,6 +33,10 @@ const MAX_TOKEN_LEN: usize = 40;
 const MAX_KEY_LEN: usize = 40;
 /// An object with this many keys is a map, not a record.
 const MAP_KEYS: usize = 60;
+/// A string token prints only when seen in at least this many packages.
+const MIN_TOKEN_PACKAGES: u32 = 2;
+/// A name that looks like a generated id prints only when seen in at least this many packages.
+const MIN_ID_LIKE_NAME_PACKAGES: u32 = 2;
 /// Fields whose objects are keyed by names the package or its author chose (action groups,
 /// string tables): their keys are never printed.
 const KEYED_FIELDS: [&str; 4] = ["actionGroups", "string_table", "slideMap", "colorGroups"];
@@ -134,15 +138,99 @@ fn private_field(name: &str) -> bool {
         return true;
     }
     [
-        "name", "title", "alt", "text", "author", "user", "path", "url", "uri", "file", "pwd",
-        "pass", "email", "mail", "server", "login", "host", "desc", "note", "caption", "label",
-        "tooltip", "value", "str", "font", "family", "lang", "key", "secret", "token", "auth",
-        "account", "tenant", "actor", "endpoint", "cred", "sign", "content", "data", "ref", "link",
-        "var", "msg", "message", "html", "code", "script", "src", "href", "version", "course",
-        "project", "scene", "slide", "layer", "obj", "state", "asset", "image",
+        "name",
+        "title",
+        "alt",
+        "text",
+        "author",
+        "user",
+        "path",
+        "url",
+        "uri",
+        "file",
+        "pwd",
+        "pass",
+        "email",
+        "mail",
+        "server",
+        "login",
+        "host",
+        "desc",
+        "note",
+        "caption",
+        "label",
+        "tooltip",
+        "value",
+        "str",
+        "font",
+        "family",
+        "lang",
+        "key",
+        "secret",
+        "token",
+        "auth",
+        "account",
+        "tenant",
+        "actor",
+        "endpoint",
+        "cred",
+        "sign",
+        "content",
+        "data",
+        "ref",
+        "link",
+        "var",
+        "msg",
+        "message",
+        "html",
+        "code",
+        "script",
+        "src",
+        "href",
+        "version",
+        "course",
+        "project",
+        "scene",
+        "slide",
+        "layer",
+        "obj",
+        "state",
+        "asset",
+        "image",
+        "answer",
+        "option",
+        "face",
+        "choice",
+        "lms",
+        "prompt",
+        "statement",
+        "display",
+        "hint",
+        "feedback",
+        "detail",
+        "placeholder",
+        "term",
+        "heading",
+        "subject",
+        "comment",
     ]
     .iter()
     .any(|p| n.contains(p))
+}
+
+/// A name that could be a generated id: 9 to 13 letters and digits mixing upper and lower case
+/// (ids with a digit are caught by [`id_like`]; an all-letter id has no digit to give it away).
+fn id_shaped(seg: &str) -> bool {
+    (9..=13).contains(&seg.len())
+        && seg.bytes().all(|b| b.is_ascii_alphanumeric())
+        && seg.bytes().any(|b| b.is_ascii_uppercase())
+        && seg.bytes().any(|b| b.is_ascii_lowercase())
+}
+
+/// May a field name or node key seen in `files` packages print? A name that looks like an id
+/// needs to be seen in more than one package: format vocabulary repeats, an id does not.
+fn name_listed(name: &str, files: u32) -> bool {
+    files >= MIN_ID_LIKE_NAME_PACKAGES || !name.split('.').any(id_shaped)
 }
 
 /// A key (field name or object kind) that looks like format vocabulary: letters first, then
@@ -446,15 +534,52 @@ impl Census {
         }
     }
 
+    /// `counts` without the keys of nodes that are not listed.
+    fn visible(&self, counts: &BTreeMap<String, u64>) -> BTreeMap<String, u64> {
+        counts
+            .iter()
+            .filter(|(k, _)| {
+                self.nodes
+                    .get(k.as_str())
+                    .is_none_or(|n| name_listed(k, n.seen.files))
+            })
+            .map(|(k, v)| (k.clone(), *v))
+            .collect()
+    }
+
+    /// How many node kinds and fields are left out because their names look like ids.
+    fn unlisted(&self) -> usize {
+        self.nodes
+            .iter()
+            .map(|(k, n)| {
+                if name_listed(k, n.seen.files) {
+                    n.fields
+                        .iter()
+                        .filter(|(f, s)| !name_listed(f, s.seen.files))
+                        .count()
+                } else {
+                    1
+                }
+            })
+            .sum()
+    }
+
     /// The census as JSON: every object kind with its counts, roots, parents and fields (kinds,
     /// numeric range and printable values).
     #[must_use]
     pub fn to_json(&self, min_files: usize) -> String {
-        let min_files = min_files.max(1) as u32;
+        let min_files = u32::try_from(min_files.max(1)).unwrap_or(u32::MAX);
         let mut nodes = Map::new();
         for (name, n) in &self.nodes {
+            if !name_listed(name, n.seen.files) {
+                continue;
+            }
             let mut fields = Map::new();
-            for (f, s) in &n.fields {
+            for (f, s) in n
+                .fields
+                .iter()
+                .filter(|(f, s)| name_listed(f, s.seen.files))
+            {
                 fields.insert(f.clone(), field_json(f, s, min_files));
             }
             nodes.insert(
@@ -463,7 +588,7 @@ impl Census {
                     "count": n.seen.count,
                     "files": n.seen.files,
                     "roots": counts(&n.roots),
-                    "parents": counts(&n.parents),
+                    "parents": counts(&self.visible(&n.parents)),
                     "fields": fields,
                 }),
             );
@@ -473,6 +598,7 @@ impl Census {
             "skipped_zips": self.skipped,
             "data_files": self.data_files,
             "data_file_errors": self.file_errors,
+            "names_not_listed": self.unlisted(),
             "min_files_for_values": min_files,
             "nodes": nodes,
         });
@@ -482,7 +608,7 @@ impl Census {
     /// The census as a Markdown catalog, one section per object kind.
     #[must_use]
     pub fn to_markdown(&self, min_files: usize) -> String {
-        let min_files = min_files.max(1) as u32;
+        let min_files = u32::try_from(min_files.max(1)).unwrap_or(u32::MAX);
         let mut out = String::new();
         out.push_str("# Published-package schema census\n\n");
         out.push_str(&format!(
@@ -505,7 +631,14 @@ impl Census {
             self.file_errors,
             self.nodes.len()
         ));
+        out.push_str(&format!(
+            "Names not listed (look like ids, seen in one package): {}.\n",
+            self.unlisted()
+        ));
         for (name, n) in &self.nodes {
+            if !name_listed(name, n.seen.files) {
+                continue;
+            }
             out.push_str(&format!(
                 "\n## `{name}`\n\nSeen {} times in {} packages. Roots: {}.\n",
                 n.seen.count,
@@ -513,13 +646,20 @@ impl Census {
                 list(&n.roots, 8)
             ));
             if !n.parents.is_empty() {
-                out.push_str(&format!("Parents: {}.\n", list(&n.parents, 12)));
+                out.push_str(&format!(
+                    "Parents: {}.\n",
+                    list(&self.visible(&n.parents), 12)
+                ));
             }
             if n.fields.is_empty() {
                 continue;
             }
             out.push_str("\n| Field | Seen | Kinds | Values |\n|---|---|---|---|\n");
-            for (f, s) in &n.fields {
+            for (f, s) in n
+                .fields
+                .iter()
+                .filter(|(f, s)| name_listed(f, s.seen.files))
+            {
                 let shown = shown_values(f, s, min_files);
                 out.push_str(&format!(
                     "| `{f}` | {} ({} pkg.) | {} | {} |\n",
@@ -606,9 +746,11 @@ fn shown_values<'a>(field: &str, f: &'a FieldStats, min_files: u32) -> Shown<'a>
         .values
         .iter()
         .map(|(k, (kind, s))| (k, kind, s, s.seen.files < min_files))
-        .filter(|(v, kind, _, rare)| {
+        .filter(|(v, kind, s, rare)| {
             !id_like(v)
                 && printable(**kind, v, distinct)
+                // A word one author typed, or an id with no digit, shows up in one package only.
+                && (**kind != Kind::Token || s.seen.files >= MIN_TOKEN_PACKAGES)
                 && (!rare || (enum_shaped && vocabulary(**kind, v)))
         })
         .map(|(k, _, s, rare)| (k, s, rare))
@@ -769,6 +911,32 @@ mod tests {
         }
         // The slide's `objects` array of kind-tagged objects links to the kind nodes.
         assert!(json.contains("\"#root.slide\""), "{json}");
+    }
+
+    #[test]
+    fn all_letter_ids_and_single_words_never_print() {
+        let mut c = Census::new();
+        // Two packages; ids differ, vocabulary repeats. The ids have no digit, so only their
+        // shape and the one-package rule keep them out.
+        for (id, word) in [("QwErTyUiOpA", "Banana"), ("ZxCvBnMaSdF", "Cherry")] {
+            let slide = format!(
+                r#"{{"holder":{{"{id}":{{"kind":"{id}","tag":"{id}","mood":"{word}","answer":"{word}","type":"shared"}}}},"other":{{"type":"shared"}}}}"#
+            );
+            c.add_package(&package(&slide)).unwrap();
+        }
+        let all = c.to_markdown(1) + &c.to_json(1);
+        for secret in ["QwErTyUiOpA", "ZxCvBnMaSdF", "Banana", "Cherry"] {
+            assert!(!all.contains(secret), "{secret}: {all}");
+        }
+        // Shared vocabulary still prints.
+        assert!(all.contains("`shared`"), "{all}");
+        assert!(super::id_shaped("QwErTyUiOpA"));
+        assert!(!super::id_shaped("slide"));
+        for f in [
+            "answer", "option", "face", "lmstext", "choiceid", "label", "caption",
+        ] {
+            assert!(private_field(f), "{f}");
+        }
     }
 
     #[test]

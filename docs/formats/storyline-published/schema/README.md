@@ -59,12 +59,16 @@ object ids, addresses or media. It prints a value only when all of these hold:
    `font…`, `lang…`, `ref`, `link`, `var…`, `data`, `content`, …) and is not a `*` map field;
 3. a token starts with a letter, `_` or `$` (a token that starts with a digit is a generated
    reference);
-4. the value was seen in at least `--min-files` packages (default 1: everything seen once is
+4. a string token was seen in at least two packages, whatever `--min-files` says (a word one
+   author typed, or an id with no digit, shows up in one package only);
+5. the value was seen in at least `--min-files` packages (default 1: everything seen once is
    catalogued). The exception is an enum-shaped field, where the common values already cover 90 %
    of uses: its rarer values are listed too, with their package count, but only when they look
    like format vocabulary (a number, a boolean, or an identifier of at most 32 characters).
 
-Field names get their own filter. A name is printed only when it is an identifier (letters first,
+Field names get their own filter. A name or kind of 9 to 13 letters and digits that mixes upper
+and lower case (the shape of a generated id, and of many camelCase words) is printed only when seen
+in at least two packages; the census says how many names it left out. A name is printed only when it is an identifier (letters first,
 then letters, digits and `_ - $ . :`, at most 40 characters, no id). An object with such a key
 that is not, or with 60 or more keys, or that sits under a keyed collection (`actionGroups`,
 `string_table`, `slideMap`, `colorGroups`), is folded into one `*` field.
