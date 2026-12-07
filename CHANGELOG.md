@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor**
+- Switching a question to Drag and drop no longer turns the Submit button (or any other clickable object) into the thing you drag, which stopped Submit from working. It now picks other objects, and adds a "Drag me" and a "Drop target" if the slide has no suitable pair. Thanks to PhilOB.
+- The Drag and drop form lets you choose which object each row drags, "+ Add item" lets you choose the object to add, and the last row can be switched to another object instead of being stuck. The disabled "+ Add item" button now says the real reason.
+- New option "Show right/wrong states only after Submit" on the Drag and drop form, and switching a question away from Drag and drop clears it.
+
 ## 0.8.8
 
 Spotlights, random numbers and Emphasize triggers, plus two Storyline import fixes. Thanks to Luca for Spotlight, random numbers and Emphasize, and to Nathan for the import fixes and the notes on writing `.story` files.

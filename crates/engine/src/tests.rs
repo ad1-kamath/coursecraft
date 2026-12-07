@@ -2627,20 +2627,122 @@ fn question_hotspot_lifecycle_and_undo() {
     assert_eq!(quiz(&s).regions.len(), 2);
 }
 
+fn add_rect(s: &mut Session, x: f64) -> String {
+    ok(
+        s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#ff0000" },
+            "frame": { "x": x, "y": 200.0, "w": 100.0, "h": 100.0 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn question_set_kind_drag_drop_never_picks_the_submit_button() {
+    let mut s = Session::blank("Title");
+    ok(&mut s, "question.insert", json!({ "slide": "slide1" }));
+    let submit = s.course.slide("slide1").unwrap().objects[0].id.clone();
+    let a = add_rect(&mut s, 100.0);
+    let b = add_rect(&mut s, 400.0);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let q = quiz(&s);
+    assert_eq!(q.drag_items[0].item, a);
+    assert_eq!(q.drag_items[0].target, b);
+    assert!(!q.drag_items.iter().any(|d| d.item == submit));
+    assert!(!q.drop_targets.contains(&submit));
+}
+
+#[test]
+fn question_set_kind_drag_drop_adds_placeholders_on_an_empty_slide() {
+    let mut s = Session::blank("Title");
+    ok(&mut s, "question.insert", json!({ "slide": "slide1" }));
+    let submit = s.course.slide("slide1").unwrap().objects[0].id.clone();
+    // Only the submit button and one ordinary object: not enough for a pair.
+    let only = add_rect(&mut s, 100.0);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let q = slide.question.as_ref().unwrap();
+    assert_ne!(q.drag_items[0].item, submit);
+    assert_ne!(q.drop_targets[0], submit);
+    let name = |id: &str| slide.object(id).unwrap().0.name.clone();
+    assert_eq!(name(&q.drag_items[0].item), "Drag me");
+    assert_eq!(name(&q.drop_targets[0]), "Drop target");
+    assert!(slide.object(&only).is_some());
+    assert!(s.course.is_playable());
+}
+
+#[test]
+fn question_set_kind_away_from_drag_drop_resets_drop_states_on_submit() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    ok(
+        &mut s,
+        "question.set_drag_options",
+        json!({ "slide": "slide1", "drop_states_on_submit": true }),
+    );
+    assert!(quiz(&s).drop_states_on_submit);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "true_false" }),
+    );
+    assert!(!quiz(&s).drop_states_on_submit);
+}
+
+#[test]
+fn question_update_drag_item_can_change_the_dragged_object() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let spare = add_rect(&mut s, 700.0);
+    let first = quiz(&s).drag_items[0].clone();
+    ok(
+        &mut s,
+        "question.update_drag_item",
+        json!({ "slide": "slide1", "item": first.item, "target": first.target, "new_item": spare }),
+    );
+    assert_eq!(quiz(&s).drag_items[0].item, spare);
+    // The target, the old item's replacement and unknown objects are refused.
+    for bad in [first.target.clone(), "nope".to_owned()] {
+        assert!(
+            s.execute(
+                "question.update_drag_item",
+                &json!({ "slide": "slide1", "item": spare, "target": first.target, "new_item": bad })
+            )
+            .is_err()
+        );
+    }
+    assert_eq!(quiz(&s).drag_items[0].item, spare);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(quiz(&s).drag_items[0].item, first.item);
+}
+
 #[test]
 fn question_drag_drop_lifecycle_and_undo() {
     use coursecraft_course::QuestionKind;
     let mut s = mc_session();
-    // Cannot switch to drag_drop with < 2 objects on the slide (0 initially)
-    assert!(
-        s.execute(
-            "question.set_kind",
-            &json!({ "slide": "slide1", "kind": "drag_drop" })
-        )
-        .is_err()
-    );
-
-    // Add 1 object; still < 2 so it must still fail
+    // (Switching with fewer than two usable objects adds placeholders; see
+    // `question_set_kind_drag_drop_adds_placeholders_on_an_empty_slide`.)
     let _obj1 = ok(
         &mut s,
         "object.add",
@@ -2653,14 +2755,6 @@ fn question_drag_drop_lifecycle_and_undo() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        s.execute(
-            "question.set_kind",
-            &json!({ "slide": "slide1", "kind": "drag_drop" })
-        )
-        .is_err()
-    );
-
     // Add a second object so there are 2 objects
     let obj2 = ok(
         &mut s,
@@ -13261,10 +13355,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 28_356, "registry golden table byte length");
+    assert_eq!(table.len(), 28_377, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        5_393_304_979_479_580_901,
+        11_658_387_849_890_252_755,
         "registry golden table FNV-1a hash"
     );
 }

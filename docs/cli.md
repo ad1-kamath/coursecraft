@@ -443,7 +443,7 @@ question.update_region -                        -          {"slide": id, "id": s
 question.remove_region -                        -          {"slide": id, "id": string}
 question.set_markers -                        -          {"slide": id, "markers"?: number, "require_all_regions"?: bool}
 question.add_drag_item -                        -          {"slide": id, "item": string, "target": string}
-question.update_drag_item -                        -          {"slide": id, "item": string, "target": string}
+question.update_drag_item -                        -          {"slide": id, "item": string, "target": string, "new_item"?: string}
 question.remove_drag_item -                        -          {"slide": id, "item": string}
 question.set_drop_targets -                        -          {"slide": id, "targets": [string]}
 question.set_drag_options -                        -          {"slide": id, "snap_to_center"?: bool, "return_if_wrong"?: bool, "one_per_target"?: bool, "drop_states_on_submit"?: bool}

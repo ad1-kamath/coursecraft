@@ -1479,7 +1479,7 @@ fn disabled_controls_show_explanatory_hover_reasons() {
         "drag-drop Remove item",
         "Remove item",
         h_dd.probe_tooltip(remove_item_w.bounds.center()),
-        "At least one drag item is required",
+        "A drag-and-drop question needs at least one item; choose a different object for it instead",
     );
 
     let req_cb = h_dd

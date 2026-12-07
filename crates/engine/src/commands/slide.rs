@@ -833,7 +833,8 @@ pub(super) fn new_bank_slide_with_id(
     };
     ensure_question_support(&mut slide, kind, theme);
     let mut question = default_multiple_choice_question();
-    apply_question_kind(&slide.objects, &mut question, kind)?;
+    let excluded = super::question::drag_excluded(&slide);
+    apply_question_kind(&slide.objects, &excluded, &mut question, kind)?;
     customise(&mut question);
     slide.question = Some(question);
     add_feedback_layers(&mut slide, theme, slide_size);

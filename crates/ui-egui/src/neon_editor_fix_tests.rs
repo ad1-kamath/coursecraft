@@ -424,14 +424,6 @@ fn n101_dependent_trigger_pickers_repair_stale_values() {
 /// `N102`: a drag item needs a different object to land on, and Fill-in has no shuffle.
 #[test]
 fn n102_question_panel_drag_pair_and_fill_in_shuffle() {
-    let one = vec!["a".to_owned()];
-    assert_eq!(crate::question::new_drag_pair(&one, &one), None);
-    let two = vec!["a".to_owned(), "b".to_owned()];
-    assert_eq!(
-        crate::question::new_drag_pair(&one, &two),
-        Some(("a".to_owned(), "b".to_owned()))
-    );
-
     let json = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/hello-course/course.json"

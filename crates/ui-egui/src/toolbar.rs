@@ -952,7 +952,7 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
                 egui::Popup::menu(&question_resp).show(|ui| {
                     for kind in crate::question::ALL_QUESTION_KINDS {
                         if ui
-                            .button(crate::question::question_kind_name(kind))
+                            .button(crate::tl!(crate::question::question_kind_name(kind)))
                             .clicked()
                         {
                             insert_question(editor, kind);
