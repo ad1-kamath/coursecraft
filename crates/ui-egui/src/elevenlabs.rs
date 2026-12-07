@@ -20,11 +20,14 @@ pub enum SpeechSource {
     AiProvider,
     /// The author's own ElevenLabs account.
     ElevenLabs,
+    /// A voice already installed in the operating system (no account, no internet).
+    ThisComputer,
 }
 
 impl SpeechSource {
-    /// The segmented control's labels, in order.
-    pub const ALL: [Self; 2] = [Self::AiProvider, Self::ElevenLabs];
+    /// Every source, in the segmented control's order. The web editor shows
+    /// fewer; see `system_voice::offered_sources`.
+    pub const ALL: [Self; 3] = [Self::AiProvider, Self::ElevenLabs, Self::ThisComputer];
 
     /// Label shown in the segmented control.
     #[must_use]
@@ -32,6 +35,7 @@ impl SpeechSource {
         match self {
             Self::AiProvider => "AI provider",
             Self::ElevenLabs => "ElevenLabs",
+            Self::ThisComputer => "This computer",
         }
     }
 }
@@ -157,7 +161,13 @@ impl Editor {
 
     /// Set the remembered narration source.
     pub fn set_speech_source(&mut self, source: SpeechSource) {
-        self.ui.speech_source = source;
+        // The web editor cannot save system speech to a file.
+        self.ui.speech_source =
+            if cfg!(target_arch = "wasm32") && source == SpeechSource::ThisComputer {
+                SpeechSource::AiProvider
+            } else {
+                source
+            };
     }
 
     /// Hand a finished ElevenLabs list or lookup to the window.

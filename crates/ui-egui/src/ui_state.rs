@@ -806,6 +806,8 @@ pub struct UiState {
     pub elevenlabs: ElevenLabsState,
     /// Which service makes narration. Remembered between windows.
     pub speech_source: SpeechSource,
+    /// Voices installed on this computer and the chosen one.
+    pub system_voices: crate::system_voice::SystemVoicesState,
     /// Personal dictionary, loaded from preferences at start-up.
     pub spell_words: Vec<String>,
     /// The ribbon (M37), drawn above the toolbar when visible.
@@ -897,6 +899,7 @@ impl Default for UiState {
             ai: AiSettingsState::default(),
             elevenlabs: ElevenLabsState::default(),
             speech_source: SpeechSource::default(),
+            system_voices: crate::system_voice::SystemVoicesState::default(),
             spell_words: Vec::new(),
             ribbon: ribbon::RibbonState::default(),
             dock: dock::DockState::default(),
