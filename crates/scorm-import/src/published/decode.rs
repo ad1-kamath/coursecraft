@@ -12,7 +12,6 @@ pub(crate) fn provide_data(text: &str) -> Option<(String, Value)> {
 }
 
 /// `window.globalProvideSvgData('<id>', "<svg…>")`: the id and the SVG text.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) fn provide_svg(text: &str) -> Option<(String, String)> {
     let (id, body) = call(text, "globalProvideSvgData")?;
     Some((id, body.literal()?))

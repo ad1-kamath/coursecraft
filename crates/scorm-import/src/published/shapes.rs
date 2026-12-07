@@ -750,12 +750,6 @@ pub(crate) fn color_with(c: &str, opacity: Option<f64>) -> Option<String> {
     }
 }
 
-/// The fill of a plain drawing, for a state that changes only the fill (M78 Task 5).
-#[allow(dead_code)] // Used by the states (M78 Task 5).
-pub(crate) fn plain_fill(node: &Value) -> Option<String> {
-    plain(node)?.fill
-}
-
 /// The kind JSON of a plain drawing placed in `frame` (slide pixels); `origin` is where the
 /// drawing's `(0, 0)` sits on the slide. A rectangle becomes a `shape`, anything else a
 /// `path`. `None` when there is nothing to draw.

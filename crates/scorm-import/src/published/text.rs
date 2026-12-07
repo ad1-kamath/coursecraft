@@ -479,16 +479,14 @@ fn reference(token: &str, vars: &HashMap<String, Var>) -> Option<String> {
         let quiz = token
             .strip_prefix("_player.")
             .is_some_and(|q| q.contains(".$"));
-        return quiz
-            .then(|| match property {
-                "Score" => Some("Course.ScorePoints"),
-                "PercentScore" => Some("Course.ScorePercent"),
-                "PassScore" => Some("Quiz.PassingPoints"),
-                "PassPercent" => Some("Quiz.PassingPercent"),
-                _ => None,
-            })
-            .flatten()
-            .map(str::to_owned);
+        let builtin = match property {
+            "Score" => "Course.ScorePoints",
+            "PercentScore" => "Course.ScorePercent",
+            "PassScore" => "Quiz.PassingPoints",
+            "PassPercent" => "Quiz.PassingPercent",
+            _ => return None,
+        };
+        return quiz.then(|| builtin.to_owned());
     }
     match variable(token) {
         VarRef::Author(n) if token.starts_with("_player.") => vars.get(n).map(|v| v.name.clone()),
