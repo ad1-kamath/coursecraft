@@ -4212,19 +4212,23 @@ fn compose_inner(
     if !base_hidden {
         push_hotspot_markers(player, &mut items);
     }
+    // Before `apply_panels`, which may insert scrollbar copies and so move the
+    // index where the layer items start.
+    raise_dropped_drag_items(player, slide, base_hidden, layers_start, &mut items);
     apply_panels(player, slide, &mut items, layers_start);
-    raise_dropped_drag_items(player, slide, base_hidden, &mut items);
     remap_interactive_group_hits(player, &mut items);
     items
 }
 
 /// A drag item that has been dropped paints and takes presses above the
-/// question prompt, its response rows and the visible layers, so a learner can
-/// always pick it up again ("a dropped item paints above everything").
+/// question prompt and its response rows, so a learner can pick it up again.
+/// It stays below every visible layer (a feedback popup still covers it).
+/// `layers_start` is the index of the first layer item.
 fn raise_dropped_drag_items(
     player: &Player<'_>,
     slide: &Slide,
     base_hidden: bool,
+    layers_start: usize,
     items: &mut Vec<DrawItem>,
 ) {
     if base_hidden {
@@ -4238,12 +4242,15 @@ fn raise_dropped_drag_items(
         matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id)
             if q.drag_items.iter().any(|d| &d.item == id) && player.state().drops.contains_key(id.as_str()))
     };
-    if !items.iter().any(is_dropped) {
+    let split = layers_start.min(items.len());
+    if !items[..split].iter().any(is_dropped) {
         return;
     }
+    let layer_items = items.split_off(split);
     let (dropped, rest): (Vec<_>, Vec<_>) = std::mem::take(items).into_iter().partition(is_dropped);
     *items = rest;
     items.extend(dropped);
+    items.extend(layer_items);
 }
 
 /// Replace `%Name%` tokens in every text a draw item carries with the variable's value.

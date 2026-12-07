@@ -1641,6 +1641,14 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
             format!("item {final_item:?} is not a base-layer object"),
         ));
     }
+    if final_item != item && drag_excluded(slide).contains(&final_item) {
+        return Err(bad(
+            C,
+            format!(
+                "object {final_item:?} is clickable (or the prompt), so it cannot be a drag item"
+            ),
+        ));
+    }
     let q = slide
         .question
         .as_mut()

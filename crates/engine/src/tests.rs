@@ -2643,6 +2643,36 @@ fn add_rect(s: &mut Session, x: f64) -> String {
 }
 
 #[test]
+fn question_update_drag_item_refuses_a_clickable_new_item() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let submit = s
+        .course
+        .slide("slide1")
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| o.name == "Submit")
+        .unwrap()
+        .id
+        .clone();
+    let first = quiz(&s).drag_items[0].clone();
+    let before = s.course.clone();
+    assert!(
+        s.execute(
+            "question.update_drag_item",
+            &json!({ "slide": "slide1", "item": first.item, "target": first.target, "new_item": submit })
+        )
+        .is_err()
+    );
+    assert_eq!(s.course, before);
+}
+
+#[test]
 fn question_set_kind_drag_drop_never_picks_the_submit_button() {
     let mut s = Session::blank("Title");
     ok(&mut s, "question.insert", json!({ "slide": "slide1" }));
