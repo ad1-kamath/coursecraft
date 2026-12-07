@@ -6,9 +6,9 @@ Source: Discord screenshot plus the file `shm_clockwise_phasor.html` (a three.js
 
 **Why it fails.** Insert › Web Object only takes an `https://` address or a **folder**. There is no
 way to pick a single `.html` file, and the folder must contain a file named exactly `index.html`
-at its top level (`apps/coursecraft/src/files.rs`, `import_web_folder`). His file is
-`shm_clockwise_phasor.html`, so even if he put it in a folder he got
-"The folder needs an index.html file at its top level." If he picked a big folder such as
+at its top level (`apps/coursecraft/src/files.rs`, `import_web_folder`). The file is
+`shm_clockwise_phasor.html`, so even inside a folder AAPhysics got
+"The folder needs an index.html file at its top level." Picking a big folder such as
 Downloads, the 500-file / 100 MB caps would refuse it too.
 
 **Once it is in, it works.** I built a course with the file renamed to `index.html` in a folder,
@@ -20,10 +20,10 @@ published it as Web, and checked it:
 | Web object, Trusted on | Animation runs |
 | Web object, default (locked down) | Animation runs (headless Chrome needed process isolation off to draw WebGL in the isolated frame; a known headless quirk, the page itself needs nothing the sandbox blocks) |
 
-Things to tell him:
+Things to tell AAPhysics:
 - The editor canvas and Preview show a placeholder card ("Plays in the published course"). The
   real page only appears in the **published** course. That can look broken.
-- His page loads three.js, Tailwind and fonts from the internet (unpkg, cdn.tailwindcss.com,
+- The page loads three.js, Tailwind and fonts from the internet (unpkg, cdn.tailwindcss.com,
   Google Fonts). With no internet (or an LMS that blocks those sites) it shows an empty dark box.
 
 **Workaround today:** put the file alone in a new folder, rename it `index.html`, then
@@ -37,12 +37,12 @@ Insert › Web Object › Choose folder…, and publish to see it.
 
 ## 2. Pausing a video at a set time, click to continue (feature exists; hard to find)
 
-What he wants already exists: select the video, move the playhead to the time, and in the
+What AAPhysics wants already exists: select the video, move the playhead to the time, and in the
 inspector's **Cues** section click **Add cue at playhead**, then tick **Pause**. Tested in the
 published web player: the video stopped at exactly 1.50 s, one click resumed it, the next click
 paused it. No trigger is needed.
 
-What went wrong for him: he added a **Pause media** trigger on "user clicks the video". An author
+What went wrong: AAPhysics added a **Pause media** trigger on "user clicks the video". An author
 click trigger on a video replaces the built-in click-to-toggle (by design, triggers.md "Clicking a
 video"), so:
 - the first click pauses (works in the web player: paused at 3.00 s),
