@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "id": "spotlight-demo",
+  "title": "Spotlight demo",
+  "slide_size": { "w": 1280, "h": 720 },
+  "scenes": [
+    {
+      "id": "sc-main",
+      "title": "Main",
+      "slides": [
+        {
+          "id": "s-spot",
+          "title": "Spotlights",
+          "duration_ms": 8000,
+          "objects": [
+            {
+              "id": "note",
+              "kind": { "type": "text", "text": "Spotlights draw the eye to one thing at a time.", "style": { "size": 32 } },
+              "frame": { "x": 80, "y": 80, "w": 1120, "h": 80 }
+            },
+            {
+              "id": "btn-go",
+              "kind": { "type": "button", "label": "Go" },
+              "frame": { "x": 80, "y": 300, "w": 200, "h": 60 }
+            },
+            {
+              "id": "card-bg",
+              "kind": { "type": "shape", "shape": "rounded_rectangle", "fill": "#2E8B57" },
+              "frame": { "x": 480, "y": 280, "w": 300, "h": 120 },
+              "group": "card"
+            },
+            {
+              "id": "card-dot",
+              "kind": { "type": "shape", "shape": "ellipse", "fill": "#FFFFFF" },
+              "frame": { "x": 510, "y": 310, "w": 60, "h": 60 },
+              "group": "card"
+            },
+            {
+              "id": "spot-button",
+              "kind": { "type": "spotlight", "targets": ["btn-go"] },
+              "frame": { "x": 80, "y": 300, "w": 200, "h": 60 },
+              "decorative": true,
+              "timing": { "start_ms": 500, "end_ms": 2500 },
+              "entrance": { "effect": { "type": "grow" }, "duration_ms": 500 },
+              "exit": { "effect": { "type": "fade" }, "duration_ms": 500 }
+            },
+            {
+              "id": "spot-group",
+              "kind": { "type": "spotlight", "targets": ["card"], "hole": "rounded", "veil": "#10204A", "opacity": 0.75, "padding": 16 },
+              "frame": { "x": 480, "y": 280, "w": 300, "h": 120 },
+              "decorative": true,
+              "timing": { "start_ms": 3000, "end_ms": 5000 },
+              "entrance": { "effect": { "type": "shrink" }, "duration_ms": 600 }
+            },
+            {
+              "id": "spot-free",
+              "kind": { "type": "spotlight", "shape": "ellipse" },
+              "frame": { "x": 900, "y": 460, "w": 260, "h": 160 },
+              "decorative": true,
+              "timing": { "start_ms": 5500 },
+              "entrance": { "effect": { "type": "fade" }, "duration_ms": 500 }
+            }
+          ],
+          "groups": [ { "id": "card", "name": "Card" } ]
+        }
+      ]
+    }
+  ]
+}

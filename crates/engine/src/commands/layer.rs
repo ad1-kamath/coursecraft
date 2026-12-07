@@ -292,6 +292,15 @@ pub(super) fn layer_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
             object_map.insert(record.id.clone(), new_group.clone());
             record.id = new_group;
         }
+        // A spotlight in the copy follows the copies of its objects and groups.
+        for object in &mut copy.objects {
+            super::spotlight::remap_copied_targets(&mut object.kind, &|target| {
+                copied_map
+                    .get(target)
+                    .or_else(|| group_map.get(target))
+                    .cloned()
+            });
+        }
 
         let mut layer_map: BTreeMap<String, String> = slide
             .layers

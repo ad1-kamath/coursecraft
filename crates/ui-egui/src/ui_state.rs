@@ -133,6 +133,8 @@ pub enum PlacementTool {
     TextBox,
     Button,
     Shape(ShapeKind),
+    /// Insert › Spotlight with nothing selected: a standalone spotlight with this hole shape.
+    Spotlight(ShapeKind),
     Draw(DrawTool),
     Image {
         src: String,
@@ -157,6 +159,7 @@ impl PlacementTool {
             Self::TextBox => "Text box".to_owned(),
             Self::Button => "Button".to_owned(),
             Self::Shape(kind) => shape_label(*kind).to_owned(),
+            Self::Spotlight(_) => "Spotlight".to_owned(),
             Self::Draw(tool) => tool.label().to_owned(),
             Self::Image { .. } => "Image".to_owned(),
             Self::Audio { .. } => "Audio".to_owned(),
@@ -515,6 +518,9 @@ pub struct CourseUiState {
     pub show_shape_gallery_window: bool,
     /// Optional category filter for the floating shape gallery.
     pub shape_gallery_category: Option<coursecraft_course::ShapeCategory>,
+    /// The shape gallery was opened by Insert › Spotlight: the draw tools are hidden and a
+    /// pick arms [`PlacementTool::Spotlight`].
+    pub shape_gallery_spotlight: bool,
     /// The Insert ▸ Interaction gallery window.
     pub show_interaction_gallery: bool,
     /// Card rects painted by the last open interaction gallery (test hook).
@@ -698,6 +704,7 @@ impl Default for CourseUiState {
             shape_gallery_search_rect: None,
             show_shape_gallery_window: false,
             shape_gallery_category: None,
+            shape_gallery_spotlight: false,
             show_interaction_gallery: false,
             interaction_gallery_rects: Vec::new(),
             show_web_window: false,

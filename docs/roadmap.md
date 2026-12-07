@@ -554,8 +554,11 @@ rebuilt Animations panel; live preview on the canvas.
   whole slide; the player draws each slide through one mesh pass (offset, opacity, scale, mask).
   The gallery draws every transition; Effect Options and the Slide inspector show its options
   with icons; Apply To All was already there.
-- Next: the follow-ups listed in the plan (emphasis trigger action, by word, PowerPoint emphasis
-  and build import, 3-D transitions).
+- Emphasis trigger action **built (2026-12-04)**: `emphasize {object, emphasis}` plays an
+  emphasis when a trigger runs, in the trigger editor and imported from `.story` (Emphasize);
+  spotlight holes follow it.
+- Next: the follow-ups listed in the plan (by word, PowerPoint emphasis and build import, 3-D
+  transitions).
 
 ## M69 Open review items ✅
 
@@ -755,6 +758,22 @@ Seen in SCORMCraft and worth a decision by the owner before they get a milestone
   slides. Today "review/comment workflow" is under "Not planned for now".
 - **Local text to speech** (no cloud key), with captions timed from the speech.
 
+## M78 Spotlight ✅
+
+Merged from upstream, where it is numbered M75 (written in parallel with M75–M77 above).
+
+Design: `docs/superpowers/specs/2026-12-03-spotlight-design.md`. A veil over the slide with holes
+cut where chosen objects or groups are, to draw the learner's eye. Example: `examples/spotlight/`.
+
+- **Built (2026-12-04)**: the `spotlight` object kind (`targets`, `hole`, `shape`, `adjust`, `veil`,
+  `opacity`, `padding`; `docs/spec/course-model.md`) with its validation; the entrance and exit
+  effects Appear, Fade, Grow and Shrink (`SPOTLIGHT_EFFECTS`); one rest sampler in
+  `coursecraft-logic`; veil rendering in `coursecraft-render`; the engine commands; the Insert
+  button and canvas handling; the Spotlight Tools contextual tab.
+- Follow-ups, open: loop preview on the canvas when hovering a gallery tile; a None tile in the
+  gallery; a flipped shape hole inside a rotating group turns the wrong way; soft edges; click
+  blocking under the veil; PowerPoint and `.story` import.
+
 ## `.story` import parity (M56–M65, planned)
 
 Renumbered from M52–M61 at the 0.8.0 merge, since M52–M54 (code review fixes) and M55 (refactor, on hold) were taken. The importer ships as experimental from 0.8.0 (owner decision); `.story` export still waits for the legal check (`docs/contributing.md`).
@@ -831,8 +850,9 @@ the trigger language so it covers what other tools do and more.
   (same window, new tab, popup with a size; browser controls on or off); **set focus** to an
   object (accessibility); **stop all media**; **pause / resume background audio**; **reset
   object states** on the slide; **show layer** with per-action options (hide others, keep).
-- Set variable: **random number** (whole numbers between two values, or between two
-  variables), **append text**, **round** (to n decimals), **modulo**, **min / max**,
+- Set variable: **random number** (whole numbers between two values **built (2026-12-03)**:
+  `{ "random": { "min", "max" } }`, editor and `.story` import; between two variables still
+  to do), **append text**, **round** (to n decimals), **modulo**, **min / max**,
   **absolute value**, **clamp**; and **format** for `%var%` references (decimals, thousands
   separator, leading zeros, time `mm:ss` from milliseconds).
 - Variables: **random initial value** (`@isRandom`), **empty text when zero**

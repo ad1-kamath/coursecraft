@@ -27,7 +27,13 @@ pub struct Tile {
     pub transition: Option<TransitionEffect>,
     /// A table style, drawn as a small styled grid.
     pub table: Option<coursecraft_course::TableStyle>,
+    /// A spotlight effect id, drawn by `sample_spotlight_effect`; `true` for an exit.
+    pub spotlight: Option<(&'static str, bool)>,
     pub selected: bool,
+    /// Why this tile cannot be picked for the current selection (drawn disabled, the reason
+    /// on hover); `None` when it can. A gallery lists every effect and says here which ones
+    /// the selection allows.
+    pub disabled: Option<&'static str>,
 }
 
 /// A built-in theme: its name and the colours `course.set_theme` sets.
@@ -194,6 +200,8 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                     emphasis: None,
                     transition: None,
                     table: None,
+                    spotlight: None,
+                    disabled: None,
                     selected: same_color(&theme.accent.0, t.accent)
                         && same_color(&theme.background.0, t.background)
                         && same_color(&theme.text.0, t.text),
@@ -213,6 +221,8 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                 emphasis: None,
                 transition: None,
                 table: None,
+                spotlight: None,
+                disabled: None,
                 selected: current == Some(0),
             };
             std::iter::once(none)
@@ -228,10 +238,15 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                             emphasis: None,
                             transition: transition_like(d, old.as_ref()),
                             table: None,
+                            spotlight: None,
+                            disabled: None,
                             selected: current == Some(i + 1),
                         }),
                 )
                 .collect()
+        }
+        Gallery::Entrance | Gallery::Exit if spotlight_selection(editor).is_some() => {
+            spotlight_effect_tiles(editor, gallery)
         }
         Gallery::Entrance | Gallery::Exit => {
             let motion = motion_of(gallery);
@@ -246,6 +261,8 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                 emphasis: None,
                 transition: None,
                 table: None,
+                spotlight: None,
+                disabled: None,
                 selected: current == Some(0),
             };
             std::iter::once(none)
@@ -263,12 +280,18 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                         emphasis: None,
                         transition: None,
                         table: None,
+                        spotlight: None,
+                        disabled: None,
                         selected: current == Some(i + 1),
                     }
                 }))
                 .collect()
         }
         Gallery::TableStyles => table_tiles(editor),
+        Gallery::SpotlightReveal | Gallery::SpotlightHide => {
+            let current = super::contextual::spotlight_animation(editor, motion_of(gallery));
+            spotlight_tiles(gallery, current.as_ref(), None)
+        }
         Gallery::Emphasis => coursecraft_course::EMPHASIS
             .iter()
             .map(|d| Tile {
@@ -279,17 +302,106 @@ pub fn tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
                 emphasis: Some(coursecraft_course::EmphasisEffect::new(d.id)),
                 transition: None,
                 table: None,
+                spotlight: None,
+                disabled: None,
                 selected: false,
             })
             .collect(),
     }
 }
 
+/// Why an entrance or exit cannot be one of the general effects: a spotlight plays only
+/// its own (`SPOTLIGHT_EFFECTS`).
+pub(crate) const SPOTLIGHT_ONLY: &str = "A spotlight plays only Appear, Fade, Grow and Shrink";
+/// Why a spotlight effect cannot be picked: the selection mixes a spotlight with other
+/// objects (or holds several spotlights).
+const SPOTLIGHT_ALONE: &str = "Select one spotlight on its own to give it this effect";
+/// Why Emphasis cannot be used: a spotlight has no emphasis.
+const SPOTLIGHT_NO_EMPHASIS: &str = "A spotlight has no emphasis effects";
+
+/// Whether the selection holds a spotlight: `Some(true)` for one spotlight on its own,
+/// `Some(false)` when it is mixed with other objects or there are several, `None` without one.
+fn spotlight_selection(editor: &Editor) -> Option<bool> {
+    let selected = objects(editor);
+    let spots = selected
+        .iter()
+        .filter(|o| matches!(o.kind, coursecraft_course::ObjectKind::Spotlight { .. }))
+        .count();
+    (spots > 0).then_some(spots == 1 && selected.len() == 1)
+}
+
+/// The spotlight registry's tiles for `gallery` (an entrance or exit gallery), with
+/// `current` selected and each one `disabled` for that reason.
+fn spotlight_tiles(
+    gallery: Gallery,
+    current: Option<&Animation>,
+    disabled: Option<&'static str>,
+) -> Vec<Tile> {
+    let exit = motion_of(gallery) == Motion::Exit;
+    coursecraft_course::SPOTLIGHT_EFFECTS
+        .iter()
+        .map(|d| Tile {
+            label: if exit { d.exit_label } else { d.entrance_label },
+            icon: Icon::Sparkle,
+            swatch: None,
+            effect: None,
+            emphasis: None,
+            transition: None,
+            table: None,
+            spotlight: Some((d.id, exit)),
+            selected: current.is_some_and(|a| a.effect.id == d.id),
+            disabled,
+        })
+        .collect()
+}
+
+/// Animations › Entrance or Exit with a spotlight selected: None, the spotlight's own
+/// effects, then every other effect drawn disabled (a spotlight cannot play them).
+fn spotlight_effect_tiles(editor: &Editor, gallery: Gallery) -> Vec<Tile> {
+    let motion = motion_of(gallery);
+    let exit = motion == Motion::Exit;
+    let current = selected_animation(editor, motion);
+    let alone = spotlight_selection(editor) == Some(true);
+    let none = Tile {
+        label: "None",
+        icon: Icon::XCircle,
+        swatch: None,
+        effect: None,
+        emphasis: None,
+        transition: None,
+        table: None,
+        spotlight: None,
+        selected: current.is_none(),
+        disabled: None,
+    };
+    let own = spotlight_tiles(
+        gallery,
+        current.as_ref(),
+        (!alone).then_some(SPOTLIGHT_ALONE),
+    );
+    let others = EFFECTS
+        .iter()
+        .filter(|d| coursecraft_course::spotlight_effect_def(d.id).is_none())
+        .map(|d| Tile {
+            label: d.label(exit),
+            icon: Icon::Sparkle,
+            swatch: None,
+            effect: Some((AnimEffect::new(d.id), exit)),
+            emphasis: None,
+            transition: None,
+            table: None,
+            spotlight: None,
+            selected: false,
+            disabled: Some(SPOTLIGHT_ONLY),
+        });
+    std::iter::once(none).chain(own).chain(others).collect()
+}
+
 fn motion_of(gallery: Gallery) -> Motion {
     match gallery {
         Gallery::Emphasis => Motion::Entrance,
-        Gallery::Exit => Motion::Exit,
-        Gallery::Entrance => Motion::Entrance,
+        Gallery::Exit | Gallery::SpotlightHide => Motion::Exit,
+        Gallery::Entrance | Gallery::SpotlightReveal => Motion::Entrance,
         Gallery::Themes | Gallery::Transitions | Gallery::TableStyles => Motion::Transition,
     }
 }
@@ -299,7 +411,11 @@ pub fn available(editor: &Editor, gallery: Gallery) -> Result<(), &'static str> 
     match gallery {
         Gallery::Themes => Ok(()),
         Gallery::TableStyles => super::contextual::table_available(editor),
+        Gallery::SpotlightReveal | Gallery::SpotlightHide => {
+            super::contextual::spotlight_available(editor)
+        }
         Gallery::Transitions => transition_available(editor),
+        Gallery::Emphasis if spotlight_selection(editor).is_some() => Err(SPOTLIGHT_NO_EMPHASIS),
         Gallery::Entrance | Gallery::Exit | Gallery::Emphasis => animation_available(editor),
     }
 }
@@ -331,6 +447,12 @@ pub fn apply(editor: &mut Editor, gallery: Gallery, index: usize) {
     }
     match gallery {
         Gallery::Emphasis => add_emphasis(editor, index),
+        Gallery::SpotlightReveal | Gallery::SpotlightHide => {
+            if let Some(def) = coursecraft_course::SPOTLIGHT_EFFECTS.get(index) {
+                super::contextual::set_spotlight_effect(editor, motion_of(gallery), def);
+                preview_current(editor, motion_of(gallery));
+            }
+        }
         Gallery::TableStyles => {
             let style = table_styles(editor).get(index).cloned().flatten();
             super::contextual::set_table_style(editor, style);
@@ -359,6 +481,19 @@ pub fn apply(editor: &mut Editor, gallery: Gallery, index: usize) {
             });
             let id = s.id.clone();
             set_transition(editor, &id, transition.as_ref());
+        }
+        Gallery::Entrance | Gallery::Exit if index > 0 && spotlight_selection(editor).is_some() => {
+            // Only the spotlight's own tiles can be picked; None takes the general path.
+            let tiles = spotlight_effect_tiles(editor, gallery);
+            let def = tiles
+                .get(index)
+                .filter(|t| t.disabled.is_none())
+                .and_then(|t| t.spotlight)
+                .and_then(|(id, _)| coursecraft_course::spotlight_effect_def(id));
+            if let Some(def) = def {
+                super::contextual::set_spotlight_effect(editor, motion_of(gallery), def);
+                preview_current(editor, motion_of(gallery));
+            }
         }
         Gallery::Entrance | Gallery::Exit => {
             let motion = motion_of(gallery);
@@ -833,6 +968,7 @@ const TILE: egui::Vec2 = egui::vec2(58.0, 62.0);
 
 /// Draw a tile; returns its response.
 fn tile(ui: &mut Ui, t: &Tile, enabled: bool) -> Response {
+    let enabled = enabled && t.disabled.is_none();
     let p = coursecraft_render::palette(ui.ctx());
     let label = tl!(t.label);
     let sense = if enabled {
@@ -910,6 +1046,23 @@ fn tile(ui: &mut Ui, t: &Tile, enabled: bool) -> Response {
                 super::effect_art::paint_transition(ui.painter(), art, effect, old, new, at);
             }
         }
+        None if t.spotlight.is_some() => {
+            if let Some((id, exit)) = t.spotlight {
+                let at = (enabled && resp.hovered()).then(|| {
+                    ui.ctx().request_repaint();
+                    super::effect_art::hover_shown(ui.input(|i| i.time))
+                });
+                let veil = if enabled { p.text } else { p.text_disabled };
+                let hole = if !enabled {
+                    p.text_disabled
+                } else if exit {
+                    p.danger
+                } else {
+                    p.success
+                };
+                super::effect_art::paint_spotlight(ui.painter(), art, id, exit, veil, hole, at);
+            }
+        }
         None if t.emphasis.is_some() => {
             if let Some(effect) = &t.emphasis {
                 let at = (enabled && resp.hovered()).then(|| {
@@ -969,17 +1122,23 @@ fn tile(ui: &mut Ui, t: &Tile, enabled: bool) -> Response {
         FontId::proportional(10.5),
         ink,
     );
-    crate::widgets::with_pointer(resp, enabled).on_hover_text(label)
+    let resp = crate::widgets::with_pointer(resp, enabled);
+    match t.disabled {
+        Some(reason) => resp.on_hover_text(format!("{label}\n{}", tl!(reason))),
+        None => resp.on_hover_text(label),
+    }
 }
 
 /// One effect tile (the Animate panel's effect gallery uses the ribbon's tiles): `effect`
 /// drawn by its own sample function, or the None tile.
+/// `disabled` draws it disabled, with that reason on hover.
 pub fn effect_tile(
     ui: &mut Ui,
     label: &'static str,
     effect: Option<AnimEffect>,
     exit: bool,
     selected: bool,
+    disabled: Option<&'static str>,
 ) -> Response {
     let t = Tile {
         label,
@@ -989,6 +1148,35 @@ pub fn effect_tile(
         emphasis: None,
         transition: None,
         table: None,
+        spotlight: None,
+        disabled,
+        selected,
+    };
+    tile(ui, &t, true)
+}
+
+/// One spotlight effect tile (the Animate panel's gallery for a spotlight), drawn by
+/// `sample_spotlight_effect`.
+pub fn spotlight_effect_tile(
+    ui: &mut Ui,
+    def: &'static coursecraft_course::SpotlightEffectDef,
+    exit: bool,
+    selected: bool,
+) -> Response {
+    let t = Tile {
+        label: if exit {
+            def.exit_label
+        } else {
+            def.entrance_label
+        },
+        icon: Icon::Sparkle,
+        swatch: None,
+        effect: None,
+        emphasis: None,
+        transition: None,
+        table: None,
+        spotlight: Some((def.id, exit)),
+        disabled: None,
         selected,
     };
     tile(ui, &t, true)
@@ -1008,6 +1196,8 @@ pub fn emphasis_tile(
         emphasis: Some(effect),
         transition: None,
         table: None,
+        spotlight: None,
+        disabled: None,
         selected: false,
     };
     tile(ui, &t, true)
@@ -1090,7 +1280,10 @@ pub fn show(
         });
     });
     let hovered_index = hovered;
-    let hovered = hovered.and_then(|i| tiles.get(i));
+    // A disabled tile previews nothing.
+    let hovered = hovered
+        .and_then(|i| tiles.get(i))
+        .filter(|t| t.disabled.is_none());
     if let Some(index) = picked {
         editor.ui.hover_preview.clear();
         apply(editor, gallery, index);
@@ -1463,6 +1656,8 @@ fn table_tiles(editor: &Editor) -> Vec<Tile> {
             effect: None,
             emphasis: None,
             transition: None,
+            spotlight: None,
+            disabled: None,
             selected: current.as_ref().is_some_and(|c| {
                 style
                     .as_ref()

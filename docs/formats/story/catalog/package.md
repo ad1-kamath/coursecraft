@@ -25,7 +25,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses AI-generated captions | 🟡 | ignored |
 | `@description-10` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
@@ -79,7 +79,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses background audio | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 3 (3) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
@@ -101,7 +101,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses closed captions | 🟡 | ignored |
 | `@description-10` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
@@ -123,14 +123,14 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses the Complete course trigger action | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-2052` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 2 (2) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `CustomFeedbackColors`
 
@@ -138,12 +138,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6 (6) |  |  | ❓ | ignored |
+| (element) | 6 (6) |  | Feature manifest entry: the project uses theme colours for question feedback | 🟡 | ignored |
 | `@description-10` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 4 (4) | text |  | ❓ | ignored |
+| `@description-7` | 4 (4) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 6 (6) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `CustomShapeName`
@@ -152,7 +152,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Feature manifest entry: the project uses custom object names | 🟡 | ignored |
 | `@description-10` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
@@ -189,7 +189,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 31 (31) |  |  | ❓ | ignored |
+| (element) | 31 (31) |  | Feature manifest entry: the project uses the newer text rendering | 🟡 | ignored |
 | `@description-10` | 22 (22) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 17 (17) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 22 (22) | text | Feature description in one interface language | 🟡 | ignored |
@@ -204,7 +204,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses disabled triggers | 🟡 | ignored |
 | `@description-10` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
@@ -217,12 +217,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6 (6) |  |  | ❓ | ignored |
+| (element) | 6 (6) |  | Feature manifest entry: the project uses feedback master settings | 🟡 | ignored |
 | `@description-10` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 6 (6) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 4 (4) | text |  | ❓ | ignored |
+| `@description-7` | 4 (4) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 6 (6) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `MediaLibrary`
@@ -231,7 +231,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
+| (element) | 2 (2) |  | Feature manifest entry: the project uses the media library | 🟡 | ignored |
 | `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
@@ -245,7 +245,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses accessibility text in the media library | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
@@ -258,7 +258,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Feature manifest entry: the project uses the modern button style | 🟡 | ignored |
 | `@description-10` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
@@ -273,7 +273,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 29 (29) |  |  | ❓ | ignored |
+| (element) | 29 (29) |  | Feature manifest entry: the project uses the modern player | 🟡 | ignored |
 | `@description-10` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 15 (15) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 20 (20) | text | Feature description in one interface language | 🟡 | ignored |
@@ -288,12 +288,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses tracking several quizzes | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `NotesTextStyles`
@@ -302,7 +302,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses text styles in slide notes | 🟡 | ignored |
 | `@description-10` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
@@ -325,7 +325,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 30 (30) |  |  | ❓ | ignored |
+| (element) | 30 (30) |  | Feature manifest entry: the project uses paragraph formatting kept in placeholders | 🟡 | ignored |
 | `@description-10` | 21 (21) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 16 (16) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 21 (21) | text | Feature description in one interface language | 🟡 | ignored |
@@ -348,7 +348,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 4 (4) |  |  | ❓ | ignored |
+| (element) | 4 (4) |  | Feature manifest entry: the project uses random number values in Set variable | 🟡 | ignored |
 | `@description-10` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
@@ -382,7 +382,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses rounded corners on shapes | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 2 (2) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
@@ -396,12 +396,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses slide numbers | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `SoundCompressionOption`
@@ -410,7 +410,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1 (1) |  |  | ❓ | ignored |
+| (element) | 1 (1) |  | Feature manifest entry: the project uses a sound compression setting | 🟡 | ignored |
 | `@description-10` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 1 (1) | text | Feature description in one interface language | 🟡 | ignored |
@@ -423,7 +423,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
+| (element) | 2 (2) |  | Feature manifest entry: the project uses tables | 🟡 | ignored |
 | `@description-10` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
@@ -436,12 +436,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3 (3) |  |  | ❓ | ignored |
+| (element) | 3 (3) |  | Feature manifest entry: the project uses scrolling text (second version) | 🟡 | ignored |
 | `@description-10` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 1 (1) | token | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 2 (2) | text |  | ❓ | ignored |
+| `@description-7` | 2 (2) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 3 (3) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `TextScrolling3`
@@ -450,12 +450,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (5) |  |  | ❓ | ignored |
+| (element) | 5 (5) |  | Feature manifest entry: the project uses scrolling text (third version) | 🟡 | ignored |
 | `@description-10` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 5 (5) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 3 (3) | text |  | ❓ | ignored |
+| `@description-7` | 3 (3) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 5 (5) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `TextStyles`
@@ -464,12 +464,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 7 (7) |  |  | ❓ | ignored |
+| (element) | 7 (7) |  | Feature manifest entry: the project uses text styles | 🟡 | ignored |
 | `@description-10` | 7 (7) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 3 (3) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 7 (7) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1036` | 7 (7) | text | Feature description in one interface language | 🟡 | ignored |
-| `@description-7` | 4 (4) | text |  | ❓ | ignored |
+| `@description-7` | 4 (4) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
 | `@fixable` | 7 (7) | bool | Whether an older build can drop the feature | 🟡 | ignored |
 
 ### `TextToSpeech`
@@ -478,12 +478,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 4 (4) |  |  | ❓ | ignored |
-| `@description-10` | 2 (2) | text |  | ❓ | ignored |
-| `@description-1033` | 2 (2) | text |  | ❓ | ignored |
-| `@description-1036` | 2 (2) | text |  | ❓ | ignored |
-| `@description-7` | 2 (2) | text |  | ❓ | ignored |
-| `@fixable` | 2 (2) | bool |  | ❓ | ignored |
+| (element) | 4 (4) |  | Feature manifest entry: the project uses text-to-speech | 🟡 | ignored |
+| `@description-10` | 2 (2) | text | Name of the feature in Spanish (language id 10) | 🟡 | ignored |
+| `@description-1033` | 2 (2) | text | Name of the feature in English (language id 1033) | 🟡 | ignored |
+| `@description-1036` | 2 (2) | text | Name of the feature in French (language id 1036) | 🟡 | ignored |
+| `@description-7` | 2 (2) | text | Name of the feature in German (language id 7) | 🟡 | ignored |
+| `@fixable` | 2 (2) | bool | Whether an older build can still open the project by dropping the feature | 🟡 | ignored |
 
 ### `TriggersSeekTimeline`
 
@@ -491,7 +491,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2 (2) |  |  | ❓ | ignored |
+| (element) | 2 (2) |  | Feature manifest entry: the project uses the seek timeline trigger action | 🟡 | ignored |
 | `@description-10` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 2 (2) | text | Feature description in one interface language | 🟡 | ignored |
@@ -512,7 +512,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (9) |  |  | ❓ | ignored |
+| (element) | 9 (9) |  | Feature manifest entry: the project uses the newer font scaling | 🟡 | ignored |
 | `@description-10` | 9 (9) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1031` | 4 (4) | text | Feature description in one interface language | 🟡 | ignored |
 | `@description-1033` | 9 (9) | text | Feature description in one interface language | 🟡 | ignored |

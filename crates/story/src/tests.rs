@@ -128,6 +128,11 @@ fn package() -> Vec<u8> {
 
 /// The test project with `media` as the picture's file.
 fn package_with(media: &[u8]) -> Vec<u8> {
+    package_with_slide(media, &slide_a())
+}
+
+/// The test project with `media` as the picture's file and `slide` as its first slide.
+fn package_with_slide(media: &[u8], slide: &str) -> Vec<u8> {
     let hash = md5_hex(media);
     zip(&[
         ("story/story.xml", story_xml(&hash, media.len()).into_bytes()),
@@ -139,7 +144,7 @@ fn package_with(media: &[u8]) -> Vec<u8> {
             "story/_rels/story.xml.rels",
             br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="slide" Target="/story/slides/slide.xml" Id="RslideA" /><Relationship Type="slide" Target="/story/slides/slide2.xml" Id="RslideB" /></Relationships>"#.to_vec(),
         ),
-        ("story/slides/slide.xml", slide_a().into_bytes()),
+        ("story/slides/slide.xml", slide.as_bytes().to_vec()),
         ("story/slides/slide2.xml", slide_b().into_bytes()),
         ("story/media/R5abcdefghij.jpg", media.to_vec()),
         ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
@@ -309,6 +314,88 @@ fn triggers_map_targets_conditions_and_layers() {
         &layer.triggers[0].when,
         Event::TimelineReaches { ms: 1500, layer: Some(l), .. } if l == &layer.id
     ));
+}
+
+#[test]
+fn a_random_value_imports_as_a_random_range() {
+    let slide = slide_a().replace(
+        &format!(r#"<other varG="{VAR_SCORE}" op="add" dblVal="1" />"#),
+        &format!(
+            r#"<other varG="{VAR_SCORE}" op="ass" dblVal="0" useRandom="true" randomMin="1" randomMax="20" />"#
+        ),
+    );
+    assert_ne!(slide, slide_a(), "the test trigger was found");
+    let c = import_story(&package_with_slide(PNG_1X1, &slide), "T")
+        .unwrap()
+        .course;
+    let action = &c.scenes[0].slides[0].triggers[1].action;
+    let Action::SetVariable {
+        variable,
+        op,
+        value: Some(coursecraft_course::ValueSource::Random { random }),
+    } = action
+    else {
+        panic!("not a random set_variable: {action:?}");
+    };
+    assert_eq!(variable, "Score");
+    assert_eq!(*op, coursecraft_course::VarOp::Assign);
+    assert_eq!(random.whole_bounds(), Some((1, 20)));
+}
+
+#[test]
+fn emphasize_plays_the_emphasis_stored_on_its_target() {
+    const PULSE: &str = "22222222-0000-0000-0000-00000000e001";
+    const FLASH: &str = "22222222-0000-0000-0000-00000000e002";
+    const SPIN: &str = "22222222-0000-0000-0000-00000000e003";
+    let emph = |anim: &str| {
+        format!(
+            r#"<trig type="user"><data event="OnClick" action="Emphasize" actSubType="next"><emphasisAnimationData ShapeGuid="{BUTTON}" EmphasisAnimationGuid="{anim}" /></data><condLst /></trig>"#
+        )
+    };
+    let slide = slide_a()
+        .replace(
+            &format!(r#"<btn g="{BUTTON}" name="Next">"#),
+            &format!(
+                r#"<btn g="{BUTTON}" name="Next"><animEffect><emphAnims><pulseEmphasisAnimation g="{PULSE}" dur="PT0.75S" amt="high" eas="out" /><flashEmphasisAnimation g="{FLASH}" dur="PT0.5S" amt="medium" eas="in" /><spinEmphasisAnimation g="{SPIN}" dur="PT1S" /></emphAnims></animEffect>"#
+            ),
+        )
+        .replace(
+            "<trigLst>\n      <trig",
+            &format!("<trigLst>{}{}{}\n      <trig", emph(PULSE), emph(FLASH), emph(SPIN)),
+        );
+    assert_ne!(slide, slide_a(), "the test markup was found");
+    let imported = import_story(&package_with_slide(PNG_1X1, &slide), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let button = &s.objects[1].id;
+    let plays: Vec<(&str, u32, String)> = s
+        .triggers
+        .iter()
+        .filter_map(|t| match &t.action {
+            Action::Emphasize { object, emphasis } => {
+                assert_eq!(object, button);
+                Some((
+                    emphasis.effect.id.as_str(),
+                    emphasis.duration_ms,
+                    format!("{:?}", emphasis.easing),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        plays,
+        [
+            ("grow_shrink", 750, "EaseOut".to_owned()),
+            ("blink", 500, "EaseIn".to_owned())
+        ]
+    );
+    assert!(
+        imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.kind == NoteKind::Trigger && n.detail.contains("spinEmphasisAnimation"))
+    );
 }
 
 #[test]
@@ -2740,4 +2827,78 @@ fn story_report_lists_the_fonts_section() {
              names the file uses).\nNo open font stands in for: Brush Script MT (shown as Inter)."
         )
     );
+}
+
+#[test]
+fn same_side_rounded_corners_import_as_round_same_side() {
+    use coursecraft_course::ShapeKind;
+    // `r` rounds the top pair and `l` the bottom: `r="0.5" l="0"` is an arch.
+    let shapes = r#"
+  <roundSameSideCorner g="a1" name="Arch"><loc l="100" t="100" r="300" b="400" />
+    <bG><solidFill><clr><srgbClr val="007A86" /></clr></solidFill></bG>
+    <prstGeom><roundSameSideCorner vertexSet="true" l="0" r="0.5" /></prstGeom></roundSameSideCorner>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let arch = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape { shape, adjust, .. } = &arch.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(*shape, ShapeKind::RoundSameSide);
+    assert_eq!(adjust, &[0.5]);
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("roundSameSideCorner")),
+        "no longer reported as not imported"
+    );
+}
+
+#[test]
+fn a_member_left_behind_by_a_group_resize_draws_at_its_state_copy_size() {
+    // The group (and the card's state copies) were scaled to 75%; the card's own
+    // `loc` and text margins still give the old size. The player draws the copy.
+    let card = |g: &str, x: f32, own_r: f32, own_b: f32| {
+        format!(
+            r#"<roundRect g="{g}" name="Card {g}" parentG="grp" zOrder="0"><loc l="{x}" t="100" r="{own_r}" b="{own_b}" />
+    <bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG>
+    <text>{text}</text><textMargin l="15" t="230" r="15" b="10" /><bounds l="15" t="230" r="{br}" b="{bb}" /><margins l="0" t="0" r="0" b="0" />
+    <stateLst><state name="Normal"><shapeLst><roundRect g="{g}n"><loc l="0" t="0" r="280.8" b="270" />
+      <bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG>
+      <text>{text}</text><textMargin l="11" t="172" r="11" b="7" /><bounds l="11" t="172" r="269.8" b="263" /><margins l="0" t="0" r="0" b="0" /></roundRect></shapeLst></state></stateLst></roundRect>"#,
+            text = doc("Words", 12),
+            br = own_r - x - 15.0,
+            bb = own_b - 100.0 - 10.0,
+        )
+    };
+    let shapes = format!(
+        r#"{stale}{fresh}
+  <group g="grp" name="Cards" zOrder="0"><loc l="40" t="100" r="320.8" b="370" /></group>
+  {outside}"#,
+        stale = card("c1", 40.0, 414.4, 460.0),
+        // Agrees with its group: keeps its own size.
+        fresh = card("c2", 40.0, 320.8, 370.0),
+        // Not in a group: keeps its own size whatever its copy says.
+        outside = card("c3", 400.0, 774.4, 460.0).replace(r#" parentG="grp""#, ""),
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).unwrap();
+    let size = |o: &coursecraft_course::Object| {
+        (
+            (o.frame.w * 10.0).round() / 10.0,
+            (o.frame.h * 10.0).round() / 10.0,
+        )
+    };
+    let stale = by_name("Card c1");
+    assert_eq!(size(stale), (280.8, 270.0));
+    let ObjectKind::Shape { text: Some(t), .. } = &stale.kind else {
+        panic!("a shape with text")
+    };
+    let insets = t.style.insets.expect("text margins");
+    assert_eq!((insets.left, insets.top, insets.bottom), (11.0, 172.0, 7.0));
+    let fresh = by_name("Card c2");
+    assert_eq!(size(fresh), (280.8, 270.0));
+    let outside = by_name("Card c3");
+    assert_eq!(size(outside), (374.4, 360.0));
 }

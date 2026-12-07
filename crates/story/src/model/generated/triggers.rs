@@ -348,9 +348,9 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         JumpToScene = "jumpToScene",
-        /// `Emphasize`: ❓ Not studied yet.
+        /// `Emphasize`: Plays one emphasis effect stored on the target → `emphasize`.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: mapped.
         Emphasize = "Emphasize",
         /// `jumpToFileUrl`: Open `other@open`: web and mail links → `open_url`; local files are reported.
         ///
@@ -380,9 +380,9 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         ExecuteJavaScript = "executeJavaScript",
-        /// `stopMedia`: ❓ Not studied yet.
+        /// `stopMedia`: Stops a media object → `stop_media`.
         ///
-        /// ❓ Import: unreviewed.
+        /// ✅ Import: mapped.
         StopMedia = "stopMedia",
     }
 }
@@ -860,11 +860,11 @@ element! {
         positive_completion: Flag = "positiveCompletion",
         /// `@randomMax`: Highest random number.
         ///
-        /// 🟡 Import: ignored. Seen as: int [0.0 … 20.0].
+        /// 🟡 Import: mapped. Seen as: int [0.0 … 20.0].
         random_max: Num = "randomMax",
         /// `@randomMin`: Lowest random number.
         ///
-        /// 🟡 Import: ignored. Seen as: int [0.0 … 9.0].
+        /// 🟡 Import: mapped. Seen as: int [0.0 … 9.0].
         random_min: Num = "randomMin",
         /// `@resumeG`: Target of `ResumeTimeline`, read as `@pauseG`.
         ///
@@ -876,7 +876,7 @@ element! {
         time: Duration = "time",
         /// `@useRandom`: Assign a random number between `@randomMin` and `@randomMax`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// 🟡 Import: mapped. Seen as: bool.
         use_random: Flag = "useRandom",
         /// `@useVar`: Take the value from a variable instead of a literal.
         ///

@@ -59,6 +59,7 @@ fn every_context_has_its_tabs_and_they_end_with_publish() {
         Context::Video,
         Context::Audio,
         Context::Table,
+        Context::Spotlight,
         Context::Question,
     ] {
         let tabs: Vec<_> = CONTEXT_TABS
@@ -442,6 +443,7 @@ fn contextual_caption_colours_reach_aa_contrast_in_both_themes() {
         Context::Audio,
         Context::Table,
         Context::Icon,
+        Context::Spotlight,
         Context::Question,
     ];
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
@@ -467,4 +469,241 @@ fn contextual_caption_colours_reach_aa_contrast_in_both_themes() {
             );
         }
     }
+}
+
+/// A shape, a second shape, a shape inside a scrolling panel, a spotlight linked to the first
+/// shape and a standalone spotlight.
+fn spotlights() -> serde_json::Value {
+    serde_json::json!([
+        {
+            "id": "sh1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 100, "y": 100, "w": 200, "h": 120 }
+        },
+        {
+            "id": "sh2",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#445566" },
+            "frame": { "x": 500, "y": 100, "w": 100, "h": 80 }
+        },
+        {
+            "id": "sc1",
+            "kind": { "type": "scroll_panel", "content_height": 600.0 },
+            "frame": { "x": 600, "y": 300, "w": 200, "h": 200 }
+        },
+        {
+            "id": "inpanel",
+            "panel": "sc1",
+            "kind": { "type": "shape", "shape": "ellipse", "fill": "#778899" },
+            "frame": { "x": 620, "y": 320, "w": 60, "h": 60 }
+        },
+        {
+            "id": "sp1",
+            "name": "Linked spotlight",
+            "kind": { "type": "spotlight", "targets": ["sh1"] },
+            "frame": { "x": 100, "y": 100, "w": 200, "h": 120 },
+            "entrance": { "effect": { "type": "fade" }, "duration_ms": 500 },
+            "exit": { "effect": { "type": "fade" }, "duration_ms": 500 }
+        },
+        {
+            "id": "sp2",
+            "kind": { "type": "spotlight", "shape": "rounded_rectangle" },
+            "frame": { "x": 300, "y": 300, "w": 150, "h": 100 }
+        }
+    ])
+}
+
+fn spotlight_kind(h: &TestHarness, id: &str) -> ObjectKind {
+    h.editor
+        .session
+        .course
+        .slide("sl1")
+        .and_then(|s| s.object(id))
+        .map(|(o, _)| o.kind.clone())
+        .expect("spotlight")
+}
+
+#[test]
+fn spotlight_selected_shows_spotlight_tools() {
+    let mut h = harness(spotlights(), false);
+    assert!(h.find_text("Spotlight Tools").is_none());
+    h.editor.selection.object = Some("sp1".into());
+    frames(&mut h, 2);
+    assert!(
+        super::contextual::contexts(&h.editor).contains(&Context::Spotlight),
+        "a spotlight needs Spotlight Tools"
+    );
+    let caption = h.find_text("Spotlight Tools").expect("caption drawn");
+    let format = h
+        .find_texts("Format")
+        .into_iter()
+        .find(|p| (p.y - caption.y).abs() < 4.0 && p.x > caption.x)
+        .expect("Format tab");
+    h.click_at(format);
+    frames(&mut h, 2);
+    assert_eq!(h.editor.ui.ribbon.tab, "spotlight_format");
+    for text in [
+        "Targets",
+        "Veil",
+        "Hole",
+        "Reveal",
+        "Hide",
+        "Link\nSelected",
+    ] {
+        assert!(h.find_text(text).is_some(), "{text:?} is not drawn");
+    }
+    // The spotlight with other objects selected (to link them) keeps the tab.
+    h.editor.selection.set_many(["sp1", "sh2"]);
+    frames(&mut h, 2);
+    assert!(super::contextual::contexts(&h.editor).contains(&Context::Spotlight));
+    assert_eq!(h.editor.ui.ribbon.tab, "spotlight_format");
+    // Two spotlights are not one spotlight to edit.
+    h.editor.selection.set_many(["sp1", "sp2"]);
+    frames(&mut h, 2);
+    assert!(
+        super::contextual::available(&h.editor, ContextOp::SpotlightUnlink).is_err(),
+        "two spotlights selected"
+    );
+}
+
+#[test]
+fn opacity_slider_dispatches_set_style() {
+    let mut h = harness(spotlights(), false);
+    h.editor.selection.object = Some("sp1".into());
+    h.editor.ui.ribbon.tab = "spotlight_format";
+    frames(&mut h, 3);
+    let label = h.find_text("Opacity").expect("Opacity label");
+    let field = h
+        .find_text_containing("60")
+        .filter(|p| (p.y - label.y).abs() < 4.0 && p.x > label.x)
+        .expect("opacity field at 60 %");
+    let before = h.editor.session.revision;
+    h.set_field(field, "25");
+    frames(&mut h, 2);
+    let ObjectKind::Spotlight { opacity, .. } = spotlight_kind(&h, "sp1") else {
+        panic!("spotlight");
+    };
+    assert!((opacity - 0.25).abs() < 0.001, "{opacity}");
+    assert!(h.editor.session.revision > before);
+    // Padding goes through the same command, in slide pixels.
+    super::contextual::set_spotlight_style(&mut h.editor, serde_json::json!({ "padding": 20.0 }));
+    let ObjectKind::Spotlight { padding, .. } = spotlight_kind(&h, "sp1") else {
+        panic!("spotlight");
+    };
+    assert!((padding - 20.0).abs() < 0.001, "{padding}");
+}
+
+#[test]
+fn reveal_gallery_lists_four_effects() {
+    let mut h = harness(spotlights(), false);
+    h.editor.selection.object = Some("sp1".into());
+    frames(&mut h, 2);
+    let reveal = super::gallery::tiles(&h.editor, spec::Gallery::SpotlightReveal);
+    let labels: Vec<_> = reveal.iter().map(|t| t.label).collect();
+    assert_eq!(labels, ["Appear", "Fade in", "Grow", "Close in"]);
+    assert!(
+        reveal.iter().all(|t| t.spotlight.is_some()),
+        "drawn by sample"
+    );
+    let selected: Vec<_> = reveal
+        .iter()
+        .filter(|t| t.selected)
+        .map(|t| t.label)
+        .collect();
+    assert_eq!(selected, ["Fade in"]);
+    let hide = super::gallery::tiles(&h.editor, spec::Gallery::SpotlightHide);
+    let labels: Vec<_> = hide.iter().map(|t| t.label).collect();
+    assert_eq!(labels, ["Disappear", "Fade out", "Open", "Close"]);
+    // A pick sets the effect and keeps the duration.
+    super::gallery::apply(&mut h.editor, spec::Gallery::SpotlightReveal, 2);
+    let entrance = h
+        .editor
+        .session
+        .course
+        .slide("sl1")
+        .and_then(|s| s.object("sp1"))
+        .and_then(|(o, _)| o.entrance.clone())
+        .expect("entrance");
+    assert_eq!(entrance.effect.id, "grow");
+    assert_eq!(entrance.duration_ms, 500);
+    // The tile art runs the sample: half way into Grow the hole is half its size.
+    let half = super::effect_art::spotlight_sample("grow", false, Some(0.5));
+    assert!((half.hole_scale - 0.5).abs() < 0.01, "{half:?}");
+}
+
+#[test]
+fn link_selected_disabled_with_reason_for_scroll_panel_target() {
+    let mut h = harness(spotlights(), false);
+    h.editor.selection.object = Some("sp1".into());
+    frames(&mut h, 2);
+    assert!(
+        super::contextual::available(&h.editor, ContextOp::SpotlightLink).is_err(),
+        "nothing else is selected"
+    );
+    h.editor.selection.set_many(["sp1", "inpanel"]);
+    let reason = super::contextual::available(&h.editor, ContextOp::SpotlightLink)
+        .expect_err("an object in a scrolling panel cannot be linked");
+    assert!(reason.contains("scrolling panel"), "{reason}");
+    h.editor.selection.set_many(["sp1", "sh2"]);
+    assert_eq!(
+        super::contextual::available(&h.editor, ContextOp::SpotlightLink),
+        Ok(())
+    );
+    super::contextual::run(&mut h.editor, ContextOp::SpotlightLink, &mut Vec::new());
+    let ObjectKind::Spotlight { targets, .. } = spotlight_kind(&h, "sp1") else {
+        panic!("spotlight");
+    };
+    assert_eq!(targets, ["sh1", "sh2"]);
+    super::contextual::run(&mut h.editor, ContextOp::SpotlightUnlink, &mut Vec::new());
+    let ObjectKind::Spotlight { targets, .. } = spotlight_kind(&h, "sp1") else {
+        panic!("spotlight");
+    };
+    assert!(targets.is_empty(), "{targets:?}");
+}
+
+#[test]
+fn link_selected_links_a_whole_group_by_its_id() {
+    let mut objects = grouped_shapes();
+    if let Some(list) = objects.as_array_mut() {
+        list.push(serde_json::json!({
+            "id": "sp9",
+            "kind": { "type": "spotlight", "shape": "ellipse" },
+            "frame": { "x": 400, "y": 300, "w": 100, "h": 100 }
+        }));
+    }
+    let mut h = harness(objects, false);
+    h.editor.selection.set_many(["sp9", "sh1", "lbl1"]);
+    super::contextual::run(&mut h.editor, ContextOp::SpotlightLink, &mut Vec::new());
+    let ObjectKind::Spotlight { targets, .. } = spotlight_kind(&h, "sp9") else {
+        panic!("spotlight");
+    };
+    assert_eq!(targets, ["grp1"]);
+}
+
+#[test]
+fn hole_choice_hidden_for_standalone() {
+    let mut h = harness(spotlights(), false);
+    h.editor.selection.object = Some("sp2".into());
+    h.editor.ui.ribbon.tab = "spotlight_format";
+    frames(&mut h, 3);
+    let ribbon = h.editor.ui.ribbon.rect;
+    assert!(h.find_text_in("Match Object", ribbon).is_none());
+    assert!(h.find_text_in("Change Shape", ribbon).is_some());
+    super::contextual::set_spotlight_shape(&mut h.editor, coursecraft_course::ShapeKind::Ellipse);
+    let ObjectKind::Spotlight { shape, .. } = spotlight_kind(&h, "sp2") else {
+        panic!("spotlight");
+    };
+    assert_eq!(shape, Some(coursecraft_course::ShapeKind::Ellipse));
+
+    h.editor.selection.object = Some("sp1".into());
+    frames(&mut h, 3);
+    let ribbon = h.editor.ui.ribbon.rect;
+    assert!(h.find_text_in("Match Object", ribbon).is_some());
+    assert!(h.find_text_in("Change Shape", ribbon).is_none());
+    let ellipse = ContextOp::SpotlightHole(coursecraft_course::SpotlightHole::Ellipse);
+    super::contextual::run(&mut h.editor, ellipse, &mut Vec::new());
+    let ObjectKind::Spotlight { hole, .. } = spotlight_kind(&h, "sp1") else {
+        panic!("spotlight");
+    };
+    assert_eq!(hole, coursecraft_course::SpotlightHole::Ellipse);
+    assert!(super::contextual::selected(&h.editor, ellipse));
 }

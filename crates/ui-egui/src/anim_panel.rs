@@ -30,6 +30,9 @@ pub struct CardState<'a> {
     pub easing: &'a mut Easing,
     /// The text sequence, when the object has text to play in parts.
     pub sequence: Option<&'a mut coursecraft_course::Sequence>,
+    /// The card is for a spotlight: its gallery allows only the spotlight's own effects
+    /// (`SPOTLIGHT_EFFECTS`) and draws the others disabled; no options.
+    pub spotlight: bool,
 }
 
 const CATEGORIES: [(EffectCategory, &str); 4] = [
@@ -45,7 +48,13 @@ pub fn effect_label(exit: bool, id: &str) -> &'static str {
     if id == "none" {
         return "None";
     }
-    coursecraft_course::effect_def(id).map_or("Unknown effect", |d| d.label(exit))
+    coursecraft_course::effect_def(id)
+        .map(|d| d.label(exit))
+        .or_else(|| {
+            coursecraft_course::spotlight_effect_def(id)
+                .map(|d| if exit { d.exit_label } else { d.entrance_label })
+        })
+        .unwrap_or("Unknown effect")
 }
 
 /// Draw one Entrance or Exit card. Returns whether the animation changed.
@@ -67,7 +76,10 @@ pub fn show_card(
         .inner_margin(egui::Margin::same(coursecraft_render::SPACE_MD as i8))
         .show(ui, |ui| {
             ui.set_width((card_w - 2.0 * (coursecraft_render::SPACE_MD + 1.0)).max(60.0));
-            if let Some(id) = effect_picker(ui, which, state.effect, state.fx, pv, preview) {
+            let spotlight = state.spotlight;
+            if let Some(id) =
+                effect_picker(ui, which, state.effect, state.fx, spotlight, pv, preview)
+            {
                 if id != "none" {
                     pv.picked(&id);
                 }
@@ -81,9 +93,16 @@ pub fn show_card(
                 return;
             }
             if state.fx.id != *state.effect {
-                *state.fx = state.fx.switched_to(state.effect);
+                // A spotlight effect takes no options.
+                *state.fx = if spotlight {
+                    AnimEffect::new(state.effect.as_str())
+                } else {
+                    state.fx.switched_to(state.effect)
+                };
             }
-            changed |= option_rows(ui, exit, state.fx);
+            if !spotlight {
+                changed |= option_rows(ui, exit, state.fx);
+            }
             changed |= duration_row(ui, state.duration_ms);
             changed |= easing_row(ui, state.easing);
             if let Some(sequence) = state.sequence {
@@ -132,6 +151,7 @@ fn effect_picker(
     which: &'static str,
     effect: &str,
     fx: &AnimEffect,
+    spotlight: bool,
     pv: &mut PreviewState,
     preview: &mut Option<PanelPreview>,
 ) -> Option<String> {
@@ -167,6 +187,17 @@ fn effect_picker(
             FontId::new(18.0, egui::FontFamily::Name("phosphor".into())),
             p.text_secondary,
         );
+    } else if spotlight {
+        let ink = if exit { p.danger } else { p.success };
+        crate::ribbon::effect_art::paint_spotlight(
+            ui.painter(),
+            art,
+            effect,
+            exit,
+            p.text,
+            ink,
+            None,
+        );
     } else {
         let mut shown = fx.clone();
         if shown.id != effect {
@@ -192,7 +223,11 @@ fn effect_picker(
     egui::Popup::menu(&resp)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            picked = effect_gallery(ui, exit, effect, fx, pv, preview);
+            picked = if spotlight {
+                spotlight_gallery(ui, exit, effect)
+            } else {
+                effect_gallery(ui, exit, effect, fx, pv, preview)
+            };
             if picked.is_some() {
                 ui.close();
             }
@@ -215,7 +250,68 @@ fn tile(
     } else {
         Some(AnimEffect::new(id))
     };
-    crate::ribbon::gallery::effect_tile(ui, effect_label(exit, id), effect, exit, current)
+    crate::ribbon::gallery::effect_tile(ui, effect_label(exit, id), effect, exit, current, None)
+}
+
+/// A spotlight's gallery: None and its own effects, then every other effect drawn disabled
+/// (a spotlight cannot play them). Returns the picked id.
+fn spotlight_gallery(ui: &mut Ui, exit: bool, current: &str) -> Option<String> {
+    let p = coursecraft_render::palette(ui.ctx());
+    let mut picked = None;
+    ui.set_width(6.0 * 60.0 + 12.0);
+    egui::ScrollArea::vertical()
+        .max_height(440.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                if tile(
+                    ui,
+                    exit,
+                    "none",
+                    &AnimEffect::new("none"),
+                    current == "none",
+                )
+                .clicked()
+                {
+                    picked = Some("none".to_owned());
+                }
+                for def in coursecraft_course::SPOTLIGHT_EFFECTS {
+                    let r = crate::ribbon::gallery::spotlight_effect_tile(
+                        ui,
+                        def,
+                        exit,
+                        current == def.id,
+                    );
+                    if r.clicked() {
+                        picked = Some(def.id.to_owned());
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(tl!(crate::ribbon::gallery::SPOTLIGHT_ONLY))
+                    .size(11.0)
+                    .color(p.text_secondary),
+            );
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                for d in EFFECTS
+                    .iter()
+                    .filter(|d| coursecraft_course::spotlight_effect_def(d.id).is_none())
+                {
+                    crate::ribbon::gallery::effect_tile(
+                        ui,
+                        d.label(exit),
+                        Some(AnimEffect::new(d.id)),
+                        exit,
+                        false,
+                        Some(crate::ribbon::gallery::SPOTLIGHT_ONLY),
+                    );
+                }
+            });
+        });
+    picked
 }
 
 /// The gallery: search, None, Recent, then every effect under its category. Returns the

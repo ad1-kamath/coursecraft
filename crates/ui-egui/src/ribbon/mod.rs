@@ -418,6 +418,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::Slider
         | UiAction::Dial
         | UiAction::Marker
+        | UiAction::Spotlight
         | UiAction::ScrollPanel => {
             if state {
                 Err(STATE)
@@ -650,12 +651,15 @@ fn run_ui(
         UiAction::MediaLibrary => editor.ui.show_media_library = true,
         UiAction::Shape => {
             editor.ui.shape_gallery_category = None;
+            editor.ui.shape_gallery_spotlight = false;
             editor.ui.show_shape_gallery_window = true;
         }
         UiAction::Caption => {
             editor.ui.shape_gallery_category = Some(coursecraft_course::ShapeCategory::Callouts);
+            editor.ui.shape_gallery_spotlight = false;
             editor.ui.show_shape_gallery_window = true;
         }
+        UiAction::Spotlight => crate::toolbar::insert_spotlight(editor, requests),
         UiAction::Video => crate::toolbar::insert_video(editor, requests),
         UiAction::Audio => crate::toolbar::insert_audio(editor, requests),
         UiAction::RecordNarration => editor.open_record_narration(),
@@ -819,6 +823,10 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::AnimationPainter => editor.animation_painter_armed(),
         UiAction::TextBox => editor.ui.placement_tool == Some(crate::PlacementTool::TextBox),
         UiAction::Button => editor.ui.placement_tool == Some(crate::PlacementTool::Button),
+        UiAction::Spotlight => matches!(
+            editor.ui.placement_tool,
+            Some(crate::PlacementTool::Spotlight(_))
+        ),
         UiAction::Shape => matches!(
             editor.ui.placement_tool,
             Some(crate::PlacementTool::Shape(_) | crate::PlacementTool::Draw(_))
@@ -1451,7 +1459,11 @@ fn show_group(
     blocked: Option<&'static str>,
     requests: &mut Vec<EditorRequest>,
 ) -> f32 {
-    let visible_items: Vec<&'static Item> = group.items.iter().filter(|i| !i.is_hidden()).collect();
+    let visible_items: Vec<&'static Item> = group
+        .items
+        .iter()
+        .filter(|i| !i.is_hidden() && shown_for_selection(editor, i.action))
+        .collect();
     let launcher = group.launcher.filter(|a| !a.is_hidden());
     let p = coursecraft_render::palette(ui.ctx());
     let caption = tl!(group.label);
@@ -1546,6 +1558,15 @@ fn show_group(
     let r = inner.response.rect;
     separator(ui, r);
     r.width() + 8.0 + ui.spacing().item_spacing.x
+}
+
+/// Whether the selection draws this control (contextual controls that only fit some objects,
+/// such as the spotlight's hole choices).
+fn shown_for_selection(editor: &Editor, action: Action) -> bool {
+    match action {
+        Action::Ui(UiAction::Context(op)) => contextual::shown(editor, op),
+        _ => true,
+    }
 }
 
 /// The keyboard shortcut of a control, from the command registry or the shell
@@ -1669,6 +1690,14 @@ fn control(
                 contextual::table_size_field(editor, ui, item, op, width, enabled),
                 None,
             ),
+            Action::Ui(UiAction::Context(
+                op @ (spec::ContextOp::SpotlightOpacity
+                | spec::ContextOp::SpotlightPadding
+                | spec::ContextOp::SpotlightDuration(_)),
+            )) => (
+                contextual::spotlight_field(editor, ui, item, op, width, enabled),
+                None,
+            ),
             _ => (
                 contextual::number_field(editor, ui, item, spec::FrameField::X, width, enabled),
                 None,
@@ -1696,7 +1725,13 @@ fn control(
                 | UiAction::Caption
                 | UiAction::Question
                 | UiAction::Effect(spec::EffectOp::Options(_))
-                | UiAction::Context(spec::ContextOp::TableMargins)
+                | UiAction::Context(
+                    spec::ContextOp::TableMargins
+                        | spec::ContextOp::SpotlightTargets
+                        | spec::ContextOp::SpotlightVeil
+                        | spec::ContextOp::SpotlightShape
+                        | spec::ContextOp::SpotlightEasing(_)
+                )
         )
     );
     if enabled && !menu_only && (main.clicked() || main.double_clicked()) {
@@ -2257,6 +2292,12 @@ fn menu(
         Menu::Ui(UiMenu::TableShading) => contextual::shading_menu(editor, ui),
         Menu::Ui(UiMenu::TableBorders) => contextual::borders_menu(editor, ui),
         Menu::Ui(UiMenu::TableMargins) => contextual::margins_menu(editor, ui),
+        Menu::Ui(UiMenu::SpotlightTargets) => contextual::spotlight_targets_menu(editor, ui),
+        Menu::Ui(UiMenu::SpotlightVeil) => contextual::spotlight_veil_menu(editor, ui),
+        Menu::Ui(UiMenu::SpotlightShapes) => contextual::spotlight_shapes_menu(editor, ui),
+        Menu::Ui(UiMenu::SpotlightEasing(motion)) => {
+            contextual::spotlight_easing_menu(editor, ui, motion);
+        }
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
         Menu::Ui(UiMenu::Arrange) => {
             let mut action = None;

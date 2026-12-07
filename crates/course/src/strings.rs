@@ -431,7 +431,8 @@ fn walk_object<S: StringSink>(
         | ObjectKind::Timer { .. }
         | ObjectKind::ProgressMeter { .. }
         | ObjectKind::Web { .. }
-        | ObjectKind::Lottie { .. } => {}
+        | ObjectKind::Lottie { .. }
+        | ObjectKind::Spotlight { .. } => {}
     }
     if let Some(description) = &object.description {
         out.emit(

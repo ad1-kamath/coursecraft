@@ -1478,6 +1478,8 @@ fn content_node(
             }
             (AccessRole::Text, text)
         }
+        // A spotlight is a visual veil with no reading-order node.
+        ObjectKind::Spotlight { .. } => return None,
         ObjectKind::Image { .. } | ObjectKind::Lottie { .. } | ObjectKind::Web { .. } => {
             let label = object
                 .description
@@ -2939,6 +2941,7 @@ fn item_text(item: &DrawItem) -> Option<String> {
         | Visual::SequenceButton { .. }
         | Visual::ScrollPanel { .. }
         | Visual::HotspotMarker
+        | Visual::Spotlight { .. }
         | Visual::RegionOutline { .. }
         | Visual::Path(_)
         | Visual::Icon(_) => None,
@@ -3343,6 +3346,7 @@ fn member_text_or_alt(player: &Player<'_>, member: &Object, state_name: &str) ->
         | ObjectKind::Video { .. }
         | ObjectKind::ScrollPanel { .. }
         | ObjectKind::Web { .. }
+        | ObjectKind::Spotlight { .. }
         | ObjectKind::Lottie { .. } => member
             .description
             .as_deref()
@@ -3415,6 +3419,7 @@ fn object_label(player: &Player<'_>, slide: &Slide, id: &str) -> Option<String> 
         | ObjectKind::Video { .. }
         | ObjectKind::ScrollPanel { .. }
         | ObjectKind::Web { .. }
+        | ObjectKind::Spotlight { .. }
         | ObjectKind::Lottie { .. } => None,
     };
     text.or_else(|| {
@@ -3446,6 +3451,8 @@ fn object_role_word<'a>(course: &'a Course, kind: &ObjectKind) -> &'a str {
         ObjectKind::ScrollPanel { .. } => "scrollPanel",
         ObjectKind::Web { .. } => "webObject",
         ObjectKind::Lottie { .. } => "animation",
+        // A spotlight has no node; the word is never spoken.
+        ObjectKind::Spotlight { .. } => "shape",
         ObjectKind::Text { .. } => "item",
     };
     course.chrome_string(key)

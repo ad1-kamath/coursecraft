@@ -6,11 +6,11 @@
 use crate::model::{Flag, Guid, Num};
 
 element! {
-    /// `<Action>`: ❓ Not studied yet.
+    /// `<Action>`: Player trigger action.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `triggerdata`.
     Action = "Action" {
@@ -30,11 +30,11 @@ element! {
 }
 
 element! {
-    /// `<BlockGuid>`: ❓ Not studied yet.
+    /// `<BlockGuid>`: Player data block id.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `resources`.
     BlockGuid = "BlockGuid" {
@@ -62,11 +62,11 @@ element! {
 }
 
 element! {
-    /// `<EnableResultsIcons>`: ❓ Not studied yet.
+    /// `<EnableResultsIcons>`: Show result icons in the player menu.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     EnableResultsIcons = "EnableResultsIcons" {
@@ -86,11 +86,11 @@ element! {
 }
 
 element! {
-    /// `<IsMaster>`: ❓ Not studied yet.
+    /// `<IsMaster>`: Whether the player settings are the master copy.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `textlabels`.
     IsMaster = "IsMaster" {
@@ -98,11 +98,11 @@ element! {
 }
 
 element! {
-    /// `<IsUserDefinedTitle>`: ❓ Not studied yet.
+    /// `<IsUserDefinedTitle>`: Whether the author typed the title shown in the player.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     IsUserDefinedTitle = "IsUserDefinedTitle" {
@@ -110,11 +110,11 @@ element! {
 }
 
 element! {
-    /// `<LanguageControlsTextDirection>`: ❓ Not studied yet.
+    /// `<LanguageControlsTextDirection>`: The player language sets the text direction.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     LanguageControlsTextDirection = "LanguageControlsTextDirection" {
@@ -122,11 +122,11 @@ element! {
 }
 
 element! {
-    /// `<MenuFlow>`: ❓ Not studied yet.
+    /// `<MenuFlow>`: How the menu lets the learner move (free or restricted)
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     MenuFlow = "MenuFlow" {
@@ -134,11 +134,11 @@ element! {
 }
 
 element! {
-    /// `<Modified>`: ❓ Not studied yet.
+    /// `<Modified>`: Whether the player settings were changed from the preset.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `textlabels`.
     Modified = "Modified" {
@@ -158,11 +158,11 @@ element! {
 }
 
 element! {
-    /// `<NextButtonType>`: ❓ Not studied yet.
+    /// `<NextButtonType>`: Kind of the player's Next button.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     NextButtonType = "NextButtonType" {
@@ -170,11 +170,11 @@ element! {
 }
 
 element! {
-    /// `<PreviousButtonType>`: ❓ Not studied yet.
+    /// `<PreviousButtonType>`: Kind of the player's Previous button.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     PreviousButtonType = "PreviousButtonType" {
@@ -182,11 +182,11 @@ element! {
 }
 
 element! {
-    /// `<SearchBoxInMenuTab>`: ❓ Not studied yet.
+    /// `<SearchBoxInMenuTab>`: Show the search box in the menu tab.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     SearchBoxInMenuTab = "SearchBoxInMenuTab" {
@@ -194,11 +194,11 @@ element! {
 }
 
 element! {
-    /// `<ShowClosedCaptionsControl>`: ❓ Not studied yet.
+    /// `<ShowClosedCaptionsControl>`: Show the captions control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowClosedCaptionsControl = "ShowClosedCaptionsControl" {
@@ -206,11 +206,11 @@ element! {
 }
 
 element! {
-    /// `<ShowFullscreenControl>`: ❓ Not studied yet.
+    /// `<ShowFullscreenControl>`: Show the full screen control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowFullscreenControl = "ShowFullscreenControl" {
@@ -218,11 +218,11 @@ element! {
 }
 
 element! {
-    /// `<ShowPlaybackSpeedControl>`: ❓ Not studied yet.
+    /// `<ShowPlaybackSpeedControl>`: Show the playback speed control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowPlaybackSpeedControl = "ShowPlaybackSpeedControl" {
@@ -230,11 +230,11 @@ element! {
 }
 
 element! {
-    /// `<ShowPresenter>`: ❓ Not studied yet.
+    /// `<ShowPresenter>`: Show the presenter.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowPresenter = "ShowPresenter" {
@@ -242,11 +242,11 @@ element! {
 }
 
 element! {
-    /// `<ShowSeekBar>`: ❓ Not studied yet.
+    /// `<ShowSeekBar>`: Show the seek bar.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowSeekBar = "ShowSeekBar" {
@@ -254,11 +254,11 @@ element! {
 }
 
 element! {
-    /// `<ShowSettingsControl>`: ❓ Not studied yet.
+    /// `<ShowSettingsControl>`: Show the settings control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowSettingsControl = "ShowSettingsControl" {
@@ -266,11 +266,11 @@ element! {
 }
 
 element! {
-    /// `<ShowVolumeControl>`: ❓ Not studied yet.
+    /// `<ShowVolumeControl>`: Show the volume control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ShowVolumeControl = "ShowVolumeControl" {
@@ -278,11 +278,11 @@ element! {
 }
 
 element! {
-    /// `<SubmitButtonType>`: ❓ Not studied yet.
+    /// `<SubmitButtonType>`: Kind of the player's Submit button.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     SubmitButtonType = "SubmitButtonType" {
@@ -290,11 +290,11 @@ element! {
 }
 
 element! {
-    /// `<TimerFormat>`: ❓ Not studied yet.
+    /// `<TimerFormat>`: How the player shows the timer.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     TimerFormat = "TimerFormat" {
@@ -318,9 +318,9 @@ element! {
 }
 
 element! {
-    /// `<accessibilitysettings>`: ❓ Not studied yet.
+    /// `<accessibilitysettings>`: Player accessibility settings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     Accessibilitysettings = "accessibilitysettings" {
@@ -332,9 +332,9 @@ element! {
 }
 
 element! {
-    /// `<browseroptions>`: ❓ Not studied yet.
+    /// `<browseroptions>`: Window options for opening content.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `triggerdata`.
     Browseroptions = "browseroptions" {
@@ -414,9 +414,9 @@ token_enum! {
 }
 
 element! {
-    /// `<browsersettings>`: ❓ Not studied yet.
+    /// `<browsersettings>`: Browser and window size settings of the published player.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `navigationsettings`.
     Browsersettings = "browsersettings" {
@@ -460,11 +460,11 @@ element! {
 }
 
 element! {
-    /// `<chromeless>`: ❓ Not studied yet.
+    /// `<chromeless>`: Player without its frame.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Chromeless = "chromeless" {
@@ -482,9 +482,9 @@ element! {
 }
 
 element! {
-    /// `<color>`: ❓ Not studied yet.
+    /// `<color>`: One player colour: name, value, alpha, gradient stop.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `colors`, `group_colors`.
     ///
@@ -494,9 +494,9 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: int [0.0 … 100.0].
         alpha: Num = "alpha",
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the player colour slot.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
         /// `@rgb`: ❓ Not studied yet.
         ///
@@ -510,25 +510,25 @@ element! {
 }
 
 element! {
-    /// `<color_group>`: ❓ Not studied yet.
+    /// `<color_group>`: Group of player colours.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `frame_colors`.
     ///
     /// Holds: `group_colors`.
     ColorGroup = "color_group" {
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the group of player colour slots.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
     }
 }
 
 element! {
-    /// `<colors>`: ❓ Not studied yet.
+    /// `<colors>`: List of player colours.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `fill`.
     ///
@@ -538,17 +538,17 @@ element! {
 }
 
 element! {
-    /// `<colorscheme>`: ❓ Not studied yet.
+    /// `<colorscheme>`: Player colour scheme.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
     /// Holds: `frame_colors`.
     Colorscheme = "colorscheme" {
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the player colour scheme.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
         /// `@theme`: ❓ Not studied yet.
         ///
@@ -568,9 +568,9 @@ element! {
 }
 
 element! {
-    /// `<control_options>`: ❓ Not studied yet.
+    /// `<control_options>`: Player control options.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -580,9 +580,9 @@ element! {
 }
 
 element! {
-    /// `<courseThumbnail>`: ❓ Not studied yet.
+    /// `<courseThumbnail>`: Course thumbnail picture.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     CourseThumbnail = "courseThumbnail" {
@@ -612,9 +612,9 @@ element! {
 }
 
 element! {
-    /// `<customColors>`: ❓ Not studied yet.
+    /// `<customColors>`: Custom player colours.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -624,9 +624,9 @@ element! {
 }
 
 element! {
-    /// `<dark>`: ❓ Not studied yet.
+    /// `<dark>`: Dark variant of the player theme.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `customColors`.
     ///
@@ -646,9 +646,9 @@ element! {
 }
 
 element! {
-    /// `<fill>`: ❓ Not studied yet.
+    /// `<fill>`: Player colour fill: kind and rotation.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `accent`, `color`, `pageBackground`.
     ///
@@ -666,9 +666,9 @@ element! {
 }
 
 element! {
-    /// `<frame_colors>`: ❓ Not studied yet.
+    /// `<frame_colors>`: Colours of the player frame.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `colorscheme`, `unifiedcolorscheme`.
     ///
@@ -678,9 +678,9 @@ element! {
 }
 
 element! {
-    /// `<glossary>`: ❓ Not studied yet.
+    /// `<glossary>`: Player glossary.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -690,9 +690,9 @@ element! {
 }
 
 element! {
-    /// `<group_colors>`: ❓ Not studied yet.
+    /// `<group_colors>`: Colours of one player colour group.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `color_group`.
     ///
@@ -734,9 +734,9 @@ element! {
 }
 
 element! {
-    /// `<items>`: ❓ Not studied yet.
+    /// `<items>`: List of items.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `links`, `resources`.
     ///
@@ -746,9 +746,9 @@ element! {
 }
 
 element! {
-    /// `<light>`: ❓ Not studied yet.
+    /// `<light>`: Light variant of the player theme.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `customColors`.
     ///
@@ -758,9 +758,9 @@ element! {
 }
 
 element! {
-    /// `<link>`: ❓ Not studied yet.
+    /// `<link>`: Player resource link.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `items`.
     ///
@@ -790,9 +790,9 @@ element! {
 }
 
 element! {
-    /// `<links>`: ❓ Not studied yet.
+    /// `<links>`: Player resource links.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -816,9 +816,9 @@ token_enum! {
 }
 
 element! {
-    /// `<listitem>`: ❓ Not studied yet.
+    /// `<listitem>`: One player list item.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `listitems`.
     Listitem = "listitem" {
@@ -834,9 +834,9 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: int [-1.0 … 2.0].
         index: Num = "index",
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the list item.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
         /// `@value`: ❓ Not studied yet.
         ///
@@ -846,9 +846,9 @@ element! {
 }
 
 element! {
-    /// `<listitems>`: ❓ Not studied yet.
+    /// `<listitems>`: Player list items.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `optionlist`.
     ///
@@ -868,9 +868,9 @@ element! {
 }
 
 element! {
-    /// `<logo>`: ❓ Not studied yet.
+    /// `<logo>`: Player logo picture.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     Logo = "logo" {
@@ -890,9 +890,9 @@ element! {
 }
 
 element! {
-    /// `<logoAltTextOptions>`: ❓ Not studied yet.
+    /// `<logoAltTextOptions>`: Alt text of the player logo.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -914,9 +914,9 @@ element! {
 }
 
 element! {
-    /// `<navigationsettings>`: ❓ Not studied yet.
+    /// `<navigationsettings>`: Player navigation settings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -960,9 +960,9 @@ token_enum! {
 }
 
 element! {
-    /// `<option>`: ❓ Not studied yet.
+    /// `<option>`: One player option.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `global_publishcompression`, `options`.
     ///
@@ -988,9 +988,9 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: int [80.0 … 100.0].
         jpeg: Num = "jpeg",
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the player option.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
         /// `@normalizeAudio`: ❓ Not studied yet.
         ///
@@ -1012,25 +1012,25 @@ element! {
 }
 
 element! {
-    /// `<optiongroup>`: ❓ Not studied yet.
+    /// `<optiongroup>`: Group of player options.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `optiongroups`.
     ///
     /// Holds: `options`.
     Optiongroup = "optiongroup" {
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the group of player options.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
     }
 }
 
 element! {
-    /// `<optiongroups>`: ❓ Not studied yet.
+    /// `<optiongroups>`: List of player option groups.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `control_options`.
     ///
@@ -1040,25 +1040,25 @@ element! {
 }
 
 element! {
-    /// `<optionlist>`: ❓ Not studied yet.
+    /// `<optionlist>`: List of player options.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `options`.
     ///
     /// Holds: `listitems`.
     Optionlist = "optionlist" {
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the list of player options.
         ///
-        /// ❓ Import: ignored. Seen as: token.
+        /// 🟡 Import: ignored. Seen as: token.
         name: String = "name",
     }
 }
 
 element! {
-    /// `<options>`: ❓ Not studied yet.
+    /// `<options>`: Player options.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `option`, `optiongroup`, `publishtoword`.
     ///
@@ -1080,9 +1080,9 @@ element! {
 }
 
 element! {
-    /// `<pageBackground>`: ❓ Not studied yet.
+    /// `<pageBackground>`: Background of the page around the player.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `dark`, `light`.
     ///
@@ -1130,9 +1130,9 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: bool.
         modified: Flag = "modified",
-        /// `@name`: ❓ Not studied yet.
+        /// `@name`: Name of the player preset.
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         name: String = "name",
         /// `@product`: ❓ Not studied yet.
         ///
@@ -1162,11 +1162,11 @@ element! {
 }
 
 element! {
-    /// `<playerType>`: ❓ Not studied yet.
+    /// `<playerType>`: Kind of player: `unified` (the modern player) or `classic`.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     PlayerType = "playerType" {
@@ -1174,9 +1174,9 @@ element! {
 }
 
 element! {
-    /// `<properties>`: ❓ Not studied yet.
+    /// `<properties>`: Player properties.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `option`.
     ///
@@ -1186,9 +1186,9 @@ element! {
 }
 
 element! {
-    /// `<property>`: ❓ Not studied yet.
+    /// `<property>`: One player property: name and value.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `properties`.
     Property = "property" {
@@ -1204,9 +1204,9 @@ element! {
 }
 
 element! {
-    /// `<resources>`: ❓ Not studied yet.
+    /// `<resources>`: Player resources.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -1234,9 +1234,9 @@ token_enum! {
 }
 
 element! {
-    /// `<resumesettings>`: ❓ Not studied yet.
+    /// `<resumesettings>`: Player resume settings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `navigationsettings`.
     Resumesettings = "resumesettings" {
@@ -1252,11 +1252,11 @@ element! {
 }
 
 element! {
-    /// `<righttoleft>`: ❓ Not studied yet.
+    /// `<righttoleft>`: Right-to-left player layout.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Righttoleft = "righttoleft" {
@@ -1264,11 +1264,11 @@ element! {
 }
 
 element! {
-    /// `<searchboxinmenutab>`: ❓ Not studied yet.
+    /// `<searchboxinmenutab>`: Show the search box in the menu tab.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Searchboxinmenutab = "searchboxinmenutab" {
@@ -1276,9 +1276,9 @@ element! {
 }
 
 element! {
-    /// `<settingsAnalytics>`: ❓ Not studied yet.
+    /// `<settingsAnalytics>`: Hash of the player settings, for analytics.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     SettingsAnalytics = "settingsAnalytics" {
@@ -1290,11 +1290,11 @@ element! {
 }
 
 element! {
-    /// `<showclosedcaptionscontrol>`: ❓ Not studied yet.
+    /// `<showclosedcaptionscontrol>`: Show the captions control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Showclosedcaptionscontrol = "showclosedcaptionscontrol" {
@@ -1302,11 +1302,11 @@ element! {
 }
 
 element! {
-    /// `<showseekbar>`: ❓ Not studied yet.
+    /// `<showseekbar>`: Show the seek bar.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Showseekbar = "showseekbar" {
@@ -1314,11 +1314,11 @@ element! {
 }
 
 element! {
-    /// `<showsettingscontrol>`: ❓ Not studied yet.
+    /// `<showsettingscontrol>`: Show the settings control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Showsettingscontrol = "showsettingscontrol" {
@@ -1326,11 +1326,11 @@ element! {
 }
 
 element! {
-    /// `<showvolumecontrol>`: ❓ Not studied yet.
+    /// `<showvolumecontrol>`: Show the volume control.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     Showvolumecontrol = "showvolumecontrol" {
@@ -1400,7 +1400,7 @@ element! {
     ///
     /// 🟡 Import: parsed.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `strings`.
     StringEl = "string" {
@@ -1416,9 +1416,9 @@ element! {
 }
 
 element! {
-    /// `<strings>`: ❓ Not studied yet.
+    /// `<strings>`: Player text strings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `textlabels`.
     ///
@@ -1428,9 +1428,9 @@ element! {
 }
 
 element! {
-    /// `<terms>`: ❓ Not studied yet.
+    /// `<terms>`: Glossary terms.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `glossary`.
     Terms = "terms" {
@@ -1452,9 +1452,9 @@ token_enum! {
 }
 
 element! {
-    /// `<textlabels>`: ❓ Not studied yet.
+    /// `<textlabels>`: Player text labels for one language.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///
@@ -1476,11 +1476,11 @@ element! {
 }
 
 element! {
-    /// `<themeKind>`: ❓ Not studied yet.
+    /// `<themeKind>`: Player theme kind (light, dark or custom)
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `player`.
     ThemeKind = "themeKind" {
@@ -1488,9 +1488,9 @@ element! {
 }
 
 element! {
-    /// `<themecolor>`: ❓ Not studied yet.
+    /// `<themecolor>`: Player theme colour.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `color`.
     ///
@@ -1500,9 +1500,9 @@ element! {
 }
 
 element! {
-    /// `<trigger>`: ❓ Not studied yet.
+    /// `<trigger>`: Player trigger.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `triggers`.
     ///
@@ -1536,9 +1536,9 @@ element! {
 }
 
 element! {
-    /// `<triggerdata>`: ❓ Not studied yet.
+    /// `<triggerdata>`: Player trigger data.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `trigger`.
     ///
@@ -1776,9 +1776,9 @@ element! {
 }
 
 element! {
-    /// `<triggers>`: ❓ Not studied yet.
+    /// `<triggers>`: Player triggers.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `link`.
     ///
@@ -1788,9 +1788,9 @@ element! {
 }
 
 element! {
-    /// `<unifiedcolorscheme>`: ❓ Not studied yet.
+    /// `<unifiedcolorscheme>`: Player colour scheme shared by classic and modern players.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `player`.
     ///

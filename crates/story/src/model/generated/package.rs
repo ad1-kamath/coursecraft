@@ -6,9 +6,9 @@
 use crate::model::{Flag, Num};
 
 element! {
-    /// `<AiCaptions>`: ❓ Not studied yet.
+    /// `<AiCaptions>`: Feature manifest entry: the project uses AI-generated captions.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     AiCaptionsUpper = "AiCaptions" {
@@ -60,9 +60,9 @@ element! {
 }
 
 element! {
-    /// `<BackgroundAudio>`: ❓ Not studied yet.
+    /// `<BackgroundAudio>`: Feature manifest entry: the project uses background audio.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     BackgroundAudioUpper = "BackgroundAudio" {
@@ -102,9 +102,9 @@ element! {
 }
 
 element! {
-    /// `<ClosedCaptions>`: ❓ Not studied yet.
+    /// `<ClosedCaptions>`: Feature manifest entry: the project uses closed captions.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     ClosedCaptions = "ClosedCaptions" {
@@ -144,9 +144,9 @@ element! {
 }
 
 element! {
-    /// `<CompleteCourseTrigger>`: ❓ Not studied yet.
+    /// `<CompleteCourseTrigger>`: Feature manifest entry: the project uses the Complete course trigger action.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     CompleteCourseTrigger = "CompleteCourseTrigger" {
@@ -170,21 +170,21 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_2052: String = "description-2052",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
-        /// `@fixable`: ❓ Not studied yet.
+        /// `@fixable`: Whether an older build can still open the project by dropping the feature.
         ///
-        /// ❓ Import: ignored. Seen as: bool.
+        /// 🟡 Import: ignored. Seen as: bool.
         fixable: Flag = "fixable",
     }
 }
 
 element! {
-    /// `<CustomFeedbackColors>`: ❓ Not studied yet.
+    /// `<CustomFeedbackColors>`: Feature manifest entry: the project uses theme colours for question feedback.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     CustomFeedbackColors = "CustomFeedbackColors" {
@@ -204,9 +204,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -216,9 +216,9 @@ element! {
 }
 
 element! {
-    /// `<CustomShapeName>`: ❓ Not studied yet.
+    /// `<CustomShapeName>`: Feature manifest entry: the project uses custom object names.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     CustomShapeName = "CustomShapeName" {
@@ -326,9 +326,9 @@ element! {
 }
 
 element! {
-    /// `<Directwrite>`: ❓ Not studied yet.
+    /// `<Directwrite>`: Feature manifest entry: the project uses the newer text rendering.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     Directwrite = "Directwrite" {
@@ -364,9 +364,9 @@ element! {
 }
 
 element! {
-    /// `<DisabledTriggers>`: ❓ Not studied yet.
+    /// `<DisabledTriggers>`: Feature manifest entry: the project uses disabled triggers.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     DisabledTriggers = "DisabledTriggers" {
@@ -394,9 +394,9 @@ element! {
 }
 
 element! {
-    /// `<FeedbackMasterProperties>`: ❓ Not studied yet.
+    /// `<FeedbackMasterProperties>`: Feature manifest entry: the project uses feedback master settings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     FeedbackMasterProperties = "FeedbackMasterProperties" {
@@ -416,9 +416,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -428,9 +428,9 @@ element! {
 }
 
 element! {
-    /// `<MediaLibrary>`: ❓ Not studied yet.
+    /// `<MediaLibrary>`: Feature manifest entry: the project uses the media library.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     MediaLibrary = "MediaLibrary" {
@@ -462,9 +462,9 @@ element! {
 }
 
 element! {
-    /// `<MediaLibraryAccessibility>`: ❓ Not studied yet.
+    /// `<MediaLibraryAccessibility>`: Feature manifest entry: the project uses accessibility text in the media library.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     MediaLibraryAccessibility = "MediaLibraryAccessibility" {
@@ -492,9 +492,9 @@ element! {
 }
 
 element! {
-    /// `<ModernButtonStyle>`: ❓ Not studied yet.
+    /// `<ModernButtonStyle>`: Feature manifest entry: the project uses the modern button style.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     ModernButtonStyle = "ModernButtonStyle" {
@@ -530,9 +530,9 @@ element! {
 }
 
 element! {
-    /// `<ModernPlayer>`: ❓ Not studied yet.
+    /// `<ModernPlayer>`: Feature manifest entry: the project uses the modern player.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     ModernPlayer = "ModernPlayer" {
@@ -568,9 +568,9 @@ element! {
 }
 
 element! {
-    /// `<MultipleQuizTracking>`: ❓ Not studied yet.
+    /// `<MultipleQuizTracking>`: Feature manifest entry: the project uses tracking several quizzes.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     MultipleQuizTracking = "MultipleQuizTracking" {
@@ -590,9 +590,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -602,9 +602,9 @@ element! {
 }
 
 element! {
-    /// `<NotesTextStyles>`: ❓ Not studied yet.
+    /// `<NotesTextStyles>`: Feature manifest entry: the project uses text styles in slide notes.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     NotesTextStylesUpper = "NotesTextStyles" {
@@ -650,9 +650,9 @@ element! {
 }
 
 element! {
-    /// `<PlaceholderParagraphFormatting>`: ❓ Not studied yet.
+    /// `<PlaceholderParagraphFormatting>`: Feature manifest entry: the project uses paragraph formatting kept in placeholders.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     PlaceholderParagraphFormatting = "PlaceholderParagraphFormatting" {
@@ -698,9 +698,9 @@ element! {
 }
 
 element! {
-    /// `<RandomVariables>`: ❓ Not studied yet.
+    /// `<RandomVariables>`: Feature manifest entry: the project uses random number values in Set variable.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     RandomVariables = "RandomVariables" {
@@ -768,9 +768,9 @@ element! {
 }
 
 element! {
-    /// `<RoundedCorners>`: ❓ Not studied yet.
+    /// `<RoundedCorners>`: Feature manifest entry: the project uses rounded corners on shapes.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     RoundedCornersUpper = "RoundedCorners" {
@@ -802,9 +802,9 @@ element! {
 }
 
 element! {
-    /// `<SlideNumbers>`: ❓ Not studied yet.
+    /// `<SlideNumbers>`: Feature manifest entry: the project uses slide numbers.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     SlideNumbers = "SlideNumbers" {
@@ -824,9 +824,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -836,9 +836,9 @@ element! {
 }
 
 element! {
-    /// `<SoundCompressionOption>`: ❓ Not studied yet.
+    /// `<SoundCompressionOption>`: Feature manifest entry: the project uses a sound compression setting.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     SoundCompressionOption = "SoundCompressionOption" {
@@ -866,9 +866,9 @@ element! {
 }
 
 element! {
-    /// `<Tables>`: ❓ Not studied yet.
+    /// `<Tables>`: Feature manifest entry: the project uses tables.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     Tables = "Tables" {
@@ -896,9 +896,9 @@ element! {
 }
 
 element! {
-    /// `<TextScrolling2>`: ❓ Not studied yet.
+    /// `<TextScrolling2>`: Feature manifest entry: the project uses scrolling text (second version)
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     TextScrolling2 = "TextScrolling2" {
@@ -918,9 +918,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -930,9 +930,9 @@ element! {
 }
 
 element! {
-    /// `<TextScrolling3>`: ❓ Not studied yet.
+    /// `<TextScrolling3>`: Feature manifest entry: the project uses scrolling text (third version)
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     TextScrolling3 = "TextScrolling3" {
@@ -952,9 +952,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -964,9 +964,9 @@ element! {
 }
 
 element! {
-    /// `<TextStyles>`: ❓ Not studied yet.
+    /// `<TextStyles>`: Feature manifest entry: the project uses text styles.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     TextStylesUpper = "TextStyles" {
@@ -986,9 +986,9 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
@@ -998,39 +998,39 @@ element! {
 }
 
 element! {
-    /// `<TextToSpeech>`: ❓ Not studied yet.
+    /// `<TextToSpeech>`: Feature manifest entry: the project uses text-to-speech.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     TextToSpeech = "TextToSpeech" {
-        /// `@description-10`: ❓ Not studied yet.
+        /// `@description-10`: Name of the feature in Spanish (language id 10)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_10: String = "description-10",
-        /// `@description-1033`: ❓ Not studied yet.
+        /// `@description-1033`: Name of the feature in English (language id 1033)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_1033: String = "description-1033",
-        /// `@description-1036`: ❓ Not studied yet.
+        /// `@description-1036`: Name of the feature in French (language id 1036)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
-        /// `@description-7`: ❓ Not studied yet.
+        /// `@description-7`: Name of the feature in German (language id 7)
         ///
-        /// ❓ Import: ignored. Seen as: text.
+        /// 🟡 Import: ignored. Seen as: text.
         description_7: String = "description-7",
-        /// `@fixable`: ❓ Not studied yet.
+        /// `@fixable`: Whether an older build can still open the project by dropping the feature.
         ///
-        /// ❓ Import: ignored. Seen as: bool.
+        /// 🟡 Import: ignored. Seen as: bool.
         fixable: Flag = "fixable",
     }
 }
 
 element! {
-    /// `<TriggersSeekTimeline>`: ❓ Not studied yet.
+    /// `<TriggersSeekTimeline>`: Feature manifest entry: the project uses the seek timeline trigger action.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     TriggersSeekTimeline = "TriggersSeekTimeline" {
@@ -1068,9 +1068,9 @@ element! {
 }
 
 element! {
-    /// `<UseNewFontScaling>`: ❓ Not studied yet.
+    /// `<UseNewFontScaling>`: Feature manifest entry: the project uses the newer font scaling.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `features`.
     UseNewFontScaling = "UseNewFontScaling" {

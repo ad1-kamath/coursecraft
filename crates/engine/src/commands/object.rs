@@ -24,7 +24,20 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let layer: Option<String> = opt(C, p, "layer")?;
     let mut kind: ObjectKind = req(C, p, "kind")?;
     clamp_shape_adjust(&mut kind);
-    let mut frame: Rect = req(C, p, "frame")?;
+    refuse_spotlight_on_master(C, s, &sid, &kind)?;
+    let linked_spotlight =
+        matches!(&kind, ObjectKind::Spotlight { targets, .. } if !targets.is_empty());
+    let mut frame: Rect = if linked_spotlight {
+        // The frame of a linked spotlight is the union of its targets, set below.
+        opt(C, p, "frame")?.unwrap_or(Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        })
+    } else {
+        req(C, p, "frame")?
+    };
     if let ObjectKind::Text {
         text,
         style,
@@ -64,6 +77,39 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let id: Option<String> = opt(C, p, "id")?;
     let linked = super::master_link_ids(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
+    let mut timing = timing;
+    let mut spotlight_defaults = false;
+    if let ObjectKind::Spotlight {
+        targets,
+        shape,
+        opacity,
+        padding,
+        ..
+    } = &mut kind
+    {
+        *opacity = super::spotlight::clamp_opacity(*opacity);
+        *padding = super::spotlight::clamp_padding(*padding);
+        spotlight_defaults = true;
+        if targets.is_empty() {
+            if shape.is_none() {
+                return Err(bad(C, "a spotlight without targets needs a `shape`"));
+            }
+        } else {
+            *targets = super::spotlight::check_targets(C, slide, layer.as_deref(), targets)?;
+            let scope = layer_objects_ref(slide, layer.as_deref())?;
+            if let Some(union) = super::spotlight::union_of_targets(scope, targets) {
+                frame = union;
+            }
+            if timing.is_none()
+                && let Some(start_ms) = super::spotlight::earliest_start(scope, targets)
+            {
+                timing = Some(Timing {
+                    start_ms,
+                    end_ms: None,
+                });
+            }
+        }
+    }
     let id = match id {
         Some(custom) => {
             validate_id(C, &custom)?;
@@ -85,14 +131,14 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         kind,
         frame,
         timing: timing.unwrap_or_default(),
-        entrance: None,
-        exit: None,
+        entrance: spotlight_defaults.then(super::spotlight::default_fade),
+        exit: spotlight_defaults.then(super::spotlight::default_fade),
         motion_paths: Vec::new(),
         emphasis: Vec::new(),
         states: Vec::new(),
         initial_state: "normal".into(),
         focus_order: None,
-        decorative: false,
+        decorative: spotlight_defaults,
         description: None,
         group: None,
         panel: None,
@@ -113,6 +159,17 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))
 }
+
+/// A master draws in the editor only, never in the player's veil pass, so it holds no
+/// spotlight.
+fn refuse_spotlight_on_master(cmd: &str, s: &Session, sid: &str, kind: &ObjectKind) -> Result<()> {
+    if matches!(kind, ObjectKind::Spotlight { .. }) && s.course.master(sid).is_some() {
+        return Err(bad(cmd, MASTER_SPOTLIGHT));
+    }
+    Ok(())
+}
+
+const MASTER_SPOTLIGHT: &str = "a master cannot hold a spotlight; add it to a slide instead";
 
 /// Clamp shape adjustment values to the kind's limits before storing them.
 fn clamp_shape_adjust(kind: &mut ObjectKind) {
@@ -196,8 +253,16 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     let initial_state: Option<String> = opt(C, p, "initial_state")?;
     let decorative: Option<bool> = opt(C, p, "decorative")?;
     let map = obj(C, p)?;
+    if let Some(k) = &kind {
+        refuse_spotlight_on_master(C, s, &sid, k)?;
+    }
 
     let slide = slide_mut(s, &sid)?;
+    let kind = match kind {
+        Some(k) => Some(checked_spotlight_kind(C, slide, &oid, k)?),
+        None => None,
+    };
+    let spotlight_kind = matches!(kind, Some(ObjectKind::Spotlight { .. }));
     let group_old_start = if timing.is_some() {
         slide
             .group_of_object(&oid)
@@ -327,8 +392,49 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
             shift_emphasis_slice(&mut g.emphasis, old_min, new_min);
         }
     }
+    if spotlight_kind {
+        super::spotlight::sync_frames(slide);
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+/// A spotlight kind given to `object.update` gets the checks `object.add` makes: opacity and
+/// padding clamp, targets must be usable on the object's layer, and a standalone spotlight
+/// needs a shape. Any other kind passes unchanged.
+fn checked_spotlight_kind(
+    cmd: &str,
+    slide: &Slide,
+    oid: &str,
+    mut kind: ObjectKind,
+) -> Result<ObjectKind> {
+    let ObjectKind::Spotlight {
+        targets,
+        shape,
+        opacity,
+        padding,
+        ..
+    } = &mut kind
+    else {
+        return Ok(kind);
+    };
+    *opacity = super::spotlight::clamp_opacity(*opacity);
+    *padding = super::spotlight::clamp_padding(*padding);
+    if targets.is_empty() {
+        if shape.is_none() {
+            return Err(bad(cmd, "a spotlight without targets needs a `shape`"));
+        }
+    } else {
+        let layer = slide
+            .object(oid)
+            .ok_or_else(|| {
+                EngineError::NotFound(format!("object {oid:?} is not on slide {:?}", slide.id))
+            })?
+            .1
+            .map(str::to_owned);
+        *targets = super::spotlight::check_targets(cmd, slide, layer.as_deref(), targets)?;
+    }
+    Ok(kind)
 }
 
 pub(super) fn object_reorder(s: &mut Session, p: &Json) -> Result<Json> {
@@ -386,7 +492,7 @@ fn finite_rect(rect: Rect) -> bool {
         .all(|value| value.is_finite())
 }
 
-fn frame_bbox(rects: impl Iterator<Item = Rect>) -> Option<Rect> {
+pub(super) fn frame_bbox(rects: impl Iterator<Item = Rect>) -> Option<Rect> {
     let mut iter = rects;
     let first = iter.next()?;
     let (mut left, mut top) = (first.x, first.y);
@@ -518,6 +624,7 @@ pub(super) fn object_align(s: &mut Session, p: &Json) -> Result<Json> {
         for (id, frame) in updates {
             find_object_mut(slide, &id)?.frame = frame;
         }
+        super::spotlight::sync_frames(slide);
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "moved": moved }))
@@ -623,6 +730,7 @@ pub(super) fn object_distribute(s: &mut Session, p: &Json) -> Result<Json> {
         for (id, frame) in updates {
             find_object_mut(slide, &id)?.frame = frame;
         }
+        super::spotlight::sync_frames(slide);
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "moved": moved }))
@@ -678,12 +786,13 @@ pub(super) fn object_match_size(s: &mut Session, p: &Json) -> Result<Json> {
         for (id, frame) in updates {
             find_object_mut(slide, &id)?.frame = frame;
         }
+        super::spotlight::sync_frames(slide);
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "moved": moved }))
 }
 
-fn layer_objects_ref<'a>(slide: &'a Slide, layer: Option<&str>) -> Result<&'a [Object]> {
+pub(super) fn layer_objects_ref<'a>(slide: &'a Slide, layer: Option<&str>) -> Result<&'a [Object]> {
     match layer {
         Some(lid) => slide
             .layer(lid)
@@ -719,28 +828,47 @@ pub(super) fn all_group_ids(slide: &Slide) -> Vec<String> {
 }
 
 /// A plain group of one is no group: clear the id from a lone remaining member. A group with
-/// a record (an interactive group, which triggers may target) keeps its member.
-fn dissolve_single_member_groups(objects: &mut [Object], records: &[Group]) {
+/// a record (an interactive group, which triggers may target) keeps its member. Returns each
+/// dissolved group id with its surviving member, so spotlights can follow the survivor.
+fn dissolve_single_member_groups(
+    objects: &mut [Object],
+    records: &[Group],
+) -> Vec<(String, String)> {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for g in objects.iter().filter_map(|o| o.group.as_ref()) {
         let n = counts.entry(g.clone()).or_insert(0);
         *n = n.saturating_add(1);
     }
+    let mut dissolved = Vec::new();
     for o in objects.iter_mut() {
         let lone = |g: &String| counts.get(g) == Some(&1) && !records.iter().any(|r| &r.id == g);
-        if o.group.as_ref().is_some_and(lone) {
-            o.group = None;
+        if let Some(group) = o.group.take_if(|g| lone(g)) {
+            dissolved.push((group, o.id.clone()));
         }
     }
+    dissolved
 }
 
 /// Remove any [`Group`] records on `slide` (base or layers) that have zero
 /// member objects remaining on their owning layer. Returns the removed group
 /// IDs so callers can clean up dangling triggers in the same undo step.
 pub(super) fn remove_empty_group_records(slide: &mut Slide) -> Vec<String> {
-    dissolve_single_member_groups(&mut slide.objects, &slide.groups);
+    let mut dissolved = dissolve_single_member_groups(&mut slide.objects, &slide.groups);
     for layer in &mut slide.layers {
-        dissolve_single_member_groups(&mut layer.objects, &layer.groups);
+        dissolved.extend(dissolve_single_member_groups(
+            &mut layer.objects,
+            &layer.groups,
+        ));
+    }
+    if !dissolved.is_empty() {
+        // A spotlight that followed a dissolved group follows its last member.
+        super::spotlight::rewrite_targets(slide, None, &|target| {
+            dissolved
+                .iter()
+                .find(|(group, _)| group == target)
+                .map(|(_, survivor)| vec![survivor.clone()])
+        });
+        super::spotlight::sync_frames(slide);
     }
     let mut removed = Vec::new();
     let base_objects = &slide.objects;
@@ -819,7 +947,8 @@ fn action_references_target(action: &Action, target_id: &str) -> bool {
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
         | Action::StopMedia { object }
-        | Action::MoveOnPath { object, .. } => object == target_id,
+        | Action::MoveOnPath { object, .. }
+        | Action::Emphasize { object, .. } => object == target_id,
         Action::StartTimer { timer }
         | Action::PauseTimer { timer }
         | Action::ResetTimer { timer } => timer == target_id,
@@ -908,7 +1037,7 @@ pub(super) fn object_group(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(C, "group needs at least 2 objects"));
     }
 
-    let (layer, member_ids, insert_at, new_group) = {
+    let (layer, member_ids, insert_at, new_group, old_groups) = {
         let slide = s
             .course
             .slide(&sid)
@@ -954,7 +1083,7 @@ pub(super) fn object_group(s: &mut Session, p: &Json) -> Result<Json> {
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
         let new_group = fresh_id_in("group", &taken);
-        (layer, member_ids, insert_at, new_group)
+        (layer, member_ids, insert_at, new_group, groups)
     };
 
     let member_set: BTreeSet<&str> = member_ids.iter().map(String::as_str).collect();
@@ -980,6 +1109,11 @@ pub(super) fn object_group(s: &mut Session, p: &Json) -> Result<Json> {
         }
         count
     };
+    // A spotlight that followed a group now follows the merged group.
+    super::spotlight::rewrite_targets(slide_mut(s, &sid)?, None, &|target| {
+        old_groups.contains(target).then(|| vec![new_group.clone()])
+    });
+    super::spotlight::sync_frames(slide_mut(s, &sid)?);
     let _ = cleanup_empty_groups_and_triggers(s, &sid)?;
 
     keep_valid(s, was_valid)?;
@@ -1015,21 +1149,21 @@ pub(super) fn object_ungroup(s: &mut Session, p: &Json) -> Result<Json> {
     let mut count = 0usize;
     {
         let slide = slide_mut(s, &sid)?;
+        let mut released: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for object in slide.objects.iter_mut().chain(
             slide
                 .layers
                 .iter_mut()
                 .flat_map(|layer| layer.objects.iter_mut()),
         ) {
-            if object
-                .group
-                .as_ref()
-                .is_some_and(|group| groups.contains(group))
-            {
+            if let Some(group) = object.group.clone().filter(|group| groups.contains(group)) {
+                released.entry(group).or_default().push(object.id.clone());
                 object.group = None;
                 count = count.saturating_add(1);
             }
         }
+        // A spotlight that followed a group follows each former member instead.
+        super::spotlight::rewrite_targets(slide, None, &|target| released.get(target).cloned());
     }
     let _ = cleanup_empty_groups_and_triggers(s, &sid)?;
     keep_valid(s, was_valid)?;
@@ -1419,6 +1553,14 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
     for (object, _) in &mut cloned {
         remap_object_glue(object, &copy_map);
     }
+    for (object, layer) in &mut cloned {
+        super::spotlight::remap_copied_targets(&mut object.kind, &|target| {
+            copy_map
+                .get(target)
+                .cloned()
+                .or_else(|| group_map.get(&(layer.clone(), target.to_owned())).cloned())
+        });
+    }
 
     let mut cloned_groups: Vec<(Option<String>, Group)> = Vec::new();
     for ((owner, old_group), new_group) in &group_map {
@@ -1447,6 +1589,7 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
     for (owner, group) in cloned_groups {
         groups_vec_mut(slide, owner.as_deref())?.push(group);
     }
+    super::spotlight::sync_frames(slide);
 
     keep_valid(s, was_valid)?;
     let first = new_ids.first().cloned().unwrap_or_default();
@@ -1526,8 +1669,16 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
 
     let slide_size = s.course.slide_size;
     let is_master = s.course.master(&sid).is_some();
-    if is_master && layer.is_some() {
-        return Err(bad(C, "a master has no layers"));
+    if is_master {
+        if layer.is_some() {
+            return Err(bad(C, "a master has no layers"));
+        }
+        if objects
+            .iter()
+            .any(|object| matches!(object.kind, ObjectKind::Spotlight { .. }))
+        {
+            return Err(bad(C, MASTER_SPOTLIGHT));
+        }
     }
     let same_slide = source_slide.as_deref().is_none_or(|source| source == sid);
     let (mut taken, layers): (BTreeSet<String>, BTreeMap<String, String>) = {
@@ -1590,6 +1741,15 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
             });
             object.group = Some(new_group.clone());
         }
+    }
+
+    for object in &mut pasted {
+        super::spotlight::remap_copied_targets(&mut object.kind, &|target| {
+            object_map
+                .get(target)
+                .or_else(|| group_map.get(target))
+                .cloned()
+        });
     }
 
     let mut pasted_groups: Vec<Group> = Vec::new();
@@ -1655,6 +1815,7 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
             slide.triggers.extend(kept);
         }
     }
+    super::spotlight::sync_frames(slide_mut(s, &sid)?);
 
     keep_valid(s, was_valid)?;
     let first = ids.first().cloned().unwrap_or_default();
@@ -1704,6 +1865,7 @@ pub(super) fn object_set_frame(s: &mut Session, p: &Json) -> Result<Json> {
             );
         }
     }
+    super::spotlight::sync_frames(slide_mut(s, &sid)?);
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -2967,6 +3129,7 @@ pub(super) fn object_set_path(s: &mut Session, p: &Json) -> Result<Json> {
         _ => return Err(bad(C, format!("object {oid:?} is not a path"))),
     }
     object.frame = frame;
+    super::spotlight::sync_frames(slide_mut(s, &sid)?);
     keep_valid(s, was_valid)?;
     Ok(json!({ "frame": frame }))
 }
@@ -3011,6 +3174,7 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if let Some(frame) = frame {
         object.frame = frame;
+        super::spotlight::sync_frames(slide_mut(s, &sid)?);
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

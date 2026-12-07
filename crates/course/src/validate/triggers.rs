@@ -388,6 +388,35 @@ fn check_action(
                 ));
             }
         }
+        Action::Emphasize { object, emphasis } => check_emphasize(cx, slide, object, emphasis),
+    }
+}
+
+fn check_emphasize(cx: &mut Ctx<'_>, slide: &Slide, object: &str, emphasis: &crate::Emphasis) {
+    if check_object_ref(cx, slide, object).is_some()
+        && slide
+            .object(object)
+            .is_some_and(|(o, _)| matches!(o.kind, crate::ObjectKind::Spotlight { .. }))
+    {
+        cx.err(format!(
+            "object {object:?} is a spotlight, which takes no emphasis"
+        ));
+    }
+    if emphasis.effect.def().is_none() && !cx.skip_warnings {
+        cx.warn(format!(
+            "unknown emphasis effect `{}`; it plays as `{}`",
+            emphasis.effect.id,
+            crate::FALLBACK_EMPHASIS
+        ));
+    }
+    if emphasis.duration_ms == 0 || emphasis.duration_ms > 60000 {
+        cx.err("emphasis duration_ms must be 1..=60000");
+    }
+    if emphasis.repeat == 0 || emphasis.repeat > crate::MAX_EMPHASIS_REPEAT {
+        cx.err(format!(
+            "emphasis repeat must be 1..={}",
+            crate::MAX_EMPHASIS_REPEAT
+        ));
     }
 }
 
@@ -446,6 +475,14 @@ fn check_set_variable(
                     Some(_) => {}
                 }
             }
+            Some(ValueSource::Random { random }) => {
+                if kind != ValueKind::Number {
+                    cx.err(format!(
+                        "a random value needs a number variable; {variable:?} is {kind:?}"
+                    ));
+                }
+                check_random(cx, random);
+            }
         },
         VarOp::Add | VarOp::Subtract | VarOp::Multiply | VarOp::Divide => {
             if kind != ValueKind::Number {
@@ -468,9 +505,28 @@ fn check_set_variable(
                         Some(_) => {}
                     }
                 }
+                Some(ValueSource::Random { random }) => {
+                    check_random(cx, random);
+                    if op == VarOp::Divide
+                        && random
+                            .whole_bounds()
+                            .is_some_and(|(lo, hi)| lo <= 0 && hi >= 0)
+                    {
+                        cx.warn("the random range includes 0; dividing by 0 leaves the variable unchanged");
+                    }
+                }
                 _ => cx.err(format!("{op:?} needs a finite number value")),
             }
         }
+    }
+}
+
+fn check_random(cx: &mut Ctx<'_>, random: &crate::RandomRange) {
+    if random.whole_bounds().is_none() {
+        cx.err(format!(
+            "random range bounds must be finite numbers within ±{}",
+            crate::RANDOM_BOUND_LIMIT
+        ));
     }
 }
 
@@ -534,6 +590,9 @@ pub(super) fn check_condition(
                                 }
                                 Some(_) => {}
                             }
+                        }
+                        ValueSource::Random { .. } => {
+                            cx.err("a condition cannot compare with a random value");
                         }
                     }
                     let ordered = matches!(
