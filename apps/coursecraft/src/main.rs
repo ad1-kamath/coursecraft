@@ -13,6 +13,8 @@
 )]
 
 pub mod ai;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod system_speech;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
@@ -193,6 +195,10 @@ pub(crate) struct EditorApp {
             std::sync::Arc<coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex>,
         >,
     >,
+    /// A background listing of the computer's installed voices, while one is running.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) system_voices_rx:
+        Option<std::sync::mpsc::Receiver<Result<Vec<coursecraft_ui_egui::SystemVoice>, String>>>,
     /// The cached installed font index found by the background scan.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_font_index: Option<
@@ -718,6 +724,7 @@ impl EditorApp {
             self.poll_export(ui.ctx());
             self.poll_export_review(ui.ctx());
             self.poll_system_fonts(ui.ctx());
+            self.poll_system_voices();
             self.updates.tick(ui.ctx());
 
             // 3. System theme synchronization
@@ -1306,6 +1313,20 @@ impl EditorApp {
                     EditorRequest::ElevenLabsSpeech { purpose, text } => {
                         self.start_elevenlabs_speech(purpose, text, ui.ctx());
                     }
+                    // The browser cannot save system speech to a file, and the
+                    // window does not offer the source there.
+                    EditorRequest::ListSystemVoices => {
+                        self.editor.set_system_voices_result(Err(
+                            "Not available in the web editor.".to_string(),
+                        ));
+                    }
+                    EditorRequest::SpeakWithSystemVoice { purpose, .. } => {
+                        self.editor.set_audio_result(
+                            purpose,
+                            Err("Not available in the web editor.".to_string()),
+                        );
+                    }
+                    EditorRequest::SaveSystemVoice(_) => {}
                     EditorRequest::ElevenLabsVoices {
                         purpose,
                         page_token,

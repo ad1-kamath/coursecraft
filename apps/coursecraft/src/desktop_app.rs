@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use coursecraft_course::Course;
-use coursecraft_ui_egui::{Editor, EditorRequest};
+use coursecraft_ui_egui::{AiPurpose, Editor, EditorRequest};
 
 use crate::autosave::Autosaver;
 use crate::control_adapter::has_extension_ignore_ascii_case;
@@ -197,6 +197,7 @@ impl EditorApp {
                 .map(prefs::ElevenLabsPrefs::to_config),
         );
         editor.set_speech_source(prefs.speech_source.into());
+        editor.set_system_voice(&prefs.system_voice);
         editor.ui.show_welcome = true;
         editor.ui.has_loaded_course = false;
 
@@ -261,6 +262,7 @@ impl EditorApp {
             export_review_rx: None,
             system_fonts_rx: Some(fonts_rx),
             system_font_index: None,
+            system_voices_rx: None,
             published_path: None,
             exported_path: None,
             preview_server: None,
@@ -1487,6 +1489,16 @@ impl EditorApp {
                     let _ = prefs::save_prefs(dir, &self.prefs);
                 }
             }
+            EditorRequest::ListSystemVoices => self.start_system_voice_list(ctx),
+            EditorRequest::SpeakWithSystemVoice {
+                purpose,
+                text,
+                voice,
+            } => self.start_system_speech(purpose, text, voice, ctx),
+            EditorRequest::SaveSystemVoice(voice) => {
+                self.prefs.system_voice = voice;
+                self.persist_prefs();
+            }
             EditorRequest::AgentDetect => {
                 self.start_agent_detect(ctx);
             }
@@ -1880,6 +1892,59 @@ impl EditorApp {
                 // from the worker itself.
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             }
+        }
+    }
+
+    /// List the installed voices in the background.
+    fn start_system_voice_list(&mut self, ctx: &egui::Context) {
+        if self.system_voices_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.system_voices_rx = Some(rx);
+        let repaint_ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::system_speech::list_voices(
+                crate::system_speech::Backend::current(),
+            ));
+            repaint_ctx.request_repaint();
+        });
+    }
+
+    /// Hand a finished voice list to the Narration from Text window.
+    pub(crate) fn poll_system_voices(&mut self) {
+        let Some(rx) = self.system_voices_rx.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(result) => self.editor.set_system_voices_result(result),
+            Err(std::sync::mpsc::TryRecvError::Empty) => self.system_voices_rx = Some(rx),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.editor.set_system_voices_result(Err(
+                    "Couldn't read the voices on this computer.".to_string(),
+                ));
+            }
+        }
+    }
+
+    /// Make narration audio with a voice installed on this computer.
+    fn start_system_speech(
+        &mut self,
+        purpose: AiPurpose,
+        text: String,
+        voice: String,
+        ctx: &egui::Context,
+    ) {
+        self.cancel_stale_ai();
+        let now = ctx.input(|input| input.time);
+        let repaint_ctx = ctx.clone();
+        match self
+            .ai
+            .begin_system_speech(purpose.clone(), text, voice, now, move || {
+                repaint_ctx.request_repaint();
+            }) {
+            Ok(()) => self.record_ai_epoch(&purpose),
+            Err(message) => self.editor.set_audio_result(purpose, Err(message)),
         }
     }
 

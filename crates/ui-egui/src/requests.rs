@@ -262,6 +262,20 @@ pub enum EditorRequest {
         /// What to say.
         text: String,
     },
+    /// List the voices installed on this computer (desktop only).
+    ListSystemVoices,
+    /// Make audio from text with a voice installed on this computer. The app
+    /// answers like any speech request (`AiReply::Speech` holding a WAV file).
+    SpeakWithSystemVoice {
+        /// Always `AiPurpose::Speech`, so Cancel and the course guard work as for the others.
+        purpose: AiPurpose,
+        /// The words to speak.
+        text: String,
+        /// The voice id from the list.
+        voice: String,
+    },
+    /// Remember the chosen "This computer" voice.
+    SaveSystemVoice(String),
     /// Fetch one page of ElevenLabs voices.
     ElevenLabsVoices {
         /// Which page is being fetched.

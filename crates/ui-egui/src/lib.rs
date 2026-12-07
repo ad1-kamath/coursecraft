@@ -46,6 +46,7 @@ pub mod find;
 pub mod fonts;
 #[cfg(test)]
 mod import_resize_tests;
+pub mod system_voice;
 #[macro_use]
 pub mod i18n;
 pub mod doc_tabs;
@@ -363,6 +364,8 @@ mod spotlight_ui_tests;
 #[cfg(test)]
 mod style_toggles_tests;
 #[cfg(test)]
+mod system_voice_tests;
+#[cfg(test)]
 mod templates_tests;
 #[cfg(test)]
 pub(crate) mod test_harness;
@@ -506,6 +509,7 @@ pub use spell_check::{
 };
 pub use states::{SUGGESTED_STATE_NAMES, StateEditBuffer, StatesState};
 pub use status::{STATUS_BAR_HEIGHT, navigate_to_issue_path, show_status_bar};
+pub use system_voice::{SystemVoice, SystemVoicesState, VoicePlatform};
 pub use theme_dialog::{ThemeDialogState, show_theme_dialog_window};
 pub use timeline::{
     BottomTab, PLAYHEAD_SNAP_PX, TIMELINE_HEADER_HEIGHT, TIMELINE_PANEL_HEIGHT,

@@ -180,6 +180,8 @@ pub enum SpeechSourcePref {
     AiProvider,
     /// The author's own ElevenLabs account.
     ElevenLabs,
+    /// A voice already installed in the operating system.
+    ThisComputer,
 }
 
 impl From<SpeechSourcePref> for coursecraft_ui_egui::SpeechSource {
@@ -187,6 +189,7 @@ impl From<SpeechSourcePref> for coursecraft_ui_egui::SpeechSource {
         match source {
             SpeechSourcePref::AiProvider => Self::AiProvider,
             SpeechSourcePref::ElevenLabs => Self::ElevenLabs,
+            SpeechSourcePref::ThisComputer => Self::ThisComputer,
         }
     }
 }
@@ -196,6 +199,7 @@ impl From<coursecraft_ui_egui::SpeechSource> for SpeechSourcePref {
         match source {
             coursecraft_ui_egui::SpeechSource::AiProvider => Self::AiProvider,
             coursecraft_ui_egui::SpeechSource::ElevenLabs => Self::ElevenLabs,
+            coursecraft_ui_egui::SpeechSource::ThisComputer => Self::ThisComputer,
         }
     }
 }
@@ -256,6 +260,9 @@ pub struct Prefs {
     /// Which service the Narration from Text window used last.
     #[serde(default)]
     pub speech_source: SpeechSourcePref,
+    /// The voice chosen for the "This computer" narration source.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub system_voice: String,
     /// Minutes between autosaves. 0 turns autosave off.
     #[serde(default = "default_autosave_minutes")]
     pub autosave_minutes: u32,
@@ -468,6 +475,7 @@ impl Default for Prefs {
             ai: None,
             elevenlabs: None,
             speech_source: SpeechSourcePref::default(),
+            system_voice: String::new(),
             autosave_minutes: default_autosave_minutes(),
             versions_to_keep: default_versions_to_keep(),
             default_slide: DefaultSlideSize::default(),

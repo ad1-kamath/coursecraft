@@ -141,7 +141,7 @@ Counted from the tables below; recount when a row changes.
 |---|---|---|---|
 | Audio from file | `object.add` | ✅ | — |
 | Record microphone | `record_narration.rs` | ✅ | — |
-| Text-to-speech narration | `audio_ai.rs` | ✅ | — |
+| Text-to-speech narration | `audio_ai.rs`, `system_voice.rs` | ✅ | AI provider, ElevenLabs, or this computer's own voices (offline, desktop only) |
 | Background audio | `course.set_background_audio` | ✅ | — |
 | Video from file, from website | `object.add`, `web_insert.rs` | ✅ | — |
 | Video play options, controls, volume | `object.set_media` | ✅ | — |
@@ -308,7 +308,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Narration from text | `audio_ai.rs` | ✅ | — |
+| Narration from text | `audio_ai.rs`, `system_voice.rs` | ✅ | Third source "This computer" (macOS `say`, Windows System.Speech, Linux `espeak-ng`); not offered in the web editor; each source shows a "Commercial use" line |
 | Alt text suggestions | `alt_text.rs` | ✅ | — |
 | Translate course | `translate_ai.rs` | ✅ | — |
 | Course from document | File › Import | 🟡 outline, not a quiz | M43 |

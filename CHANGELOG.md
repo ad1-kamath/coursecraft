@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor**
+- Narration from Text can use the voices already on your computer, with no account or internet. Each voice source now says whether commercial use is allowed.
 - Insert › Web object can use a single HTML file with any name. It copies the file's folder, or only the file and the local files it uses when the folder is too big. A folder no longer needs an `index.html`: one HTML file is used as the start page, and with several you pick one. The dialog and the placeholder card say the page plays only in the published course. Thanks to AAPhysics.
 - Web objects accept pasted `<iframe>` embed code and normal YouTube, Vimeo and Google Drive, Docs, Sheets and Slides links, and turn them into the embed address. The placeholder card shows the site or file name. Thanks to yudark.
 - Insert › Web object › Choose PDF file… puts a PDF on the slide, shown with the browser's own PDF viewer.

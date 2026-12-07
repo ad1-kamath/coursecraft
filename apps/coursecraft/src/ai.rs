@@ -127,6 +127,9 @@ enum PendingReply {
     Http(Receiver<FetchOutcome>),
     #[cfg(not(target_arch = "wasm32"))]
     Agent(Receiver<Result<coursecraft_ai::ChatReply, String>>),
+    /// A speech program on this computer (the "This computer" voice source).
+    #[cfg(not(target_arch = "wasm32"))]
+    Local(Receiver<Result<AiReply, String>>),
 }
 
 struct Pending {
@@ -416,6 +419,52 @@ impl AiClient {
         });
     }
 
+    /// Make speech with a voice installed on this computer, on a worker thread.
+    ///
+    /// The answer is `AiReply::Speech` holding a WAV file, through the same
+    /// poll path as every other speech call. Cancelling or timing out kills
+    /// the speech program.
+    ///
+    /// # Errors
+    /// Returns a plain sentence when another call is already in flight.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn begin_system_speech(
+        &mut self,
+        purpose: AiPurpose,
+        text: String,
+        voice: String,
+        now: f64,
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        self.ensure_idle()?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let thread_cancel = Arc::clone(&cancel);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = crate::system_speech::synthesize(
+                crate::system_speech::Backend::current(),
+                &text,
+                &voice,
+                thread_cancel.as_ref(),
+            )
+            .map(AiReply::Speech);
+            let _ = tx.send(result);
+            repaint();
+        });
+        self.pending = Some(Pending {
+            purpose,
+            kind: CallKind::Speech,
+            api_key: String::new(),
+            started: now,
+            // The worker stops itself after `system_speech::SPEECH_TIMEOUT`
+            // and says so; this is only the backstop.
+            timeout: crate::system_speech::SPEECH_TIMEOUT.as_secs_f64() + 20.0,
+            reply: PendingReply::Local(rx),
+            cancel: Some(cancel),
+        });
+        Ok(())
+    }
+
     /// Start one chat request through an installed Claude Code or Codex.
     ///
     /// The answer uses the same poll path as an HTTP call, so every chat
@@ -490,6 +539,8 @@ impl AiClient {
                 .map(|outcome| outcome_to_result(outcome, pending.kind, &pending.api_key)),
             #[cfg(not(target_arch = "wasm32"))]
             PendingReply::Agent(rx) => rx.try_recv().map(|result| result.map(AiReply::Chat)),
+            #[cfg(not(target_arch = "wasm32"))]
+            PendingReply::Local(rx) => rx.try_recv(),
         };
         match outcome {
             Ok(result) => Some((pending.purpose, result)),
