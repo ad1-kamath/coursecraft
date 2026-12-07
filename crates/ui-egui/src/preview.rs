@@ -261,6 +261,10 @@ pub struct Preview {
     remembered_size: Option<egui::Vec2>,
     /// Whether the preview window is currently filling the app window.
     pub fullscreen: bool,
+    /// Previous OS window fullscreen state before Preview entered fullscreen (`None` if not entered by Preview).
+    restore_window_fullscreen: Option<bool>,
+    /// Last `egui::Context` seen in `show`, used to restore OS fullscreen if Preview is dropped externally.
+    last_ctx: Option<egui::Context>,
     /// Cached play order for [`Player::resume_trusted`], updated on open/restart/retry.
     play_plan: Option<PlayPlan>,
     /// Optional subset of slide IDs when running "Preview this slide" or "Preview selected slides".
@@ -272,6 +276,12 @@ pub struct Preview {
 impl Drop for Preview {
     fn drop(&mut self) {
         self.media.stop_all();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(false) = self.restore_window_fullscreen.take()
+            && let Some(ctx) = self.last_ctx.take()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        }
     }
 }
 
@@ -734,6 +744,8 @@ impl Preview {
                 non_fullscreen_rect: None,
                 remembered_size: None,
                 fullscreen: false,
+                restore_window_fullscreen: None,
+                last_ctx: None,
                 play_plan: None,
                 preview_subset: subset_owned,
                 end_of_preview_popup: false,
@@ -816,6 +828,8 @@ impl Preview {
                     non_fullscreen_rect: None,
                     remembered_size: None,
                     fullscreen: false,
+                    restore_window_fullscreen: None,
+                    last_ctx: None,
                     play_plan: Some(plan),
                     preview_subset: actual_subset,
                     end_of_preview_popup,
@@ -854,6 +868,8 @@ impl Preview {
                 non_fullscreen_rect: None,
                 remembered_size: None,
                 fullscreen: false,
+                restore_window_fullscreen: None,
+                last_ctx: None,
                 play_plan: None,
                 preview_subset: subset_owned,
                 end_of_preview_popup: false,
@@ -1081,6 +1097,9 @@ impl Preview {
             self.ticker.reset();
             return;
         }
+
+        let prev_fullscreen = self.fullscreen;
+        self.last_ctx = Some(ctx.clone());
 
         let (now, stable_dt) = ctx.input(|i| (i.time, i.stable_dt));
         let dt = match self.last_frame_time {
@@ -1916,6 +1935,8 @@ impl Preview {
             }
         }
 
+        self.sync_viewport_fullscreen(ctx, prev_fullscreen, *open);
+
         let media_source = media.as_ref().map(|(_, s)| *s);
         self.finish_frame_media_and_schedule(
             ctx,
@@ -1927,6 +1948,41 @@ impl Preview {
             media_source,
             &mut should_show_errors,
         );
+    }
+
+    fn sync_viewport_fullscreen(&mut self, ctx: &egui::Context, prev_fullscreen: bool, open: bool) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (ctx, prev_fullscreen);
+            if !open {
+                self.fullscreen = false;
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if !open {
+                self.fullscreen = false;
+                if let Some(was_os_fs) = self.restore_window_fullscreen.take()
+                    && !was_os_fs
+                {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                }
+                return;
+            }
+            if !prev_fullscreen && self.fullscreen {
+                let was_os_fs = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                self.restore_window_fullscreen = Some(was_os_fs);
+                if !was_os_fs {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+                }
+            } else if prev_fullscreen
+                && !self.fullscreen
+                && let Some(was_os_fs) = self.restore_window_fullscreen.take()
+                && !was_os_fs
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
