@@ -32,6 +32,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Embedded YouTube and Vimeo players can go full screen, autoplay and use picture-in-picture. Thanks to yudark.
 - An embedded PDF shows in Chrome, Edge, Firefox and Safari, with an "Open PDF" link under it (Safari on iPhone and iPad shows only the first page inside a course).
 
+**Fixes**
+- The check now reports a Next rule on a question bank slide that names a missing variable, a video cue id with spaces or symbols, a state name with a leading or trailing space, and (as a warning) two slides that share one stored identity.
+
 ## 0.8.8
 
 Spotlights, random numbers and Emphasize triggers, plus two Storyline import fixes. Thanks to Luca for Spotlight, random numbers and Emphasize, and to Nathan for the import fixes and the notes on writing `.story` files.

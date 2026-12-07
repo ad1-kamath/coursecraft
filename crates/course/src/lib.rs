@@ -840,6 +840,8 @@ mod m69_s8_decorative_tests;
 #[cfg(test)]
 mod m77_question_layout_tests;
 #[cfg(test)]
+mod m78_validation_tests;
+#[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
 mod spotlight_tests;

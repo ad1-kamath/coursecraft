@@ -4651,6 +4651,7 @@ fn bank_question_slide(id: &str) -> crate::Slide {
     let course = Course::from_json(HELLO).unwrap();
     let mut slide = course.slide("s-quiz").expect("quiz slide").clone();
     slide.id = id.to_owned();
+    slide.uid.clear();
     slide
 }
 
