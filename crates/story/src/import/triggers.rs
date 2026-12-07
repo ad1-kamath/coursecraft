@@ -531,7 +531,7 @@ fn action_json(
             let obj = object_ref(scx, media_target(data, attr), "media action")?;
             json!({ "action": tag, "object": obj })
         }
-        DataAction::Unlisted(a) if a == "stopMedia" => {
+        DataAction::StopMedia => {
             let obj = object_ref(scx, media_target(data, "stopG"), "media action")?;
             json!({ "action": "stop_media", "object": obj })
         }
@@ -568,6 +568,21 @@ fn action_json(
                 return skip("open a file or an unsupported link");
             }
             json!({ "action": "open_url", "url": url })
+        }
+        DataAction::Emphasize => {
+            let data_el = elements(&data.children).find(|e| e.local() == "emphasisAnimationData");
+            let shape = data_el.and_then(|e| guid(e, "ShapeGuid"));
+            let anim = data_el.and_then(|e| guid(e, "EmphasisAnimationGuid"));
+            let obj = object_ref(scx, shape, "emphasize")?;
+            let (Some(shape), Some(anim)) = (shape, anim) else {
+                return skip("emphasize with no emphasis animation");
+            };
+            let emphasis = match scx.emphasis.get(&(shape.to_owned(), anim.to_owned())) {
+                Some(Ok(e)) => e.clone(),
+                Some(Err(kind)) => return skip(format!("emphasis {kind}")),
+                None => return skip("emphasize with an emphasis that was not found"),
+            };
+            json!({ "action": "emphasize", "object": obj, "emphasis": emphasis })
         }
         DataAction::ExecuteJavaScript => {
             let code = other.and_then(|o| raw(&o.js)).unwrap_or_default();
@@ -623,7 +638,17 @@ fn set_variable(cx: &mut Ctx<'_>, other: Option<&Other>) -> Res<Value> {
     m.insert("variable".into(), json!(name));
     m.insert("op".into(), json!(op));
     if op != "toggle" {
-        let value = if f(&other.use_var) == Some(true) {
+        let value = if f(&other.use_random) == Some(true) && kind == "num" {
+            // A whole number between the two bounds, both included.
+            let (Some(min), Some(max)) = (n(&other.random_min), n(&other.random_max)) else {
+                return skip("set a random value with no range");
+            };
+            let range = coursecraft_course::RandomRange { min, max };
+            if range.whole_bounds().is_none() {
+                return skip("set a random value with an invalid range");
+            }
+            json!({ "random": { "min": min, "max": max } })
+        } else if f(&other.use_var) == Some(true) {
             // The source variable is named by GUID in `var1G`, or in `varVal1`.
             let source = g(&other.var1_g)
                 .and_then(|g| cx.variable_name(g))

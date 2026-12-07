@@ -257,9 +257,21 @@ A `Normal` state with its own copy **replaces the base look** ✅: the base elem
 fill and text that the player never draws, while the published output takes the Normal copy's fill
 and text. Other states are diffed against that Normal look.
 
+The same holds for **size after a group resize** ✅: resizing a group updates the group's `loc`
+and every member's state copies, but can leave a member's own `loc` and `textMargin` at the old
+size. Seen in a published 33-slide course: three cards scaled to 75% with their group, one card's
+own `loc` updated and two not, all three drawn at the copies' size. The importer uses the Normal
+copy's size and text margins when the member spills past its group by more than a pixel and the
+copy fits inside it; a member that agrees with its group, or is in no group, keeps its own `loc`.
+
 Rounded rectangles carry `rndC@rTL,rTR,rBL,rBR` with `usePc`: `true` gives each corner as a fraction
 of the shorter side (`0.5` is fully round, a pill), `false` in pixels; `DefAll` is the default
 (`0.16666667`) ✅. The importer keeps the largest corner.
+
+`roundSameSideCorner` (rounded top corners, `round2SameRect`) carries `prstGeom › roundSameSideCorner
+@r` for the top pair and `@l` for the bottom pair, fractions of the shorter side; `r="0.5" l="0"` is
+an arch ✅. The importer maps it to Round same side and, as for the snipped pair, keeps the larger
+value.
 
 ## Layers ✅
 

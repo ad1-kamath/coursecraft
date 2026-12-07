@@ -817,6 +817,7 @@ fn collect_object_units<'a>(
         | ObjectKind::Timer { .. }
         | ObjectKind::ProgressMeter { .. }
         | ObjectKind::Web { .. }
+        | ObjectKind::Spotlight { .. }
         | ObjectKind::Lottie { .. } => {}
     }
     if let Some(description) = &object.description

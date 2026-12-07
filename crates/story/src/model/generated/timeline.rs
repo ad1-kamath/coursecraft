@@ -32,13 +32,13 @@ element! {
 token_enum! {
     /// The values of `<arcPath>`'s `@autoFit`.
     ArcPathAutoFit {
-        /// `none`: ❓ Not studied yet.
+        /// `none`: Do not autofit.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         None = "none",
-        /// `def`: ❓ Not studied yet.
+        /// `def`: Unset: the style's default applies.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         Def = "def",
     }
 }
@@ -46,13 +46,13 @@ token_enum! {
 token_enum! {
     /// The values of `<arcPath>`'s `@defHorzAlign`.
     ArcPathDefHorzAlign {
-        /// `c`: ❓ Not studied yet.
+        /// `c`: Centre (shapes)
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         C = "c",
-        /// `l`: ❓ Not studied yet.
+        /// `l`: Left (text boxes, placeholders)
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         L = "l",
     }
 }
@@ -82,13 +82,13 @@ token_enum! {
 token_enum! {
     /// The values of `<arcPath>`'s `@horzAlign`.
     ArcPathHorzAlign {
-        /// `c`: ❓ Not studied yet.
+        /// `c`: Centre.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         C = "c",
-        /// `not`: ❓ Not studied yet.
+        /// `not`: Unset: the layout placeholder's alignment applies.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         Not = "not",
     }
 }
@@ -96,13 +96,13 @@ token_enum! {
 token_enum! {
     /// The values of `<arcPath>`'s `@shdw`.
     ArcPathShdw {
-        /// `false`: ❓ Not studied yet.
+        /// `false`: No text shadow.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         False = "false",
-        /// `none`: ❓ Not studied yet.
+        /// `none`: Unset: the style's default applies.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         None = "none",
     }
 }
@@ -110,13 +110,13 @@ token_enum! {
 token_enum! {
     /// The values of `<arcPath>`'s `@vertAlign`.
     ArcPathVertAlign {
-        /// `m`: ❓ Not studied yet.
+        /// `m`: Middle.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         M = "m",
-        /// `not`: ❓ Not studied yet.
+        /// `not`: Unset: the layout placeholder's alignment applies.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         Not = "not",
     }
 }
@@ -124,13 +124,13 @@ token_enum! {
 token_enum! {
     /// The values of `<arcPath>`'s `@wrap`.
     ArcPathWrap {
-        /// `true`: ❓ Not studied yet.
+        /// `true`: Lines wrap at the shape's width.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         True = "true",
-        /// `none`: ❓ Not studied yet.
+        /// `none`: Unset: the style's default applies.
         ///
-        /// ❓ Import: unreviewed.
+        /// 🟡 Import: unreviewed.
         None = "none",
     }
 }
@@ -870,17 +870,17 @@ token_enum! {
 token_enum! {
     /// The values of `<linePath>`'s `@scrollOverflow`.
     LinePathScrollOverflow {
-        /// `false`: ❓ Not studied yet.
+        /// `false`: No scroll bar; the text overflows.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         False = "false",
-        /// `none`: ❓ Not studied yet.
+        /// `none`: Unset: the style's default applies.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         None = "none",
-        /// `true`: ❓ Not studied yet.
+        /// `true`: Scroll bar on overflow.
         ///
-        /// ❓ Import: ignored.
+        /// 🟡 Import: ignored.
         True = "true",
     }
 }
@@ -1076,9 +1076,9 @@ element! {
 }
 
 element! {
-    /// `<marker>`: ❓ Not studied yet.
+    /// `<marker>`: Timeline marker: name and time.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `markers`.
     Marker = "marker" {
@@ -1106,9 +1106,9 @@ element! {
 }
 
 element! {
-    /// `<markers>`: ❓ Not studied yet.
+    /// `<markers>`: Timeline markers.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `tmProps`.
     ///

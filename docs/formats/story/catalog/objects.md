@@ -41,7 +41,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 360 (8) |  |  | ❓ | ignored |
+| (element) | 360 (8) |  | Inner outline width of the shape | 🟡 | ignored |
 | `@val` | 360 (8) | bool |  | ❓ | ignored |
 
 ### `alpha`
@@ -50,8 +50,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18532 (33) |  |  | ❓ | ignored |
-| `@val` | 18532 (33) | int [0.0 … 100000.0] |  | ❓ | ignored |
+| (element) | 18532 (33) |  | Opacity of the colour (OOXML-style alpha, in thousandths of a percent) | 🟡 | ignored |
+| `@val` | 18532 (33) | int [0.0 … 100000.0] | Amount in thousandths of a percent (100000 is 100 %) | 🟡 | ignored |
 
 ### `alt`
 
@@ -68,7 +68,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1610 (2) |  |  | ❓ | ignored |
+| (element) | 1610 (2) |  | Editor data kept when alt text was generated: the text it started from | 🟡 | ignored |
 | `@originalText` | 1610 (2) | empty, text |  | ❓ | ignored |
 
 ### `arc`
@@ -78,29 +78,29 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 12 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 6 (1) | bool |  | ❓ | ignored |
+| `@acc` | 6 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@angle1` | 6 (1) | float, int [-90.0 … 278.388245] |  | ❓ | ignored |
 | `@angle2` | 6 (1) | float, int [0.0 … 359.7454] |  | ❓ | ignored |
-| `@autoFit` | 6 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 6 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 6 (1) | token |  | ❓ | ignored |
+| `@autoFit` | 6 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 6 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 6 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 6 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 6 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 6 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 6 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 6 (1) | int [-1.0 … -1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 6 (1) | token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 6 (1) | token | Object name → `name` | ✅ | mapped |
 | `@rot` | 6 (1) | float, int [17.4957581 … 350.321747] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 6 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 6 (1) | bool |  | ❓ | ignored |
+| `@rtl` | 6 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 6 (1) | bool | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 6 (1) | int [74503.0 … 74503.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 6 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 6 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 6 (1) | text |  | ❓ | ignored |
+| `@textDir` | 6 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 6 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 6 (1) | text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 6 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 6 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 6 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 6 (1) | bool |  | ❓ | ignored |
+| `@vertexSet` | 6 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 6 (1) | bool | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 6 (1) | int [6.0 … 16.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `arrow`
@@ -109,7 +109,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 35162 (33) |  |  | ❓ | ignored |
+| (element) | 35162 (33) |  | Arrowhead size scale of a line | 🟡 | ignored |
 | `@scale` | 35162 (33) | float, int [0.421875 … 7.111111] |  | ❓ | ignored |
 
 ### `bG`
@@ -133,7 +133,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 35162 (33) |  |  | ❓ | ignored |
+| (element) | 35162 (33) |  | Arrowhead at the start of a line: type and size | 🟡 | ignored |
 | `@sz` | 35162 (33) | token |  | ❓ | ignored |
 | `@sz` = `def` | 22766 (33) |  |  | ❓ | ignored |
 | `@sz` = `size5` | 12396 (33) |  |  | ❓ | ignored |
@@ -147,7 +147,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8775 (33) |  |  | ❓ | ignored |
+| (element) | 8775 (33) |  | 3-D bevel: top and bottom bevel styles | 🟡 | ignored |
 | `@bottom` | 8775 (33) | token |  | ❓ | ignored |
 | `@bottom` = `none` | 6226 (33) |  |  | ❓ | ignored |
 | `@bottom` = `cstm` | 2549 (33) |  |  | ❓ | ignored |
@@ -162,8 +162,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2376 (29) |  |  | ❓ | ignored |
-| `@mode` | 972 (23) | token |  | ❓ | ignored |
+| (element) | 2376 (29) |  | How a picture blends with what is under it | 🟡 | ignored |
+| `@mode` | 972 (23) | token | Blend mode of the picture or fill | 🟡 | ignored |
 | `@mode` = `norm` | 960 (23) |  |  | ❓ | ignored |
 | `@mode` = `ovrly` | 12 (1) |  |  | ❓ | ignored |
 
@@ -183,7 +183,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8775 (33) |  |  | ❓ | ignored |
+| (element) | 8775 (33) |  | 3-D bevel size at the bottom (width, height) | 🟡 | ignored |
 | `@h` | 8775 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@w` | 8775 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 
@@ -205,7 +205,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2376 (29) |  |  | ❓ | ignored |
+| (element) | 2376 (29) |  | Picture brightness correction | 🟡 | ignored |
 | `@level` | 1206 (24) | int [-30.0 … 35.0] |  | ❓ | ignored |
 | `@val` | 1223 (25) | token |  | ❓ | ignored |
 | `@val` = `Normal` | 1184 (24) | with `@level` |  | ❓ | ignored |
@@ -224,20 +224,20 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 478 (9) |  | Button → rounded rectangle `shape` with centred text | ✅ | mapped |
-| `@acc` | 478 (9) | bool |  | ❓ | ignored |
-| `@autoFit` | 478 (9) | token |  | ❓ | ignored |
-| `@autoFit` = `def` | 366 (9) |  |  | ❓ | ignored |
-| `@autoFit` = `none` | 100 (4) | with `@scrollOverflow`, `<bG>@penAlign`, `<bG>@shine`, `<issues>`, `<langAltText>` |  | ❓ | ignored |
-| `@autoFit` = `shrink` | 12 (2) | with `<bG>@shine`, `<fmtText>`, `@newAutofit`, `@scrollbar` |  | ❓ | ignored |
-| `@defHorzAlign` | 478 (9) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 375 (9) |  |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 103 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` |  | ❓ | ignored |
+| `@acc` | 478 (9) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 478 (9) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `def` | 366 (9) |  | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `none` | 100 (4) | with `@scrollOverflow`, `<bG>@penAlign`, `<bG>@shine`, `<issues>`, `<langAltText>` | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `shrink` | 12 (2) | with `<bG>@shine`, `<fmtText>`, `@newAutofit`, `@scrollbar` | Shrink the text on overflow | 🟡 | ignored |
+| `@defHorzAlign` | 478 (9) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 375 (9) |  | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 103 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` | Centre (shapes) | 🟡 | ignored |
 | `@defTxtShdw` | 478 (9) | bool |  | ❓ | ignored |
-| `@editCtx` | 478 (9) | token |  | ❓ | ignored |
-| `@editCtx` = `Normal` | 477 (9) |  |  | ❓ | ignored |
-| `@editCtx` = `Disabled` | 1 (1) | with `<bG>@shine`, `<extTmLst>`, `<fmtText>`, `<margins>`, `<margins>@b` |  | ❓ | ignored |
+| `@editCtx` | 478 (9) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@editCtx` = `Normal` | 477 (9) |  | The editor showed the Normal state | 🟡 | ignored |
+| `@editCtx` = `Disabled` | 1 (1) | with `<bG>@shine`, `<extTmLst>`, `<fmtText>`, `<margins>`, `<margins>@b` | The editor showed the Disabled state | 🟡 | ignored |
 | `@g` | 478 (9) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 478 (9) | bool |  | ❓ | ignored |
+| `@handCur` | 478 (9) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 478 (9) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `not` | 466 (9) |  | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@horzAlign` = `c` | 12 (2) | with `<bG>@shine`, `<fmtText>`, `@newAutofit`, `@scrollbar` | Centre | ✅ | mapped |
@@ -248,18 +248,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Hidden` | 6 (1) | with `<issues>`, `<langAltText>`, `<langText>`, `<margins>`, `<margins>@b` |  | ❓ | unreviewed |
 | `@initState` = `Disabled` | 1 (1) | with `<bG>@shine`, `<extTmLst>`, `<fmtText>`, `<margins>`, `<margins>@b` | Disabled | ✅ | mapped |
 | `@name` | 478 (9) | token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 12 (1) | bool |  | ❓ | ignored |
+| `@newAutofit` | 12 (1) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@opac` | 72 (8) | int [50.0 … 50.0] |  | ❓ | ignored |
 | `@parentG` | 25 (4) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 478 (9) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 478 (9) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 228 (4) | bool, token |  | ❓ | ignored |
+| `@rtl` | 478 (9) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 228 (4) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
 | `@scrollOverflow` = `none` | 137 (4) |  |  | ❓ | ignored |
 | `@scrollOverflow` = `true` | 91 (2) | with `<bG>@penAlign`, `<issues>`, `<langAltText>`, `<propBag>`, `<bG>@shine` |  | ❓ | ignored |
-| `@scrollbar` | 12 (1) | token |  | ❓ | ignored |
-| `@shdw` | 478 (9) | bool, token |  | ❓ | ignored |
-| `@shdw` = `none` | 356 (9) |  |  | ❓ | ignored |
-| `@shdw` = `false` | 115 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` |  | ❓ | ignored |
+| `@scrollbar` | 12 (1) | token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@shdw` | 478 (9) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `none` | 356 (9) |  | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` = `false` | 115 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` | No text shadow | 🟡 | ignored |
 | `@shdw` = `true` | 7 (1) | with `<issues>`, `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<margins>` |  | ❓ | unreviewed |
 | `@state` | 478 (9) | int [32775.0 … 107335.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
 | `@style` | 478 (9) | token | Editor style preset | ❓ | ignored |
@@ -269,16 +269,16 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@style` = `pill1` | 10 (2) | with `<issues>`, `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<margins>` |  | ❓ | ignored |
 | `@style` = `style1` | 10 (1) | with `<fmtText>`, `<margins>`, `<margins>@b`, `<margins>@l`, `<margins>@r` |  | ❓ | ignored |
 | `@style` = `pillFlat` | 7 (1) | with `<bG>@clrSchmOvr`, `<bG>@qsG`, `<issues>`, `<langAltText>`, `<langText>` |  | ❓ | ignored |
-| `@textDir` | 478 (9) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 478 (9) | bool |  | ❓ | ignored |
-| `@typeName` | 478 (9) | empty, text, token |  | ❓ | ignored |
+| `@textDir` | 478 (9) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 478 (9) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 478 (9) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 478 (9) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 478 (9) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `not` | 376 (9) |  | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@vertAlign` = `m` | 102 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` | Middle | ✅ | mapped |
-| `@wrap` | 478 (9) | bool, token |  | ❓ | ignored |
-| `@wrap` = `none` | 376 (9) |  |  | ❓ | ignored |
-| `@wrap` = `true` | 102 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` |  | ❓ | ignored |
+| `@wrap` | 478 (9) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `none` | 376 (9) |  | Unset: the style's default applies | 🟡 | ignored |
+| `@wrap` = `true` | 102 (4) | with `<bG>@shine`, `<propBag>`, `<bG>@penAlign`, `<issues>`, `<langAltText>` | Lines wrap at the shape's width | 🟡 | ignored |
 | `@zOrder` | 478 (9) | int [0.0 … 33.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `button`
@@ -287,7 +287,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5146 (33) |  |  | ❓ | ignored |
+| (element) | 5146 (33) |  | Built-in button shape (geometry of a button object) | 🟡 | ignored |
 | `@vertexSet` | 5146 (33) | bool |  | ❓ | ignored |
 
 ### `cells`
@@ -304,7 +304,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 34965 (33) |  |  | ❓ | ignored |
+| (element) | 34965 (33) |  | Centre point of a gradient or fill | 🟡 | ignored |
 | `@x` | 34965 (33) | float, int [-1.0 … 1.0] |  | ❓ | ignored |
 | `@y` | 34965 (33) | float, int [-1.0 … 1.0] |  | ❓ | ignored |
 
@@ -315,14 +315,14 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 150 (7) |  | Illustrated character → `image` | ✅ | mapped |
-| `@acc` | 150 (7) | bool |  | ❓ | ignored |
+| `@acc` | 150 (7) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@assetG` | 150 (7) | guid | Media library entry of the picture | ✅ | parsed |
 | `@blend` | 150 (7) | token |  | ❓ | ignored |
-| `@editCtx` | 150 (7) | token |  | ❓ | ignored |
+| `@editCtx` | 150 (7) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@freeForm` | 150 (7) | bool | Picture cropped to a freeform outline | ❓ | ignored |
 | `@g` | 150 (7) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@grpId` | 12 (3) | text |  | ❓ | ignored |
-| `@handCur` | 150 (7) | bool |  | ❓ | ignored |
+| `@handCur` | 150 (7) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@id` | 150 (7) | int [-1.0 … 5.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@imgSet` | 150 (7) | bool |  | ❓ | ignored |
 | `@initState` | 150 (7) | empty, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
@@ -332,8 +332,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@parentG` | 8 (1) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 150 (7) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
 | `@state` | 150 (7) | int [74567.0 … 111431.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@timeManagerVisibilityLocked` | 150 (7) | bool |  | ❓ | ignored |
-| `@typeName` | 150 (7) | empty, text, token |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 150 (7) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 150 (7) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@useFileName` | 150 (7) | bool |  | ❓ | ignored |
 | `@verG` | 150 (7) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@zOrder` | 150 (7) | int [0.0 … 8.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
@@ -345,51 +345,51 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 444 (3) |  | Check box → a clear `shape` with the label and the states, plus the box beside it as a `shape` whose Selected state draws a check mark, joined in an interactive group | ✅ | mapped |
-| `@acc` | 222 (3) | bool |  | ❓ | ignored |
-| `@autoFit` | 222 (3) | token |  | ❓ | ignored |
-| `@autoFit` = `def` | 130 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `resize` | 76 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@autoFit` = `none` | 16 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@acc` | 222 (3) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 222 (3) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `def` | 130 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `resize` | 76 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Resize the shape to fit its text | 🟡 | unreviewed |
+| `@autoFit` = `none` | 16 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | unreviewed |
 | `@builtInDefaultTextScaleFactor` | 108 (2) | float [1.3333334 … 1.3333334] |  | ❓ | ignored |
-| `@defHorzAlign` | 222 (3) | token |  | ❓ | ignored |
-| `@editCtx` | 222 (3) | token |  | ❓ | ignored |
-| `@editCtx` = `Normal` | 219 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` = `Selected` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@defHorzAlign` | 222 (3) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 222 (3) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@editCtx` = `Normal` | 219 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Normal state | 🟡 | ignored |
+| `@editCtx` = `Selected` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Selected state | 🟡 | ignored |
 | `@g` | 222 (3) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 222 (3) | bool |  | ❓ | ignored |
+| `@handCur` | 222 (3) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 222 (3) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `not` | 126 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `l` | 96 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@horzAlign` = `not` | 126 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@horzAlign` = `l` | 96 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left (the default) | 🟡 | unreviewed |
 | `@id` | 222 (3) | int [1.0 … 9.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 222 (3) | empty, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
-| `@initState` = `` | 185 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Normal` | 34 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@initState` = `` | 185 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@initState` = `Normal` | 34 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
 | `@initState` = `Selected` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
 | `@name` | 222 (3) | text | Object name → `name` | ✅ | mapped |
 | `@parentG` | 5 (1) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 222 (3) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 222 (3) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 222 (3) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 168 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 54 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 222 (3) | bool, token |  | ❓ | ignored |
-| `@shdw` = `none` | 126 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `false` | 96 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
+| `@rtl` | 222 (3) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 222 (3) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 168 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 54 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` | 222 (3) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `none` | 126 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` = `false` | 96 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | No text shadow | 🟡 | ignored |
 | `@state` | 222 (3) | int [32775.0 … 111367.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
 | `@style` | 222 (3) | token | Editor style preset | ❓ | ignored |
 | `@style` = `style1` | 190 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@style` = `style3` | 32 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@textDir` | 222 (3) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 222 (3) | bool |  | ❓ | ignored |
-| `@typeName` | 222 (3) | empty |  | ❓ | ignored |
+| `@textDir` | 222 (3) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 222 (3) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 222 (3) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 222 (3) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 222 (3) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `not` | 126 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 96 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@vertexSet` | 222 (3) | bool |  | ❓ | ignored |
-| `@wrap` | 222 (3) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 117 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 105 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@vertAlign` = `not` | 126 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 96 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Middle | 🟡 | unreviewed |
+| `@vertexSet` | 222 (3) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 222 (3) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 117 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 105 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 222 (3) | int [0.0 … 8.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `chevron`
@@ -399,32 +399,32 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 6 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 3 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 3 (1) | token |  | ❓ | ignored |
+| `@acc` | 3 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 3 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@cx` | 3 (1) | float, int [0.0 … 0.212862432] |  | ❓ | ignored |
 | `@cy` | 3 (1) | int [1.0 … 1.0] |  | ❓ | ignored |
-| `@defHorzAlign` | 3 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 3 (1) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 3 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 3 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 3 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 3 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 3 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 3 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 3 (1) | int [1.0 … 3.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 3 (1) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 3 (1) | token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 3 (1) | bool |  | ❓ | ignored |
+| `@newAutofit` | 3 (1) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@parentG` | 3 (1) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 3 (1) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 3 (1) | bool |  | ❓ | ignored |
-| `@scrollbar` | 3 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 3 (1) | bool |  | ❓ | ignored |
+| `@rtl` | 3 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollbar` | 3 (1) | bool | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@shdw` | 3 (1) | bool | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 3 (1) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 3 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 3 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 3 (1) | empty |  | ❓ | ignored |
+| `@textDir` | 3 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 3 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 3 (1) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 3 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 3 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 3 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 3 (1) | bool |  | ❓ | ignored |
+| `@vertexSet` | 3 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 3 (1) | bool | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 3 (1) | int [0.0 … 2.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `childLst`
@@ -472,43 +472,43 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 64 (6) |  | Hotspot → transparent rectangle that still takes clicks | ✅ | mapped |
-| `@acc` | 64 (6) | bool |  | ❓ | ignored |
-| `@autoFit` | 64 (6) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 48 (3) |  |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 16 (6) |  |  | ❓ | ignored |
-| `@defHorzAlign` | 64 (6) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 50 (5) |  |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 14 (6) |  |  | ❓ | ignored |
-| `@editCtx` | 64 (6) | token |  | ❓ | ignored |
+| `@acc` | 64 (6) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 64 (6) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 48 (3) |  | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 16 (6) |  | Unset: the style's default applies | 🟡 | ignored |
+| `@defHorzAlign` | 64 (6) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 50 (5) |  | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 14 (6) |  | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 64 (6) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 64 (6) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 64 (6) | bool |  | ❓ | ignored |
+| `@handCur` | 64 (6) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 64 (6) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `not` | 42 (6) | with `<langAltText>`, `<langText>`, `<localizedPlainText>`, `@scrollOverflow`, `<issues>` |  | ❓ | unreviewed |
-| `@horzAlign` = `c` | 22 (4) | with `<fmtText>` |  | ❓ | unreviewed |
+| `@horzAlign` = `not` | 42 (6) | with `<langAltText>`, `<langText>`, `<localizedPlainText>`, `@scrollOverflow`, `<issues>` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@horzAlign` = `c` | 22 (4) | with `<fmtText>` | Centre | 🟡 | unreviewed |
 | `@id` | 64 (6) | int [-1.0 … 13.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 64 (6) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 64 (6) | text | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 10 (1) | bool |  | ❓ | ignored |
+| `@newAutofit` | 10 (1) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@rot` | 64 (6) | float, int [-1.0 … 13.936157] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 64 (6) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 41 (4) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 30 (3) | with `<issues>`, `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<bG>@penAlign` |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 11 (4) | with `<langAltText>`, `<langText>`, `<localizedPlainText>` |  | ❓ | ignored |
-| `@scrollbar` | 10 (1) | token |  | ❓ | ignored |
-| `@shdw` | 64 (6) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 50 (5) |  |  | ❓ | ignored |
-| `@shdw` = `none` | 14 (6) |  |  | ❓ | ignored |
+| `@rtl` | 64 (6) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 41 (4) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 30 (3) | with `<issues>`, `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<bG>@penAlign` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 11 (4) | with `<langAltText>`, `<langText>`, `<localizedPlainText>` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollbar` | 10 (1) | token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@shdw` | 64 (6) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 50 (5) |  | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 14 (6) |  | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 64 (6) | int [106759.0 … 107287.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 64 (6) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 64 (6) | bool |  | ❓ | ignored |
-| `@typeName` | 64 (6) | empty, text, token |  | ❓ | ignored |
+| `@textDir` | 64 (6) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 64 (6) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 64 (6) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 64 (6) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 64 (6) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `m` | 50 (5) |  |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 14 (6) |  |  | ❓ | unreviewed |
-| `@wrap` | 64 (6) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 50 (5) |  |  | ❓ | unreviewed |
-| `@wrap` = `none` | 14 (6) |  |  | ❓ | unreviewed |
+| `@vertAlign` = `m` | 50 (5) |  | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 14 (6) |  | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@wrap` | 64 (6) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 50 (5) |  | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 14 (6) |  | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 64 (6) | int [0.0 … 33.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `clr`
@@ -533,7 +533,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8775 (33) |  |  | ❓ | ignored |
+| (element) | 8775 (33) |  | 3-D contour (outline around the extruded shape) size | 🟡 | ignored |
 | `@sz` | 8775 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 
 ### `contrast`
@@ -542,7 +542,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2376 (29) |  |  | ❓ | ignored |
+| (element) | 2376 (29) |  | Picture contrast correction | 🟡 | ignored |
 | `@level` | 1195 (23) | int [-70.0 … 20.0] |  | ❓ | ignored |
 | `@val` | 1215 (24) | token |  | ❓ | ignored |
 | `@val` = `Normal` | 1194 (24) | with `@level` |  | ❓ | ignored |
@@ -568,7 +568,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 170 (32) |  |  | ❓ | ignored |
+| (element) | 170 (32) |  | Default style applied to new objects of a kind | 🟡 | ignored |
 | `@clrSchmOvr` | 102 (31) | token |  | ❓ | ignored |
 | `@name` | 170 (32) | token |  | ❓ | ignored |
 | `@penAlign` | 14 (7) | token |  | ❓ | ignored |
@@ -580,7 +580,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 33 (33) |  |  | ❓ | ignored |
+| (element) | 33 (33) |  | List of default object styles | 🟡 | ignored |
 
 ### `defaultFont`
 
@@ -588,11 +588,11 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8710 (31) |  |  | ❓ | ignored |
+| (element) | 8710 (31) |  | Default font of new text: family, size, style, caps | 🟡 | ignored |
 | `@cap` | 5051 (11) | token |  | ❓ | ignored |
 | `@cap` = `none` | 5028 (11) | with `<clr>`, `@name`, `@style` |  | ❓ | ignored |
 | `@cap` = `all` | 23 (1) | with `<clr>`, `@name`, `@style`, `@sz` |  | ❓ | ignored |
-| `@name` | 5923 (30) | text, token |  | ❓ | ignored |
+| `@name` | 5923 (30) | text, token | Font family name | 🟡 | ignored |
 | `@style` | 6026 (31) | token |  | ❓ | ignored |
 | `@style` = `Regular` | 3035 (30) | with `@name`, `<clr>` |  | ❓ | ignored |
 | `@style` = `Bold` | 2991 (20) | with `@cap` |  | ❓ | ignored |
@@ -605,7 +605,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8775 (33) |  |  | ❓ | ignored |
+| (element) | 8775 (33) |  | 3-D extrusion depth | 🟡 | ignored |
 | `@val` | 8775 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 
 ### `dial`
@@ -615,32 +615,32 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 18 (1) |  | Dial → `dial` | ✅ | mapped |
-| `@acc` | 9 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 9 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 9 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 9 (1) | token |  | ❓ | ignored |
+| `@acc` | 9 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 9 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 9 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 9 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 9 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 9 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 9 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 9 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 9 (1) | int [1.0 … 3.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 9 (1) | empty, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
-| `@initState` = `` | 6 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Normal` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@initState` = `` | 6 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@initState` = `Normal` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
 | `@name` | 9 (1) | token | Object name → `name` | ✅ | mapped |
 | `@rot` | 9 (1) | int [-1.0 … 284.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 9 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 9 (1) | token |  | ❓ | ignored |
+| `@rtl` | 9 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 9 (1) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 9 (1) | int [32775.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
 | `@style` | 9 (1) | token | Editor style preset | ❓ | ignored |
 | `@style` = `def` | 8 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@style` = `style3` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | ignored |
-| `@textDir` | 9 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 9 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 9 (1) | empty |  | ❓ | ignored |
+| `@textDir` | 9 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 9 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 9 (1) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 9 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 9 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 9 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 9 (1) | token |  | ❓ | ignored |
+| `@vertexSet` | 9 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 9 (1) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 9 (1) | int [0.0 … 5.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `dialData`
@@ -667,7 +667,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 51 (6) |  |  | ❓ | ignored |
+| (element) | 51 (6) |  | Embedded media file of the object | 🟡 | ignored |
 
 ### `end`
 
@@ -708,7 +708,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 34965 (33) |  |  | ❓ | ignored |
+| (element) | 34965 (33) |  | Rectangle a fill is stretched to, as edge offsets | 🟡 | ignored |
 | `@b` | 34965 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@l` | 34965 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@r` | 34965 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
@@ -729,16 +729,16 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 85 (31) |  | Freeform shape; read like `importedVector` when it carries `points`, otherwise reported | 🟡 | mapped |
-| `@acc` | 85 (31) | bool |  | ❓ | ignored |
-| `@autoFit` | 85 (31) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 84 (30) |  |  | ❓ | ignored |
-| `@autoFit` = `def` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` |  | ❓ | ignored |
-| `@defHorzAlign` | 85 (31) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 84 (30) |  |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` |  | ❓ | ignored |
-| `@editCtx` | 85 (31) | token |  | ❓ | ignored |
+| `@acc` | 85 (31) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 85 (31) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 84 (30) |  | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `def` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` | Unset: the style's default applies | 🟡 | ignored |
+| `@defHorzAlign` | 85 (31) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 84 (30) |  | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 85 (31) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 85 (31) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 85 (31) | bool |  | ❓ | ignored |
+| `@handCur` | 85 (31) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 85 (31) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `c` | 84 (30) |  | Centre | ✅ | mapped |
 | `@horzAlign` = `not` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
@@ -747,26 +747,26 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `` | 84 (30) |  | Normal | ✅ | mapped |
 | `@initState` = `Hidden` | 1 (1) | with `<bG>@clrSchmOvr`, `@typeName` | Hidden | ✅ | mapped |
 | `@name` | 85 (31) | token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 6 (3) | bool |  | ❓ | ignored |
+| `@newAutofit` | 6 (3) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@parentG` | 76 (26) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 85 (31) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 85 (31) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 49 (12) | token |  | ❓ | ignored |
-| `@scrollbar` | 6 (3) | token |  | ❓ | ignored |
-| `@shdw` | 85 (31) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 84 (30) |  |  | ❓ | ignored |
-| `@shdw` = `none` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` |  | ❓ | ignored |
+| `@rtl` | 85 (31) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 49 (12) | token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollbar` | 6 (3) | token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@shdw` | 85 (31) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 84 (30) |  | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 85 (31) | int [107271.0 … 123719.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 85 (31) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 85 (31) | bool |  | ❓ | ignored |
-| `@typeName` | 85 (31) | empty, text |  | ❓ | ignored |
+| `@textDir` | 85 (31) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 85 (31) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 85 (31) | empty, text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 85 (31) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 85 (31) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `m` | 84 (30) |  | Middle | ✅ | mapped |
 | `@vertAlign` = `not` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
-| `@wrap` | 85 (31) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 84 (30) |  |  | ❓ | ignored |
-| `@wrap` = `none` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` |  | ❓ | ignored |
+| `@wrap` | 85 (31) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 84 (30) |  | Lines wrap at the shape's width | 🟡 | ignored |
+| `@wrap` = `none` | 1 (1) | with `<bG>@clrSchmOvr`, `@initState`, `@typeName` | Unset: the style's default applies | 🟡 | ignored |
 | `@zOrder` | 85 (31) | int [2.0 … 14.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `frmt3d`
@@ -775,7 +775,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8775 (33) |  |  | ❓ | ignored |
+| (element) | 8775 (33) |  | 3-D format: bevel angle, lighting and material | 🟡 | ignored |
 | `@angle` | 8775 (33) | int [0.0 … 120.0] |  | ❓ | ignored |
 | `@lighting` | 8775 (33) | token |  | ❓ | ignored |
 | `@lighting` = `none` | 8750 (33) |  |  | ❓ | ignored |
@@ -799,7 +799,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 18007 (33) |  |  | ❓ | ignored |
+| (element) | 18007 (33) |  | Glow effect: size and kind | 🟡 | ignored |
 | `@spread` | 18007 (33) | int [0.0 … 24.0] |  | ❓ | ignored |
 | `@type` | 18007 (33) | token |  | ❓ | ignored |
 | `@type` = `none` | 17633 (33) |  |  | ❓ | ignored |
@@ -819,7 +819,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 4059 (32) |  |  | ❓ | ignored |
+| (element) | 4059 (32) |  | Gradient fill settings | 🟡 | ignored |
 | `@val` | 4059 (32) | int [1.0 … 10.0] |  | ❓ | ignored |
 
 ### `gradFill`
@@ -861,7 +861,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 34727 (33) |  |  | ❓ | ignored |
+| (element) | 34727 (33) |  | Gradient overlay fill of the theme's button style: angle, blend, scale | 🟡 | ignored |
 | `@adjustY` | 34727 (33) | int, unset [0.0 … 42.0] |  | ❓ | ignored |
 | `@alpha` | 34727 (33) | float, int [-1.0 … 1.0] |  | ❓ | ignored |
 | `@angle` | 34727 (33) | float, int, unset [90.0 … 3.4028234700000002e+38] |  | ❓ | ignored |
@@ -897,19 +897,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 849 (17) |  | Group → `groups` record and `group` on its members; its entrance and exit play on members without their own | ✅ | mapped |
-| `@acc` | 849 (17) | bool |  | ❓ | ignored |
+| `@acc` | 849 (17) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@customName` | 56 (7) | text |  | ❓ | ignored |
-| `@editCtx` | 849 (17) | token |  | ❓ | ignored |
+| `@editCtx` | 849 (17) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 849 (17) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 849 (17) | bool |  | ❓ | ignored |
+| `@handCur` | 849 (17) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@id` | 849 (17) | int [-1.0 … 16.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 849 (17) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 849 (17) | token | Group name | ✅ | mapped |
 | `@parentG` | 164 (6) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 849 (17) | int [-1.0 … 359.0] | Group rotation | 🟡 | ignored |
 | `@state` | 849 (17) | int [73735.0 … 123655.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@timeManagerVisibilityLocked` | 849 (17) | bool |  | ❓ | ignored |
-| `@typeName` | 849 (17) | empty, text, token |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 849 (17) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 849 (17) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 849 (17) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@zOrder` | 849 (17) | int [0.0 … 45.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
@@ -919,8 +919,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 141 (7) |  |  | ❓ | ignored |
-| `@characterId` | 141 (7) | token |  | ❓ | ignored |
+| (element) | 141 (7) |  | Illustrated character: which character, pose, expression and viewing angle | 🟡 | ignored |
+| `@characterId` | 141 (7) | token | Illustrated character: which character of the library | 🟡 | ignored |
 | `@characterId` = `realistic-female-00004` | 56 (6) |  |  | ❓ | ignored |
 | `@characterId` = `realistic-male-00018` | 20 (3) |  |  | ❓ | ignored |
 | `@characterId` = `realistic-female-00006` | 17 (2) |  |  | ❓ | ignored |
@@ -942,12 +942,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@expression` = `Surprised` | 4 (2) |  |  | ❓ | ignored |
 | `@expression` = `Worried` | 3 (1) | with `@pose` |  | ❓ | ignored |
 | `@expression` = `Angry` | 1 (1) | with `@pose` |  | ❓ | ignored |
-| `@g` | 141 (7) | guid |  | ❓ | ignored |
+| `@g` | 141 (7) | guid | Id of the character configuration | 🟡 | ignored |
 | `@perspective` | 141 (7) | token |  | ❓ | ignored |
 | `@perspective` = `Front` | 109 (7) |  |  | ❓ | ignored |
 | `@perspective` = `Left` | 24 (1) | with `@pose` |  | ❓ | ignored |
 | `@perspective` = `Right` | 8 (3) | with `@pose` |  | ❓ | ignored |
-| `@pose` | 56 (7) | token |  | ❓ | ignored |
+| `@pose` | 56 (7) | token | Illustrated character: the pose shown | 🟡 | ignored |
 | `@pose` = `HoldingFolder` | 15 (1) |  |  | ❓ | ignored |
 | `@pose` = `Neutral` | 8 (1) |  |  | ❓ | ignored |
 | `@pose` = `Angry` | 6 (3) |  |  | ❓ | ignored |
@@ -969,20 +969,20 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 888 (29) |  | Imported vector graphic → `bezier` path with `subpaths`, even-odd fill | ✅ | mapped |
-| `@acc` | 888 (29) | bool |  | ❓ | ignored |
-| `@autoFit` | 888 (29) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 534 (29) | with `<bG>@shine`, `@typeName`, `@customName` |  | ❓ | ignored |
-| `@autoFit` = `def` | 354 (12) | with `@parentG` |  | ❓ | ignored |
+| `@acc` | 888 (29) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 888 (29) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 534 (29) | with `<bG>@shine`, `@typeName`, `@customName` | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `def` | 354 (12) | with `@parentG` | Unset: the style's default applies | 🟡 | ignored |
 | `@builtInDefaultTextScaleFactor` | 202 (2) | float [1.3333334 … 1.3333334] |  | ❓ | ignored |
 | `@customName` | 519 (29) | text |  | ❓ | ignored |
-| `@defHorzAlign` | 888 (29) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 322 (12) | with `@parentG` |  | ❓ | ignored |
-| `@editCtx` | 888 (29) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 888 (29) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 322 (12) | with `@parentG` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 888 (29) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@editCtx` = `Normal` | 887 (29) |  |  | ❓ | ignored |
 | `@editCtx` = `Disabled` | 1 (1) | with `<issues>`, `@customName`, `@initState`, `@parentG`, `@typeName` |  | ❓ | ignored |
 | `@g` | 888 (29) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 888 (29) | bool |  | ❓ | ignored |
+| `@handCur` | 888 (29) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 888 (29) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `c` | 494 (29) | with `<bG>@shine`, `@typeName`, `@customName` | Centre | ✅ | mapped |
 | `@horzAlign` = `not` | 394 (12) | with `@parentG` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
@@ -993,31 +993,31 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Hidden` | 2 (1) | with `<bG>@clrSchmOvr`, `<bG>@qsG`, `<issues>`, `@parentG` |  | ❓ | unreviewed |
 | `@initState` = `Disabled` | 1 (1) | with `<issues>`, `@customName`, `@parentG`, `@typeName` |  | ❓ | unreviewed |
 | `@name` | 888 (29) | token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 44 (3) | bool |  | ❓ | ignored |
+| `@newAutofit` | 44 (3) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@parentG` | 476 (11) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 888 (29) | float, int [-1.0 … 234.5849] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 888 (29) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 792 (12) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 368 (12) | with `@parentG` |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 338 (4) | with `<bG>@shine`, `@customName`, `@typeName`, `<resize>@fontNm` |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 86 (2) | with `<bG>@shine`, `<text>`, `@builtInDefaultTextScaleFactor`, `@customName`, `@typeName` |  | ❓ | ignored |
-| `@scrollbar` | 44 (3) | bool, token |  | ❓ | ignored |
-| `@scrollbar` = `false` | 27 (1) | with `<bG>@shine`, `<fmtText>`, `@newAutofit`, `<text>` |  | ❓ | ignored |
-| `@scrollbar` = `none` | 17 (3) | with `<fmtText>`, `@newAutofit` |  | ❓ | ignored |
-| `@shdw` | 888 (29) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` |  | ❓ | ignored |
-| `@shdw` = `none` | 322 (12) | with `@parentG` |  | ❓ | ignored |
+| `@rtl` | 888 (29) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 792 (12) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 368 (12) | with `@parentG` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 338 (4) | with `<bG>@shine`, `@customName`, `@typeName`, `<resize>@fontNm` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 86 (2) | with `<bG>@shine`, `<text>`, `@builtInDefaultTextScaleFactor`, `@customName`, `@typeName` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollbar` | 44 (3) | bool, token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@scrollbar` = `false` | 27 (1) | with `<bG>@shine`, `<fmtText>`, `@newAutofit`, `<text>` | No scroll bar | 🟡 | ignored |
+| `@scrollbar` = `none` | 17 (3) | with `<fmtText>`, `@newAutofit` | Unset | 🟡 | ignored |
+| `@shdw` | 888 (29) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 322 (12) | with `@parentG` | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 888 (29) | int [74503.0 … 123719.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 888 (29) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 888 (29) | bool |  | ❓ | ignored |
-| `@typeName` | 888 (29) | empty, text, token |  | ❓ | ignored |
+| `@textDir` | 888 (29) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 888 (29) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 888 (29) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 888 (29) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 888 (29) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `m` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` | Middle | ✅ | mapped |
 | `@vertAlign` = `not` | 322 (12) | with `@parentG` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
-| `@wrap` | 888 (29) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` |  | ❓ | ignored |
-| `@wrap` = `none` | 322 (12) | with `@parentG` |  | ❓ | ignored |
+| `@wrap` | 888 (29) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 566 (29) | with `<bG>@shine`, `@typeName`, `@customName` | Lines wrap at the shape's width | 🟡 | ignored |
+| `@wrap` = `none` | 322 (12) | with `@parentG` | Unset: the style's default applies | 🟡 | ignored |
 | `@zOrder` | 888 (29) | int [0.0 … 27.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `innerStroke`
@@ -1026,7 +1026,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 364 (33) |  |  | ❓ | ignored |
+| (element) | 364 (33) |  | Inner outline: colour and width | 🟡 | ignored |
 | `@val` | 364 (33) | bool |  | ❓ | ignored |
 | `@w` | 364 (33) | int [0.0 … 3.0] |  | ❓ | ignored |
 
@@ -1036,8 +1036,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 36396 (33) |  |  | ❓ | ignored |
-| (text) | 36396 (33) | text, token |  | ❓ | ignored |
+| (element) | 36396 (33) |  | Key of a property bag entry | 🟡 | ignored |
+| (text) | 36396 (33) | text, token | The setting's value | 🟡 | ignored |
 
 ### `langAltText`
 
@@ -1045,7 +1045,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 17148 (9) |  |  | ❓ | ignored |
+| (element) | 17148 (9) |  | Alt text per language (localization) | 🟡 | ignored |
 
 ### `leftBorder`
 
@@ -1063,7 +1063,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 14 (1) |  |  | ❓ | ignored |
+| (element) | 14 (1) |  | Rounded rectangle callout drawn the older way | 🟡 | ignored |
 | `@vertexSet` | 14 (1) | bool |  | ❓ | ignored |
 
 ### `lineStyle`
@@ -1113,7 +1113,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 137 (7) |  |  | ❓ | ignored |
+| (element) | 137 (7) |  | Translated alt text | 🟡 | ignored |
 
 ### `lumMod`
 
@@ -1121,8 +1121,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 34 (4) |  |  | ❓ | ignored |
-| `@val` | 34 (4) | int [90000.0 … 175000.0] |  | ❓ | ignored |
+| (element) | 34 (4) |  | Colour luminance multiplier (darken or lighten a theme colour) | 🟡 | ignored |
+| `@val` | 34 (4) | int [90000.0 … 175000.0] | Amount in thousandths of a percent (100000 is 100 %) | 🟡 | ignored |
 
 ### `marg`
 
@@ -1130,7 +1130,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 66 (6) |  |  | ❓ | ignored |
+| (element) | 66 (6) |  | Text margins (left, top, right, bottom) | 🟡 | ignored |
 | `@b` | 66 (6) | int [1.0 … 1.0] |  | ❓ | ignored |
 | `@l` | 66 (6) | int [1.0 … 1.0] |  | ❓ | ignored |
 | `@r` | 66 (6) | int [1.0 … 1.0] |  | ❓ | ignored |
@@ -1143,45 +1143,45 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 12 (2) |  | Minus sign (`mathMinus`) → `shape` `math_minus` | ✅ | mapped |
-| `@acc` | 6 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 6 (2) | token |  | ❓ | unreviewed |
-| `@autoFit` = `none` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | ignored |
+| `@acc` | 6 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 6 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | unreviewed |
+| `@autoFit` = `none` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the style's default applies | 🟡 | ignored |
 | `@cy` | 6 (2) | float [0.25 … 0.25] |  | ❓ | ignored |
-| `@defHorzAlign` | 6 (2) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | ignored |
-| `@editCtx` | 6 (2) | token |  | ❓ | ignored |
-| `@g` | 6 (2) | guid |  | ❓ | unreviewed |
-| `@handCur` | 6 (2) | bool |  | ❓ | ignored |
-| `@horzAlign` | 6 (2) | token |  | ❓ | unreviewed |
-| `@horzAlign` = `c` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | unreviewed |
-| `@id` | 6 (2) | int [1.0 … 3.0] |  | ❓ | unreviewed |
-| `@initState` | 6 (2) | empty |  | ❓ | unreviewed |
-| `@name` | 6 (2) | token |  | ❓ | unreviewed |
-| `@parentG` | 6 (2) | guid |  | ❓ | unreviewed |
-| `@rot` | 6 (2) | int [-1.0 … -1.0] |  | ❓ | unreviewed |
-| `@rtl` | 6 (2) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 6 (2) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | ignored |
-| `@shdw` | 6 (2) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | ignored |
-| `@shdw` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | ignored |
-| `@state` | 6 (2) | int [107271.0 … 107271.0] |  | ❓ | unreviewed |
-| `@textDir` | 6 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 6 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 6 (2) | empty |  | ❓ | ignored |
-| `@verG` | 6 (2) | guid |  | ❓ | ignored |
-| `@vertAlign` | 6 (2) | token |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | unreviewed |
-| `@vertexSet` | 6 (2) | bool |  | ❓ | ignored |
-| `@wrap` | 6 (2) | bool, token |  | ❓ | unreviewed |
-| `@wrap` = `true` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | unreviewed |
-| `@zOrder` | 6 (2) | int [0.0 … 2.0] |  | ❓ | unreviewed |
+| `@defHorzAlign` | 6 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 6 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@g` | 6 (2) | guid | Object id (GUID); triggers and conditions point at it | 🟡 | unreviewed |
+| `@handCur` | 6 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
+| `@horzAlign` | 6 (2) | token | Text alignment used when the paragraphs set none | 🟡 | unreviewed |
+| `@horzAlign` = `c` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@id` | 6 (2) | int [1.0 … 3.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | unreviewed |
+| `@initState` | 6 (2) | empty | State shown when the slide starts | 🟡 | unreviewed |
+| `@name` | 6 (2) | token | Object name shown in the timeline | 🟡 | unreviewed |
+| `@parentG` | 6 (2) | guid | Group the object belongs to | 🟡 | unreviewed |
+| `@rot` | 6 (2) | int [-1.0 … -1.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | unreviewed |
+| `@rtl` | 6 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 6 (2) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` | 6 (2) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the style's default applies | 🟡 | ignored |
+| `@state` | 6 (2) | int [107271.0 … 107271.0] | Bit field of editor flags | 🟡 | unreviewed |
+| `@textDir` | 6 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 6 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 6 (2) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
+| `@verG` | 6 (2) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@vertAlign` | 6 (2) | token | Vertical text alignment | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertexSet` | 6 (2) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 6 (2) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | unreviewed |
+| `@wrap` = `true` | 4 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the style's default applies | 🟡 | unreviewed |
+| `@zOrder` | 6 (2) | int [0.0 … 2.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | unreviewed |
 
 ### `movie`
 
@@ -1189,7 +1189,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 51 (6) |  |  | ❓ | ignored |
+| (element) | 51 (6) |  | Video frame data: duration and frame rate | 🟡 | ignored |
 | `@dur` | 51 (6) | int [1310.0 … 53020.0] |  | ❓ | ignored |
 | `@fps` | 51 (6) | int [5.0 … 250.0] |  | ❓ | ignored |
 
@@ -1200,19 +1200,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 32 (2) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 16 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 16 (2) | token |  | ❓ | ignored |
+| `@acc` | 16 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 16 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@autoFit` = `def` | 11 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@autoFit` = `none` | 5 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
 | `@cy` | 16 (2) | float [0.17525774 … 0.3] |  | ❓ | ignored |
-| `@defHorzAlign` | 16 (2) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 16 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
 | `@defHorzAlign` = `l` | 9 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@defHorzAlign` = `c` | 7 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@editCtx` | 16 (2) | token |  | ❓ | ignored |
+| `@editCtx` | 16 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@editCtx` = `Normal` | 14 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@editCtx` = `Disabled` | 2 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@g` | 16 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 16 (2) | bool |  | ❓ | ignored |
+| `@handCur` | 16 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 16 (2) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 16 (2) | int [-1.0 … 2.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 16 (2) | empty, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
@@ -1221,23 +1221,23 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Normal` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bG>@shine`, `<bounds>` |  | ❓ | unreviewed |
 | `@name` | 16 (2) | token | Object name → `name` | ✅ | mapped |
 | `@rot` | 16 (2) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 16 (2) | bool |  | ❓ | ignored |
+| `@rtl` | 16 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
 | `@scrollOverflow` | 10 (1) | bool, token |  | ❓ | ignored |
 | `@scrollOverflow` = `true` | 7 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
 | `@scrollOverflow` = `none` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 16 (2) | bool, token |  | ❓ | ignored |
+| `@shdw` | 16 (2) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@shdw` = `none` | 11 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
 | `@shdw` = `false` | 5 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
 | `@state` | 16 (2) | int [74503.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 16 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 16 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 16 (2) | empty, text |  | ❓ | ignored |
+| `@textDir` | 16 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 16 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 16 (2) | empty, text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 16 (2) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 16 (2) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `not` | 11 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
 | `@vertAlign` = `m` | 5 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@vertexSet` | 16 (2) | bool |  | ❓ | ignored |
-| `@wrap` | 16 (2) | bool, token |  | ❓ | ignored |
+| `@vertexSet` | 16 (2) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 16 (2) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@wrap` = `none` | 11 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
 | `@wrap` = `true` | 5 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
 | `@zOrder` | 16 (2) | int [0.0 … 12.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
@@ -1264,7 +1264,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2376 (29) |  |  | ❓ | ignored |
+| (element) | 2376 (29) |  | Picture position offsets inside its frame | 🟡 | ignored |
 | `@b` | 972 (23) | int [0.0 … 10.0] |  | ❓ | ignored |
 | `@l` | 972 (23) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@r` | 972 (23) | int [0.0 … 10.0] |  | ❓ | ignored |
@@ -1277,26 +1277,26 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 14 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 14 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 14 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 14 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 14 (1) | token |  | ❓ | ignored |
+| `@acc` | 14 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 14 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 14 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 14 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 14 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 14 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 14 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 14 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 14 (1) | int [-1.0 … -1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 14 (1) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 14 (1) | text | Object name → `name` | ✅ | mapped |
 | `@rot` | 14 (1) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 14 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 14 (1) | token |  | ❓ | ignored |
+| `@rtl` | 14 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 14 (1) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 14 (1) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 14 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 14 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 14 (1) | token |  | ❓ | ignored |
+| `@textDir` | 14 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 14 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 14 (1) | token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 14 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 14 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@wrap` | 14 (1) | token |  | ❓ | ignored |
+| `@wrap` | 14 (1) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 14 (1) | int [0.0 … 0.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `oval`
@@ -1306,19 +1306,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 2200 (31) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 1093 (31) | bool |  | ❓ | ignored |
-| `@autoFit` | 1093 (31) | token |  | ❓ | ignored |
-| `@autoFit` = `def` | 644 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `none` | 441 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `resize` | 8 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@acc` | 1093 (31) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 1093 (31) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `def` | 644 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `none` | 441 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `resize` | 8 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Resize the shape to fit its text | 🟡 | ignored |
 | `@builtInDefaultTextScaleFactor` | 172 (2) | float [1.3333334 … 1.3333334] |  | ❓ | ignored |
-| `@defHorzAlign` | 1093 (31) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 607 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 486 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzOvr` | 73 (3) | token |  | ❓ | ignored |
-| `@editCtx` | 1093 (31) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 1093 (31) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 607 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 486 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzOvr` | 73 (3) | token | Default horizontal text alignment chosen by the author over `@defHorzAlign` | 🟡 | ignored |
+| `@editCtx` | 1093 (31) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 1093 (31) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 1093 (31) | bool |  | ❓ | ignored |
+| `@handCur` | 1093 (31) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 1093 (31) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `not` | 658 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@horzAlign` = `c` | 435 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | ✅ | mapped |
@@ -1328,33 +1328,33 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Normal` | 84 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | ✅ | mapped |
 | `@initState` = `Hidden` | 14 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Hidden | ✅ | mapped |
 | `@name` | 1093 (31) | text, token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 9 (3) | bool |  | ❓ | ignored |
+| `@newAutofit` | 9 (3) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@parentG` | 603 (30) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 1093 (31) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 1093 (31) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 678 (12) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 490 (12) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 97 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 91 (5) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@scrollbar` | 9 (3) | bool, token |  | ❓ | ignored |
-| `@scrollbar` = `none` | 6 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollbar` = `false` | 3 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@shdw` | 1093 (31) | bool, token |  | ❓ | ignored |
-| `@shdw` = `none` | 647 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `false` | 446 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@rtl` | 1093 (31) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 678 (12) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 490 (12) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 97 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 91 (5) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollbar` | 9 (3) | bool, token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@scrollbar` = `none` | 6 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset | 🟡 | ignored |
+| `@scrollbar` = `false` | 3 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | No scroll bar | 🟡 | ignored |
+| `@shdw` | 1093 (31) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `none` | 647 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` = `false` | 446 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
 | `@state` | 1093 (31) | int [74503.0 … 123719.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 1093 (31) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 1093 (31) | bool |  | ❓ | ignored |
-| `@typeName` | 1093 (31) | empty, int, text, token [1.0 … 6.0] |  | ❓ | ignored |
+| `@textDir` | 1093 (31) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 1093 (31) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 1093 (31) | empty, int, text, token [1.0 … 6.0] | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 1093 (31) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 1093 (31) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `not` | 647 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@vertAlign` = `m` | 440 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | ✅ | mapped |
 | `@vertAlign` = `b` | 6 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Bottom | ✅ | mapped |
-| `@vertexSet` | 1107 (31) | bool |  | ❓ | ignored |
-| `@wrap` | 1093 (31) | bool, token |  | ❓ | ignored |
-| `@wrap` = `none` | 647 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@wrap` = `true` | 446 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@vertexSet` | 1107 (31) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 1093 (31) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `none` | 647 (14) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@wrap` = `true` | 446 (30) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | ignored |
 | `@zOrder` | 1093 (31) | int [0.0 … 25.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `parallelogram`
@@ -1364,28 +1364,28 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 4 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 2 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 2 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 2 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 2 (1) | token |  | ❓ | ignored |
+| `@acc` | 2 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 2 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 2 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 2 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 2 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 2 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 2 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 2 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 2 (1) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 2 (1) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 2 (1) | token | Object name → `name` | ✅ | mapped |
 | `@offset` | 2 (1) | float [0.662379444 … 0.662379444] |  | ❓ | ignored |
 | `@rot` | 2 (1) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 2 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 2 (1) | bool |  | ❓ | ignored |
+| `@rtl` | 2 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 2 (1) | bool | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 2 (1) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 2 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 2 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 2 (1) | text |  | ❓ | ignored |
+| `@textDir` | 2 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 2 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 2 (1) | text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 2 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 2 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 2 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 2 (1) | bool |  | ❓ | ignored |
+| `@vertexSet` | 2 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 2 (1) | bool | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 2 (1) | int [6.0 … 9.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `pentagon`
@@ -1394,7 +1394,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (2) |  |  | ❓ | ignored |
+| (element) | 5 (2) |  | Pentagon shape geometry | 🟡 | ignored |
 | `@cx` | 5 (2) | float [0.10700959 … 1.44680846] |  | ❓ | ignored |
 | `@cy` | 5 (2) | int [1.0 … 1.0] |  | ❓ | ignored |
 | `@vertexSet` | 5 (2) | bool |  | ❓ | ignored |
@@ -1406,38 +1406,38 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 5 (2) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 5 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 5 (2) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 4 (2) |  |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 1 (1) |  |  | ❓ | ignored |
-| `@defHorzAlign` | 5 (2) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 4 (2) |  |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 1 (1) |  |  | ❓ | ignored |
-| `@editCtx` | 5 (2) | token |  | ❓ | ignored |
+| `@acc` | 5 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 5 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 4 (2) |  | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 1 (1) |  | Unset: the style's default applies | 🟡 | ignored |
+| `@defHorzAlign` | 5 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 4 (2) |  | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 1 (1) |  | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 5 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 5 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 5 (2) | bool |  | ❓ | ignored |
+| `@handCur` | 5 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 5 (2) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `c` | 4 (2) |  |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 1 (1) |  |  | ❓ | unreviewed |
+| `@horzAlign` = `c` | 4 (2) |  | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 1 (1) |  | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
 | `@id` | 5 (2) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 5 (2) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 5 (2) | token | Object name → `name` | ✅ | mapped |
 | `@rot` | 5 (2) | int [-1.0 … 90.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 5 (2) | bool |  | ❓ | ignored |
-| `@shdw` | 5 (2) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 4 (2) |  |  | ❓ | ignored |
-| `@shdw` = `none` | 1 (1) |  |  | ❓ | ignored |
+| `@rtl` | 5 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 5 (2) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 4 (2) |  | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 1 (1) |  | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 5 (2) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 5 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 5 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 5 (2) | text, token |  | ❓ | ignored |
+| `@textDir` | 5 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 5 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 5 (2) | text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 5 (2) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 5 (2) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `m` | 4 (2) |  |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 1 (1) |  |  | ❓ | unreviewed |
-| `@wrap` | 5 (2) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 4 (2) |  |  | ❓ | unreviewed |
-| `@wrap` = `none` | 1 (1) |  |  | ❓ | unreviewed |
+| `@vertAlign` = `m` | 4 (2) |  | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 1 (1) |  | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@wrap` | 5 (2) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 4 (2) |  | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 1 (1) |  | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 5 (2) | int [2.0 … 6.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `photoConfig`
@@ -1446,12 +1446,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 9 (2) |  |  | ❓ | ignored |
-| `@characterId` | 9 (2) | token |  | ❓ | ignored |
+| (element) | 9 (2) |  | Photographic character: which character and pose | 🟡 | ignored |
+| `@characterId` | 9 (2) | token | Photographic character: which character of the library | 🟡 | ignored |
 | `@characterId` = `photo-female-00035` | 8 (1) |  |  | ❓ | ignored |
 | `@characterId` = `photo-female-00038` | 1 (1) |  |  | ❓ | ignored |
 | `@characterName` | 9 (2) | token |  | ❓ | ignored |
-| `@g` | 9 (2) | guid |  | ❓ | ignored |
+| `@g` | 9 (2) | guid | Id of the character configuration | 🟡 | ignored |
 | `@poseId` | 9 (2) | int [39.0 … 381.0] |  | ❓ | ignored |
 | `@verG` | 9 (2) | guid |  | ❓ | ignored |
 
@@ -1462,16 +1462,16 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 4585 (29) |  | Picture → `image` (file through `@assetG` and the media library) | ✅ | mapped |
-| `@acc` | 2209 (26) | bool |  | ❓ | ignored |
+| `@acc` | 2209 (26) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@assetG` | 2209 (26) | guid | Media library entry of the picture | ✅ | parsed |
 | `@blend` | 2209 (26) | token |  | ❓ | ignored |
 | `@clrKey` | 3 (1) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@customName` | 3 (2) | text |  | ❓ | ignored |
-| `@editCtx` | 2209 (26) | text, token |  | ❓ | ignored |
+| `@editCtx` | 2209 (26) | text, token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@freeForm` | 2209 (26) | bool | Picture cropped to a freeform outline | ❓ | ignored |
 | `@g` | 2209 (26) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@grpId` | 111 (2) | text, token |  | ❓ | ignored |
-| `@handCur` | 2209 (26) | bool |  | ❓ | ignored |
+| `@handCur` | 2209 (26) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@id` | 2209 (26) | int [-1.0 … 27.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@imgSet` | 2209 (26) | bool |  | ❓ | ignored |
 | `@initState` | 2209 (26) | empty, text, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
@@ -1480,8 +1480,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@parentG` | 533 (12) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 2209 (26) | float, int [-1.0 … 356.43222] | Rotation in degrees → `rotation` | ✅ | mapped |
 | `@state` | 2209 (26) | int [73799.0 … 123719.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@timeManagerVisibilityLocked` | 2209 (26) | bool |  | ❓ | ignored |
-| `@typeName` | 2209 (26) | empty, text, token |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 2209 (26) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 2209 (26) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@useFileName` | 2209 (26) | bool |  | ❓ | ignored |
 | `@verG` | 2209 (26) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@zOrder` | 2209 (26) | int [0.0 … 37.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
@@ -1504,7 +1504,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2359 (27) |  |  | ❓ | ignored |
+| (element) | 2359 (27) |  | Picture format: rotate with shape, tile, transparency | 🟡 | ignored |
 | `@rot` | 968 (23) | bool |  | ❓ | ignored |
 | `@tile` | 968 (23) | bool |  | ❓ | ignored |
 | `@trans` | 968 (23) | int [0.0 … 0.0] |  | ❓ | ignored |
@@ -1515,7 +1515,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5146 (33) |  |  | ❓ | ignored |
+| (element) | 5146 (33) |  | Picture used by a button or fill, with its alignment | 🟡 | ignored |
 | `@align` | 5146 (33) | token |  | ❓ | ignored |
 | `@val` | 5146 (33) | token |  | ❓ | ignored |
 | `@val` = `Default` | 5094 (33) |  |  | ❓ | ignored |
@@ -1532,33 +1532,33 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 4 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 2 (1) | bool |  | ❓ | ignored |
+| `@acc` | 2 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@angle1` | 2 (1) | float, int [269.741333 … 270.0] |  | ❓ | ignored |
 | `@angle2` | 2 (1) | float, int [270.0 … 270.245361] |  | ❓ | ignored |
-| `@autoFit` | 2 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 2 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 1 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` | 2 (1) | token |  | ❓ | ignored |
+| `@autoFit` | 2 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 2 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 1 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 2 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 2 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 2 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 2 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 2 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 2 (1) | int [-1.0 … -1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 2 (1) | token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 2 (1) | token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 2 (1) | bool |  | ❓ | ignored |
+| `@newAutofit` | 2 (1) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@rot` | 2 (1) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 2 (1) | bool |  | ❓ | ignored |
-| `@scrollbar` | 2 (1) | token |  | ❓ | ignored |
-| `@shdw` | 2 (1) | token |  | ❓ | ignored |
+| `@rtl` | 2 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollbar` | 2 (1) | token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@shdw` | 2 (1) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 2 (1) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 2 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 2 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 2 (1) | token |  | ❓ | ignored |
+| `@textDir` | 2 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 2 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 2 (1) | token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 2 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 2 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 2 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 2 (1) | token |  | ❓ | ignored |
+| `@vertexSet` | 2 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 2 (1) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 2 (1) | int [2.0 … 3.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `point`
@@ -1585,7 +1585,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 32570 (33) |  |  | ❓ | ignored |
+| (element) | 32570 (33) |  | Preset effect (by id and mode) | 🟡 | ignored |
 | `@mode` | 32570 (33) | token | Shadow in effect: `off…` an outer shadow → `shadow`; `noShdw`, `cstm` (unset values) none; `in…` inner (not imported) | 🟡 | mapped |
 | `@mode` = `cstm` | 17168 (33) |  |  | ❓ | ignored |
 | `@mode` = `noShdw` | 14357 (33) |  |  | ❓ | ignored |
@@ -1624,7 +1624,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 23415 (33) |  |  | ❓ | ignored |
+| (element) | 23415 (33) |  | Bag of named property values | 🟡 | ignored |
 
 ### `prstGeom`
 
@@ -1632,7 +1632,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 14398 (33) |  |  | ❓ | ignored |
+| (element) | 14398 (33) |  | Preset geometry of the shape | 🟡 | ignored |
 
 ### `pt`
 
@@ -1658,7 +1658,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2376 (29) |  |  | ❓ | ignored |
+| (element) | 2376 (29) |  | Picture recolour | 🟡 | ignored |
 | `@val` | 1206 (24) | token |  | ❓ | ignored |
 | `@val` = `None` | 1147 (24) |  |  | ❓ | ignored |
 | `@val` = `Custom` | 23 (3) |  |  | ❓ | ignored |
@@ -1677,23 +1677,23 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 1760 (33) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 1011 (31) | bool |  | ❓ | ignored |
-| `@autoFit` | 1011 (31) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 520 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `def` | 474 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `resize` | 17 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@penAlign`, `<bG>@shine` |  | ❓ | ignored |
+| `@acc` | 1011 (31) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 1011 (31) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 520 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `def` | 474 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `resize` | 17 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@penAlign`, `<bG>@shine` | Resize the shape to fit its text | 🟡 | ignored |
 | `@b` | 749 (33) | float, int [0.0 … 1920.0] | `crop › rect`: crop bottom edge in the original picture's pixels → `crop` (only when the rectangle fits the stored file and is smaller than it) | 🟡 | mapped |
 | `@builtInDefaultTextScaleFactor` | 18 (2) | float [1.3333334 … 1.3333334] |  | ❓ | ignored |
-| `@defHorzAlign` | 1011 (31) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 642 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 369 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzOvr` | 43 (30) | token |  | ❓ | ignored |
-| `@editCtx` | 1011 (31) | int, token [16.0 … 16.0] |  | ❓ | ignored |
-| `@editCtx` = `Normal` | 1008 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@defHorzAlign` | 1011 (31) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 642 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 369 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzOvr` | 43 (30) | token | Default horizontal text alignment chosen by the author over `@defHorzAlign` | 🟡 | ignored |
+| `@editCtx` | 1011 (31) | int, token [16.0 … 16.0] | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@editCtx` = `Normal` | 1008 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Normal state | 🟡 | ignored |
 | `@editCtx` = `16` | 3 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
 | `@g` | 1011 (31) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@grpId` | 17 (2) | text |  | ❓ | ignored |
-| `@handCur` | 1011 (31) | bool |  | ❓ | ignored |
+| `@handCur` | 1011 (31) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 1011 (31) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `c` | 506 (22) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | ✅ | mapped |
 | `@horzAlign` = `not` | 488 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
@@ -1706,34 +1706,34 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@l` | 749 (33) | float, int [0.0 … 1280.0] | `crop › rect`: crop left edge in the original picture's pixels → `crop` (only when the rectangle fits the stored file and is smaller than it) | 🟡 | mapped |
 | `@margCalcType` | 7 (2) | token |  | ❓ | ignored |
 | `@name` | 1011 (31) | text, token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 21 (3) | bool |  | ❓ | ignored |
+| `@newAutofit` | 21 (3) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@parentG` | 232 (15) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@r` | 749 (33) | float, int [0.0 … 2048.0002] | `crop › rect`: crop right edge in the original picture's pixels → `crop` (only when the rectangle fits the stored file and is smaller than it) | 🟡 | mapped |
 | `@rot` | 1011 (31) | float, int [-1.0 … 6.1155014] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 1011 (31) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 461 (12) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 296 (12) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 146 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 19 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bG>@shine`, `<bounds>` |  | ❓ | ignored |
-| `@scrollbar` | 21 (3) | bool, token |  | ❓ | ignored |
-| `@scrollbar` = `false` | 14 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@scrollbar` = `none` | 7 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 1011 (31) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 557 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 454 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@rtl` | 1011 (31) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 461 (12) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 296 (12) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 146 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 19 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bG>@shine`, `<bounds>` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollbar` | 21 (3) | bool, token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@scrollbar` = `false` | 14 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | No scroll bar | 🟡 | ignored |
+| `@scrollbar` = `none` | 7 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset | 🟡 | ignored |
+| `@shdw` | 1011 (31) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 557 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 454 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 1011 (31) | int [73991.0 … 123655.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
 | `@t` | 749 (33) | float, int [0.0 … 1132.0016] | `crop › rect`: crop top edge in the original picture's pixels → `crop` (only when the rectangle fits the stored file and is smaller than it) | 🟡 | mapped |
-| `@textDir` | 1011 (31) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 1011 (31) | bool |  | ❓ | ignored |
-| `@typeName` | 1011 (31) | empty, text, token |  | ❓ | ignored |
+| `@textDir` | 1011 (31) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 1011 (31) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 1011 (31) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 1011 (31) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 1011 (31) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `m` | 541 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | ✅ | mapped |
 | `@vertAlign` = `not` | 452 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@vertAlign` = `t` | 18 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bounds>`, `<bounds>@b` | Top | ✅ | mapped |
-| `@wrap` | 1011 (31) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 557 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@wrap` = `none` | 454 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@wrap` | 1011 (31) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 557 (23) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | ignored |
+| `@wrap` = `none` | 454 (31) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@zOrder` | 1011 (31) | int [0.0 … 49.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `rectCallout`
@@ -1743,46 +1743,46 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 48 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 24 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 24 (1) | token |  | ❓ | ignored |
-| `@autoFit` = `def` | 22 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `shrink` | 2 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@defHorzAlign` | 24 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 20 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 4 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
+| `@acc` | 24 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 24 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `def` | 22 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `shrink` | 2 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Shrink the text on overflow | 🟡 | ignored |
+| `@defHorzAlign` | 24 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 20 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 4 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre (shapes) | 🟡 | ignored |
 | `@defTextShadow` | 24 (1) | bool |  | ❓ | ignored |
-| `@editCtx` | 24 (1) | token |  | ❓ | ignored |
-| `@editCtx` = `Normal` | 19 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` = `Disabled` | 5 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@editCtx` | 24 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@editCtx` = `Normal` | 19 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Normal state | 🟡 | ignored |
+| `@editCtx` = `Disabled` | 5 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Disabled state | 🟡 | ignored |
 | `@g` | 24 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 24 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 24 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 24 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `not` | 20 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `c` | 4 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@horzAlign` = `not` | 20 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@horzAlign` = `c` | 4 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre | 🟡 | unreviewed |
 | `@id` | 24 (1) | int [-1.0 … 3.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 24 (1) | empty, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
-| `@initState` = `` | 18 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Disabled` | 5 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Normal` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@initState` = `` | 18 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@initState` = `Disabled` | 5 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Disabled | 🟡 | unreviewed |
+| `@initState` = `Normal` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Normal | 🟡 | unreviewed |
 | `@name` | 24 (1) | text | Object name → `name` | ✅ | mapped |
 | `@rot` | 24 (1) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 24 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 24 (1) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 12 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 12 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@rtl` | 24 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 24 (1) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 12 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 12 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@showV` | 24 (1) | bool |  | ❓ | ignored |
 | `@state` | 24 (1) | int [98311.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 24 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 24 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 24 (1) | empty, token |  | ❓ | ignored |
+| `@textDir` | 24 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 24 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 24 (1) | empty, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 24 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 24 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `not` | 22 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 2 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@vertexSet` | 24 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 24 (1) | bool, token |  | ❓ | ignored |
-| `@wrap` = `none` | 22 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@wrap` = `true` | 2 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@vertAlign` = `not` | 22 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 2 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Middle | 🟡 | unreviewed |
+| `@vertexSet` | 24 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 24 (1) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `none` | 22 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
+| `@wrap` = `true` | 2 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Lines wrap at the shape's width | 🟡 | unreviewed |
 | `@zOrder` | 24 (1) | int [0.0 … 28.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `reflection`
@@ -1791,7 +1791,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 17288 (33) |  |  | ❓ | ignored |
+| (element) | 17288 (33) |  | Reflection effect: kind | 🟡 | ignored |
 | `@type` | 17288 (33) | token |  | ❓ | ignored |
 
 ### `resize`
@@ -1800,7 +1800,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 23995 (33) |  |  | ❓ | ignored |
+| (element) | 23995 (33) |  | Text autofit result: the font name and size the editor fitted | 🟡 | ignored |
 | `@fontNm` | 23995 (33) | empty, text, token |  | ❓ | ignored |
 | `@fontSz` | 23995 (33) | float, int [0.0 … 66.0] |  | ❓ | ignored |
 
@@ -1834,7 +1834,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 7931 (33) |  |  | ❓ | ignored |
+| (element) | 7931 (33) |  | 3-D rotation: angles, perspective, distance | 🟡 | ignored |
 | `@dist` | 7931 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@flat` | 7931 (33) | bool |  | ❓ | ignored |
 | `@pers` | 7931 (33) | int [0.0 … 0.0] |  | ❓ | ignored |
@@ -1848,7 +1848,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 28034 (33) |  |  | ❓ | ignored |
+| (element) | 28034 (33) |  | Rotation centre offset of the object | 🟡 | ignored |
 | `@xOffset` | 28034 (33) | float, int [0.0 … 422.005249] |  | ❓ | ignored |
 | `@yOffset` | 28034 (33) | float, int [-234.178284 … 95.72992] |  | ❓ | ignored |
 
@@ -1859,25 +1859,25 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 8145 (32) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 4089 (32) | bool |  | ❓ | ignored |
-| `@autoFit` | 4089 (32) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 2322 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `def` | 1501 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `resize` | 265 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `shrink` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
+| `@acc` | 4089 (32) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 4089 (32) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 2322 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `def` | 1501 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `resize` | 265 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Resize the shape to fit its text | 🟡 | ignored |
+| `@autoFit` = `shrink` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Shrink the text on overflow | 🟡 | ignored |
 | `@builtInDefaultTextScaleFactor` | 36 (3) | float [1.3333333 … 1.3333334] |  | ❓ | ignored |
-| `@defHorzAlign` | 4089 (32) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 2909 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 1180 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzOvr` | 614 (5) | token |  | ❓ | ignored |
-| `@defHorzOvr` = `c` | 508 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzOvr` = `l` | 106 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@editCtx` | 4089 (32) | token |  | ❓ | ignored |
-| `@editCtx` = `Normal` | 4082 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` = `Disabled` | 7 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` |  | ❓ | ignored |
+| `@defHorzAlign` | 4089 (32) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 2909 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 1180 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzOvr` | 614 (5) | token | Default horizontal text alignment chosen by the author over `@defHorzAlign` | 🟡 | ignored |
+| `@defHorzOvr` = `c` | 508 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | 🟡 | ignored |
+| `@defHorzOvr` = `l` | 106 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left | 🟡 | ignored |
+| `@editCtx` | 4089 (32) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@editCtx` = `Normal` | 4082 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Normal state | 🟡 | ignored |
+| `@editCtx` = `Disabled` | 7 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | The editor showed the Disabled state | 🟡 | ignored |
 | `@g` | 4089 (32) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@grpId` | 588 (2) | text |  | ❓ | ignored |
-| `@handCur` | 4089 (32) | bool |  | ❓ | ignored |
+| `@handCur` | 4089 (32) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 4089 (32) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `c` | 3025 (9) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | ✅ | mapped |
 | `@horzAlign` = `not` | 979 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
@@ -1890,35 +1890,35 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Disabled` | 7 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bG>@shine` | Disabled | ✅ | mapped |
 | `@margCalcType` | 1 (1) | token |  | ❓ | ignored |
 | `@name` | 4089 (32) | text, token | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 81 (3) | bool |  | ❓ | ignored |
+| `@newAutofit` | 81 (3) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@opac` | 1 (1) | int [100.0 … 100.0] |  | ❓ | ignored |
 | `@parentG` | 1980 (8) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@radius` | 4056 (32) | float, int [0.0 … 0.5] |  | ❓ | ignored |
 | `@rot` | 4089 (32) | int [-1.0 … 0.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 4089 (32) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 908 (12) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 793 (12) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 100 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 15 (3) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@scrollbar` | 81 (3) | bool, token |  | ❓ | ignored |
-| `@scrollbar` = `false` | 77 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollbar` = `none` | 4 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 4089 (32) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 2743 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 1346 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@rtl` | 4089 (32) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 908 (12) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 793 (12) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 100 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 15 (3) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollbar` | 81 (3) | bool, token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@scrollbar` = `false` | 77 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No scroll bar | 🟡 | ignored |
+| `@scrollbar` = `none` | 4 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset | 🟡 | ignored |
+| `@shdw` | 4089 (32) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 2743 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 1346 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 4089 (32) | int [58119.0 … 123687.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 4089 (32) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 4089 (32) | bool |  | ❓ | ignored |
-| `@typeName` | 4089 (32) | empty, int, text, token [1.0 … 15.0] |  | ❓ | ignored |
+| `@textDir` | 4089 (32) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 4089 (32) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 4089 (32) | empty, int, text, token [1.0 … 15.0] | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 4089 (32) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 4089 (32) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `m` | 2722 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | ✅ | mapped |
 | `@vertAlign` = `not` | 1346 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@vertAlign` = `t` | 21 (1) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Top | ✅ | mapped |
-| `@vertexSet` | 4056 (32) | bool |  | ❓ | ignored |
-| `@wrap` | 4089 (32) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 2743 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@wrap` = `none` | 1346 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@vertexSet` | 4056 (32) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 4089 (32) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 2743 (11) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | ignored |
+| `@wrap` = `none` | 1346 (32) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@zOrder` | 4089 (32) | int [0.0 … 59.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `roundRectCallout`
@@ -1928,19 +1928,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 74 (6) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 37 (6) | bool |  | ❓ | ignored |
-| `@autoFit` | 37 (6) | token |  | ❓ | ignored |
-| `@autoFit` = `def` | 14 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@acc` | 37 (6) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 37 (6) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `def` | 14 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@autoFit` = `none` | 14 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@autoFit` = `shrink` | 8 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
+| `@autoFit` = `shrink` | 8 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Shrink the text on overflow | 🟡 | ignored |
 | `@autoFit` = `resize` | 1 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@defHorzAlign` | 37 (6) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 24 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 13 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@defHorzAlign` | 37 (6) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 24 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 13 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
 | `@defTextShadow` | 37 (6) | bool |  | ❓ | ignored |
-| `@editCtx` | 37 (6) | token |  | ❓ | ignored |
+| `@editCtx` | 37 (6) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 37 (6) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 37 (6) | bool |  | ❓ | ignored |
+| `@handCur` | 37 (6) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 37 (6) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `not` | 29 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@horzAlign` = `c` | 8 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre | ✅ | mapped |
@@ -1952,26 +1952,26 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@name` | 37 (6) | text | Object name → `name` | ✅ | mapped |
 | `@parentG` | 6 (1) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 37 (6) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 37 (6) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 25 (4) | bool, token |  | ❓ | ignored |
+| `@rtl` | 37 (6) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 25 (4) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
 | `@scrollOverflow` = `false` | 16 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
 | `@scrollOverflow` = `none` | 9 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 37 (6) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 31 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 6 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` |  | ❓ | ignored |
+| `@shdw` | 37 (6) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 31 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 6 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bG>@qsG`, `<bounds>` | Unset: the style's default applies | 🟡 | ignored |
 | `@showV` | 37 (6) | bool |  | ❓ | ignored |
 | `@state` | 37 (6) | int [73991.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 37 (6) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 37 (6) | bool |  | ❓ | ignored |
-| `@typeName` | 37 (6) | empty, text, token |  | ❓ | ignored |
+| `@textDir` | 37 (6) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 37 (6) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 37 (6) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 37 (6) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 37 (6) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `m` | 24 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | ✅ | mapped |
 | `@vertAlign` = `not` | 13 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | ✅ | mapped |
-| `@vertexSet` | 37 (6) | bool |  | ❓ | ignored |
-| `@wrap` | 37 (6) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 24 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@wrap` = `none` | 13 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@vertexSet` | 37 (6) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 37 (6) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 24 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | ignored |
+| `@wrap` = `none` | 13 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@zOrder` | 37 (6) | int [0.0 … 13.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `roundedCorners`
@@ -1980,7 +1980,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 49 (3) |  |  | ❓ | ignored |
+| (element) | 49 (3) |  | Rounded corner shape geometry | 🟡 | ignored |
 | `@vertexSet` | 49 (3) | bool |  | ❓ | ignored |
 
 ### `rows`
@@ -1997,8 +1997,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 71309 (11) |  |  | ❓ | ignored |
-| `@val` | 71309 (11) | int [103000.0 … 175000.0] |  | ❓ | ignored |
+| (element) | 71309 (11) |  | Colour saturation multiplier | 🟡 | ignored |
+| `@val` | 71309 (11) | int [103000.0 … 175000.0] | Amount in thousandths of a percent (100000 is 100 %) | 🟡 | ignored |
 
 ### `schemeClr`
 
@@ -2031,8 +2031,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 1233 (33) |  |  | ❓ | ignored |
-| `@val` | 1233 (33) | int [50000.0 … 100000.0] |  | ❓ | ignored |
+| (element) | 1233 (33) |  | Colour shade (mix toward black) | 🟡 | ignored |
+| `@val` | 1233 (33) | int [50000.0 … 100000.0] | Amount in thousandths of a percent (100000 is 100 %) | 🟡 | ignored |
 
 ### `shapeLst`
 
@@ -2061,14 +2061,14 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 114 (4) |  | Slider → `slider` | ✅ | mapped |
-| `@acc` | 57 (4) | bool |  | ❓ | ignored |
+| `@acc` | 57 (4) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@action` | 57 (4) | token | When the variable is updated | ❓ | ignored |
-| `@autoFit` | 57 (4) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 57 (4) | token |  | ❓ | ignored |
+| `@autoFit` | 57 (4) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 57 (4) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
 | `@defVarG` | 57 (4) | guid |  | ❓ | ignored |
-| `@editCtx` | 57 (4) | token |  | ❓ | ignored |
+| `@editCtx` | 57 (4) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 57 (4) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 57 (4) | bool |  | ❓ | ignored |
+| `@handCur` | 57 (4) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 57 (4) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 57 (4) | int [-1.0 … 3.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 57 (4) | empty, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
@@ -2076,24 +2076,24 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Normal` | 19 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | ✅ | mapped |
 | `@name` | 57 (4) | text, token | Object name → `name` | ✅ | mapped |
 | `@rot` | 57 (4) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 57 (4) | bool |  | ❓ | ignored |
-| `@shdw` | 57 (4) | token |  | ❓ | ignored |
+| `@rtl` | 57 (4) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 57 (4) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 57 (4) | int [32775.0 … 111367.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
 | `@style` | 57 (4) | token | Editor style preset | ❓ | ignored |
 | `@style` = `def` | 46 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@style` = `style7` | 6 (2) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
 | `@style` = `style4` | 4 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
 | `@style` = `style5` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@clrSchmOvr`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@textDir` | 57 (4) | token |  | ❓ | ignored |
+| `@textDir` | 57 (4) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
 | `@thumbH` | 4 (3) | float, int [0.454545468 … 1.0] |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 57 (4) | bool |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 57 (4) | bool | Editor timeline panel lock | 🟡 | ignored |
 | `@trackH` | 2 (2) | float [0.121212125 … 0.166666672] |  | ❓ | ignored |
-| `@typeName` | 57 (4) | empty, text, token |  | ❓ | ignored |
+| `@typeName` | 57 (4) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@varG` | 57 (4) | guid | Variable the slider writes | ✅ | parsed |
 | `@verG` | 57 (4) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 57 (4) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 57 (4) | bool |  | ❓ | ignored |
-| `@wrap` | 57 (4) | token |  | ❓ | ignored |
+| `@vertexSet` | 57 (4) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 57 (4) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 57 (4) | int [0.0 … 14.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `sndProps`
@@ -2120,54 +2120,54 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 280 (2) |  | Rectangle with two opposite corners cut (`snip2DiagRect`) → `shape` | ✅ | mapped |
-| `@acc` | 140 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 140 (2) | token |  | ❓ | unreviewed |
-| `@autoFit` = `none` | 104 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 34 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@autoFit` = `resize` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@defHorzAlign` | 140 (2) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 28 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzOvr` | 18 (2) | token |  | ❓ | ignored |
-| `@defHorzOvr` = `l` | 16 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@defHorzOvr` = `c` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@editCtx` | 140 (2) | token |  | ❓ | ignored |
+| `@acc` | 140 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 140 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | unreviewed |
+| `@autoFit` = `none` | 104 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 34 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `resize` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Resize the shape to fit its text | 🟡 | unreviewed |
+| `@defHorzAlign` | 140 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 28 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzOvr` | 18 (2) | token | Default horizontal text alignment chosen by the author over `@defHorzAlign` | 🟡 | ignored |
+| `@defHorzOvr` = `l` | 16 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left | 🟡 | ignored |
+| `@defHorzOvr` = `c` | 2 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre | 🟡 | ignored |
+| `@editCtx` | 140 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 140 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 140 (2) | bool |  | ❓ | ignored |
+| `@handCur` | 140 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 140 (2) | token | Text alignment used when the paragraphs and their text style set none | ✅ | mapped |
-| `@horzAlign` = `c` | 120 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `l` | 12 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 8 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@id` | 140 (2) | int [-1.0 … 3.0] |  | ❓ | unreviewed |
-| `@initState` | 140 (2) | empty, token |  | ❓ | unreviewed |
-| `@initState` = `` | 116 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Normal` | 24 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@horzAlign` = `c` | 120 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `l` | 12 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left (the default) | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 8 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@id` | 140 (2) | int [-1.0 … 3.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | unreviewed |
+| `@initState` | 140 (2) | empty, token | State shown when the slide starts | 🟡 | unreviewed |
+| `@initState` = `` | 116 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@initState` = `Normal` | 24 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Normal | 🟡 | unreviewed |
 | `@l` | 140 (2) | int [0.0 … 0.0] | Top-left/bottom-right cut → `adjust[0]` | 🟡 | mapped |
-| `@name` | 140 (2) | text |  | ❓ | unreviewed |
+| `@name` | 140 (2) | text | Object name shown in the timeline | 🟡 | unreviewed |
 | `@r` | 140 (2) | float [0.074257426 … 0.16666667] | Top-right/bottom-left cut → `adjust[1]` | 🟡 | mapped |
-| `@rot` | 140 (2) | int [-1.0 … -1.0] |  | ❓ | unreviewed |
-| `@rtl` | 140 (2) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 140 (2) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 114 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 16 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 10 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@shdw` | 140 (2) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 28 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@state` | 140 (2) | int [98311.0 … 107271.0] |  | ❓ | unreviewed |
-| `@textDir` | 140 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 140 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 140 (2) | empty, token |  | ❓ | ignored |
-| `@verG` | 140 (2) | guid |  | ❓ | ignored |
-| `@vertAlign` | 140 (2) | token |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 100 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 24 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `t` | 16 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@vertexSet` | 140 (2) | bool |  | ❓ | ignored |
-| `@wrap` | 140 (2) | bool, token |  | ❓ | unreviewed |
-| `@wrap` = `true` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 28 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@zOrder` | 140 (2) | int [0.0 … 13.0] |  | ❓ | unreviewed |
+| `@rot` | 140 (2) | int [-1.0 … -1.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | unreviewed |
+| `@rtl` | 140 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 140 (2) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 114 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 16 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 10 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@shdw` | 140 (2) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 28 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@state` | 140 (2) | int [98311.0 … 107271.0] | Bit field of editor flags | 🟡 | unreviewed |
+| `@textDir` | 140 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 140 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 140 (2) | empty, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
+| `@verG` | 140 (2) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@vertAlign` | 140 (2) | token | Vertical text alignment | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 100 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 24 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertAlign` = `t` | 16 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Top | 🟡 | unreviewed |
+| `@vertexSet` | 140 (2) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 140 (2) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | unreviewed |
+| `@wrap` = `true` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 28 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
+| `@zOrder` | 140 (2) | int [0.0 … 13.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | unreviewed |
 
 ### `snipSameSideCorner`
 
@@ -2176,51 +2176,51 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 208 (3) |  | Rectangle with two corners on one side cut (`snip2SameRect`) → `shape` | ✅ | mapped |
-| `@acc` | 104 (3) | bool |  | ❓ | ignored |
-| `@autoFit` | 104 (3) | token |  | ❓ | unreviewed |
-| `@autoFit` = `none` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` | 104 (3) | token |  | ❓ | ignored |
+| `@acc` | 104 (3) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 104 (3) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | unreviewed |
+| `@autoFit` = `none` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@defHorzAlign` | 104 (3) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
 | `@defHorzAlign` = `c` | 101 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@defHorzAlign` = `l` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` | 104 (3) | token |  | ❓ | ignored |
-| `@editCtx` = `Normal` | 82 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` = `Disabled` | 22 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
+| `@editCtx` | 104 (3) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
+| `@editCtx` = `Normal` | 82 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | The editor showed the Normal state | 🟡 | ignored |
+| `@editCtx` = `Disabled` | 22 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | The editor showed the Disabled state | 🟡 | ignored |
 | `@g` | 104 (3) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 104 (3) | bool |  | ❓ | ignored |
+| `@handCur` | 104 (3) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 104 (3) | token | Text alignment used when the paragraphs and their text style set none | ✅ | mapped |
 | `@horzAlign` = `c` | 92 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
 | `@horzAlign` = `not` | 12 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@id` | 104 (3) | int [-1.0 … 6.0] |  | ❓ | unreviewed |
-| `@initState` | 104 (3) | empty, token |  | ❓ | unreviewed |
-| `@initState` = `` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Disabled` | 22 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@id` | 104 (3) | int [-1.0 … 6.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | unreviewed |
+| `@initState` | 104 (3) | empty, token | State shown when the slide starts | 🟡 | unreviewed |
+| `@initState` = `` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@initState` = `Disabled` | 22 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Disabled | 🟡 | unreviewed |
 | `@initState` = `Normal` | 4 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
 | `@l` | 104 (3) | int [0.0 … 0.0] | Cut of one pair; the larger of `@l`/`@r` → `adjust` | 🟡 | mapped |
-| `@name` | 104 (3) | text |  | ❓ | unreviewed |
+| `@name` | 104 (3) | text | Object name shown in the timeline | 🟡 | unreviewed |
 | `@parentG` | 4 (1) | guid |  | ❓ | unreviewed |
 | `@r` | 104 (3) | float [0.16666667 … 0.3467742] | Cut of one pair; the larger of `@l`/`@r` → `adjust` | 🟡 | mapped |
-| `@rot` | 104 (3) | int [-1.0 … 270.0] |  | ❓ | unreviewed |
-| `@rtl` | 104 (3) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 104 (3) | bool, token |  | ❓ | ignored |
+| `@rot` | 104 (3) | int [-1.0 … 270.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | unreviewed |
+| `@rtl` | 104 (3) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 104 (3) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
 | `@scrollOverflow` = `true` | 101 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@scrollOverflow` = `none` | 3 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 104 (3) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@state` | 104 (3) | int [98311.0 … 107303.0] |  | ❓ | unreviewed |
-| `@textDir` | 104 (3) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 104 (3) | bool |  | ❓ | ignored |
-| `@typeName` | 104 (3) | empty, text |  | ❓ | ignored |
-| `@verG` | 104 (3) | guid |  | ❓ | ignored |
-| `@vertAlign` | 104 (3) | token |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertexSet` | 104 (3) | bool |  | ❓ | ignored |
-| `@wrap` | 104 (3) | bool, token |  | ❓ | unreviewed |
-| `@wrap` = `true` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@zOrder` | 104 (3) | int [0.0 … 19.0] |  | ❓ | unreviewed |
+| `@shdw` | 104 (3) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@state` | 104 (3) | int [98311.0 … 107303.0] | Bit field of editor flags | 🟡 | unreviewed |
+| `@textDir` | 104 (3) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 104 (3) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 104 (3) | empty, text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
+| `@verG` | 104 (3) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@vertAlign` | 104 (3) | token | Vertical text alignment | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertexSet` | 104 (3) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 104 (3) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | unreviewed |
+| `@wrap` = `true` | 78 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 26 (3) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
+| `@zOrder` | 104 (3) | int [0.0 … 19.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | unreviewed |
 
 ### `snipSingleCorner`
 
@@ -2229,52 +2229,52 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 868 (2) |  | Rectangle with one corner cut (`snip1Rect`) → `shape` | ✅ | mapped |
-| `@acc` | 434 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 434 (2) | token |  | ❓ | unreviewed |
-| `@autoFit` = `none` | 320 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 114 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@acc` | 434 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 434 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | unreviewed |
+| `@autoFit` = `none` | 320 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 114 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@corner` | 434 (2) | float [0.07730658 … 0.32142857] | Cut size, fraction of the shorter side → `adjust` | 🟡 | mapped |
-| `@defHorzAlign` | 434 (2) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 310 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 124 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzOvr` | 152 (2) | token |  | ❓ | ignored |
-| `@defHorzOvr` = `l` | 86 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@defHorzOvr` = `c` | 66 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` | 434 (2) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 434 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 310 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 124 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@defHorzOvr` | 152 (2) | token | Default horizontal text alignment chosen by the author over `@defHorzAlign` | 🟡 | ignored |
+| `@defHorzOvr` = `l` | 86 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left | 🟡 | ignored |
+| `@defHorzOvr` = `c` | 66 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | 🟡 | ignored |
+| `@editCtx` | 434 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 434 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 434 (2) | bool |  | ❓ | ignored |
+| `@handCur` | 434 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 434 (2) | token | Text alignment used when the paragraphs and their text style set none | ✅ | mapped |
-| `@horzAlign` = `c` | 278 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 100 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `l` | 56 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@id` | 434 (2) | int [-1.0 … 7.0] |  | ❓ | unreviewed |
-| `@initState` | 434 (2) | empty, token |  | ❓ | unreviewed |
-| `@initState` = `` | 328 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@initState` = `Normal` | 106 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@name` | 434 (2) | text |  | ❓ | unreviewed |
-| `@parentG` | 8 (2) | guid |  | ❓ | unreviewed |
-| `@rot` | 434 (2) | int [-1.0 … 180.0] |  | ❓ | unreviewed |
-| `@rtl` | 434 (2) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 434 (2) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 366 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 68 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 434 (2) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 322 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@state` | 434 (2) | int [74503.0 … 107271.0] |  | ❓ | unreviewed |
-| `@textDir` | 434 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 434 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 434 (2) | empty, text, token |  | ❓ | ignored |
-| `@verG` | 434 (2) | guid |  | ❓ | ignored |
-| `@vertAlign` | 434 (2) | token |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 272 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 88 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `t` | 74 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertexSet` | 434 (2) | bool |  | ❓ | ignored |
-| `@wrap` | 434 (2) | bool, token |  | ❓ | unreviewed |
-| `@wrap` = `true` | 322 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@zOrder` | 434 (2) | int [0.0 … 22.0] |  | ❓ | unreviewed |
+| `@horzAlign` = `c` | 278 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 100 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@horzAlign` = `l` | 56 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left (the default) | 🟡 | unreviewed |
+| `@id` | 434 (2) | int [-1.0 … 7.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | unreviewed |
+| `@initState` | 434 (2) | empty, token | State shown when the slide starts | 🟡 | unreviewed |
+| `@initState` = `` | 328 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@initState` = `Normal` | 106 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Normal | 🟡 | unreviewed |
+| `@name` | 434 (2) | text | Object name shown in the timeline | 🟡 | unreviewed |
+| `@parentG` | 8 (2) | guid | Group the object belongs to | 🟡 | unreviewed |
+| `@rot` | 434 (2) | int [-1.0 … 180.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | unreviewed |
+| `@rtl` | 434 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 434 (2) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 366 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 68 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` | 434 (2) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 322 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@state` | 434 (2) | int [74503.0 … 107271.0] | Bit field of editor flags | 🟡 | unreviewed |
+| `@textDir` | 434 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 434 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 434 (2) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
+| `@verG` | 434 (2) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@vertAlign` | 434 (2) | token | Vertical text alignment | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 272 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 88 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertAlign` = `t` | 74 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Top | 🟡 | unreviewed |
+| `@vertexSet` | 434 (2) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 434 (2) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | unreviewed |
+| `@wrap` = `true` | 322 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 112 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
+| `@zOrder` | 434 (2) | int [0.0 … 22.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | unreviewed |
 
 ### `softEdge`
 
@@ -2282,7 +2282,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 17291 (33) |  |  | ❓ | ignored |
+| (element) | 17291 (33) |  | Soft edge effect: size and kind | 🟡 | ignored |
 | `@spread` | 17291 (33) | int [0.0 … 3.0] |  | ❓ | ignored |
 | `@type` | 17291 (33) | token |  | ❓ | ignored |
 | `@type` = `none` | 17288 (33) |  |  | ❓ | ignored |
@@ -2311,18 +2311,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 589 (11) |  | Audio, or text-to-speech audio → `audio` (autoplay) | ✅ | mapped |
-| `@acc` | 589 (11) | bool |  | ❓ | ignored |
+| `@acc` | 589 (11) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@assetG` | 589 (11) | guid | Media library entry | ✅ | parsed |
-| `@editCtx` | 589 (11) | token |  | ❓ | ignored |
+| `@editCtx` | 589 (11) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 589 (11) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 589 (11) | bool |  | ❓ | ignored |
+| `@handCur` | 589 (11) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@id` | 589 (11) | int [-1.0 … 3.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 589 (11) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 589 (11) | token | Object name → `name` | ✅ | mapped |
 | `@rot` | 589 (11) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
 | `@state` | 589 (11) | int [106503.0 … 107015.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@timeManagerVisibilityLocked` | 589 (11) | bool |  | ❓ | ignored |
-| `@typeName` | 589 (11) | empty, text, token |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 589 (11) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 589 (11) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 589 (11) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@zOrder` | 589 (11) | int [0.0 … 60.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
@@ -2332,7 +2332,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 2376 (29) |  |  | ❓ | ignored |
+| (element) | 2376 (29) |  | Picture source rectangle (crop offsets) | 🟡 | ignored |
 | `@b` | 2376 (29) | int [0.0 … 512.0] |  | ❓ | ignored |
 | `@l` | 2376 (29) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@r` | 2376 (29) | int [0.0 … 512.0] |  | ❓ | ignored |
@@ -2359,19 +2359,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 444 (2) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 222 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 222 (2) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` | 222 (2) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` | 222 (2) | text, token |  | ❓ | ignored |
+| `@acc` | 222 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 222 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@defHorzAlign` | 222 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 222 (2) | text, token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 222 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 222 (2) | bool |  | ❓ | ignored |
+| `@handCur` | 222 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 222 (2) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `c` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@horzAlign` = `c` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
 | `@id` | 222 (2) | int [-1.0 … 4.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 222 (2) | empty, text, token | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 222 (2) | token | Object name → `name` | ✅ | mapped |
@@ -2379,22 +2379,22 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@points` | 222 (2) | int [5.0 … 7.0] | Number of star points | 🟡 | ignored |
 | `@radius` | 222 (2) | float [0.3839 … 0.51875] |  | ❓ | ignored |
 | `@rot` | 222 (2) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 222 (2) | bool |  | ❓ | ignored |
-| `@shdw` | 222 (2) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` = `none` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@rtl` | 222 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 222 (2) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 222 (2) | int [74503.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 222 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 222 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 222 (2) | empty, text |  | ❓ | ignored |
+| `@textDir` | 222 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 222 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 222 (2) | empty, text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 222 (2) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 222 (2) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `m` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertexSet` | 222 (2) | bool |  | ❓ | ignored |
-| `@wrap` | 222 (2) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@vertAlign` = `m` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertexSet` | 222 (2) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 222 (2) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 217 (1) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 5 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 222 (2) | int [0.0 … 29.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `stop`
@@ -2422,8 +2422,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 16268 (12) |  |  | ❓ | ignored |
-| (text) | 16268 (12) | text, token |  | ❓ | ignored |
+| (element) | 16268 (12) |  | Text value of a property | 🟡 | ignored |
+| (text) | 16268 (12) | text, token | The setting's value | 🟡 | ignored |
 
 ### `style`
 
@@ -2441,24 +2441,24 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 174 (2) |  | An SVG picture placed on the slide → `image` (the file through the media library) | ✅ | mapped |
-| `@acc` | 174 (2) | bool |  | ❓ | ignored |
+| `@acc` | 174 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@assetG` | 174 (2) | guid | The picture's media library asset | ✅ | mapped |
-| `@editCtx` | 174 (2) | token |  | ❓ | ignored |
+| `@editCtx` | 174 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 174 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 174 (2) | bool |  | ❓ | ignored |
-| `@id` | 174 (2) | int [-1.0 … 4.0] |  | ❓ | unreviewed |
-| `@initState` | 174 (2) | empty, token |  | ❓ | unreviewed |
-| `@initState` = `` | 138 (2) |  |  | ❓ | unreviewed |
-| `@initState` = `Normal` | 36 (2) |  |  | ❓ | unreviewed |
-| `@name` | 174 (2) | text, token |  | ❓ | unreviewed |
-| `@parentG` | 20 (2) | guid |  | ❓ | unreviewed |
-| `@rot` | 174 (2) | int [-1.0 … -1.0] |  | ❓ | unreviewed |
-| `@state` | 174 (2) | int [73799.0 … 107351.0] |  | ❓ | unreviewed |
-| `@timeManagerVisibilityLocked` | 174 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 174 (2) | empty, text, token |  | ❓ | ignored |
+| `@handCur` | 174 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
+| `@id` | 174 (2) | int [-1.0 … 4.0] | Number the editor uses to number default names; `-1` when unset | 🟡 | unreviewed |
+| `@initState` | 174 (2) | empty, token | State shown when the slide starts | 🟡 | unreviewed |
+| `@initState` = `` | 138 (2) |  | Normal | 🟡 | unreviewed |
+| `@initState` = `Normal` | 36 (2) |  | Normal | 🟡 | unreviewed |
+| `@name` | 174 (2) | text, token | Object name shown in the timeline | 🟡 | unreviewed |
+| `@parentG` | 20 (2) | guid | Group the object belongs to | 🟡 | unreviewed |
+| `@rot` | 174 (2) | int [-1.0 … -1.0] | Rotation in degrees, clockwise; `-1` in stored state copies | 🟡 | unreviewed |
+| `@state` | 174 (2) | int [73799.0 … 107351.0] | Bit field of editor flags | 🟡 | unreviewed |
+| `@timeManagerVisibilityLocked` | 174 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 174 (2) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@useFileName` | 174 (2) | bool |  | ❓ | ignored |
-| `@verG` | 174 (2) | guid |  | ❓ | ignored |
-| `@zOrder` | 174 (2) | int [0.0 … 8.0] |  | ❓ | unreviewed |
+| `@verG` | 174 (2) | guid | Version GUID, changes on every save | 🟡 | ignored |
+| `@zOrder` | 174 (2) | int [0.0 … 8.0] | Drawing order inside the parent (slide, layer or group) | 🟡 | unreviewed |
 
 ### `sz`
 
@@ -2477,29 +2477,29 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 38 (2) |  | Table object; its grid is the inner `table` → a `table` object | ✅ | mapped |
-| `@acc` | 19 (2) | bool |  | ❓ | ignored |
-| `@autoFit` | 19 (2) | token |  | ❓ | ignored |
+| `@acc` | 19 (2) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 19 (2) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@bandedRows` | 19 (2) | bool | Alternate rows banded → `banded_rows` | ✅ | mapped |
-| `@defHorzAlign` | 19 (2) | token |  | ❓ | ignored |
-| `@editCtx` | 19 (2) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 19 (2) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 19 (2) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 19 (2) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 19 (2) | bool |  | ❓ | ignored |
+| `@handCur` | 19 (2) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@headerRow` | 19 (2) | bool | First row is a header → `header_row` | ✅ | mapped |
 | `@horzAlign` | 19 (2) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 19 (2) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 19 (2) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 19 (2) | text, token | Object name → `name` | ✅ | mapped |
 | `@rot` | 19 (2) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 19 (2) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 7 (1) | token |  | ❓ | ignored |
-| `@shdw` | 19 (2) | token |  | ❓ | ignored |
+| `@rtl` | 19 (2) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 7 (1) | token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@shdw` | 19 (2) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 19 (2) | int [78599.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 19 (2) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 19 (2) | bool |  | ❓ | ignored |
-| `@typeName` | 19 (2) | empty, text |  | ❓ | ignored |
+| `@textDir` | 19 (2) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 19 (2) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 19 (2) | empty, text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 19 (2) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 19 (2) | token | Vertical text alignment | ✅ | mapped |
-| `@wrap` | 19 (2) | token |  | ❓ | ignored |
+| `@wrap` | 19 (2) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 19 (2) | int [2.0 … 6.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `tableCell`
@@ -2510,7 +2510,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 |---|---|---|---|---|---|
 | (element) | 267 (2) |  | One table cell → a cell | ✅ | mapped |
 | `@columnSpan` | 267 (2) | int [1.0 … 1.0] | Columns the merged cell covers → `col_span` | ✅ | mapped |
-| `@g` | 267 (2) | guid |  | ❓ | ignored |
+| `@g` | 267 (2) | guid | Cell id | 🟡 | ignored |
 | `@horizontalMerge` | 267 (2) | bool | Covered by a merge from the left; imported empty | ✅ | mapped |
 | `@isAccessible` | 267 (2) | bool |  | ❓ | ignored |
 | `@rowSpan` | 267 (2) | int [1.0 … 1.0] | Rows the merged cell covers → `row_span` | ✅ | mapped |
@@ -2526,7 +2526,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 164 (2) |  | One table column | ✅ | mapped |
-| `@g` | 164 (2) | guid |  | ❓ | ignored |
+| `@g` | 164 (2) | guid | Column id | 🟡 | ignored |
 | `@verG` | 164 (2) | guid |  | ❓ | ignored |
 | `@width` | 164 (2) | float, int [15.0 … 1286.3518] | Column width in pixels → column fraction | ✅ | mapped |
 
@@ -2537,7 +2537,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 55 (2) |  | One table row | ✅ | mapped |
-| `@g` | 55 (2) | guid |  | ❓ | ignored |
+| `@g` | 55 (2) | guid | Row id | 🟡 | ignored |
 | `@height` | 55 (2) | float, int [39.0 … 103.0] | Row height in pixels → row fraction | ✅ | mapped |
 | `@verG` | 55 (2) | guid |  | ❓ | ignored |
 
@@ -2547,7 +2547,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 19 (2) |  |  | ❓ | ignored |
+| (element) | 19 (2) |  | Shape that draws a table | 🟡 | ignored |
 | `@vertexSet` | 19 (2) | bool |  | ❓ | ignored |
 
 ### `text`
@@ -2566,18 +2566,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 3066 (33) |  | Text box → `text` object | ✅ | mapped |
-| `@acc` | 3066 (33) | bool |  | ❓ | ignored |
-| `@autoFit` | 3066 (33) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 1637 (11) | with `@typeName`, `<issues>` |  | ❓ | ignored |
-| `@autoFit` = `def` | 927 (31) | with `<resize>@fontNm` |  | ❓ | ignored |
-| `@autoFit` = `resize` | 469 (25) | with `<resize>@fontNm`, `<bG>@shine`, `<fmtText>`, `@parentG` |  | ❓ | ignored |
-| `@autoFit` = `shrink` | 33 (5) | with `<fmtText>`, `<bG>@shine`, `<resize>@fontNm`, `<extTmLst>` |  | ❓ | ignored |
+| `@acc` | 3066 (33) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 3066 (33) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 1637 (11) | with `@typeName`, `<issues>` | Do not autofit | 🟡 | ignored |
+| `@autoFit` = `def` | 927 (31) | with `<resize>@fontNm` | Unset: the style's default applies | 🟡 | ignored |
+| `@autoFit` = `resize` | 469 (25) | with `<resize>@fontNm`, `<bG>@shine`, `<fmtText>`, `@parentG` | Resize the shape to fit its text | 🟡 | ignored |
+| `@autoFit` = `shrink` | 33 (5) | with `<fmtText>`, `<bG>@shine`, `<resize>@fontNm`, `<extTmLst>` | Shrink the text on overflow | 🟡 | ignored |
 | `@builtInDefaultTextScaleFactor` | 62 (3) | float [1.3333333 … 1.3333334] |  | ❓ | ignored |
-| `@defHorzAlign` | 3066 (33) | token |  | ❓ | ignored |
-| `@editCtx` | 3066 (33) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 3066 (33) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 3066 (33) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 3066 (33) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
 | `@grpId` | 51 (2) | text |  | ❓ | ignored |
-| `@handCur` | 3066 (33) | bool |  | ❓ | ignored |
+| `@handCur` | 3066 (33) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 3066 (33) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@horzAlign` = `not` | 2089 (32) |  | Unset: the layout placeholder's alignment applies | ✅ | mapped |
 | `@horzAlign` = `l` | 727 (23) | with `<resize>@fontNm`, `<bG>@shine`, `<fmtText>`, `@parentG` | Left (the default) | ✅ | mapped |
@@ -2590,25 +2590,25 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@initState` = `Normal` | 92 (5) | with `<resize>@fontNm`, `<bG>@shine`, `<fmtText>`, `@parentG`, `@grpId` | Normal | ✅ | mapped |
 | `@initState` = `Hidden` | 56 (3) | with `<resize>@fontNm`, `@typeName`, `<bG>@shine`, `<fmtText>`, `<extTmLst>` | Hidden | ✅ | mapped |
 | `@name` | 3066 (33) | text | Object name → `name` | ✅ | mapped |
-| `@newAutofit` | 69 (3) | bool |  | ❓ | ignored |
+| `@newAutofit` | 69 (3) | bool | Editor flag for the newer autofit behaviour; always `false` in the samples | 🟡 | ignored |
 | `@parentG` | 713 (17) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 3066 (33) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 3066 (33) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 1943 (12) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 1702 (12) | with `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<issues>` |  | ❓ | ignored |
-| `@scrollOverflow` = `false` | 125 (5) | with `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<resize>@fontNm`, `<bG>@shine` |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 116 (6) | with `<bG>@shine`, `<langAltText>`, `<langText>`, `<issues>`, `<localizedPlainText>` |  | ❓ | ignored |
-| `@scrollbar` | 69 (3) | bool, token |  | ❓ | ignored |
-| `@scrollbar` = `false` | 35 (3) | with `<fmtText>`, `<resize>@fontNm`, `@newAutofit`, `<bG>@shine` |  | ❓ | ignored |
-| `@scrollbar` = `none` | 34 (3) | with `<resize>@fontNm`, `@newAutofit`, `<fmtText>` |  | ❓ | ignored |
-| `@shdw` | 3066 (33) | bool, token |  | ❓ | ignored |
-| `@shdw` = `none` | 2215 (32) |  |  | ❓ | ignored |
-| `@shdw` = `false` | 850 (27) | with `<bG>@shine`, `<resize>@fontNm`, `<fmtText>`, `@parentG` |  | ❓ | ignored |
-| `@shdw` = `true` | 1 (1) | with `<resize>@fontNm` |  | ❓ | ignored |
+| `@rtl` | 3066 (33) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 1943 (12) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 1702 (12) | with `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<issues>` | Unset: the style's default applies | 🟡 | ignored |
+| `@scrollOverflow` = `false` | 125 (5) | with `<langAltText>`, `<langText>`, `<localizedPlainText>`, `<resize>@fontNm`, `<bG>@shine` | No scroll bar; the text overflows | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 116 (6) | with `<bG>@shine`, `<langAltText>`, `<langText>`, `<issues>`, `<localizedPlainText>` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollbar` | 69 (3) | bool, token | Older form of `@scrollOverflow` seen in a few projects | 🟡 | ignored |
+| `@scrollbar` = `false` | 35 (3) | with `<fmtText>`, `<resize>@fontNm`, `@newAutofit`, `<bG>@shine` | No scroll bar | 🟡 | ignored |
+| `@scrollbar` = `none` | 34 (3) | with `<resize>@fontNm`, `@newAutofit`, `<fmtText>` | Unset | 🟡 | ignored |
+| `@shdw` | 3066 (33) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `none` | 2215 (32) |  | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` = `false` | 850 (27) | with `<bG>@shine`, `<resize>@fontNm`, `<fmtText>`, `@parentG` | No text shadow | 🟡 | ignored |
+| `@shdw` = `true` | 1 (1) | with `<resize>@fontNm` | Text shadow on | 🟡 | ignored |
 | `@state` | 3066 (33) | int [74247.0 … 123399.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 3066 (33) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 3066 (33) | bool |  | ❓ | ignored |
-| `@typeName` | 3066 (33) | bool, empty, int, text, token [1.0 … 6.0] |  | ❓ | ignored |
+| `@textDir` | 3066 (33) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 3066 (33) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 3066 (33) | bool, empty, int, text, token [1.0 … 6.0] | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 3066 (33) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 3066 (33) | token | Vertical text alignment | ✅ | mapped |
 | `@vertAlign` = `not` | 1411 (30) |  | Unset: the layout placeholder's alignment applies | ✅ | mapped |
@@ -2627,14 +2627,14 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 4 (4) |  | Text entry field → `text_entry` | ✅ | mapped |
-| `@acc` | 4 (4) | bool |  | ❓ | ignored |
-| `@autoFit` | 4 (4) | token |  | ❓ | ignored |
+| `@acc` | 4 (4) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 4 (4) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@createVarG` | 4 (4) | guid | Variable the entry writes (created with it) | ✅ | parsed |
-| `@defHorzAlign` | 4 (4) | token |  | ❓ | ignored |
-| `@editCtx` | 4 (4) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 4 (4) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 4 (4) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@focus` | 4 (4) | bool |  | ❓ | ignored |
 | `@g` | 4 (4) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 4 (4) | bool |  | ❓ | ignored |
+| `@handCur` | 4 (4) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 4 (4) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 4 (4) | int [-1.0 … -1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 4 (4) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
@@ -2643,19 +2643,19 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@name` | 4 (4) | text | Object name → `name` | ✅ | mapped |
 | `@numeric` | 4 (4) | bool |  | ❓ | ignored |
 | `@rot` | 4 (4) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 4 (4) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 2 (2) | token |  | ❓ | ignored |
-| `@shdw` | 4 (4) | token |  | ❓ | ignored |
+| `@rtl` | 4 (4) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 2 (2) | token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@shdw` | 4 (4) | token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 4 (4) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 4 (4) | token |  | ❓ | ignored |
+| `@textDir` | 4 (4) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
 | `@textSet` | 4 (4) | bool |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 4 (4) | bool |  | ❓ | ignored |
-| `@typeName` | 4 (4) | text |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 4 (4) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 4 (4) | text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 4 (4) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 4 (4) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `not` | 3 (3) |  |  | ❓ | unreviewed |
-| `@vertAlign` = `m` | 1 (1) | with `@createVarG` |  | ❓ | unreviewed |
-| `@wrap` | 4 (4) | token |  | ❓ | ignored |
+| `@vertAlign` = `not` | 3 (3) |  | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertAlign` = `m` | 1 (1) | with `@createVarG` | Middle | 🟡 | unreviewed |
+| `@wrap` | 4 (4) | token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 4 (4) | int [2.0 … 19.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `themeColor`
@@ -2672,7 +2672,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 57 (4) |  |  | ❓ | ignored |
+| (element) | 57 (4) |  | Tick marks of a slider or dial: step and style | 🟡 | ignored |
 | `@step` | 57 (4) | int [1.0 … 1.0] |  | ❓ | ignored |
 | `@style` | 57 (4) | token |  | ❓ | ignored |
 
@@ -2699,8 +2699,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 71015 (30) |  |  | ❓ | ignored |
-| `@val` | 71015 (30) | int [23500.0 … 94000.0] |  | ❓ | ignored |
+| (element) | 71015 (30) |  | Colour tint (mix toward white) | 🟡 | ignored |
+| `@val` | 71015 (30) | int [23500.0 … 94000.0] | Amount in thousandths of a percent (100000 is 100 %) | 🟡 | ignored |
 
 ### `topBorder`
 
@@ -2718,7 +2718,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 8775 (33) |  |  | ❓ | ignored |
+| (element) | 8775 (33) |  | 3-D bevel size at the top (width, height) | 🟡 | ignored |
 | `@h` | 8775 (33) | float, int [0.0 … 1.125] |  | ❓ | ignored |
 | `@w` | 8775 (33) | float, int [0.0 … 1.5] |  | ❓ | ignored |
 
@@ -2739,28 +2739,28 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 2 (1) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 1 (1) | bool |  | ❓ | ignored |
-| `@autoFit` | 1 (1) | token |  | ❓ | ignored |
-| `@defHorzAlign` | 1 (1) | token |  | ❓ | ignored |
-| `@editCtx` | 1 (1) | token |  | ❓ | ignored |
+| `@acc` | 1 (1) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 1 (1) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@defHorzAlign` | 1 (1) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@editCtx` | 1 (1) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 1 (1) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 1 (1) | bool |  | ❓ | ignored |
+| `@handCur` | 1 (1) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 1 (1) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
 | `@id` | 1 (1) | int [-1.0 … -1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 1 (1) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 1 (1) | token | Object name → `name` | ✅ | mapped |
 | `@offset` | 1 (1) | float [0.966056049 … 0.966056049] |  | ❓ | ignored |
 | `@rot` | 1 (1) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 1 (1) | bool |  | ❓ | ignored |
-| `@shdw` | 1 (1) | bool |  | ❓ | ignored |
+| `@rtl` | 1 (1) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@shdw` | 1 (1) | bool | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
 | `@state` | 1 (1) | int [107271.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 1 (1) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 1 (1) | bool |  | ❓ | ignored |
-| `@typeName` | 1 (1) | text |  | ❓ | ignored |
+| `@textDir` | 1 (1) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 1 (1) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 1 (1) | text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 1 (1) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 1 (1) | token | Vertical text alignment | ✅ | mapped |
-| `@vertexSet` | 1 (1) | bool |  | ❓ | ignored |
-| `@wrap` | 1 (1) | bool |  | ❓ | ignored |
+| `@vertexSet` | 1 (1) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 1 (1) | bool | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
 | `@zOrder` | 1 (1) | int [3.0 … 3.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `triangle`
@@ -2770,44 +2770,44 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 532 (3) |  | Basic shape; the element name names the DrawingML preset → `shape` | ✅ | mapped |
-| `@acc` | 266 (3) | bool |  | ❓ | ignored |
-| `@autoFit` | 266 (3) | token |  | ❓ | ignored |
-| `@autoFit` = `none` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@autoFit` = `def` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@defHorzAlign` | 266 (3) | token |  | ❓ | ignored |
-| `@defHorzAlign` = `c` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@defHorzAlign` = `l` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@editCtx` | 266 (3) | token |  | ❓ | ignored |
+| `@acc` | 266 (3) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
+| `@autoFit` | 266 (3) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
+| `@autoFit` = `none` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Do not autofit | 🟡 | unreviewed |
+| `@autoFit` = `def` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@defHorzAlign` | 266 (3) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
+| `@defHorzAlign` = `c` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre (shapes) | 🟡 | ignored |
+| `@defHorzAlign` = `l` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Left (text boxes, placeholders) | 🟡 | ignored |
+| `@editCtx` | 266 (3) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 266 (3) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 266 (3) | bool |  | ❓ | ignored |
+| `@handCur` | 266 (3) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@horzAlign` | 266 (3) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `c` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@horzAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@horzAlign` = `c` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Centre | 🟡 | unreviewed |
+| `@horzAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
 | `@id` | 266 (3) | int [1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 266 (3) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 266 (3) | token | Object name → `name` | ✅ | mapped |
 | `@parentG` | 266 (3) | guid | Group the object belongs to → `group` | ✅ | parsed |
 | `@rot` | 266 (3) | int [-1.0 … 180.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 266 (3) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 8 (2) | bool, token |  | ❓ | ignored |
-| `@scrollOverflow` = `true` | 6 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@scrollOverflow` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
-| `@shdw` | 266 (3) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@shdw` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@rtl` | 266 (3) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 8 (2) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
+| `@scrollOverflow` = `true` | 6 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Scroll bar on overflow | 🟡 | ignored |
+| `@scrollOverflow` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
+| `@shdw` | 266 (3) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@state` | 266 (3) | int [106759.0 … 107271.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@textDir` | 266 (3) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 266 (3) | bool |  | ❓ | ignored |
-| `@typeName` | 266 (3) | empty |  | ❓ | ignored |
+| `@textDir` | 266 (3) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
+| `@timeManagerVisibilityLocked` | 266 (3) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 266 (3) | empty | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@v` | 266 (3) | float [0.5 … 0.5] |  | ❓ | ignored |
 | `@verG` | 266 (3) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 266 (3) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `m` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@vertexSet` | 266 (3) | bool |  | ❓ | ignored |
-| `@wrap` | 266 (3) | bool, token |  | ❓ | ignored |
-| `@wrap` = `true` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@vertAlign` = `m` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Middle | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@vertexSet` | 266 (3) | bool | Editor flag on merged shapes: whether the outline was edited point by point | 🟡 | ignored |
+| `@wrap` | 266 (3) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `true` | 264 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Lines wrap at the shape's width | 🟡 | unreviewed |
+| `@wrap` = `none` | 2 (2) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 266 (3) | int [1.0 … 1.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `tts`
@@ -2817,18 +2817,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 64 (4) |  | Audio, or text-to-speech audio → `audio` (autoplay) | ✅ | mapped |
-| `@acc` | 64 (4) | bool |  | ❓ | ignored |
+| `@acc` | 64 (4) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@assetG` | 64 (4) | guid | Media library entry | ✅ | parsed |
-| `@editCtx` | 64 (4) | token |  | ❓ | ignored |
+| `@editCtx` | 64 (4) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@g` | 64 (4) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 64 (4) | bool |  | ❓ | ignored |
+| `@handCur` | 64 (4) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@id` | 64 (4) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 64 (4) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@name` | 64 (4) | token | Object name → `name` | ✅ | mapped |
 | `@rot` | 64 (4) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
 | `@state` | 64 (4) | int [106503.0 … 106503.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
-| `@timeManagerVisibilityLocked` | 64 (4) | bool |  | ❓ | ignored |
-| `@typeName` | 64 (4) | empty, text |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 64 (4) | bool | Editor timeline panel lock | 🟡 | ignored |
+| `@typeName` | 64 (4) | empty, text | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@verG` | 64 (4) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@zOrder` | 64 (4) | int [0.0 … 10.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
@@ -2838,7 +2838,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 68 (4) |  |  | ❓ | ignored |
+| (element) | 68 (4) |  | Text-to-speech settings of the audio: text, caption generation | 🟡 | ignored |
 | `@daccG` | 64 (4) | guid | Caption file of a text-to-speech voice → `captions` (read when `sndProps@ccG` is absent) | ✅ | mapped |
 | `@generateCC` | 64 (4) | bool |  | ❓ | ignored |
 | `@st` | 4 (1) | token |  | ❓ | ignored |
@@ -2868,7 +2868,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 75 (8) |  |  | ❓ | ignored |
+| (element) | 75 (8) |  | One vertex (x, y) | 🟡 | ignored |
 | `@x` | 75 (8) | float [-0.323529422 … 1.36458337] |  | ❓ | ignored |
 | `@y` | 75 (8) | float [-0.535714269 … 1.58928609] |  | ❓ | ignored |
 
@@ -2901,12 +2901,12 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
 | (element) | 10811 (33) |  | Video → `video` (autoplay); the census also merges trigger `data/video` entries here | ✅ | mapped |
-| `@acc` | 51 (6) | bool |  | ❓ | ignored |
+| `@acc` | 51 (6) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@addDT` | 94 (6) | token |  | ❓ | ignored |
 | `@ansG` | 51 (6) | guid |  | ❓ | ignored |
 | `@as` | 94 (6) | token |  | ❓ | ignored |
 | `@assetG` | 51 (6) | guid | Media library entry | ✅ | parsed |
-| `@autoFit` | 51 (6) | token |  | ❓ | ignored |
+| `@autoFit` | 51 (6) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@brwsrDispMode` | 51 (6) | token |  | ❓ | ignored |
 | `@bytes` | 94 (6) | int [147761.0 … 37165688.0] | File size | 🟡 | ignored |
 | `@canCopy` | 51 (6) | bool |  | ❓ | ignored |
@@ -2916,18 +2916,18 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@codec` = `unk` | 8 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@compressOnPublish` | 51 (6) | bool |  | ❓ | ignored |
 | `@compressedOnInsert` | 94 (6) | bool |  | ❓ | ignored |
-| `@defHorzAlign` | 51 (6) | token |  | ❓ | ignored |
+| `@defHorzAlign` | 51 (6) | token | The object's default horizontal text alignment: `l` for text boxes and placeholders, `c` for shapes | 🟡 | ignored |
 | `@displayName` | 94 (6) | text, token |  | ❓ | ignored |
-| `@editCtx` | 51 (6) | token |  | ❓ | ignored |
+| `@editCtx` | 51 (6) | token | The state the editor was showing for the object when the project was saved (`Normal` or a state name); editor-only | 🟡 | ignored |
 | `@editDT` | 46 (2) | token |  | ❓ | ignored |
 | `@flvG` | 51 (6) | guid |  | ❓ | ignored |
 | `@full` | 51 (6) | bool |  | ❓ | ignored |
 | `@g` | 145 (6) | guid | Object id; links triggers, groups, motion paths and states to the object | ✅ | parsed |
-| `@handCur` | 51 (6) | bool |  | ❓ | ignored |
+| `@handCur` | 51 (6) | bool | Show the hand cursor when the pointer is over the object | 🟡 | ignored |
 | `@hasClosedCaptions` | 18 (4) | bool |  | ❓ | ignored |
 | `@horzAlign` | 51 (6) | token | Text alignment used when the paragraphs set none | ✅ | mapped |
-| `@horzAlign` = `not` | 26 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
-| `@horzAlign` = `l` | 25 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
+| `@horzAlign` = `not` | 26 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
+| `@horzAlign` = `l` | 25 (2) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Left (the default) | 🟡 | unreviewed |
 | `@id` | 51 (6) | int [-1.0 … 1.0] | Editor's numeric id, counted per slide | 🟡 | ignored |
 | `@initState` | 51 (6) | empty | State shown when the slide starts → `initial_state` (kept only when the state was imported) | ✅ | mapped |
 | `@loop` | 51 (6) | bool |  | ❓ | ignored |
@@ -2947,36 +2947,36 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@playG` | 492 (3) | guid |  | ❓ | ignored |
 | `@rew` | 51 (6) | bool |  | ❓ | ignored |
 | `@rot` | 51 (6) | int [-1.0 … -1.0] | Rotation in degrees → `rotation` | ✅ | mapped |
-| `@rtl` | 51 (6) | bool |  | ❓ | ignored |
-| `@scrollOverflow` | 8 (4) | bool, token |  | ❓ | ignored |
+| `@rtl` | 51 (6) | bool | Right-to-left text in the object; always `false` in the samples | 🟡 | ignored |
+| `@scrollOverflow` | 8 (4) | bool, token | Show a scroll bar when the text overflows the shape: `true`, `false`, or `none` unset | 🟡 | ignored |
 | `@scrollOverflow` = `none` | 7 (4) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
 | `@scrollOverflow` = `true` | 1 (1) | with `<animEffect>`, `<bG>`, `<bG>@penAlign`, `<bG>@shine`, `<bounds>` |  | ❓ | ignored |
-| `@shdw` | 51 (6) | bool, token |  | ❓ | ignored |
-| `@shdw` = `false` | 26 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | ignored |
-| `@shdw` = `none` | 25 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | ignored |
+| `@shdw` | 51 (6) | bool, token | Text shadow switch of the object's text: `true` on, `false` off, `none` unset (the style's default) | 🟡 | ignored |
+| `@shdw` = `false` | 26 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | No text shadow | 🟡 | ignored |
+| `@shdw` = `none` | 25 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | ignored |
 | `@showCtrls` | 51 (6) | bool |  | ❓ | ignored |
 | `@source` | 94 (6) | path |  | ❓ | ignored |
 | `@srcG` | 51 (6) | guid |  | ❓ | ignored |
 | `@state` | 51 (6) | int [107079.0 … 107351.0] | Bit flags: `0x20` hides the object with the timeline's eye → `editor_hidden` and starts hidden; other bits unknown | 🟡 | mapped |
 | `@stopG` | 1 (1) | guid |  | ❓ | unreviewed |
-| `@textDir` | 51 (6) | token |  | ❓ | ignored |
+| `@textDir` | 51 (6) | token | Text direction: `horz` horizontal, `rot270` turned a quarter turn, `not` unset (the style's default) | 🟡 | ignored |
 | `@thumbG` | 51 (6) | guid |  | ❓ | ignored |
 | `@thumbType` | 51 (6) | token |  | ❓ | ignored |
-| `@timeManagerVisibilityLocked` | 51 (6) | bool |  | ❓ | ignored |
+| `@timeManagerVisibilityLocked` | 51 (6) | bool | Editor timeline panel lock | 🟡 | ignored |
 | `@type` | 94 (6) | token | Object sub-kind | ❓ | ignored |
-| `@typeName` | 51 (6) | empty, text, token |  | ❓ | ignored |
+| `@typeName` | 51 (6) | empty, text, token | Name the editor or the source template gives the object (`Text 2`, `Shape 3`, `Icon`); empty when none. The timeline name is `@name` | 🟡 | ignored |
 | `@useCnt` | 94 (6) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@verG` | 145 (6) | guid | Version GUID, changes on every save | ✅ | ignored |
 | `@vertAlign` | 51 (6) | token | Vertical text alignment | ✅ | mapped |
-| `@vertAlign` = `t` | 26 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@vertAlign` = `not` | 25 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@vertAlign` = `t` | 26 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Top | 🟡 | unreviewed |
+| `@vertAlign` = `not` | 25 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the layout placeholder's alignment applies | 🟡 | unreviewed |
 | `@vidDispMode` | 51 (6) | token |  | ❓ | ignored |
 | `@vidG` | 51 (6) | guid |  | ❓ | ignored |
 | `@vidSrcType` | 51 (6) | token |  | ❓ | ignored |
 | `@vol` | 51 (6) | int [50.0 … 50.0] |  | ❓ | ignored |
-| `@wrap` | 51 (6) | bool, token |  | ❓ | ignored |
-| `@wrap` = `false` | 26 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` |  | ❓ | unreviewed |
-| `@wrap` = `none` | 25 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` |  | ❓ | unreviewed |
+| `@wrap` | 51 (6) | bool, token | Whether lines wrap: `true` wraps, `false` does not, `none` unset (the style's default) | 🟡 | ignored |
+| `@wrap` = `false` | 26 (3) | with `<animEffect>`, `<bG>`, `<bG>@shine`, `<bounds>`, `<bounds>@b` | Lines do not wrap | 🟡 | unreviewed |
+| `@wrap` = `none` | 25 (5) | with `<animEffect>`, `<bG>`, `<bounds>`, `<bounds>@b`, `<bounds>@l` | Unset: the style's default applies | 🟡 | unreviewed |
 | `@zOrder` | 51 (6) | int [0.0 … 16.0] | Drawing order inside the parent (slide, layer or group) | ✅ | parsed |
 
 ### `voice`
@@ -2985,11 +2985,11 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 80 (4) |  |  | ❓ | ignored |
+| (element) | 80 (4) |  | Text-to-speech voice: language, gender, name | 🟡 | ignored |
 | `@gender` | 80 (4) | token |  | ❓ | ignored |
 | `@gender` = `Female` | 61 (4) |  |  | ❓ | ignored |
 | `@gender` = `Male` | 19 (1) |  |  | ❓ | ignored |
-| `@id` | 80 (4) | token |  | ❓ | ignored |
+| `@id` | 80 (4) | token | Text-to-speech voice id | 🟡 | ignored |
 | `@langCode` | 80 (4) | token |  | ❓ | ignored |
 | `@langName` | 80 (4) | text, token |  | ❓ | ignored |
 | `@recordedEngine` | 24 (2) | token |  | ❓ | ignored |

@@ -48,7 +48,7 @@ pub fn show_shape_gallery_selected(
     selected: Option<ShapeKind>,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
-    show_shape_gallery_inner(ui, query, selected, true, None, on_pick)
+    show_shape_gallery_inner(ui, query, selected, true, None, true, on_pick)
 }
 
 /// Show the gallery filtered to a single shape category.
@@ -58,7 +58,7 @@ pub fn show_shape_gallery_category(
     category: ShapeCategory,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
-    show_shape_gallery_inner(ui, query, None, true, Some(category), on_pick)
+    show_shape_gallery_inner(ui, query, None, true, Some(category), true, on_pick)
 }
 
 fn show_shape_gallery_inner(
@@ -67,6 +67,7 @@ fn show_shape_gallery_inner(
     selected: Option<ShapeKind>,
     close_on_pick: bool,
     only_category: Option<ShapeCategory>,
+    draw_tools: bool,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
     let mut output = ShapeGalleryOutput::default();
@@ -101,7 +102,7 @@ fn show_shape_gallery_inner(
                 false,
             );
             let mut any = false;
-            if only_category.is_none() {
+            if only_category.is_none() && draw_tools {
                 let draw_matches: Vec<DrawTool> = DrawTool::ALL
                     .iter()
                     .copied()
@@ -370,12 +371,15 @@ pub fn show_shape_gallery_window(editor: &mut crate::Editor, ctx: &egui::Context
         .show_with_footer(ctx, |dialog| {
             dialog.body_unscrolled(|ui| {
                 let category = editor.ui.shape_gallery_category;
+                // Insert › Spotlight picks a hole shape: the draw tools make no hole.
+                let draw_tools = !editor.ui.shape_gallery_spotlight;
                 let output = show_shape_gallery_inner(
                     ui,
                     &mut editor.ui.shape_gallery_query,
                     None,
                     false,
                     category,
+                    draw_tools,
                     &mut |pick| picked = Some(pick),
                 );
                 editor.ui.shape_gallery_rects = output.icons;
@@ -385,15 +389,20 @@ pub fn show_shape_gallery_window(editor: &mut crate::Editor, ctx: &egui::Context
         });
     if let Some(pick) = picked {
         match pick {
+            GalleryPick::Shape(kind) if editor.ui.shape_gallery_spotlight => {
+                crate::toolbar::insert_spotlight_shape(editor, kind);
+            }
             GalleryPick::Shape(kind) => crate::toolbar::insert_shape(editor, kind),
             GalleryPick::Draw(tool) => crate::toolbar::insert_draw(editor, tool),
         }
         editor.ui.show_shape_gallery_window = false;
         editor.ui.shape_gallery_category = None;
+        editor.ui.shape_gallery_spotlight = false;
         editor.ui.shape_gallery_query.clear();
     } else if !open {
         editor.ui.show_shape_gallery_window = false;
         editor.ui.shape_gallery_category = None;
+        editor.ui.shape_gallery_spotlight = false;
         editor.ui.shape_gallery_query.clear();
     }
 }

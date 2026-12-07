@@ -445,6 +445,22 @@ A `table` is a grid of rich-text cells with fills and borders.
 
 Non-finite or negative fractions are repaired to 0 and then normalised; an all-zero or empty list becomes equal fractions. Spans must stay inside the grid. Covered cells are kept in the JSON so every row still has one entry per column, but they are empty and are not drawn. Table borders honour the outline `dash` and `dash_pattern`. Text wraps inside the cell with 6 slide pixels of padding; a row keeps its fraction and overflowing text is clipped in the player and marked on the editor canvas. Rotation, flips, opacity, shadow and glow apply to the whole table. On the web the access layer emits a real table, with header-row cells as column headers, and keyboard focus treats the table as one stop. XLIFF and find/replace cover each cell's text.
 
+### Spotlight
+
+A `spotlight` object (`"kind": {"type": "spotlight", …}`) draws a veil over the whole slide with holes cut where its targets are. Its own `frame` is only the editor handle; the veil always covers the slide. It is decorative by default (commands set `decorative` when they create it).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `targets` | `[]` (omitted) | Ids of objects or groups on the same layer. One hole per target. |
+| `hole` | `match` (omitted) | `match` follows each target's outline; `rectangle`, `rounded`, `ellipse` force one. |
+| `shape` | none (omitted) | The standalone hole's `ShapeKind`, inside the object's frame. Used only when `targets` is empty. |
+| `adjust` | `[]` (omitted) | Adjust handles of the standalone `shape`. |
+| `veil` | `#000000` (omitted) | Veil colour. |
+| `opacity` | `0.6` (omitted) | Veil opacity, 0..=1. |
+| `padding` | `8` (omitted) | Extra room around each hole, slide pixels, 0..=200. |
+
+Validation: a spotlight with no `targets` and no `shape` is an error (`kind/shape`). A target that is itself a spotlight is an error. A target that does not exist, is on another layer, or is inside a scrolling panel is a warning on `kind/targets/<i>`; that target is skipped and the spotlight still draws. A group target with a member inside a scrolling panel is a warning on the same path; that member is left out of the group's hole. An invalid `veil` colour is an error; `opacity` outside 0..=1 and `padding` outside 0..=200 are warnings (the runtime clamps). A spotlight's `entrance` and `exit` take only `appear`, `fade`, `grow` and `shrink` (the spotlight effect registry, `SPOTLIGHT_EFFECTS`) with no effect options (`from`, `shape`, `inout`, `spokes`, `orientation`, `distance`, `turn`), and `sequence` must be `as_one`; anything else is an error. A spotlight on a master is an error (`/masters/<i>/objects/<j>/kind`): a master never plays a veil, so `object.add`, `object.update` and `object.paste` refuse one there.
+
 ### Image crops
 
 An `image` may set `crop` to `{x, y, w, h}`, the kept window of its source picture in fractions of the source (`0..=1`). `x` and `y` are where the window starts and `w` and `h` its size. The field is omitted when unset, and a full-source window is stored as no crop, so existing courses stay byte-identical.
@@ -800,7 +816,7 @@ Pair ids and hotspot region ids follow the id rule below (1–128 characters of 
       { "object_state": { "object": "tab2", "state": "visited", "is": false } } ] } }
 ```
 
-Actions: `jump_to_slide {target: "next"|"previous"|{"id": …}}`, `show_layer`, `hide_layer`, `change_state`, `set_variable {variable, op, value}`, `play/pause/stop_media`, `pause/resume_timeline {timeline?: "slide" | {"layer": id}}` (the owner's timeline when omitted), `submit_question`, `submit_results`, `complete_course {status}`, `exit_course`, `restart_course` (no fields; see triggers.md › Restart course), `open_url` (http(s) and mailto only), `move_on_path {object, path}`, `run_javascript {code}`, `lightbox_slide {slide}` and `close_lightbox`.
+Actions: `jump_to_slide {target: "next"|"previous"|{"id": …}}`, `show_layer`, `hide_layer`, `change_state`, `set_variable {variable, op, value}` (`value` a literal, `{"variable": name}` or `{"random": {"min", "max"}}`), `play/pause/stop_media`, `pause/resume_timeline {timeline?: "slide" | {"layer": id}}` (the owner's timeline when omitted), `submit_question`, `submit_results`, `complete_course {status}`, `exit_course`, `open_url` (http(s) and mailto only), `move_on_path {object, path}`, `emphasize {object, emphasis}` (an `Emphasis` record played from now; its `start_ms` is ignored), `restart_course` (no fields; see triggers.md › Restart course), `run_javascript {code}`, `lightbox_slide {slide}` and `close_lightbox`.
 
 Events: `timeline_starts`, `timeline_ends`, `timeline_reaches {ms}` (each with optional `layer`), `click`, `hover_start`, `hover_end`, `media_ends`, `state_changes {object, to?}`, `variable_changes`, `key_pressed {key, object?}`, `dropped_on {object, target}`, `objects_intersect {a, b}`, `objects_stop_intersecting {a, b}`, `submit`, `choice_selected {choice?}` (the slide question's choice becomes selected; no `choice` = any), `animation_completes {object, path?}`.
 

@@ -19,7 +19,7 @@ fn show_anim_row(
     fx: &mut AnimEffect,
     duration_ms: &mut u32,
     easing: &mut Easing,
-    (sequence, has_text): (&mut coursecraft_course::Sequence, bool),
+    (sequence, has_text, spotlight): (&mut coursecraft_course::Sequence, bool, bool),
     slide_id: &str,
     obj_id: &str,
     action_to_run: &mut Option<(&'static str, Json)>,
@@ -36,6 +36,7 @@ fn show_anim_row(
             duration_ms,
             easing,
             sequence: has_text.then_some(&mut *sequence),
+            spotlight,
         },
         pv,
         preview,
@@ -238,6 +239,15 @@ pub(super) fn show_animate_tab(
         } else if editor.selection.is_multi() {
             let slide_id = editor.selection.slide.clone();
             let ids = editor.selection.ids();
+            // Only spotlights selected: their cards allow only the spotlight's effects.
+            let all_spotlights = editor.session.course.slide(&slide_id).is_some_and(|s| {
+                !ids.is_empty()
+                    && ids.iter().all(|id| {
+                        s.object(id).is_some_and(|(o, _)| {
+                            matches!(o.kind, coursecraft_course::ObjectKind::Spotlight { .. })
+                        })
+                    })
+            });
             auto_preview_toggle(ui, &mut editor.ui.anim_preview.auto);
             let props = &mut editor.ui.properties;
             let pv = &mut editor.ui.anim_preview;
@@ -252,7 +262,7 @@ pub(super) fn show_animate_tab(
                 &mut props.entrance_fx,
                 &mut props.entrance_duration_ms,
                 &mut props.entrance_easing,
-                (&mut props.entrance_sequence, true),
+                (&mut props.entrance_sequence, true, all_spotlights),
                 &slide_id,
                 "",
                 &mut entrance_action,
@@ -268,7 +278,7 @@ pub(super) fn show_animate_tab(
                 &mut props.exit_fx,
                 &mut props.exit_duration_ms,
                 &mut props.exit_easing,
-                (&mut props.exit_sequence, true),
+                (&mut props.exit_sequence, true, all_spotlights),
                 &slide_id,
                 "",
                 &mut exit_action,
@@ -1011,6 +1021,8 @@ pub fn show_animations_section(
     auto_preview_toggle(ui, &mut editor.ui.anim_preview.auto);
     let editor_playhead = editor.ui.timeline.playhead_ms;
     // By paragraph and by letter only mean something for objects with text.
+    // A spotlight plays only its own entrance and exit: no emphasis, no motion path.
+    let spotlight = matches!(obj.kind, coursecraft_course::ObjectKind::Spotlight { .. });
     let has_text = match &obj.kind {
         coursecraft_course::ObjectKind::Text { .. } => true,
         coursecraft_course::ObjectKind::Shape { text, .. } => text.is_some(),
@@ -1030,7 +1042,7 @@ pub fn show_animations_section(
         &mut props.entrance_fx,
         &mut props.entrance_duration_ms,
         &mut props.entrance_easing,
-        (&mut props.entrance_sequence, has_text),
+        (&mut props.entrance_sequence, has_text, spotlight),
         &slide.id,
         &obj.id,
         &mut action_to_run,
@@ -1038,22 +1050,25 @@ pub fn show_animations_section(
         &mut entrance_preview,
     );
     inspector_separator(ui);
-    inspector_section_header(ui, "Emphasis");
-    let playhead = editor_playhead;
-    let emphasis_start =
-        if playhead >= obj.timing.start_ms && obj.timing.end_ms.is_none_or(|end| playhead < end) {
+    let mut emphasis_requests = Vec::new();
+    if !spotlight {
+        inspector_section_header(ui, "Emphasis");
+        let playhead = editor_playhead;
+        let emphasis_start = if playhead >= obj.timing.start_ms
+            && obj.timing.end_ms.is_none_or(|end| playhead < end)
+        {
             playhead
         } else {
             obj.timing.start_ms
         };
-    let mut emphasis_requests = Vec::new();
-    crate::anim_panel::show_emphasis_card(
-        ui,
-        &obj.emphasis,
-        emphasis_start,
-        &mut emphasis_requests,
-    );
-    inspector_separator(ui);
+        crate::anim_panel::show_emphasis_card(
+            ui,
+            &obj.emphasis,
+            emphasis_start,
+            &mut emphasis_requests,
+        );
+        inspector_separator(ui);
+    }
     show_anim_row(
         ui,
         "Exit animation",
@@ -1062,14 +1077,14 @@ pub fn show_animations_section(
         &mut props.exit_fx,
         &mut props.exit_duration_ms,
         &mut props.exit_easing,
-        (&mut props.exit_sequence, has_text),
+        (&mut props.exit_sequence, has_text, spotlight),
         &slide.id,
         &obj.id,
         &mut action_to_run,
         pv,
         &mut exit_preview,
     );
-    if !editor.ui.master_view {
+    if !editor.ui.master_view && !spotlight {
         inspector_separator(ui);
         inspector_section_header(ui, "Motion paths");
         if crate::quiet_button(ui, "+ Add motion path", crate::QuietTone::Accent, true).clicked() {
@@ -1364,7 +1379,7 @@ pub(super) fn show_group_animations_section(
         &mut props.entrance_fx,
         &mut props.entrance_duration_ms,
         &mut props.entrance_easing,
-        (&mut props.entrance_sequence, false),
+        (&mut props.entrance_sequence, false, false),
         &slide_id,
         gid,
         &mut action_to_run,
@@ -1389,7 +1404,7 @@ pub(super) fn show_group_animations_section(
         &mut props.exit_fx,
         &mut props.exit_duration_ms,
         &mut props.exit_easing,
-        (&mut props.exit_sequence, false),
+        (&mut props.exit_sequence, false, false),
         &slide_id,
         gid,
         &mut action_to_run,

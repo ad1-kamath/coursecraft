@@ -20,6 +20,7 @@ course plus media (File › Open, drag and drop, `coursecraft-cli import-story`,
 | [model.md](model.md) | The typed Rust model of every element (`coursecraft_story::model`, `cargo xtask story-model`): how it is generated, typed and kept lossless |
 | [importer.md](importer.md) | How `coursecraft-story` maps the format to `course.json`, and what it leaves out |
 | [player.md](player.md) | Player and theme settings: where they live, what CourseCraft has, what import keeps, the gaps |
+| [writing.md](writing.md) | What a written file needs before the application opens it: package rules, GUID-derived short ids, media, layers, text, freeform questions, and the ladder method for finding a rejected feature |
 | [knowledge-roadmap.md](knowledge-roadmap.md) | What we know, what we only suspect, what we don't know, and the samples that will close each gap |
 
 ## Confidence markers

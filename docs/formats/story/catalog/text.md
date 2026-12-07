@@ -65,7 +65,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 4263 (12) |  |  | ❓ | ignored |
+| (element) | 4263 (12) |  | Picture bullet and its size | 🟡 | ignored |
 | `@Size` | 4263 (12) | token |  | ❓ | ignored |
 
 ### `Content`
@@ -111,7 +111,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3514 (29) |  |  | ❓ | ignored |
+| (element) | 3514 (29) |  | Text shadow: colour and offset | 🟡 | ignored |
 | `@Color` | 3514 (29) | token |  | ❓ | ignored |
 | `@Offset` | 3514 (29) | token |  | ❓ | ignored |
 
@@ -180,7 +180,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 151 (11) |  |  | ❓ | ignored |
+| (element) | 151 (11) |  | Auto-scroll margin | 🟡 | ignored |
 | `@h` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@w` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
 
@@ -190,7 +190,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 151 (11) |  |  | ❓ | ignored |
+| (element) | 151 (11) |  | Auto-scroll position | 🟡 | ignored |
 | `@x` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
 | `@y` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
 
@@ -209,7 +209,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 28034 (33) |  |  | ❓ | ignored |
+| (element) | 28034 (33) |  | Hyperlink: enabled and its trigger | 🟡 | ignored |
 | `@enabled` | 28034 (33) | bool |  | ❓ | ignored |
 | `@trigG` | 28034 (33) | guid |  | ❓ | ignored |
 
@@ -219,7 +219,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 23774 (33) |  |  | ❓ | ignored |
+| (element) | 23774 (33) |  | Hyperlinks of the text | 🟡 | ignored |
 
 ### `langText`
 
@@ -227,7 +227,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 15099 (9) |  |  | ❓ | ignored |
+| (element) | 15099 (9) |  | Text per language (localization) | 🟡 | ignored |
 
 ### `localizedIsTextSet`
 
@@ -243,7 +243,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 12808 (9) |  |  | ❓ | ignored |
+| (element) | 12808 (9) |  | Translated plain text | 🟡 | ignored |
 
 ### `localizedText`
 
@@ -251,7 +251,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 123 (1) |  |  | ❓ | ignored |
+| (element) | 123 (1) |  | Translated text | 🟡 | ignored |
 
 ### `margins`
 
@@ -304,7 +304,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 23995 (33) |  |  | ❓ | ignored |
+| (element) | 23995 (33) |  | Text margins (left, top, right, bottom) | 🟡 | ignored |
 | `@b` | 23995 (33) | int [-1.0 … 50.0] |  | ❓ | ignored |
 | `@l` | 23995 (33) | int [-1.0 … 140.0] |  | ❓ | ignored |
 | `@r` | 23995 (33) | int [-1.0 … 800.0] |  | ❓ | ignored |
@@ -316,7 +316,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 5 (1) |  |  | ❓ | ignored |
+| (element) | 5 (1) |  | Text hyperlink: enabled and its trigger | 🟡 | ignored |
 | `@enabled` | 5 (1) | bool |  | ❓ | ignored |
 | `@g` | 5 (1) | guid |  | ❓ | ignored |
 | `@trigG` | 5 (1) | guid |  | ❓ | ignored |

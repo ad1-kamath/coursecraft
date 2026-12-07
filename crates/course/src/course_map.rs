@@ -460,6 +460,7 @@ fn describe_condition_at(condition: &Condition, depth: usize) -> String {
             match value {
                 ValueSource::Constant(v) => describe_value(v),
                 ValueSource::Variable { variable: rhs } => rhs.clone(),
+                ValueSource::Random { random } => random.describe(),
             }
         ),
         Condition::ObjectState { object, state, is } => {

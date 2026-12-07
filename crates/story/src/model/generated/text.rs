@@ -108,9 +108,9 @@ element! {
 }
 
 element! {
-    /// `<BulletPicture>`: ❓ Not studied yet.
+    /// `<BulletPicture>`: Picture bullet and its size.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `ListStyle`.
     BulletPicture = "BulletPicture" {
@@ -222,9 +222,9 @@ element! {
 }
 
 element! {
-    /// `<Shadow>`: ❓ Not studied yet.
+    /// `<Shadow>`: Text shadow: colour and offset.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `BaseSpanStyle`, `Style`.
     Shadow = "Shadow" {
@@ -454,9 +454,9 @@ element! {
 }
 
 element! {
-    /// `<autoScrollMrgn>`: ❓ Not studied yet.
+    /// `<autoScrollMrgn>`: Auto-scroll margin.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `dragDropIntr`, `freePickManyIntr`, `freePickOneIntr`, `multiChoiceIntr`, `multiRespIntr`, `rsltsIntr`, `trueFalseIntr`.
     AutoScrollMrgn = "autoScrollMrgn" {
@@ -472,9 +472,9 @@ element! {
 }
 
 element! {
-    /// `<autoScrollPos>`: ❓ Not studied yet.
+    /// `<autoScrollPos>`: Auto-scroll position.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `dragDropIntr`, `freePickManyIntr`, `freePickOneIntr`, `multiChoiceIntr`, `multiRespIntr`, `rsltsIntr`, `trueFalseIntr`.
     AutoScrollPos = "autoScrollPos" {
@@ -502,9 +502,9 @@ element! {
 }
 
 element! {
-    /// `<hLink>`: ❓ Not studied yet.
+    /// `<hLink>`: Hyperlink: enabled and its trigger.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `aisound`, `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     HLink = "hLink" {
@@ -520,9 +520,9 @@ element! {
 }
 
 element! {
-    /// `<hLinkLst>`: ❓ Not studied yet.
+    /// `<hLinkLst>`: Hyperlinks of the text.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `arc`, `arcPath`, `btn`, `btnPh`, `checkBox`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `star`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `turnPath`.
     ///
@@ -532,9 +532,9 @@ element! {
 }
 
 element! {
-    /// `<langText>`: ❓ Not studied yet.
+    /// `<langText>`: Text per language (localization)
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `btn`, `btnPh`, `char`, `checkBox`, `clkAreaOval`, `clkAreaRect`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiply`, `oval`, `ph`, `pic`, `radio`, `rect`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `svgimage`, `table`, `textBox`, `textEntry`, `triangle`, `trueFalseIntr`, `tts`, `video`.
     LangText = "langText" {
@@ -552,9 +552,9 @@ element! {
 }
 
 element! {
-    /// `<localizedPlainText>`: ❓ Not studied yet.
+    /// `<localizedPlainText>`: Translated plain text.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `btn`, `btnPh`, `checkBox`, `clkAreaOval`, `clkAreaRect`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiply`, `oval`, `ph`, `radio`, `rect`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `table`, `textBox`, `textEntry`, `triangle`, `trueFalseIntr`, `video`.
     LocalizedPlainText = "localizedPlainText" {
@@ -562,9 +562,9 @@ element! {
 }
 
 element! {
-    /// `<localizedText>`: ❓ Not studied yet.
+    /// `<localizedText>`: Translated text.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `tableCell`.
     LocalizedText = "localizedText" {
@@ -666,9 +666,9 @@ element! {
 }
 
 element! {
-    /// `<textMargin>`: ❓ Not studied yet.
+    /// `<textMargin>`: Text margins (left, top, right, bottom)
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `arc`, `arcPath`, `btn`, `btnPh`, `checkBox`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `star`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `turnPath`, `video`.
     TextMargin = "textMargin" {
@@ -692,9 +692,9 @@ element! {
 }
 
 element! {
-    /// `<txtHlink>`: ❓ Not studied yet.
+    /// `<txtHlink>`: Text hyperlink: enabled and its trigger.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `item`.
     TxtHlink = "txtHlink" {

@@ -58,11 +58,11 @@ element! {
 }
 
 element! {
-    /// `<ReportToLms>`: ❓ Not studied yet.
+    /// `<ReportToLms>`: Report to an LMS.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `lms`.
     ReportToLms = "ReportToLms" {
@@ -124,9 +124,9 @@ element! {
 }
 
 element! {
-    /// `<aiCaptions>`: ❓ Not studied yet.
+    /// `<aiCaptions>`: AI captions state: changed, needs approval.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `media`.
     AiCaptions = "aiCaptions" {
@@ -142,11 +142,11 @@ element! {
 }
 
 element! {
-    /// `<altText>`: ❓ Not studied yet.
+    /// `<altText>`: Alt text.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `media`.
     AltText = "altText" {
@@ -216,9 +216,9 @@ element! {
 }
 
 element! {
-    /// `<audiosettings>`: ❓ Not studied yet.
+    /// `<audiosettings>`: Publish audio settings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `prop#xml`.
     ///
@@ -228,9 +228,9 @@ element! {
 }
 
 element! {
-    /// `<backgroundAudio>`: ❓ Not studied yet.
+    /// `<backgroundAudio>`: Background audio of the project.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `story`.
     ///
@@ -266,9 +266,9 @@ element! {
 }
 
 element! {
-    /// `<cSldViewPr>`: ❓ Not studied yet.
+    /// `<cSldViewPr>`: Editor view settings: grid, guides, snapping.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `viewPr`.
     ///
@@ -338,9 +338,9 @@ element! {
 }
 
 element! {
-    /// `<curCtx>`: ❓ Not studied yet.
+    /// `<curCtx>`: Editor's current context.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `story`.
     ///
@@ -358,9 +358,9 @@ element! {
 }
 
 element! {
-    /// `<curLst>`: ❓ Not studied yet.
+    /// `<curLst>`: Editor's current list.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `curCtx`.
     CurLst = "curLst" {
@@ -400,9 +400,9 @@ token_enum! {
 }
 
 element! {
-    /// `<defaultVoice>`: ❓ Not studied yet.
+    /// `<defaultVoice>`: Default text-to-speech voice.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `story`.
     DefaultVoice = "defaultVoice" {
@@ -458,9 +458,9 @@ element! {
 }
 
 element! {
-    /// `<duration>`: ❓ Not studied yet.
+    /// `<duration>`: Duration.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `course`.
     DurationEl = "duration" {
@@ -468,9 +468,9 @@ element! {
 }
 
 element! {
-    /// `<encPkg>`: ❓ Not studied yet.
+    /// `<encPkg>`: Encoding package: brightness, contrast, volume.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `video`.
     ///
@@ -496,9 +496,9 @@ element! {
 }
 
 element! {
-    /// `<encoding>`: ❓ Not studied yet.
+    /// `<encoding>`: Audio encoding: bit rate and frequency.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `audiosettings`.
     Encoding = "encoding" {
@@ -842,9 +842,9 @@ element! {
 }
 
 element! {
-    /// `<file>`: ❓ Not studied yet.
+    /// `<file>`: File.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `overlay`.
     File = "file" {
@@ -894,9 +894,9 @@ element! {
 }
 
 element! {
-    /// `<global_publishcompression>`: ❓ Not studied yet.
+    /// `<global_publishcompression>`: Publish compression setting.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `state`.
     ///
@@ -906,9 +906,9 @@ element! {
 }
 
 element! {
-    /// `<gridSpacing>`: ❓ Not studied yet.
+    /// `<gridSpacing>`: Editor grid spacing.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `viewPr`.
     GridSpacing = "gridSpacing" {
@@ -938,9 +938,9 @@ element! {
 }
 
 element! {
-    /// `<guide>`: ❓ Not studied yet.
+    /// `<guide>`: Editor guide at a position.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `horz`, `vert`.
     Guide = "guide" {
@@ -952,9 +952,9 @@ element! {
 }
 
 element! {
-    /// `<guideLst>`: ❓ Not studied yet.
+    /// `<guideLst>`: Editor guides.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `cSldViewPr`, `story`.
     ///
@@ -964,9 +964,9 @@ element! {
 }
 
 element! {
-    /// `<horz>`: ❓ Not studied yet.
+    /// `<horz>`: Horizontal editor guides.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `guideLst`.
     ///
@@ -1066,9 +1066,9 @@ element! {
 }
 
 element! {
-    /// `<lang>`: ❓ Not studied yet.
+    /// `<lang>`: Translation language of the project.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `languages`.
     Lang = "lang" {
@@ -1092,9 +1092,9 @@ element! {
 }
 
 element! {
-    /// `<languages>`: ❓ Not studied yet.
+    /// `<languages>`: Translation languages.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `story`.
     ///
@@ -1212,9 +1212,9 @@ element! {
 }
 
 element! {
-    /// `<lowerRight>`: ❓ Not studied yet.
+    /// `<lowerRight>`: Lower-right corner.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `window`.
     LowerRight = "lowerRight" {
@@ -1340,9 +1340,9 @@ element! {
 }
 
 element! {
-    /// `<minSz>`: ❓ Not studied yet.
+    /// `<minSz>`: Minimum size.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `overlay`.
     MinSz = "minSz" {
@@ -1382,9 +1382,9 @@ element! {
 }
 
 element! {
-    /// `<overlay>`: ❓ Not studied yet.
+    /// `<overlay>`: Overlay with an alpha.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `encPkg`.
     ///
@@ -1434,9 +1434,9 @@ element! {
 }
 
 element! {
-    /// `<props>`: ❓ Not studied yet.
+    /// `<props>`: Audio file properties: samples, channels, bits.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `audio`.
     Props = "props" {
@@ -1484,9 +1484,9 @@ element! {
 }
 
 element! {
-    /// `<publishtoword>`: ❓ Not studied yet.
+    /// `<publishtoword>`: Publish to Word settings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `state`.
     ///
@@ -1496,9 +1496,9 @@ element! {
 }
 
 element! {
-    /// `<quizslideid>`: ❓ Not studied yet.
+    /// `<quizslideid>`: Quiz slide id.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `trackingData`.
     Quizslideid = "quizslideid" {
@@ -1516,9 +1516,9 @@ element! {
 }
 
 element! {
-    /// `<recLst>`: ❓ Not studied yet.
+    /// `<recLst>`: Screen recordings.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `story`.
     RecLst = "recLst" {
@@ -1530,9 +1530,9 @@ element! {
 }
 
 element! {
-    /// `<recording>`: ❓ Not studied yet.
+    /// `<recording>`: Recording audio format: bits and frequency.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `audiosettings`.
     Recording = "recording" {
@@ -1548,11 +1548,11 @@ element! {
 }
 
 element! {
-    /// `<reportToLrs>`: ❓ Not studied yet.
+    /// `<reportToLrs>`: Report to an LRS.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `LrsData`.
     ReportToLrs = "reportToLrs" {
@@ -1584,9 +1584,9 @@ element! {
 }
 
 element! {
-    /// `<slice>`: ❓ Not studied yet.
+    /// `<slice>`: Slice of media: start and end.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `trim`.
     Slice = "slice" {
@@ -1602,11 +1602,11 @@ element! {
 }
 
 element! {
-    /// `<slidesviewed>`: ❓ Not studied yet.
+    /// `<slidesviewed>`: Slides viewed tracking.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `trackingData`.
     Slidesviewed = "slidesviewed" {
@@ -1856,11 +1856,11 @@ element! {
 }
 
 element! {
-    /// `<trackingmode>`: ❓ Not studied yet.
+    /// `<trackingmode>`: Tracking mode.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
-    /// Text: ❓ Not studied yet. (❓)
+    /// Text: The setting's value. (🟡)
     ///
     /// Inside: `trackingData`.
     Trackingmode = "trackingmode" {
@@ -1868,9 +1868,9 @@ element! {
 }
 
 element! {
-    /// `<trim>`: ❓ Not studied yet.
+    /// `<trim>`: Media trim: on/off and the hidden length.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `encPkg`.
     ///
@@ -1888,9 +1888,9 @@ element! {
 }
 
 element! {
-    /// `<upperLeft>`: ❓ Not studied yet.
+    /// `<upperLeft>`: Upper-left corner.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `window`.
     UpperLeft = "upperLeft" {
@@ -1906,9 +1906,9 @@ element! {
 }
 
 element! {
-    /// `<userState>`: ❓ Not studied yet.
+    /// `<userState>`: Saved editor window state: size.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `audio`, `video`.
     UserState = "userState" {
@@ -2040,9 +2040,9 @@ element! {
 }
 
 element! {
-    /// `<vert>`: ❓ Not studied yet.
+    /// `<vert>`: Vertical editor guides.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `guideLst`.
     ///
@@ -2052,9 +2052,9 @@ element! {
 }
 
 element! {
-    /// `<viewPr>`: ❓ Not studied yet.
+    /// `<viewPr>`: Editor view properties.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Holds: `cSldViewPr`, `gridSpacing`.
     ViewPr = "viewPr" {
@@ -2062,9 +2062,9 @@ element! {
 }
 
 element! {
-    /// `<window>`: ❓ Not studied yet.
+    /// `<window>`: Editor window.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `crop`.
     ///
@@ -2086,9 +2086,9 @@ element! {
 }
 
 element! {
-    /// `<wordTiming>`: ❓ Not studied yet.
+    /// `<wordTiming>`: One word's start and end time in a narration.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `wordTimings`.
     WordTiming = "wordTiming" {
@@ -2108,9 +2108,9 @@ element! {
 }
 
 element! {
-    /// `<wordTimings>`: ❓ Not studied yet.
+    /// `<wordTimings>`: Word timings of a narration.
     ///
-    /// ❓ Import: ignored.
+    /// 🟡 Import: ignored.
     ///
     /// Inside: `audio`.
     ///

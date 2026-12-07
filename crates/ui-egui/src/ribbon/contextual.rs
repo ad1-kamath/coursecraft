@@ -5,7 +5,7 @@ use coursecraft_course::{Object, ObjectKind, Rect, Slide};
 use egui::{Response, Ui};
 use serde_json::json;
 
-use super::spec::{CONTEXT_TABS, Context, ContextOp, ContextTab, FrameField, Item};
+use super::spec::{CONTEXT_TABS, Context, ContextOp, ContextTab, FrameField, Item, Motion};
 use crate::{Editor, EditorRequest};
 
 /// The contexts the selection needs, in strip order.
@@ -62,6 +62,7 @@ fn context_of(object: &Object) -> Option<Context> {
         ObjectKind::Audio { .. } => Context::Audio,
         ObjectKind::Table { .. } => Context::Table,
         ObjectKind::Icon { .. } => Context::Icon,
+        ObjectKind::Spotlight { .. } => Context::Spotlight,
         _ => return None,
     })
 }
@@ -229,6 +230,61 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
                     .is_some_and(|s| s.question.is_some()),
             "This slide has no question",
         ),
+        ContextOp::SpotlightLink
+        | ContextOp::SpotlightUnlink
+        | ContextOp::SpotlightTargets
+        | ContextOp::SpotlightHole(_)
+        | ContextOp::SpotlightShape
+        | ContextOp::SpotlightPreview(_)
+        | ContextOp::SpotlightVeil
+        | ContextOp::SpotlightOpacity
+        | ContextOp::SpotlightPadding
+        | ContextOp::SpotlightDuration(_)
+        | ContextOp::SpotlightEasing(_) => spotlight_op_available(editor, op),
+    }
+}
+
+/// [`available`] for the Spotlight tab's controls.
+fn spotlight_op_available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
+    match op {
+        ContextOp::SpotlightLink => {
+            let spot = spotlight(editor).ok_or(SPOT)?;
+            if spot.others_in_panel {
+                Err("An object inside a scrolling panel cannot be linked")
+            } else if spot.others.is_empty() {
+                Err("Ctrl-click the objects to link as well as the spotlight")
+            } else {
+                Ok(())
+            }
+        }
+        ContextOp::SpotlightUnlink | ContextOp::SpotlightTargets => match spotlight(editor) {
+            None => Err(SPOT),
+            Some(s) if s.targets.is_empty() => Err("This spotlight is not linked to any object"),
+            Some(_) => Ok(()),
+        },
+        ContextOp::SpotlightHole(_) => match spotlight(editor) {
+            None => Err(SPOT),
+            Some(s) if s.targets.is_empty() => Err("A standalone spotlight uses Change Shape"),
+            Some(_) => Ok(()),
+        },
+        ContextOp::SpotlightShape => match spotlight(editor) {
+            None => Err(SPOT),
+            Some(s) if !s.targets.is_empty() => {
+                Err("A linked spotlight's holes follow its objects")
+            }
+            Some(_) => Ok(()),
+        },
+        ContextOp::SpotlightPreview(motion) => match spotlight(editor) {
+            None => Err(SPOT),
+            Some(s) if s.animation(motion).is_none() => Err("Pick an effect first"),
+            Some(_) => Ok(()),
+        },
+        ContextOp::SpotlightVeil
+        | ContextOp::SpotlightOpacity
+        | ContextOp::SpotlightPadding
+        | ContextOp::SpotlightDuration(_)
+        | ContextOp::SpotlightEasing(_) => spotlight(editor).map(|_| ()).ok_or(SPOT),
+        _ => Ok(()),
     }
 }
 
@@ -260,7 +316,406 @@ pub fn selected(editor: &Editor, op: ContextOp) -> bool {
             .slide(&editor.selection.slide)
             .and_then(|s| s.question.as_ref())
             .is_some_and(|q| q.shuffle),
+        ContextOp::SpotlightHole(want) => {
+            spotlight(editor).is_some_and(|s| !s.targets.is_empty() && s.hole == want)
+        }
         _ => false,
+    }
+}
+
+/// Whether a control is drawn for the selection: the hole choices only for a linked
+/// spotlight, Change Shape only for a standalone one.
+#[must_use]
+pub fn shown(editor: &Editor, op: ContextOp) -> bool {
+    let linked = || spotlight(editor).is_none_or(|s| !s.targets.is_empty());
+    match op {
+        ContextOp::SpotlightHole(_) => linked(),
+        ContextOp::SpotlightShape => !linked(),
+        _ => true,
+    }
+}
+
+const SPOT: &str = "Select one spotlight";
+
+/// The selected spotlight, and what Link Selected would add.
+pub struct SpotAt {
+    pub slide: String,
+    pub object: String,
+    pub targets: Vec<String>,
+    pub hole: coursecraft_course::SpotlightHole,
+    pub veil: String,
+    pub opacity: f32,
+    pub padding: f32,
+    pub entrance: Option<coursecraft_course::Animation>,
+    pub exit: Option<coursecraft_course::Animation>,
+    /// The other selected objects as targets: a whole selected group by its group id.
+    pub others: Vec<String>,
+    /// One of the others sits inside a scrolling panel.
+    pub others_in_panel: bool,
+    /// The targets' names (or ids), for Linked Objects.
+    pub target_names: Vec<String>,
+}
+
+impl SpotAt {
+    fn animation(&self, motion: Motion) -> Option<&coursecraft_course::Animation> {
+        if motion == Motion::Exit {
+            self.exit.as_ref()
+        } else {
+            self.entrance.as_ref()
+        }
+    }
+}
+
+/// The one spotlight in the selection (other selected objects are the ones to link).
+#[must_use]
+pub fn spotlight(editor: &Editor) -> Option<SpotAt> {
+    let slide = editor.session.course.slide(&editor.selection.slide)?;
+    let ids = editor.selection.ids();
+    let mut spots = ids.iter().filter_map(|id| {
+        slide
+            .object(id)
+            .filter(|(o, _)| matches!(o.kind, ObjectKind::Spotlight { .. }))
+    });
+    let (spot, layer) = spots.next()?;
+    if spots.next().is_some() {
+        return None;
+    }
+    let ObjectKind::Spotlight {
+        targets,
+        hole,
+        veil,
+        opacity,
+        padding,
+        ..
+    } = &spot.kind
+    else {
+        return None;
+    };
+    let objects: &[Object] = match layer {
+        Some(l) => slide.layer(l).map_or(&[], |l| l.objects.as_slice()),
+        None => &slide.objects,
+    };
+    let whole_groups = editor.ui.group_focus.is_none();
+    let mut others: Vec<String> = Vec::new();
+    let mut others_in_panel = false;
+    for id in ids.iter().filter(|id| **id != spot.id) {
+        let Some(o) = objects.iter().find(|o| o.id == *id) else {
+            continue;
+        };
+        let group = o.group.as_ref().filter(|g| {
+            whole_groups
+                && objects
+                    .iter()
+                    .filter(|m| m.group.as_ref() == Some(*g))
+                    .all(|m| ids.contains(&m.id))
+        });
+        let target = match group {
+            Some(g) => {
+                others_in_panel |= objects
+                    .iter()
+                    .any(|m| m.group.as_ref() == Some(g) && m.panel.is_some());
+                g.clone()
+            }
+            None => {
+                others_in_panel |= o.panel.is_some();
+                o.id.clone()
+            }
+        };
+        if !targets.contains(&target) && !others.contains(&target) {
+            others.push(target);
+        }
+    }
+    let target_names = targets
+        .iter()
+        .map(|t| {
+            let name = match slide.object(t) {
+                Some((o, _)) => o.name.clone(),
+                None => slide
+                    .group(t)
+                    .map(|(g, _)| g.name.clone())
+                    .unwrap_or_default(),
+            };
+            if name.trim().is_empty() {
+                t.clone()
+            } else {
+                name
+            }
+        })
+        .collect();
+    Some(SpotAt {
+        slide: slide.id.clone(),
+        object: spot.id.clone(),
+        targets: targets.clone(),
+        hole: *hole,
+        veil: veil.0.clone(),
+        opacity: *opacity,
+        padding: *padding,
+        entrance: spot.entrance.clone(),
+        exit: spot.exit.clone(),
+        others,
+        others_in_panel,
+        target_names,
+    })
+}
+
+/// Whether the spotlight galleries can be used now.
+pub fn spotlight_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.editing_state.is_some() {
+        return Err(super::STATE);
+    }
+    spotlight(editor).map(|_| ()).ok_or(SPOT)
+}
+
+/// The selected spotlight's entrance (Reveal) or exit (Hide).
+#[must_use]
+pub fn spotlight_animation(
+    editor: &Editor,
+    motion: Motion,
+) -> Option<coursecraft_course::Animation> {
+    spotlight(editor).and_then(|s| s.animation(motion).cloned())
+}
+
+/// Run `spotlight.set_style` with `change` (`veil`, `opacity`, `padding`, `hole`).
+pub fn set_spotlight_style(editor: &mut Editor, change: serde_json::Value) {
+    let Some(s) = spotlight(editor) else {
+        return;
+    };
+    let mut params = json!({ "slide": s.slide, "object": s.object });
+    if let (Some(p), Some(c)) = (params.as_object_mut(), change.as_object()) {
+        p.extend(c.clone());
+    }
+    editor.run("spotlight.set_style", params);
+}
+
+/// Give the selected standalone spotlight's hole `shape` (`object.update` with its kind).
+pub fn set_spotlight_shape(editor: &mut Editor, shape: coursecraft_course::ShapeKind) {
+    let Some(s) = spotlight(editor) else {
+        return;
+    };
+    let Some(mut kind) = editor
+        .session
+        .course
+        .slide(&s.slide)
+        .and_then(|sl| sl.object(&s.object))
+        .map(|(o, _)| o.kind.clone())
+    else {
+        return;
+    };
+    let ObjectKind::Spotlight {
+        targets,
+        shape: current,
+        adjust,
+        ..
+    } = &mut kind
+    else {
+        return;
+    };
+    if !targets.is_empty() || *current == Some(shape) {
+        return;
+    }
+    *current = Some(shape);
+    adjust.clear();
+    editor.run(
+        "object.update",
+        json!({ "slide": s.slide, "object": s.object, "kind": kind }),
+    );
+}
+
+/// Change the spotlight's entrance or exit with `change`; with none yet, it starts from Fade.
+fn update_spotlight_animation(
+    editor: &mut Editor,
+    motion: Motion,
+    change: impl FnOnce(&mut coursecraft_course::Animation),
+) {
+    let Some(s) = spotlight(editor) else {
+        return;
+    };
+    let mut a = s
+        .animation(motion)
+        .cloned()
+        .unwrap_or_else(|| coursecraft_course::Animation {
+            effect: coursecraft_course::AnimEffect::new("fade"),
+            duration_ms: 500,
+            easing: coursecraft_course::Easing::default(),
+            sequence: coursecraft_course::Sequence::default(),
+        });
+    change(&mut a);
+    let which = if motion == Motion::Exit {
+        "exit"
+    } else {
+        "entrance"
+    };
+    editor.run(
+        "object.set_animation",
+        json!({ "slide": s.slide, "object": s.object, "which": which, "animation": a }),
+    );
+}
+
+/// Give the spotlight's Reveal or Hide effect `def`, keeping its duration and easing.
+pub fn set_spotlight_effect(
+    editor: &mut Editor,
+    motion: Motion,
+    def: &coursecraft_course::SpotlightEffectDef,
+) {
+    let fresh = spotlight_animation(editor, motion).is_none();
+    let id = def.id;
+    let default_ms = def.default_duration_ms;
+    update_spotlight_animation(editor, motion, |a| {
+        a.effect = coursecraft_course::AnimEffect::new(id);
+        if fresh {
+            a.duration_ms = default_ms;
+        }
+        a.duration_ms = a.duration_ms.clamp(1, 60_000);
+    });
+}
+
+/// Hole shapes Change Shape offers a standalone spotlight.
+pub const SPOTLIGHT_SHAPES: [(coursecraft_course::ShapeKind, &str); 8] = [
+    (coursecraft_course::ShapeKind::Rectangle, "Rectangle"),
+    (
+        coursecraft_course::ShapeKind::RoundedRectangle,
+        "Rounded Rectangle",
+    ),
+    (coursecraft_course::ShapeKind::Ellipse, "Oval"),
+    (coursecraft_course::ShapeKind::Triangle, "Triangle"),
+    (coursecraft_course::ShapeKind::Diamond, "Diamond"),
+    (coursecraft_course::ShapeKind::Hexagon, "Hexagon"),
+    (coursecraft_course::ShapeKind::Octagon, "Octagon"),
+    (coursecraft_course::ShapeKind::Heart, "Heart"),
+];
+
+/// Opacity (%), Padding (px) or Duration (s) of the selected spotlight; a committed edit is
+/// one command.
+pub fn spotlight_field(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    item: &'static Item,
+    op: ContextOp,
+    width: f32,
+    enabled: bool,
+) -> Response {
+    let spot = spotlight(editor);
+    let (current, range, suffix) = match op {
+        ContextOp::SpotlightOpacity => (
+            spot.as_ref().map_or(60.0, |s| (s.opacity * 100.0).round()),
+            0.0..=100.0,
+            " %",
+        ),
+        ContextOp::SpotlightPadding => (
+            spot.as_ref().map_or(8.0, |s| s.padding),
+            0.0..=coursecraft_course::SPOTLIGHT_MAX_PADDING,
+            " px",
+        ),
+        ContextOp::SpotlightDuration(motion) => (
+            spot.as_ref()
+                .and_then(|s| s.animation(motion))
+                .map_or(0.5, |a| a.duration_ms as f32 / 1000.0),
+            0.1..=60.0,
+            " s",
+        ),
+        _ => (0.0, 0.0..=0.0, ""),
+    };
+    let current = if current.is_finite() { current } else { 0.0 };
+    let inner = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let p = coursecraft_render::palette(ui.ctx());
+        let color = if enabled { p.text } else { p.text_disabled };
+        ui.label(egui::RichText::new(tl!(item.label)).size(11.0).color(color));
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.set_width(width);
+            crate::grid_panel::committed_number(
+                ui,
+                egui::Id::unique(("ribbon_spotlight", item.id)),
+                current,
+                range,
+                suffix,
+            )
+        })
+        .inner
+    });
+    if let Some(value) = inner.inner.filter(|v| v.is_finite())
+        && (value - current).abs() > f32::EPSILON
+    {
+        match op {
+            ContextOp::SpotlightOpacity => {
+                let opacity = (value / 100.0).clamp(0.0, 1.0);
+                set_spotlight_style(editor, json!({ "opacity": opacity }));
+            }
+            ContextOp::SpotlightPadding => {
+                set_spotlight_style(editor, json!({ "padding": value }));
+            }
+            ContextOp::SpotlightDuration(motion) => {
+                let ms = (value * 1000.0).round().clamp(1.0, 60_000.0) as u32;
+                update_spotlight_animation(editor, motion, |a| a.duration_ms = ms);
+            }
+            _ => {}
+        }
+    }
+    inner.response
+}
+
+/// Linked Objects: the targets' names.
+pub fn spotlight_targets_menu(editor: &Editor, ui: &mut Ui) {
+    let names = spotlight(editor)
+        .map(|s| s.target_names)
+        .unwrap_or_default();
+    if names.is_empty() {
+        ui.label(crate::tl!("No linked objects"));
+    }
+    for name in names {
+        ui.label(name);
+    }
+}
+
+/// Veil Color: the colour picker.
+pub fn spotlight_veil_menu(editor: &mut Editor, ui: &mut Ui) {
+    let pending_id = egui::Id::unique("spotlight_veil_pending");
+    let current = spotlight(editor).map_or_else(|| "#000000".to_owned(), |s| s.veil);
+    let (mut hex, mut pending) = ui
+        .ctx()
+        .data(|d| d.get_temp::<(String, bool)>(pending_id))
+        .filter(|(_, pending)| *pending)
+        .unwrap_or((current, false));
+    let parsed = coursecraft_render::parse_color(&coursecraft_course::Color(hex.trim().to_owned()));
+    let swatch = crate::properties::color_picker_body(
+        ui,
+        &mut hex,
+        parsed,
+        pending_id,
+        "spotlight_veil",
+        &mut pending,
+    );
+    let commit = swatch || (pending && !ui.input(|i| i.pointer.any_down()));
+    if commit && coursecraft_course::Color(hex.clone()).is_valid() {
+        crate::properties::remember_color(ui.ctx(), &hex);
+        set_spotlight_style(editor, json!({ "veil": hex }));
+        pending = false;
+    }
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(pending_id, (hex, pending)));
+}
+
+/// Change Shape: the standalone hole's shapes.
+pub fn spotlight_shapes_menu(editor: &mut Editor, ui: &mut Ui) {
+    for (shape, label) in SPOTLIGHT_SHAPES {
+        if ui.button(crate::tl!(label)).clicked() {
+            set_spotlight_shape(editor, shape);
+            ui.close();
+        }
+    }
+}
+
+/// Easing of the Reveal or Hide.
+pub fn spotlight_easing_menu(editor: &mut Editor, ui: &mut Ui, motion: Motion) {
+    let current = spotlight_animation(editor, motion).map(|a| a.easing);
+    for easing in coursecraft_course::Easing::ALL {
+        if ui
+            .radio(current == Some(easing), crate::tl!(easing.label()))
+            .clicked()
+        {
+            update_spotlight_animation(editor, motion, |a| a.easing = easing);
+            ui.close();
+        }
     }
 }
 
@@ -542,6 +997,43 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
                 json!({ "slide": slide, "question": question }),
             );
         }
+        ContextOp::SpotlightLink => {
+            if let Some(s) = spotlight(editor) {
+                let targets: Vec<String> = s.targets.into_iter().chain(s.others).collect();
+                editor.run(
+                    "spotlight.set_targets",
+                    json!({ "slide": s.slide, "object": s.object, "targets": targets }),
+                );
+            }
+        }
+        ContextOp::SpotlightUnlink => {
+            if let Some(s) = spotlight(editor) {
+                editor.run(
+                    "spotlight.set_targets",
+                    json!({ "slide": s.slide, "object": s.object, "targets": [] }),
+                );
+            }
+        }
+        ContextOp::SpotlightHole(hole) => set_spotlight_style(editor, json!({ "hole": hole })),
+        ContextOp::SpotlightPreview(motion) => {
+            if let Some(s) = spotlight(editor)
+                && let Some(a) = s.animation(motion).cloned()
+            {
+                let slot = crate::anim_preview::Slot::of_exit(motion == Motion::Exit);
+                editor
+                    .ui
+                    .anim_preview
+                    .play(&s.slide, vec![s.object.clone()], slot, a);
+            }
+        }
+        // The fields and menus act on their own.
+        ContextOp::SpotlightTargets
+        | ContextOp::SpotlightVeil
+        | ContextOp::SpotlightOpacity
+        | ContextOp::SpotlightPadding
+        | ContextOp::SpotlightShape
+        | ContextOp::SpotlightDuration(_)
+        | ContextOp::SpotlightEasing(_) => {}
     }
 }
 
@@ -662,6 +1154,7 @@ pub fn caption_color(context: Context, mode: coursecraft_render::ThemeMode) -> e
             Context::Video | Context::Audio => rgb(0xF5_89_B0),
             Context::Table => rgb(0x6F_A6_F5),
             Context::Icon => rgb(0x45_C4_D2),
+            Context::Spotlight => rgb(0xE6_C8_4C),
             Context::Question => rgb(0xEE_8A_5E),
         },
         ThemeMode::Light => match context {
@@ -671,6 +1164,7 @@ pub fn caption_color(context: Context, mode: coursecraft_render::ThemeMode) -> e
             Context::Video | Context::Audio => rgb(0xA3_2D_5C),
             Context::Table => rgb(0x24_59_A8),
             Context::Icon => rgb(0x13_6A_76),
+            Context::Spotlight => rgb(0x6B_55_00),
             Context::Question => rgb(0x9C_40_15),
         },
     }

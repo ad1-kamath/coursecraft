@@ -2,9 +2,10 @@
 
 use super::hit_test::{
     HANDLE_HIT_PX, frames_bbox, frames_rotated_bbox, get_handle_centers, handle_cursor,
-    handle_on_line, is_locked, pick_object, pick_state_extra, rotate_handle_center,
-    rotated_handle_centers, selected_state_extra_geometry, selection_frames, slide_space_rect,
-    snap_targets, table_border_hit, world_to_extra_frame, world_to_extra_rotation,
+    handle_on_line, is_linked_spotlight, is_locked, pick_object, pick_state_extra,
+    rotate_handle_center, rotated_handle_centers, selected_state_extra_geometry, selection_frames,
+    slide_space_rect, snap_targets, table_border_hit, world_to_extra_frame,
+    world_to_extra_rotation,
 };
 use super::inline_edit::{measure_point_text_box_size, start_inline_edit};
 use super::path_edit::{connector_snap, snap_45};
@@ -413,6 +414,13 @@ fn placement_kind_and_size(editor: &Editor, tool: &PlacementTool) -> (Json, (f32
             }),
             shape_size(*kind),
         ),
+        PlacementTool::Spotlight(kind) => (
+            serde_json::json!({
+                "type": "spotlight",
+                "shape": kind,
+            }),
+            shape_size(*kind),
+        ),
         PlacementTool::Draw(_) => (
             serde_json::json!({
                 "type": "path",
@@ -493,7 +501,7 @@ fn placement_aspect(tool: &PlacementTool, shift: bool) -> Option<f32> {
             ratio(natural_size.0, natural_size.1)
         }
         PlacementTool::Video { .. } if shift => ratio(16.0, 9.0),
-        PlacementTool::Shape(kind) if shift => {
+        PlacementTool::Shape(kind) | PlacementTool::Spotlight(kind) if shift => {
             let (w, h) = shape_size(*kind);
             ratio(w, h)
         }
@@ -638,22 +646,7 @@ fn default_placement_frame(editor: &Editor, slide_pos: Pos2, w: f32, h: f32) -> 
 
 /// A fresh default name for a new shape, `Right arrow 1` style.
 fn next_shape_name(editor: &Editor, kind: ShapeKind) -> String {
-    let base = shape_label(kind);
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        return base.to_owned();
-    };
-    for n in 1..=10_000u32 {
-        let candidate = format!("{base} {n}");
-        let taken = slide
-            .objects
-            .iter()
-            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
-            .any(|object| object.name == candidate);
-        if !taken {
-            return candidate;
-        }
-    }
-    base.to_owned()
+    crate::toolbar::next_object_name(editor, shape_label(kind))
 }
 
 /// Fitted initial frame for clicking with the Text box tool, anchored at the
@@ -823,8 +816,15 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
             "h": frame.height(),
         });
     }
-    if let PlacementTool::Shape(kind) = tool {
-        params["name"] = serde_json::json!(next_shape_name(editor, *kind));
+    match tool {
+        PlacementTool::Shape(kind) => {
+            params["name"] = serde_json::json!(next_shape_name(editor, *kind));
+        }
+        PlacementTool::Spotlight(_) => {
+            params["name"] =
+                serde_json::json!(crate::toolbar::next_object_name(editor, "Spotlight"));
+        }
+        _ => {}
     }
     if let Some(ref lid) = editor.selection.layer {
         params["layer"] = serde_json::json!(lid);
@@ -1351,9 +1351,16 @@ pub(super) fn start_drag_if_pressed(
         }
     }
 
+    // A linked spotlight's frame follows its targets: no resize handles while one is selected.
+    let linked_spotlight = editor
+        .selection
+        .ids()
+        .iter()
+        .any(|id| is_linked_spotlight(editor, id));
     if path_handle_hit.is_none()
         && adjust_handle_hit.is_none()
         && rotate_hit.is_none()
+        && !linked_spotlight
         && let Some(bbox) = bbox
     {
         let (centers, orig) = match primary_item {
@@ -1540,7 +1547,8 @@ pub(super) fn start_drag_if_pressed(
                         if path.connector.is_some()
                             && (path.start_glue.is_some() || path.end_glue.is_some()))
                 });
-            if glued_connector {
+            // A linked spotlight follows its targets, so the press only selects it too.
+            if glued_connector || is_linked_spotlight(editor, &id) {
                 return;
             }
             let frames = selection_frames(editor);

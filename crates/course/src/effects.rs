@@ -451,6 +451,54 @@ pub fn effect_def(id: &str) -> Option<&'static EffectDef> {
     EFFECTS.iter().find(|d| d.id == id)
 }
 
+/// One entrance/exit effect a spotlight veil can play. A spotlight takes no options, no
+/// text sequence and no direction; the runtime reads this table for the effect ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SpotlightEffectDef {
+    /// Stored id (`"grow"`), the `type` of an [`AnimEffect`].
+    pub id: &'static str,
+    /// English name as an entrance.
+    pub entrance_label: &'static str,
+    /// English name as an exit.
+    pub exit_label: &'static str,
+    /// Duration the editor uses when the effect is first applied.
+    pub default_duration_ms: u32,
+}
+
+/// The effects a spotlight accepts, in gallery order.
+pub static SPOTLIGHT_EFFECTS: &[SpotlightEffectDef] = &[
+    SpotlightEffectDef {
+        id: "appear",
+        entrance_label: "Appear",
+        exit_label: "Disappear",
+        default_duration_ms: 1,
+    },
+    SpotlightEffectDef {
+        id: "fade",
+        entrance_label: "Fade in",
+        exit_label: "Fade out",
+        default_duration_ms: 500,
+    },
+    SpotlightEffectDef {
+        id: "grow",
+        entrance_label: "Grow",
+        exit_label: "Open",
+        default_duration_ms: 500,
+    },
+    SpotlightEffectDef {
+        id: "shrink",
+        entrance_label: "Close in",
+        exit_label: "Close",
+        default_duration_ms: 500,
+    },
+];
+
+/// The spotlight registry entry for `id`, if a spotlight takes that effect.
+#[must_use]
+pub fn spotlight_effect_def(id: &str) -> Option<&'static SpotlightEffectDef> {
+    SPOTLIGHT_EFFECTS.iter().find(|d| d.id == id)
+}
+
 /// One emphasis effect. Every emphasis starts and ends at the object's resting look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct EmphasisDef {

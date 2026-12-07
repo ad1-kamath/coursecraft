@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use super::colors::to_hex;
 use super::objects::{
-    SlideCx, clip, fill, frame, gradient, ltrb, outline, placeholder, rich, shape_text, styled,
-    text_insets, vector_kind,
+    SlideCx, clip, fill, frame, gradient, ltrb, outline, placeholder, resized_size, rich,
+    shape_text, styled, text_insets, vector_kind,
 };
 use super::values::first_child;
 use crate::model::Item;
@@ -63,7 +63,7 @@ pub(crate) fn apply_normal_state(scx: &SlideCx<'_>, el: &Item, kind: &mut Value)
             }
             if let Some(t) = rich(scx, copy) {
                 let mut text = shape_text(t, el, placeholder(scx, el));
-                copy_insets(el, copy, &mut text);
+                copy_insets(scx, el, copy, &mut text);
                 k.insert("text".into(), text);
             }
         }
@@ -73,7 +73,7 @@ pub(crate) fn apply_normal_state(scx: &SlideCx<'_>, el: &Item, kind: &mut Value)
                     k.remove(key);
                 }
                 let mut text = Value::Object(styled(t, el, placeholder(scx, el)));
-                copy_insets(el, copy, &mut text);
+                copy_insets(scx, el, copy, &mut text);
                 if let Value::Object(m) = text {
                     k.extend(m);
                 }
@@ -232,7 +232,7 @@ fn state_overrides(
         } else {
             Value::Object(styled(t, el, ph))
         };
-        copy_insets(el, copy, &mut state_text);
+        copy_insets(scx, el, copy, &mut state_text);
         // A copy of another size (stale) gives no text area: the object's holds.
         if let (Some(Value::Object(style)), Some(insets)) = (
             state_text.get_mut("style"),
@@ -267,12 +267,14 @@ fn formatted_text(copy: &Item) -> bool {
 
 /// A state copy the object's size takes its text area from its own `bounds`: the
 /// object's can be stale (left from an earlier size) where the copy's fit.
-fn copy_insets(el: &Item, copy: &Item, text: &mut Value) {
+fn copy_insets(scx: &SlideCx<'_>, el: &Item, copy: &Item, text: &mut Value) {
     let size = |e: &Item| {
         let (l, t, r, b) = ltrb(e);
         ((r - l).abs(), (b - t).abs())
     };
-    let ((w, h), (cw, ch)) = (size(el), size(copy));
+    // A member resized with its group is drawn at its copy's size (see
+    // `resized_size`), so the copy's margins are the ones that fit.
+    let ((w, h), (cw, ch)) = (resized_size(scx, el).unwrap_or(size(el)), size(copy));
     if (w - cw).abs() >= 1.0 || (h - ch).abs() >= 1.0 {
         return;
     }

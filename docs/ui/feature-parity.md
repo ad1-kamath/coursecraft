@@ -18,8 +18,8 @@
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 18 | 4 | 8 | 0 |
 | Media | 11 | 3 | 4 | 1 |
-| Interactivity | 13 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 22 | 1 | 5 | 0 |
+| Interactivity | 15 | 3 | 2 | 0 |
+| Animation, transitions, timeline | 23 | 1 | 5 | 0 |
 | Questions and quizzes | 10 | 3 | 3 | 0 |
 | Player, preview, publish | 20 | 4 | 5 | 2 |
 | Editor shell and panels | 14 | 9 | 2 | 0 |
@@ -170,11 +170,13 @@ Counted from the tables below; recount when a row changes.
 | Object / slide / layer / player trigger sections | `triggers.rs` | ✅ | — |
 | Variables panel: Course and Built-in views, search, add, rename everywhere (triggers, conditions, inputs, `%Name%` text), change type, initial value, duplicate, delete (refused with the reason while used), use counts, copy `%Name%`; slide masters list course and built-in variables too | `variable.*`, `variables.rs` | ✅ | — |
 | Built-in variables: course, scene, slide, menu, question, quiz, learner and player values (41, one registry `coursecraft_course::BUILTINS`), "variable changes" triggers on built-ins, time spent per course, scene and slide; imported from `.story` | `Builtin` | ✅ | — |
+| Set variable to a random whole number between two values | `ValueSource::Random`; trigger editor › Set variable › Source › A random number (number variables); imported from `.story` (`useRandom`) | ✅ | M57 |
 | Buttons, hotspots, markers | `object.add`, `object.set_marker`; no hotspot object yet (hotspot questions and the Hotspot reveal interaction only) | 🟡 | M38 |
 | Sliders, dials | `Slider`, `Dial` | ✅ | — |
 | Text entry, checkbox, radio buttons | `object.set_input` | ✅ | — |
 | Drag and drop | `object.set_drag` | ✅ | — |
 | Scrolling panel | `object.set_scroll_panel` | ✅ | — |
+| Spotlight (veil with holes around linked objects) | `spotlight.set_targets`, `spotlight.set_style`; Spotlight Tools › Format: Link Selected, Unlink, Linked Objects, veil colour, opacity and padding, hole outline or Change Shape, Reveal and Hide galleries drawn by `sample_spotlight_effect` with Duration, Easing and Preview. Insert › Spotlight links the selection or draws a standalone spotlight from the shape gallery; the canvas draws the veil only on the timeline, inside its timing (never hit) and outlines a selected spotlight's holes, a click on an outline outside the target picking it; a linked spotlight has no move or resize handles (its frame follows its targets) | ✅ | M75 |
 | Tables | `table.*`; Table Tools › Design: Header Row, Banded Rows, Table Styles gallery (9 presets in the theme colours), Shading, Borders with pen weight and colour; › Layout: rows and columns, Split, Height and Width, Distribute Rows and Columns, vertical alignment, Cell Margins; per-cell fills, edges and margins | ✅ | — |
 | Interactions gallery (tabs, process, flip cards…) | `interaction.insert` | ✅ (CourseCraft extra) | — |
 | Timer, meter, motion path | `object.set_timer`, `object.set_meter`, `object.add_motion_path` | ✅ | — |
@@ -209,6 +211,7 @@ Counted from the tables below; recount when a row changes.
 | Transitions pack (15 transitions) | `TransitionEffect`: Fade, Fade through black, Push, Cover, Uncover, Reveal, Wipe, Split, Zoom, Shape, Clock, Dissolve, Random bars, Blinds, Checkerboard, with drawn gallery icons | ✅ | M46 |
 | Path options | Animate inspector, each motion path card: Relative, **Orient to path**, **Reverse** and **Play back to start** (auto-reverse) rows (`object.update_motion_path` `orient`, `reverse`, `auto_reverse`); curved paths (Bézier `controls`) drawn on the canvas as a dashed curve, and moving an anchor carries its controls. Loop, speed, path presets and Bézier handle editing are missing | 🟡 | M59 |
 | Emphasis animations | 12 effects (`object.add_emphasis`, `set_emphasis`, `remove_emphasis`); Animations › Emphasis gallery, the Animate inspector's Emphasis card, amber strips on object and group timeline bars | ✅ | M46 |
+| Emphasize from a trigger | `emphasize {object, emphasis}` plays any of the 12 emphasis effects on an object when the trigger runs (a spotlight's hole follows it); trigger editor › Emphasize (object, effect, duration, repeat); imported from `.story` (Emphasize with pulse and flash emphasis) | ✅ | M46 |
 | Animation painter | Animations › Animation Painter (`object.copy_animation`) between objects or groups | ✅ | M46 |
 | Sequence by paragraph (build steps) | `Animation.sequence`: as one, by paragraph, by letter (Effect Options ▾ and the Animate inspector's cards) | ✅ | M46 |
 | Transition: apply to all | `slide.set_transition_all`, Transitions › Apply To All | ✅ | — |

@@ -2863,6 +2863,18 @@ fn estimate_object_kind_heap(kind: &ObjectKind) -> usize {
         ObjectKind::Slider { variable, .. }
         | ObjectKind::Dial { variable, .. }
         | ObjectKind::ProgressMeter { variable, .. } => variable.capacity(),
+        ObjectKind::Spotlight {
+            targets,
+            adjust,
+            veil,
+            ..
+        } => targets
+            .iter()
+            .fold(estimate_vec_plain(targets), |acc, t| {
+                acc.saturating_add(t.capacity())
+            })
+            .saturating_add(estimate_vec_plain(adjust))
+            .saturating_add(veil.0.capacity()),
         ObjectKind::Web { .. } | ObjectKind::ScrollPanel { .. } | ObjectKind::Timer { .. } => 0,
     }
 }

@@ -15,6 +15,29 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - A slide or master background can be a gradient or a picture fill.
 - Captions: SRT files are accepted and stored as WebVTT.
 
+## 0.8.8
+
+Spotlights, random numbers and Emphasize triggers, plus two Storyline import fixes. Thanks to Luca for Spotlight, random numbers and Emphasize, and to Nathan for the import fixes and the notes on writing `.story` files.
+
+**Editor**
+- New Spotlight object (Insert › Spotlight): it dims the slide and leaves holes over the objects or groups you link to it. The holes follow their objects as they move, grow or fade. A Spotlight Tools tab sets the veil colour, opacity, padding and hole shape, and spotlights have their own Reveal and Hide effects (Appear, Fade, Grow, Shrink). Clicks still pass through to the objects below.
+- Set variable can now pick a random whole number between two values (trigger editor › Set variable › A random number).
+- New Emphasize trigger action: plays any of the 12 emphasis effects on an object when the trigger runs.
+
+**Storyline import**
+- Random number variables (`useRandom`) and Emphasize actions are imported.
+- Rounded-top shapes (arches and tabs, `roundSameSideCorner`) import as Round same side instead of being left out.
+- An object resized along with its group is drawn at the size the player uses. Storyline can leave the object's own size and text margins at the old size and update only its state copies; cards on a resized row now keep their real size and their text stays below their pictures.
+
+**Docs**
+- New notes on what a `.story` file written by another program needs before Storyline opens it (`docs/formats/story/writing.md`).
+
+**Downloads**
+- macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
+- Windows: `-windows-x64-setup.exe` to install, or `-windows-x64-portable.zip` to run without installing.
+- Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
+- `SHA256SUMS.txt` to check your download.
+
 ## 0.8.7
 
 A quick fix release: the update prompt no longer names ArtCraft, the gradient eyedropper picks the right colour, and the seek bar starts at 0 on every new slide.

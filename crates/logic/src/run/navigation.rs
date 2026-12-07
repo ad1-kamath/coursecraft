@@ -142,6 +142,7 @@ impl<'c> Player<'c> {
         );
         self.st.visited.insert(slide.id.clone());
         self.st.running_paths.clear();
+        self.st.running_emphasis.clear();
         self.st.object_offsets.clear();
         self.st.object_rotations.clear();
         self.st.object_positions.clear();
@@ -430,6 +431,7 @@ impl<'c> Player<'c> {
         self.st.timers.clear();
         self.seed_timers(slide);
         self.st.running_paths.clear();
+        self.st.running_emphasis.clear();
         self.st.object_offsets.clear();
         self.st.object_rotations.clear();
         self.st.object_positions.clear();
@@ -497,6 +499,7 @@ impl<'c> Player<'c> {
         self.st.media_playback = lb.base_media_playback;
         self.st.media_clocks = lb.base_media_clocks;
         self.st.running_paths = lb.base_running_paths;
+        self.st.running_emphasis.clear();
         self.st.object_offsets = lb.base_object_offsets;
         self.st.object_rotations = lb.base_object_rotations;
         self.st.selected = lb.base_selected;

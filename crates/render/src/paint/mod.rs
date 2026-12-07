@@ -2270,6 +2270,21 @@ fn paint_single_item(
                 theme_text_color,
             );
         }
+        Visual::Spotlight { sample, slide, .. } => {
+            // Built in slide units, so the anti-aliasing fringe is one physical pixel.
+            let ppp = item_painter.ctx().pixels_per_point() * scale;
+            let mut mesh = crate::spotlight::veil_mesh(sample, *slide, ppp);
+            let shift = vec2(offset.0, offset.1);
+            for v in &mut mesh.vertices {
+                v.pos = t.to_screen_pos(v.pos + shift);
+                if op < 1.0 {
+                    v.color = v.color.gamma_multiply(op.clamp(0.0, 1.0));
+                }
+            }
+            if !mesh.is_empty() {
+                item_painter.add(egui::Shape::mesh(mesh));
+            }
+        }
     }
 
     if let Some(mark) = item.mark {

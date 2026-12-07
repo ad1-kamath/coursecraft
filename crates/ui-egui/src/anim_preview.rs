@@ -8,7 +8,7 @@
 
 use coursecraft_course::{AnimEffect, Animation, Course, Easing, Emphasis, EmphasisEffect};
 use coursecraft_logic::{AnimationPhase, ObjectSample, ease, sample_animation};
-use coursecraft_render::{DrawItem, Hit};
+use coursecraft_render::{DrawItem, Hit, Visual};
 
 /// Which animation of the object plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +86,36 @@ impl Played {
             }
         }
     }
+}
+
+/// Spotlight `object`'s veil `into_ms` into the previewed effect `what`, from its authoring
+/// placeholder `item` (drawn only while it plays); `None` when nothing shows.
+fn spotlight_item(
+    item: &DrawItem,
+    object: &str,
+    what: &Played,
+    slide: &coursecraft_course::Slide,
+    size: coursecraft_course::Size,
+    into_ms: f64,
+) -> Option<DrawItem> {
+    let Played::Anim(slot, a) = what else {
+        return None;
+    };
+    let (obj, layer) = slide.object(object)?;
+    let raw = (into_ms / f64::from(a.duration_ms.max(1))).clamp(0.0, 1.0) as f32;
+    let phase = match slot {
+        Slot::Entrance => coursecraft_logic::SpotlightPhase::Entrance,
+        Slot::Exit => coursecraft_logic::SpotlightPhase::Exit,
+    };
+    let effect =
+        coursecraft_logic::sample_spotlight_effect(&a.effect.id, phase, ease(a.easing, raw), false);
+    let sample = coursecraft_logic::spotlight_preview_sample(slide, layer, obj, size, effect)?;
+    let mut item = item.clone();
+    if let Visual::Spotlight { sample: s, .. } = &mut item.visual {
+        *s = sample;
+    }
+    item.opacity = 1.0;
+    Some(item)
 }
 
 /// One preview in progress.
@@ -404,6 +434,15 @@ impl PreviewState {
         let out = items
             .iter()
             .flat_map(|item| {
+                // A spotlight plays its own effect on its veil and holes.
+                if let Visual::Spotlight { object, .. } = &item.visual {
+                    if !p.objects.iter().any(|o| o == object) {
+                        return vec![item.clone()];
+                    }
+                    return spotlight_item(item, object, &p.what, slide, course.slide_size, into)
+                        .into_iter()
+                        .collect();
+                }
                 let Hit::Object(id) = &item.hit else {
                     return vec![item.clone()];
                 };

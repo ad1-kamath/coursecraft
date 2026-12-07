@@ -20,8 +20,9 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Action: jump to scene, restart course | `jumpToScene`, `restartProject` | ✅ | Scene jump → `jump_to_slide` to the scene's first slide; restart → `restart_course` |
 | Action: show / hide layer | `showSubSlide` + `sldLayer@showG`, `hideSubSlide` + `@hideG` | ✅ | Hide with no target hides the owner's layer |
 | Action: change state | `changeShapeState` + `shape@setStateG`, `@setStateName` | ✅ | Only to states that were imported |
-| Action: set variable | `adjustVar` + `other@varG`, `@op`, literal or `@useVar` + `@var1G` | ✅ | Assign, add, subtract, multiply, divide, toggle; random values are not read |
+| Action: set variable | `adjustVar` + `other@varG`, `@op`, literal, `@useVar` + `@var1G` or `@useRandom` | ✅ | Assign, add, subtract, multiply, divide, toggle; a random whole number between `@randomMin` and `@randomMax` when `@useRandom` is set (number variables) |
 | Action: move on path | `Move` + `other@motionPathG` | ✅ | Straight paths only (see timeline.md) |
+| Action: emphasize | `Emphasize` + `emphasisAnimationData@ShapeGuid`, `@EmphasisAnimationGuid`, naming one of the target's `animEffect/emphAnims` children (`pulseEmphasisAnimation`, `flashEmphasisAnimation` with `@dur`, `@amt` low/medium/high, `@eas`) | 🟡 | → `emphasize`: a pulse plays as `pulse`, a high pulse as `grow_shrink`, a flash as `blink`; other kinds are reported. The emphasis GUID is unique only inside its object. |
 | Action: play / pause media | `playMedia`, `pauseMedia` + `audio`/`video@playG`/`@pauseG` | ✅ | |
 | Action: pause / resume / seek timeline | `PauseTimeline`, `ResumeTimeline`, `SeekTimeline` | 🟡 | Seek is reported |
 | Action: submit question | `submitInteraction` | ✅ | Submits the slide's converted question |
@@ -168,7 +169,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@action` = `SeekTimeline` | 44 (2) | with `<SeekTimeline>@target`, `<other>@varChangeG` | Jump the timeline to a time or cue point (`SeekTimeline`) | 🟡 | reported |
 | `@action` = `restartProject` | 20 (7) |  | Restart the course → `restart_course` | ✅ | mapped |
 | `@action` = `jumpToScene` | 19 (1) | with `<shape>@setstateop`, `<scene>@jumpG` | Go to scene `scene@jumpG`, else the next scene → `jump_to_slide` to the scene's first slide; Next to the next scene from a scene's last slide is the player's own Next and is dropped | ✅ | mapped |
-| `@action` = `Emphasize` | 17 (2) | with `<emphasisAnimationData>`, `<emphasisAnimationData>@EmphasisAnimationGuid`, `<emphasisAnimationData>@ShapeGuid`, `<shape>@setstateop` |  | ❓ | ignored |
+| `@action` = `Emphasize` | 17 (2) | with `<emphasisAnimationData>`, `<emphasisAnimationData>@EmphasisAnimationGuid`, `<emphasisAnimationData>@ShapeGuid`, `<shape>@setstateop` | Plays one emphasis effect stored on the target → `emphasize` | 🟡 | mapped |
 | `@action` = `jumpToFileUrl` | 15 (4) | with `<other>@open` | Open `other@open`: web and mail links → `open_url`; local files are reported | ✅ | mapped |
 | `@action` = `CompleteCourse` | 7 (3) | with `<shape>@setstateop`, `<other>@varG`, `<shape>@stateName` | Mark the course complete → `complete_course` | 🟡 | mapped |
 | `@action` = `ReviewQuizSL` | 7 (4) | with `<customData>`, `<customData>@bool`, `<customData>@enumName`, `<customData>@g`, `<other>@cuePoint` | Review the quiz answers → `review_quiz` | ✅ | mapped |
@@ -176,7 +177,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@action` = `SubmitQuizSL` | 6 (6) | with `<customData>`, `<customData>@bool`, `<customData>@enumName`, `<customData>@g`, `<other>@cuePoint` | Submit a results slide's quiz → `submit_results` | ✅ | mapped |
 | `@action` = `ResetQuizSL` | 5 (4) | with `<customData>`, `<customData>@bool`, `<customData>@enumName`, `<customData>@g`, `<other>@cuePoint` | Retry the quiz → `retry_quiz` | ✅ | mapped |
 | `@action` = `executeJavaScript` | 4 (4) | with `<other>@js`, `<shape>@setstateop` | Run `other@js` → `run_javascript` (up to 64 KiB) | ✅ | mapped |
-| `@action` = `stopMedia` | 4 (1) | with `<shape>@setstateop`, `<audio>@stopG` |  | ❓ | unreviewed |
+| `@action` = `stopMedia` | 4 (1) | with `<shape>@setstateop`, `<audio>@stopG` | Stops a media object → `stop_media` | ✅ | mapped |
 | `@enabled` | 10666 (33) | bool | Trigger on or off → `disabled` | ✅ | mapped |
 | `@event` | 10666 (33) | token | What fires the trigger | ✅ | mapped |
 | `@event` = `OnClick` | 4394 (31) |  | User clicks the owner → `click`; on a slide with `frame@actionG` it is a player button and is dropped | ✅ | mapped |
@@ -337,11 +338,11 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@open` | 10666 (33) | empty, path | URL or file opened by `jumpToFileUrl` | ✅ | mapped |
 | `@pauseG` | 169 (5) | guid | Target of `PauseTimeline`: the slide's own GUID → `timeline: "slide"`, a layer's → `timeline: {"layer": id}`, anything else → the owner's timeline | ✅ | mapped |
 | `@positiveCompletion` | 10476 (31) | bool | Completion kind for `CompleteCourse` | ❓ | ignored |
-| `@randomMax` | 10476 (31) | int [0.0 … 20.0] | Highest random number | 🟡 | ignored |
-| `@randomMin` | 10476 (31) | int [0.0 … 9.0] | Lowest random number | 🟡 | ignored |
+| `@randomMax` | 10476 (31) | int [0.0 … 20.0] | Highest random number | 🟡 | mapped |
+| `@randomMin` | 10476 (31) | int [0.0 … 9.0] | Lowest random number | 🟡 | mapped |
 | `@resumeG` | 508 (5) | guid | Target of `ResumeTimeline`, read as `@pauseG` | ✅ | mapped |
 | `@time` | 10666 (33) | duration | Time of `OnTimelineEvent`; also tells an immediate `OnStart` move | ✅ | mapped |
-| `@useRandom` | 10476 (31) | bool | Assign a random number between `@randomMin` and `@randomMax` | 🟡 | ignored |
+| `@useRandom` | 10476 (31) | bool | Assign a random number between `@randomMin` and `@randomMax` | 🟡 | mapped |
 | `@useVar` | 10666 (33) | bool | Take the value from a variable instead of a literal | ✅ | mapped |
 | `@var1G` | 255 (5) | guid | Source variable when `@useVar` is true | ✅ | parsed |
 | `@varChangeG` | 435 (9) | guid | Variable watched by `OnVariableValueChange` | ✅ | parsed |

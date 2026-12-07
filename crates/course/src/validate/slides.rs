@@ -91,6 +91,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
                 check_group_members(cx, &slide.objects);
             }
             check_panel_members(cx, &slide.objects);
+            check_spotlight_targets(cx, &slide.objects, slide);
         });
     }
     if cx.should_stop() {
@@ -241,6 +242,7 @@ fn check_slide_layers<'a>(
                             check_group_members(cx, &layer.objects);
                         }
                         check_panel_members(cx, &layer.objects);
+                        check_spotlight_targets(cx, &layer.objects, slide);
                     });
                 }
                 if !cx.should_stop() && !layer.groups.is_empty() {
@@ -376,6 +378,30 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
     if master.draw.is_some() {
         let label = master_label(master);
         cx.err_at("draw", format!("{label} must not have draw"));
+    }
+    if cx.should_stop() {
+        return;
+    }
+    if !master.objects.is_empty() {
+        cx.with_field("objects", |cx| {
+            for (i, object) in master.objects.iter().enumerate() {
+                if matches!(object.kind, ObjectKind::Spotlight { .. }) {
+                    let label = master_label(master);
+                    cx.with_index(i, |cx| {
+                        cx.err_at(
+                            "kind",
+                            format!(
+                                "{label} must not hold spotlight {:?}; a spotlight plays only on a slide",
+                                object.id
+                            ),
+                        );
+                    });
+                    if cx.should_stop() {
+                        return;
+                    }
+                }
+            }
+        });
     }
     if cx.should_stop() {
         return;
@@ -517,7 +543,8 @@ pub(super) fn slide_has_unsupported_script(slide: &Slide) -> bool {
             | ObjectKind::Timer { .. }
             | ObjectKind::ProgressMeter { .. }
             | ObjectKind::Path { .. }
-            | ObjectKind::Icon { .. } => false,
+            | ObjectKind::Icon { .. }
+            | ObjectKind::Spotlight { .. } => false,
         }) || o.states.iter().any(|state| {
             state.text.as_deref().is_some_and(bad)
                 || state
@@ -682,6 +709,79 @@ fn check_group_members(cx: &mut Ctx<'_>, objects: &[Object]) {
             cx.with_index(index, |cx| {
                 cx.warn(format!("group {group:?} has only one member on this layer"));
             });
+        }
+    }
+}
+
+/// A spotlight's targets must be objects or groups on its own layer. A target that cannot be
+/// used is skipped at play time, so every case but "the target is itself a spotlight" is a
+/// warning. With warnings skipped only that error is looked for.
+fn check_spotlight_targets(cx: &mut Ctx<'_>, objects: &[Object], slide: &Slide) {
+    for (index, object) in objects.iter().enumerate() {
+        let ObjectKind::Spotlight { targets, .. } = &object.kind else {
+            continue;
+        };
+        for (t, target) in targets.iter().enumerate() {
+            let found = objects.iter().find(|o| o.id == *target);
+            if cx.skip_warnings
+                && !found.is_some_and(|o| matches!(o.kind, ObjectKind::Spotlight { .. }))
+            {
+                continue;
+            }
+            let suffix = format!("kind/targets/{t}");
+            cx.with_index(index, |cx| {
+                if let Some(found) = found {
+                    if matches!(found.kind, ObjectKind::Spotlight { .. }) {
+                        cx.err_at(&suffix, "a spotlight cannot target another spotlight");
+                    } else if found.panel.is_some() {
+                        cx.warn_at(
+                            &suffix,
+                            format!(
+                                "target {target:?} is inside a scrolling panel; its hole is skipped"
+                            ),
+                        );
+                    }
+                    return;
+                }
+                if objects.iter().any(|o| o.group.as_deref() == Some(target)) {
+                    if objects
+                        .iter()
+                        .any(|o| o.group.as_deref() == Some(target) && o.panel.is_some())
+                    {
+                        cx.warn_at(
+                            &suffix,
+                            format!(
+                                "target {target:?} has a member inside a scrolling panel; that member is left out of its hole"
+                            ),
+                        );
+                    }
+                    return;
+                }
+                let on_other_layer = slide.objects.iter().any(|o| o.id == *target)
+                    || slide
+                        .layers
+                        .iter()
+                        .any(|l| l.objects.iter().any(|o| o.id == *target))
+                    || slide.groups.iter().any(|g| g.id == *target)
+                    || slide
+                        .layers
+                        .iter()
+                        .any(|l| l.groups.iter().any(|g| g.id == *target));
+                if on_other_layer {
+                    cx.warn_at(
+                        &suffix,
+                        format!("target {target:?} is on another layer; its hole is skipped"),
+                    );
+                } else {
+                    cx.warn_at(
+                        &suffix,
+                        format!("target {target:?} does not exist; its hole is skipped"),
+                    );
+                }
+            });
+        }
+        if cx.should_stop() {
+            return;
         }
     }
 }
