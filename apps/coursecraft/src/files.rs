@@ -916,6 +916,76 @@ pub fn import_web_file(file: &Path, existing: &[String]) -> Result<WebFolderImpo
     })
 }
 
+/// Copy a local PDF file into `media/web/<name>/` as a single-file web object.
+///
+/// # Errors
+/// Returns a sentence when the file cannot be read, is not a `.pdf` file, has
+/// an unsafe or non-UTF-8 name, or exceeds [`coursecraft_course::WEB_MAX_BYTES`].
+pub fn import_web_pdf(file: &Path, existing: &[String]) -> Result<WebFolderImport, String> {
+    let metadata = std::fs::symlink_metadata(file)
+        .map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    let file_type = metadata.file_type();
+    if file_type.is_symlink() || !file_type.is_file() {
+        return Err(format!("{} is not a regular file.", file.display()));
+    }
+
+    let Some(os_name) = file.file_name() else {
+        return Err("The chosen path has no file name.".to_owned());
+    };
+    let Some(entry) = os_name.to_str() else {
+        return Err("The file name is not valid UTF-8.".to_owned());
+    };
+    if entry.starts_with('.') {
+        return Err("Hidden files starting with '.' can't be imported.".to_owned());
+    }
+    let is_pdf = Path::new(entry)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+    if !is_pdf {
+        return Err("Choose a .pdf file.".to_owned());
+    }
+    if !is_safe_relative_path(entry) {
+        return Err(format!(
+            "The name {entry:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
+        ));
+    }
+    if metadata.len() > coursecraft_course::WEB_MAX_BYTES {
+        return Err(format!(
+            "The file is larger than {} MiB.",
+            coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+
+    let raw_stem = file
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("pdf");
+    let path = allocate_web_path(raw_stem, existing);
+    let entry_key = format!("{path}/{entry}");
+    if !is_safe_relative_path(&entry_key) {
+        return Err(format!(
+            "The name {entry:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
+        ));
+    }
+
+    let bytes =
+        std::fs::read(file).map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    let actual_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if actual_len > coursecraft_course::WEB_MAX_BYTES {
+        return Err(format!(
+            "The file is larger than {} MiB.",
+            coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+
+    Ok(WebFolderImport {
+        path,
+        entry: entry.to_owned(),
+        files: vec![(entry_key, bytes)],
+    })
+}
+
 fn extract_html_src_href_refs(html: &str) -> Vec<String> {
     let bytes = html.as_bytes();
     let mut out = Vec::new();
@@ -1174,6 +1244,15 @@ pub fn pick_web_folder() -> Option<PathBuf> {
 pub fn pick_web_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter("HTML (*.html, *.htm)", &["html", "htm"])
+        .pick_file()
+}
+
+/// Open a native file picker dialog to select a PDF file for a web object.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_web_pdf_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("PDF (*.pdf)", &["pdf"])
         .pick_file()
 }
 

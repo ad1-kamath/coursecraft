@@ -139,11 +139,11 @@ pub fn show_web_insert_window(
             }
 
             ui.separator();
-            ui.heading(crate::tl!("HTML file or folder"));
+            ui.heading(crate::tl!("Local HTML, folder, or PDF"));
             #[cfg(not(target_arch = "wasm32"))]
             {
                 ui.label(crate::tl!(
-                    "Copy a local HTML page or folder into this project. Plays only in the published course."
+                    "Copy a local HTML file, folder, or PDF file into this project. Plays only in the published course."
                 ));
                 ui.horizontal(|ui| {
                     if ui.button(crate::tl!("Choose HTML file…")).clicked() {
@@ -154,13 +154,17 @@ pub fn show_web_insert_window(
                         requests.push(EditorRequest::PickWebFolder);
                         close = true;
                     }
+                    if ui.button(crate::tl!("Choose PDF file…")).clicked() {
+                        requests.push(EditorRequest::PickWebPdf);
+                        close = true;
+                    }
                 });
             }
             #[cfg(target_arch = "wasm32")]
             {
                 let _ = requests;
                 ui.label(crate::tl!(
-                    "HTML files and folders can be added in the desktop editor."
+                    "HTML files, PDFs, and folders can be added in the desktop editor."
                 ));
             }
         });

@@ -4526,3 +4526,52 @@ fn whitespace_only_state_src_is_not_a_missing_media_file() {
     assert!(files.iter().any(|f| f.path == "media/pic.png"));
     assert!(!files.iter().any(|f| f.path.starts_with("media/ ")));
 }
+
+#[test]
+fn m76_s3_publish_includes_pdf_web_object_file() {
+    let mut course = minimal_course("Web PDF");
+    course.scenes[0].slides[0]
+        .objects
+        .push(web_object("pdf1", "web/handout", "handout.pdf"));
+
+    let pdf_bytes: Arc<[u8]> = Arc::from(b"%PDF-1.4\n%handout\n".as_slice());
+    let player_files = fake_player();
+    let resolve_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let resolve_folder = |folder: &str| -> Option<Vec<(String, Arc<[u8]>)>> {
+        (folder == "web/handout")
+            .then(|| vec![("web/handout/handout.pdf".into(), Arc::clone(&pdf_bytes))])
+    };
+    let course_json = course.to_json_compact().expect("compact json");
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &resolve_media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let files = build_package_standard_with_folders(
+        &input,
+        PackageStandard::Scorm(Standard::Scorm12),
+        &resolve_folder,
+    )
+    .expect("publish succeeds for pdf web object");
+
+    assert!(
+        files
+            .iter()
+            .any(|f| f.path == "media/web/handout/handout.pdf"
+                && f.bytes.as_ref() == pdf_bytes.as_ref()),
+        "published package must contain media/web/handout/handout.pdf"
+    );
+    let manifest = files
+        .iter()
+        .find(|f| f.path == "imsmanifest.xml")
+        .expect("imsmanifest.xml");
+    let manifest_str = std::str::from_utf8(&manifest.bytes).expect("utf-8 manifest");
+    assert!(
+        manifest_str.contains("media/web/handout/handout.pdf"),
+        "manifest must list media/web/handout/handout.pdf"
+    );
+}

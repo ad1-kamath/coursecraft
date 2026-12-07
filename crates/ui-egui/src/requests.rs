@@ -111,6 +111,8 @@ pub enum EditorRequest {
     PickWebFolder,
     /// Choose a single HTML file for a web object.
     PickWebFile,
+    /// Choose a local PDF file to embed as a web object.
+    PickWebPdf,
     PickCaptions,
     /// Choose one or more `.ttf`/`.otf` font files to add to the course.
     PickFonts,

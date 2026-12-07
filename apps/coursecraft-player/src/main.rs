@@ -31,17 +31,31 @@ pub(crate) fn web_object_key(slide_id: &str, object_id: &str) -> (String, String
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_object_is_pdf(source: &coursecraft_course::WebSource) -> bool {
+    matches!(
+        source,
+        coursecraft_course::WebSource::Folder { entry, .. }
+            if std::path::Path::new(entry)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    )
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_object_sandbox(
     source: &coursecraft_course::WebSource,
     trusted: bool,
-) -> &'static str {
+) -> Option<&'static str> {
+    if web_object_is_pdf(source) {
+        return None;
+    }
     match source {
         coursecraft_course::WebSource::Folder { .. } if !trusted => {
-            "allow-scripts allow-forms allow-popups"
+            Some("allow-scripts allow-forms allow-popups")
         }
         coursecraft_course::WebSource::Folder { .. }
         | coursecraft_course::WebSource::Url { .. } => {
-            "allow-scripts allow-same-origin allow-forms allow-popups"
+            Some("allow-scripts allow-same-origin allow-forms allow-popups")
         }
     }
 }

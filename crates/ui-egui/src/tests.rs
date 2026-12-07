@@ -22437,3 +22437,26 @@ fn media_file_name_rejects_traversal_and_control_chars() {
     assert_eq!(crate::media_file_name("a\x00b\n.png"), "ab.png");
     assert_eq!(crate::media_file_name(""), "media");
 }
+
+#[test]
+fn m76_s3_web_dialog_choose_pdf_emits_request() {
+    let course = Course::from_json(COURSE_JSON).expect("valid course");
+    let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.idle_frame();
+
+    let btn = h
+        .find_text("Choose PDF file…")
+        .expect("Choose PDF file button");
+    let requests = h.click_at_requests(btn);
+    h.idle_frame();
+
+    assert!(
+        requests.contains(&EditorRequest::PickWebPdf),
+        "expected PickWebPdf request, got {requests:?}"
+    );
+    assert!(
+        !h.editor.ui.show_web_window,
+        "choosing PDF file should close the dialog"
+    );
+}

@@ -9,7 +9,7 @@ use crate::autosave::{
 use crate::export::{ExportMp4Outcome, ExportUpdate};
 use crate::files::{
     Project, WebFolderOutcome, import_web_file, import_web_folder, import_web_folder_or_choose,
-    open_from, save_to,
+    import_web_pdf, open_from, save_to,
 };
 use crate::prefs::{AiPrefs, ElevenLabsPrefs, Prefs, SpeechSourcePref, load_prefs, save_prefs};
 use crate::publish::{PublishJob, package_files, run_publish_job};
@@ -2650,4 +2650,74 @@ fn m76_s1_import_web_file_fallback_respects_depth_cap() {
     let import = import_web_file(&html_path, &[]).expect("fallback copy succeeds");
     let names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, vec!["web/sim/sim.html"]);
+}
+
+#[test]
+fn m76_s3_import_web_pdf_creates_single_file_folder_and_avoids_collisions() {
+    let dir = scratch_dir("m76_s3_import_pdf_collisions");
+    let pdf_path = dir.join("handout.pdf");
+    std::fs::write(&pdf_path, b"%PDF-1.4\n%test\n").unwrap();
+
+    let first = import_web_pdf(&pdf_path, &[]).expect("first pdf import");
+    assert_eq!(first.path, "web/handout");
+    assert_eq!(first.entry, "handout.pdf");
+    assert_eq!(first.files.len(), 1);
+    assert_eq!(first.files[0].0, "web/handout/handout.pdf");
+    assert_eq!(first.files[0].1, b"%PDF-1.4\n%test\n");
+
+    let existing = vec![first.files[0].0.clone()];
+    let second = import_web_pdf(&pdf_path, &existing).expect("second pdf import");
+    assert_eq!(second.path, "web/handout-2");
+    assert_eq!(second.entry, "handout.pdf");
+    assert_eq!(second.files.len(), 1);
+    assert_eq!(second.files[0].0, "web/handout-2/handout.pdf");
+}
+
+#[test]
+fn m76_s3_import_web_pdf_rejects_non_pdf_and_hostile_name() {
+    let dir = scratch_dir("m76_s3_import_pdf_reject");
+    let txt_path = dir.join("notes.txt");
+    std::fs::write(&txt_path, b"not a pdf").unwrap();
+    let err = import_web_pdf(&txt_path, &[]).expect_err("non-pdf must fail");
+    assert!(err.contains(".pdf"), "{err}");
+
+    #[cfg(unix)]
+    {
+        let bad_path = dir.join("bad:doc.pdf");
+        std::fs::write(&bad_path, b"%PDF-1.4\n").unwrap();
+        let err = import_web_pdf(&bad_path, &[]).expect_err("unsafe name must fail");
+        assert!(err.contains("can't be used"), "{err}");
+    }
+}
+
+#[test]
+fn m76_s3_pick_web_pdf_request_inserts_web_object() {
+    let dir = scratch_dir("m76_s3_pick_web_pdf_request");
+    let pdf_path = dir.join("guide.pdf");
+    std::fs::write(&pdf_path, b"%PDF-1.4\n%guide\n").unwrap();
+
+    let mut app = test_app(None);
+    app.test_picked_media_file = Some(pdf_path);
+    let ctx = egui::Context::default();
+    app.handle_request(EditorRequest::PickWebPdf, &ctx);
+
+    let slide = app.editor.session.course.slides().next().unwrap();
+    let web_obj = slide.objects.iter().find_map(|obj| match &obj.kind {
+        coursecraft_course::ObjectKind::Web { source, .. } => Some(source),
+        _ => None,
+    });
+    assert_eq!(
+        web_obj,
+        Some(&coursecraft_course::WebSource::Folder {
+            path: "web/guide".to_owned(),
+            entry: "guide.pdf".to_owned(),
+        })
+    );
+    assert!(
+        app.editor
+            .media()
+            .iter()
+            .any(|(name, _)| name == "web/guide/guide.pdf"),
+        "pdf file was added to media"
+    );
 }

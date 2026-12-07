@@ -15,16 +15,19 @@ use eframe::wasm_bindgen::{JsCast as _, JsValue};
 struct WebFrame {
     element: web_sys::HtmlElement,
     source: String,
-    sandbox: &'static str,
+    sandbox: Option<&'static str>,
     allow: Option<&'static str>,
+    is_pdf: bool,
+    pdf_link: Option<web_sys::HtmlElement>,
 }
 
 struct WebFrameSpec {
     key: (String, String),
     src: String,
     title: String,
-    sandbox: &'static str,
+    sandbox: Option<&'static str>,
     allow: Option<&'static str>,
+    is_pdf: bool,
 }
 
 /// One iframe per visible web object on the current slide, keyed by `(slide_id, object_id)`.
@@ -45,6 +48,9 @@ impl WebObjects {
     pub fn clear(&mut self) {
         for (_, frame) in self.frames.drain() {
             remove(&frame.element);
+            if let Some(link) = frame.pdf_link {
+                remove(&link);
+            }
         }
         self.laid_out.clear();
     }
@@ -57,7 +63,7 @@ impl WebObjects {
         // so every iframe hides while any of them is active.
         if hide_overlays {
             for frame in self.frames.values() {
-                layout_frame(&frame.element, None);
+                layout_frame(&frame.element, frame.pdf_link.as_ref(), None);
             }
             self.laid_out.clear();
             return;
@@ -78,12 +84,14 @@ impl WebObjects {
                     };
                     let sandbox = crate::web_object_sandbox(source, *trusted);
                     let allow = crate::web_object_allow(source);
+                    let is_pdf = crate::web_object_is_pdf(source);
                     current.push(WebFrameSpec {
                         key: crate::web_object_key(&slide.id, &object.id),
                         src,
                         title,
                         sandbox,
                         allow,
+                        is_pdf,
                     });
                 }
             }
@@ -100,6 +108,9 @@ impl WebObjects {
         for key in gone {
             if let Some(frame) = self.frames.remove(&key) {
                 remove(&frame.element);
+                if let Some(link) = frame.pdf_link {
+                    remove(&link);
+                }
             }
         }
         for key in self
@@ -124,16 +135,23 @@ impl WebObjects {
             title,
             sandbox,
             allow,
+            is_pdf,
         } in current
         {
             let needs_frame = self.frames.get(&key).is_none_or(|frame| {
-                frame.source != src || frame.sandbox != sandbox || frame.allow != allow
+                frame.source != src
+                    || frame.sandbox != sandbox
+                    || frame.allow != allow
+                    || frame.is_pdf != is_pdf
             });
             if needs_frame {
                 if let Some(old) = self.frames.remove(&key) {
                     remove(&old.element);
+                    if let Some(link) = old.pdf_link {
+                        remove(&link);
+                    }
                 }
-                if let Some(frame) = create_frame(&src, &title, sandbox, allow) {
+                if let Some(frame) = create_frame(&src, &title, sandbox, allow, is_pdf) {
                     self.frames.insert(key.clone(), frame);
                 } else {
                     continue;
@@ -152,7 +170,7 @@ impl WebObjects {
                     _ => None,
                 })
             });
-            layout_frame(&frame.element, rect);
+            layout_frame(&frame.element, frame.pdf_link.as_ref(), rect);
             self.laid_out.insert(key);
         }
     }
@@ -167,8 +185,9 @@ impl Drop for WebObjects {
 fn create_frame(
     src: &str,
     title: &str,
-    sandbox: &'static str,
+    sandbox: Option<&'static str>,
     allow: Option<&'static str>,
+    is_pdf: bool,
 ) -> Option<WebFrame> {
     let document = web_sys::window()?.document()?;
     let element = document
@@ -183,7 +202,9 @@ fn create_frame(
     let _ = style.set_property("border", "0");
     let _ = style.set_property("background", "#FFFFFF");
     let _ = element.set_attribute("src", src);
-    let _ = element.set_attribute("sandbox", sandbox);
+    if let Some(sandbox_value) = sandbox {
+        let _ = element.set_attribute("sandbox", sandbox_value);
+    }
     if let Some(allow_value) = allow {
         let _ = element.set_attribute("allow", allow_value);
         let _ = element.set_attribute("allowfullscreen", "");
@@ -192,15 +213,50 @@ fn create_frame(
     let _ = element.set_attribute("loading", "lazy");
     let _ = element.set_attribute("title", title);
     document.body()?.append_child(&element).ok()?;
+    let pdf_link = if is_pdf {
+        create_pdf_link(&document, src)
+    } else {
+        None
+    };
     Some(WebFrame {
         element,
         source: src.to_owned(),
         sandbox,
         allow,
+        is_pdf,
+        pdf_link,
     })
 }
 
-fn layout_frame(element: &web_sys::HtmlElement, rect: Option<[f32; 4]>) {
+fn create_pdf_link(document: &web_sys::Document, src: &str) -> Option<web_sys::HtmlElement> {
+    let link = document
+        .create_element("a")
+        .ok()?
+        .dyn_into::<web_sys::HtmlElement>()
+        .ok()?;
+    let _ = link.set_attribute("href", src);
+    let _ = link.set_attribute("target", "_blank");
+    let _ = link.set_attribute("rel", "noopener noreferrer");
+    link.set_text_content(Some("Open PDF"));
+    let style = link.style();
+    let _ = style.set_property("position", "absolute");
+    let _ = style.set_property("z-index", "10");
+    let _ = style.set_property("display", "none");
+    let _ = style.set_property("font", "12px/1.4 system-ui, sans-serif");
+    let _ = style.set_property("padding", "2px 8px");
+    let _ = style.set_property("border-radius", "4px");
+    let _ = style.set_property("background", "rgba(255, 255, 255, 0.92)");
+    let _ = style.set_property("color", "#1a56db");
+    let _ = style.set_property("text-decoration", "underline");
+    document.body()?.append_child(&link).ok()?;
+    Some(link)
+}
+
+fn layout_frame(
+    element: &web_sys::HtmlElement,
+    pdf_link: Option<&web_sys::HtmlElement>,
+    rect: Option<[f32; 4]>,
+) {
     let style = element.style();
     match rect {
         Some([x, y, w, h]) => {
@@ -209,9 +265,19 @@ fn layout_frame(element: &web_sys::HtmlElement, rect: Option<[f32; 4]>) {
             let _ = style.set_property("top", &format!("{y}px"));
             let _ = style.set_property("width", &format!("{w}px"));
             let _ = style.set_property("height", &format!("{h}px"));
+            if let Some(link) = pdf_link {
+                let link_style = link.style();
+                let top = (y + h + 4.0).max(0.0);
+                let _ = link_style.set_property("display", "inline-block");
+                let _ = link_style.set_property("left", &format!("{}px", x.max(0.0)));
+                let _ = link_style.set_property("top", &format!("{top}px"));
+            }
         }
         None => {
             let _ = style.set_property("display", "none");
+            if let Some(link) = pdf_link {
+                let _ = link.style().set_property("display", "none");
+            }
         }
     }
 }

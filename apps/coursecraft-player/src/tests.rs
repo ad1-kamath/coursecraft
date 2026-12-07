@@ -2901,19 +2901,19 @@ fn m55b_b42_web_object_sandbox_policy() {
     };
     assert_eq!(
         crate::web_object_sandbox(&folder, false),
-        "allow-scripts allow-forms allow-popups"
+        Some("allow-scripts allow-forms allow-popups")
     );
     assert_eq!(
         crate::web_object_sandbox(&folder, true),
-        "allow-scripts allow-same-origin allow-forms allow-popups"
+        Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
     assert_eq!(
         crate::web_object_sandbox(&url, false),
-        "allow-scripts allow-same-origin allow-forms allow-popups"
+        Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
     assert_eq!(
         crate::web_object_sandbox(&url, true),
-        "allow-scripts allow-same-origin allow-forms allow-popups"
+        Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
 }
 
@@ -2954,6 +2954,41 @@ fn m76_s2_web_object_allow_for_url_only() {
         Some("fullscreen; autoplay; encrypted-media; picture-in-picture")
     );
     assert_eq!(crate::web_object_allow(&folder), None);
+}
+
+#[test]
+fn m76_s3_pdf_folder_omits_sandbox_and_marks_pdf() {
+    let pdf_folder = coursecraft_course::WebSource::Folder {
+        path: "web/doc".into(),
+        entry: "Guide.PDF".into(),
+    };
+    let html_folder = coursecraft_course::WebSource::Folder {
+        path: "web/site".into(),
+        entry: "index.html".into(),
+    };
+    let pdf_url = coursecraft_course::WebSource::Url {
+        url: "https://example.com/guide.pdf".into(),
+    };
+
+    assert!(crate::web_object_is_pdf(&pdf_folder));
+    assert!(!crate::web_object_is_pdf(&html_folder));
+    assert!(!crate::web_object_is_pdf(&pdf_url));
+
+    assert_eq!(crate::web_object_sandbox(&pdf_folder, false), None);
+    assert_eq!(crate::web_object_sandbox(&pdf_folder, true), None);
+    assert_eq!(
+        crate::web_object_sandbox(&html_folder, false),
+        Some("allow-scripts allow-forms allow-popups")
+    );
+    assert_eq!(
+        crate::web_object_sandbox(&pdf_url, false),
+        Some("allow-scripts allow-same-origin allow-forms allow-popups")
+    );
+
+    assert_eq!(
+        crate::web_object_url(&pdf_folder),
+        "media/web/doc/Guide.PDF"
+    );
 }
 
 #[test]

@@ -1051,6 +1051,40 @@ impl EditorApp {
         }
     }
 
+    fn pick_web_pdf(&mut self) {
+        #[cfg(test)]
+        let picked = self.test_picked_media_file.take();
+        #[cfg(not(test))]
+        let picked = files::pick_web_pdf_file();
+        let Some(path) = picked else {
+            return;
+        };
+        let existing: Vec<String> = self
+            .editor
+            .media
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        match files::import_web_pdf(&path, &existing) {
+            Ok(import) => {
+                if coursecraft_ui_egui::insert_web_object(
+                    &mut self.editor,
+                    coursecraft_course::WebSource::Folder {
+                        path: import.path,
+                        entry: import.entry,
+                    },
+                )
+                .is_some()
+                {
+                    for (name, bytes) in import.files {
+                        self.editor.add_raw_media(name, bytes.into());
+                    }
+                }
+            }
+            Err(error) => self.editor.set_status(error),
+        }
+    }
+
     /// Run `action` now, or ask about unsaved changes first.
     pub(crate) fn guard_unsaved(&mut self, action: PendingAction, ctx: &egui::Context) {
         self.editor.flush_pending_edits();
@@ -1250,6 +1284,7 @@ impl EditorApp {
             }
             EditorRequest::PickLottie => self.pick_lottie(),
             EditorRequest::PickWebFile => self.pick_web_file(),
+            EditorRequest::PickWebPdf => self.pick_web_pdf(),
             EditorRequest::PickWebFolder => self.pick_web_folder(),
             EditorRequest::PickCaptions => {
                 if let Some(path) = files::pick_captions_file() {
