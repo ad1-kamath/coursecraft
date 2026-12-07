@@ -165,7 +165,24 @@ impl<'p> Ctx<'p> {
             return self.metafile_media(part, slide, what);
         }
         let bytes = bytes.to_vec();
-        let Some(ext) = sniff(&bytes) else {
+        let sniffed = sniff(&bytes)
+            .or_else(|| (what == "captions" && looks_like_srt(&bytes)).then_some("srt"));
+        let (bytes, sniffed) = if sniffed == Some("srt") {
+            match srt_to_vtt(&bytes) {
+                Some(vtt) => (vtt, Some("vtt")),
+                None => {
+                    self.report.note(
+                        Some(slide),
+                        NoteKind::Media,
+                        format!("{what} file has no readable cue"),
+                    );
+                    return None;
+                }
+            }
+        } else {
+            (bytes, sniffed)
+        };
+        let Some(ext) = sniffed else {
             self.report.note(
                 Some(slide),
                 NoteKind::Media,
@@ -173,10 +190,27 @@ impl<'p> Ctx<'p> {
             );
             return None;
         };
+        if what == "captions" && ext != "vtt" {
+            self.report.note(
+                Some(slide),
+                NoteKind::Media,
+                "captions entry is not a caption file".to_string(),
+            );
+            return None;
+        }
         let path = self.unique_name(&part, ext);
         self.copied.insert(part, path.clone());
         self.media.push((path.clone(), bytes));
         Some(path)
+    }
+
+    /// The upright pixel size of a picture already copied into the project at `src`,
+    /// from its header (the bytes as stored in the source, before any shrinking).
+    pub(crate) fn picture_size(&self, src: &str) -> Option<(u32, u32)> {
+        self.media
+            .iter()
+            .find(|(path, _)| path == src)
+            .and_then(|(_, bytes)| coursecraft_media::picture_size(bytes))
     }
 
     /// EMF or WMF clip art, stored as an SVG that keeps its vectors.
@@ -268,6 +302,21 @@ fn sniff(b: &[u8]) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// SubRip text: a timing line with `-->` in the first kilobyte.
+fn looks_like_srt(b: &[u8]) -> bool {
+    let head = b.get(..b.len().min(1024)).unwrap_or_default();
+    String::from_utf8_lossy(head)
+        .lines()
+        .any(|l| l.contains("-->") && l.contains(':'))
+}
+
+/// An SRT file as WebVTT bytes; `None` when it holds no cue.
+fn srt_to_vtt(b: &[u8]) -> Option<Vec<u8>> {
+    let mut cues = coursecraft_media::parse_srt(b).ok()?;
+    coursecraft_media::tidy_cues(&mut cues, None);
+    (!cues.is_empty()).then(|| coursecraft_media::to_webvtt(&cues).into_bytes())
 }
 
 /// An SVG document: XML text whose first kilobyte opens an `<svg` element.

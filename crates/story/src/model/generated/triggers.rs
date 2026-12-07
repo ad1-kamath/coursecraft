@@ -54,7 +54,7 @@ element! {
     ///
     /// Inside: `data`, `mediaLst`.
     ///
-    /// Holds: `checksum`, `langAltText`, `md5Checksum`, `props`, `ttsProps`, `userState`, `wordTimings`.
+    /// Holds: `aiAudioTts`, `checksum`, `langAltText`, `md5Checksum`, `props`, `ttsProps`, `userState`, `wordTimings`.
     Audio = "audio" {
         /// `@ClosedCaptionsAssetGuid`: Library: media metadata (dates, original file, captions); paths from the author's machine are never read.
         ///
@@ -190,7 +190,7 @@ element! {
     ///
     /// ✅ Import: mapped.
     ///
-    /// Inside: `gotoFirstInQuizTrig`, `hlinkTrig`, `resetQuizTrig`, `reviewQuizTrig`, `submitQuizTrig`, `textEntryTrig`, `trig`.
+    /// Inside: `elseTrigger`, `gotoFirstInQuizTrig`, `hlinkTrig`, `resetQuizTrig`, `reviewQuizTrig`, `submitQuizTrig`, `textEntryTrig`, `trig`.
     ///
     /// Holds: `trigCond`.
     CondLst = "condLst" {
@@ -304,14 +304,14 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         JumpToSlide = "jumpToSlide",
-        /// `playMedia`: Play the media named in `audio` or `video` → `play_media`.
-        ///
-        /// ✅ Import: mapped.
-        PlayMedia = "playMedia",
         /// `adjustVar`: Change variable `other@varG` by `other@op` → `set_variable`.
         ///
         /// ✅ Import: mapped.
         AdjustVar = "adjustVar",
+        /// `playMedia`: Play the media named in `audio` or `video` → `play_media`.
+        ///
+        /// ✅ Import: mapped.
+        PlayMedia = "playMedia",
         /// `showSubSlide`: Show layer `sldLayer@showG` → `show_layer`.
         ///
         /// ✅ Import: mapped.
@@ -332,42 +332,46 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         PauseTimeline = "PauseTimeline",
-        /// `SeekTimeline`: Jump the timeline to a time or cue point (`SeekTimeline`)
-        ///
-        /// 🟡 Import: reported.
-        SeekTimeline = "SeekTimeline",
         /// `pauseMedia`: Pause that media → `pause_media`.
         ///
         /// ✅ Import: mapped.
         PauseMedia = "pauseMedia",
-        /// `restartProject`: Restart the course.
+        /// `SeekTimeline`: Jump the timeline to a time or cue point (`SeekTimeline`)
         ///
         /// 🟡 Import: reported.
+        SeekTimeline = "SeekTimeline",
+        /// `restartProject`: Restart the course → `restart_course`.
+        ///
+        /// ✅ Import: mapped.
         RestartProject = "restartProject",
         /// `jumpToScene`: Go to scene `scene@jumpG`, else the next scene → `jump_to_slide` to the scene's first slide; Next to the next scene from a scene's last slide is the player's own Next and is dropped.
         ///
         /// ✅ Import: mapped.
         JumpToScene = "jumpToScene",
+        /// `Emphasize`: Plays one emphasis effect stored on the target → `emphasize`.
+        ///
+        /// 🟡 Import: mapped.
+        Emphasize = "Emphasize",
         /// `jumpToFileUrl`: Open `other@open`: web and mail links → `open_url`; local files are reported.
         ///
         /// ✅ Import: mapped.
         JumpToFileUrl = "jumpToFileUrl",
-        /// `exitProject`: Exit the course → `exit_course`.
-        ///
-        /// ✅ Import: mapped.
-        ExitProject = "exitProject",
-        /// `ReviewQuizSL`: Review the quiz answers → `review_quiz`.
-        ///
-        /// ✅ Import: mapped.
-        ReviewQuizSL = "ReviewQuizSL",
-        /// `SubmitQuizSL`: Submit a results slide's quiz → `submit_results`.
-        ///
-        /// ✅ Import: mapped.
-        SubmitQuizSL = "SubmitQuizSL",
         /// `CompleteCourse`: Mark the course complete → `complete_course`.
         ///
         /// 🟡 Import: mapped.
         CompleteCourse = "CompleteCourse",
+        /// `ReviewQuizSL`: Review the quiz answers → `review_quiz`.
+        ///
+        /// ✅ Import: mapped.
+        ReviewQuizSL = "ReviewQuizSL",
+        /// `exitProject`: Exit the course → `exit_course`.
+        ///
+        /// ✅ Import: mapped.
+        ExitProject = "exitProject",
+        /// `SubmitQuizSL`: Submit a results slide's quiz → `submit_results`.
+        ///
+        /// ✅ Import: mapped.
+        SubmitQuizSL = "SubmitQuizSL",
         /// `ResetQuizSL`: Retry the quiz → `retry_quiz`.
         ///
         /// ✅ Import: mapped.
@@ -376,6 +380,10 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         ExecuteJavaScript = "executeJavaScript",
+        /// `stopMedia`: Stops a media object → `stop_media`.
+        ///
+        /// ✅ Import: mapped.
+        StopMedia = "stopMedia",
     }
 }
 
@@ -406,38 +414,42 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         OnNextButtonClick = "OnNextButtonClick",
-        /// `OnEnd`: Timeline ends → `timeline_ends`.
-        ///
-        /// ✅ Import: mapped.
-        OnEnd = "OnEnd",
         /// `OnDrop`: Drag item dropped on a target (`shape` drop lists) → one `dropped_on` per target.
         ///
         /// ✅ Import: mapped.
         OnDrop = "OnDrop",
-        /// `OnMediaComplete`: Owner media ends → `media_ends`.
+        /// `OnEnd`: Timeline ends → `timeline_ends`.
         ///
         /// ✅ Import: mapped.
-        OnMediaComplete = "OnMediaComplete",
+        OnEnd = "OnEnd",
         /// `OnStateChange`: The objects in `<shape>›stateLst` (else the owner) change state → `state_changes`, one trigger per object (an importer-made group is watched through the group; a GUID absent from the slide, a deleted object, is left out); a question's choices becoming Selected → `choice_selected`.
         ///
         /// ✅ Import: mapped.
         OnStateChange = "OnStateChange",
+        /// `OnMediaComplete`: Owner media ends → `media_ends`.
+        ///
+        /// ✅ Import: mapped.
+        OnMediaComplete = "OnMediaComplete",
         /// `OnAnimationComplete`: Owner's animation `other@animationG` completes → `animation_completes`.
         ///
         /// ✅ Import: mapped.
         OnAnimationComplete = "OnAnimationComplete",
-        /// `OnIntersect`: Object starts to overlap another (`intersectLst`)
-        ///
-        /// 🟡 Import: reported.
-        OnIntersect = "OnIntersect",
         /// `OnMouseHover`: Pointer enters the owner → `hover_start`.
         ///
         /// ✅ Import: mapped.
         OnMouseHover = "OnMouseHover",
+        /// `OnIntersect`: Object starts to overlap another (`intersectLst`)
+        ///
+        /// 🟡 Import: reported.
+        OnIntersect = "OnIntersect",
         /// `OnDialTurns`: Dial turns → `variable_changes` on the dial's variable.
         ///
         /// ✅ Import: mapped.
         OnDialTurns = "OnDialTurns",
+        /// `OnHover`: Older spelling of `OnMouseHover` → `hover_start`.
+        ///
+        /// 🟡 Import: mapped.
+        OnHover = "OnHover",
         /// `OnLostFocus`: Text entry loses focus.
         ///
         /// 🟡 Import: reported.
@@ -446,10 +458,6 @@ token_enum! {
         ///
         /// 🟡 Import: reported.
         OnLeavesSlide = "OnLeavesSlide",
-        /// `OnHover`: Older spelling of `OnMouseHover` → `hover_start`.
-        ///
-        /// 🟡 Import: mapped.
-        OnHover = "OnHover",
     }
 }
 
@@ -458,9 +466,9 @@ element! {
     ///
     /// ✅ Import: mapped.
     ///
-    /// Inside: `gotoFirstInQuizTrig`, `hlinkTrig`, `resetQuizTrig`, `reviewQuizTrig`, `submitQuizTrig`, `textEntryTrig`, `trig`.
+    /// Inside: `elseTrigger`, `gotoFirstInQuizTrig`, `hlinkTrig`, `resetQuizTrig`, `reviewQuizTrig`, `submitQuizTrig`, `textEntryTrig`, `trig`.
     ///
-    /// Holds: `SeekTimeline`, `audio`, `clickLst`, `customData`, `frame`, `interaction`, `keyPress`, `localizedVariableValue1`, `other`, `scene`, `shape`, `sldLayer`, `slide`, `video`.
+    /// Holds: `SeekTimeline`, `audio`, `clickLst`, `customData`, `elseTrigger`, `emphasisAnimationData`, `frame`, `interaction`, `keyPress`, `localizedVariableValue1`, `other`, `scene`, `shape`, `sldLayer`, `slide`, `video`.
     Data = "data" {
         /// `@NavigationIntent`: Which player navigation the trigger stands for.
         ///
@@ -506,16 +514,114 @@ element! {
     ///
     /// ✅ Import: parsed.
     ///
-    /// Inside: `data`.
+    /// Inside: `data`, `prstGeom`, `shapeLst`.
+    ///
+    /// Holds: `animEffect`, `bG`, `bounds`, `childLst`, `dialData`, `hLink`, `hLinkLst`, `issues`, `langAltText`, `langText`, `loc`, `localizedPlainText`, `margins`, `parLst`, `plain`, `propBag`, `prstGeom`, `resize`, `sldSz`, `stateLst`, `textMargin`, `tmCtxLst`, `tmProps`, `trigLst`.
     Frame = "frame" {
+        /// `@acc`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        acc: Flag = "acc",
         /// `@actionG`: The player's Prev / Next / Submit button; such slide triggers are dropped.
         ///
         /// ✅ Import: parsed. Seen as: guid.
         action_g: Guid = "actionG",
+        /// `@autoFit`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        auto_fit: String = "autoFit",
+        /// `@cx`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: float [0.014477124 … 0.014477124].
+        cx: Num = "cx",
+        /// `@defHorzAlign`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        def_horz_align: String = "defHorzAlign",
+        /// `@editCtx`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        edit_ctx: String = "editCtx",
+        /// `@g`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: guid.
+        g: Guid = "g",
+        /// `@handCur`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        hand_cur: Flag = "handCur",
+        /// `@horzAlign`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        horz_align: String = "horzAlign",
+        /// `@id`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [1.0 … 1.0].
+        id: Num = "id",
+        /// `@initState`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: empty.
+        init_state: String = "initState",
+        /// `@name`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        name: String = "name",
         /// `@restore`: Restore the button's default behaviour.
         ///
         /// ❓ Import: ignored. Seen as: bool.
         restore: Flag = "restore",
+        /// `@rot`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [-1.0 … -1.0].
+        rot: Num = "rot",
+        /// `@rtl`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        rtl: Flag = "rtl",
+        /// `@scrollOverflow`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        scroll_overflow: String = "scrollOverflow",
+        /// `@shdw`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        shdw: String = "shdw",
+        /// `@state`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [107271.0 … 107271.0].
+        state: Num = "state",
+        /// `@textDir`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: token.
+        text_dir: String = "textDir",
+        /// `@timeManagerVisibilityLocked`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        time_manager_visibility_locked: Flag = "timeManagerVisibilityLocked",
+        /// `@typeName`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: empty.
+        type_name: String = "typeName",
+        /// `@verG`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: guid.
+        ver_g: Guid = "verG",
+        /// `@vertAlign`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        vert_align: String = "vertAlign",
+        /// `@vertexSet`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        vertex_set: Flag = "vertexSet",
+        /// `@wrap`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: token.
+        wrap: String = "wrap",
+        /// `@zOrder`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed. Seen as: int [7.0 … 7.0].
+        z_order: Num = "zOrder",
     }
 }
 
@@ -714,7 +820,7 @@ element! {
         bool_val: Flag = "boolVal",
         /// `@cuePoint`: Cue point the time is tied to (`-1`/unset: none)
         ///
-        /// 🟡 Import: ignored. Seen as: int, unset [0.0 … 4.0].
+        /// 🟡 Import: ignored. Seen as: int, unset [0.0 … 20.0].
         cue_point: Num = "cuePoint",
         /// `@dblVal`: Number literal.
         ///
@@ -1010,7 +1116,7 @@ element! {
     ShapeState = "shapeState" {
         /// `@name`: State name.
         ///
-        /// ✅ Import: mapped. Seen as: text, token.
+        /// ✅ Import: mapped. Seen as: int, text, token [8.0 … 8.0].
         name: String = "name",
         /// `@op`: Is or is not.
         ///
@@ -1274,14 +1380,14 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         Btw = "btw",
-        /// `eqIgnore`: Equal, ignoring case.
-        ///
-        /// ✅ Import: mapped.
-        EqIgnore = "eqIgnore",
         /// `gt`: Greater than.
         ///
         /// ✅ Import: mapped.
         Gt = "gt",
+        /// `eqIgnore`: Equal, ignoring case.
+        ///
+        /// ✅ Import: mapped.
+        EqIgnore = "eqIgnore",
         /// `noteq`: Not equal.
         ///
         /// ✅ Import: mapped.
@@ -1308,7 +1414,7 @@ element! {
     ///
     /// Inside: `condLst`.
     ///
-    /// Holds: `shapeState`.
+    /// Holds: `localizedValue1`, `shapeState`.
     TrigCond = "trigCond" {
         /// `@andOr`: How it joins the condition before it.
         ///
@@ -1370,7 +1476,7 @@ element! {
     ///
     /// ✅ Import: parsed.
     ///
-    /// Inside: `arc`, `arcPath`, `bankSld`, `btn`, `btnPh`, `char`, `charShapeState`, `checkBox`, `checkShapeState`, `chevron`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedBackLayer`, `feedbackTextBox`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `layout`, `line`, `linePath`, `master`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `radioShapeState`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `sld`, `sldLayer`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `state`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
+    /// Inside: `aisound`, `arc`, `arcPath`, `bankSld`, `btn`, `btnPh`, `char`, `charShapeState`, `checkBox`, `checkShapeState`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedBackLayer`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `layout`, `line`, `linePath`, `master`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `radioShapeState`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shapePath`, `sld`, `sldLayer`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `state`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     ///
     /// Holds: `gotoFirstInQuizTrig`, `hlinkTrig`, `resetQuizTrig`, `reviewQuizTrig`, `submitQuizTrig`, `textEntryTrig`, `trig`.
     TrigLst = "trigLst" {

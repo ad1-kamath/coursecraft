@@ -108,7 +108,7 @@ fn delete_is_refused_with_a_reason_while_triggers_use_it() {
 }
 
 #[test]
-fn slide_masters_offer_built_in_variables_only() {
+fn slide_masters_offer_course_and_built_in_variables() {
     let mut h = harness();
     h.editor
         .run("master.add", serde_json::json!({ "title": "Brand" }))
@@ -124,12 +124,16 @@ fn slide_masters_offer_built_in_variables_only() {
     assert!(
         crate::timeline::bottom_tab_unavailable(&h.editor, crate::BottomTab::Variables).is_none()
     );
-    // Built-ins are listed even though the stored view is the course one.
+    // Master triggers set course variables, so the Course view lists them on a master.
     assert_eq!(h.editor.ui.variables.view, VariablesView::Course);
-    assert!(h.find_text("Course.Title").is_some());
-    assert!(h.find_text("spare").is_none());
+    assert!(h.find_text("spare").is_some());
     assert!(
         h.find_text_containing("Slide masters use built-in variables only")
-            .is_some()
+            .is_none()
     );
+    let builtin = h.find_text_containing("Built-in (").expect("built-in view");
+    h.click_at(builtin);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.variables.view, VariablesView::Builtin);
+    assert!(h.find_text("Course.Title").is_some());
 }

@@ -74,17 +74,17 @@ claims more than the code can do, not every mistake.
 
 | Page | Elements | Rows | mapped | parsed | reported | ignored | unreviewed | ✅ | 🟡 | ❓ | To study |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| [masters.md](masters.md) | 43 | 364 | 79 | 17 | 0 | 253 | 15 | 97 | 187 | 80 | 50 |
-| [objects.md](objects.md) | 148 | 1822 | 405 | 94 | 0 | 1176 | 147 | 473 | 944 | 405 | 386 |
-| [package.md](package.md) | 42 | 253 | 0 | 8 | 0 | 245 | 0 | 31 | 201 | 21 | 21 |
+| [masters.md](masters.md) | 43 | 369 | 79 | 17 | 0 | 256 | 17 | 97 | 187 | 85 | 55 |
+| [objects.md](objects.md) | 149 | 1917 | 419 | 94 | 0 | 1217 | 187 | 473 | 952 | 492 | 473 |
+| [package.md](package.md) | 42 | 259 | 0 | 8 | 0 | 251 | 0 | 31 | 201 | 27 | 27 |
 | [player.md](player.md) | 91 | 318 | 0 | 2 | 0 | 316 | 0 | 0 | 113 | 205 | 205 |
-| [project.md](project.md) | 100 | 347 | 11 | 15 | 0 | 321 | 0 | 65 | 193 | 89 | 89 |
-| [questions.md](questions.md) | 33 | 545 | 60 | 18 | 2 | 442 | 23 | 77 | 331 | 137 | 129 |
-| [slides.md](slides.md) | 18 | 160 | 30 | 7 | 0 | 123 | 0 | 38 | 76 | 46 | 15 |
-| [states.md](states.md) | 7 | 79 | 4 | 2 | 0 | 73 | 0 | 8 | 60 | 11 | 0 |
-| [text.md](text.md) | 24 | 126 | 56 | 0 | 0 | 70 | 0 | 49 | 20 | 57 | 57 |
-| [timeline.md](timeline.md) | 34 | 438 | 136 | 10 | 20 | 233 | 39 | 137 | 237 | 64 | 64 |
-| [triggers.md](triggers.md) | 30 | 269 | 96 | 28 | 20 | 124 | 1 | 125 | 133 | 11 | 1 |
-| [unsorted.md](unsorted.md) | 16 | 112 | 1 | 0 | 0 | 111 | 0 | 1 | 79 | 32 | 32 |
-| **Total** | 586 | 4833 | 878 | 201 | 42 | 3487 | 225 | 1101 | 2574 | 1158 | 1049 |
+| [project.md](project.md) | 100 | 348 | 11 | 15 | 0 | 322 | 0 | 65 | 193 | 90 | 90 |
+| [questions.md](questions.md) | 33 | 546 | 60 | 18 | 2 | 443 | 23 | 77 | 331 | 138 | 130 |
+| [slides.md](slides.md) | 18 | 164 | 30 | 7 | 0 | 127 | 0 | 38 | 76 | 50 | 19 |
+| [states.md](states.md) | 7 | 81 | 4 | 2 | 0 | 75 | 0 | 8 | 60 | 13 | 2 |
+| [text.md](text.md) | 24 | 128 | 56 | 0 | 0 | 72 | 0 | 49 | 20 | 59 | 59 |
+| [timeline.md](timeline.md) | 34 | 438 | 166 | 10 | 8 | 215 | 39 | 146 | 228 | 64 | 64 |
+| [triggers.md](triggers.md) | 30 | 295 | 99 | 28 | 19 | 136 | 13 | 127 | 133 | 35 | 25 |
+| [unsorted.md](unsorted.md) | 44 | 287 | 1 | 0 | 0 | 277 | 9 | 1 | 79 | 207 | 207 |
+| **Total** | 615 | 5150 | 925 | 201 | 29 | 3707 | 288 | 1112 | 2573 | 1465 | 1356 |
 <!-- /summary -->

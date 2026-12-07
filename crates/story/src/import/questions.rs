@@ -1,12 +1,13 @@
 //! Questions (catalog page `questions.md`): a form-based multiple choice or multiple
-//! response question becomes the slide's question. Other kinds stay as plain objects
-//! and are reported.
+//! response question, and the freeform pick and drag-and-drop ones, become the slide's
+//! question. The other kinds are read in `forms.rs`; any other is reported.
 
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
 use super::context::Ctx;
+use super::forms;
 use super::objects::{self, SlideCx};
 use super::text;
 use super::timeline;
@@ -38,6 +39,7 @@ pub(crate) fn convert(
         "trueFalseIntr" => "true_false",
         "freePickOneIntr" | "freePickManyIntr" => return freeform_pick(cx, scx, intr),
         "dragDropIntr" => return drag_drop(cx, scx, intr, base),
+        other if forms::handles(other) => return forms::convert(cx, scx, intr, shapes, base),
         _ => {
             cx.report
                 .note(Some(scx.slide_no), NoteKind::Question, "question");
@@ -53,6 +55,10 @@ pub(crate) fn convert(
         .all::<Radio>()
         .filter(|r| raw(&r.parent_g) == Some(ig))
         .collect();
+    // A multiple response list made of check boxes rather than radio buttons.
+    if radios.is_empty() {
+        return forms::choice_list(cx, scx, intr, shapes, base, kind);
+    }
     // The rows show top to bottom as the radios sit on the slide; `childLst` keeps
     // its own order (a true/false question lists False first), so it only breaks ties.
     radios.sort_by_key(|r| {
@@ -118,37 +124,58 @@ pub(crate) fn convert(
         );
         return None;
     }
-    let title_g = props.and_then(|p| g(&p.title_box_g));
+    let rows: Vec<&Item> = radios
+        .iter()
+        .filter_map(|r| raw(&r.g))
+        .filter_map(|g| shapes.elements().find(|e| e.attr("g") == Some(g)))
+        .collect();
+    let mut q = Map::new();
+    place(cx, scx, intr, shapes, base, &rows, &mut q);
+    q.insert("kind".into(), json!(kind));
+    q.insert("choices".into(), Value::Array(choices));
+    if props.and_then(|p| raw(&p.shuffle)) == Some("true") {
+        q.insert("shuffle".into(), json!(true));
+    }
+    scoring(scx, props, &mut q);
+    Some(Value::Object(q))
+}
+
+/// Lays out a question the player draws: its prompt (the text of `intrProps@titleBoxG`,
+/// whose box stays on the slide as `prompt_object` when it is on the base layer), the
+/// `frame` the answer rows fill (the interaction's own place), and when and how the
+/// rows show: from the earliest start among `rows`, with the interaction's entrance
+/// (its own, else the one its layout placeholder gives).
+pub(super) fn place(
+    cx: &mut Ctx<'_>,
+    scx: &SlideCx<'_>,
+    intr: &Item,
+    shapes: &Item,
+    base: &[Value],
+    rows: &[&Item],
+    q: &mut Map<String, Value>,
+) {
     let mut prompt = String::new();
-    let mut prompt_object = None;
-    if let Some(tg) = title_g
+    if let Some(tg) = intr.child("intrProps").and_then(|p| guid(p, "titleBoxG"))
         && let Some(title_el) = shapes.elements().find(|e| e.attr("g") == Some(tg))
     {
         prompt = title_el
             .child_text("plain")
             .map(|p| p.trim().to_string())
             .unwrap_or_default();
-        prompt_object = scx
-            .ids
-            .get(tg)
-            .filter(|id| {
-                base.iter()
-                    .any(|o| o.get("id").and_then(Value::as_str) == Some(id.as_str()))
-            })
-            .cloned();
+        if let Some(id) = scx.ids.get(tg).filter(|id| {
+            base.iter()
+                .any(|o| o.get("id").and_then(Value::as_str) == Some(id.as_str()))
+        }) {
+            q.insert("prompt_object".into(), json!(id));
+        }
     }
-    let mut q = Map::new();
-    if let Some(id) = prompt_object {
-        q.insert("prompt_object".into(), json!(id));
-    }
-    // The answer rows sit where the question's choice list does.
+    q.insert(
+        "prompt".into(),
+        json!(prompt.chars().take(2_000).collect::<String>()),
+    );
     q.insert("frame".into(), objects::frame(intr));
-    // They show when the first choice does, with the list's entrance (its own, else
-    // the one its layout placeholder gives).
-    let start = radios
+    let start = rows
         .iter()
-        .filter_map(|r| raw(&r.g))
-        .filter_map(|g| shapes.elements().find(|e| e.attr("g") == Some(g)))
         .filter_map(|e| timeline::timing(e).and_then(|t| t.get("start_ms").and_then(Value::as_u64)))
         .min()
         .unwrap_or(0);
@@ -168,21 +195,10 @@ pub(crate) fn convert(
     if let Some(effect) = entrance {
         q.insert("entrance".into(), timeline::animation(cx, scx, effect));
     }
-    q.insert("kind".into(), json!(kind));
-    q.insert(
-        "prompt".into(),
-        json!(prompt.chars().take(2_000).collect::<String>()),
-    );
-    q.insert("choices".into(), Value::Array(choices));
-    if props.and_then(|p| raw(&p.shuffle)) == Some("true") {
-        q.insert("shuffle".into(), json!(true));
-    }
-    scoring(scx, props, &mut q);
-    Some(Value::Object(q))
 }
 
 /// Points, attempts and the feedback layers, as the question's properties give them.
-fn scoring(scx: &SlideCx<'_>, props: Option<&IntrProps>, q: &mut Map<String, Value>) {
+pub(super) fn scoring(scx: &SlideCx<'_>, props: Option<&IntrProps>, q: &mut Map<String, Value>) {
     if let Some(points) = props
         .and_then(|p| raw(&p.cor_pts))
         .and_then(craft_xml::value::to_u32)

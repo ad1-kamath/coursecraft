@@ -29,8 +29,8 @@ pub mod trace;
 
 pub use animation::{
     AnimationPhase, ClipFrac, ConvexPoly, MAX_MASK_POLYS, MAX_POLY_POINTS, Mask, ObjectSample,
-    SlideLook, Tint, TransitionSample, ease, sample_animation, sample_motion_path,
-    sample_transition,
+    PathPose, SlideLook, Tint, TransitionSample, ease, resting_pose, sample_animation,
+    sample_motion_path, sample_motion_pose, sample_transition,
 };
 pub use builtins::TimeSpent;
 pub use spotlight::{
@@ -659,6 +659,9 @@ pub enum Effect {
         code: String,
     },
     Exit,
+    /// The course restarted from its start slide with fresh progress (`restart_course`).
+    /// Emitted after the stops and before the start slide's `SlideEntered`.
+    Restarted,
     /// Answer review started (`true`) or ended (`false`).
     ReviewChanged {
         reviewing: bool,
@@ -739,6 +742,9 @@ pub struct RunningPath {
     pub path: MotionPath,
     pub elapsed_ms: u32,
     pub from: (f32, f32),
+    /// The path rotation the object had when the path started (a rested `orient` path).
+    #[serde(default)]
+    pub from_rotation: f32,
 }
 
 /// An emphasis started by an `emphasize` action, playing on its object's clock.
@@ -789,6 +795,8 @@ pub struct Lightbox {
     pub base_running_paths: BTreeMap<String, RunningPath>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_object_offsets: BTreeMap<String, (f32, f32)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_object_rotations: BTreeMap<String, f32>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub base_selected: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -968,6 +976,11 @@ pub struct PlayerState {
     /// Runtime-only: resting offsets of moved objects.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_offsets: BTreeMap<String, (f32, f32)>,
+    /// Runtime-only: rotation (degrees) a finished `orient` motion path left on an object.
+    /// Cleared on slide entry, saved with the base slide while a lightbox is open, never in
+    /// suspend data.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub object_rotations: BTreeMap<String, f32>,
     /// Runtime-only: freeform draggable object positions (offsets). Reset on slide entry. Not in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_positions: BTreeMap<String, (f32, f32)>,
@@ -1152,11 +1165,27 @@ impl<'c> Player<'c> {
         Self::init_with_subset(course, seed, Some(subset))
     }
 
+    /// Refuse a course whose masters still carry triggers or playing objects: hosts play
+    /// [`Course::for_play`], never the authored course (`docs/spec/triggers.md`, Slide masters).
+    fn refuse_unresolved_masters(course: &Course) -> Result<(), Vec<Issue>> {
+        if course.masters_need_play() {
+            return Err(vec![Issue {
+                severity: Severity::Error,
+                path: "/masters".into(),
+                message: "course masters must be resolved with Course::for_play before playing"
+                    .into(),
+                font: None,
+            }]);
+        }
+        Ok(())
+    }
+
     fn init_with_subset(
         course: &'c Course,
         seed: u32,
         subset: Option<&[String]>,
     ) -> Result<Self, Vec<Issue>> {
+        Self::refuse_unresolved_masters(course)?;
         let errors: Vec<Issue> = course
             .validate()
             .into_iter()
@@ -1340,6 +1369,7 @@ impl<'c> Player<'c> {
         state: PlayerState,
         preview_subset: Option<Vec<String>>,
     ) -> Result<Self, Vec<Issue>> {
+        Self::refuse_unresolved_masters(course)?;
         if state.slide >= slides.len() {
             return Err(vec![Issue {
                 severity: Severity::Error,
@@ -2270,6 +2300,35 @@ impl<'c> Player<'c> {
             .is_some_and(|slide| self.base_clicks_prevented_on(slide))
     }
 
+    /// Where motion paths put `obj`: the running path's pose, else the offset and rotation the
+    /// last finished path left (none when no path has run).
+    #[must_use]
+    pub fn motion_pose(&self, obj: &coursecraft_course::Object) -> PathPose {
+        if let Some(running) = self.st.running_paths.get(&obj.id) {
+            return sample_motion_pose(
+                &running.path,
+                running.elapsed_ms,
+                running.from,
+                running.from_rotation,
+                obj.frame,
+            );
+        }
+        PathPose {
+            offset: self
+                .st
+                .object_offsets
+                .get(&obj.id)
+                .copied()
+                .unwrap_or((0.0, 0.0)),
+            rotation_deg: self
+                .st
+                .object_rotations
+                .get(&obj.id)
+                .copied()
+                .unwrap_or(0.0),
+        }
+    }
+
     /// Sample the visual transform, opacity and clip for `object_id` at the current clock.
     ///
     /// Combines entrance/exit animation with any active or resting motion path offset.
@@ -2314,15 +2373,8 @@ impl<'c> Player<'c> {
             self.reduced_motion(),
         )?;
 
-        let motion_offset = if let Some(running) = self.st.running_paths.get(object_id) {
-            sample_motion_path(&running.path, running.elapsed_ms, running.from, obj.frame)
-        } else {
-            self.st
-                .object_offsets
-                .get(object_id)
-                .copied()
-                .unwrap_or((0.0, 0.0))
-        };
+        let motion = self.motion_pose(obj);
+        let motion_offset = motion.offset;
 
         let drag_pos = self
             .st
@@ -2336,6 +2388,7 @@ impl<'c> Player<'c> {
                 anim_sample.offset.0 + motion_offset.0 + drag_pos.0,
                 anim_sample.offset.1 + motion_offset.1 + drag_pos.1,
             ),
+            rotation_deg: anim_sample.rotation_deg + motion.rotation_deg,
             ..anim_sample
         };
         Some(match self.running_emphasis_sample(obj) {
@@ -2570,13 +2623,15 @@ impl<'c> Player<'c> {
             self.course.slide_size,
             reduced,
         )?;
-        // Motion paths, drags and triggered emphasis move every part alike.
+        // Motion paths, drags and triggered emphasis move (and paths turn) every part alike.
         let emph = self.running_emphasis_sample(obj);
         let emph_offset = emph.as_ref().map_or((0.0, 0.0), |e| e.offset);
+        let emph_turn = emph.as_ref().map_or(0.0, |e| e.rotation_deg);
         let extra = (
             whole.offset.0 - own.offset.0 - emph_offset.0,
             whole.offset.1 - own.offset.1 - emph_offset.1,
         );
+        let turn = whole.rotation_deg - own.rotation_deg - emph_turn;
         let parts = sample_timed_parts_reduced(
             obj,
             clock_ms,
@@ -2591,6 +2646,7 @@ impl<'c> Player<'c> {
                 .map(|p| {
                     let p = ObjectSample {
                         offset: (p.offset.0 + extra.0, p.offset.1 + extra.1),
+                        rotation_deg: p.rotation_deg + turn,
                         ..p
                     };
                     match emph.as_ref() {
@@ -2982,6 +3038,12 @@ mod builtin_tests;
 mod f23_media_timeline_tests;
 #[cfg(test)]
 mod m51_trace_tests;
+#[cfg(test)]
+mod m76_master_triggers_tests;
+#[cfg(test)]
+mod m76_path_tests;
+#[cfg(test)]
+mod m76_restart_tests;
 #[cfg(test)]
 mod m78a_tests;
 #[cfg(test)]

@@ -181,6 +181,7 @@ pub(crate) fn run_main() {
         let (document_tx, document_rx) = std::sync::mpsc::channel();
         let (project_open_tx, project_open_rx) = std::sync::mpsc::channel();
         let (pptx_import_tx, pptx_import_rx) = std::sync::mpsc::channel();
+        let (scorm_import_tx, scorm_import_rx) = std::sync::mpsc::channel();
         let mut web_unsaved = web_state::WebUnsavedState::new(editor.session.revision);
         if web_save_notice_seen() {
             web_unsaved.dismiss_download_notice();
@@ -209,6 +210,8 @@ pub(crate) fn run_main() {
                         project_open_rx,
                         pptx_import_tx,
                         pptx_import_rx,
+                        scorm_import_tx,
+                        scorm_import_rx,
                         web_unsaved,
                         web_dirty,
                         web_publish: None,
@@ -373,9 +376,35 @@ impl EditorApp {
                     }
                 });
             }
+            web_state::WebPendingAction::ImportScorm => {
+                let tx = self.scorm_import_tx.clone();
+                let ctx = ctx.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let file = rfd::AsyncFileDialog::new()
+                        .add_filter("SCORM package (*.zip)", &["zip"])
+                        .pick_file()
+                        .await;
+                    if let Some(file) = file {
+                        let name = file.file_name();
+                        let bytes = file.read().await;
+                        let _ = tx.send((name, bytes));
+                        ctx.request_repaint();
+                    }
+                });
+            }
             web_state::WebPendingAction::OpenDroppedProject => {
                 if let Some((name, bytes)) = self.web_unsaved.take_pending_drop() {
                     self.open_web_project_bytes(&name, &bytes);
+                }
+            }
+            web_state::WebPendingAction::ImportDroppedScorm => {
+                if let Some((name, bytes)) = self.web_unsaved.take_pending_drop() {
+                    let title = std::path::Path::new(&name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Imported course")
+                        .to_owned();
+                    self.finish_import_scorm(&bytes, &title);
                 }
             }
             web_state::WebPendingAction::ImportDroppedPptx => {

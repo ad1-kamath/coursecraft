@@ -6,17 +6,42 @@ This is the contract `coursecraft-logic` implements. The editor preview and publ
 
 A trigger is: **do** `action` **when** `when` happens, **if** `condition` holds.
 
-Triggers belong to an **owner**: the slide's base layer (`slide.triggers`) or a slide layer (`layer.triggers`). Order inside a list is significant.
+Triggers belong to an **owner**: the slide's base layer (`slide.triggers`), a slide layer (`layer.triggers`), or the slide's master (`master.triggers`). Master triggers are resolved into the base layer before play (see Slide masters), so at run time there are two owners. Order inside a list is significant.
 
 ## Slide masters
 
-A slide may name a **master** (`slide.master`). At play time the master is drawn under the slide's own objects, before the base layer, and stays drawn even when a slide layer sets `hide_base_objects: true`. Master objects and master groups:
+A slide may name a **master** (`slide.master`). A master may carry triggers, and objects that play (states, inputs, media, buttons). It has no layers, no question and no `draw`, and validation rejects one that does.
+
+Buttons and objects with states placed on a slide master are **live** on every slide that uses that master: they are clickable, join the keyboard Tab order as focus stops, and have their state saved in progress (`object_states` and suspend data), even when the master has no triggers of its own. Plain static objects on a master (without states, triggers, motion paths, or interactive kinds) remain non-interactive, unfocusable, and decorative.
+
+**Resolution before play.** Hosts never play the authored course: they play `Course::for_play()`, and every `Player` constructor refuses a course whose masters still need it (`Course::masters_need_play()`), with an error at `/masters` naming `for_play`. A course with no master triggers and no playing master objects comes back borrowed, so it plays, simulates and publishes byte-identically. For each slide that names a master (scene slides and question-bank slides alike), resolution:
+
+- puts the master's triggers first in the slide's base-layer triggers, in master order, before the slide's own. So a master `timeline_starts` trigger runs on every slide using the master, before that slide's own `timeline_starts` triggers. A master `lightbox_slide` that opens the slide itself is left out on that slide (opening a lightbox of the slide you are on does nothing) and kept on the others;
+- moves the master's **playing objects** into the slide's base layer, at the bottom (after a leading `background*` object, if the slide has one), with the groups they belong to. An object plays when it has `states`, `motion_paths`, or an `initial_state` other than `normal` or `hidden`; when it is audio, video, Lottie, a button, a marker or an input; when it is a member of an interactive group; or when a master trigger names it (as event object, action target or condition object). If one member of a group plays, the whole group moves; a scrolling panel moves with its members, and a draggable with its drop targets. A draggable object plays, and so does a timer a master trigger reads through `Timer.<id>.Remaining`;
+- renames a moved object or group whose id the slide already uses, on that slide only (`{id}_m`, `{id}_m2`…), and rewrites the copied master triggers and groups to match;
+  - renamed master object and group ids appear under their renamed ids in saved progress (`object_states` and suspend data), and resume ignores object ids it does not know so a saved state with an obsolete or renamed id still resumes without failing;
+- removes the triggers and the playing objects from the master itself.
+
+Master triggers cannot use `timeline_reaches` with a `cue` (a master's own cue points never play), `choice_selected` or `submit`: validation rejects them. A playing master video's cues must fit each using slide's timeline.
+
+**Focus order.** Moved master objects sit at the bottom of the base layer, so without `focus_order` they come first in the keyboard focus order of the base layer (see Keyboard access).
+
+A playing master object is then an ordinary base-layer object of each slide using the master, one instance per slide: its state is kept per slide, follows the slide's `revisit` (`reset` returns it to `initial_state`, `resume` and `auto` keep it), is saved in suspend data and restored on resume. It takes clicks and keyboard focus, emits events, and a visible layer with `hide_base_objects` hides it and one with `prevent_base_clicks` blocks it.
+
+Every other master object (static) is drawn under the slide's own objects, before the base layer, and stays drawn even when a slide layer sets `hide_base_objects: true`. Static master objects and master groups:
 
 - never take a press: they are not clickable and never become a keyboard focus target;
 - play entrance, exit, and emphasis animations and timing on each slide's base timeline from time 0 (including when revisiting and resetting a slide, and when navigating between two slides that share the same master), using their own start times, end times, and durations (with an open `end_ms: None` running to the slide's duration). On a slide with `revisit: resume`, master objects follow the resumed base clock. A master object's exit animation hides it once complete until the slide ends;
-- carry no states (except `initial_state: "hidden"`, which hides them), add no triggers, and emit no events (including no `AnimationCompletes`). A master has no triggers, no layers, no question, no `draw`, no audio/video/Lottie objects, and no interactive groups, and validation rejects one that does.
+- carry no states (`initial_state: "hidden"` hides them) and emit no events (including no `AnimationCompletes`).
 
-Question-bank slides take a master like scene slides, and a drawn bank slide draws under it. A master's background applies when the slide has none of its own. Masters are authoring and drawing only: `coursecraft-logic` never reaches one, jump targets naming a master are invalid, and a saved suspend state never resumes on one.
+Question-bank slides take a master like scene slides, and a drawn bank slide draws under it. A master's background applies when the slide has none of its own.
+
+**Draw order.** The renderer draws a slide bottom to top: the background colour; the
+`background_fill` (`Course::slide_background_fill`: the slide's own, else its master's when the
+slide sets no colour of its own) as one rectangle over the whole slide that takes no press, joins
+no focus order and has no accessibility node; the master's objects; the base objects; question
+chrome; then the visible layers. The same items draw in the player, the editor canvas, thumbnails,
+a lightboxed slide and both sides of a slide transition. After resolution masters are drawing only: `coursecraft-logic` never reaches one, jump targets naming a master are invalid, and a saved suspend state never resumes on one.
 
 ## Inputs → events
 
@@ -62,7 +87,7 @@ The renderer sends `Input`s. The runtime turns them into events and queues them:
 2. For one event, the runtime **snapshots** the list of owners before any action runs: the base layer first, then visible layers bottom to top. A layer shown by this event does not respond to the same event. A layer hidden by this event still finishes its triggers for it. **[verify]**
 3. Within an owner, triggers run in list order. Conditions are evaluated at the moment the trigger is reached, so earlier actions in the same event are visible to later conditions.
 4. **Disabled triggers.** A trigger with `disabled: true` never fires and never evaluates its condition. It is not a listener for pointer cursors, key presses or `timeline_reaches` points. Clearing the flag restores it exactly.
-5. **Jumping to a slide ends the event.** Remaining triggers are skipped and every queued event from the old slide is dropped. The runtime tracks this with an epoch counter on every queued event. `exit_course` ends the event the same way: no later trigger of that event runs after `exit`.
+5. **Jumping to a slide ends the event.** Remaining triggers are skipped and every queued event from the old slide is dropped. The runtime tracks this with an epoch counter on every queued event. `exit_course` and `restart_course` end the event the same way: no later trigger of that event runs after `exit` or `restarted`.
 6. **Loop guard.** At most 1024 events are processed per input. Beyond that the queue is cleared and a `warning` effect is emitted. The course keeps running.
 
 ## Clicks
@@ -170,7 +195,7 @@ A run may carry a URL or a slide link. The renderer draws it underlined in the t
 A course may set `background_audio` (see [course-model.md](course-model.md#background-audio)). The runtime plays it as the reserved media object `Course.BackgroundAudio`, whose id cannot collide with a user object id.
 
 - **Starting.** On `start`, including after a resume, the runtime emits `Media { Play }` for `Course.BackgroundAudio`, marks it playing and records that its start is pending. Any `tick` clears the pending flag. The host resolves the id to the course's `src` and `volume`.
-- **Across slides and timelines.** It keeps playing across slide entry and exit, layer show and hide, and timeline pause and resume; none of those emit `Media` effects for it. `exit_course` stops it: the runtime emits `Media { Stop }` before `Effect::Exit`.
+- **Across slides and timelines.** It keeps playing across slide entry and exit, layer show and hide, and timeline pause and resume; none of those emit `Media` effects for it. `exit_course` stops it: the runtime emits `Media { Stop }` before `Effect::Exit`. `restart_course` stops it before `Effect::Restarted` and starts it again on the start slide, as at launch.
 - **Author control.** `play_media`, `pause_media`, `toggle_media` and `stop_media` accept the reserved id when the course has background audio. They emit the matching `Media` effect and track `playing` / `paused_by_author`: play starts it again, pause marks it paused by the author, and stop clears both. A later play starts it again.
 - **Ending.** On `Input::MediaEnded { object: "Course.BackgroundAudio" }` while it is playing, the runtime fires the `media_ends { object: "Course.BackgroundAudio" }` triggers, then: if `loop` is set and the start was not still pending, it emits `Media { Play }` again; if the start was still pending (the host reported the end before the first tick, as a browser autoplay refusal does), it marks the track stopped, emits no play and one `warning` "background audio could not start"; if `loop` is false, it marks it stopped. When it is not playing, a `media_ended` is ignored with the usual stale warning.
 - **State.** Playback state lives in `PlayerState.background`, is runtime-only and is never written to `suspend_data`. `is_media_playing("Course.BackgroundAudio")` reports whether it is playing.
@@ -321,7 +346,7 @@ A `scroll_panel` clips and moves the objects whose `panel` names it (see [course
 `lightbox_slide { slide }` shows another slide over the current one. `close_lightbox` closes it. The renderer sends `Input::CloseLightbox` for the × button and Escape; a `key_pressed` input of `escape` closes an open lightbox too.
 
 1. The target slide must exist in play order and must not be the slide the trigger belongs to. Validation rejects both statically; at run time a missing slide or the current slide produces `Effect::Warning`.
-2. Opening saves the current slide's runtime (clock, visible layers, layer clocks, media state, motion paths and offsets, selections and panel offsets), pauses its playing media with `Media { Pause }`, and emits `Effect::LightboxOpened { slide }`. The base clock does not advance and its `timeline_starts` does not fire again on close.
+2. Opening saves the current slide's runtime (clock, visible layers, layer clocks, media state, motion paths, offsets and rotations, selections and panel offsets), pauses its playing media with `Media { Pause }`, and emits `Effect::LightboxOpened { slide }`. The base clock does not advance and its `timeline_starts` does not fire again on close.
 3. The lightboxed slide enters from its start (a sequence question gets its shuffled order): its base clock is 0, its layers are hidden, its own triggers run, its `timeline_starts` fires, and autoplay media start. Variables, answers and visited slides are shared. The slide is marked visited. Outside answer review, a locked, already answered question slide shows its outcome layer, by the same rule as Safe resume on answered questions.
 4. Only one lightbox is open at a time. `lightbox_slide` while one is open stops the old box's media, emits `LightboxClosed` for it, then opens the new slide over the same paused base. A box cannot open the base slide over itself: that `lightbox_slide` warns and changes nothing.
 5. While a lightbox is open, [`Player::current_slide`] is the slide inside the box. The base slide takes no clicks, hover or keyboard focus, and the player's Next/Previous controls are disabled (`Effect::Warning`).
@@ -374,9 +399,9 @@ The target is chosen by taking visible layers **front to back** (the topmost fir
 
 - `show_layer` on a visible layer does nothing. Otherwise, if the layer has `hide_other_layers` (default true), every other visible layer is hidden first. The layer's clock is chosen by `revisit` (see below) and `timeline_starts {layer}` is queued only when that clock is 0.
 - `slide.layers` runs back to front and `visible_layers` stays in that authored order, not the order layers were shown. A new visible id is inserted at its `slide.layers` position. Resuming a saved state reorders `visible_layers` the same way and drops nothing.
-- **`prevent_base_clicks`.** While any visible layer has it, the base layer takes no clicks, input values, drops, marker toggles or question inputs (see Questions), and its controls leave keyboard focus and the accessibility tree. Master items stay.
+- **`prevent_base_clicks`.** While any visible layer has it, the base layer takes no clicks, input values, drops, marker toggles or question inputs (see Questions), and its controls leave keyboard focus and the accessibility tree. Static master objects stay; playing master objects are base-layer objects (see Slide masters).
 - `hide_layer` with no `layer` hides the owner. On the base layer that is a validation error.
-- **`hide_base_objects`.** While any visible layer has it, base-layer objects are not drawn, take no clicks, and leave keyboard focus and the accessibility tree. Master items stay. The base clock, base triggers and base media carry on (`pause_base_timeline` still governs pausing). `Player::base_objects_hidden()` is the read-only accessor; composition, focus, access and hit testing all read it. Questions on the base are treated as base objects for drawing. **[verify]**
+- **`hide_base_objects`.** While any visible layer has it, base-layer objects are not drawn, take no clicks, and leave keyboard focus and the accessibility tree. Static master objects stay; playing master objects are base-layer objects (see Slide masters). The base clock, base triggers and base media carry on (`pause_base_timeline` still governs pausing). `Player::base_objects_hidden()` is the read-only accessor; composition, focus, access and hit testing all read it. Questions on the base are treated as base objects for drawing. **[verify]**
 - **`hide_when_timeline_ends`.** When the layer's clock reaches its duration, `timeline_ends` for that layer fires first and its triggers run. Then the layer is hidden by the same path as a `hide_layer` action, including base media resume. If a trigger already hid it, nothing more happens. A layer whose `duration_ms` is 0 is not auto-hidden. **[verify]**
 - **Layer revisit.** Applies when a layer is shown again within the same slide visit, or on a later visit:
   - `auto`: today's behaviour. The clock restarts at 0 and object states are kept.
@@ -557,6 +582,22 @@ Actions `retry_quiz`, `review_quiz` and `exit_review` (no fields) are available 
 - **`exit_review`.** Clears the reviewing state, emits `Effect::ReviewChanged { reviewing: false }`, and returns to the slide in `reviewing_from` through the normal slide-entry steps (so its `timeline_starts` and autoplay run again). If not reviewing it warns. `retry_quiz` while reviewing also clears the reviewing state and emits `ReviewChanged { reviewing: false }` before jumping to the first question. The player's **Exit review** button sends `Input::ExitReview`, which runs exactly the same code as this action and warns when not reviewing.
 - **Effect.** `Effect::ReviewChanged { reviewing: bool }` is emitted on entering review (`true`) and on leaving it (`false`, via `exit_review`, via `Next` after the last answered question, or via `retry_quiz`). It is not a durable change: the LMS bridge ignores it, and it is not stored in `PlayerState` beyond `reviewing_from`.
 
+## Restart course
+
+`restart_course` (no fields) starts the course again as a new launch would. It runs four steps, in this order:
+
+1. **Lightbox and review.** An open lightbox closes (its media stops and `lightbox_closed` is emitted, as for a jump). While answer review is on, review ends: `reviewing_from` is cleared and `ReviewChanged { reviewing: false }` is emitted.
+2. **Stops.** Every playing or paused media object and the course's background audio get `Media { Stop }`. Then `Effect::Restarted` is emitted.
+3. **Fresh state.** The state becomes what a new launch with the same `draw_seed` would have: no visited slides, variables at their initial values, no answers, results, `quiz_attempts`, review snapshots, object states, saved slides, timers, offsets, visit history or slides-left-behind timeline completion. It keeps exactly the learner's playback speed (`speed_quarters`, `speed_carry`), `host`, `time_spent`, `slides_tracking_reported` and `draw_seed`, so a retry's redraw stays. The slide-visit epoch keeps counting, so nothing queued before the restart runs afterwards.
+4. **Start slide.** The start slide is entered through the normal slide entry, as `Input::Start` does: `slide_entered`, its `timeline_starts` and 0 ms autoplay run, and background audio starts again with `Media { Play }`. In a partial preview the start slide is the subset's first slide, and the restart does not count as leaving the subset. Like `jump_to_slide` and `exit_course`, it ends the event: later triggers of the same event do not run.
+
+After `exit_course` the action does nothing. Hosts:
+
+- **LMS bridge (SCORM 1.2 and 2004).** `restarted` is a durable change: the fresh `suspend_data` is written at once (with the start slide's location) and committed. A status or score already reported stays; SCORM cannot take a completion back. The xAPI and cmi5 progress document is marked dirty the same way.
+- **Media driver.** Stops every sound and video, as at `exit`.
+- **Web player and editor preview.** Clear their own end-of-course flag; answer review lives in the player state, which the restart already cleared.
+- **MP4 export and the autopilot.** Never choose the action (it would loop). A run that meets `restarted` stops there, as at `exit`.
+
 ## Printing
 
 `print_slide` (no fields) is available on any trigger, typically on a Print button on a certificate slide. Running it emits `Effect::Print { slide, exclude }`, where `slide` is the current slide's id. `exclude` holds the object of the firing `click` event, so the Print button itself is never printed; for any other event it is empty. The action changes no player state.
@@ -595,12 +636,14 @@ Entrance and exit animations and motion paths describe object visual motion and 
   - Slide entry clears every running emphasize, and so does opening or closing a lightbox. An object not on the current slide warns and changes nothing.
   - A spotlight's holes follow their targets' samples (see Spotlight), so a hole grows and shrinks with a pulsing target. A spotlight itself takes no emphasis: validation rejects `emphasize` on one.
 - **Motion paths:**
-  - Started by action `move_on_path { object, path }`. Starting a path on an object already moving replaces the running path, starting from the current interpolated offset.
-  - Stored in runtime `PlayerState` (`running_paths` and `object_offsets`); runtime-only, never persisted in `suspend_data`.
+  - Started by action `move_on_path { object, path }`. Starting a path on an object already moving replaces the running path, starting from the current interpolated offset and rotation.
+  - Stored in runtime `PlayerState` (`running_paths`, `object_offsets` and `object_rotations`); runtime-only, never persisted in `suspend_data`.
   - Advanced during `tick(dt)` unless paused by timeline pause (`pause_timeline` or `pause_base_timeline`).
-  - When a path completes (`elapsed_ms >= duration_ms`), resting offset is recorded, and event `animation_completes { object, path: Some(id) }` fires.
-  - Position along a path travels at constant speed along the polyline by length, eased by the path's easing curve. With `overshoot` or `elastic` easing the eased distance may pass the ends: the point then continues along the direction of the first (before the start) or last (past the end) segment that has a length, by at most the path's own length. It is exactly at the last point when the path completes.
-  - On slide entry (`enter_slide`), running paths and offsets are reset. Layer hiding does not reset offsets. Drag-and-drop positions are the same `object_offsets` map, so they reset on slide entry too.
+  - When a path completes (`elapsed_ms >= run_ms()`: `duration_ms`, or twice it with `auto_reverse`), resting offset is recorded, and event `animation_completes { object, path: Some(id) }` fires.
+  - **Sampling.** The path is sampled on its flattened polyline (`MotionPath::flattened()`: the anchors, with each curved segment split into 24 straight steps). Position travels at constant speed along it by length, eased by the path's easing curve. `reverse` walks it from the last point to the first (distance `total − d`). `auto_reverse` runs `duration_ms` there, then `duration_ms` back, the easing applied to each leg (the way back walks `1 − ease(t − 1)` of the length, `t` in `[1, 2]`); `animation_completes` fires once, after the return, and the object rests where it started. With `overshoot` or `elastic` easing the eased distance may pass the ends: the point then continues along the direction of the first (before the start) or last (past the end) segment that has a length, by at most the path's own length. It is exactly at the end of its travel when the path completes (the last point; the first with `reverse`; the start of travel with `auto_reverse`).
+  - **Orient.** With `orient` the object turns by the angle between the path's direction where it is now and the direction where its travel started (the direction of the flattened segment holding the distance, or the nearest one with a length), folded into ±180°; so it keeps its authored look at the start. Directions are taken along the direction of travel, so `reverse` changes which way it turns but not where it starts. On the way back of an auto-reverse the object keeps the forward direction: it backs up, it does not spin round. Without `orient` the path adds no rotation. The rotation adds to the object's own and its animations' rotation, and turns every part of a sequenced text alike.
+  - **Resting rotation.** When a path completes, its rotation at the end of travel (`from_rotation` plus the turn there, folded into ±180°) stays with the object in `object_rotations` (an entry of 0 is removed) until another path starts on that object; the new path starts from it (`RunningPath.from_rotation`). It is saved with the base slide while a lightbox is open and put back when it closes.
+  - On slide entry (`enter_slide`), running paths, offsets and rotations are reset. Layer hiding does not reset offsets. Drag-and-drop positions are the same `object_offsets` map, so they reset on slide entry too.
   - Motion paths and animated offsets do not move connectors at play time. A glued connector's routed points are fixed authoring data; the runtime draws them unchanged even when its target animates.
 
 - **Reduced motion.** When the learner prefers reduced motion (the web player reads `prefers-reduced-motion: reduce` into `PlayerFrame.reduced_motion`; hosts call `Player::set_reduced_motion`; it is presentation only, never saved), sampling changes and nothing else does: start times, durations, completion events, triggers and liveness stay exactly as authored.
@@ -744,7 +787,7 @@ The learner can run the course faster or slower. This is a player-chrome feature
 The renderer draws what the runtime says and reports what the learner does. It never decides play-time behaviour.
 
 - **It sends; the runtime decides.** A press and release on the same item sends `click` for an object or `select_choice` for a question choice. Clickability (layer visibility, timing window, `hidden`/`disabled`, `prevent_base_clicks`, `hide_base_objects`) is the runtime's call, so the renderer never filters clicks and never changes states.
-- **One hit path.** Draw order is base objects, then the question prompt and choices, then visible layers in authored order (back to front, `slide.layers` order, whatever order they were shown in). Base objects and the question are left out entirely while a visible layer has `hide_base_objects`; masters still draw. The topmost item under the pointer wins. Releasing on a different item, or off the slide, sends nothing. Pointer events over other UI drawn above the slide (menus, popups) don't reach it.
+- **One hit path.** Draw order is base objects, then the question prompt and choices, then visible layers in authored order (back to front, `slide.layers` order, whatever order they were shown in). Base objects (playing master objects included) and the question are left out entirely while a visible layer has `hide_base_objects`; static master objects still draw. The topmost item under the pointer wins. Releasing on a different item, or off the slide, sends nothing. Pointer events over other UI drawn above the slide (menus, popups) don't reach it.
 - **Image crops.** An image with no `crop` is drawn aspect-fit and centred in its frame, exactly as before crops existed, so a frame whose proportions differ from the picture's letterboxes it. With a `crop`, the kept window of the source texture fills the object's frame. A full-source crop draws exactly like no crop. Crop is presentational: the image still hit-tests by its frame, and hotspot regions stay in slide coordinates, so cropping a hotspot image never moves a region.
 - **Shapes hit-test by their frame.** Every shape kind draws its own contours, which may be concave or have holes, but pointer hits and keyboard focus use the object's authored frame. A click in a cut-out hole, or beside a concave edge inside the frame, still reaches the shape. A `path` is the exception: it hits within `max(6 px, stroke width / 2 + 2 px)` of its drawn line, or anywhere inside a closed path that has a fill (a colour, or a gradient or picture fill style; a fully transparent colour still counts). Subpaths count: each one is hit near its line, and closed contours fill together with the even-odd rule, so a hole is not a hit. A diagonal line therefore does not steal a click across its bounding box. The editor's object picking uses the same rule.
 - **Hover.** When the topmost object under the pointer changes, the renderer sends `hover_end` for the old one, then `hover_start` for the new one. Choices don't hover. If the slide changes under a hovered object, the hover is dropped without `hover_end`.
@@ -777,7 +820,7 @@ Every action available to the pointer is available by keyboard, and the keyboard
 1. The notice banner's dismiss button, while a notice is showing (see Lost reporting).
 2. Objects with `focus_order`, ascending; equal values keep the default order below.
 3. Question controls, top to bottom: choice rows; the fill-in field; sequence up/down controls that can move (up then down per row); matching rows; the hotspot; drag items.
-4. Base-layer objects from `keyboard_objects`, in order.
+4. Base-layer objects from `keyboard_objects`, in order. Playing master objects are at the bottom of the base layer after resolution, so they come first here (see Slide masters).
 5. Objects on visible layers from `keyboard_objects`, layers bottom to top.
 6. Player chrome in strip order: play/pause, replay, the seek slider, mute, the volume slider, captions when the slide has captions, outline, previous, next. Previous and next appear only where navigation is possible. A control dropped for width is not in the list.
 
@@ -942,7 +985,7 @@ Course-level LMS completion tracking (`course.tracking`) lets authors choose how
 
 ## Effects
 
-The renderer and LMS bridge consume these: `slide_entered`, `layer_shown`, `layer_hidden`, `state_changed`, `variable_changed`, `media`, `media_seek`, `timeline_paused/resumed`, `choice_selected`, `text_entry_changed`, `sequence_changed`, `match_changed`, `hotspot_marked`, `item_dropped`, `object_moved`, `object_dropped`, `answer_required`, `question_answered`, `score`, `completion`, `open_url`, `run_javascript`, `lightbox_opened`, `lightbox_closed`, `review_changed`, `print`, `exit` and `warning`.
+The renderer and LMS bridge consume these: `slide_entered`, `layer_shown`, `layer_hidden`, `state_changed`, `variable_changed`, `media`, `media_seek`, `timeline_paused/resumed`, `choice_selected`, `text_entry_changed`, `sequence_changed`, `match_changed`, `hotspot_marked`, `item_dropped`, `object_moved`, `object_dropped`, `answer_required`, `question_answered`, `score`, `completion`, `open_url`, `run_javascript`, `lightbox_opened`, `lightbox_closed`, `review_changed`, `print`, `exit`, `restarted` and `warning`.
 
 `Effect::Print { slide, exclude }` asks the host to render the named slide without the excluded objects and offer it for printing; the LMS bridge ignores it because it changes no durable state. The bare desktop player logs that printing works in the published course or the editor preview.
 
@@ -1048,7 +1091,7 @@ Interaction types are `true-false`, `choice`, `fill-in`, `matching`, `sequencing
 - **Indexing.** The bridge reads `cmi.interactions._count` once at start. A non-negative integer is the next index, and each record increments it, so a resumed session appends. If the value does not parse, the bridge emits one warning and writes no interactions for the session; scoring continues normally.
 - **Timing.** The bridge notes the session time of each `slide_entered`; latency is the session time of `question_answered` minus that, and is not written before a slide has been entered in this session (a resumed slide). The host sets the learner's wall clock and UTC offset (`set_clock`, the browser clock in the published player) before handing over an input's effects; without it the time element is not written.
 - **Writing.** A record is written on `question_answered` inside the existing effect loop and persisted by the session's usual commit or finish. A refused write becomes a warning, never a crash.
-- **Sanitizing.** Ids in ids and pairs keep only `[A-Za-z0-9_:-]`; anything else becomes `_`. Text drops control characters and, under SCORM 2004, replaces literal `[,]` and `[.]` with `,` and `.`. The cut always lands on a character boundary.
+- **Sanitizing.** Ids in ids and pairs keep only `[A-Za-z0-9_]`; anything else becomes `_`. SCORM allows `-` and `:` there, but Moodle's SCORM 2004 runtime drops a response that has them. Interaction ids keep `[A-Za-z0-9_:-]`. Text drops control characters and, under SCORM 2004, replaces literal `[,]` and `[.]` with `,` and `.`. The cut always lands on a character boundary.
 - **Limits.** SCORM 1.2 values are cut to 255 characters; SCORM 2004 text is cut to 250. Correct patterns are capped at 5 for fill-in, matching and sequencing, and at 10 for choice and true-false. An empty id list writes an empty string.
 
 ## xAPI and cmi5
@@ -1141,7 +1184,7 @@ Saved progress lives in state `coursecraft.progress` for the launch activity and
 {"suspend":"cc1:...","completed":false,"passed":false}
 ```
 
-The document is PUT when dirty, at most once every 5000 ms, with at most one PUT in flight. A failed PUT stays dirty and is retried in a later window. `question_answered`, `slide_entered`, state changes, variable changes and the completed/passed flags mark it dirty.
+The document is PUT when dirty, at most once every 5000 ms, with at most one PUT in flight. A failed PUT stays dirty and is retried in a later window. Every PUT carries a concurrency header, which xAPI 2.0 requires and LRSs such as lrsql enforce (409 without one): `If-None-Match: *` while the document is known to be absent (the start-up GET answered 404), `If-Match: *` once it is known to exist (the GET answered 200, or a PUT succeeded). A 409 means the document exists; a 412 flips the guess. Before anything is known (the GET failed), the PUT has no header. `question_answered`, `slide_entered`, state changes, variable changes and the completed/passed flags mark it dirty.
 
 ### Finish
 

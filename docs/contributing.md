@@ -4,6 +4,8 @@
 
 `cargo xtask ci` must pass: fmt, clippy with `-D warnings`, tests, layers.
 
+A change to publishing, the player's LMS bridge or `coursecraft-lms` should also pass `cargo xtask lms-conformance` (Docker; CI runs it). Run `scripts/lms-conformance-all.sh` for lrsql, Moodle and ILIAS too: see `docs/testing/lms-conformance.md`.
+
 ## Add a command
 
 1. Write `fn my_cmd(s: &mut Session, p: &Json) -> Result<Json>` in the matching domain module under `crates/engine/src/commands/`. Parse params with `req`/`opt`. Return `Err`, never panic.
@@ -46,7 +48,7 @@ The editor's layout is specified in `docs/ui/` (start at `docs/ui/README.md`).
 - In docs, competitor names may describe comparable features ("what a Storyline author expects"), never "copied from" or "in the style of". The README carries the trademark notice.
 - Build parity test cases from courses **you made yourself**. Never use client or employer courses.
 - Standards come from public specs: ADL SCORM 1.2/2004, xAPI, cmi5, WCAG.
-- `.story` import touches a proprietary format. The format notes are in `docs/formats/story/` (own or openly shared samples only, never committed, never cited; see its README) and the importer is `coursecraft-story`, built for interoperability from saved files only. A legal check was due before a release shipped it; the owner chose (2026-11-30) to ship import in 0.8.0 as an experimental feature before that check. `coursecraft_story::IMPORT_ENABLED` switches every way in off again if needed. The exporter still waits for the legal check.
+- `.story` import touches a proprietary format. The format notes are in `docs/formats/story/` (own or openly shared samples only, never committed, never cited; see its README) and the importer is `coursecraft-story`, built for interoperability from saved files only. A legal check was due before a release shipped it; the owner chose (2026-11-30) to ship import in 0.8.0 as an experimental feature before that check. `coursecraft_story::IMPORT_ENABLED` switches every way in off again if needed. The exporter still waits for the legal check. Facts that other open-source projects publish about the format may seed an import rule, read for the facts only and marked to verify (`docs/formats/story/README.md`, rule 7); their code is never copied.
 - Third-party assets must be permissively licensed, keep their licence file next to them, and get a row in `ATTRIBUTION.md`.
 
 ### Patent watch list

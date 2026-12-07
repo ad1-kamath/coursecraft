@@ -88,6 +88,32 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Course report: every publish check and the Test course results, sorted
+    /// into Fix before publishing, Check in Preview and Nothing to do; exits 1
+    /// when anything must be fixed before publishing.
+    Report {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Check for this target (some checks depend on it). Defaults to the
+        /// last publish target, else SCORM 1.2.
+        #[arg(long, value_enum)]
+        standard: Option<StandardArg>,
+        /// Question bank draws for Test course.
+        #[arg(long, default_value_t = 10)]
+        seeds: u32,
+        /// Skip Test course (Course Autopilot) and report the static checks only.
+        #[arg(long)]
+        no_test: bool,
+        /// Group the report by slide instead of by issue.
+        #[arg(long)]
+        by_slide: bool,
+        /// Print JSON instead of Markdown.
+        #[arg(long)]
+        json: bool,
+        /// Write the report to this file instead of standard output.
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
     /// Check a course for accessibility problems; exits 1 on errors.
     #[command(name = "a11y-check")]
     A11yCheck {
@@ -207,6 +233,13 @@ enum Cmd {
     #[command(name = "import-story")]
     ImportStory {
         project: PathBuf,
+        #[arg(short, long)]
+        out: PathBuf,
+    },
+    /// Import a SCORM 1.2 or 2004 package (.zip) into a .ccraft project or a folder.
+    #[command(name = "import-scorm")]
+    ImportScorm {
+        package: PathBuf,
         #[arg(short, long)]
         out: PathBuf,
     },
@@ -775,6 +808,7 @@ pub(crate) fn run_simulate(
     let c = load(course)?;
     let inputs: Vec<Input> =
         serde_json::from_str(&read(inputs)?).map_err(|e| format!("inputs: {e}"))?;
+    let c = c.for_play();
     let mut p = Player::with_draw_seed(&c, seed).map_err(|errs| {
         errs.iter()
             .map(|i| format!("{}: {}", i.path, i.message))
@@ -2191,22 +2225,76 @@ fn write_imported(
 }
 
 fn run_import_story(project: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    let font_index =
+        coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex::scan_default();
+    let text = import_story_to(&project, &out, &|name| font_index.has_family(name))?;
+    println!("{text}");
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Import a `.story` project into `out`, adding open-licence stand-ins for the fonts it
+/// uses that are not `is_installed`; returns the text for the author: the experimental
+/// note, each note, then the summary with its Fonts lines.
+fn import_story_to(project: &Path, out: &Path, is_installed: &dyn Fn(&str) -> bool) -> Res<String> {
     if !coursecraft_story::IMPORT_ENABLED {
         return Err(coursecraft_story::IMPORT_UNAVAILABLE.to_owned());
     }
-    let bytes = std::fs::read(&project).map_err(|e| format!("{}: {e}", project.display()))?;
+    let bytes = std::fs::read(project).map_err(|e| format!("{}: {e}", project.display()))?;
     let title = project
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Imported course");
-    let imported = coursecraft_story::import_story(&bytes, title)
+    let mut imported = coursecraft_story::import_story(&bytes, title)
         .map_err(|e| format!("{}: {e}", project.display()))?;
-    write_imported(&imported.course, &imported.media, &out)?;
-    println!("{}", coursecraft_story::EXPERIMENTAL_NOTE);
-    for note in &imported.report.notes {
-        println!("{note}");
+    imported.report.fonts = Some(coursecraft_open_fonts::attach(
+        &mut imported.course,
+        &mut imported.media,
+        is_installed,
+    ));
+    write_imported(&imported.course, &imported.media, out)?;
+    let mut lines = vec![coursecraft_story::EXPERIMENTAL_NOTE.to_owned()];
+    lines.extend(imported.report.notes.iter().map(ToString::to_string));
+    lines.push(imported.report.summary_text());
+    Ok(lines.join("\n"))
+}
+
+/// Import a SCORM package into `out`; returns the report text for the author.
+fn import_scorm_to(package: &Path, out: &Path) -> Res<String> {
+    import_scorm_to_with_cap(
+        package,
+        out,
+        coursecraft_scorm_import::Limits::default().max_total_bytes,
+    )
+}
+
+fn import_scorm_to_with_cap(package: &Path, out: &Path, max_bytes: u64) -> Res<String> {
+    let meta = std::fs::metadata(package).map_err(|e| format!("{}: {e}", package.display()))?;
+    if meta.len() > max_bytes {
+        let mib = max_bytes / (1024 * 1024);
+        let limit_desc = if mib > 0 {
+            format!("{mib} MiB")
+        } else {
+            format!("{max_bytes} bytes")
+        };
+        return Err(format!(
+            "{}: file is too large to import ({} bytes, limit {limit_desc}).",
+            package.display(),
+            meta.len(),
+        ));
     }
-    println!("{}", imported.report.summary_text());
+    let bytes = std::fs::read(package).map_err(|e| format!("{}: {e}", package.display()))?;
+    let title = package
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Imported course");
+    let imported = coursecraft_scorm_import::import_scorm(&bytes, title)
+        .map_err(|e| format!("{}: {e}", package.display()))?;
+    write_imported(&imported.course, &imported.media, out)?;
+    Ok(imported.report.summary_text())
+}
+
+fn run_import_scorm(package: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    println!("{}", import_scorm_to(&package, &out)?);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -2223,7 +2311,12 @@ fn run_import_pptx(deck: PathBuf, out: PathBuf) -> Res<ExitCode> {
     imported
         .report
         .filter_installed_fonts(|name| font_index.has_family(name));
-    if !imported.report.missing_fonts.is_empty() {
+    let added =
+        coursecraft_open_fonts::attach(&mut imported.course, &mut imported.media, &|name| {
+            font_index.has_family(name)
+        });
+    imported.report.apply_open_fonts(&added);
+    if !imported.report.missing_fonts.is_empty() || !added.is_empty() {
         eprintln!("{}", imported.report.summary_window_text());
     }
 
@@ -2317,22 +2410,9 @@ fn run_prove(
     out: &mut impl std::io::Write,
 ) -> Res<ExitCode> {
     use coursecraft_engine::autopilot::{AutopilotOptions, prove_course};
-    use coursecraft_engine::pretend_lms::LmsTestStandard;
 
     let course = load(course_path)?;
-    let resolved_standard = match standard {
-        Some(StandardArg::Scorm12) => LmsTestStandard::Scorm12,
-        Some(StandardArg::Scorm2004) => LmsTestStandard::Scorm2004,
-        Some(StandardArg::Cmi5) => LmsTestStandard::Cmi5,
-        Some(StandardArg::Xapi) => LmsTestStandard::Xapi,
-        Some(StandardArg::Lti | StandardArg::Web) => LmsTestStandard::Scorm12,
-        None => course
-            .editor
-            .last_publish
-            .as_ref()
-            .map(|p| LmsTestStandard::from_publish_stem(&p.standard))
-            .unwrap_or_default(),
-    };
+    let resolved_standard = test_standard(&course, standard);
     let opts = AutopilotOptions {
         standard: resolved_standard,
         seeds,
@@ -2375,6 +2455,97 @@ fn run_prove(
         }
     }
     Ok(if report.passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// The LMS standard Test course and the course report check for: the one
+/// asked for, else the course's last publish target, else SCORM 1.2.
+fn test_standard(
+    course: &coursecraft_course::Course,
+    standard: Option<StandardArg>,
+) -> coursecraft_engine::pretend_lms::LmsTestStandard {
+    use coursecraft_engine::pretend_lms::LmsTestStandard;
+    match standard {
+        Some(StandardArg::Scorm12) => LmsTestStandard::Scorm12,
+        Some(StandardArg::Scorm2004) => LmsTestStandard::Scorm2004,
+        Some(StandardArg::Cmi5) => LmsTestStandard::Cmi5,
+        Some(StandardArg::Xapi) => LmsTestStandard::Xapi,
+        Some(StandardArg::Lti | StandardArg::Web) => LmsTestStandard::Scorm12,
+        None => course
+            .editor
+            .last_publish
+            .as_ref()
+            .map(|p| LmsTestStandard::from_publish_stem(&p.standard))
+            .unwrap_or_default(),
+    }
+}
+
+/// Options of the `report` command.
+struct ReportArgs {
+    standard: Option<StandardArg>,
+    seeds: u32,
+    no_test: bool,
+    by_slide: bool,
+    json: bool,
+    out: Option<PathBuf>,
+}
+
+fn run_report(
+    course_path: &Path,
+    args: &ReportArgs,
+    stdout: &mut impl std::io::Write,
+) -> Res<ExitCode> {
+    use coursecraft_engine::autopilot::{AutopilotOptions, prove_course};
+    use coursecraft_engine::course_report::{ReportView, course_report};
+
+    let course = load(course_path)?;
+    let target = test_standard(&course, args.standard);
+    let test = if args.no_test {
+        None
+    } else {
+        let opts = AutopilotOptions {
+            standard: target,
+            seeds: args.seeds,
+            ..AutopilotOptions::default()
+        };
+        Some(prove_course(&course, opts))
+    };
+    let report = match &test {
+        Some(Err(reason)) => course_report(&course, target, None).with_test_error(reason.clone()),
+        Some(Ok(run)) => course_report(&course, target, Some(run)),
+        None => course_report(&course, target, None),
+    };
+    let text = if args.json {
+        let mut line = serde_json::to_string_pretty(&report).map_err(|e| format!("json: {e}"))?;
+        line.push('\n');
+        line
+    } else {
+        report.to_markdown(if args.by_slide {
+            ReportView::BySlide
+        } else {
+            ReportView::ByIssue
+        })
+    };
+    match &args.out {
+        Some(path) => {
+            std::fs::write(path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+            let _ = writeln!(
+                stdout,
+                "{}: {} to fix before publishing, {} to check in Preview, {} with nothing to do",
+                path.display(),
+                report.counts.fix_before_publishing,
+                report.counts.check_in_preview,
+                report.counts.nothing_to_do
+            );
+        }
+        None => {
+            let _ = write!(stdout, "{text}");
+        }
+    }
+    Ok(if report.ready_to_publish() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -2463,6 +2634,26 @@ fn run(cli: Cli) -> Res<ExitCode> {
         } => {
             let mut out = std::io::stdout().lock();
             run_prove(&course, standard, seeds, json, &mut out)
+        }
+        Cmd::Report {
+            course,
+            standard,
+            seeds,
+            no_test,
+            by_slide,
+            json,
+            out,
+        } => {
+            let args = ReportArgs {
+                standard,
+                seeds,
+                no_test,
+                by_slide,
+                json,
+                out,
+            };
+            let mut stdout = std::io::stdout().lock();
+            run_report(&course, &args, &mut stdout)
         }
         Cmd::A11yCheck { course, json } => run_a11y_check(course, json),
         Cmd::Diff { a, b, json } => run_diff(&a, &b, json),
@@ -2557,6 +2748,7 @@ fn run(cli: Cli) -> Res<ExitCode> {
         } => run_publish(course, player, out, out_dir, standard.into()),
         Cmd::ImportPptx { deck, out } => run_import_pptx(deck, out),
         Cmd::ImportStory { project, out } => run_import_story(project, out),
+        Cmd::ImportScorm { package, out } => run_import_scorm(package, out),
         Cmd::ExportMp4 {
             course,
             out,

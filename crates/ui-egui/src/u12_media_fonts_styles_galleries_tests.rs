@@ -786,3 +786,33 @@ fn m76_s2_web_inspector_accepts_embed_code_and_normalizes() {
         obj.kind
     );
 }
+
+#[test]
+fn m76_media_library_delete_unused_keeps_open_font_licence() {
+    let mut course = base_course();
+    course.fonts = vec![
+        serde_json::from_value(serde_json::json!({
+            "family": "Open Sans",
+            "style": "regular",
+            "src": "fonts/open-sans/OpenSans-Regular.ttf",
+        }))
+        .expect("font face"),
+    ];
+    let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
+    h.editor.media.set_all(vec![
+        (
+            "fonts/open-sans/OpenSans-Regular.ttf".to_owned(),
+            vec![0_u8; 4].into(),
+        ),
+        (
+            "fonts/open-sans/OFL.txt".to_owned(),
+            b"licence".to_vec().into(),
+        ),
+        ("media/unused.png".to_owned(), minimal_png_bytes()),
+    ]);
+    assert_eq!(
+        crate::media_library::unused_srcs(&h.editor),
+        vec!["media/unused.png".to_owned()],
+        "an open font's OFL.txt is used by its font, never offered for deletion"
+    );
+}

@@ -281,6 +281,7 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
         "course.validate" => dispatch_course_validate(id, host.course()),
 
         "course.prove" => dispatch_course_prove(id, host.course(), p_map),
+        "course.report" => dispatch_course_report(id, host.course(), p_map),
 
         "selection.get" => {
             let sel = host.selection();
@@ -783,56 +784,11 @@ fn dispatch_preview_run_inputs(
 }
 
 fn dispatch_course_prove(id: Json, course: &Course, p_map: &serde_json::Map<String, Json>) -> Json {
-    use coursecraft_engine::autopilot::{AutopilotOptions, DEFAULT_BANK_SEEDS, prove_course};
-    use coursecraft_engine::pretend_lms::LmsTestStandard;
+    use coursecraft_engine::autopilot::prove_course;
 
-    let standard = match p_map.get("standard") {
-        None | Some(Json::Null) => course
-            .editor
-            .last_publish
-            .as_ref()
-            .map(|p| LmsTestStandard::from_publish_stem(&p.standard))
-            .unwrap_or_default(),
-        Some(v) => match v.as_str() {
-            Some("scorm12" | "lti" | "web") => LmsTestStandard::Scorm12,
-            Some("scorm2004") => LmsTestStandard::Scorm2004,
-            Some("cmi5") => LmsTestStandard::Cmi5,
-            Some("xapi") => LmsTestStandard::Xapi,
-            Some(other) => {
-                return error(
-                    id,
-                    CODE_INVALID_PARAMS,
-                    &format!(
-                        "unknown standard '{other}'; expected scorm12, scorm2004, cmi5, xapi, lti, or web"
-                    ),
-                );
-            }
-            None => {
-                return error(
-                    id,
-                    CODE_INVALID_PARAMS,
-                    "standard must be one of scorm12, scorm2004, cmi5, xapi, lti, or web",
-                );
-            }
-        },
-    };
-    let seeds = match p_map.get("seeds") {
-        None | Some(Json::Null) => DEFAULT_BANK_SEEDS,
-        Some(v) => match v.as_u64().and_then(|n| u32::try_from(n).ok()) {
-            Some(n) => n,
-            None => {
-                return error(
-                    id,
-                    CODE_INVALID_PARAMS,
-                    "seeds must be a non-negative integer",
-                );
-            }
-        },
-    };
-    let opts = AutopilotOptions {
-        standard,
-        seeds,
-        ..AutopilotOptions::default()
+    let opts = match prove_options(course, p_map) {
+        Ok(opts) => opts,
+        Err(msg) => return error(id, CODE_INVALID_PARAMS, &msg),
     };
     match prove_course(course, opts) {
         Ok(report) => match serde_json::to_value(&report) {
@@ -849,4 +805,109 @@ fn dispatch_course_prove(id: Json, course: &Course, p_map: &serde_json::Map<Stri
         },
         Err(msg) => error(id, CODE_ENGINE_ERROR, &msg),
     }
+}
+
+/// `course.report {"standard"?, "seeds"?, "test"?, "view"?}`: the course
+/// report as JSON, plus its Markdown under `markdown`. `test: false` skips
+/// Test course; `view` is `"issue"` (default) or `"slide"`.
+fn dispatch_course_report(
+    id: Json,
+    course: &Course,
+    p_map: &serde_json::Map<String, Json>,
+) -> Json {
+    use coursecraft_engine::autopilot::prove_course;
+    use coursecraft_engine::course_report::{ReportView, course_report};
+
+    let opts = match prove_options(course, p_map) {
+        Ok(opts) => opts,
+        Err(msg) => return error(id, CODE_INVALID_PARAMS, &msg),
+    };
+    let run_test = match p_map.get("test") {
+        None | Some(Json::Null) => true,
+        Some(Json::Bool(b)) => *b,
+        Some(_) => return error(id, CODE_INVALID_PARAMS, "test must be true or false"),
+    };
+    let view = match p_map.get("view").map(|v| v.as_str()) {
+        None | Some(Some("issue")) => ReportView::ByIssue,
+        Some(Some("slide")) => ReportView::BySlide,
+        Some(_) => {
+            return error(
+                id,
+                CODE_INVALID_PARAMS,
+                "view must be \"issue\" or \"slide\"",
+            );
+        }
+    };
+    let report = if run_test {
+        match prove_course(course, opts) {
+            Ok(run) => course_report(course, opts.standard, Some(&run)),
+            Err(reason) => course_report(course, opts.standard, None).with_test_error(reason),
+        }
+    } else {
+        course_report(course, opts.standard, None)
+    };
+    match serde_json::to_value(&report) {
+        Ok(mut val) => {
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert(
+                    "ready_to_publish".to_owned(),
+                    Json::Bool(report.ready_to_publish()),
+                );
+                obj.insert(
+                    "markdown".to_owned(),
+                    Json::String(report.to_markdown(view)),
+                );
+            }
+            success(id, val)
+        }
+        Err(e) => error(id, CODE_ENGINE_ERROR, &e.to_string()),
+    }
+}
+
+/// Course Autopilot options from `{"standard"?, "seeds"?}`; the standard
+/// defaults to the course's last publish target, else SCORM 1.2.
+fn prove_options(
+    course: &Course,
+    p_map: &serde_json::Map<String, Json>,
+) -> Result<coursecraft_engine::autopilot::AutopilotOptions, String> {
+    use coursecraft_engine::autopilot::{AutopilotOptions, DEFAULT_BANK_SEEDS};
+    use coursecraft_engine::pretend_lms::LmsTestStandard;
+
+    let standard = match p_map.get("standard") {
+        None | Some(Json::Null) => course
+            .editor
+            .last_publish
+            .as_ref()
+            .map(|p| LmsTestStandard::from_publish_stem(&p.standard))
+            .unwrap_or_default(),
+        Some(v) => match v.as_str() {
+            Some("scorm12" | "lti" | "web") => LmsTestStandard::Scorm12,
+            Some("scorm2004") => LmsTestStandard::Scorm2004,
+            Some("cmi5") => LmsTestStandard::Cmi5,
+            Some("xapi") => LmsTestStandard::Xapi,
+            Some(other) => {
+                return Err(format!(
+                    "unknown standard '{other}'; expected scorm12, scorm2004, cmi5, xapi, lti, or web"
+                ));
+            }
+            None => {
+                return Err(
+                    "standard must be one of scorm12, scorm2004, cmi5, xapi, lti, or web"
+                        .to_owned(),
+                );
+            }
+        },
+    };
+    let seeds = match p_map.get("seeds") {
+        None | Some(Json::Null) => DEFAULT_BANK_SEEDS,
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| "seeds must be a non-negative integer".to_owned())?,
+    };
+    Ok(AutopilotOptions {
+        standard,
+        seeds,
+        ..AutopilotOptions::default()
+    })
 }

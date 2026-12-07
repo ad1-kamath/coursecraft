@@ -267,6 +267,7 @@ fn action_refs_only_copied(action: &Action, copied: &BTreeSet<String>) -> bool {
         | Action::PrintSlide
         | Action::CompleteCourse { .. }
         | Action::ExitCourse
+        | Action::RestartCourse
         | Action::OpenUrl { .. }
         | Action::RunJavaScript { .. }
         | Action::LightboxSlide { .. }

@@ -258,7 +258,7 @@ fn a_layout_change_is_sent_once_the_gesture_ends() {
 }
 
 #[test]
-fn master_view_shows_the_timeline_panel_while_keeping_layers_states_triggers_unavailable() {
+fn master_view_shows_the_timeline_states_and_triggers_panels_but_no_layers() {
     let mut h = docked();
     h.editor.toggle_master_view();
     h.idle_frame();
@@ -267,11 +267,11 @@ fn master_view_shows_the_timeline_panel_while_keeping_layers_states_triggers_una
 
     dock::reveal(&mut h.editor, Panel::States);
     h.idle_frame();
-    assert!(h.find_text("Slide masters have no states.").is_some());
+    assert!(h.find_text("Slide masters have no states.").is_none());
 
     dock::request_bottom_tab(&mut h.editor, crate::BottomTab::Triggers);
     h.idle_frame();
-    assert!(h.find_text("Slide masters have no triggers.").is_some());
+    assert!(h.find_text("Slide masters have no triggers.").is_none());
 
     dock::set_open(&mut h.editor, Panel::Layers, true);
     h.idle_frame();

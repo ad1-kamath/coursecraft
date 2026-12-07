@@ -1458,6 +1458,63 @@ fn d4_7_interactive_image_crop_apply_reset_cancel_undo_and_slide_change() {
 }
 
 #[test]
+fn import_captions_converts_srt_to_vtt() {
+    let mut h = TestHarness::new(make_timeline_course());
+    let wav = make_wav_bytes(1000);
+    h.editor.import_audio("narration.wav", &wav).unwrap();
+    let aud_id = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": "s1",
+                "kind": { "type": "audio", "src": "narration.wav", "autoplay": false },
+                "frame": { "x": 100.0, "y": 100.0, "w": 48.0, "h": 48.0 }
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    h.editor.pending_image_pick = Some(crate::PendingImagePick::ReplaceObject(aud_id.clone()));
+    let srt = "1\r\n00:00:00,000 --> 00:00:01,000\r\nHello\r\n";
+    let src = h
+        .editor
+        .import_captions("Subs.SRT", srt.as_bytes())
+        .expect("valid srt");
+    assert_eq!(src, "Subs.vtt");
+    let stored = h
+        .editor
+        .media
+        .iter()
+        .find(|(name, _)| name == "Subs.vtt")
+        .expect("stored as vtt");
+    assert!(
+        stored
+            .1
+            .starts_with(b"WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello")
+    );
+    match &h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object(&aud_id)
+        .unwrap()
+        .0
+        .kind
+    {
+        ObjectKind::Audio { captions, .. } => assert_eq!(captions.as_deref(), Some("Subs.vtt")),
+        _ => panic!("expected audio"),
+    }
+    // A file with no cue is refused and leaves nothing behind.
+    assert!(h.editor.import_captions("empty.srt", b"nothing").is_none());
+    assert!(h.editor.ui.last_error.is_some());
+    assert!(!h.editor.media.iter().any(|(s, _)| s.starts_with("empty")));
+}
+
+#[test]
 fn d4_8_webvtt_captions_attach_replace_clear_and_hostile_path_rejection() {
     let mut h = TestHarness::new(make_timeline_course());
     let wav = make_wav_bytes(1000);

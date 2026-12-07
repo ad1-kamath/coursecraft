@@ -310,6 +310,10 @@ fn c11_motion_path_overshoot_and_elastic_run_past_the_end() {
         duration_ms: 1000,
         easing,
         relative: true,
+        controls: Vec::new(),
+        orient: false,
+        reverse: false,
+        auto_reverse: false,
     };
     let pt = |x, y| Point { x, y };
     let line = vec![pt(0.0, 0.0), pt(100.0, 0.0)];

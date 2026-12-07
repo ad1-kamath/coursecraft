@@ -2737,3 +2737,61 @@ fn m54_i14_sp_line_shape_uses_stroke_color_for_fill() {
 
     assert!(res.course.is_playable(), "{:?}", res.course.validate());
 }
+
+#[test]
+fn stood_in_fonts_leave_missing_fonts() {
+    use coursecraft_open_fonts::{FontsAdded, StandIn};
+    let mut report = crate::ImportReport {
+        slides: 2,
+        missing_fonts: vec![
+            "Brush Script MT".into(),
+            "Calibri".into(),
+            "Calibri Light".into(),
+            "Century Gothic".into(),
+            "Lato".into(),
+            "Segoe UI".into(),
+        ],
+        ..crate::ImportReport::default()
+    };
+    report.apply_open_fonts(&FontsAdded {
+        same: vec!["lato".into()],
+        stand_ins: vec![StandIn {
+            family: "Calibri".into(),
+            open_family: "Carlito",
+        }],
+        without: vec!["Brush Script MT".into()],
+        not_in_this_build: vec![StandIn {
+            family: "Century Gothic".into(),
+            open_family: "Montserrat",
+        }],
+        no_room: vec!["Segoe UI".into()],
+    });
+    assert_eq!(
+        report.missing_fonts,
+        vec![
+            "Brush Script MT".to_string(),
+            "Century Gothic".to_string(),
+            "Segoe UI".to_string()
+        ]
+    );
+    let summary = report.summary_window_text();
+    assert!(
+        summary.contains("Fonts: Calibri stands in as Carlito"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("Open-licence fonts added: lato."),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("Add these fonts to keep the look: Brush Script MT, Century Gothic, Segoe UI (shown as Inter)."),
+        "{summary}"
+    );
+    // The missing-fonts sentence already names fonts with no stand-in.
+    assert!(!summary.contains("No open font stands in for"), "{summary}");
+    assert!(
+        summary.contains("The browser build has no open fonts"),
+        "{summary}"
+    );
+    assert!(summary.contains("No room for more fonts"), "{summary}");
+}

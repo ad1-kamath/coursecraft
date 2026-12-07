@@ -21,6 +21,7 @@ coursecraft-ai = { path = "crates/ai" }
 coursecraft-format = { path = "crates/format" }
 coursecraft-pptx = { path = "crates/pptx" }
 coursecraft-story = { path = "crates/story" }
+coursecraft-scorm-import = { path = "crates/scorm-import" }
 coursecraft-control = { path = "crates/control" }
 coursecraft-lms = { path = "crates/lms" }
 coursecraft-lti = { path = "crates/lti" }
@@ -38,6 +39,7 @@ coursecraft-strict-lms = { path = "crates/strict-lms" }
 coursecraft-icons = { path = "crates/icons" }
 coursecraft-codecs = { path = "crates/codecs" }
 coursecraft-kokoro = { path = "crates/kokoro" }
+coursecraft-open-fonts = { path = "crates/open-fonts" }
 
 # external
 serde = { version = "1", features = ["derive"] }
@@ -66,6 +68,9 @@ craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e
 craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
 craft-opc = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
 craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
+craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
+craft-sniff = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
+craft-html = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
 craft-drawingml = { git = "https://github.com/storytold/craft-libs", rev = "a83c3b4e3487186b359dec7dbee16c4e7f9d4b42", version = "=0.1.0" }
 sha2 = "0.10"
 # The Craft suite's update check, prompt and self-update, as DeckCraft uses it.

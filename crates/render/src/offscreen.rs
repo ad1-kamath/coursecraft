@@ -608,7 +608,8 @@ pub fn render_slide_rgba(
     }
 
     if opts.mode == RenderMode::Player {
-        let mut player = Player::new(course).map_err(|issues| {
+        let play = course.for_play();
+        let mut player = Player::new(&play).map_err(|issues| {
             RenderError::NotPlayable(
                 issues
                     .into_iter()

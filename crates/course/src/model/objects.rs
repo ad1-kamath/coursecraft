@@ -728,13 +728,129 @@ impl Easing {
 #[serde(deny_unknown_fields)]
 pub struct MotionPath {
     pub id: String,
+    /// The anchors the path passes through (2–100).
     pub points: Vec<Point>,
+    /// One entry per segment (`points.len() - 1`), or empty: `None` is a straight segment, a
+    /// pair is the cubic Bézier's two control points, in the same space as `points`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Option<[Point; 2]>>,
     #[serde(default = "d1000")]
     pub duration_ms: u32,
     #[serde(default)]
     pub easing: Easing,
     #[serde(default = "yes")]
     pub relative: bool,
+    /// Turn the object to follow the path's direction.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub orient: bool,
+    /// Travel from the last point to the first.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse: bool,
+    /// Travel there and back: `duration_ms` each way.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto_reverse: bool,
+}
+
+/// Steps each curved segment of a motion path is split into by [`MotionPath::flattened`].
+pub const MOTION_CURVE_STEPS: usize = 24;
+
+impl MotionPath {
+    /// The control points of segment `i` (from `points[i]` to `points[i + 1]`), or `None` when
+    /// that segment is straight or has no entry.
+    #[must_use]
+    pub fn segment_controls(&self, i: usize) -> Option<[Point; 2]> {
+        self.controls.get(i).copied().flatten()
+    }
+
+    /// The polyline everyone samples and draws: the anchors, with each curved segment split
+    /// into [`MOTION_CURVE_STEPS`] straight steps.
+    #[must_use]
+    pub fn flattened(&self) -> Vec<Point> {
+        let curves = (0..self.points.len().saturating_sub(1))
+            .filter(|&i| self.segment_controls(i).is_some())
+            .count();
+        let mut out = Vec::with_capacity(
+            self.points
+                .len()
+                .saturating_add(curves.saturating_mul(MOTION_CURVE_STEPS - 1)),
+        );
+        let Some(first) = self.points.first() else {
+            return out;
+        };
+        out.push(*first);
+        for (i, w) in self.points.windows(2).enumerate() {
+            let (p0, p3) = (w[0], w[1]);
+            match self.segment_controls(i) {
+                Some([p1, p2]) => {
+                    for k in 1..=MOTION_CURVE_STEPS {
+                        if k == MOTION_CURVE_STEPS {
+                            out.push(p3);
+                        } else {
+                            #[allow(clippy::cast_precision_loss)]
+                            let t = k as f32 / MOTION_CURVE_STEPS as f32;
+                            out.push(cubic_point(p0, p1, p2, p3, t));
+                        }
+                    }
+                }
+                None => out.push(p3),
+            }
+        }
+        out
+    }
+
+    /// The controls the path keeps when its anchors become `new_points`: with the
+    /// same count each control moves by its anchor's change (control 0 with the
+    /// segment's start anchor, control 1 with its end anchor), clamped to ±100 000;
+    /// with another count the path turns straight (no controls).
+    #[must_use]
+    pub fn controls_for_points(&self, new_points: &[Point]) -> Vec<Option<[Point; 2]>> {
+        if new_points.len() != self.points.len() {
+            return Vec::new();
+        }
+        let delta = |i: usize| match (self.points.get(i), new_points.get(i)) {
+            (Some(a), Some(b)) => (b.x - a.x, b.y - a.y),
+            _ => (0.0, 0.0),
+        };
+        let shift = |p: Point, d: (f32, f32)| {
+            let clamp = |v: f32| {
+                if v.is_finite() {
+                    v.clamp(-MAX_OBJECT_FRAME_SIZE, MAX_OBJECT_FRAME_SIZE)
+                } else {
+                    0.0
+                }
+            };
+            Point {
+                x: clamp(p.x + d.0),
+                y: clamp(p.y + d.1),
+            }
+        };
+        self.controls
+            .iter()
+            .enumerate()
+            .map(|(i, c)| c.map(|[c0, c1]| [shift(c0, delta(i)), shift(c1, delta(i + 1))]))
+            .collect()
+    }
+
+    /// How long a run of the path lasts: `duration_ms`, doubled (saturating) for
+    /// `auto_reverse`.
+    #[must_use]
+    pub fn run_ms(&self) -> u32 {
+        if self.auto_reverse {
+            self.duration_ms.saturating_mul(2)
+        } else {
+            self.duration_ms
+        }
+    }
+}
+
+/// The point at `t` in `[0, 1]` on the cubic Bézier `p0 p1 p2 p3`.
+fn cubic_point(p0: Point, p1: Point, p2: Point, p3: Point, t: f32) -> Point {
+    let u = 1.0 - t;
+    let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+    Point {
+        x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+        y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]

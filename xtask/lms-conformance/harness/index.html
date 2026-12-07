@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CourseCraft LMS conformance: scorm-again host</title>
+  <!-- Test tooling for `cargo xtask lms-conformance`. scorm-again is an
+       independent SCORM runtime (MIT); this page only hosts it, records every
+       API call the course makes, and hands the stored data model back to the
+       WebDriver session. -->
+  <script src="scorm-again.min.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    iframe { border: 0; width: 100%; height: 100%; display: block; }
+  </style>
+</head>
+<body>
+<iframe id="sco" title="course" src="about:blank"></iframe>
+<script>
+  "use strict";
+  const SCORM12 = ["LMSInitialize", "LMSFinish", "LMSGetValue", "LMSSetValue",
+    "LMSCommit", "LMSGetLastError", "LMSGetErrorString", "LMSGetDiagnostic"];
+  const SCORM2004 = ["Initialize", "Terminate", "GetValue", "SetValue",
+    "Commit", "GetLastError", "GetErrorString", "GetDiagnostic"];
+  const QUIET = new Set(["LMSGetLastError", "LMSGetErrorString", "LMSGetDiagnostic",
+    "GetLastError", "GetErrorString", "GetDiagnostic"]);
+
+  const state = { std: null, api: null, calls: [], launches: 0 };
+
+  // Wrap the runtime so every call and its error code is recorded.
+  function wrap(api, names, lastError) {
+    const facade = {};
+    for (const name of names) {
+      facade[name] = function (...args) {
+        const result = api[name](...args);
+        if (!QUIET.has(name)) {
+          state.calls.push({
+            launch: state.launches,
+            method: name,
+            args: args.map(String),
+            result: String(result),
+            error: String(api[lastError]("")),
+          });
+        }
+        return result;
+      };
+    }
+    return facade;
+  }
+
+  window.__conformance = {
+    // Start a launch. `previousText` is the JSON data model of an earlier
+    // launch, for resume. It stays text until here so its key order survives:
+    // scorm-again checks `learner_response` against an interaction's `type`,
+    // so `type` has to be restored first.
+    start(std, launch, previousText) {
+      const previous = previousText ? JSON.parse(previousText) : null;
+      state.std = std;
+      state.launches += 1;
+      delete window.API;
+      delete window.API_1484_11;
+      const settings = { autocommit: false, logLevel: 5 };
+      if (std === "scorm12") {
+        const api = new window.Scorm12API(settings);
+        if (previous) {
+          api.loadFromJSON(previous.cmi || previous, "");
+          const exit = (previous.cmi && previous.cmi.core && previous.cmi.core.exit) || "";
+          api.cmi.core.entry = exit === "suspend" ? "resume" : "";
+        }
+        state.api = api;
+        window.API = wrap(api, SCORM12, "LMSGetLastError");
+      } else {
+        const api = new window.Scorm2004API(settings);
+        if (previous) {
+          api.loadFromJSON(previous.cmi || previous, "");
+          const exit = (previous.cmi && previous.cmi.exit) || "";
+          api.cmi.entry = exit === "suspend" ? "resume" : "";
+        }
+        state.api = api;
+        window.API_1484_11 = wrap(api, SCORM2004, "GetLastError");
+      }
+      document.getElementById("sco").src = launch;
+      return true;
+    },
+    // Close the course the way a learner closing the tab would.
+    unload() {
+      document.getElementById("sco").src = "about:blank";
+      return true;
+    },
+    calls() {
+      return JSON.stringify(state.calls);
+    },
+    cmi() {
+      if (!state.api) return "null";
+      return JSON.stringify(state.api.renderCMIToJSONObject());
+    },
+    player() {
+      const frame = document.getElementById("sco");
+      return frame && frame.contentWindow ? frame.contentWindow : null;
+    },
+  };
+</script>
+</body>
+</html>

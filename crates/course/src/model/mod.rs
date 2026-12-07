@@ -1,5 +1,8 @@
 //! Serde types for `course.json`. See `docs/spec/course-model.md`.
 
+mod masters_play;
+#[cfg(test)]
+mod masters_play_tests;
 mod objects;
 mod questions;
 mod theme;
@@ -18,9 +21,9 @@ pub use objects::{
     MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR,
     MAX_SHADOW_OFFSET, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS, MAX_STATES_PER_OBJECT,
     MAX_TEXT_SIZE, MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_RADIO_OPTIONS,
-    MarkerIcon, MeterStyle, MotionPath, NumberScheme, Object, ObjectKind, Orientation, Outline,
-    PATH_MAX_POINTS, PATH_MIN_POINTS, Paragraph, Path, PathPoint, PathStyle, PathSubpath,
-    PictureFillMode, Point, RadioOption, RevealShape, SPOTLIGHT_DEFAULT_OPACITY,
+    MOTION_CURVE_STEPS, MarkerIcon, MeterStyle, MotionPath, NumberScheme, Object, ObjectKind,
+    Orientation, Outline, PATH_MAX_POINTS, PATH_MIN_POINTS, Paragraph, Path, PathPoint, PathStyle,
+    PathSubpath, PictureFillMode, Point, RadioOption, RevealShape, SPOTLIGHT_DEFAULT_OPACITY,
     SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, ScrollBar, Sequence, Shadow, ShapeKind,
     ShapeText, SpotlightHole, StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN,
     TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset,

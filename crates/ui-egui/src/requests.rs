@@ -129,6 +129,8 @@ pub enum EditorRequest {
         src: String,
     },
     PickPptx,
+    /// Choose a SCORM package (`.zip`) to import as a new course.
+    PickScorm,
     /// Choose a `.docx`, `.txt` or `.md` file for Course from Document.
     PickDocument,
     ExportTranslation {
@@ -140,6 +142,12 @@ pub enum EditorRequest {
     /// Write an already-filled XLIFF file through the normal save dialog.
     SaveTranslation {
         xliff: String,
+    },
+    /// Save text the editor made, such as the course report, to a file the
+    /// author picks (a download on the web). `file_name` carries the extension.
+    SaveText {
+        text: String,
+        file_name: String,
     },
     /// Save a rendered PNG, such as a printed certificate slide.
     SaveImage {

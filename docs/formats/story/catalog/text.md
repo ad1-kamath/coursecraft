@@ -27,170 +27,172 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `BaseSpanStyle`
 
-886 uses in 26 projects, in `Document`, `Content`; parents `Style`.
+928 uses in 28 projects, in `Document`, `Content`; parents `Style`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 886 (26) |  | Default run formatting of a paragraph | ✅ | mapped |
-| `@BackgroundColor` | 842 (25) | token |  | ❓ | ignored |
-| `@DisplayCase` | 846 (25) | token |  | ❓ | ignored |
-| `@Elevation` | 842 (25) | token |  | ❓ | ignored |
-| `@FontFamily` | 848 (25) | text, token | Font → `font` | ✅ | mapped |
-| `@FontIsBold` | 846 (25) | bool | Bold | ✅ | mapped |
-| `@FontIsItalic` | 846 (25) | bool | Italic | ✅ | mapped |
-| `@FontIsStrikeout` | 846 (25) | bool | Strike-through | ✅ | mapped |
-| `@FontIsUnderline` | 846 (25) | bool | Underline | ✅ | mapped |
-| `@FontSize` | 880 (26) | float, int [8.0 … 66.0] | Size in points → px (× 4/3) | ✅ | mapped |
-| `@ForegroundColor` | 851 (25) | color, token | Text colour | ✅ | mapped |
-| `@IgnoreKerningTable` | 842 (25) | bool |  | ❓ | ignored |
-| `@LanguageId` | 842 (25) | int [0.0 … 0.0] |  | ❓ | ignored |
-| `@LinkColor` | 848 (26) | color |  | ❓ | ignored |
-| `@Spacing` | 842 (25) | int [0.0 … 0.0] | Letter spacing | ✅ | mapped |
-| `@UnderlineColor` | 842 (25) | token |  | ❓ | ignored |
-| `@UnderlineStyle` | 842 (25) | token |  | ❓ | ignored |
+| (element) | 928 (28) |  | Default run formatting of a paragraph | ✅ | mapped |
+| `@BackgroundColor` | 877 (27) | token |  | ❓ | ignored |
+| `@DisplayCase` | 881 (27) | token |  | ❓ | ignored |
+| `@DisplayCase` = `AsIs` | 856 (27) |  |  | ❓ | ignored |
+| `@DisplayCase` = `Upper` | 25 (1) |  |  | ❓ | ignored |
+| `@Elevation` | 877 (27) | token |  | ❓ | ignored |
+| `@FontFamily` | 884 (27) | text, token | Font → `font` | ✅ | mapped |
+| `@FontIsBold` | 881 (27) | bool | Bold | ✅ | mapped |
+| `@FontIsItalic` | 881 (27) | bool | Italic | ✅ | mapped |
+| `@FontIsStrikeout` | 881 (27) | bool | Strike-through | ✅ | mapped |
+| `@FontIsUnderline` | 881 (27) | bool | Underline | ✅ | mapped |
+| `@FontSize` | 918 (28) | float, int [8.0 … 66.0] | Size in points → px (× 4/3) | ✅ | mapped |
+| `@ForegroundColor` | 886 (27) | color, token | Text colour | ✅ | mapped |
+| `@IgnoreKerningTable` | 877 (27) | bool |  | ❓ | ignored |
+| `@LanguageId` | 877 (27) | int [0.0 … 0.0] |  | ❓ | ignored |
+| `@LinkColor` | 888 (28) | color |  | ❓ | ignored |
+| `@Spacing` | 877 (27) | int [0.0 … 0.0] | Letter spacing | ✅ | mapped |
+| `@UnderlineColor` | 877 (27) | token |  | ❓ | ignored |
+| `@UnderlineStyle` | 877 (27) | token |  | ❓ | ignored |
 
 ### `Block`
 
-13905 uses in 29 projects, in `Document`, `Content`; parents `Content`.
+15418 uses in 33 projects, in `Document`, `Content`; parents `Content`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 13905 (29) |  | One paragraph → `paragraphs[]` | ✅ | mapped |
+| (element) | 15418 (33) |  | One paragraph → `paragraphs[]` | ✅ | mapped |
 
 ### `BulletPicture`
 
-4144 uses in 10 projects, in `Document`, `Content`; parents `ListStyle`.
+4263 uses in 12 projects, in `Document`, `Content`; parents `ListStyle`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 4144 (10) |  | Picture bullet and its size | 🟡 | ignored |
-| `@Size` | 4144 (10) | token |  | ❓ | ignored |
+| (element) | 4263 (12) |  | Picture bullet and its size | 🟡 | ignored |
+| `@Size` | 4263 (12) | token |  | ❓ | ignored |
 
 ### `Content`
 
-12967 uses in 29 projects, in `Document`, `Content`; parents `Document`, `fmtText#xml`.
+14270 uses in 33 projects, in `Document`, `Content`; parents `Document`, `fmtText#xml`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 12967 (29) |  | Document body | ✅ | mapped |
+| (element) | 14270 (33) |  | Document body | ✅ | mapped |
 
 ### `Document`
 
-11611 uses in 29 projects, in `Document`; parents `text#xml`, `fmtText#xml`, `note#xml`, `slide@note#xml`, `tableCell@text#xml`.
+12914 uses in 33 projects, in `Document`; parents `text#xml`, `fmtText#xml`, `note#xml`, `slide@note#xml`, `tableCell@text#xml`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 11611 (29) |  | Root of a rich text document, escaped inside `text` / `fmtText` / `p` | ✅ | mapped |
+| (element) | 12914 (33) |  | Root of a rich text document, escaped inside `text` / `fmtText` / `p` | ✅ | mapped |
 
 ### `ListStyle`
 
-6819 uses in 28 projects, in `Document`, `Content`; parents `Style`.
+6989 uses in 30 projects, in `Document`, `Content`; parents `Style`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 6819 (28) |  | Bullets and numbering | ✅ | mapped |
-| `@BulletChar` | 4097 (10) | text |  | ❓ | ignored |
-| `@BulletFont` | 4938 (15) | text, token |  | ❓ | ignored |
-| `@Color` | 5901 (28) | color, token |  | ❓ | ignored |
-| `@ListType` | 6819 (28) | token | List kind | ✅ | mapped |
-| `@ListType` = `None` | 6218 (28) |  | No list | ✅ | mapped |
-| `@ListType` = `Bullet` | 587 (7) | with `<BulletPicture>`, `<BulletPicture>@Size`, `@BulletChar`, `@BulletFont`, `@Size` | Bullets | ✅ | mapped |
+| (element) | 6989 (30) |  | Bullets and numbering | ✅ | mapped |
+| `@BulletChar` | 4192 (12) | text |  | ❓ | ignored |
+| `@BulletFont` | 5074 (17) | text, token |  | ❓ | ignored |
+| `@Color` | 5968 (30) | color, token |  | ❓ | ignored |
+| `@ListType` | 6989 (30) | token | List kind | ✅ | mapped |
+| `@ListType` = `None` | 6360 (30) |  | No list | ✅ | mapped |
+| `@ListType` = `Bullet` | 615 (8) | with `<BulletPicture>`, `<BulletPicture>@Size`, `@BulletChar`, `@BulletFont`, `@Size` | Bullets | ✅ | mapped |
 | `@ListType` = `ListNumberedAsArabic` | 14 (1) | with `<BulletPicture>`, `<BulletPicture>@Size`, `@BulletFont` | Numbering kind | 🟡 | mapped |
-| `@ListTypeFormat` | 6713 (28) | token |  | ❓ | ignored |
-| `@ListTypeFormat` = `Plain` | 5807 (28) |  |  | ❓ | ignored |
-| `@ListTypeFormat` = `Parentheses` | 868 (9) | with `@BulletFont` |  | ❓ | ignored |
-| `@ListTypeFormat` = `Period` | 38 (2) | with `<BulletPicture>`, `<BulletPicture>@Size`, `@BulletFont` |  | ❓ | ignored |
-| `@Size` | 2834 (28) | int [75.0 … 100.0] |  | ❓ | ignored |
-| `@Start` | 6225 (28) | int [0.0 … 1.0] |  | ❓ | ignored |
+| `@ListTypeFormat` | 6860 (30) | token |  | ❓ | ignored |
+| `@ListTypeFormat` = `Plain` | 5884 (30) |  |  | ❓ | ignored |
+| `@ListTypeFormat` = `Parentheses` | 914 (11) | with `@BulletFont` |  | ❓ | ignored |
+| `@ListTypeFormat` = `Period` | 62 (3) | with `<BulletPicture>`, `<BulletPicture>@Size`, `@BulletFont` |  | ❓ | ignored |
+| `@Size` | 2869 (30) | int [75.0 … 100.0] |  | ❓ | ignored |
+| `@Start` | 6287 (30) | int [0.0 … 1.0] |  | ❓ | ignored |
 
 ### `Shadow`
 
-3465 uses in 27 projects, in `Document`, `Content`; parents `Style`, `BaseSpanStyle`.
+3514 uses in 29 projects, in `Document`, `Content`; parents `Style`, `BaseSpanStyle`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 3465 (27) |  | Text shadow: colour and offset | 🟡 | ignored |
-| `@Color` | 3465 (27) | token |  | ❓ | ignored |
-| `@Offset` | 3465 (27) | token |  | ❓ | ignored |
+| (element) | 3514 (29) |  | Text shadow: colour and offset | 🟡 | ignored |
+| `@Color` | 3514 (29) | token |  | ❓ | ignored |
+| `@Offset` | 3514 (29) | token |  | ❓ | ignored |
 
 ### `Span`
 
-12431 uses in 29 projects, in `Document`, `Content`; parents `Block`.
+13950 uses in 33 projects, in `Document`, `Content`; parents `Block`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 12431 (29) |  | One run of text → `runs[]` | ✅ | mapped |
-| `@Text` | 12431 (29) | bool, empty, float, int, path, text, token [1.0 … 2004.0] | The run's text | ✅ | mapped |
+| (element) | 13950 (33) |  | One run of text → `runs[]` | ✅ | mapped |
+| `@Text` | 13950 (33) | bool, empty, float, int, path, text, token [0.0 … 2004.0] | The run's text | ✅ | mapped |
 
 ### `Style`
 
-21994 uses in 29 projects, in `Document`, `Content`; parents `Block`, `Span`.
+24210 uses in 33 projects, in `Document`, `Content`; parents `Block`, `Span`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21994 (29) |  | Paragraph or run formatting | ✅ | mapped |
-| `@BackgroundColor` | 6052 (28) | token |  | ❓ | ignored |
-| `@CustomTabStops` | 902 (25) | empty |  | ❓ | ignored |
-| `@DefaultTabStop` | 2787 (28) | float, int [48.0 … 127.99999] |  | ❓ | ignored |
-| `@DisplayCase` | 6213 (28) | token |  | ❓ | ignored |
-| `@DisplayCase` = `AsIs` | 6193 (28) | with `@Elevation`, `@FontFamily`, `@FontIsBold`, `@FontIsItalic`, `@FontIsStrikeout` |  | ❓ | ignored |
-| `@DisplayCase` = `Upper` | 20 (1) | with `@FontFamily`, `@FontSize`, `<Shadow>`, `<Shadow>@Color`, `<Shadow>@Offset` |  | ❓ | ignored |
-| `@Elevation` | 6310 (28) | token |  | ❓ | ignored |
-| `@FirstLineMargin` | 6872 (28) | float, int [0.0 … 36.0] |  | ❓ | ignored |
-| `@FlowDirection` | 6562 (28) | token |  | ❓ | ignored |
-| `@FontFamily` | 9374 (29) | text, token | Font → `font` | ✅ | mapped |
-| `@FontIsBold` | 8266 (28) | bool | Bold | ✅ | mapped |
-| `@FontIsItalic` | 6388 (28) | bool | Italic | ✅ | mapped |
-| `@FontIsStrikeout` | 6372 (28) | bool | Strike-through | ✅ | mapped |
-| `@FontIsUnderline` | 6379 (28) | bool | Underline | ✅ | mapped |
-| `@FontSize` | 8868 (29) | float, int [5.76 … 130.0] | Size in points → px (× 4/3) | ✅ | mapped |
-| `@ForegroundColor` | 9209 (29) | color, token | Text colour | ✅ | mapped |
-| `@IgnoreKerningTable` | 2623 (27) | bool |  | ❓ | ignored |
-| `@IndentSize` | 27 (3) | int [36.0 … 36.0] |  | ❓ | ignored |
-| `@Justification` | 7532 (29) | token | Paragraph alignment | ✅ | mapped |
-| `@Justification` = `Left` | 4277 (25) | with `@FirstLineMargin`, `@LeadingMargin`, `@LineSpacing`, `@LineSpacingRule`, `@SpacingAfter` | Left, Center, Right, Justify | ✅ | mapped |
-| `@Justification` = `Center` | 3184 (29) | with `@LineSpacing`, `<ListStyle>`, `<ListStyle>@ListType`, `@FirstLineMargin`, `@LeadingMargin` | Left, Center, Right, Justify | ✅ | mapped |
-| `@Justification` = `Right` | 63 (5) | with `@ListLevel`, `@FirstLineMargin`, `@LeadingMargin`, `@LineSpacing`, `@LineSpacingRule` | Left, Center, Right, Justify | ✅ | mapped |
+| (element) | 24210 (33) |  | Paragraph or run formatting | ✅ | mapped |
+| `@BackgroundColor` | 6213 (32) | token |  | ❓ | ignored |
+| `@CustomTabStops` | 939 (27) | empty |  | ❓ | ignored |
+| `@DefaultTabStop` | 3154 (30) | float, int [48.0 … 127.99999] |  | ❓ | ignored |
+| `@DisplayCase` | 6277 (30) | token |  | ❓ | ignored |
+| `@DisplayCase` = `AsIs` | 6256 (30) | with `@Elevation`, `@FontFamily`, `@FontIsBold`, `@FontIsItalic`, `@FontIsStrikeout` |  | ❓ | ignored |
+| `@DisplayCase` = `Upper` | 21 (2) | with `@FontFamily`, `@FontSize` |  | ❓ | ignored |
+| `@Elevation` | 6487 (30) | token |  | ❓ | ignored |
+| `@FirstLineMargin` | 6957 (30) | float, int [0.0 … 36.0] |  | ❓ | ignored |
+| `@FlowDirection` | 6670 (31) | token |  | ❓ | ignored |
+| `@FontFamily` | 10014 (33) | text, token | Font → `font` | ✅ | mapped |
+| `@FontIsBold` | 8584 (32) | bool | Bold | ✅ | mapped |
+| `@FontIsItalic` | 6590 (31) | bool | Italic | ✅ | mapped |
+| `@FontIsStrikeout` | 6559 (30) | bool | Strike-through | ✅ | mapped |
+| `@FontIsUnderline` | 6568 (30) | bool | Underline | ✅ | mapped |
+| `@FontSize` | 9727 (33) | float, int [5.76 … 130.0] | Size in points → px (× 4/3) | ✅ | mapped |
+| `@ForegroundColor` | 10057 (33) | color, token | Text colour | ✅ | mapped |
+| `@IgnoreKerningTable` | 2637 (29) | bool |  | ❓ | ignored |
+| `@IndentSize` | 60 (5) | int [36.0 … 36.0] |  | ❓ | ignored |
+| `@Justification` | 7896 (33) | token | Paragraph alignment | ✅ | mapped |
+| `@Justification` = `Left` | 4373 (28) | with `@LineSpacing`, `@LineSpacingRule`, `@FirstLineMargin`, `@LeadingMargin`, `@SpacingAfter` | Left, Center, Right, Justify | ✅ | mapped |
+| `@Justification` = `Center` | 3418 (33) | with `@LineSpacing`, `@LineSpacingRule`, `<ListStyle>`, `<ListStyle>@ListType`, `@FirstLineMargin` | Left, Center, Right, Justify | ✅ | mapped |
+| `@Justification` = `Right` | 97 (7) | with `@ListLevel` | Left, Center, Right, Justify | ✅ | mapped |
 | `@Justification` = `Justify` | 8 (1) | with `<ListStyle>`, `<ListStyle>@BulletChar`, `<ListStyle>@BulletFont`, `<ListStyle>@Color`, `<ListStyle>@ListType` | Left, Center, Right, Justify | ✅ | mapped |
-| `@LanguageId` | 2623 (27) | int [0.0 … 0.0] |  | ❓ | ignored |
-| `@LeadingMargin` | 6900 (28) | float, int [0.0 … 54.0] |  | ❓ | ignored |
-| `@LineSpacing` | 6731 (28) | float, int [10.799999 … 70.4] | Line spacing value: `Multiple` in twentieths of a line (`Single` rows carry 20), `Exactly` / `AtLeast` in points like font sizes → `line_spacing` against the paragraph's font size | 🟡 | mapped |
-| `@LineSpacingRule` | 6935 (28) | token | Line spacing rule → `line_spacing` | ✅ | mapped |
-| `@LineSpacingRule` = `Multiple` | 3618 (28) | with `@LineSpacing`, `@SpacingAfter`, `@SpacingBefore`, `<ListStyle>`, `<ListStyle>@ListType` | Single, 1.5, Double, … | ✅ | mapped |
-| `@LineSpacingRule` = `Exactly` | 2103 (4) | with `@LineSpacing`, `@FirstLineMargin`, `@Justification`, `@LeadingMargin`, `@ListLevel` | Single, 1.5, Double, … | ✅ | mapped |
-| `@LineSpacingRule` = `Single` | 1142 (10) | with `@FirstLineMargin`, `@LeadingMargin`, `@SpacingAfter`, `@LineSpacing`, `<ListStyle>` | Single, 1.5, Double, … | ✅ | mapped |
-| `@LineSpacingRule` = `SinglePt5` | 56 (3) | with `@Justification`, `<ListStyle>`, `<ListStyle>@BulletChar`, `<ListStyle>@BulletFont`, `<ListStyle>@ListType` | Single, 1.5, Double, … | ✅ | mapped |
-| `@LineSpacingRule` = `AtLeast` | 16 (2) | with `<ListStyle>`, `<ListStyle>@BulletChar`, `<ListStyle>@BulletFont`, `<ListStyle>@ListType`, `<ListStyle>@ListTypeFormat` | Single, 1.5, Double, … | ✅ | mapped |
-| `@LinkColor` | 9179 (29) | color, token |  | ❓ | ignored |
-| `@LinkId` | 8 (2) | guid |  | ❓ | ignored |
-| `@ListLevel` | 6280 (28) | int [0.0 … 2.0] | List indent level | ✅ | mapped |
-| `@Spacing` | 6843 (28) | float, int [-1.5 … 7.0] | Letter spacing | ✅ | mapped |
-| `@SpacingAfter` | 6664 (28) | float, int [0.0 … 18.0] | Space below the paragraph → `space_after` | ✅ | mapped |
-| `@SpacingBefore` | 6597 (28) | float, int [0.0 … 29.5300064] | Space above the paragraph → `space_before` | ✅ | mapped |
-| `@StyleKey` | 181 (3) | text, token | The paragraph's master text style (`P`, `H1` … `H4`); none means `P`; linked to the built-in style | ✅ | mapped |
-| `@TrailingMargin` | 6443 (28) | int [0.0 … 0.0] |  | ❓ | ignored |
-| `@UnderlineColor` | 2623 (27) | token |  | ❓ | ignored |
-| `@UnderlineStyle` | 2623 (27) | token |  | ❓ | ignored |
+| `@LanguageId` | 2637 (29) | int [0.0 … 0.0] |  | ❓ | ignored |
+| `@LeadingMargin` | 7013 (30) | float, int [0.0 … 54.0] |  | ❓ | ignored |
+| `@LineSpacing` | 6956 (31) | float, int [10.799999 … 70.4] | Line spacing value: `Multiple` in twentieths of a line (`Single` rows carry 20), `Exactly` / `AtLeast` in points like font sizes → `line_spacing` against the paragraph's font size | 🟡 | mapped |
+| `@LineSpacingRule` | 7164 (31) | token | Line spacing rule → `line_spacing` | ✅ | mapped |
+| `@LineSpacingRule` = `Multiple` | 3721 (30) | with `@LineSpacing`, `@SpacingAfter`, `@SpacingBefore`, `<ListStyle>`, `<ListStyle>@ListType` | Single, 1.5, Double, … | ✅ | mapped |
+| `@LineSpacingRule` = `Exactly` | 2157 (5) | with `@LineSpacing`, `@Justification`, `@SpacingAfter`, `@SpacingBefore`, `@FirstLineMargin` | Single, 1.5, Double, … | ✅ | mapped |
+| `@LineSpacingRule` = `Single` | 1160 (12) | with `@FirstLineMargin`, `@LeadingMargin`, `@SpacingAfter`, `@LineSpacing`, `@SpacingBefore` | Single, 1.5, Double, … | ✅ | mapped |
+| `@LineSpacingRule` = `SinglePt5` | 109 (5) | with `@Justification`, `@LineSpacing` | Single, 1.5, Double, … | ✅ | mapped |
+| `@LineSpacingRule` = `AtLeast` | 17 (3) | with `<ListStyle>`, `<ListStyle>@BulletChar`, `<ListStyle>@BulletFont`, `<ListStyle>@ListType`, `<ListStyle>@ListTypeFormat` | Single, 1.5, Double, … | ✅ | mapped |
+| `@LinkColor` | 9997 (33) | color, token |  | ❓ | ignored |
+| `@LinkId` | 11 (3) | guid |  | ❓ | ignored |
+| `@ListLevel` | 6377 (30) | int [0.0 … 2.0] | List indent level | ✅ | mapped |
+| `@Spacing` | 7014 (30) | float, int [-1.5 … 7.0] | Letter spacing | ✅ | mapped |
+| `@SpacingAfter` | 6840 (30) | float, int [0.0 … 18.0] | Space below the paragraph → `space_after` | ✅ | mapped |
+| `@SpacingBefore` | 6773 (30) | float, int [0.0 … 29.5300064] | Space above the paragraph → `space_before` | ✅ | mapped |
+| `@StyleKey` | 360 (7) | text, token | The paragraph's master text style (`P`, `H1` … `H4`); none means `P`; linked to the built-in style | ✅ | mapped |
+| `@TrailingMargin` | 6538 (30) | int [0.0 … 0.0] |  | ❓ | ignored |
+| `@UnderlineColor` | 2637 (29) | token |  | ❓ | ignored |
+| `@UnderlineStyle` | 2637 (29) | token |  | ❓ | ignored |
 
 ### `autoScrollMrgn`
 
-138 uses in 9 projects, in `sld`; parents `multiChoiceIntr`, `freePickOneIntr`, `dragDropIntr`, `rsltsIntr`, `trueFalseIntr`, `freePickManyIntr`, … 1 more.
+151 uses in 11 projects, in `sld`; parents `multiChoiceIntr`, `freePickOneIntr`, `dragDropIntr`, `rsltsIntr`, `trueFalseIntr`, `freePickManyIntr`, … 1 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 138 (9) |  | Auto-scroll margin | 🟡 | ignored |
-| `@h` | 138 (9) | int [0.0 … 0.0] |  | ❓ | ignored |
-| `@w` | 138 (9) | int [0.0 … 0.0] |  | ❓ | ignored |
+| (element) | 151 (11) |  | Auto-scroll margin | 🟡 | ignored |
+| `@h` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
+| `@w` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
 
 ### `autoScrollPos`
 
-138 uses in 9 projects, in `sld`; parents `multiChoiceIntr`, `freePickOneIntr`, `dragDropIntr`, `rsltsIntr`, `trueFalseIntr`, `freePickManyIntr`, … 1 more.
+151 uses in 11 projects, in `sld`; parents `multiChoiceIntr`, `freePickOneIntr`, `dragDropIntr`, `rsltsIntr`, `trueFalseIntr`, `freePickManyIntr`, … 1 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 138 (9) |  | Auto-scroll position | 🟡 | ignored |
-| `@x` | 138 (9) | int [0.0 … 0.0] |  | ❓ | ignored |
-| `@y` | 138 (9) | int [0.0 … 0.0] |  | ❓ | ignored |
+| (element) | 151 (11) |  | Auto-scroll position | 🟡 | ignored |
+| `@x` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
+| `@y` | 151 (11) | int [0.0 … 0.0] |  | ❓ | ignored |
 
 ### `fmtText`
 
@@ -203,45 +205,45 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `hLink`
 
-24573 uses in 29 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `btnPh`, `pic`, `feedBackBtn`, … 50 more.
+28034 uses in 33 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `btnPh`, `radio`, `pic`, `feedBackBtn`, … 54 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 24573 (29) |  | Hyperlink: enabled and its trigger | 🟡 | ignored |
-| `@enabled` | 24573 (29) | bool |  | ❓ | ignored |
-| `@trigG` | 24573 (29) | guid |  | ❓ | ignored |
+| (element) | 28034 (33) |  | Hyperlink: enabled and its trigger | 🟡 | ignored |
+| `@enabled` | 28034 (33) | bool |  | ❓ | ignored |
+| `@trigG` | 28034 (33) | guid |  | ❓ | ignored |
 
 ### `hLinkLst`
 
-20842 uses in 29 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `btnPh`, `feedBackBtn`, `linePath`, … 35 more.
+23774 uses in 33 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `btnPh`, `radio`, `feedBackBtn`, `linePath`, … 38 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 20842 (29) |  | Hyperlinks of the text | 🟡 | ignored |
+| (element) | 23774 (33) |  | Hyperlinks of the text | 🟡 | ignored |
 
 ### `langText`
 
-11984 uses in 5 projects, in `sld`, `layout`, `master`; parents `feedBackBtn`, `linePath`, `radio`, `textBox`, `roundRect`, `group`, … 31 more.
+15099 uses in 9 projects, in `sld`, `layout`, `master`; parents `feedBackBtn`, `textBox`, `radio`, `linePath`, `roundRect`, `importedVector`, … 37 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 11984 (5) |  | Text per language (localization) | 🟡 | ignored |
+| (element) | 15099 (9) |  | Text per language (localization) | 🟡 | ignored |
 
 ### `localizedIsTextSet`
 
-562 uses in 2 projects, in `sld`; parents `feedbackTextBox`.
+566 uses in 3 projects, in `sld`; parents `feedbackTextBox`.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 562 (2) |  |  | ❓ | ignored |
+| (element) | 566 (3) |  |  | ❓ | ignored |
 
 ### `localizedPlainText`
 
-10437 uses in 5 projects, in `sld`, `layout`, `master`; parents `feedBackBtn`, `linePath`, `radio`, `textBox`, `roundRect`, `feedbackTextBox`, … 25 more.
+12808 uses in 9 projects, in `sld`, `layout`, `master`; parents `textBox`, `feedBackBtn`, `radio`, `linePath`, `roundRect`, `importedVector`, … 31 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 10437 (5) |  | Translated plain text | 🟡 | ignored |
+| (element) | 12808 (9) |  | Translated plain text | 🟡 | ignored |
 
 ### `localizedText`
 
@@ -253,15 +255,15 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `margins`
 
-19104 uses in 29 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `feedBackBtn`, `linePath`, `btnPh`, … 42 more.
+21722 uses in 33 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `feedBackBtn`, `linePath`, `btnPh`, … 45 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 19104 (29) |  | Inner margins; in a table cell style → `margins` | 🟡 | mapped |
-| `@b` | 19104 (29) | int [0.0 … 67.0] | Bottom margin, pixels | 🟡 | mapped |
-| `@l` | 19104 (29) | int [0.0 … 67.0] | Left margin, pixels | 🟡 | mapped |
-| `@r` | 19104 (29) | int [0.0 … 67.0] | Right margin, pixels | 🟡 | mapped |
-| `@t` | 19104 (29) | int [0.0 … 67.0] | Top margin, pixels | 🟡 | mapped |
+| (element) | 21722 (33) |  | Inner margins; in a table cell style → `margins` | 🟡 | mapped |
+| `@b` | 21722 (33) | int [0.0 … 67.0] | Bottom margin, pixels | 🟡 | mapped |
+| `@l` | 21722 (33) | int [0.0 … 67.0] | Left margin, pixels | 🟡 | mapped |
+| `@r` | 21722 (33) | int [0.0 … 67.0] | Right margin, pixels | 🟡 | mapped |
+| `@t` | 21722 (33) | int [0.0 … 67.0] | Top margin, pixels | 🟡 | mapped |
 
 ### `p`
 
@@ -281,32 +283,32 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 ### `parLst`
 
-21043 uses in 29 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `btnPh`, `feedBackBtn`, `linePath`, … 44 more.
+23995 uses in 33 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `btnPh`, `radio`, `feedBackBtn`, `linePath`, … 47 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21043 (29) |  | Per-paragraph documents; win over `text` | ✅ | mapped |
+| (element) | 23995 (33) |  | Per-paragraph documents; win over `text` | ✅ | mapped |
 
 ### `plain`
 
-19488 uses in 29 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `linePath`, `btnPh`, `feedBackBtn`, … 44 more.
+22212 uses in 33 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `btnPh`, `radio`, `linePath`, `feedBackBtn`, … 47 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 19488 (29) |  | Plain text copy; used when no rich text exists (layout placeholder text) and for question prompts | ✅ | mapped |
-| (text) | 11035 (29) | bool, float, int, path, text, token [1.0 … 2004.0] | The text | ✅ | mapped |
+| (element) | 22212 (33) |  | Plain text copy; used when no rich text exists (layout placeholder text) and for question prompts | ✅ | mapped |
+| (text) | 12725 (33) | bool, float, int, path, text, token [0.0 … 2004.0] | The text | ✅ | mapped |
 
 ### `textMargin`
 
-21043 uses in 29 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `radio`, `btnPh`, `feedBackBtn`, `linePath`, … 44 more.
+23995 uses in 33 projects, in `sld`, `layout`, `master`; parents `roundRect`, `textBox`, `btnPh`, `radio`, `feedBackBtn`, `linePath`, … 47 more.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 21043 (29) |  | Text margins (left, top, right, bottom) | 🟡 | ignored |
-| `@b` | 21043 (29) | int [-1.0 … 50.0] |  | ❓ | ignored |
-| `@l` | 21043 (29) | int [-1.0 … 140.0] |  | ❓ | ignored |
-| `@r` | 21043 (29) | int [-1.0 … 800.0] |  | ❓ | ignored |
-| `@t` | 21043 (29) | int [-1.0 … 40.0] |  | ❓ | ignored |
+| (element) | 23995 (33) |  | Text margins (left, top, right, bottom) | 🟡 | ignored |
+| `@b` | 23995 (33) | int [-1.0 … 50.0] |  | ❓ | ignored |
+| `@l` | 23995 (33) | int [-1.0 … 140.0] |  | ❓ | ignored |
+| `@r` | 23995 (33) | int [-1.0 … 800.0] |  | ❓ | ignored |
+| `@t` | 23995 (33) | int [-1.0 … 40.0] |  | ❓ | ignored |
 
 ### `txtHlink`
 

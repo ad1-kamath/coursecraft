@@ -4,6 +4,7 @@ mod intersections_drag;
 mod layers_states;
 mod navigation;
 mod questions;
+mod restart;
 
 #[cfg(test)]
 pub(crate) use questions::sequence_order;
@@ -19,7 +20,7 @@ use coursecraft_course::{
 
 use crate::{
     Clock, CueProgress, Effect, Input, MAX_EVENTS_PER_INPUT, MediaOp, MediaPlaybackState, Player,
-    SeekTarget, sample_motion_path,
+    SeekTarget, resting_pose,
 };
 
 /// An event waiting to be matched against triggers, tagged with the slide
@@ -1423,6 +1424,12 @@ impl<'c> Player<'c> {
                 q.clear();
                 out.push(Effect::Exit);
             }
+            Action::RestartCourse => {
+                if self.st.exited {
+                    return;
+                }
+                self.restart_course(q, out);
+            }
             Action::OpenUrl { url } => out.push(Effect::OpenUrl { url: url.clone() }),
             Action::RunJavaScript { code } => {
                 out.push(Effect::RunJavaScript { code: code.clone() })
@@ -2073,21 +2080,16 @@ impl<'c> Player<'c> {
             );
             return;
         };
-        let current_offset = if let Some(running) = self.st.running_paths.get(object_id) {
-            sample_motion_path(&running.path, running.elapsed_ms, running.from, obj.frame)
-        } else {
-            self.st
-                .object_offsets
-                .get(object_id)
-                .copied()
-                .unwrap_or((0.0, 0.0))
-        };
+        let current = self.motion_pose(obj);
+        // The rested rotation now travels with the path.
+        self.st.object_rotations.remove(object_id);
         self.st.running_paths.insert(
             object_id.to_owned(),
             crate::RunningPath {
                 path,
                 elapsed_ms: 0,
-                from: current_offset,
+                from: current.offset,
+                from_rotation: current.rotation_deg,
             },
         );
     }
@@ -3407,20 +3409,29 @@ impl<'c> Player<'c> {
                 continue;
             }
             running.elapsed_ms = running.elapsed_ms.saturating_add(dt);
-            if running.elapsed_ms >= running.path.duration_ms {
-                let end_point = running.path.points.last().copied().unwrap_or_default();
-                let resting = if running.path.relative {
-                    (running.from.0 + end_point.x, running.from.1 + end_point.y)
-                } else {
-                    (end_point.x - obj.frame.x, end_point.y - obj.frame.y)
-                };
+            if running.elapsed_ms >= running.path.run_ms() {
+                let resting = resting_pose(
+                    &running.path,
+                    running.from,
+                    running.from_rotation,
+                    obj.frame,
+                );
                 completed.push((obj_id.clone(), running.path.id.clone(), resting));
             }
         }
 
         for (obj_id, path_id, resting) in completed {
             self.st.running_paths.remove(&obj_id);
-            self.st.object_offsets.insert(obj_id.clone(), resting);
+            self.st
+                .object_offsets
+                .insert(obj_id.clone(), resting.offset);
+            if resting.rotation_deg == 0.0 || !resting.rotation_deg.is_finite() {
+                self.st.object_rotations.remove(&obj_id);
+            } else {
+                self.st
+                    .object_rotations
+                    .insert(obj_id.clone(), resting.rotation_deg);
+            }
             self.push(
                 q,
                 Event::AnimationCompletes {

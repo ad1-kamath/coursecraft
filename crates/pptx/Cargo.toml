@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 coursecraft-course.workspace = true
 coursecraft-media.workspace = true
+coursecraft-open-fonts.workspace = true
 quick-xml.workspace = true
 thiserror.workspace = true
 zip.workspace = true

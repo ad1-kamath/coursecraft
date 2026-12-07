@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 use std::mem::size_of;
 
 use coursecraft_course::{
-    BackgroundAudio, BankDraw, Color, Course, EditorSettings, FontFace, GlossaryEntry, Group,
-    Layer, MotionPath, NamedTextStyle, Object, ObjectKind, PlayerSettings, Question, QuestionBank,
-    QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue, SlidePlayerOverrides,
-    StateDef, Theme, TrackingSettings, Transition, Trigger, VariableDef,
+    BackgroundAudio, BankDraw, Color, Course, EditorSettings, FillStyle, FontFace, GlossaryEntry,
+    Group, Layer, MotionPath, NamedTextStyle, Object, ObjectKind, PlayerSettings, Question,
+    QuestionBank, QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue,
+    SlidePlayerOverrides, StateDef, Theme, TrackingSettings, Transition, Trigger, VariableDef,
 };
 
 use crate::{EngineError, Result};
@@ -151,6 +151,7 @@ pub(crate) struct SlideFieldPatch {
     pub(crate) title: Option<String>,
     pub(crate) duration_ms: Option<u32>,
     pub(crate) background: Option<Option<Color>>,
+    pub(crate) background_fill: Option<Option<FillStyle>>,
     pub(crate) groups: Option<Vec<Group>>,
     pub(crate) triggers: Option<Vec<Trigger>>,
     pub(crate) cue_points: Option<Vec<SlideCue>>,
@@ -173,6 +174,7 @@ impl SlideFieldPatch {
             title: p_title,
             duration_ms: p_duration_ms,
             background: p_background,
+            background_fill: p_background_fill,
             groups: p_groups,
             triggers: p_triggers,
             cue_points: p_cue_points,
@@ -191,6 +193,7 @@ impl SlideFieldPatch {
             title,
             duration_ms,
             background,
+            background_fill,
             objects: _,
             layers: _,
             groups,
@@ -210,6 +213,7 @@ impl SlideFieldPatch {
         swap_if_some(p_title, title);
         swap_if_some(p_duration_ms, duration_ms);
         swap_if_some(p_background, background);
+        swap_if_some(p_background_fill, background_fill);
         swap_if_some(p_groups, groups);
         swap_if_some(p_triggers, triggers);
         swap_if_some(p_cue_points, cue_points);
@@ -237,6 +241,12 @@ impl SlideFieldPatch {
         }
         if let Some(Some(bg)) = &self.background {
             total = total.saturating_add(bg.0.capacity());
+        }
+        if let Some(Some(fill)) = &self.background_fill {
+            total = total.saturating_add(size_of::<FillStyle>());
+            if let Some(src) = fill.picture_src() {
+                total = total.saturating_add(src.len());
+            }
         }
         if let Some(groups) = &self.groups {
             total = total.saturating_add(estimate_groups(groups));
@@ -306,6 +316,7 @@ impl SlideDelta {
             title: b_title,
             duration_ms: b_duration_ms,
             background: b_background,
+            background_fill: b_background_fill,
             objects: b_objects,
             layers: mut b_layers,
             groups: b_groups,
@@ -326,6 +337,7 @@ impl SlideDelta {
             title: a_title,
             duration_ms: a_duration_ms,
             background: a_background,
+            background_fill: a_background_fill,
             objects: a_objects,
             layers: a_layers,
             groups: a_groups,
@@ -346,6 +358,7 @@ impl SlideDelta {
             || b_title != *a_title
             || b_duration_ms != *a_duration_ms
             || b_background != *a_background
+            || b_background_fill != *a_background_fill
             || b_groups != *a_groups
             || b_triggers != *a_triggers
             || b_cue_points != *a_cue_points
@@ -372,6 +385,7 @@ impl SlideDelta {
                 title: diff_field(b_title, a_title, &mut any),
                 duration_ms: diff_field(b_duration_ms, a_duration_ms, &mut any),
                 background: diff_field(b_background, a_background, &mut any),
+                background_fill: diff_field(b_background_fill, a_background_fill, &mut any),
                 groups: diff_field(b_groups, a_groups, &mut any),
                 triggers: diff_field(b_triggers, a_triggers, &mut any),
                 cue_points: diff_field(b_cue_points, a_cue_points, &mut any),
@@ -405,6 +419,7 @@ impl SlideDelta {
         }
 
         Some(Self::FullSlide(Box::new(Slide {
+            background_fill: b_background_fill,
             hide_from_menu: b_hide_from_menu,
             id: b_id,
             uid: b_uid,
@@ -2878,7 +2893,10 @@ pub(crate) fn estimate_object(obj: &Object) -> usize {
         obj.motion_paths
             .capacity()
             .saturating_mul(size_of::<MotionPath>()),
-        |acc, mp| acc.saturating_add(estimate_vec_plain(&mp.points)),
+        |acc, mp| {
+            acc.saturating_add(estimate_vec_plain(&mp.points))
+                .saturating_add(estimate_vec_plain(&mp.controls))
+        },
     );
     size_of::<Object>()
         .saturating_add(obj.id.capacity())
@@ -3013,6 +3031,26 @@ mod tests {
         Scoring, SeekMode, ShapeKind, SlideTarget, TextStyle, Timing, TransitionEffect, Value,
     };
 
+    #[test]
+    fn estimate_object_counts_motion_path_controls() {
+        // M76: curved motion paths keep their control points in the undo memory estimate.
+        let mut obj = sample_object("mp", 0.0);
+        let point = coursecraft_course::Point { x: 0.0, y: 0.0 };
+        obj.motion_paths = vec![
+            serde_json::from_value(serde_json::json!({
+                "id": "p1",
+                "points": [{ "x": 0, "y": 0 }, { "x": 10, "y": 10 }],
+            }))
+            .expect("motion path"),
+        ];
+        let straight = estimate_object(&obj);
+        obj.motion_paths[0].controls = vec![Some([point, point]); 50];
+        assert_eq!(
+            estimate_object(&obj),
+            straight + 50 * size_of::<Option<[coursecraft_course::Point; 2]>>()
+        );
+    }
+
     fn sample_object(id: &str, x: f32) -> Object {
         Object {
             id: id.to_owned(),
@@ -3082,6 +3120,7 @@ mod tests {
             title: "Slide 1".to_owned(),
             duration_ms: 5000,
             background: None,
+            background_fill: None,
             objects: vec![
                 sample_object("o1", 10.0),
                 sample_object("o2", 120.0),
@@ -4038,6 +4077,7 @@ mod tests {
             title: Some("Mutated Slide".to_owned()),
             duration_ms: None,
             background: None,
+            background_fill: None,
             groups: None,
             triggers: None,
             cue_points: None,

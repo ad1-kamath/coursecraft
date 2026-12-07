@@ -30,6 +30,10 @@ pub(crate) enum PendingAction {
     ImportPptx,
     /// Import a specific PowerPoint file (for example from drag-and-drop).
     ImportPptxPath(PathBuf),
+    /// Pick a SCORM package (`.zip`) to import.
+    ImportScorm,
+    /// Import SCORM package bytes already read from this file (for example from drag-and-drop).
+    ImportScormBytes(PathBuf, Vec<u8>),
     /// Open this kept version as a new, unsaved copy.
     OpenVersion(PathBuf),
 }
@@ -81,6 +85,51 @@ pub(crate) fn title_changed(last: &mut Option<String>, title: &str) -> bool {
     }
     *last = Some(title.to_owned());
     true
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ScormZipRead {
+    Ready(Vec<u8>),
+    TooLarge(u64),
+    NotScorm,
+}
+
+/// Read a `.zip` file when it is a SCORM package (a zip with `imsmanifest.xml` at its root) and
+/// does not exceed `max_bytes`.
+pub(crate) fn read_scorm_zip_with_cap(path: &Path, max_bytes: u64) -> ScormZipRead {
+    if !has_extension_ignore_ascii_case(path, "zip") {
+        return ScormZipRead::NotScorm;
+    }
+    let Ok(meta) = std::fs::metadata(path) else {
+        return ScormZipRead::NotScorm;
+    };
+    if meta.len() > max_bytes {
+        return ScormZipRead::TooLarge(meta.len());
+    }
+    match std::fs::read(path) {
+        Ok(bytes) if coursecraft_scorm_import::looks_like_scorm(&bytes) => {
+            ScormZipRead::Ready(bytes)
+        }
+        _ => ScormZipRead::NotScorm,
+    }
+}
+
+/// The bytes of a `.zip` file when it is a SCORM package (a zip with `imsmanifest.xml` at its
+/// root). An unreadable or other file gives `ScormZipRead::NotScorm`, so it takes the usual path
+/// and error; a zip over the package size cap gives `ScormZipRead::TooLarge`.
+fn read_scorm_zip(path: &Path) -> ScormZipRead {
+    read_scorm_zip_with_cap(
+        path,
+        coursecraft_scorm_import::Limits::default().max_total_bytes,
+    )
+}
+
+/// The course title an import falls back to: the file name without its extension.
+fn import_title(path: &Path) -> String {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Imported course")
+        .to_owned()
 }
 
 /// Restore prompt for `path` when a newer autosave exists next to it.
@@ -270,6 +319,7 @@ impl EditorApp {
             publish_worker: None,
             export_rx: None,
             export_review_rx: None,
+            scorm_import_job_rx: None,
             system_fonts_rx: Some(fonts_rx),
             system_font_index: None,
             system_voices_rx: None,
@@ -404,10 +454,10 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.ttf, *.otf)",
+                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
-                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "ttf", "otf",
+                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "srt", "ttf", "otf",
                 ],
             )
             .pick_files()
@@ -421,10 +471,10 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.ttf, *.otf)",
+                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
-                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "ttf", "otf",
+                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "srt", "ttf", "otf",
                 ],
             )
             .pick_file()
@@ -832,6 +882,17 @@ impl EditorApp {
             }
             return;
         }
+        match read_scorm_zip(&path) {
+            ScormZipRead::Ready(bytes) => {
+                self.start_import_scorm_bytes(bytes, import_title(&path));
+                return;
+            }
+            ScormZipRead::TooLarge(_) => {
+                self.report_scorm_too_large();
+                return;
+            }
+            ScormZipRead::NotScorm => {}
+        }
         if let Some(prompt) = restore_prompt_for_path(&path) {
             self.restore_prompt = Some(prompt);
         } else {
@@ -910,6 +971,14 @@ impl EditorApp {
             }
             PendingAction::ImportPptxPath(path) => {
                 self.import_pptx_file(&path);
+            }
+            PendingAction::ImportScorm => {
+                if let Some(path) = files::pick_scorm_file() {
+                    self.import_scorm_file(&path);
+                }
+            }
+            PendingAction::ImportScormBytes(path, bytes) => {
+                self.start_import_scorm_bytes(bytes, import_title(&path));
             }
         }
     }
@@ -1145,6 +1214,15 @@ impl EditorApp {
         }
     }
 
+    /// Run an import that replaces the course now, or after the unsaved-changes prompt.
+    fn start_import(&mut self, action: PendingAction, ctx: &egui::Context) {
+        if self.project.is_dirty(&self.editor.session) {
+            self.pending_action = Some(action);
+        } else {
+            self.execute_pending_action(action, ctx);
+        }
+    }
+
     pub(crate) fn handle_request(&mut self, req: EditorRequest, ctx: &egui::Context) {
         // A manual save has the whole window; nothing else runs until it ends.
         if self.is_saving() || self.is_blocked_file_request(&req) {
@@ -1325,13 +1403,8 @@ impl EditorApp {
                     }
                 }
             }
-            EditorRequest::PickPptx => {
-                if self.project.is_dirty(&self.editor.session) {
-                    self.pending_action = Some(PendingAction::ImportPptx);
-                } else {
-                    self.execute_pending_action(PendingAction::ImportPptx, ctx);
-                }
-            }
+            EditorRequest::PickPptx => self.start_import(PendingAction::ImportPptx, ctx),
+            EditorRequest::PickScorm => self.start_import(PendingAction::ImportScorm, ctx),
             EditorRequest::PickDocument => {
                 if let Some(path) = files::pick_document_file() {
                     let name = path
@@ -1358,6 +1431,9 @@ impl EditorApp {
             }
             EditorRequest::SaveTranslation { xliff } => {
                 self.save_translation(&xliff);
+            }
+            EditorRequest::SaveText { text, file_name } => {
+                self.save_text(&text, &file_name);
             }
             EditorRequest::SaveImage {
                 png,
@@ -1665,6 +1741,20 @@ impl EditorApp {
                 self.guard_unsaved(PendingAction::ImportPptxPath(path.to_path_buf()), ctx);
                 continue;
             }
+            match read_scorm_zip(path) {
+                ScormZipRead::Ready(bytes) => {
+                    self.guard_unsaved(
+                        PendingAction::ImportScormBytes(path.to_path_buf(), bytes),
+                        ctx,
+                    );
+                    continue;
+                }
+                ScormZipRead::TooLarge(_) => {
+                    self.report_scorm_too_large();
+                    continue;
+                }
+                ScormZipRead::NotScorm => {}
+            }
             if lower.ends_with(".story") {
                 if coursecraft_story::IMPORT_ENABLED {
                     self.guard_unsaved(PendingAction::OpenPath(path.to_path_buf()), ctx);
@@ -1681,7 +1771,7 @@ impl EditorApp {
                 || lower.ends_with(".m4a");
             let is_video = lower.ends_with(".mp4") || lower.ends_with(".webm");
             let is_lottie = lower.ends_with(".lottie") || lower.ends_with(".json");
-            let is_vtt = lower.ends_with(".vtt");
+            let is_vtt = lower.ends_with(".vtt") || lower.ends_with(".srt");
             let is_image = lower.ends_with(".png")
                 || lower.ends_with(".jpg")
                 || lower.ends_with(".jpeg")
@@ -1779,6 +1869,17 @@ impl EditorApp {
         }
     }
 
+    /// Ask where to save a text file (such as the course report), then write it.
+    fn save_text(&mut self, text: &str, file_name: &str) {
+        let Some(path) = files::pick_text_save_file(file_name) else {
+            return;
+        };
+        match files::write_atomic(&path, text.as_bytes()) {
+            Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
+            Err(e) => self.error_modal = Some(format!("Failed to save {file_name}: {e}")),
+        }
+    }
+
     /// Ask where to save a rendered PNG, then write it.
     fn save_image(&mut self, png: &[u8], suggested_name: &str) {
         let Some(path) = files::pick_image_save_file(suggested_name) else {
@@ -1847,6 +1948,91 @@ impl EditorApp {
                 coursecraft_ui_egui::translation::import_report_text(&report),
             );
         }
+    }
+
+    fn report_scorm_too_large(&mut self) {
+        let mib = coursecraft_scorm_import::Limits::default().max_total_bytes / (1024 * 1024);
+        let msg = coursecraft_ui_egui::i18n::translate_with(
+            "SCORM package is too large to import (over {mib} MiB).",
+            &[("mib", &mib.to_string())],
+        );
+        self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+        self.editor.ui.error_history.push(msg);
+    }
+
+    fn spawn_scorm_import_job<F>(&mut self, work: F)
+    where
+        F: FnOnce() -> Result<coursecraft_scorm_import::Imported, crate::ScormImportJobError>
+            + Send
+            + 'static,
+    {
+        if self.scorm_import_job_rx.is_some() {
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "A SCORM import is already running."
+            ));
+            return;
+        }
+        self.editor
+            .set_status(coursecraft_ui_egui::tl!("Importing SCORM package…"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = std::sync::Arc::clone(&self.repaint_ctx);
+        match std::thread::Builder::new()
+            .name("coursecraft-scorm-import".to_string())
+            .spawn(move || {
+                let _ = tx.send(work());
+                if let Ok(guard) = repaint.lock()
+                    && let Some(ctx) = guard.as_ref()
+                {
+                    ctx.request_repaint();
+                }
+            }) {
+            Ok(_) => {
+                self.scorm_import_job_rx = Some(rx);
+            }
+            Err(e) => {
+                let msg = coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to start SCORM import: {error}",
+                    &[("error", &e.to_string())],
+                );
+                self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+                self.editor.ui.error_history.push(msg);
+            }
+        }
+    }
+
+    pub(crate) fn start_import_scorm_bytes(&mut self, bytes: Vec<u8>, title: String) {
+        self.spawn_scorm_import_job(move || {
+            coursecraft_scorm_import::import_scorm(&bytes, &title)
+                .map_err(crate::ScormImportJobError::Import)
+        });
+    }
+
+    fn import_scorm_file(&mut self, path: &Path) {
+        let max_bytes = coursecraft_scorm_import::Limits::default().max_total_bytes;
+        let meta = match std::fs::metadata(path) {
+            Ok(meta) => meta,
+            Err(e) => {
+                let msg = coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read SCORM package: {error}",
+                    &[("error", &e.to_string())],
+                );
+                self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+                self.editor.ui.error_history.push(msg);
+                return;
+            }
+        };
+        if meta.len() > max_bytes {
+            self.report_scorm_too_large();
+            return;
+        }
+        let path_buf = path.to_path_buf();
+        let title = import_title(path);
+        self.spawn_scorm_import_job(move || {
+            let bytes = std::fs::read(&path_buf)
+                .map_err(|e| crate::ScormImportJobError::Read(e.to_string()))?;
+            coursecraft_scorm_import::import_scorm(&bytes, &title)
+                .map_err(crate::ScormImportJobError::Import)
+        });
     }
 
     fn import_pptx_file(&mut self, path: &Path) {
@@ -2070,6 +2256,32 @@ impl EditorApp {
         }
     }
 
+    /// Hand an installed-font index to the editor: the font lists, the provider that
+    /// draws installed fonts, and the cached index.
+    pub(crate) fn install_system_fonts(
+        &mut self,
+        index: std::sync::Arc<
+            coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex,
+        >,
+    ) {
+        self.editor.ui.system_fonts = Some(
+            index
+                .families()
+                .iter()
+                .map(|family| coursecraft_ui_egui::SystemFontChoice {
+                    name: family.name.clone(),
+                    embedding_restricted: family.embedding_restricted,
+                })
+                .collect(),
+        );
+        let provider: std::sync::Arc<dyn coursecraft_ui_egui::SystemFontProvider> =
+            std::sync::Arc::new(coursecraft_ui_egui::IndexFontProvider(
+                std::sync::Arc::clone(&index),
+            ));
+        self.editor.set_system_font_provider(Some(provider));
+        self.system_font_index = Some(index);
+    }
+
     /// Poll the background font scan and hand its result to the editor.
     pub(crate) fn poll_system_fonts(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.system_fonts_rx.take() else {
@@ -2077,22 +2289,7 @@ impl EditorApp {
         };
         match rx.try_recv() {
             Ok(index) => {
-                self.editor.ui.system_fonts = Some(
-                    index
-                        .families()
-                        .iter()
-                        .map(|family| coursecraft_ui_egui::SystemFontChoice {
-                            name: family.name.clone(),
-                            embedding_restricted: family.embedding_restricted,
-                        })
-                        .collect(),
-                );
-                let provider: std::sync::Arc<dyn coursecraft_ui_egui::SystemFontProvider> =
-                    std::sync::Arc::new(coursecraft_ui_egui::IndexFontProvider(
-                        std::sync::Arc::clone(&index),
-                    ));
-                self.editor.set_system_font_provider(Some(provider));
-                self.system_font_index = Some(index);
+                self.install_system_fonts(index);
                 ctx.request_repaint();
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -2329,6 +2526,43 @@ impl EditorApp {
                 self.finish_export_review(Err(
                     "Exporting the review document stopped unexpectedly. Try again.".to_string(),
                 ));
+            }
+        }
+    }
+
+    /// Poll a background SCORM import, requesting repaints until it finishes.
+    pub(crate) fn poll_scorm_import(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.scorm_import_job_rx.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(result) => {
+                let mapped = result.map_err(|err| match err {
+                    crate::ScormImportJobError::Read(e) => {
+                        coursecraft_ui_egui::i18n::translate_with(
+                            "Failed to read SCORM package: {error}",
+                            &[("error", &e)],
+                        )
+                    }
+                    crate::ScormImportJobError::Import(e) => {
+                        coursecraft_ui_egui::i18n::translate_with(
+                            "Failed to import SCORM package: {error}",
+                            &[("error", &e.to_string())],
+                        )
+                    }
+                });
+                self.apply_import_scorm(mapped);
+                ctx.request_repaint();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.scorm_import_job_rx = Some(rx);
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.apply_import_scorm(Err(coursecraft_ui_egui::tl!(
+                    "SCORM import stopped unexpectedly. Try again."
+                )
+                .to_string()));
             }
         }
     }

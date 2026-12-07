@@ -86,7 +86,7 @@ pub fn suggest_logic_fix(course: &Course, path: &str, message: &str) -> Option<L
 }
 
 /// Run all Logic Guard checks on `course` and return warnings.
-pub(crate) fn check_logic_guard(course: &Course) -> Vec<Issue> {
+pub fn check_logic_guard(course: &Course) -> Vec<Issue> {
     let mut issues = Vec::new();
     check_unreachable_slides(course, &mut issues);
     check_unchanged_variables(course, &mut issues);
@@ -255,7 +255,7 @@ fn check_trigger_list(
 
 fn action_leaves_slide(action: &Action, play_pos: Option<(usize, usize)>) -> bool {
     match action {
-        Action::ExitCourse => true,
+        Action::ExitCourse | Action::RestartCourse => true,
         Action::JumpToSlide { target } => match target {
             SlideTarget::Next => match play_pos {
                 Some((idx, total)) => idx.saturating_add(1) < total,
@@ -405,6 +405,7 @@ fn action_escapes_modal(
         Action::HideLayer { layer: Some(id) } => id == layer_id,
         Action::JumpToSlide { .. }
         | Action::ExitCourse
+        | Action::RestartCourse
         | Action::CloseLightbox
         | Action::RetryQuiz
         | Action::ReviewQuiz => true,

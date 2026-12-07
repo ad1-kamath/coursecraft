@@ -91,6 +91,7 @@ fn loads_course(request: &EditorRequest) -> bool {
             | EditorRequest::OpenFolder
             | EditorRequest::OpenRecent(_)
             | EditorRequest::PickPptx
+            | EditorRequest::PickScorm
     )
 }
 
@@ -564,6 +565,15 @@ fn section_detail(
         FileSection::Import => {
             if choice(ui, "PowerPoint…", "Slides from a .pptx file.", true, "") {
                 *pick = Some(Pick::Request(EditorRequest::PickPptx));
+            }
+            if choice(
+                ui,
+                "SCORM Package…",
+                "A course from a SCORM 1.2 or 2004 .zip package.",
+                true,
+                "",
+            ) {
+                *pick = Some(Pick::Request(EditorRequest::PickScorm));
             }
             if choice(
                 ui,

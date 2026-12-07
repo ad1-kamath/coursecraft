@@ -397,6 +397,7 @@ pub fn describe_action(action: &Action, slide: &Slide) -> String {
             format!("Complete course with status {s}")
         }
         Action::ExitCourse => "Exit course".to_owned(),
+        Action::RestartCourse => tl!("Restart course").to_string(),
         Action::OpenUrl { url } => format!("Open URL {url}"),
         Action::MoveOnPath { object, path } => {
             format!("Move {} along {path}", object_name(slide, object))
@@ -940,6 +941,7 @@ pub enum ActionTag {
     PrintSlide,
     CompleteCourse,
     ExitCourse,
+    RestartCourse,
     OpenUrl,
     MoveOnPath,
     Emphasize,
@@ -974,6 +976,7 @@ impl ActionTag {
             Self::PrintSlide => "Print slide",
             Self::CompleteCourse => "Complete course",
             Self::ExitCourse => "Exit course",
+            Self::RestartCourse => "Restart course",
             Self::OpenUrl => "Open URL",
             Self::MoveOnPath => "Move on path",
             Self::Emphasize => "Emphasize",
@@ -986,7 +989,7 @@ impl ActionTag {
         }
     }
 
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::JumpToSlide,
         Self::ShowLayer,
         Self::HideLayer,
@@ -1006,6 +1009,7 @@ impl ActionTag {
         Self::PrintSlide,
         Self::CompleteCourse,
         Self::ExitCourse,
+        Self::RestartCourse,
         Self::OpenUrl,
         Self::MoveOnPath,
         Self::Emphasize,
@@ -1016,6 +1020,16 @@ impl ActionTag {
         Self::PauseTimer,
         Self::ResetTimer,
     ];
+
+    /// The actions a trigger on this owner can pick. A master has no layers, so it gets no
+    /// layer actions.
+    #[must_use]
+    pub fn options(owner_is_master: bool) -> Vec<Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|tag| !(owner_is_master && matches!(tag, Self::ShowLayer | Self::HideLayer)))
+            .collect()
+    }
 }
 
 /// Jump to slide target variant.
@@ -1427,6 +1441,7 @@ impl TriggerFormState {
                 s.complete_status = *status;
             }
             Action::ExitCourse => s.action_tag = ActionTag::ExitCourse,
+            Action::RestartCourse => s.action_tag = ActionTag::RestartCourse,
             Action::OpenUrl { url } => {
                 s.action_tag = ActionTag::OpenUrl;
                 s.open_url = url.clone();
@@ -1685,6 +1700,7 @@ impl TriggerFormState {
                 status: self.complete_status,
             },
             ActionTag::ExitCourse => Action::ExitCourse,
+            ActionTag::RestartCourse => Action::RestartCourse,
             ActionTag::OpenUrl => Action::OpenUrl {
                 url: self.open_url.clone(),
             },
@@ -2682,6 +2698,13 @@ fn trigger_list_path_prefix(
                     .position(|s| s.id == slide_id)
                     .map(|si| format!("/banks/{bi}/slides/{si}"))
             })
+        })
+        .or_else(|| {
+            course
+                .masters
+                .iter()
+                .position(|m| m.id == slide_id)
+                .map(|mi| format!("/masters/{mi}"))
         })?;
     match layer_id {
         Some(lid) => {
@@ -2838,6 +2861,11 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
         return;
     }
 
+    let owner_is_master = course.master(&form.owner_slide).is_some();
+    if owner_is_master && !ActionTag::options(true).contains(&form.action_tag) {
+        form.action_tag = ActionTag::JumpToSlide;
+    }
+
     let mut close_dialog = false;
     let mut commit_requested = false;
     let popup_was_open = egui::Popup::is_any_open(ctx);
@@ -2857,11 +2885,11 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 // ---------------- 1. Action ----------------
                 ui.heading("1. Action");
                 tall_combo(ui, "trigger_action_combo")
-                    .selected_text(form.action_tag.name())
+                    .selected_text(tl!(form.action_tag.name()))
                     .show_ui(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
-                        for tag in ActionTag::ALL {
-                            ui.selectable_value(&mut form.action_tag, tag, tag.name());
+                        for tag in ActionTag::options(owner_is_master) {
+                            ui.selectable_value(&mut form.action_tag, tag, tl!(tag.name()));
                         }
                     });
 
@@ -3545,6 +3573,7 @@ pub(crate) fn render_action_fields(
         | ActionTag::ExitReview
         | ActionTag::PrintSlide
         | ActionTag::ExitCourse
+        | ActionTag::RestartCourse
         | ActionTag::CloseLightbox => {}
     }
 }

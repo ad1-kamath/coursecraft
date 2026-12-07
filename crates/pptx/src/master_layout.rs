@@ -2,9 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use coursecraft_course::{
-    Color, FillStyle, MAX_OBJECT_FRAME_SIZE, Object, ObjectKind, Rect, ShapeKind, Timing,
-};
+use coursecraft_course::{Color, FillStyle, MAX_OBJECT_FRAME_SIZE, Rect};
 
 use crate::archive::{Entries, Relationship, parse_relationships};
 use crate::pictures::{extract_picture_fill, process_picture};
@@ -601,7 +599,7 @@ pub(crate) fn extract_slide_background(
     tracker: &mut SlideTracker,
     limits: &Limits,
     slide_parts: &HashMap<String, String>,
-) -> (Option<Color>, Option<Object>) {
+) -> (Option<Color>, Option<FillStyle>) {
     let Some((bg_node, bg_rels)) =
         resolver.resolve_background(entries, slide_tree, slide_rels, layout_path)
     else {
@@ -617,19 +615,14 @@ pub(crate) fn extract_slide_background(
         if let Some(grad) = bg_pr.child("gradFill")
             && let Some(fill_style) = extract_gradient_fill(grad, theme_palette)
         {
+            // The first stop is the solid colour under the gradient.
             let fallback = match &fill_style {
-                FillStyle::Linear { stops, .. } | FillStyle::Radial { stops, .. } => stops
-                    .first()
-                    .map(|s| s.color.clone())
-                    .unwrap_or_else(|| Color("#FFFFFF".to_string())),
-                FillStyle::Picture { .. } | FillStyle::Pattern { .. } => {
-                    Color("#FFFFFF".to_string())
+                FillStyle::Linear { stops, .. } | FillStyle::Radial { stops, .. } => {
+                    stops.first().map(|s| s.color.clone())
                 }
+                FillStyle::Picture { .. } | FillStyle::Pattern { .. } => None,
             };
-            return (
-                None,
-                Some(make_background_shape(fallback, fill_style, layout)),
-            );
+            return (fallback, Some(fill_style));
         }
         if let Some(blip_fill) = bg_pr.child("blipFill") {
             let mut dummy_title = None;
@@ -654,15 +647,11 @@ pub(crate) fn extract_slide_background(
             if let Some((src, mode, tile_scale)) = extract_picture_fill(blip_fill, &mut bg_cx) {
                 return (
                     None,
-                    Some(make_background_shape(
-                        Color("#FFFFFF".to_string()),
-                        FillStyle::Picture {
-                            src,
-                            mode,
-                            tile_scale,
-                        },
-                        layout,
-                    )),
+                    Some(FillStyle::Picture {
+                        src,
+                        mode,
+                        tile_scale,
+                    }),
                 );
             }
         }
@@ -672,48 +661,6 @@ pub(crate) fn extract_slide_background(
         return (Some(color), None);
     }
     (None, None)
-}
-
-fn make_background_shape(fill: Color, fill_style: FillStyle, layout: &SlideLayout) -> Object {
-    Object {
-        id: "slide-bg".to_string(),
-        name: "Slide Background".to_string(),
-        kind: ObjectKind::Shape {
-            shape: ShapeKind::Rectangle,
-            fill,
-            fill_style: Some(fill_style),
-            outline: None,
-            text: None,
-            adjust: Vec::new(),
-        },
-        frame: Rect {
-            x: 0.0,
-            y: 0.0,
-            w: layout.slide_size.w as f32,
-            h: layout.slide_size.h as f32,
-        },
-        timing: Timing::default(),
-        states: Vec::new(),
-        initial_state: "normal".to_string(),
-        entrance: None,
-        exit: None,
-        motion_paths: Vec::new(),
-        emphasis: Vec::new(),
-        focus_order: None,
-        decorative: true,
-        description: None,
-        group: None,
-        panel: None,
-        rotation: 0.0,
-        flip_h: false,
-        flip_v: false,
-        opacity: 1.0,
-        shadow: None,
-        glow: None,
-        drag: None,
-        locked: true,
-        editor_hidden: false,
-    }
 }
 
 pub(crate) fn clamp_object_frame(frame: Rect, tracker: &mut SlideTracker) -> Rect {

@@ -35,6 +35,7 @@ pub(crate) mod command_search;
 pub mod connect_agent;
 mod content_region;
 pub mod course_map;
+pub mod course_report_ui;
 pub mod course_settings;
 pub mod crop;
 pub mod dialog;
@@ -329,6 +330,8 @@ mod m69_s11_tests;
 mod m69_s12_tests;
 #[cfg(test)]
 mod m69_s9_tests;
+#[cfg(test)]
+mod m76_master_panels_tests;
 #[cfg(test)]
 mod m77_question_canvas_tests;
 #[cfg(test)]
@@ -1343,7 +1346,7 @@ impl Editor {
             self.import_audio(file_name, bytes)
         } else if is_video {
             self.import_video(file_name, bytes)
-        } else if lower.ends_with(".vtt") {
+        } else if lower.ends_with(".vtt") || lower.ends_with(".srt") {
             self.import_captions(file_name, bytes)
         } else if is_font {
             match coursecraft_media::font_info(bytes) {
@@ -1458,17 +1461,21 @@ impl Editor {
         true
     }
 
-    /// Return the media assets referenced by any object in the course, suitable for saving.
+    /// Return the media assets referenced by any object in the course, suitable for saving,
+    /// with the `OFL.txt` beside a course font in its own folder.
     /// Unused media is excluded from the result but kept in memory so undo can restore it;
     /// in-memory media is only released when the project is replaced.
     #[must_use]
     pub fn used_media(&self) -> Vec<(String, std::sync::Arc<[u8]>)> {
         let referenced = referenced_media_srcs(&self.session.course);
         let folders = web_folder_prefixes(&self.session.course);
+        let licences = coursecraft_course::font_licence_keys(&self.session.course);
         self.media
             .iter()
             .filter(|(src, _)| {
-                referenced.contains(src) || folders.iter().any(|prefix| src.starts_with(prefix))
+                referenced.contains(src)
+                    || licences.contains(src)
+                    || folders.iter().any(|prefix| src.starts_with(prefix))
             })
             .map(|(src, bytes)| (src.clone(), std::sync::Arc::clone(bytes)))
             .collect()
@@ -2654,10 +2661,15 @@ impl Editor {
         Some(src)
     }
 
-    /// Import a WebVTT caption file and attach it to the selected audio or video object.
+    /// Import a WebVTT or SRT caption file and attach it to the selected audio or video object.
+    ///
+    /// An SRT file is converted and stored as `<stem>.vtt`, since the model keeps WebVTT only.
     pub fn import_captions(&mut self, file_name: &str, bytes: &[u8]) -> Option<String> {
-        if !file_name.to_ascii_lowercase().ends_with(".vtt") {
-            let msg = format!("Failed to import captions '{file_name}': expected a .vtt file");
+        let lower = file_name.to_ascii_lowercase();
+        let is_srt = lower.ends_with(".srt");
+        if !is_srt && !lower.ends_with(".vtt") {
+            let msg =
+                format!("Failed to import captions '{file_name}': expected a .vtt or .srt file");
             self.ui.last_error = Some((msg.clone(), self.ui.current_time));
             self.ui.error_history.push(msg);
             return None;
@@ -2671,8 +2683,30 @@ impl Editor {
             return None;
         }
 
-        let path = sanitize_media_src(file_name, &self.media);
-        let arc_bytes: std::sync::Arc<[u8]> = bytes.into();
+        let (stored_name, arc_bytes): (String, std::sync::Arc<[u8]>) = if is_srt {
+            let mut cues = match coursecraft_media::parse_srt(bytes) {
+                Ok(cues) => cues,
+                Err(e) => {
+                    let msg = format!("Failed to import captions '{file_name}': {e}");
+                    self.ui.last_error = Some((msg.clone(), self.ui.current_time));
+                    self.ui.error_history.push(msg);
+                    return None;
+                }
+            };
+            coursecraft_media::tidy_cues(&mut cues, None);
+            let stem = std::path::Path::new(file_name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("captions");
+            (
+                format!("{stem}.vtt"),
+                coursecraft_media::to_webvtt(&cues).into_bytes().into(),
+            )
+        } else {
+            (file_name.to_owned(), bytes.into())
+        };
+
+        let path = sanitize_media_src(&stored_name, &self.media);
         self.media.push(path.clone(), arc_bytes);
 
         let Some(PendingImagePick::ReplaceObject(object_id)) = (if matches!(
@@ -2852,7 +2886,7 @@ impl Editor {
 
     /// Enter Canvas Edit-State Mode for `state_name` on `object_id` (`slide_id`).
     pub fn enter_edit_state(&mut self, slide_id: &str, object_id: &str, state_name: &str) {
-        if self.ui.master_view || state_name == "normal" {
+        if state_name == "normal" {
             return;
         }
         let exists = self
@@ -2991,6 +3025,38 @@ impl Editor {
             self.ui.inspector_tab = InspectorTab::Slide;
             dock::request_bottom_tab(self, BottomTab::Timeline);
         }
+    }
+
+    /// Select the authored owner of a preview "Why?" trigger link: a slide, or the master
+    /// whose trigger `for_play` copied into the slide (Master view), with the Triggers panel
+    /// in front.
+    pub(crate) fn open_trigger_link(&mut self, link: &preview_why::TriggerLink) {
+        let played_slide = link.slide_id.clone();
+        let link = preview_why::authored_trigger_link(&self.session.course, link);
+        if self.session.course.slide(&link.slide_id).is_none() {
+            return;
+        }
+        let owner_is_master = self.session.course.master(&link.slide_id).is_some();
+        self.selection.also_slides.clear();
+        self.selection.slide = link.slide_id.clone();
+        self.selection.layer = link.layer_id.clone();
+        self.selection.object = link
+            .object_id
+            .clone()
+            .or_else(|| preview_why::trigger_event_object(&self.session.course, &link));
+        self.selection.also.clear();
+        self.selection.repair(&self.session.course);
+        self.ui.story_view = false;
+        self.ui.editing_state = None;
+        if owner_is_master {
+            self.ui.master_view = true;
+            self.ui.master_view_return_slide = Some(played_slide);
+            self.ui.inspector_tab = InspectorTab::Slide;
+        } else {
+            self.ui.master_view = false;
+            self.ui.master_view_return_slide = None;
+        }
+        crate::dock::request_bottom_tab(self, crate::BottomTab::Triggers);
     }
 
     /// Open the in-editor course preview window starting at the selected slide.
@@ -3780,8 +3846,7 @@ impl Editor {
                 .slide(&session.slide_id)
                 .and_then(|slide| slide.object(&session.object_id))
                 .and_then(|(obj, _)| obj.states.iter().find(|st| st.name == session.state_name));
-            let context_invalid = self.ui.master_view
-                || self.ui.story_view
+            let context_invalid = self.ui.story_view
                 || self.preview.is_some()
                 || session.slide_id != self.selection.slide
                 || self.selection.is_multi()
@@ -4072,9 +4137,6 @@ impl Editor {
             self.ui.preview_state = None;
         }
 
-        if self.ui.master_view && self.ui.bottom_tab == BottomTab::States {
-            dock::request_bottom_tab(self, BottomTab::Timeline);
-        }
         // F12 previews this slide, Ctrl+F12 (Cmd+F12 on macOS) previews from here,
         // and Shift+F12 previews the whole course, like the Preview menu and toolbar.
         if !self.ui.show_welcome
@@ -4421,23 +4483,8 @@ impl Editor {
                 requests.append(&mut preview.requests);
                 trigger_link = preview.pending_trigger_link.take();
             }
-            if let Some(link) = trigger_link
-                && self.session.course.slide(&link.slide_id).is_some()
-            {
-                self.selection.slide = link.slide_id.clone();
-                self.selection.also_slides.clear();
-                self.selection.layer = link.layer_id.clone();
-                self.selection.object = link
-                    .object_id
-                    .clone()
-                    .or_else(|| preview_why::trigger_event_object(&self.session.course, &link));
-                self.selection.also.clear();
-                self.selection.repair(&self.session.course);
-                self.ui.story_view = false;
-                self.ui.master_view = false;
-                self.ui.master_view_return_slide = None;
-                self.ui.editing_state = None;
-                crate::dock::request_bottom_tab(self, crate::BottomTab::Triggers);
+            if let Some(link) = trigger_link {
+                self.open_trigger_link(&link);
             }
             if !open {
                 self.preview = None;
@@ -4693,6 +4740,11 @@ pub(crate) fn rewrite_slide_media_srcs(
     slide: &mut coursecraft_course::Slide,
     renames: &std::collections::HashMap<String, String>,
 ) {
+    if let Some(coursecraft_course::FillStyle::Picture { src, .. }) = &mut slide.background_fill
+        && let Some(next) = renames.get(src.as_str())
+    {
+        next.clone_into(src);
+    }
     for obj in &mut slide.objects {
         rewrite_object_media_srcs(obj, renames);
     }

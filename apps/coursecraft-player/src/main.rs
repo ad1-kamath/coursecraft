@@ -15,6 +15,8 @@ mod a11y;
 #[cfg(any(target_arch = "wasm32", test))]
 mod a11y_radio;
 mod app;
+#[cfg(all(target_arch = "wasm32", feature = "conformance-hook"))]
+mod drive;
 #[cfg(target_arch = "wasm32")]
 mod lms;
 mod load;

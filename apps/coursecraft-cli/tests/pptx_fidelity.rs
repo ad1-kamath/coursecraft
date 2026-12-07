@@ -195,29 +195,24 @@ fn pptx_fidelity_structural_checks() {
         slides[0].background.is_some(),
         "slide 1 should have a solid background"
     );
-    let slide16_has_bg = slides[15].background.is_some()
-        || slides[15].objects.iter().any(|o| {
-            matches!(
-                &o.kind,
-                ObjectKind::Shape {
-                    fill_style: Some(FillStyle::Linear { .. } | FillStyle::Radial { .. }),
-                    ..
-                }
-            )
-        });
-    assert!(slide16_has_bg, "slide 16 should have a gradient background");
-    let slide17_has_bg = slides[16].background.is_some()
-        || slides[16].objects.iter().any(|o| {
-            matches!(
-                &o.kind,
-                ObjectKind::Image { .. }
-                    | ObjectKind::Shape {
-                        fill_style: Some(FillStyle::Picture { .. }),
-                        ..
-                    }
-            )
-        });
-    assert!(slide17_has_bg, "slide 17 should have a picture background");
+    // M76: gradient and picture backgrounds import as the slide's `background_fill`.
+    assert!(
+        matches!(
+            slides[15].background_fill,
+            Some(FillStyle::Linear { .. } | FillStyle::Radial { .. })
+        ),
+        "slide 16 should have a gradient background_fill, got {:?}",
+        slides[15].background_fill
+    );
+    match &slides[16].background_fill {
+        Some(FillStyle::Picture { src, .. }) => {
+            assert!(
+                imported.media.iter().any(|(k, _)| k == src),
+                "slide 17 picture background {src} missing from imported media"
+            );
+        }
+        other => panic!("slide 17 should have a picture background_fill, got {other:?}"),
+    }
 
     // 3. Gradient stop counts (2, 3, 5) on Slide 6.
     let mut stop_counts = BTreeSet::new();

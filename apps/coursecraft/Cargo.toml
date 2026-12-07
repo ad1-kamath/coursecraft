@@ -18,7 +18,9 @@ coursecraft-engine.workspace = true
 coursecraft-ui-egui.workspace = true
 coursecraft-ai.workspace = true
 coursecraft-format.workspace = true
+coursecraft-open-fonts.workspace = true
 coursecraft-pptx.workspace = true
+coursecraft-scorm-import.workspace = true
 coursecraft-story.workspace = true
 coursecraft-publish.workspace = true
 coursecraft-scorm.workspace = true
@@ -32,6 +34,9 @@ serde_json.workspace = true
 
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The font files for open-licence stand-ins on import: desktop only, so the browser
+# build does not grow.
+coursecraft-open-fonts = { workspace = true, features = ["bundled"] }
 coursecraft-cli.workspace = true
 coursecraft-control.workspace = true
 coursecraft-mcp.workspace = true

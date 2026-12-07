@@ -83,6 +83,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let name: Option<String> = opt(C, p, "name")?;
     let timing: Option<Timing> = opt(C, p, "timing")?;
     let id: Option<String> = opt(C, p, "id")?;
+    let linked = super::master_link_ids(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
     let mut timing = timing;
     let mut spotlight_defaults = false;
@@ -127,7 +128,10 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
             }
             custom
         }
-        None => fresh_id(super::kind_prefix(&kind), slide.local_ids()),
+        None => fresh_id(
+            super::kind_prefix(&kind),
+            slide.local_ids().chain(linked.iter().map(String::as_str)),
+        ),
     };
     let o = Object {
         id: id.clone(),
@@ -971,6 +975,7 @@ fn action_references_target(action: &Action, target_id: &str) -> bool {
         | Action::PrintSlide
         | Action::CompleteCourse { .. }
         | Action::ExitCourse
+        | Action::RestartCourse
         | Action::OpenUrl { .. }
         | Action::RunJavaScript { .. }
         | Action::LightboxSlide { .. }
@@ -1186,10 +1191,6 @@ pub(super) fn group_set_interactive(s: &mut Session, p: &Json) -> Result<Json> {
     };
 
     if interactive {
-        if s.course.master(&sid).is_some() {
-            return Err(bad(C, "master slides cannot have interactive groups"));
-        }
-
         let (owner, effective_id, rewrite_members, derived_name) = {
             let slide = s
                 .course
@@ -1507,7 +1508,6 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(C, "`objects` is empty"));
     }
 
-    let is_master = s.course.master(&sid).is_some();
     let (sources, mut taken, source_groups) = {
         let slide = s
             .course
@@ -1522,6 +1522,7 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
+        taken.extend(super::master_link_ids(&s.course, &sid));
         let mut source_groups: BTreeMap<(Option<String>, String), Group> = BTreeMap::new();
         for g in &slide.groups {
             source_groups.insert((None, g.id.clone()), g.clone());
@@ -1575,9 +1576,6 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         let Some(src_group) = source_groups.get(&(owner.clone(), old_group.clone())) else {
             continue;
         };
-        if is_master && src_group.interactive {
-            continue;
-        }
         let mut g = src_group.clone();
         g.id = new_group.clone();
         if g.interactive {
@@ -1684,14 +1682,6 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         if layer.is_some() {
             return Err(bad(C, "a master has no layers"));
         }
-        if objects.iter().any(|object| {
-            matches!(
-                &object.kind,
-                ObjectKind::Audio { .. } | ObjectKind::Video { .. }
-            )
-        }) {
-            return Err(bad(C, "a master cannot hold audio or video"));
-        }
         if objects
             .iter()
             .any(|object| matches!(object.kind, ObjectKind::Spotlight { .. }))
@@ -1714,6 +1704,7 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
         taken.extend(all_group_ids(slide));
+        taken.extend(super::master_link_ids(&s.course, &sid));
         (
             taken,
             if same_slide {
@@ -1743,10 +1734,6 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         object.frame.x += offset;
         object.frame.y += offset;
         clamp_frame(&mut object.frame, slide_size);
-        if is_master {
-            object.states.clear();
-            object.initial_state = "normal".to_owned();
-        }
         ids.push(new_id);
         pasted.push(object);
     }
@@ -1776,44 +1763,37 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
 
     let mut pasted_groups: Vec<Group> = Vec::new();
     let mut trigger_targets = object_map.clone();
-    if !is_master {
-        let target_question = s.course.slide(&sid).and_then(|sl| sl.question.as_ref());
-        for (old_group, new_group) in &group_map {
-            let Some(src_group) = source_groups.get(old_group) else {
-                continue;
-            };
-            let members: Vec<&Object> = pasted
-                .iter()
-                .filter(|o| o.group.as_deref() == Some(new_group.as_str()))
-                .collect();
-            if members.is_empty() {
-                continue;
-            }
-            let mut g = src_group.clone();
-            g.id = new_group.clone();
-            if g.interactive {
-                if members.iter().any(|m| {
-                    coursecraft_course::is_disallowed_interactive_group_member(m, target_question)
-                }) {
-                    continue;
-                }
-                if !members_have_state(&members, &g.initial_state) {
-                    g.initial_state = "normal".to_owned();
-                }
-                trigger_targets.insert(old_group.clone(), new_group.clone());
-            }
-            pasted_groups.push(g);
+    let target_question = s.course.slide(&sid).and_then(|sl| sl.question.as_ref());
+    for (old_group, new_group) in &group_map {
+        let Some(src_group) = source_groups.get(old_group) else {
+            continue;
+        };
+        let members: Vec<&Object> = pasted
+            .iter()
+            .filter(|o| o.group.as_deref() == Some(new_group.as_str()))
+            .collect();
+        if members.is_empty() {
+            continue;
         }
+        let mut g = src_group.clone();
+        g.id = new_group.clone();
+        if g.interactive {
+            if members.iter().any(|m| {
+                coursecraft_course::is_disallowed_interactive_group_member(m, target_question)
+            }) {
+                continue;
+            }
+            if !members_have_state(&members, &g.initial_state) {
+                g.initial_state = "normal".to_owned();
+            }
+            trigger_targets.insert(old_group.clone(), new_group.clone());
+        }
+        pasted_groups.push(g);
     }
 
     let mut kept: Vec<Trigger> = Vec::with_capacity(triggers.len());
     let mut skipped = 0usize;
     for mut trigger in triggers {
-        if is_master {
-            // A master has no play-time behaviour, so its triggers are dropped.
-            skipped += 1;
-            continue;
-        }
         let owner = if same_slide { layer.as_deref() } else { None };
         if remap_trigger(
             &mut trigger,

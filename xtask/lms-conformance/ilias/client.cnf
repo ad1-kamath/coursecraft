@@ -1,0 +1,5 @@
+# Test tooling for `cargo xtask lms-conformance` (stage `ilias`).
+# The ILIAS image's MariaDB client checks the server certificate, and MySQL 8
+# in the conformance network has a self-signed one. Local Docker network only.
+[client]
+ssl-verify-server-cert = off

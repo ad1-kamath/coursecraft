@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 
 use super::colors::to_hex;
 use super::objects::{
-    SlideCx, clip, fill, frame, ltrb, outline, placeholder, resized_size, rich, shape_text, styled,
-    text_insets, vector_kind,
+    SlideCx, clip, fill, frame, gradient, ltrb, outline, placeholder, resized_size, rich,
+    shape_text, styled, text_insets, vector_kind,
 };
 use super::values::first_child;
 use crate::model::Item;
@@ -34,8 +34,18 @@ pub(crate) fn apply_normal_state(scx: &SlideCx<'_>, el: &Item, kind: &mut Value)
     let Value::Object(k) = kind else { return };
     match k.get("type").and_then(Value::as_str) {
         Some("shape") => {
-            if k.get("fill_style").is_none() {
-                match fill(copy.child("bG"), scx.palette) {
+            // A picture fill stays; a gradient gives way to the copy's own fill.
+            let picture = k
+                .get("fill_style")
+                .and_then(|f| f.get("type"))
+                .and_then(Value::as_str)
+                == Some("picture");
+            if !picture {
+                let copy_fill = fill(copy.child("bG"), scx.palette);
+                if copy_fill.is_some() {
+                    k.remove("fill_style");
+                }
+                match copy_fill {
                     Some(Some(c)) => {
                         k.insert("fill".into(), json!(to_hex(c)));
                     }
@@ -43,6 +53,9 @@ pub(crate) fn apply_normal_state(scx: &SlideCx<'_>, el: &Item, kind: &mut Value)
                         k.insert("fill".into(), json!("#00000000"));
                     }
                     None => {}
+                }
+                if let Some((style, _)) = gradient(copy.child("bG"), scx.palette) {
+                    k.insert("fill_style".into(), style);
                 }
             }
             if let Some(o) = outline(copy.child("bG"), scx.palette) {
@@ -142,12 +155,32 @@ fn state_overrides(
         && let Some(Some(c)) = fill(copy.child("bG"), scx.palette)
     {
         let hex = to_hex(c);
-        if base_kind
-            .and_then(|k| k.get("fill"))
+        let base_style = base_kind.and_then(|k| k.get("fill_style"));
+        let base_gradient = base_style
+            .and_then(|f| f.get("type"))
             .and_then(Value::as_str)
-            != Some(hex.as_str())
-        {
-            def.insert("fill".into(), json!(hex));
+            == Some("linear");
+        match gradient(copy.child("bG"), scx.palette) {
+            Some((style, _)) => {
+                if base_style != Some(&style) {
+                    def.insert("fill".into(), json!(hex));
+                    def.insert("fill_style".into(), style);
+                }
+            }
+            None => {
+                if base_kind
+                    .and_then(|k| k.get("fill"))
+                    .and_then(Value::as_str)
+                    != Some(hex.as_str())
+                    || base_gradient
+                {
+                    def.insert("fill".into(), json!(hex));
+                }
+                // A solid state over a gradient base shows its own colour only.
+                if base_gradient {
+                    def.insert("clear_fill_style".into(), json!(true));
+                }
+            }
         }
     }
     if base_type == Some("shape")

@@ -19,8 +19,8 @@ A crate may depend only on lower layers. `cargo xtask layers` enforces this.
 | L0 | `coursecraft-scorm` | SCORM manifest + vocabulary. **Standalone**: depends on no workspace crate, so it can be published |
 | L1 | `coursecraft-course` | Document model + validation (pure data) |
 | L1 | `coursecraft-video` | Video in pure Rust, the same on every platform: MP4/MOV and WebM/MKV demuxing and H.264, HEVC, VP9 and AV1 decoding to RGBA, audio tracks to PCM, and H.264/AAC MP4 writing for the video export. Built on craft-libs (`craft-media`, `craft-video`, `craft-audio`), as DeckCraft is; no OS media framework |
-| L2 | `coursecraft-logic`, `coursecraft-media`, `coursecraft-playback` | Player runtime; image decoding (capped, safe); audio and video playback backends. `coursecraft-media` is **standalone**; `coursecraft-playback` depends only on `coursecraft-video` |
-| L3 | `coursecraft-render`, `coursecraft-ai`, `coursecraft-format`, `coursecraft-pptx` | Slide compositor & design system (tokens, themes, `render_ui`); OpenAI-compatible AI request/response types (pure, no network); `.ccraft` project zip; PPTX import |
+| L2 | `coursecraft-logic`, `coursecraft-media`, `coursecraft-playback`, `coursecraft-open-fonts` | Player runtime; image decoding (capped, safe); audio and video playback backends; open-licence (OFL) stand-in fonts for imports, files behind the `bundled` feature. `coursecraft-media` is **standalone**; `coursecraft-playback` depends only on `coursecraft-video` |
+| L3 | `coursecraft-render`, `coursecraft-ai`, `coursecraft-format`, `coursecraft-pptx`, `coursecraft-scorm-import` | Slide compositor & design system (tokens, themes, `render_ui`); OpenAI-compatible AI request/response types (pure, no network); `.ccraft` project zip; PPTX import; SCORM package import |
 | L4 | `coursecraft-lms`, `coursecraft-publish` | LMS bridge logic (effects → `cmi`, resume); SCORM packaging |
 | L4 | `coursecraft-lti` | LTI 1.3 protocol: OIDC login, `id_token` validation, tool JWKS, client assertion and AGS scores (pure, no network) |
 | L4 | `coursecraft-export` | MP4, PDF and Word export |

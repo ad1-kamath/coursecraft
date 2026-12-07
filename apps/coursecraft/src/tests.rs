@@ -2771,3 +2771,69 @@ fn set_renderer_request_is_saved() {
         RendererPref::OpenGl
     );
 }
+
+/// M79-3: Desktop SCORM zip reader checks file size against the cap before reading bytes.
+#[test]
+fn m79_read_scorm_zip_refuses_file_over_cap_before_read() {
+    let dir = scratch_dir("m79-read-scorm-cap");
+    let path = dir.join("oversized.zip");
+    std::fs::write(&path, vec![b'x'; 64]).expect("write oversized dummy zip");
+    assert_eq!(
+        crate::desktop_app::read_scorm_zip_with_cap(&path, 32),
+        crate::desktop_app::ScormZipRead::TooLarge(64)
+    );
+}
+
+/// M79-2: Desktop SCORM import runs on a background worker thread and updates editor state on poll.
+#[test]
+fn m79_desktop_scorm_import_runs_on_worker_thread_and_finishes() {
+    use std::io::Write as _;
+
+    let mut writer = coursecraft_pptx::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = coursecraft_pptx::zip::write::SimpleFileOptions::default();
+    for (name, data) in [
+        (
+            "imsmanifest.xml",
+            "<manifest><schemaversion>1.2</schemaversion></manifest>",
+        ),
+        ("course.json", HELLO_JSON),
+    ] {
+        writer.start_file(name, options).expect("start file");
+        writer.write_all(data.as_bytes()).expect("write file");
+    }
+    let bytes = writer.finish().expect("finish zip").into_inner();
+
+    let mut app = test_app(None);
+    app.start_import_scorm_bytes(bytes, "Worker Test".to_string());
+    assert!(
+        app.scorm_import_job_rx.is_some(),
+        "background SCORM import receiver should be active"
+    );
+    assert_eq!(
+        app.editor
+            .ui
+            .status_message
+            .as_ref()
+            .map(|(msg, _)| msg.as_str()),
+        Some("Importing SCORM package…")
+    );
+
+    let ctx = egui::Context::default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.scorm_import_job_rx.is_some() && std::time::Instant::now() < deadline {
+        app.poll_scorm_import(&ctx);
+        if app.scorm_import_job_rx.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    assert!(
+        app.scorm_import_job_rx.is_none(),
+        "worker thread should finish within timeout"
+    );
+    assert!(
+        app.editor.ui.pptx_import_report.is_some(),
+        "import report should be set after worker finishes"
+    );
+    assert!(!app.editor.session.course.scenes.is_empty());
+}

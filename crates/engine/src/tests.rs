@@ -4780,6 +4780,10 @@ fn object_paste_rewrites_every_object_reference() {
             duration_ms: 1000,
             easing: coursecraft_course::Easing::Linear,
             relative: true,
+            controls: Vec::new(),
+            orient: false,
+            reverse: false,
+            auto_reverse: false,
         });
     }
     let object = s
@@ -5891,7 +5895,7 @@ fn template_save_and_add_give_fresh_ids_retarget_own_triggers_and_undo_once() {
 }
 
 #[test]
-fn object_paste_onto_a_master_drops_triggers_and_refuses_media() {
+fn object_paste_onto_a_master_keeps_triggers_and_media() {
     let mut s = Session::blank("Title");
     let master = ok(&mut s, "master.add", json!({}))["id"]
         .as_str()
@@ -5911,20 +5915,18 @@ fn object_paste_onto_a_master_drops_triggers_and_refuses_media() {
         "object.paste",
         json!({ "slide": master, "objects": [object], "triggers": [trigger] }),
     );
-    assert_eq!(result["skipped"], 1);
-    assert!(s.course.master(&master).unwrap().triggers.is_empty());
+    assert_eq!(result["skipped"], 0);
+    assert_eq!(s.course.master(&master).unwrap().triggers.len(), 1);
 
     let audio = json!({
         "id": "old",
         "kind": { "type": "audio", "src": "a.mp3" },
         "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
     });
-    assert!(
-        s.execute(
-            "object.paste",
-            &json!({ "slide": master, "objects": [audio] })
-        )
-        .is_err()
+    ok(
+        &mut s,
+        "object.paste",
+        json!({ "slide": master, "objects": [audio] }),
     );
 }
 
@@ -9003,6 +9005,32 @@ fn set_slide_size_scale_uses_one_factor_and_centres_everything() {
         other => panic!("{other:?}"),
     }
     assert_no_errors(&s);
+    s.undo().unwrap();
+    assert_eq!(s.course.to_json().unwrap(), before);
+}
+
+#[test]
+fn set_slide_size_scales_the_tile_scale_of_a_picture_background_fill() {
+    // M76: a tiled picture background follows the content like a tiled object fill.
+    let mut s = sized_course();
+    s.course.slide_mut("slide1").unwrap().background_fill =
+        Some(coursecraft_course::FillStyle::Picture {
+            src: "bg.png".into(),
+            mode: coursecraft_course::PictureFillMode::Tile,
+            tile_scale: [2.0, 0.5],
+        });
+    let before = s.course.to_json().unwrap();
+    ok(
+        &mut s,
+        "course.set_slide_size",
+        json!({ "w": 640, "h": 360, "mode": "scale" }),
+    );
+    match &s.course.slide("slide1").unwrap().background_fill {
+        Some(coursecraft_course::FillStyle::Picture { tile_scale, .. }) => {
+            assert!((tile_scale[0] - 1.0).abs() < 1e-4 && (tile_scale[1] - 0.25).abs() < 1e-4);
+        }
+        other => panic!("{other:?}"),
+    }
     s.undo().unwrap();
     assert_eq!(s.course.to_json().unwrap(), before);
 }
@@ -13559,10 +13587,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 28_846, "registry golden table byte length");
+    assert_eq!(table.len(), 29_058, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        523_335_166_322_773_740,
+        10_029_367_556_937_806_004,
         "registry golden table FNV-1a hash"
     );
 }
@@ -15343,12 +15371,11 @@ fn gb_12_group_set_interactive_collision_safe_id_and_rejections() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        s.execute(
-            "group.set_interactive",
-            &json!({ "slide": mid, "group": mgrp, "interactive": true }),
-        )
-        .is_err()
+    // Masters take interactive groups since M76.
+    ok(
+        &mut s,
+        "group.set_interactive",
+        json!({ "slide": mid, "group": mgrp, "interactive": true }),
     );
 
     // Reject disallowed member kinds (TextEntry, ScrollPanel, Web).
@@ -17903,4 +17930,367 @@ fn m76_s4_toggle_media_cleanup_on_delete_and_remap_on_duplicate() {
             coursecraft_course::Action::ToggleMedia { object } if object == &vid_id
         )
     }));
+}
+
+#[test]
+fn set_slide_size_scale_keeps_curved_motion_path_shape() {
+    use coursecraft_course::Point;
+    let mut s = sized_course();
+    {
+        let mp = &mut s.course.scenes[0].slides[0].objects[0].motion_paths[0];
+        mp.controls = vec![Some([
+            Point { x: 150.0, y: 40.0 },
+            Point { x: 250.0, y: 40.0 },
+        ])];
+    }
+    let mut rel = s.course.scenes[0].slides[0].objects[0].motion_paths[0].clone();
+    rel.id = "rel".into();
+    rel.relative = true;
+    rel.points = vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }];
+    rel.controls = vec![Some([
+        Point { x: 50.0, y: -60.0 },
+        Point { x: 150.0, y: -60.0 },
+    ])];
+    s.course.scenes[0].slides[0].objects[0]
+        .motion_paths
+        .push(rel);
+    let flat_before: Vec<Vec<Point>> = s.course.scenes[0].slides[0].objects[0]
+        .motion_paths
+        .iter()
+        .map(coursecraft_course::MotionPath::flattened)
+        .collect();
+    let before = s.course.to_json().unwrap();
+    ok(
+        &mut s,
+        "course.set_slide_size",
+        json!({ "w": 1000, "h": 1000, "mode": "scale" }),
+    );
+    assert_no_errors(&s);
+    let f = 0.78125_f32;
+    let dy = (1000.0 - 720.0 * f) / 2.0;
+    let obj = s.course.slide("slide1").unwrap().object("t").unwrap().0;
+    // Every flattened point lands where the old one maps: the curve keeps its shape.
+    for (path, old) in obj.motion_paths.iter().zip(&flat_before) {
+        let new = path.flattened();
+        assert_eq!(new.len(), old.len());
+        for (n, o) in new.iter().zip(old) {
+            let (wx, wy) = if path.relative {
+                (o.x * f, o.y * f)
+            } else {
+                (o.x * f, o.y * f + dy)
+            };
+            assert!(
+                (n.x - wx).abs() < 0.01 && (n.y - wy).abs() < 0.01,
+                "{}: {n:?} vs ({wx}, {wy})",
+                path.id
+            );
+        }
+    }
+    s.undo().unwrap();
+    assert_eq!(s.course.to_json().unwrap(), before);
+}
+
+// ---- M76: curved motion path params ----
+
+fn m76_path_session() -> (Session, String) {
+    let mut s = Session::blank("Test");
+    let obj_id = s
+        .execute(
+            "object.add",
+            &json!({
+                "slide": "slide1",
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 50.0 }
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let id = s
+        .execute(
+            "object.add_motion_path",
+            &json!({
+                "slide": "slide1",
+                "object": obj_id,
+                "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }, { "x": 100.0, "y": 100.0 }],
+                "controls": [[{ "x": 30.0, "y": -40.0 }, { "x": 70.0, "y": -40.0 }], null]
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(id, "path1");
+    (s, obj_id)
+}
+
+fn m76_path(s: &Session, obj_id: &str) -> coursecraft_course::MotionPath {
+    let slide = s.course.slide("slide1").unwrap();
+    let obj = slide.objects.iter().find(|o| o.id == obj_id).unwrap();
+    obj.motion_paths[0].clone()
+}
+
+#[test]
+fn add_motion_path_takes_controls_and_flags() {
+    let mut s = Session::blank("Test");
+    let obj_id = s
+        .execute(
+            "object.add",
+            &json!({
+                "slide": "slide1",
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 50.0 }
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    s.execute(
+        "object.add_motion_path",
+        &json!({
+            "slide": "slide1", "object": obj_id,
+            "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }],
+            "controls": [[{ "x": 30.0, "y": -40.0 }, { "x": 70.0, "y": -40.0 }]],
+            "orient": true, "reverse": true, "auto_reverse": true
+        }),
+    )
+    .unwrap();
+    let mp = m76_path(&s, &obj_id);
+    assert_eq!(mp.controls.len(), 1);
+    assert!(mp.orient && mp.reverse && mp.auto_reverse);
+    // Wrong control count is refused.
+    assert!(
+        s.execute(
+            "object.add_motion_path",
+            &json!({
+                "slide": "slide1", "object": obj_id,
+                "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }],
+                "controls": [null, null]
+            }),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn update_motion_path_sets_orient_reverse_auto_reverse() {
+    let (mut s, obj_id) = m76_path_session();
+    for key in ["orient", "reverse", "auto_reverse"] {
+        let before = s.course.to_json().unwrap();
+        s.execute(
+            "object.update_motion_path",
+            &json!({ "slide": "slide1", "object": obj_id, "path": "path1", key: true }),
+        )
+        .unwrap();
+        let mp = m76_path(&s, &obj_id);
+        let got = match key {
+            "orient" => mp.orient,
+            "reverse" => mp.reverse,
+            _ => mp.auto_reverse,
+        };
+        assert!(got, "{key} set");
+        s.execute(
+            "object.update_motion_path",
+            &json!({ "slide": "slide1", "object": obj_id, "path": "path1", key: false }),
+        )
+        .unwrap();
+        let mp = m76_path(&s, &obj_id);
+        assert!(
+            !(mp.orient || mp.reverse || mp.auto_reverse),
+            "{key} cleared"
+        );
+        s.undo().unwrap();
+        s.undo().unwrap();
+        assert_eq!(s.course.to_json().unwrap(), before, "{key} undo");
+    }
+}
+
+#[test]
+fn moving_an_anchor_carries_its_controls() {
+    let (mut s, obj_id) = m76_path_session();
+    s.execute(
+        "object.update_motion_path",
+        &json!({
+            "slide": "slide1", "object": obj_id, "path": "path1",
+            "points": [{ "x": 0.0, "y": 0.0 }, { "x": 110.0, "y": 5.0 }, { "x": 100.0, "y": 100.0 }]
+        }),
+    )
+    .unwrap();
+    let mp = m76_path(&s, &obj_id);
+    let [c0, c1] = mp.controls[0].unwrap();
+    assert_eq!((c0.x, c0.y), (30.0, -40.0), "control 0 stays with anchor 0");
+    assert_eq!((c1.x, c1.y), (80.0, -35.0), "control 1 moves with anchor 1");
+    assert_eq!(mp.controls[1], None);
+}
+
+#[test]
+fn changing_point_count_clears_controls() {
+    let (mut s, obj_id) = m76_path_session();
+    s.execute(
+        "object.update_motion_path",
+        &json!({
+            "slide": "slide1", "object": obj_id, "path": "path1",
+            "points": [
+                { "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 },
+                { "x": 100.0, "y": 100.0 }, { "x": 0.0, "y": 100.0 }
+            ]
+        }),
+    )
+    .unwrap();
+    let mp = m76_path(&s, &obj_id);
+    assert_eq!(mp.points.len(), 4);
+    assert!(mp.controls.is_empty());
+    assert!(s.course.is_playable());
+    // Given controls with the new points win.
+    s.execute(
+        "object.update_motion_path",
+        &json!({
+            "slide": "slide1", "object": obj_id, "path": "path1",
+            "points": [{ "x": 0.0, "y": 0.0 }, { "x": 50.0, "y": 0.0 }],
+            "controls": [[{ "x": 10.0, "y": 10.0 }, { "x": 40.0, "y": 10.0 }]]
+        }),
+    )
+    .unwrap();
+    assert_eq!(m76_path(&s, &obj_id).controls.len(), 1);
+}
+
+#[test]
+fn update_motion_path_refuses_bad_controls() {
+    let (mut s, obj_id) = m76_path_session();
+    let before = s.course.to_json().unwrap();
+    // Wrong count (path has 2 segments).
+    let err = s
+        .execute(
+            "object.update_motion_path",
+            &json!({
+                "slide": "slide1", "object": obj_id, "path": "path1",
+                "controls": [null]
+            }),
+        )
+        .unwrap_err();
+    assert!(matches!(err, EngineError::BadParams { .. }), "{err:?}");
+    // Out of range control.
+    assert!(
+        s.execute(
+            "object.update_motion_path",
+            &json!({
+                "slide": "slide1", "object": obj_id, "path": "path1",
+                "controls": [[{ "x": 1.0e6, "y": 0.0 }, { "x": 0.0, "y": 0.0 }], null]
+            }),
+        )
+        .is_err()
+    );
+    // Non-finite cannot come through JSON as a number; a string is refused too.
+    assert!(
+        s.execute(
+            "object.update_motion_path",
+            &json!({
+                "slide": "slide1", "object": obj_id, "path": "path1",
+                "controls": [[{ "x": "NaN", "y": 0.0 }, { "x": 0.0, "y": 0.0 }], null]
+            }),
+        )
+        .is_err()
+    );
+    assert_eq!(s.course.to_json().unwrap(), before);
+}
+
+// ------------------------------------------------- M76 slide background fill
+
+fn m76_gradient() -> Json {
+    json!({ "type": "linear", "angle": 90,
+        "stops": [{ "color": "#1B3A5C", "position": 0 }, { "color": "#4F86C6", "position": 1 }] })
+}
+
+#[test]
+fn set_background_colour_clears_fill() {
+    let mut s = Session::blank("Bg");
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": "slide1", "background": "#1B3A5C", "fill_style": m76_gradient() }),
+    );
+    let slide = s.course.slide("slide1").expect("slide");
+    assert_eq!(
+        slide.background.as_ref().map(|c| c.0.as_str()),
+        Some("#1B3A5C")
+    );
+    assert!(slide.background_fill.is_some());
+
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": "slide1", "background": "#FFFFFF" }),
+    );
+    let slide = s.course.slide("slide1").expect("slide");
+    assert_eq!(
+        slide.background.as_ref().map(|c| c.0.as_str()),
+        Some("#FFFFFF")
+    );
+    assert!(slide.background_fill.is_none());
+
+    s.undo().expect("undo");
+    assert!(
+        s.course
+            .slide("slide1")
+            .expect("slide")
+            .background_fill
+            .is_some()
+    );
+}
+
+#[test]
+fn set_background_fill_only() {
+    let mut s = Session::blank("Bg");
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": "slide1", "background": "#123456" }),
+    );
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": "slide1", "fill_style": m76_gradient() }),
+    );
+    let slide = s.course.slide("slide1").expect("slide");
+    assert_eq!(
+        slide.background.as_ref().map(|c| c.0.as_str()),
+        Some("#123456")
+    );
+    assert!(matches!(
+        slide.background_fill,
+        Some(coursecraft_course::FillStyle::Linear { .. })
+    ));
+
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": "slide1", "fill_style": null }),
+    );
+    let slide = s.course.slide("slide1").expect("slide");
+    assert!(slide.background_fill.is_none());
+    assert!(slide.background.is_some());
+
+    assert!(
+        s.execute("slide.set_background", &json!({ "slide": "slide1" }))
+            .is_err()
+    );
+    // A fill is checked like a shape's: one stop is refused.
+    let mut one_stop = m76_gradient();
+    one_stop["stops"] = json!([{ "color": "#000000", "position": 0 }]);
+    assert!(
+        s.execute(
+            "slide.set_background",
+            &json!({ "slide": "slide1", "fill_style": one_stop })
+        )
+        .is_err()
+    );
+    assert!(
+        s.course
+            .slide("slide1")
+            .expect("slide")
+            .background_fill
+            .is_none()
+    );
 }

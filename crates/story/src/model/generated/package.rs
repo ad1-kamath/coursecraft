@@ -284,14 +284,14 @@ token_enum! {
         ///
         /// ✅ Import: ignored.
         Emf = "emf",
-        /// `vtt`: Content type by extension / by part name.
-        ///
-        /// ✅ Import: ignored.
-        Vtt = "vtt",
         /// `mpeg`: Content type by extension / by part name.
         ///
         /// ✅ Import: ignored.
         Mpeg = "mpeg",
+        /// `vtt`: Content type by extension / by part name.
+        ///
+        /// ✅ Import: ignored.
+        Vtt = "vtt",
         /// `bin`: Content type by extension / by part name.
         ///
         /// ✅ Import: ignored.
@@ -724,6 +724,14 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_2052: String = "description-2052",
+        /// `@description-7`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_7: String = "description-7",
+        /// `@fixable`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: bool.
+        fixable: Flag = "fixable",
     }
 }
 
@@ -782,6 +790,10 @@ element! {
         ///
         /// 🟡 Import: ignored. Seen as: text.
         description_1036: String = "description-1036",
+        /// `@description-7`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored. Seen as: text.
+        description_7: String = "description-7",
         /// `@fixable`: Whether an older build can drop the feature.
         ///
         /// 🟡 Import: ignored. Seen as: bool.
@@ -1094,7 +1106,7 @@ element! {
     ///
     /// 🟡 Import: ignored.
     ///
-    /// Holds: `AiCaptions`, `BackgroundAudio`, `ClosedCaptions`, `CompleteCourseTrigger`, `CustomFeedbackColors`, `CustomShapeName`, `CustomTextStyles`, `Directwrite`, `DisabledTriggers`, `FeedbackMasterProperties`, `InsertSvgPicture2`, `MediaLibrary`, `MediaLibraryAccessibility`, `ModernButtonStyle`, `ModernPlayer`, `MultipleQuizTracking`, `NotesTextStyles`, `PlaceholderParagraphFormatting`, `QuestionCorrectVariable`, `RandomVariables`, `RevisitQuestionNavigationOption`, `RoundedCorners`, `SlideNumbers`, `SoundCompressionOption`, `Tables`, `TextScrolling2`, `TextScrolling3`, `TextStyleHyperlinks`, `TextStyles`, `TextToSpeech`, `TriggersSeekTimeline`, `UseNewFontScaling`.
+    /// Holds: `AiAudio`, `AiCaptions`, `BackgroundAudio`, `ClosedCaptions`, `CompleteCourseTrigger`, `CustomFeedbackColors`, `CustomShapeName`, `CustomTextStyles`, `Directwrite`, `DisabledTriggers`, `ElseTrigger`, `EmphasisAnimations`, `FeedbackMasterProperties`, `InsertSvgPicture2`, `MediaLibrary`, `MediaLibraryAccessibility`, `MergedShapes`, `ModernButtonStyle`, `ModernPlayer`, `MultipleQuizTracking`, `NewEmphasisAnimations`, `NotesTextStyles`, `PlaceholderParagraphFormatting`, `QuestionCorrectVariable`, `RandomVariables`, `RevisitQuestionNavigationOption`, `RoundedCorners`, `SlideNumbers`, `SoundCompressionOption`, `Tables`, `TextScrolling2`, `TextScrolling3`, `TextStyleHyperlinks`, `TextStyles`, `TextToSpeech`, `TriggersSeekTimeline`, `UseNewFontScaling`, `VideoPlayerPauseOnClickSetting`.
     Features = "features" {
     }
 }

@@ -106,6 +106,13 @@ cargo xtask package-example                       # writes target/hello-course.z
 python3 -m http.server 8090 --directory target/mock-lms   # then open http://127.0.0.1:8090
 ```
 
+To check the published examples against independent runtimes and real LMSs in Docker (scorm-again, lrsql, Moodle, ILIAS), see [docs/testing/lms-conformance.md](docs/testing/lms-conformance.md):
+
+```sh
+cargo xtask lms-conformance          # scorm-again only, as CI runs it
+scripts/lms-conformance-all.sh       # every stage
+```
+
 ## Your files
 
 - **Saving is safe.** A save writes a new file next to your project, checks that it opens and every part is intact, and only then replaces the old one. If the check fails, your existing file stays as it was. If another app (a sync service such as Dropbox or OneDrive) is using the file, CourseCraft tries again for a couple of seconds before telling you.

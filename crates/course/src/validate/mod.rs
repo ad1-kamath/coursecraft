@@ -248,6 +248,16 @@ impl Course {
         cx.issues.into_iter().next()
     }
 
+    /// First error from the cross-slide master video cue check, limited to slides involved
+    /// with `slide_or_master_id`: that slide, or every slide using that master. The single-slide
+    /// validation cannot see these, since they span a master and its using slides.
+    #[must_use]
+    pub fn first_master_cue_issue(&self, slide_or_master_id: &str) -> Option<Issue> {
+        let mut cx = Ctx::new("", true, true);
+        check_master_media_cues(self, &mut cx, Some(slide_or_master_id));
+        cx.issues.into_iter().next()
+    }
+
     /// Validate a single slide (scene slide, master, bank slide, or template)
     /// against `self` for variable names, slide targets, and bank lookups,
     /// returning the first error if any.
@@ -803,6 +813,75 @@ fn check_text_styles(course: &Course, cx: &mut Ctx<'_>) {
     });
 }
 
+/// A playing master video is copied onto each slide using the master (see
+/// `Slide::master_playing_objects`), so its cues must fit that slide's timeline too.
+/// Reported at the using slide's `master`.
+///
+/// `only` limits the check to slides involved with that id: the slide itself, or every slide
+/// using the master of that id.
+fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>) {
+    if course.masters.is_empty() {
+        return;
+    }
+    let check = |cx: &mut Ctx<'_>, slide: &Slide| {
+        if only.is_some_and(|id| slide.id != id && slide.master.as_deref() != Some(id)) {
+            return;
+        }
+        let Some(master) = slide
+            .master
+            .as_deref()
+            .and_then(|id| course.masters.iter().find(|m| m.id == id))
+        else {
+            return;
+        };
+        let moving = master.master_playing_objects();
+        for o in master
+            .objects
+            .iter()
+            .filter(|o| moving.contains(o.id.as_str()))
+        {
+            let crate::ObjectKind::Video { cues, .. } = &o.kind else {
+                continue;
+            };
+            if let Some(cue) = cues
+                .iter()
+                .find(|c| c.at_ms.is_finite() && c.at_ms > f64::from(slide.duration_ms))
+            {
+                cx.err_at(
+                    "master",
+                    format!(
+                        "master {:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {:?} that uses the master; lengthen the slide or move the cue",
+                        master.id, o.id, cue.id, cue.at_ms, slide.duration_ms, slide.id
+                    ),
+                );
+                if cx.should_stop() {
+                    return;
+                }
+            }
+        }
+    };
+    for (si, scene) in course.scenes.iter().enumerate() {
+        for (li, slide) in scene.slides.iter().enumerate() {
+            cx.with_field_index("scenes", si, |cx| {
+                cx.with_field_index("slides", li, |cx| check(cx, slide));
+            });
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+    for (bi, bank) in course.banks.iter().enumerate() {
+        for (li, slide) in bank.slides.iter().enumerate() {
+            cx.with_field_index("banks", bi, |cx| {
+                cx.with_field_index("slides", li, |cx| check(cx, slide));
+            });
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+}
+
 fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BTreeSet<&str>) {
     let mut master_ids = BTreeSet::new();
     if !course.masters.is_empty() {
@@ -872,6 +951,7 @@ fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BT
             }
         });
     }
+    check_master_media_cues(course, cx, None);
     if cx.skip_warnings || cx.should_stop() {
         return;
     }
@@ -1135,7 +1215,7 @@ fn check_tracking(course: &Course, cx: &mut Ctx<'_>) {
                         format!("quiz tracking slide {id:?} does not exist in play order"),
                     );
                 } else if let Some(slide) = course.play_slide(id)
-                    && !slide.has_submit_results_trigger()
+                    && !course.slide_submits_results(slide)
                     && slide.question.is_none()
                 {
                     cx.warn_at(
@@ -1256,7 +1336,7 @@ fn check_logo(course: &Course, cx: &mut Ctx<'_>) {
 }
 
 /// Warn on any non-last slide whose player bar is off and that has no Next,
-/// Jump, or Exit trigger on the slide or its layers.
+/// Jump, or Exit trigger on the slide, its layers or its master.
 fn check_bar_off_dead_ends(course: &Course, cx: &mut Ctx<'_>) {
     if cx.skip_warnings {
         return;
@@ -1270,7 +1350,7 @@ fn check_bar_off_dead_ends(course: &Course, cx: &mut Ctx<'_>) {
                 continue;
             }
             let show_bar = course.player_for(slide).show_bar;
-            if show_bar || slide_has_forward_trigger(slide) {
+            if show_bar || slide_has_forward_trigger(course, slide) {
                 continue;
             }
             let name = if slide.title.is_empty() {
@@ -1292,11 +1372,13 @@ fn check_bar_off_dead_ends(course: &Course, cx: &mut Ctx<'_>) {
     }
 }
 
-fn slide_has_forward_trigger(slide: &Slide) -> bool {
+/// Its own, its layers' and its master's triggers (master triggers play on the slide).
+fn slide_has_forward_trigger(course: &Course, slide: &Slide) -> bool {
     slide
         .triggers
         .iter()
         .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+        .chain(course.master_triggers(slide))
         .any(|t| {
             !t.disabled
                 && matches!(
@@ -1306,6 +1388,7 @@ fn slide_has_forward_trigger(slide: &Slide) -> bool {
                             | crate::SlideTarget::Id(_)
                             | crate::SlideTarget::Scene(_),
                     } | crate::Action::ExitCourse
+                        | crate::Action::RestartCourse
                 )
         })
 }

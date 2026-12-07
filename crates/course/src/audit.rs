@@ -254,7 +254,10 @@ impl Audit<'_> {
                     t.when,
                     Event::TimelineEnds { layer: None }
                         | Event::TimelineReaches { layer: None, .. }
-                ) && matches!(t.action, Action::JumpToSlide { .. } | Action::ExitCourse)
+                ) && matches!(
+                    t.action,
+                    Action::JumpToSlide { .. } | Action::ExitCourse | Action::RestartCourse
+                )
             })
         {
             self.push(
@@ -274,7 +277,10 @@ impl Audit<'_> {
             };
             if !matches!(
                 trigger.action,
-                Action::JumpToSlide { .. } | Action::ExitCourse | Action::SubmitQuestion
+                Action::JumpToSlide { .. }
+                    | Action::ExitCourse
+                    | Action::RestartCourse
+                    | Action::SubmitQuestion
             ) {
                 continue;
             }

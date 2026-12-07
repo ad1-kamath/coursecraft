@@ -274,7 +274,17 @@ pub fn sample_animation(
     crate::effects::sample_effect(&anim.effect, &ctx)
 }
 
+/// Where a motion path puts an object: its offset from the authored frame and the rotation the
+/// path gives it (degrees clockwise; the rotation it had before the path, plus the turn when the
+/// path has `orient`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PathPose {
+    pub offset: (f32, f32),
+    pub rotation_deg: f32,
+}
+
 /// Sample an active motion path at `elapsed_ms`, returning the offset relative to authored frame.
+/// The offset of [`sample_motion_pose`].
 #[must_use]
 pub fn sample_motion_path(
     path: &MotionPath,
@@ -282,53 +292,169 @@ pub fn sample_motion_path(
     from: (f32, f32),
     frame: Rect,
 ) -> (f32, f32) {
-    if path.points.is_empty() {
-        return from;
+    sample_motion_pose(path, elapsed_ms, from, 0.0, frame).offset
+}
+
+/// The flattened polyline of a path with its segment lengths and total length.
+struct Walk {
+    points: Vec<Point>,
+    seg_lens: Vec<f32>,
+    total: f32,
+}
+
+impl Walk {
+    fn new(path: &MotionPath) -> Self {
+        let points = path.flattened();
+        let seg_lens: Vec<f32> = points
+            .windows(2)
+            .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+            .collect();
+        let total = seg_lens.iter().sum();
+        Self {
+            points,
+            seg_lens,
+            total,
+        }
     }
-    if let [pt] = path.points.as_slice() {
-        let pt = *pt;
-        return if path.relative {
-            (from.0 + pt.x, from.1 + pt.y)
+
+    /// Positive and finite, so the path can be walked by length.
+    fn walkable(&self) -> bool {
+        self.total > 0.0 && self.total.is_finite()
+    }
+
+    /// The polyline's forward direction (degrees, clockwise from +x) at `dist`: the segment
+    /// holding it, or the nearest one with a length.
+    fn direction_at(&self, dist: f32) -> f32 {
+        let last = self.seg_lens.len().saturating_sub(1);
+        let mut held = last;
+        let mut accum = 0.0;
+        for (i, &len) in self.seg_lens.iter().enumerate() {
+            if dist <= accum + len {
+                held = i;
+                break;
+            }
+            accum += len;
+        }
+        let nearest = (0..self.seg_lens.len())
+            .filter(|&i| self.seg_lens.get(i).is_some_and(|l| *l > 0.0))
+            .min_by_key(|&i| (i.abs_diff(held), i < held));
+        let Some(i) = nearest else { return 0.0 };
+        let p0 = self.points.get(i).copied().unwrap_or_default();
+        let p1 = self.points.get(i + 1).copied().unwrap_or_default();
+        (p1.y - p0.y).atan2(p1.x - p0.x).to_degrees()
+    }
+}
+
+/// `deg` folded into `(-180, 180]`.
+fn wrap_deg(deg: f32) -> f32 {
+    let r = deg.rem_euclid(360.0);
+    if r > 180.0 { r - 360.0 } else { r }
+}
+
+/// Where the travel stands at `elapsed_ms`, as a fraction of the path walked in the direction of
+/// travel (0 at its start, 1 at its end; overshoot and elastic run past either end).
+fn travel_fraction(path: &MotionPath, elapsed_ms: u32) -> f32 {
+    let leg = |ms: u32| {
+        if path.duration_ms == 0 {
+            1.0
         } else {
-            (pt.x - frame.x, pt.y - frame.y)
-        };
-    }
-
-    let mut seg_lens = Vec::with_capacity(path.points.len().saturating_sub(1));
-    let mut total_len = 0.0;
-    for w in path.points.windows(2) {
-        let dx = w[1].x - w[0].x;
-        let dy = w[1].y - w[0].y;
-        let len = (dx * dx + dy * dy).sqrt();
-        seg_lens.push(len);
-        total_len += len;
-    }
-
-    if total_len == 0.0 || !total_len.is_finite() {
-        let end = path.points.last().copied().unwrap_or_default();
-        return if path.relative {
-            (from.0 + end.x, from.1 + end.y)
-        } else {
-            (end.x - frame.x, end.y - frame.y)
-        };
-    }
-
-    let t = if path.duration_ms == 0 {
-        1.0
-    } else {
-        (elapsed_ms as f32 / path.duration_ms as f32).clamp(0.0, 1.0)
+            (ms as f32 / path.duration_ms as f32).clamp(0.0, 1.0)
+        }
     };
-    let eased_t = ease(path.easing, t);
-    // Overshoot and elastic easings run past the ends: the point continues along the first or
-    // last segment's direction (bounded, so a hostile easing cannot fling it away).
-    let target_dist = (eased_t * total_len).clamp(-total_len, 2.0 * total_len);
+    if path.auto_reverse && elapsed_ms > path.duration_ms {
+        // The way back: the easing applied again, walked backwards.
+        1.0 - ease(path.easing, leg(elapsed_ms - path.duration_ms))
+    } else if path.auto_reverse && path.duration_ms == 0 {
+        0.0
+    } else {
+        ease(path.easing, leg(elapsed_ms))
+    }
+}
 
-    let pt = point_at_distance(&path.points, &seg_lens, target_dist, total_len);
-
+fn place(path: &MotionPath, pt: Point, from: (f32, f32), frame: Rect) -> (f32, f32) {
     if path.relative {
         (from.0 + pt.x, from.1 + pt.y)
     } else {
         (pt.x - frame.x, pt.y - frame.y)
+    }
+}
+
+/// Sample an active motion path at `elapsed_ms`: the flattened path walked at constant speed by
+/// length (from the end with `reverse`, there and back with `auto_reverse`), and with `orient`
+/// the turn between the path's direction now and where the travel started, added to
+/// `from_rotation`. On the way back of an auto-reverse the object keeps the forward direction.
+#[must_use]
+pub fn sample_motion_pose(
+    path: &MotionPath,
+    elapsed_ms: u32,
+    from: (f32, f32),
+    from_rotation: f32,
+    frame: Rect,
+) -> PathPose {
+    if elapsed_ms >= path.run_ms() {
+        return resting_pose(path, from, from_rotation, frame);
+    }
+    let walk = Walk::new(path);
+    if !walk.walkable() {
+        return resting_pose(path, from, from_rotation, frame);
+    }
+    let total = walk.total;
+    // Overshoot and elastic easings run past the ends: the point continues along the first or
+    // last segment's direction (bounded, so a hostile easing cannot fling it away).
+    let travelled = (travel_fraction(path, elapsed_ms) * total).clamp(-total, 2.0 * total);
+    let dist = if path.reverse {
+        total - travelled
+    } else {
+        travelled
+    };
+    let pt = point_at_distance(&walk.points, &walk.seg_lens, dist, total);
+    let rotation_deg = if path.orient {
+        let start = if path.reverse { total } else { 0.0 };
+        from_rotation + wrap_deg(walk.direction_at(dist) - walk.direction_at(start))
+    } else {
+        from_rotation
+    };
+    PathPose {
+        offset: place(path, pt, from, frame),
+        rotation_deg,
+    }
+}
+
+/// Where a path leaves the object when it completes: at the end of its travel (back at its
+/// start with `auto_reverse`), turned by `orient` as it was at that point.
+#[must_use]
+pub fn resting_pose(
+    path: &MotionPath,
+    from: (f32, f32),
+    from_rotation: f32,
+    frame: Rect,
+) -> PathPose {
+    let ends_at_last = path.reverse == path.auto_reverse;
+    let anchor = if ends_at_last {
+        path.points.last()
+    } else {
+        path.points.first()
+    };
+    let Some(anchor) = anchor.copied() else {
+        return PathPose {
+            offset: from,
+            rotation_deg: from_rotation,
+        };
+    };
+    let walk = Walk::new(path);
+    let rotation_deg = if path.orient && walk.walkable() {
+        let (end, start) = if ends_at_last {
+            (walk.total, if path.reverse { walk.total } else { 0.0 })
+        } else {
+            (0.0, if path.reverse { walk.total } else { 0.0 })
+        };
+        wrap_deg(from_rotation + wrap_deg(walk.direction_at(end) - walk.direction_at(start)))
+    } else {
+        from_rotation
+    };
+    PathPose {
+        offset: place(path, anchor, from, frame),
+        rotation_deg,
     }
 }
 

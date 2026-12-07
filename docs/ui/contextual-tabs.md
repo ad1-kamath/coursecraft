@@ -120,7 +120,7 @@ Mirrors Audio Tools plus video specifics.
 | | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Compression | C | — | ⛔ |
-| Closed Captions | Add / Import / Export / Delete | | `object.set_captions` | 🟡 Import Captions ✅ wired |
+| Closed Captions | Add / Import / Export / Delete | | `object.set_captions` | 🟡 Import Captions ✅ wired (WebVTT or SRT; SRT is stored as WebVTT) |
 | Cue points | Add Cue / Question at time | | `video.add_cue`, `video.add_question_cue` | ⛔ (no ribbon control; cues are added in the timeline) |
 | Publish | Preview | LS | | ✅ |
 
@@ -245,6 +245,8 @@ the same data is edited in `question.rs`; form view is a full-canvas layout of i
 as data.
 
 ## Slide Master tab
+
+Master View keeps the bottom Triggers and States panels: they edit the master's own triggers, states and interactive objects, and every slide using the master plays them (`docs/spec/triggers.md`). Question stays hidden.
 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|

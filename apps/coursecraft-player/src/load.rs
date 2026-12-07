@@ -195,6 +195,10 @@ pub fn load_course_sync(path: &Path) -> Result<coursecraft_course::Course, Strin
 
 /// Parse course JSON text; `source` names where the text came from (for errors).
 ///
+/// The course comes back resolved for play ([`coursecraft_course::Course::for_play`]): master
+/// triggers and playing master objects are in each slide that uses the master, as the runtime
+/// needs. A course whose masters need no resolving comes back as parsed.
+///
 /// # Errors
 /// Returns a message mentioning `source` if the text is not a valid course.
 pub fn parse_course(text: &str, source: &str) -> Result<coursecraft_course::Course, String> {
@@ -204,6 +208,9 @@ pub fn parse_course(text: &str, source: &str) -> Result<coursecraft_course::Cour
     // changed the course is another build, and saved progress from it is imported.
     if course.build_id.is_none() {
         course.build_id = Some(coursecraft_course::Course::derive_build_id(text, ""));
+    }
+    if course.masters_need_play() {
+        course = course.for_play().into_owned();
     }
     Ok(course)
 }

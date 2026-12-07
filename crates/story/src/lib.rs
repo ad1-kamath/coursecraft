@@ -40,6 +40,10 @@ pub const IMPORT_UNAVAILABLE: &str = "Opening Storyline (.story) projects isn't 
 /// The first line of every `.story` import report: the import is partial.
 pub const EXPERIMENTAL_NOTE: &str = "Experimental: Storyline import is partial, so some things won't come across or may look different. Check the list below and your slides before you publish.";
 
+/// Added to the import report for every experimental form question kind imported from a `.story` file.
+pub const EXPERIMENTAL_QUESTION_NOTE: &str =
+    "Check the correct answer: this question type is experimental.";
+
 pub mod census;
 mod hash;
 mod import;
@@ -48,7 +52,12 @@ mod repair;
 mod xml;
 
 #[cfg(test)]
+mod m76_master_import_tests;
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod form_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -65,6 +74,11 @@ pub const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_SLIDES: usize = 2_000;
 /// Maximum objects read from one slide or layer, groups included.
 pub const MAX_OBJECTS_PER_SURFACE: usize = 2_000;
+/// Maximum values copied from masters onto slides: a master's or layout's objects,
+/// groups and triggers that must sit on each slide (a Next Scene button and its
+/// trigger), counted once per slide that gets them. A layout over it keeps them on
+/// the master, its scene jumps reported. 100 000 is 50 per slide at 2 000 slides.
+pub const MAX_PER_SLIDE_MASTER_COPIES: usize = 100_000;
 /// Maximum group nesting followed when flattening groups.
 pub const MAX_GROUP_DEPTH: usize = 8;
 
@@ -81,6 +95,8 @@ pub struct Limits {
     pub max_slides: usize,
     /// Most objects read per slide or layer.
     pub max_objects: usize,
+    /// Most values copied from masters onto slides, counted per slide.
+    pub max_master_copies: usize,
 }
 
 impl Default for Limits {
@@ -91,6 +107,7 @@ impl Default for Limits {
             max_total_bytes: MAX_TOTAL_BYTES,
             max_slides: MAX_SLIDES,
             max_objects: MAX_OBJECTS_PER_SURFACE,
+            max_master_copies: MAX_PER_SLIDE_MASTER_COPIES,
         }
     }
 }
@@ -117,6 +134,8 @@ pub enum NoteKind {
     Animation,
     /// Something the validator refused and the importer removed.
     Repaired,
+    /// A converted question whose kind is experimental and should be checked by the author.
+    Experimental,
 }
 
 impl NoteKind {
@@ -131,6 +150,7 @@ impl NoteKind {
             Self::MotionPath => "motion paths not imported",
             Self::Animation => "animations approximated",
             Self::Repaired => "items removed after validation",
+            Self::Experimental => "experimental questions to check",
         }
     }
 }
@@ -166,6 +186,9 @@ pub struct ImportReport {
     /// The application build that saved the file (`docProps/app.xml`), when known.
     pub app_version: Option<String>,
     pub notes: Vec<Note>,
+    /// Open-licence fonts added after the import (`coursecraft_open_fonts::attach`, run by
+    /// the desktop app and the CLI); `None` until then.
+    pub fonts: Option<coursecraft_open_fonts::FontsAdded>,
 }
 
 impl ImportReport {
@@ -181,7 +204,8 @@ impl ImportReport {
         }
     }
 
-    /// One paragraph for a dialog or the terminal: counts, then what was left out by kind.
+    /// One paragraph for a dialog or the terminal: counts, then what was left out by kind,
+    /// then the Fonts lines on their own lines when open fonts were added or reported.
     #[must_use]
     pub fn summary_text(&self) -> String {
         let slides = plural(self.slides, "slide", "slides");
@@ -225,6 +249,10 @@ impl ImportReport {
                 kind.label(),
                 parts.join(", ")
             ));
+        }
+        if let Some(fonts) = self.fonts.as_ref().filter(|f| !f.is_empty()) {
+            out.push('\n');
+            out.push_str(&fonts.summary_text());
         }
         out
     }

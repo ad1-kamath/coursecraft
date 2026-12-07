@@ -172,7 +172,13 @@ pub(super) fn check_paragraphs(cx: &mut Ctx<'_>, paragraphs: &[crate::Paragraph]
 }
 
 fn check_fill_style(cx: &mut Ctx<'_>, style: &crate::FillStyle) {
-    cx.with_field("fill_style", |cx| match style {
+    check_fill_style_at(cx, "fill_style", style);
+}
+
+/// Check a fill style reported under `field` (`fill_style` on objects,
+/// `background_fill` on slides and masters).
+pub(super) fn check_fill_style_at(cx: &mut Ctx<'_>, field: &'static str, style: &crate::FillStyle) {
+    cx.with_field(field, |cx| match style {
         crate::FillStyle::Linear { angle, stops } => {
             if !angle.is_finite() || !(0.0..360.0).contains(angle) {
                 cx.err_at(
@@ -2223,6 +2229,24 @@ pub(super) fn is_safe_relative_path(path: &str) -> bool {
     true
 }
 
+/// Every control point finite and within ±100 000, as the anchors.
+fn check_motion_controls(cx: &mut Ctx<'_>, controls: &[Option<[crate::Point; 2]>]) {
+    let in_range = |v: f32| v.is_finite() && (-100_000.0..=100_000.0).contains(&v);
+    cx.with_field("controls", |cx| {
+        for (ci, pair) in controls.iter().enumerate() {
+            let Some(pair) = pair else { continue };
+            if pair.iter().any(|p| !in_range(p.x) || !in_range(p.y)) {
+                cx.with_index(ci, |cx| {
+                    cx.err("control points must be finite and within -100000..=100000");
+                });
+                if cx.should_stop() {
+                    return;
+                }
+            }
+        }
+    });
+}
+
 fn check_object_motion_paths(cx: &mut Ctx<'_>, o: &Object) {
     if o.motion_paths.is_empty() {
         return;
@@ -2279,6 +2303,20 @@ fn check_object_motion_paths(cx: &mut Ctx<'_>, o: &Object) {
                             }
                         }
                     });
+                }
+                if !cx.should_stop() && !path.controls.is_empty() {
+                    let segments = path.points.len().saturating_sub(1);
+                    if path.controls.len() != segments {
+                        cx.err_at(
+                            "controls",
+                            format!(
+                                "motion path controls must be empty or one per segment ({segments})"
+                            ),
+                        );
+                    }
+                    if !cx.should_stop() {
+                        check_motion_controls(cx, &path.controls);
+                    }
                 }
                 if !cx.skip_warnings
                     && !cx.should_stop()

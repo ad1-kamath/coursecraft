@@ -21,6 +21,8 @@ mod connector_route;
 mod course_map;
 mod diff;
 pub mod effects;
+mod fonts_used;
+pub mod issue_path;
 pub mod logic_guard;
 mod media;
 mod model;
@@ -29,6 +31,7 @@ pub mod outline;
 mod player_settings;
 pub mod question_layout;
 pub mod recolor;
+pub mod scaffold;
 mod shapes;
 pub mod strings;
 pub mod table_style;
@@ -58,8 +61,9 @@ pub use course_map::{
 };
 
 pub use diff::{Change, ChangeKind, MediaHashes, diff, diff_with_media};
+pub use fonts_used::used_font_weights;
 pub use media::{
-    MediaOwner, MediaRef, MediaRole, MediaScope, SlideContainer, media_url,
+    MediaOwner, MediaRef, MediaRole, MediaScope, SlideContainer, font_licence_keys, media_url,
     percent_encode_url_path, referenced_media_keys, visit_course_media, visit_object_media,
     visit_slide_media,
 };
@@ -94,20 +98,20 @@ pub use model::{
     MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS,
     MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES, MAX_TIMELINE_DURATION_MS,
     MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS,
-    MarkerIcon, MatchPair, MeterStyle, MotionPath, NamedTextStyle, NavMode, NextRequirement,
-    NumberScheme, Object, ObjectKind, Orientation, Outline, PATH_MAX_POINTS, PATH_MIN_POINTS,
-    PaletteColor, Paragraph, Path, PathPoint, PathStyle, PathSubpath, PictureFillMode,
-    PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishSettings, Question, QuestionBank,
-    QuestionKind, QuizSettings, QuizTracking, RANDOM_BOUND_LIMIT, RadioOption, RandomRange, Rect,
-    Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
-    SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode,
-    SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue,
-    SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef, StateExtra,
-    StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION,
-    TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection, TextInsets, TextRun,
-    TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition,
-    TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource,
-    VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
+    MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MeterStyle, MotionPath, NamedTextStyle, NavMode,
+    NextRequirement, NumberScheme, Object, ObjectKind, Orientation, Outline, PATH_MAX_POINTS,
+    PATH_MIN_POINTS, PaletteColor, Paragraph, Path, PathPoint, PathStyle, PathSubpath,
+    PictureFillMode, PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishSettings, Question,
+    QuestionBank, QuestionKind, QuizSettings, QuizTracking, RANDOM_BOUND_LIMIT, RadioOption,
+    RandomRange, Rect, Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION,
+    SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring,
+    ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide,
+    SlideCue, SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef,
+    StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS,
+    TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection,
+    TextInsets, TextRun, TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings,
+    Transition, TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind,
+    ValueSource, VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
     clamp_letter_spacing, clamp_lottie_speed, clamp_opacity, clamp_panel_offset, d500, d1000,
     default_accent_color, default_background_color, default_bar_color, default_bar_text_color,
     default_theme_font, default_theme_text_color, effective_weight, fill, format_timer_text,
@@ -193,6 +197,24 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
             MediaOwner::PlayerLogo => ("Course ▸ Player logo".to_owned(), None, None),
             MediaOwner::PlayerCover => ("Course ▸ Course image".to_owned(), None, None),
             MediaOwner::Resource { title, .. } => (format!("Resources ▸ {title}"), None, None),
+            MediaOwner::SlideBackground { container, slide } => {
+                let name = slide_place_name(&slide.title, &slide.id);
+                let place = match container {
+                    SlideContainer::SceneSlide { number } => format!("Slide {number}"),
+                    SlideContainer::Master => format!("Master \"{name}\""),
+                    SlideContainer::Template => format!("Template \"{name}\""),
+                    SlideContainer::Bank { bank } => {
+                        let bank_name = slide_place_name(&bank.title, &bank.id);
+                        format!("Bank \"{bank_name}\" ▸ {name}")
+                    }
+                    SlideContainer::Detached => name.to_owned(),
+                };
+                (
+                    format!("{place} ▸ Background"),
+                    Some(slide.id.clone()),
+                    None,
+                )
+            }
             MediaOwner::Object {
                 container,
                 slide,
@@ -429,6 +451,33 @@ impl Course {
             .unwrap_or(&self.theme.background)
     }
 
+    /// The gradient or picture fill a slide draws over its background colour: its own;
+    /// else, when the slide sets no `background` colour either, its master's. A slide
+    /// colour hides the master's fill, so a colour picked for one slide always shows.
+    #[must_use]
+    pub fn slide_background_fill<'a>(&'a self, slide: &'a Slide) -> Option<&'a FillStyle> {
+        self.slide_background_fill_with_master(slide, slide.master.as_deref())
+    }
+
+    /// [`Course::slide_background_fill`] with `master` standing in for the slide's own
+    /// master, for previews that try another master.
+    #[must_use]
+    pub fn slide_background_fill_with_master<'a>(
+        &'a self,
+        slide: &'a Slide,
+        master: Option<&str>,
+    ) -> Option<&'a FillStyle> {
+        if let Some(fill) = slide.background_fill.as_ref() {
+            return Some(fill);
+        }
+        if slide.background.is_some() {
+            return None;
+        }
+        master
+            .and_then(|id| self.master(id))
+            .and_then(|m| m.background_fill.as_ref())
+    }
+
     #[must_use]
     pub fn variable(&self, name: &str) -> Option<&VariableDef> {
         self.variables.iter().find(|v| v.name == name)
@@ -489,7 +538,29 @@ impl Course {
 
     /// All play-order slides that carry an enabled `SubmitResults` trigger.
     pub fn results_slides(&self) -> impl Iterator<Item = &Slide> {
-        self.slides().filter(|s| s.has_submit_results_trigger())
+        self.slides().filter(|s| self.slide_submits_results(s))
+    }
+
+    /// The triggers of the master `slide` names, which play on it (see
+    /// [`Course::for_play`]); empty when it names none or a missing one.
+    #[must_use]
+    pub fn master_triggers(&self, slide: &Slide) -> &[Trigger] {
+        slide
+            .master
+            .as_deref()
+            .and_then(|id| self.master(id))
+            .map_or(&[], |m| m.triggers.as_slice())
+    }
+
+    /// Whether an enabled `submit_results` trigger plays on `slide`: its own, a layer's,
+    /// or one of its master's.
+    #[must_use]
+    pub fn slide_submits_results(&self, slide: &Slide) -> bool {
+        slide.has_submit_results_trigger()
+            || self
+                .master_triggers(slide)
+                .iter()
+                .any(|t| !t.disabled && matches!(t.action, Action::SubmitResults))
     }
 
     /// True when the course has at least one graded question in play order
@@ -527,6 +598,7 @@ impl Course {
                 .triggers
                 .iter()
                 .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
+                .chain(self.master_triggers(slide))
                 .any(|trigger| {
                     // A disabled trigger never fires.
                     !trigger.disabled

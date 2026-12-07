@@ -12069,3 +12069,83 @@ fn two_separate_links_with_one_address_keep_separate_focus_rects() {
     assert!(first.max.x <= second.min.x, "{first:?} {second:?}");
     assert!(crate::compose::link_group_rect(item, 2).is_none());
 }
+
+// ------------------------------------------------- M76 slide background fill
+
+fn m76_background_course() -> Course {
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m76-bg",
+        "title": "Background fill",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1",
+            "title": "Master",
+            "duration_ms": 5000,
+            "background_fill": { "type": "linear", "angle": 90,
+                "stops": [{ "color": "#1B3A5C", "position": 0 }, { "color": "#4F86C6", "position": 1 }] },
+            "objects": [{
+                "id": "m_box",
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                "frame": { "x": 100, "y": 100, "w": 200, "h": 200 }
+            }]
+        }],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{ "id": "slide1", "title": "Slide 1", "master": "m1", "duration_ms": 3000,
+                "objects": [{
+                    "id": "box",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" },
+                    "frame": { "x": 400, "y": 100, "w": 100, "h": 100 }
+                }] }]
+        }]
+    });
+    Course::from_json(&json.to_string()).expect("course")
+}
+
+fn assert_background_item(item: &DrawItem) {
+    assert_eq!(item.hit, Hit::None);
+    assert_eq!(
+        item.rect,
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))
+    );
+    match &item.visual {
+        Visual::Shape {
+            fill_style: Some(crate::compose::ResolvedFill::Linear { stops, .. }),
+            ..
+        } => assert_eq!(stops.len(), 2),
+        other => panic!("expected a gradient background, got {other:?}"),
+    }
+}
+
+#[test]
+fn gradient_background_draws_under_master_objects() {
+    let c = m76_background_course();
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    let items = compose(&p);
+    assert_eq!(items.len(), 3, "{items:#?}");
+    assert_background_item(&items[0]);
+    assert!(matches!(
+        items[1].visual,
+        Visual::Shape {
+            fill_style: None,
+            ..
+        }
+    ));
+    assert_eq!(items[2].hit, Hit::Object("box".into()));
+
+    // The editor canvas and thumbnails draw it too.
+    let slide = c.slide("slide1").expect("slide");
+    let authoring = compose_authoring(&c, slide, None);
+    assert_background_item(&authoring[0]);
+    assert_eq!(authoring.len(), 3);
+
+    // A slide colour hides the master's fill.
+    let mut coloured = c.clone();
+    coloured.scenes[0].slides[0].background = Some(Color("#FFFFFF".into()));
+    let slide = coloured.slide("slide1").expect("slide");
+    let authoring = compose_authoring(&coloured, slide, None);
+    assert_eq!(authoring.len(), 2);
+}

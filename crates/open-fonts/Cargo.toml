@@ -1,0 +1,21 @@
+[package]
+name = "coursecraft-open-fonts"
+description = "CourseCraft open fonts (L2): OFL families that stand in for fonts a course names but does not carry, with their files behind the `bundled` feature."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Embed the font files and their licences. Only the desktop app and the CLI enable it,
+# so the browser build does not grow.
+bundled = []
+
+[dependencies]
+coursecraft-course.workspace = true
+
+[dev-dependencies]
+skrifa.workspace = true
+
+[lints]
+workspace = true

@@ -1176,6 +1176,11 @@ pub struct Slide {
     /// Background colour override for this slide (overrides `theme.background`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Color>,
+    /// Gradient, picture or pattern drawn over the background colour and under every
+    /// object, the master's included. Omitted when unset. See
+    /// [`crate::Course::slide_background_fill`] for how a master's fill is inherited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_fill: Option<crate::FillStyle>,
     /// Objects on the base layer, bottom to top.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub objects: Vec<Object>,

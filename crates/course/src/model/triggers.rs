@@ -188,6 +188,9 @@ pub enum Action {
         status: CompletionStatus,
     },
     ExitCourse,
+    /// Start the course again from its start slide with fresh progress, as a new launch
+    /// with the same draw would.
+    RestartCourse,
     OpenUrl {
         url: String,
     },

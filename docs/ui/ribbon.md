@@ -59,7 +59,7 @@ editor. It replaces today's File menu (`menu.rs` `show_menu_bar`) and keeps all 
 |---|---|---|---|
 | New Project | `ui:file.new` | ✅ | welcome screen, File › New |
 | Record Screen | — | 🚫 | Not planned (patent watch list) |
-| Import ▾ (PowerPoint…, Questions from CSV…, Course from Document…) | `ui:file.import.*` | ✅ | File › Import |
+| Import ▾ (PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…) | `ui:file.import.*` | ✅ | File › Import |
 | Team Slides | — | — | shared cloud library; not drawn |
 | Recent (thumbnail + name) | `ui:file.openRecent` | ✅ | first-slide thumbnail and name, in Start and Recent (pictures as placeholders) |
 | Browse for more… | `ui:file.open` | ✅ | File › Open… |
@@ -69,12 +69,12 @@ Project commands (below the start actions once a course is open):
 | Item | Action | Status | Existing UI |
 |---|---|---|---|
 | New | `ui:file.new` | ✅ | File › New |
-| Open… (`.ccraft`, `.json`, or a Storyline `.story` imported as a new project, experimental) | `ui:file.open` | ✅ | File › Open… |
+| Open… (`.ccraft`, `.json`, a Storyline `.story` imported as a new project (experimental), or a SCORM `.zip` imported as a new project) | `ui:file.open` | ✅ | File › Open… |
 | Open Folder… | `ui:file.openFolder` | ✅ | File › Open Folder… (CourseCraft extra, keep) |
 | Open Recent ▸ | `ui:file.openRecent` | ✅ | File › Open Recent |
 | Save | `ui:file.save` | ✅ | File › Save |
 | Save As… | `ui:file.saveAs` | ✅ | File › Save As… |
-| Import ▸ PowerPoint…, Questions from CSV…, Course from Document…, Outline | `ui:file.import.*` | ✅ | File › Import |
+| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Outline | `ui:file.import.*` | ✅ | File › Import |
 | Translation ▸ Export…, Import…, Translate with AI… | `course.export_xliff`, `course.import_xliff`, `ui:translate.ai` | ✅ | File › Export/Import Translation |
 | Publish… | `ui:publish` | ✅ | toolbar Publish |
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
@@ -135,7 +135,7 @@ Shown when the Course Map view tab is active.
 | My Templates… | `template.add_slide` | ✅ (`slides::show_new_slide_popup`) |
 | Team Slides… | — | — not drawn |
 | Basic Layouts ▸ (gallery of the course's slide layouts, headed by the theme name) | `slide.add_from_layout` | ✅ |
-| Import ▸ PowerPoint…, Questions from CSV… | `ui:file.import.*` | ✅ |
+| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV… | `ui:file.import.*` | ✅ |
 | Graded Question… / Survey Question… / Custom Question… | `question.insert` | ✅ |
 | Interaction… | `interaction.insert` | ✅ (CourseCraft extra) |
 | Results… | `results.insert` | ✅ |
@@ -231,7 +231,7 @@ Shown when the Course Map view tab is active.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Slide | New Slide | LS | `slide.add` | ✅ (built in `spec.rs`, as is the rest of this tab) |
-| | Import | LS | `ui:file.import.*` | ✅ ▾ PowerPoint…, Questions from CSV…, Course from Document…, Slides from Outline… |
+| | Import | LS | `ui:file.import.*` | ✅ ▾ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Slides from Outline… |
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
 | Questions | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds) |
@@ -250,7 +250,7 @@ Shown when the Course Map view tab is active.
 | Themes | theme gallery | G | `course.set_theme` | ✅ | `ribbon/gallery.rs`: eight built-in themes of our own (accent, background, text), ▾ shows them all, the current one is marked, and hovering a tile previews it live on the slide; Colours and Fonts open the theme window (`theme_dialog.rs`), whose Player chrome section has Dark and Light presets (`player_mode` with a matching bar) |
 | Theme options | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`) |
 | | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font}` | ✅ | the main button opens the Create New Theme Fonts window (heading and body fonts) directly; ▾ lists font pairs (heading / body, with live hover preview on the slide) and Create New Theme Fonts… |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`) |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ⛔ | |
 | Publish | Preview | LS | | ✅ | |
 
@@ -278,7 +278,7 @@ Shown when the Course Map view tab is active.
 | | Duration / Effect Options / Delete | | `object.set_emphasis`, `object.remove_emphasis` | ✅ | in the Emphasis card: Start, Duration, Repeat, ▶ and Remove per emphasis |
 | Motion Paths | Add Motion Path | LS | `object.add_motion_path` | ✅ | |
 | | Duration, Name | N, C | `object.update_motion_path` | ⛔ | edited in the Animate panel; no ribbon control yet |
-| | Path Options | LS | `object.update_motion_path` | ⛔ | no ribbon control yet |
+| | Path Options | LS | `object.update_motion_path` | ⛔ | no ribbon control yet; Relative, Orient to path, Reverse and Play back to start are edited in the Animate panel's motion path cards (M82) |
 | Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(SizePosition, Size)` | ✅ | the button and ↘ open the Size and Position settings panel (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
 | Publish | Preview | LS | | ✅ | |
 

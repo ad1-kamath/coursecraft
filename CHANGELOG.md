@@ -10,7 +10,14 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
 - `SHA256SUMS.txt` to check your download.
 
-**Editor**
+**Import**
+- SCORM: safer limits for big packages (1 GiB in all, 256 MiB per file), a size check before a `.zip` is read, links with `%20` and similar in file names now work, and the desktop app imports in the background so the editor doesn't freeze.
+- `.story`: gradient fills keep every stop and the angle, gradient slide and master backgrounds, picture crops and mirroring, oval hotspots, curved, turning and circle motion paths (with orient to the path, reverse and play back to start), the restart-course action, and caption files linked to audio, text-to-speech and video.
+- `.story` form questions (experimental): word bank, matching drag-and-drop, matching drop-down, sequence drag-and-drop, sequence drop-down, fill-in-the-blank, numeric, short answer, how many, hotspot, freeform text entry, and survey questions (pick one, pick many, Likert, ranking). Each imported experimental question adds a reminder to the import report to check its correct answer.
+- PowerPoint: curved motion paths and gradient slide backgrounds.
+- Open-licence fonts (desktop app and command line): fonts a `.story` or `.pptx` names but the computer lacks get an open stand-in under the same name (Calibri as Carlito, Century Gothic as Montserrat, Segoe UI as Source Sans 3, …). The import report lists which fonts stood in and which have none.
+
+**Editor and player**
 - More of the editor now follows the language you choose: form labels in dialogs, the Slide Layers panel, the question settings, the export dialogs, the save prompts and the course map legend. Counts such as "1 file" and "3 files" now use the language's own plural forms.
 - View › Panels › More panels lists every panel by kind, with a check on the open ones, so a closed panel can be brought back by name.
 - Help › Copy System Info copies the CourseCraft version, your system, graphics card, graphics backend and driver as text, for bug reports.
@@ -30,10 +37,13 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - A drag item you have dropped now stays on top of the question text and any open layer, so you can always pick it up again. A hidden or disabled drag item can no longer be dropped or reached with Tab.
 - The check now warns when two drag items share one target while "One per target" is on, and when a drop target is in an interactive group (drops on it were never counted). The Drag and drop form shows the same warnings.
 - A new Drag and drop question's drop target now has a name for screen readers, so the accessibility check no longer flags it.
-
-**Player**
 - Embedded YouTube and Vimeo players can go full screen, autoplay and use picture-in-picture. Thanks to yudark.
 - An embedded PDF shows in Chrome, Edge, Firefox and Safari, with an "Open PDF" link under it (Safari on iPhone and iPad shows only the first page inside a course).
+- Slide masters: buttons and objects with states on a slide master are now live on every slide that uses it (clickable, keyboard Tab stop, and saved in progress), and master triggers run on each slide using the master. Static objects on a master stay decorative.
+- Motion paths can be curves, face along the path, run backwards and play back to the start.
+- New trigger action Restart course.
+- A slide or master background can be a gradient or a picture fill.
+- Captions: SRT files are accepted and stored as WebVTT.
 
 **Fixes**
 - A question drawn from a bank at the start of a scene now counts in that scene (Scene.Number, scene progress and time).
@@ -51,6 +61,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The seek bar does nothing while reviewing answers.
 - An embedded PDF is shown without the locked-down frame only when its folder holds nothing but that PDF. With other files beside it the PDF stays locked down (and may not show in Chrome or Edge); the Publish window now says so.
 - The check now reports a Next rule on a question bank slide that names a missing variable, a video cue id with spaces or symbols, a state name with a leading or trailing space, and (as a warning) two slides that share one stored identity.
+
+**Attribution**
+- Credited Midline (MPL-2.0) for `.story` form question import facts, the LMS conformance testing idea, and `docs/formats/story/writing.md` (ideas and format facts, no code copied).
 
 ## 0.8.8
 

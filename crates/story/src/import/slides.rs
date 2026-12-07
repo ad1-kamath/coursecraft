@@ -8,15 +8,16 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use super::colors::{Palette, resolve, to_hex};
+use super::colors::Palette;
 use super::context::Ctx;
+use super::forms;
 use super::objects::{self, PendingTrigger, SlideCx, TrigEl};
 use super::questions;
 use super::text::{self, Fonts};
 use super::timeline;
 use super::triggers::{self, SlideInfo};
 use super::values::{elements, guid};
-use crate::model::{Bg, Element, Item, Note, Ph, ShapeLst, SolidFill, TmProps, Trans};
+use crate::model::{Element, Item, Note, Ph, ShapeLst, TmProps, Trans};
 
 /// `trans`: the transition into the slide.
 fn transition(root: &Item) -> Option<Value> {
@@ -157,7 +158,9 @@ pub(crate) fn convert<'a>(
     if let Some((_, layout)) = parts {
         scx.placeholders = placeholders_of(layout);
     }
+    scx.question_parts = forms::parts(root.child("shapeLst"));
     let mut base = objects::surface(cx, &mut scx, root.child("shapeLst"), None);
+    scx.question_parts.clear();
     if let Some(bg) = background_picture(cx, &mut scx, root) {
         base.insert(0, bg);
     }
@@ -201,20 +204,10 @@ pub(crate) fn convert<'a>(
             });
         }
     }
-    // The master's and the layout's own triggers run on every slide made from the
-    // layout, before the slide's own.
-    let inherited: Vec<PendingTrigger<'a>> = parts
-        .into_iter()
-        .flat_map(|(m, l)| [m, l])
-        .flat_map(own_triggers)
-        .map(|trig| PendingTrigger {
-            layer: None,
-            owner: None,
-            choice: None,
-            trig,
-        })
-        .collect();
-    scx.triggers.splice(0..0, inherited);
+    // The master's and the layout's own triggers stay on the CourseCraft master
+    // (`masters::convert`), which runs them on every slide before the slide's own; the
+    // scene-relative ones are converted for each slide there and added by
+    // `masters::place_on_slide`.
     for trig in own_triggers(root) {
         scx.triggers.push(PendingTrigger {
             layer: None,
@@ -286,12 +279,11 @@ pub(crate) fn convert<'a>(
     };
     s.insert("title".into(), json!(title));
     s.insert("duration_ms".into(), json!(duration(root)));
-    if let Some(bg) = root
-        .first::<Bg>()
-        .and_then(|b| b.first::<SolidFill>())
-        .and_then(|f| resolve(&f.children, palette))
-    {
-        s.insert("background".into(), json!(to_hex(bg)));
+    let (background, note) = super::masters::Background::of(root, palette);
+    background.apply(&mut s);
+    if let Some(note) = note {
+        cx.report
+            .note(Some(slide_no), crate::NoteKind::Object, note);
     }
     // Each group record goes with the surface whose objects use it.
     let mut records = std::mem::take(&mut scx.groups);

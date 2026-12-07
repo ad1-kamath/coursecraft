@@ -23,7 +23,10 @@ coursecraft-xapi.workspace = true
 coursecraft-publish.workspace = true
 coursecraft-export.workspace = true
 coursecraft-format.workspace = true
+# The CLI adds open-licence font stand-ins on import, so it carries the font files.
+coursecraft-open-fonts = { workspace = true, features = ["bundled"] }
 coursecraft-pptx.workspace = true
+coursecraft-scorm-import.workspace = true
 coursecraft-story.workspace = true
 coursecraft-render.workspace = true
 coursecraft-ui-egui.workspace = true

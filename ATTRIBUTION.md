@@ -9,6 +9,18 @@ Third-party assets shipped with CourseCraft. Every asset added must get a row he
 | `crates/media/fonts/SymbolsFallback.ttf` | CourseCraft Symbols, a 39-glyph subset of DejaVu Sans (renamed, as its licence requires) | Bitstream, Inc., Tavmjong Bah and the DejaVu contributors | https://dejavu-fonts.github.io | Bitstream Vera licence, in `crates/media/fonts/LICENSE-DejaVu.txt` |
 | `crates/spell/dictionaries/en_US.*` | English (US) Hunspell dictionary, version 2020.12.07 | Kevin Atkinson and the SCOWL contributors | https://github.com/wooorm/dictionaries (from http://wordlist.sourceforge.net) | SCOWL licence (MIT/BSD-style), in `crates/spell/dictionaries/LICENSE-en_US.txt` |
 | `crates/icons/data/material.tsv` | Material Design icons (2,171 icons, filled, outlined, round and sharp styles), converted to SVG path data by `cargo xtask icons` | Google LLC | https://github.com/google/material-design-icons | Apache License 2.0, in `crates/icons/LICENSE`; changes listed in `crates/icons/NOTICE` |
+| `crates/open-fonts/fonts/lato/*.ttf` | Lato 2.015 (Regular, Bold, Italic, Bold Italic) | tyPoland Lukasz Dziedzic | https://github.com/google/fonts at `4662aa00aa3cbe69de11428b65ead922c2ab9683` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/lato/OFL.txt` |
+| `crates/open-fonts/fonts/montserrat/*.ttf` | Montserrat 7.200 (Regular, Bold, Italic, Bold Italic) | The Montserrat Project Authors | https://github.com/google/fonts at `160c7fe82ecb74b108d886ed8d27762f6e346163` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/montserrat/OFL.txt` |
+| `crates/open-fonts/fonts/poppins/*.ttf` | Poppins 4.004 (Regular, Bold, Italic, Bold Italic) | The Poppins Project Authors | https://github.com/google/fonts at `4662aa00aa3cbe69de11428b65ead922c2ab9683` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/poppins/OFL.txt` |
+| `crates/open-fonts/fonts/nunito/*.ttf` | Nunito 3.601 (Regular, Bold, Italic, Bold Italic) | The Nunito Project Authors | https://github.com/google/fonts at `c7e2740188205a85323c7385547f6f59b4f2245a` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/nunito/OFL.txt` |
+| `crates/open-fonts/fonts/raleway/*.ttf` | Raleway 4.026 (Regular, Bold, Italic, Bold Italic) | The Raleway Project Authors | https://github.com/google/fonts at `10a708073179c32928eb894e53465fca8106772f` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/raleway/OFL.txt` |
+| `crates/open-fonts/fonts/merriweather/*.ttf` | Merriweather 2.002 (Regular, Bold, Italic, Bold Italic) | The Merriweather Project Authors | https://github.com/google/fonts at `e9263a54d43d89ddcf351c5ae8ab2179f1aebc89` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/merriweather/OFL.txt` |
+| `crates/open-fonts/fonts/source-sans-3/*.ttf` | Source Sans Pro 2.045, shipped as the Source Sans 3 stand-in (Regular, Bold, Italic, Bold Italic) | Adobe Systems Incorporated | https://github.com/google/fonts at `a7bc06df72f7e1b4e20342e2b04423e579222316` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/source-sans-3/OFL.txt` |
+| `crates/open-fonts/fonts/carlito/*.ttf` | Carlito 1.104 (Regular, Bold, Italic, Bold Italic) | The Carlito Project Authors | https://github.com/google/fonts at `4662aa00aa3cbe69de11428b65ead922c2ab9683` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/carlito/OFL.txt` |
+| `crates/open-fonts/fonts/gelasio/*.ttf` | Gelasio 1.007 (Regular, Bold, Italic, Bold Italic) | The Gelasio Project Authors | https://github.com/google/fonts at `2d8576e38a5b75cd626f89be7a06a03702e94eed` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/gelasio/OFL.txt` |
+| `crates/open-fonts/fonts/liberation-sans/*.ttf` | Liberation Sans 2.1.5 (Regular, Bold, Italic, Bold Italic) | Red Hat, Inc.; digitized data Google Corporation | https://github.com/liberationfonts/liberation-fonts release `2.1.5` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/liberation-sans/OFL.txt` |
+| `crates/open-fonts/fonts/liberation-serif/*.ttf` | Liberation Serif 2.1.5 (Regular, Bold, Italic, Bold Italic) | Red Hat, Inc.; digitized data Google Corporation | https://github.com/liberationfonts/liberation-fonts release `2.1.5` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/liberation-serif/OFL.txt` |
+| `crates/open-fonts/fonts/liberation-mono/*.ttf` | Liberation Mono 2.1.5 (Regular, Bold, Italic, Bold Italic) | Red Hat, Inc.; digitized data Google Corporation | https://github.com/liberationfonts/liberation-fonts release `2.1.5` | SIL Open Font License 1.1, in `crates/open-fonts/fonts/liberation-mono/OFL.txt` |
 
 The images, sound and video under `examples/showcase/media/` were made for this project and carry the project's license. So do the pictures under `examples/safety-basics/media/` and `examples/feature-tour/media/` (made with Gemini through the Antigravity CLI for this project) and `examples/feature-tour/media/intro.mp4` (cut from those pictures with ffmpeg).
 
@@ -38,5 +50,13 @@ CourseCraft reuses open-source libraries, forks and widget code from the ArtCraf
 | Kokoro-82M model weights, config and the voice packs af_heart, af_bella, af_nicole, am_michael, bf_emma and bm_george. **Not shipped in the app**: downloaded on request from the pinned revision `e02c9eada7ce7416798af36b190a8a2dd2ecd566` of https://huggingface.co/prince-canuma/Kokoro-82M (a candle conversion of the original), after the author clicks Download | hexgrad (Kokoro-82M); conversion by prince-canuma | https://huggingface.co/hexgrad/Kokoro-82M | Apache License 2.0. The model card says the following CC BY audio was part of the dataset used to train Kokoro v1.0: Koniwa `tnc` (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/deed.ja) and SIWIS (CC BY 4.0, https://datashare.ed.ac.uk/handle/10283/2353). The card is credited in the editor |
 
 The `espeak-ng` program (GPL-3.0) is never linked: `loqui-g2p` is used without it.
+
+## Ideas and format notes
+
+CourseCraft credits **Midline** (https://github.com/natestoker/midline, MPL-2.0) for **ideas and format facts, no code copied**:
+
+- `.story` form question import facts (`crates/story/src/import/forms.rs`),
+- the LMS conformance testing idea (`docs/testing/lms-conformance.md`),
+- the `.story` writing notes (`docs/formats/story/writing.md`).
 
 Other Rust crates are listed in `Cargo.lock`, under their own licenses.

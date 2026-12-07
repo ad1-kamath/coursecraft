@@ -344,6 +344,10 @@ token_enum! {
         ///
         /// ❓ Import: ignored.
         ModFlat = "modFlat",
+        /// `pillFlat`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        PillFlat = "pillFlat",
     }
 }
 
@@ -612,6 +616,20 @@ element! {
 }
 
 token_enum! {
+    /// The values of `<defaults>`'s `@capType`.
+    DefaultsCapType {
+        /// `not`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Not = "not",
+        /// `all`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        All = "all",
+    }
+}
+
+token_enum! {
     /// The values of `<defaults>`'s `@horzAlign`.
     DefaultsHorzAlign {
         /// `not`: Other text defaults.
@@ -626,6 +644,20 @@ token_enum! {
         ///
         /// 🟡 Import: ignored.
         L = "l",
+    }
+}
+
+token_enum! {
+    /// The values of `<defaults>`'s `@lineSpacingRule`.
+    DefaultsLineSpacingRule {
+        /// `Multiple`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed.
+        Multiple = "Multiple",
+        /// `Exactly`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: unreviewed.
+        Exactly = "Exactly",
     }
 }
 
@@ -667,7 +699,7 @@ element! {
         /// `@capType`: Other text defaults.
         ///
         /// 🟡 Import: ignored. Seen as: token.
-        cap_type: String = "capType",
+        cap_type: DefaultsCapType = "capType",
         /// `@firstLineMargin`: Other text defaults.
         ///
         /// 🟡 Import: ignored. Seen as: int [0.0 … 0.0].
@@ -694,12 +726,12 @@ element! {
         leading_margin: Num = "leadingMargin",
         /// `@lineSpacing`: Other text defaults.
         ///
-        /// 🟡 Import: ignored. Seen as: float, int [19.688269 … 20.0].
+        /// 🟡 Import: ignored. Seen as: float, int [19.688269 … 32.0].
         line_spacing: Num = "lineSpacing",
         /// `@lineSpacingRule`: Other text defaults.
         ///
         /// 🟡 Import: ignored. Seen as: token.
-        line_spacing_rule: String = "lineSpacingRule",
+        line_spacing_rule: DefaultsLineSpacingRule = "lineSpacingRule",
         /// `@points`: Quiz manager: defaults for new questions.
         ///
         /// 🟡 Import: ignored. Seen as: int [10.0 … 10.0].
@@ -1056,42 +1088,42 @@ element! {
 token_enum! {
     /// The values of `<line>`'s `@autoFit`.
     LineAutoFit {
-        /// `def`: Unset: the style's default applies.
-        ///
-        /// 🟡 Import: ignored.
-        Def = "def",
         /// `none`: Do not autofit.
         ///
         /// 🟡 Import: ignored.
         None = "none",
+        /// `def`: Unset: the style's default applies.
+        ///
+        /// 🟡 Import: ignored.
+        Def = "def",
     }
 }
 
 token_enum! {
     /// The values of `<line>`'s `@defHorzAlign`.
     LineDefHorzAlign {
-        /// `l`: Left (text boxes, placeholders)
-        ///
-        /// 🟡 Import: ignored.
-        L = "l",
         /// `c`: Centre (shapes)
         ///
         /// 🟡 Import: ignored.
         C = "c",
+        /// `l`: Left (text boxes, placeholders)
+        ///
+        /// 🟡 Import: ignored.
+        L = "l",
     }
 }
 
 token_enum! {
     /// The values of `<line>`'s `@horzAlign`.
     LineHorzAlign {
-        /// `not`: Unset: the layout placeholder's alignment applies.
-        ///
-        /// ✅ Import: mapped.
-        Not = "not",
         /// `c`: Centre.
         ///
         /// ✅ Import: mapped.
         C = "c",
+        /// `not`: Unset: the layout placeholder's alignment applies.
+        ///
+        /// ✅ Import: mapped.
+        Not = "not",
     }
 }
 
@@ -1112,42 +1144,42 @@ token_enum! {
 token_enum! {
     /// The values of `<line>`'s `@shdw`.
     LineShdw {
-        /// `none`: Unset: the style's default applies.
-        ///
-        /// 🟡 Import: ignored.
-        None = "none",
         /// `false`: No text shadow.
         ///
         /// 🟡 Import: ignored.
         False = "false",
+        /// `none`: Unset: the style's default applies.
+        ///
+        /// 🟡 Import: ignored.
+        None = "none",
     }
 }
 
 token_enum! {
     /// The values of `<line>`'s `@vertAlign`.
     LineVertAlign {
-        /// `not`: Unset: the layout placeholder's alignment applies.
-        ///
-        /// ✅ Import: mapped.
-        Not = "not",
         /// `m`: Middle.
         ///
         /// ✅ Import: mapped.
         M = "m",
+        /// `not`: Unset: the layout placeholder's alignment applies.
+        ///
+        /// ✅ Import: mapped.
+        Not = "not",
     }
 }
 
 token_enum! {
     /// The values of `<line>`'s `@wrap`.
     LineWrap {
-        /// `none`: Unset: the style's default applies.
-        ///
-        /// 🟡 Import: ignored.
-        None = "none",
         /// `true`: Lines wrap at the shape's width.
         ///
         /// 🟡 Import: ignored.
         True = "true",
+        /// `none`: Unset: the style's default applies.
+        ///
+        /// 🟡 Import: ignored.
+        None = "none",
     }
 }
 
@@ -1532,14 +1564,14 @@ token_enum! {
         ///
         /// ✅ Import: mapped.
         Not = "not",
-        /// `c`: Centre.
-        ///
-        /// 🟡 Import: unreviewed.
-        C = "c",
         /// `l`: Left (the default)
         ///
         /// ✅ Import: mapped.
         L = "l",
+        /// `c`: Centre.
+        ///
+        /// 🟡 Import: unreviewed.
+        C = "c",
     }
 }
 
@@ -1608,14 +1640,14 @@ token_enum! {
         ///
         /// 🟡 Import: ignored.
         Title = "title",
-        /// `cstm`: `title`, `text`, `pic`, ….
-        ///
-        /// 🟡 Import: ignored.
-        Cstm = "cstm",
         /// `body`: `title`, `text`, `pic`, ….
         ///
         /// 🟡 Import: ignored.
         Body = "body",
+        /// `cstm`: `title`, `text`, `pic`, ….
+        ///
+        /// 🟡 Import: ignored.
+        Cstm = "cstm",
         /// `dcsn`: `title`, `text`, `pic`, ….
         ///
         /// 🟡 Import: ignored.
@@ -1646,14 +1678,14 @@ token_enum! {
 token_enum! {
     /// The values of `<ph>`'s `@vertAlign`.
     PhVertAlign {
-        /// `m`: Middle.
-        ///
-        /// ✅ Import: mapped.
-        M = "m",
         /// `not`: Unset: the layout placeholder's alignment applies.
         ///
         /// ✅ Import: mapped.
         Not = "not",
+        /// `m`: Middle.
+        ///
+        /// ✅ Import: mapped.
+        M = "m",
         /// `t`: Top.
         ///
         /// ✅ Import: mapped.
@@ -1718,7 +1750,7 @@ element! {
         horz_align: PhHorzAlign = "horzAlign",
         /// `@id`: Editor's numeric id, counted per slide.
         ///
-        /// 🟡 Import: ignored. Seen as: int [-1.0 … 5.0].
+        /// 🟡 Import: ignored. Seen as: int [-1.0 … 13.0].
         id: Num = "id",
         /// `@initState`: State shown when the slide starts → `initial_state` (kept only when the state was imported)
         ///

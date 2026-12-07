@@ -46,7 +46,7 @@ Course
 ├─ build_id?        identity of the build being played (omitted when unset; authoring files do not carry it).
 │                   The player sets it from a hash of the package's course.json text; a value in the file pins it.
 ├─ scenes[] {id, title}
-   └─ slides[] {id, uid?, title, duration_ms=5000, background?, transition?, notes?, master?, revisit=auto, draw?, player?}
+   └─ slides[] {id, uid?, title, duration_ms=5000, background?, background_fill?, transition?, notes?, master?, revisit=auto, draw?, player?}
       ├─ objects[]      base layer, bottom → top (timing, states, entrance?, exit?, motion_paths[])
       ├─ groups[]?      {id, name?, interactive?, initial_state?="normal", focus_order?, description?} (omitted when empty)
       ├─ layers[] {id, name, duration_ms, hide_other_layers=true,   (back → front)
@@ -107,7 +107,7 @@ Colours are `#RRGGBB` or `#RRGGBBAA`. `style.font`, a run's `font` and `theme.fo
 
 A state `src` is trimmed of leading and trailing spaces everywhere it is read (drawing, publishing, save, the media list); a blank one is the same as none. Saving a course writes only the media the course references (objects, masters, templates, banks, states, resources, fonts, background audio, the player logo and cover, and web folders); other files are not written. `verify_project_report` reports referenced media missing from a `.ccraft` as `VerifyReport.missing_media`; `verify_project` does not check it, so a save never fails for it.
 
-Audio and video may set `captions` to a WebVTT file path relative to `media/`, for example `"captions": "intro.vtt"`. The path follows the same safe-relative-path rule as `src` and must end in `.vtt` (case-insensitive); validation rejects anything else and names the object. The field is omitted when unset, so existing courses stay byte-identical. Captions are presentational: they are never part of `coursecraft-logic` state and never send inputs.
+Audio and video may set `captions` to a WebVTT file path relative to `media/` (the editor converts an imported SRT file to WebVTT first), for example `"captions": "intro.vtt"`. The path follows the same safe-relative-path rule as `src` and must end in `.vtt` (case-insensitive); validation rejects anything else and names the object. The field is omitted when unset, so existing courses stay byte-identical. Captions are presentational: they are never part of `coursecraft-logic` state and never send inputs.
 
 ### Trim and volume
 
@@ -345,6 +345,7 @@ An author can add TrueType or OpenType files with File ▸ Add font…, or throu
 - Fonts are media: they are kept by `.ccraft` save/load, checked for missing files, and shipped by every publish standard. At publish on desktop, installed system font faces used by the course's text (whose OS/2 `fsType` permits embedding) are auto-embedded into the published package; restricted or missing fonts are warned (`Learners without <font> will see Inter.`) along with `Font licences are your responsibility.`. The player loads embedded fonts from `media/`. Validation warns about a font name that is neither Inter nor a course family, and the issue names the family (`font`, omitted on other issues); the desktop editor leaves out the warnings for installed families that permit embedding, since publishing embeds them, and keeps them for restricted or missing ones.
 - `course.add_font` takes `{src, family, style}` and is undoable. `course.remove_font` takes `{family, style?}` or `{src}` and is undoable. Removing a font used by text is confirmed by the editor first; that text then falls back to Inter.
 - PowerPoint import extracts `p:embeddedFontLst` (including ECMA-376 `.fntdata` obfuscated parts) into `course.fonts`, keeps each run's `a:latin@typeface` in `TextRun.font`, and reports fonts used by the deck or its theme (`a:majorFont`/`a:minorFont`) that are neither embedded nor installed: `"Add these fonts to keep the look: … (shown as Inter)."`
+- Open-licence stand-ins on import (`coursecraft-open-fonts`): after a `.story` or PowerPoint import, the desktop app and the CLI add open-licence (SIL OFL 1.1) faces for each family the course's text uses but neither carries nor finds installed. A family of that name (`Lato`) or the stand-in from a fixed table (`Calibri` → Carlito, `Arial` → Liberation Sans, `Century Gothic` → Montserrat, `Segoe UI` → Source Sans 3, …) is added as ordinary `course.fonts` faces under the name the course uses (a name with a weight word, `Lato Light`, under its base name `Lato`), stored as `fonts/<slug>/{regular,bold,italic,bold-italic}.ttf` with the family's licence beside them as `fonts/<slug>/OFL.txt` (`<slug>-2`, … when that folder is taken). `Inter` and `Open Sans` are never replaced. Whole families are added until the course holds 40 faces; the rest are reported. The browser build carries no font files: it adds nothing and the report says to import in the desktop app or the CLI. Nothing in `course.json` names the licence: saving (editor and control/MCP) keeps the `OFL.txt` that sits in the same media folder as a course font (`fonts/<dir>/<file>`, `coursecraft_course::font_licence_keys`) when the media hold it, it is never reported missing, and publishing ships it at the same path.
 
 ### Shapes
 
@@ -539,7 +540,7 @@ Validation rules for `Group` records and interactive groups:
 - Every `Group.id` must be a valid non-empty ID, unique across all groups on the slide, and disjoint from all object and layer IDs on the slide.
 - Every `Group` record must have at least one member object on its owning layer (`Slide.objects` for `Slide.groups`, `Layer.objects` for `Layer.groups`); zero members is a validation error.
 - Group `entrance`, `exit`, and `emphasis` follow the same effect, duration (`1..=60000`), repeat (`1..=10`), count (`<= 8`), and timing-window checks as object animations.
-- Interactive groups (`interactive: true`) are forbidden on master slides (masters carry no play-time behaviour). Non-interactive animated groups are allowed on masters.
+- Interactive groups (`interactive: true`) are allowed on master slides (see Slide masters and templates). Non-interactive animated groups are allowed there too.
 - Interactive group members must be visual objects (`shape`, `text`, `image`, `path`, `button`, `lottie`, `timer`, `progress_meter`). Input widgets (`text_entry`, `slider`, `dial`, `checkbox`, `radio_group`), `scroll_panel`, `web`, `audio`, `video`, `marker`, `table`, draggable objects (`drag`), and question hotspot images or drag items are rejected.
 - Triggers may target an interactive group ID in `Event::Click`, `Event::HoverStart`, `Event::HoverEnd`, `Event::KeyPressed { object: Some(..) }`, `Event::StateChanges`, `Action::ChangeState`, and `Condition::ObjectState`. Plain (non-interactive) group IDs are rejected by trigger validation.
 - For interactive group targets, `initial_state`, `Action::ChangeState`, and `Condition::ObjectState` accept `"normal"`, `"hidden"`, `"disabled"`, or any state defined on at least one member; `Event::StateChanges` also accepts any built-in state name.
@@ -548,10 +549,15 @@ Validation rules for `Group` records and interactive groups:
 
 `masters: Vec<Slide>` and `templates: Vec<Slide>` are omitted from JSON when empty, so existing courses and `simulate` output stay byte-identical. `Slide.master: Option<String>` names the master a slide draws under and is omitted when unset.
 
-- A master is a slide with objects, groups, and a background only. It must not have triggers, layers, a question, or `draw`, and it must not hold audio, video, Lottie objects, or interactive groups. Validation reports these as errors, and warns on object states.
+- A master is a slide with objects, groups, base-layer triggers and a background. It must not have layers, a question, or `draw`; validation reports these as errors. It may hold triggers, object states, interactive groups, and audio, video, Lottie, button, marker and input objects (interactive masters, M81).
+- Master triggers go through the same checks as a slide's base-layer triggers, scoped to the master's own objects and groups: an event, action or condition naming an object or group that is not on the master is an error at `/masters/{i}/triggers/{j}/...`. Variable and slide-target references are checked against the course.
+- A master trigger must not use `timeline_reaches` with a `cue` (a master's own `cue_points` never play; a time in ms is fine), `choice_selected` or `submit` (a master has no question): each is an error at `/masters/{i}/triggers/{j}/when`, and the engine refuses such an edit.
+- A playing master video's cues must fit the timeline of every slide using the master: a cue past a using slide's `duration_ms` is an error at that slide's `.../master`, naming the master, the video, the cue and the slide.
+- A master object *plays* when any of: it has `states`, `motion_paths`, or an `initial_state` other than `"normal"` and `"hidden"`; its kind is audio, video, Lottie, button, marker or an input widget; it is draggable (`drag`); it belongs to an interactive group; or a master trigger names it (as event object, action target or condition, or as the timer of a `Timer.<id>.Remaining` variable). If any member of a group plays, the whole group and all its members play; a scrolling panel plays with its members and they with it; a playing draggable takes its drop targets. At play time (`Course::for_play`), the master's triggers are prepended to the triggers of each slide using it and its playing objects and groups are copied onto that slide as base-layer objects. Master objects that do not play stay on the master and are drawn under the slide as before. A course with no master triggers and no playing master objects is unchanged.
+- Ids: a playing master object or group may share an id with an object, layer or group of a slide that uses the master (older files do). `for_play` renames the copy on that slide only, to `{id}_m`, then `{id}_m2`, `{id}_m3`… (the first not used on the slide, cut to 128 characters), and rewrites the references to it in the master triggers and groups copied onto that slide. New ids from the engine avoid the master link anyway, so renaming is rare. Resolving a valid course with `for_play` yields a course that validates cleanly.
 - A master is drawn under the slide's own objects, before the base layer, and stays drawn even when a slide layer sets `hide_base_objects: true`.
 - Master objects and master groups may carry entrance, exit, and emphasis animations and timing, just like slide objects. Each time a slide using the master starts (including when revisiting and resetting a slide, and when navigating between two slides that share the same master), master objects and master groups play on that slide's base timeline from time 0, using their own start times, end times, and durations (with an open `end_ms: None` running to the slide's duration). On a slide with `revisit: resume`, master objects follow the resumed base clock.
-- Master objects still never take a press, never join keyboard focus, carry no states (except `initial_state: "hidden"`, which hides them), add no triggers, and emit no events (including no `AnimationCompletes`). A master object's exit animation hides it once complete until the slide ends.
+- Master objects that do not play (see above) never take a press, never join keyboard focus, carry no states (except `initial_state: "hidden"`, which hides them), and emit no events (including no `AnimationCompletes`). A master object's exit animation hides it once complete until the slide ends.
 - A slide's background is its own, else its master's, else `theme.background`. `Course::slide_background` is the one helper every drawing path uses.
 - A master is never reachable in play. `Course::play_slide` looks at scenes then bank slides, and `Course::slide_index` looks only at scenes; `Course::slide` and `Course::slide_mut` also find masters so object commands and canvas tools work on them unchanged. They never find templates.
 - Slide ids are unique across scenes, masters, templates and banks.
@@ -562,6 +568,30 @@ Validation rules for `Group` records and interactive groups:
 **Publishing.** Publish collects media from slides and masters. Templates are stripped from the published `course.json`, and their media is not collected. A course with no templates publishes byte-identically.
 
 **XLIFF.** Translation exports master titles, notes, object text, alt text, descriptions and state text under stable `master/{id}/...` unit ids. Templates are not exported.
+
+### Slide backgrounds
+
+```json
+{ "background": "#1B3A5C",
+  "background_fill": { "type": "linear", "angle": 90,
+    "stops": [{"color": "#1B3A5C", "position": 0}, {"color": "#4F86C6", "position": 1}] } }
+```
+
+- `background` is one colour. `background_fill` is an optional `FillStyle` (linear or radial
+  gradient, picture, pattern) on slides and masters, omitted when unset, so a course saved
+  without it loads and saves byte-identical.
+- It is checked like a shape's `fill_style` (2 to 10 gradient stops, angle in `0..360`, a safe
+  relative picture path), with issues reported under `background_fill`.
+- The fill draws over the background colour, as one rectangle over the whole slide, and under
+  every object, the master's included.
+- `Course::slide_background_fill(slide)` is the fill a slide draws: its own; else, when the slide
+  sets no `background` colour either, its master's. A colour on the slide hides the master's
+  fill, so the colour chosen for one slide always shows.
+- A picture fill is a media reference (`MediaRole::PictureFill`, owner
+  `MediaOwner::SlideBackground`), so save, copy between courses and publish keep the file.
+- `slide.set_background` takes `{slide, background?: color|null, fill_style?: FillStyle|null}`,
+  at least one of the two. Setting `background` without `fill_style` clears the fill; setting
+  only `fill_style` keeps the colour.
 
 ### Question banks and random draw
 
@@ -646,13 +676,31 @@ Objects may define entrance and exit animations, and one or more motion paths:
 }
 ```
 
+A curved path, turning to follow its direction, there and back:
+
+```json
+{
+  "id": "path2",
+  "points": [{"x": 0, "y": 0}, {"x": 200, "y": 0}, {"x": 200, "y": 150}],
+  "controls": [[{"x": 80, "y": -60}, {"x": 160, "y": -40}], null],
+  "duration_ms": 2000,
+  "easing": "ease_in_out",
+  "relative": true,
+  "orient": true,
+  "auto_reverse": true
+}
+```
+
 - **Effects (`AnimEffect`):** `{ "type": id, ...options }`. The ids and the options each one takes come from the effect registry (`crates/course/src/effects.rs`, listed by the `animation.effects` command): 26 effects. Options: `from` (a side or corner: `left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left`, `bottom_right`), `shape` (`circle`, `box`, `diamond`, `plus`), `inout` (`in` closes from the edges, `out` opens from the centre), `spokes` (1, 2, 3, 4 or 8), `orientation` (`horizontal`, `vertical`) and `distance` (travel in slide pixels, 1–4000; `float_peek` only, default 100, the menu offers 50, 100, 150, 200 and 300), `turn` (degrees clockwise, 1–3600; `spin` and `spin_grow`, default 360, the menu offers 90, 180, 360 and 720). Each effect takes only some options and some values (`peek`, `float` and `float_peek` take sides only, `strips` corners only); a value the effect doesn't allow plays its default. Editors write every option the effect takes, at its default when not chosen. The same stored id is used for `entrance` and `exit` (`fly_in` is shown as "Fly In" for entrances and "Fly Out" for exits). Unknown fields are refused when parsing. An unknown `type` (a file from a newer version) still opens: the validator warns and it plays as `fade`. An option the effect doesn't take is a warning and is ignored. `object.set_animation` refuses both.
 - **Emphasis (`Emphasis`):** `{ "effect": { "type": id }, "start_ms": u32, "duration_ms": u32, "easing"?: Easing, "repeat"?: u8 }`. `start_ms` (default 0) is on the object's timeline; `duration_ms` (default 1000, 1–60000) is one pass; `repeat` (default 1, 1–20) passes play back to back; `easing` defaults to `linear` and is omitted then. Ids come from the emphasis registry (`EMPHASIS`, also listed by `animation.effects` under `emphasis`): `pulse`, `grow_shrink`, `teeter`, `spin`, `shake`, `heartbeat`, `jump`, `blink`, `transparency`, `darken`, `lighten`, `color_pulse`. An unknown id warns and plays as `pulse`; `object.add_emphasis` and `object.set_emphasis` refuse it. `object.update` with a new `timing.start_ms` shifts every emphasis `start_ms` by the same amount (saturating, never before the new start). `object.copy_animation` keeps each emphasis offset from the source start (an emphasis before the source start counts as offset 0) and clamps the pass into the target window. Deleting an object clears the id of a plain group (one without a group record) left with a single member.
 - **Direction (`Direction`):** `left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left`, `bottom_right` (default `bottom`). For exits, `from` indicates the direction the object leaves toward. Transitions that move or wipe (`push`, `cover`, `uncover`, `reveal`, `wipe`) accept every value too (a corner moves or sweeps diagonally).
 - **Easing (`Easing`):** `linear`, `ease_in`, `ease_out` (default), `ease_in_out`, `overshoot`, `bounce`, `elastic`.
 - **Sequence (`Animation.sequence`):** `as_one` (default, omitted), `by_paragraph`, `by_letter`: how an entrance or exit plays over the object's text.
 - **Duration (`duration_ms`):** default 500 ms for animations, 1000 ms for motion paths (allowed 1–60000 ms).
-- **Motion paths:** polyline points (`Point {x, y}`). `relative: true` (default) means points are offsets from the object's current position; the first point should be `{0, 0}`, or the last one for a path that brings the object in from elsewhere to where it sits (the object is drawn at the first point while the path runs). `relative: false` means absolute slide coordinates. Limit: 2–100 points per path, at most 20 paths per object.
+- **Motion paths:** anchor points (`Point {x, y}`). `relative: true` (default) means points are offsets from the object's current position; the first point should be `{0, 0}`, or the last one for a path that brings the object in from elsewhere to where it sits (the object is drawn at the first point while the path runs). `relative: false` means absolute slide coordinates. Limit: 2–100 points per path, at most 20 paths per object.
+  - `controls` (omitted when empty): one entry per segment (`points.len() − 1`). `null` is a straight segment; a pair is the cubic Bézier's two control points, in the same space as `points` (offsets when `relative`, slide coordinates otherwise). Every control must be finite and within ±100 000, like the points; any other length than empty or one per segment is a validation error.
+  - `orient` (turn the object to follow the path), `reverse` (travel from the last point to the first) and `auto_reverse` (travel there and back, `duration_ms` each way, so a run lasts up to 120 000 ms) default to `false` and are omitted then. A file without these keys loads and saves byte-identical.
+  - `MotionPath::flattened()` turns a path into the polyline the runtime samples and the editor draws: the anchors, with each curved segment split into `MOTION_CURVE_STEPS` (24) straight steps, so at most 2 377 points. `MotionPath::run_ms()` is `duration_ms`, doubled with `auto_reverse`. Runtime semantics are in `triggers.md` (Animations › Motion paths).
 
 ## Slide Transitions
 
@@ -783,7 +831,7 @@ Choice ids, pair ids and hotspot region ids follow the id rule below (1–128 ch
       { "object_state": { "object": "tab2", "state": "visited", "is": false } } ] } }
 ```
 
-Actions: `jump_to_slide {target: "next"|"previous"|{"id": …}}`, `show_layer`, `hide_layer`, `change_state`, `set_variable {variable, op, value}` (`value` a literal, `{"variable": name}` or `{"random": {"min", "max"}}`), `play/pause/toggle/stop_media`, `pause/resume_timeline {timeline?: "slide" | {"layer": id}}` (the owner's timeline when omitted), `submit_question`, `submit_results`, `complete_course {status}`, `exit_course`, `open_url` (http(s) and mailto only), `move_on_path {object, path}`, `emphasize {object, emphasis}` (an `Emphasis` record played from now; its `start_ms` is ignored), `run_javascript {code}`, `lightbox_slide {slide}` and `close_lightbox`.
+Actions: `jump_to_slide {target: "next"|"previous"|{"id": …}}`, `show_layer`, `hide_layer`, `change_state`, `set_variable {variable, op, value}` (`value` a literal, `{"variable": name}` or `{"random": {"min", "max"}}`), `play/pause/toggle/stop_media`, `pause/resume_timeline {timeline?: "slide" | {"layer": id}}` (the owner's timeline when omitted), `submit_question`, `submit_results`, `complete_course {status}`, `exit_course`, `open_url` (http(s) and mailto only), `move_on_path {object, path}`, `emphasize {object, emphasis}` (an `Emphasis` record played from now; its `start_ms` is ignored), `restart_course` (no fields; see triggers.md › Restart course), `run_javascript {code}`, `lightbox_slide {slide}` and `close_lightbox`.
 
 Events: `timeline_starts`, `timeline_ends`, `timeline_reaches {ms}` (each with optional `layer`), `click`, `hover_start`, `hover_end`, `media_ends`, `state_changes {object, to?}`, `variable_changes`, `key_pressed {key, object?}`, `dropped_on {object, target}`, `objects_intersect {a, b}`, `objects_stop_intersecting {a, b}`, `submit`, `choice_selected {choice?}` (the slide question's choice becomes selected; no `choice` = any), `animation_completes {object, path?}`.
 

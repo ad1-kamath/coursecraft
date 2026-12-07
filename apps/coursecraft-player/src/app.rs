@@ -236,6 +236,8 @@ impl Playing {
     ) -> Self {
         let title = player.display_text(&player.course().title);
         let a11y = crate::a11y::AccessLayer::new(ctx.clone(), &title);
+        #[cfg(feature = "conformance-hook")]
+        crate::drive::install(&ctx);
         let mut frame = PlayerFrame::new();
         if a11y.is_some() {
             frame.focus_mut().set_dom_focus_owner(true);
@@ -523,6 +525,11 @@ impl Playing {
                         }
                         Effect::Exit => {
                             *ended = true;
+                        }
+                        // Answer review lives in the player state, which the restart cleared;
+                        // only the end-of-course flag is the host's own.
+                        Effect::Restarted => {
+                            *ended = false;
                         }
                         Effect::RunJavaScript { code } => {
                             #[cfg(target_arch = "wasm32")]
@@ -1342,6 +1349,10 @@ impl Playing {
         for input in frame_output.inputs {
             playing.handle_input(&input, Some(ui.ctx()));
         }
+        #[cfg(all(target_arch = "wasm32", feature = "conformance-hook"))]
+        {
+            post_paint_dispatched |= run_drive_hook(playing, ui.ctx());
+        }
 
         #[cfg(target_arch = "wasm32")]
         playing.sync_a11y(post_paint_dispatched);
@@ -1393,6 +1404,33 @@ impl Playing {
             }
         }
     }
+}
+
+/// Run the inputs queued through the test-only `conformance-hook` (see `drive.rs`).
+/// Returns `true` when any input ran.
+#[cfg(all(target_arch = "wasm32", feature = "conformance-hook"))]
+fn run_drive_hook(playing: &mut Playing, ctx: &egui::Context) -> bool {
+    let mut ran = false;
+    for input in crate::drive::take() {
+        if matches!(input, Input::Start) {
+            if !playing.frame.awaiting_start {
+                crate::drive::done();
+                continue;
+            }
+            playing.frame.awaiting_start = false;
+        }
+        playing.handle_input(&input, Some(ctx));
+        crate::drive::done();
+        ran = true;
+    }
+    crate::drive::observe(
+        playing
+            .player
+            .current_slide()
+            .map(|slide| slide.id.as_str()),
+        playing.frame.awaiting_start,
+    );
+    ran
 }
 
 /// Maximum number of follow-up inputs processed per [`sequence_input`] turn.

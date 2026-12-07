@@ -464,6 +464,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::ThemeDark
         | UiAction::ThemeSystem
         | UiAction::ImportPptx
+        | UiAction::ImportScorm
         | UiAction::ImportDocument
         | UiAction::ImportOutline => Ok(()),
         UiAction::ImportQuestions => {
@@ -705,6 +706,7 @@ fn run_ui(
         UiAction::ResultsSlide => crate::toolbar::insert_results_slide(editor),
         UiAction::Certificate => crate::toolbar::insert_certificate_slide(editor),
         UiAction::ImportPptx => requests.push(EditorRequest::PickPptx),
+        UiAction::ImportScorm => requests.push(EditorRequest::PickScorm),
         UiAction::ImportQuestions => requests.push(EditorRequest::ImportQuestionsCsv),
         UiAction::ImportDocument => editor.open_document_dialog(),
         UiAction::ImportOutline => editor.open_outline_dialog(),

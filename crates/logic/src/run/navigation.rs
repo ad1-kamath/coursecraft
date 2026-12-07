@@ -145,6 +145,7 @@ impl<'c> Player<'c> {
         self.st.running_paths.clear();
         self.st.running_emphasis.clear();
         self.st.object_offsets.clear();
+        self.st.object_rotations.clear();
         self.st.object_positions.clear();
         self.st.intersecting_pairs.clear();
         if slide.revisit == RevisitMode::Reset {
@@ -313,6 +314,7 @@ impl<'c> Player<'c> {
                 base_media_pending_seek: self.st.media_pending_seek.clone(),
                 base_running_paths: self.st.running_paths.clone(),
                 base_object_offsets: self.st.object_offsets.clone(),
+                base_object_rotations: self.st.object_rotations.clone(),
                 base_selected: self.st.selected.clone(),
                 base_text_entry: self.st.text_entry.clone(),
                 base_sequence: self.st.sequence.clone(),
@@ -435,6 +437,7 @@ impl<'c> Player<'c> {
         self.st.running_paths.clear();
         self.st.running_emphasis.clear();
         self.st.object_offsets.clear();
+        self.st.object_rotations.clear();
         self.st.object_positions.clear();
         self.st.intersecting_pairs.clear();
         self.st.media_playback.clear();
@@ -504,6 +507,7 @@ impl<'c> Player<'c> {
         self.st.running_paths = lb.base_running_paths;
         self.st.running_emphasis.clear();
         self.st.object_offsets = lb.base_object_offsets;
+        self.st.object_rotations = lb.base_object_rotations;
         self.st.selected = lb.base_selected;
         self.st.text_entry = lb.base_text_entry;
         self.st.focused_object = None;

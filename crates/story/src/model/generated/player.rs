@@ -1284,7 +1284,7 @@ element! {
     SettingsAnalytics = "settingsAnalytics" {
         /// `@hashCode`: ❓ Not studied yet.
         ///
-        /// ❓ Import: ignored. Seen as: int [-1032465494.0 … 1650340070.0].
+        /// ❓ Import: ignored. Seen as: int [-1413075976.0 … 2011359317.0].
         hash_code: Num = "hashCode",
     }
 }

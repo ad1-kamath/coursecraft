@@ -314,6 +314,10 @@ token_enum! {
         ///
         /// ❓ Import: ignored.
         Cntr = "cntr",
+        /// `free`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Free = "free",
     }
 }
 
@@ -494,7 +498,7 @@ element! {
         wrap: Flag = "wrap",
         /// `@zOrder`: Object attributes of the question.
         ///
-        /// 🟡 Import: ignored. Seen as: int [0.0 … 10.0].
+        /// 🟡 Import: ignored. Seen as: int [0.0 … 27.0].
         z_order: Num = "zOrder",
     }
 }

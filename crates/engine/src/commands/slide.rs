@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Action, Align, Autofit, BankDraw, Choice, CmpOp, Color, Condition, Course, CourseOutline,
-    DashStyle, Event, Glue, Layer, Link, Object, ObjectKind, Outline, OutlineProblem,
+    DashStyle, Event, FillStyle, Glue, Layer, Link, Object, ObjectKind, Outline, OutlineProblem,
     OutlineQuestion, OutlineSlide, Question, QuestionBank, QuestionKind, QuizSettings, Rect,
     RevisitMode, Scene, SeekMode, ShapeKind, Size, Slide, SlideTarget, TextRun, TextStyle, Theme,
     TimelineTarget, Timing, Transition, Trigger, VAlign, Value,
@@ -12,9 +12,9 @@ use coursecraft_course::{
 use serde_json::{Value as Json, json};
 
 use super::{
-    MAX_DURATION_MS, add_feedback_layers, add_submit_button, apply_question_kind, bad, course,
-    default_multiple_choice_question, ensure_question_support, fresh_id, keep_valid, obj, opt,
-    question_insert, remove_dangling_triggers, req, slide_mut, text, validate_color, validate_id,
+    MAX_DURATION_MS, add_feedback_layers, add_submit_button, bad, course,
+    default_multiple_choice_question, fresh_id, keep_valid, obj, opt, question_insert,
+    remove_dangling_triggers, req, slide_mut, text, validate_color, validate_id,
 };
 use crate::{EngineError, Result, Session};
 
@@ -243,6 +243,7 @@ pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
         title,
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),
@@ -452,20 +453,38 @@ pub(super) fn slide_set_background(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let map = obj(C, p)?;
-    let bg_val = map
-        .get("background")
-        .ok_or_else(|| bad(C, "missing `background`"))?;
-    let bg = match bg_val {
-        Json::Null => None,
-        Json::String(hex) => {
+    let bg = match map.get("background") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(Json::String(hex)) => {
             let col = Color(hex.clone());
             validate_color(C, &col)?;
-            Some(col)
+            Some(Some(col))
         }
-        _ => return Err(bad(C, "`background` must be string or null")),
+        Some(_) => return Err(bad(C, "`background` must be string or null")),
     };
+    let fill: Option<Option<FillStyle>> = match map.get("fill_style") {
+        None => None,
+        Some(value) => Some(
+            serde_json::from_value(value.clone())
+                .map_err(|e| bad(C, format!("`fill_style`: {e}")))?,
+        ),
+    };
+    if bg.is_none() && fill.is_none() {
+        return Err(bad(C, "give `background`, `fill_style` or both"));
+    }
     let sl = slide_mut(s, &sid)?;
-    sl.background = bg;
+    if let Some(bg) = bg {
+        sl.background = bg;
+        // A colour without a fill replaces an imported gradient or picture, so the
+        // colour picked in Background Styles is the one that shows.
+        if fill.is_none() {
+            sl.background_fill = None;
+        }
+    }
+    if let Some(fill) = fill {
+        sl.background_fill = fill;
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -605,6 +624,7 @@ pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
         title,
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),
@@ -811,35 +831,8 @@ pub(super) fn new_bank_slide_with_id(
     title: String,
     customise: &dyn Fn(&mut Question),
 ) -> Result<Slide> {
-    let mut slide = Slide {
-        hide_from_menu: false,
-        id,
-        uid: String::new(),
-        title,
-        duration_ms: 5000,
-        background: None,
-        objects: Vec::new(),
-        layers: Vec::new(),
-        groups: Vec::new(),
-        triggers: Vec::new(),
-        cue_points: Vec::new(),
-        transition: None,
-        question: None,
-        draw: None,
-        notes: String::new(),
-        master: None,
-        revisit: RevisitMode::Auto,
-        player: None,
-    };
-    ensure_question_support(&mut slide, kind, theme);
-    let mut question = default_multiple_choice_question();
-    let excluded = super::question::drag_excluded(&slide);
-    apply_question_kind(&slide.objects, &excluded, &mut question, kind)?;
-    customise(&mut question);
-    slide.question = Some(question);
-    add_feedback_layers(&mut slide, theme, slide_size);
-    add_submit_button(&mut slide, theme, slide_size);
-    Ok(slide)
+    coursecraft_course::scaffold::question_slide(theme, slide_size, id, kind, title, customise)
+        .map_err(EngineError::Invalid)
 }
 
 pub(super) fn bank_add_question(s: &mut Session, p: &Json) -> Result<Json> {
@@ -980,6 +973,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
         title: bank_title,
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),
@@ -1505,6 +1499,7 @@ fn outline_slide(
         title: os.title.clone(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),
@@ -1930,6 +1925,7 @@ fn remap_action(action: &mut Action, r: &Remap<'_>) -> bool {
         | Action::PrintSlide
         | Action::CompleteCourse { .. }
         | Action::ExitCourse
+        | Action::RestartCourse
         | Action::OpenUrl { .. }
         | Action::RunJavaScript { .. }
         | Action::CloseLightbox => true,
@@ -2531,6 +2527,7 @@ fn build_results_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         title: "Results".to_owned(),
         duration_ms: 5000,
         background: None,
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),
@@ -2777,6 +2774,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         title: "Certificate".to_owned(),
         duration_ms: 5000,
         background: Some(theme.background.clone()),
+        background_fill: None,
         objects: Vec::new(),
         layers: Vec::new(),
         groups: Vec::new(),

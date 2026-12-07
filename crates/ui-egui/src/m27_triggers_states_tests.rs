@@ -1727,14 +1727,13 @@ fn d2_9_states_on_slide_layer_and_master_slide() {
             .has_state("highlight")
     );
 
-    // Master View: States tab is hidden and bottom_tab resets to Timeline.
+    // Master View: the States tab stays (masters carry states since M76).
     harness.editor.ui.master_view = true;
     harness.editor.selection.layer = None;
     harness.editor.selection.slide = "m1-l1".to_owned();
     harness.editor.selection.object = Some("master-shape".to_owned());
     harness.idle_frame();
-    assert_eq!(harness.editor.ui.bottom_tab, crate::BottomTab::Timeline);
-    assert!(harness.find_text("States").is_none());
+    assert_eq!(harness.editor.ui.bottom_tab, crate::BottomTab::States);
     assert_no_course_errors(&harness.editor.session.course);
 }
 
@@ -1946,4 +1945,37 @@ fn m53_b28_properties_state_text_patch_clears_runs() {
         hover.runs.is_none(),
         "properties patch_state must clear runs when text changes"
     );
+}
+
+#[test]
+fn trigger_editor_offers_restart_course() {
+    assert!(ActionTag::ALL.contains(&ActionTag::RestartCourse));
+    assert_eq!(ActionTag::RestartCourse.name(), "Restart course");
+
+    let mut harness = TestHarness::new(make_base_course());
+    harness.editor.selection.slide = "s1".to_owned();
+    open_triggers_tab(&mut harness);
+    let new_pos = harness
+        .find_text("+ Add trigger")
+        .expect("+ Add trigger button");
+    harness.click_at(new_pos);
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.action_tag = ActionTag::RestartCourse;
+        form.event_tag = EventKindTag::Click;
+        form.event_object = "btn-start".to_owned();
+    }
+    harness.idle_frame();
+    harness.press(Key::Enter, Modifiers::COMMAND);
+    harness.idle_frame();
+    assert!(harness.editor.ui.trigger_form.is_none());
+    assert!(harness.find_text_containing("Restart course").is_some());
+    let course = &harness.editor.session.course;
+    let slide = course.slide("s1").expect("s1");
+    let trigger = slide.triggers.last().expect("trigger");
+    assert_eq!(trigger.action, Action::RestartCourse);
+
+    let form = crate::triggers::TriggerFormState::from_existing(0, trigger, slide, None, course);
+    assert_eq!(form.action_tag, ActionTag::RestartCourse);
+    assert_no_course_errors(course);
 }

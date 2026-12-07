@@ -5,6 +5,20 @@
 
 use crate::model::{Flag, Guid, Num};
 
+token_enum! {
+    /// The values of `<bg>`'s `@penAlign`.
+    BgPenAlign {
+        /// `Center`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Center = "Center",
+        /// `Outset`: ❓ Not studied yet.
+        ///
+        /// ❓ Import: ignored.
+        Outset = "Outset",
+    }
+}
+
 element! {
     /// `<bg>`: Background of a slide, master or layout: its `solidFill` → `background` (a slide without one shows its layout's, else its master's)
     ///
@@ -25,7 +39,7 @@ element! {
         /// `@penAlign`: Background style references.
         ///
         /// ❓ Import: ignored. Seen as: token.
-        pen_align: String = "penAlign",
+        pen_align: BgPenAlign = "penAlign",
         /// `@qsG`: Background style references.
         ///
         /// ❓ Import: ignored. Seen as: guid.
@@ -290,7 +304,7 @@ element! {
     ///
     /// Inside: `prop#xml`, `stateLst`.
     ///
-    /// Holds: `LMSLRSTarget`, `LMSLRSTargetPublishScope`, `VideoTarget`, `ao`, `bg`, `exAOTarget`, `exAOTargetPublishScope`, `exCDTarget`, `exCDTargetPublishScope`, `exLmsTarget`, `exLmsTargetPublishScope`, `exThreeSixtyTarget`, `exThreeSixtyTargetPublishScope`, `exVideoTarget`, `exVideoTargetPublishScope`, `exWebTarget`, `exWebTargetPublishScope`, `ftp`, `global_publishcompression`, `lms`, `publish`, `publishtoword`, `shapeLst`, `shapeSz`, `sz`, `text`, `tmCtxLst`, `tmProps`, `trans`, `trigLst`.
+    /// Holds: `LMSLRSTarget`, `LMSLRSTargetPublishScope`, `ReachTarget`, `ReachTargetPublishScope`, `VideoTarget`, `ao`, `bg`, `exAOTarget`, `exAOTargetPublishScope`, `exCDTarget`, `exCDTargetPublishScope`, `exLmsTarget`, `exLmsTargetPublishScope`, `exThreeSixtyTarget`, `exThreeSixtyTargetPublishScope`, `exVideoTarget`, `exVideoTargetPublishScope`, `exWebTarget`, `exWebTargetPublishScope`, `ftp`, `global_publishcompression`, `lms`, `publish`, `publishtoword`, `reach360`, `shapeLst`, `shapeSz`, `sz`, `text`, `tmCtxLst`, `tmProps`, `trans`, `trigLst`.
     State = "state" {
         /// `@clrScheme`: Colour scheme name.
         ///
@@ -368,7 +382,7 @@ element! {
     ///
     /// ✅ Import: mapped.
     ///
-    /// Inside: `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shape`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
+    /// Inside: `aisound`, `arc`, `arcPath`, `btn`, `btnPh`, `char`, `checkBox`, `chevron`, `clkAreaOval`, `clkAreaRect`, `customPath`, `dial`, `dragDropIntr`, `feedBackBtn`, `feedbackTextBox`, `frame`, `freeForm`, `freePickManyIntr`, `freePickOneIntr`, `group`, `importedVector`, `intrTitleTextBox`, `line`, `linePath`, `mergedShape`, `minus`, `multiChoiceIntr`, `multiRespIntr`, `multiply`, `origRoundRectCallout`, `oval`, `parallelogram`, `pentagonArrow`, `ph`, `pic`, `pie`, `radio`, `rect`, `rectCallout`, `roundRect`, `roundRectCallout`, `rsltBtn`, `rsltsIntr`, `shape`, `shapePath`, `slider`, `snipDiagCorner`, `snipSameSideCorner`, `snipSingleCorner`, `sound`, `star`, `svgimage`, `table`, `textBox`, `textEntry`, `trapezoid`, `triangle`, `trueFalseIntr`, `tts`, `turnPath`, `video`.
     ///
     /// Holds: `charShapeState`, `checkShapeState`, `g`, `radioShapeState`, `state`.
     StateLst = "stateLst" {

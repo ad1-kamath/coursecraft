@@ -624,13 +624,40 @@ impl Differ {
                 Some(b.title.clone()),
             );
         }
-        let skip = ["id", "title", "objects", "layers", "triggers", "question"];
+        let skip = [
+            "id",
+            "title",
+            "objects",
+            "layers",
+            "triggers",
+            "question",
+            "background_fill",
+        ];
         let found = leaves(&to_json(a), &to_json(b), &skip);
         self.leaf_changes(cx, "", &found);
+        self.background_fill(a, b, cx);
         self.question(a, b, cx);
         self.triggers(&a.triggers, &b.triggers, cx, None);
         self.layers(a, b, cx);
         self.objects(a, b, cx);
+    }
+
+    /// A gradient or picture background is one change, not a list of its stops.
+    fn background_fill(&mut self, a: &Slide, b: &Slide, cx: &Cx) {
+        let (kind, text) = match (&a.background_fill, &b.background_fill) {
+            (None, Some(_)) => (ChangeKind::Added, "background fill added"),
+            (Some(_), None) => (ChangeKind::Removed, "background fill removed"),
+            (Some(x), Some(y)) if x != y => (ChangeKind::Changed, "background fill changed"),
+            _ => return,
+        };
+        let at = cx.child("background fill");
+        self.add(
+            &at,
+            kind,
+            text.to_owned(),
+            a.background_fill.as_ref().map(|f| to_json(f).to_string()),
+            b.background_fill.as_ref().map(|f| to_json(f).to_string()),
+        );
     }
 
     fn question(&mut self, a: &Slide, b: &Slide, cx: &Cx) {

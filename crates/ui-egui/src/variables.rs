@@ -196,20 +196,16 @@ pub fn show_variables_tab(
 
     let p = coursecraft_render::palette(ui.ctx());
     let own = editor.session.course.variables.len();
-    // A slide master shows built-in variables only: each slide that uses it
-    // fills them with its own values (`%Slide.Reference%` in a footer).
-    let master = editor.ui.master_view;
+    // Course variables are course-wide, so a slide master lists and edits them too: its
+    // triggers set them and its text shows them (`%Title%` set by a master trigger).
     ui.horizontal(|ui| {
         let state = &mut editor.ui.variables;
-        ui.add_enabled_ui(!master, |ui| {
-            ui.selectable_value(
-                &mut state.view,
-                VariablesView::Course,
-                craft_i18n::fmt(tl!("Course ({n})"), &[("n", &own.to_string())]),
-            )
-            .on_hover_text(tl!("Variables you create for this course"))
-            .on_disabled_hover_text(tl!("Slide masters use built-in variables only."));
-        });
+        ui.selectable_value(
+            &mut state.view,
+            VariablesView::Course,
+            craft_i18n::fmt(tl!("Course ({n})"), &[("n", &own.to_string())]),
+        )
+        .on_hover_text(tl!("Variables you create for this course"));
         ui.selectable_value(
             &mut state.view,
             VariablesView::Builtin,
@@ -231,7 +227,7 @@ pub fn show_variables_tab(
     ui.separator();
 
     match editor.ui.variables.view {
-        VariablesView::Course if !master => show_course_variables(editor, ui, actions, &p),
+        VariablesView::Course => show_course_variables(editor, ui, actions, &p),
         _ => show_builtin_variables(editor, ui, &p),
     }
     let copied = ui
@@ -629,7 +625,7 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
     let state = &editor.ui.variables;
     let intro = if editor.ui.master_view {
         tl!(
-            "Slide masters use built-in variables only. Type %Name% in master text, such as %Slide.Reference% in a footer; each slide shows its own value."
+            "Type %Name% in master text, such as %Slide.Reference% in a footer; each slide shows its own value."
         )
     } else {
         tl!(

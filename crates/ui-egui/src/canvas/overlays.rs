@@ -1054,6 +1054,52 @@ fn draw_dashed_line(
     }
 }
 
+/// A dashed line along `pts`, the dash pattern running on across the corners so
+/// a curve split into short steps still reads as dashed.
+fn draw_dashed_polyline(
+    painter: &Painter,
+    pts: &[Pos2],
+    stroke: Stroke,
+    dash_len: f32,
+    gap_len: f32,
+) {
+    let period = dash_len + gap_len;
+    if !(dash_len > 0.0 && period.is_finite()) {
+        return;
+    }
+    // Distance into the current period where the next segment starts.
+    let mut phase = 0.0_f32;
+    // At most this many dash steps per path, however far a hostile path reaches.
+    let mut budget: u32 = 20_000;
+    for w in pts.windows(2) {
+        let (p1, p2) = (w[0], w[1]);
+        let dir = p2 - p1;
+        let len = dir.length();
+        if !(len.is_finite() && len > 0.0) {
+            continue;
+        }
+        let norm = dir / len;
+        let mut dist = 0.0_f32;
+        while dist < len && budget > 0 {
+            budget -= 1;
+            let in_period = (phase + dist) % period;
+            let next = if in_period < dash_len {
+                let end = (dist + dash_len - in_period).min(len);
+                painter.line_segment([p1 + norm * dist, p1 + norm * end], stroke);
+                end
+            } else {
+                dist + (period - in_period)
+            };
+            // Float rounding on a huge segment must never stall the loop.
+            if next <= dist {
+                break;
+            }
+            dist = next;
+        }
+        phase = (phase + len) % period;
+    }
+}
+
 fn draw_motion_paths(
     editor: &Editor,
     painter: &Painter,
@@ -1065,7 +1111,10 @@ fn draw_motion_paths(
     let path_color = coursecraft_render::palette(ui.ctx()).success;
 
     for path in &obj.motion_paths {
-        let mut screen_pts = Vec::with_capacity(path.points.len());
+        // The path as it will be after the drag in progress: the dragged anchor
+        // moves and its curve controls move with it, as `object.update_motion_path`
+        // does on release.
+        let mut preview = path.clone();
         for (idx, pt) in path.points.iter().enumerate() {
             let mut pt_coords = *pt;
             if let Some(ref drag) = editor.ui.canvas_drag
@@ -1091,25 +1140,23 @@ fn draw_motion_paths(
                     pt_coords.y = slide_pos.y;
                 }
             }
+            if let Some(p) = preview.points.get_mut(idx) {
+                *p = pt_coords;
+            }
+        }
+        preview.controls = path.controls_for_points(&preview.points);
 
+        let to_screen = |pt: &coursecraft_course::Point| {
             let slide_pos = if path.relative {
-                pos2(obj.frame.x + pt_coords.x, obj.frame.y + pt_coords.y)
+                pos2(obj.frame.x + pt.x, obj.frame.y + pt.y)
             } else {
-                pos2(pt_coords.x, pt_coords.y)
+                pos2(pt.x, pt.y)
             };
-            screen_pts.push(t.to_screen_pos(slide_pos));
-        }
-
-        for window in screen_pts.windows(2) {
-            draw_dashed_line(
-                painter,
-                window[0],
-                window[1],
-                Stroke::new(2.0, path_color),
-                6.0,
-                4.0,
-            );
-        }
+            t.to_screen_pos(slide_pos)
+        };
+        let line: Vec<Pos2> = preview.flattened().iter().map(to_screen).collect();
+        draw_dashed_polyline(painter, &line, Stroke::new(2.0, path_color), 6.0, 4.0);
+        let screen_pts: Vec<Pos2> = preview.points.iter().map(to_screen).collect();
 
         for (idx, &s_pt) in screen_pts.iter().enumerate() {
             let handle_rect = Rect::from_center_size(s_pt, vec2(8.0, 8.0));

@@ -36,6 +36,9 @@ pub enum CaptionError {
     /// The required `WEBVTT` header is missing.
     #[error("missing WEBVTT header")]
     MissingHeader,
+    /// An SRT file holds no readable cue.
+    #[error("no caption cue found")]
+    NoCues,
 }
 
 /// Parse WebVTT bytes into cues sorted by start time.
@@ -194,7 +197,7 @@ fn parse_field(raw: &str) -> Option<u64> {
     raw.parse().ok()
 }
 
-fn clean_cue_text(lines: &[&str]) -> Option<String> {
+pub(crate) fn clean_cue_text(lines: &[&str]) -> Option<String> {
     let mut cleaned = Vec::with_capacity(lines.len());
     let mut speaker: Option<String> = None;
     for line in lines {
@@ -230,8 +233,10 @@ fn strip_tags(line: &str) -> (String, Option<String>) {
             continue;
         }
         let Some(relative_end) = line.get(index + 1..).and_then(|rest| rest.find('>')) else {
-            out.push(ch);
-            continue;
+            // No `>` after this point, so none of the later `<` can open a tag:
+            // keep the rest as it is (one scan, not one per `<`).
+            out.push_str(line.get(index..).unwrap_or_default());
+            break;
         };
         let tag_end = index + 1 + relative_end;
         if let Some(tag) = line.get(index + 1..tag_end)

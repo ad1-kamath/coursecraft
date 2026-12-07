@@ -144,30 +144,33 @@ fn slide_backgrounds_solid_gradient_picture_and_layout_inherited() {
     let slides = &imported.course.scenes[0].slides;
     assert_eq!(slides[0].background, Some(Color("#E8F8F5".into())));
 
-    match &slides[1].objects[0].kind {
-        ObjectKind::Shape {
-            fill_style: Some(FillStyle::Linear { angle, stops }),
-            ..
-        } => {
+    // Gradient and picture backgrounds go to `background_fill`, not a locked rectangle.
+    assert!(slides[1].objects.iter().all(|o| o.id != "slide-bg"));
+    assert_eq!(slides[1].background, Some(Color("#0B1F4B".into())));
+    match &slides[1].background_fill {
+        Some(FillStyle::Linear { angle, stops }) => {
             assert!((*angle - 60.0).abs() < 0.1);
             assert_eq!(stops.len(), 2);
             assert_eq!(stops[0].color, Color("#0B1F4B".into()));
             assert_eq!(stops[1].color, Color("#F2C14E".into()));
         }
-        other => panic!("expected linear gradient bg shape, got {other:?}"),
+        other => panic!("expected linear gradient background_fill, got {other:?}"),
     }
 
-    match &slides[2].objects[0].kind {
-        ObjectKind::Shape {
-            fill_style:
-                Some(FillStyle::Picture {
-                    mode: PictureFillMode::Stretch,
-                    ..
-                }),
+    assert!(slides[2].objects.iter().all(|o| o.id != "slide-bg"));
+    match &slides[2].background_fill {
+        Some(FillStyle::Picture {
+            mode: PictureFillMode::Stretch,
+            src,
             ..
-        } => {}
-        other => panic!("expected picture bg shape, got {other:?}"),
+        }) => assert!(imported.media.iter().any(|(name, _)| name == src)),
+        other => panic!("expected picture background_fill, got {other:?}"),
     }
+    assert_eq!(
+        imported.course.first_error().map(|i| i.message),
+        None,
+        "imported backgrounds validate"
+    );
 
     assert_eq!(slides[3].background, Some(Color("#FDF2E9".into())));
 }
@@ -809,4 +812,33 @@ fn imports_line_join_and_miter_limit() {
 
     assert_eq!(outline_of(4).join, coursecraft_course::LineJoin::Miter);
     assert_eq!(outline_of(4).miter_limit, None);
+}
+
+#[test]
+fn gradient_background_becomes_background_fill() {
+    let grad_slide = r#"<?xml version="1.0" encoding="UTF-8"?>
+<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:cSld>
+    <p:bg><p:bgPr><a:gradFill>
+      <a:gsLst>
+        <a:gs pos="0"><a:srgbClr val="1B3A5C"/></a:gs>
+        <a:gs pos="100000"><a:srgbClr val="4F86C6"/></a:gs>
+      </a:gsLst>
+      <a:lin ang="5400000"/>
+    </a:gradFill></p:bgPr></p:bg>
+    <p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree>
+  </p:cSld>
+</p:sld>"#;
+    let bytes = build_pptx(&[grad_slide], &[]);
+    let imported = import_pptx(&bytes, "Gradient bg").unwrap();
+    let slide = &imported.course.scenes[0].slides[0];
+    assert!(slide.objects.iter().all(|o| o.id != "slide-bg"));
+    assert_eq!(slide.background, Some(Color("#1B3A5C".into())));
+    match &slide.background_fill {
+        Some(FillStyle::Linear { angle, stops }) => {
+            assert!((*angle - 90.0).abs() < 0.1);
+            assert_eq!(stops.len(), 2);
+        }
+        other => panic!("expected a linear background_fill, got {other:?}"),
+    }
 }
