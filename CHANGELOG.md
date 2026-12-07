@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Import**
+- SCORM: packages published from Storyline are rebuilt into real slides when the `.story` project is lost: scenes, slides, layers, shapes, pictures, text, audio with captions, video, states, animations, triggers, variables, questions, question banks and random draws. The player, slide masters, motion paths and tables are left out, and the import report lists what was. A package whose course data cannot be read still imports its media, as before.
 - `.story`: gradient fills keep every stop and the angle, gradient slide and master backgrounds, picture crops and mirroring, oval hotspots, curved, turning and circle motion paths (with orient to the path, reverse and play back to start), the restart-course action, and caption files linked to audio, text-to-speech and video.
 - PowerPoint: curved motion paths and gradient slide backgrounds.
 - Open-licence fonts (desktop app and command line): fonts a `.story` or `.pptx` names but the computer lacks get an open stand-in under the same name (Calibri as Carlito, Century Gothic as Montserrat, Segoe UI as Source Sans 3, …). The import report lists which fonts stood in and which have none.

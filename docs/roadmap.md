@@ -696,6 +696,51 @@ model and runtime features they need, and open-licence fonts for imported course
   and no path presets (M59); no confirmation option on restart course; no Open Sans or Roboto (an
   OFL static source is needed); hand check of the open fonts in a built desktop release.
 
+## M78 Rebuild slides from published Storyline packages ✅ built
+
+Design: `docs/superpowers/specs/2026-12-07-m78-storyline-published-import-design.md`; plan:
+`docs/superpowers/plans/2026-12-07-m78-storyline-published-import.md`.
+
+A SCORM, xAPI or web package published from Storyline is often the only copy of a course once the
+`.story` project is lost ("lo scorm import serve se qualcuno ha perso il sorgente", owner,
+2026-12-07). Since M75 the SCORM importer only kept such a package's media. The package keeps the
+whole course as structured data, so the importer now rebuilds the slides from it. SCORMCraft lists
+the same rebuild as an idea without a release.
+
+- **Format notes first** (clean-room, from the owner's own packages, never the player):
+  `docs/formats/storyline-published/` with the package layout, a field catalog with confidence
+  marks, and a generated census (`cargo xtask published-schema`).
+- **Decoder and detection**: the data files are decoded under size and nesting limits; the
+  rebuild runs inside `import_scorm` when the package is Storyline output and its data decodes,
+  and falls back to the M75 behaviour (with a note saying why) otherwise.
+- **Course skeleton**: scenes, slides, titles, size, layers, transitions, backgrounds, variables
+  and the pass mark.
+- **Objects and media**: plain vector shapes as `path` objects, other drawings as sanitized SVG
+  pictures, pictures, video, audio with WebVTT captions, groups, interactive groups, scrolling
+  panels, and rich text (fonts read as points, publish suffixes removed, variable references).
+- **Timeline, states and animations**: start and end times, entrance and exit effects read from
+  what the animation changes, built-in and custom states.
+- **Triggers**: events, actions, conditions and action groups mapped to ours, within condition
+  and trigger budgets; Storyline's generated machinery is left out and counted.
+- **Questions**: questions on their slides (choices drawn as objects become `freeform` graded by
+  object states, with radio and Submit triggers), drag and drop, matching, feedback layers,
+  attempts, points, question banks and random draws, practice and survey questions.
+- Built: module `published` of `coursecraft-scorm-import`, the census in `xtask`, the corpus test
+  `crates/scorm-import/tests/published_corpus.rs` (ignored; `COURSECRAFT_PUBLISHED_SAMPLES`).
+  Contract: `docs/formats/scorm/importer.md` › Packages published from Storyline.
+- Checked 2026-12-07 (`docs/testing/m78-report.md`): both owner packages rebuild (not the
+  fallback) and validate with 0 errors; slide, scene, layer and question counts equal the `.story`
+  import of the matching source (for one package, an older version of the source). The check found and fixed three text defects (embedded-face font
+  names, variable references, doubled paragraph breaks).
+- Left out / follow-ups:
+  - choices linked to objects in the model (`Choice.object`), so choice questions keep their kind
+    and report the chosen answer to the LMS;
+  - dragging interactive groups (drag cards that are groups fall back to a matching list);
+  - answer review of object states (review marks stay hidden);
+  - per-choice feedback on object choices, the player's Next, Previous and Submit buttons, motion
+    paths, tables, letter spacing, shuffled choice order;
+  - the open questions in `docs/formats/storyline-published/README.md`, which need new samples.
+
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
 Seen in SCORMCraft and worth a decision by the owner before they get a milestone:

@@ -5,10 +5,11 @@ They are written so CourseCraft can **rebuild the slides** when the `.story` pro
 package is often the only copy left. They come from our own look at packages made for this purpose, in
 our own words.
 
-Status: **notes written; the rebuild is M78 work in progress** (`coursecraft-scorm-import`, module
-`published`: the decoder and the census exist, the mapping is built task by task). The rebuild will
-run inside `import_scorm` when the package is Storyline output and its data file decodes. Plan and
-mapping: [M78 design](../../superpowers/specs/2026-12-07-m78-storyline-published-import-design.md).
+Status: **notes written; the rebuild is built (M78)** in `coursecraft-scorm-import`, module
+`published`. It runs inside `import_scorm` when the package is Storyline output and its data file
+decodes; otherwise the importer keeps the M75 behaviour. What the author gets, and what is left
+out: [the SCORM importer](../scorm/importer.md#packages-published-from-storyline). Design:
+[M78 design](../../superpowers/specs/2026-12-07-m78-storyline-published-import-design.md).
 Packages from other tools, and the player itself, are out of scope.
 
 | Read | What it covers |
@@ -70,6 +71,25 @@ Each row of [fields.md](fields.md) ends with what the importer does with the fie
 | Value | Meaning |
 |---|---|
 | A CourseCraft field (`slide.title`, `object.opacity`, …) | The importer maps it |
-| `M78 T<n>: …` | Mapped by task *n* of the M78 plan: T3 course, slides, layers and backgrounds; T4 objects, text, shapes and media; T5 timeline, states and animations; T6 triggers; T7 questions |
+| 🟡 before a mapping | The mapping follows our reading of the field, not a confirmed meaning |
 | left out | Read but not imported, with a note when it matters |
 | not read | The importer does not look at it at all |
+
+## Open questions
+
+Fields still marked ❓ in [fields.md](fields.md), and readings the importer had to guess. Each one
+needs a sample that changes only that setting.
+
+| Field or behaviour | What is not known | What the importer does now |
+|---|---|---|
+| `transDuration`, `transDir`, `wipeTrans` | Always `0` or a single value in the samples, and every transition is `appear`; the meaning of other values | reads the name and the duration; other names are best effort |
+| Layer `startTime` | Always `-1` | not read |
+| `data.html5data.mask`, picture `maskref` | A short token and a running number on masked pictures | only an ellipse mask is kept |
+| `textdata.device` | A device-variant flag | left out |
+| `hideOthers` on `show_slidelayer` | Only `oncomplete` and `never` were seen | `never` keeps the other layers |
+| Gradient stop positions | The samples have only one stop at 0, so the scale (0–1, 0–100 or 0–255) is a guess | scaled by the largest value |
+| `spans[].style.spacing` | The unit of letter spacing | not read |
+| Exit timing | Whether a `hide` tick is the moment an exit animation starts or ends | read as the start |
+| "Float in" entrances (a fade with a short move) | Whether a closer effect than fly in is meant | fly in |
+| `history_prev` | Whether it means the previous slide in order or the last slide viewed | previous slide |
+| `user.js` | Author JavaScript; never run or read | named in a note |

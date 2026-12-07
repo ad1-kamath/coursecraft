@@ -9,9 +9,9 @@ adds the meaning. Read [files.md](files.md) first for the file layout and the id
 | Field | A JSON key. `a.b` is a key inside `a`. `[]` marks an array |
 | Meaning | Our reading, in our own words |
 | Mark | ✅ Confirmed (structure checked directly) · 🟡 Observed, meaning inferred · ❓ Unknown (see the [marks](README.md#confidence-markers)) |
-| Import | The CourseCraft field it maps to, `M78 T<n>` for the task that maps it, `left out`, or `not read` |
+| Import | The CourseCraft field it maps to, `left out`, or `not read`. 🟡 before a mapping means it follows our reading, not a confirmed meaning |
 
-Units: positions, sizes and font sizes are in slide pixels; times are in milliseconds. A slide is
+Units: positions and sizes are in slide pixels, font sizes in points ([Text document](#text-document)); times are in milliseconds. A slide is
 the same pixel size in every sample. Colours are `#rrggbb` in text and shapes, and `0x`-prefixed hex
 in background colour stops.
 
@@ -27,13 +27,13 @@ The top of `data.js`.
 
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
-| `scenes[]` | Scenes in play order. The first one is usually a message scene (see below) | 🟡 | M78 T3: scenes |
+| `scenes[]` | Scenes in play order. The first one is usually a message scene (see below) | 🟡 | scenes, in order |
 | `slideBank.slides[]` | Slide records of question banks. They are not in any scene's `slides` | 🟡 | 🟡 question banks: one per `slidedraw` (the slides it names), one more for slides no draw names; a bank slide with no question is left out (see [Question banks](#question-banks)) |
 | `slideCount` | Number of content slides: the slides of non-message scenes plus the bank slides | 🟡 | not read |
 | `slideMap.slideRefs[]`, `slideMap.queueSize` | A reference per slide with the media it uses (`assetIds`) and its links; the player's preload map | 🟡 | not read |
-| `variables[]` | Course variables: `{name, type, value, resume}`. `type` is `boolean`, `string` or `number`. `resume` says whether the value is saved for resuming | 🟡 | M78 T3: course variables (see [variables](#variables)) |
+| `variables[]` | Course variables: `{name, type, value, resume}`. `type` is `boolean`, `string` or `number`. `resume` says whether the value is saved for resuming | 🟡 | course variables (see [variables](#variables)) |
 | `playervars[]` | The built-in player variables: `{name, value}`. They are never in `variables[]` | 🟡 | not read; use the names to skip player variables inside conditions and text |
-| `assetLib[]` | The media list ([Media assets](#media-assets)) | 🟡 | M78 T4 |
+| `assetLib[]` | The media list ([Media assets](#media-assets)) | 🟡 | media files of the objects that use them |
 | `quizzes[]`, `scorings[]` | The quiz and the completion rules ([Quiz and scoring](#quiz-and-scoring)) | 🟡 | 🟡 the pass mark and quiz membership ([Quiz and scoring](#quiz-and-scoring)); `scorings[]` left out |
 | `actionGroups` | Named action lists shared by the whole course: the buttons the player passes events to, such as previous, next, finish and submit | 🟡 | left out |
 | `events[]` | Course-level events (`onobjectevent`) that run those action groups | 🟡 | left out |
@@ -55,7 +55,7 @@ The top of `data.js`.
 | `id` | The scene id, used in `<scene id>.<slide id>` | 🟡 | id map |
 | `lmsId` | The scene's reporting id. `Scene<n>` in every content scene of the samples; empty on the message scene. The scene title is not in the data | 🟡 | scene title: "Scene n" (used as is when it does not look like `Scene<n>`) |
 | `sceneNumber` | Position, `0` for the message scene | 🟡 | order |
-| `isMessageScene` | `true` for the scene that holds the player's own prompts (resume prompt and similar) | 🟡 | M78 T3: scene skipped |
+| `isMessageScene` | `true` for the scene that holds the player's own prompts (resume prompt and similar) | 🟡 | the scene is skipped |
 | `startingSlide` | The first slide, as `_player.<scene id>.<slide id>` | 🟡 | not read |
 | `slides[]` | Slide records in play order ([below](#slide-record)) | 🟡 | slides, in order |
 | `slidedraws[]` | Random draws from a question bank ([Question banks](#question-banks)) | 🟡 | 🟡 each `slidedraw` becomes a random-draw slide, placed by `slideNumberInScene` |
@@ -69,7 +69,7 @@ needs before it loads the slide file.
 |---|---|---|---|
 | `kind` | `slide` | ✅ | |
 | `id` | Slide id (bare, no scene prefix) | ✅ | id map; also names the slide file |
-| `html5url` | Path of the slide file. Absent on message-scene slides, whose layers are inline | ✅ | M78 T3: where to read the slide |
+| `html5url` | Path of the slide file. Absent on message-scene slides, whose layers are inline | ✅ | where to read the slide |
 | `title` | The slide title. Plain text in the samples, with markup in a few | 🟡 | `slide.title`: tags removed, entities decoded, cut to 200 characters |
 | `lmsTitle` | The reporting title, a markup string. Present on few records only | 🟡 | left out |
 | `lmsId` | The slide's reporting id, `Slide<n>` | 🟡 | not read |
@@ -90,7 +90,7 @@ out.
 |---|---|---|---|
 | `id`, `width`, `height`, `title`, `lmsId`, … | Same as the record. The `id` equals the record's | ✅ | |
 | `slideLayers[]` | The layers. The first one has `isBaseLayer: true` in every sample 🟡 | 🟡 | [Layers](#layers-and-timeline) |
-| `background` | [Backgrounds](#backgrounds) | 🟡 | M78 T3 |
+| `background` | [Backgrounds](#backgrounds) | 🟡 | `background`, `background_fill` |
 | `events[]` | The slide's own events: `onslidestart`, `onbeforeslidein`, `ontransitionin`, `onnextslide`, `onprevslide`, `onsubmitslide`, `ontimelinecomplete`. The base layer has no `events` of its own 🟡 | 🟡 | base-layer triggers ([Events](#events)) |
 | `actionGroups` | A map of named action lists the slide's events and objects call. Each has `actions[]` | 🟡 | inlined where called; generated lists left out ([Actions](#actions)) |
 | `presenterRef.id` | The presenter profile (player side) | 🟡 | left out |
@@ -119,7 +119,7 @@ The slide records of the bank are in `slideBank.slides[]` and have the same shap
 | `id` | The layer id. Absent on the base layer. The data has no layer name | 🟡 | layer named "Layer n" |
 | `objects[]` | The layer's objects | 🟡 | [Objects](#objects) |
 | `timeline` | `{duration, events[]}` ([Timeline](#timeline)) | 🟡 | layer duration; ticks give object times ([Timeline](#timeline)) |
-| `audiolib[]` | The layer's audio objects (`kind: audio`) | 🟡 | M78 T4 |
+| `audiolib[]` | The layer's audio objects (`kind: audio`) | 🟡 | `audio` objects on the layer |
 | `modal` | Blocks clicks on the layers below | 🟡 | layer modal flag |
 | `pauseParent` | Pauses the base timeline while the layer shows. Equal to `modal` on every layer in the samples | 🟡 | pauses the base timeline |
 | `presentAs` | `dialog` or `layer`: how the layer is shown. `dialog` was always modal and pausing | 🟡 | read with `modal` |
@@ -204,11 +204,11 @@ The main kind. It draws a shape, a picture or a text box. The `accType` field te
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
 | `accType` | `text`, `button`, `image`, `radio` or `checkbox`. The role the screen reader announces | 🟡 | picks the branch |
-| `data.vectorData` | `{left, top, right, bottom, altText, pr}`. `pr` points to the drawing in `paths.js` ([Shapes](#shapes)); `altText` is the alternative text | 🟡 | M78 T4: shape or SVG |
+| `data.vectorData` | `{left, top, right, bottom, altText, pr}`. `pr` points to the drawing in `paths.js` ([Shapes](#shapes)); `altText` is the alternative text | 🟡 | a `path` object, or a picture of the drawing as `.svg`; `altText` gives the description |
 | `data.html5data` | `{xPos, yPos, width, height, strokewidth}`: the drawing's bounds, which are a few pixels larger than the object when there is a stroke. A picture-backed shape also has `url` (a pre-rendered bitmap) and `mask` (a short token) | 🟡 | `strokewidth` for the outline; `mask` ❓ |
 | `data.accState`, `data.hotlinkId` | Accessibility state flags; a hyperlink id (empty in the samples) | 🟡 | not read |
 | `data.row`, `data.col` | The cell position when the shape is a table cell | 🟡 | left out |
-| `textLib[]` | The shape's text blocks ([Text](#text)) | 🟡 | M78 T4 |
+| `textLib[]` | The shape's text blocks ([Text](#text)) | 🟡 | the object's text and its states' text |
 | `imagelib[]` | `imagedata` entries: the pictures of a picture shape, one per state. `accType: "image"` shapes have it | 🟡 | `image` object |
 | `defaultAction` | `onrelease` when the shape is clickable, empty otherwise | 🟡 | left out |
 | `radioGroup` | Name of the radio group (on `radio`) | 🟡 | question grouping |
@@ -228,7 +228,7 @@ box. A shape with solid `path` children is a vector shape. The rest of the drawi
 | `stategroup` | A group whose states apply to its children. `actionstates[]` lists, for each state, the `setobjstate` action for every child and the `clickdef` (the children that react to the pointer). Has its own `variables[]`, `dragdrop` and `objects[]` | 🟡 | interactive group when outermost with only drawable members; members show by state ([States](#states-and-object-variables)) |
 | `shufflegroup` | A zero-size container of answer choices. `shuffle` says whether the choices are shown in random order. No geometry | 🟡 | group; `shuffle` left out with a note |
 | `scrollarea` | A scroll panel. `objects[]` inside; `contentwidth`/`contentheight` is the scrollable size; `background.vectorData` draws its frame | 🟡 | `panel` |
-| `svgimage` | A picture that is an SVG asset (`data.imagedata.assetId` points to an asset with `jsType: "jssvg"`). It has `states[]` | 🟡 | M78 T4: `image` whose source is the decoded `.svg`. The design does not list this kind yet |
+| `svgimage` | A picture that is an SVG asset (`data.imagedata.assetId` points to an asset with `jsType: "jssvg"`). It has `states[]` | 🟡 | `image` whose source is the decoded `.svg` |
 | `video` | A video. `data.videodata.assetId` is the media; `autoplay`, `autorewind`, `loop`, `showcontrols`, `usedefaultcontrols`, `playwithanimation` are flags | 🟡 | `video` |
 | `audio` | An audio clip in a layer's `audiolib[]`: `{id, assetId, events[]}`. No geometry. The `media_play` tick names it | 🟡 | `audio` |
 | `table` | A table: `objects[]` of cell shapes (with `data.row`, `data.col`) | 🟡 | left out with a note |
@@ -259,15 +259,16 @@ An object's `textLib[]` has one `textdata` entry per state and form of text.
 | `kind` | `textdata` | ✅ | |
 | `type` | `acctext` (text with a rendered copy), `richvartext` (text the browser draws, may hold variable references), `hiddentext` (the text is not drawn; see below), `vectortext` (only a rendered copy), `vartext` (a markup string, message scenes only) | 🟡 | picks the branch |
 | `id`, `linkId`, `uniqueId`, `textLibItemId` | `id` is a short token that a shape's `<use data-reference-id>` points to. `linkId` is `txt_<id>` or `txt__default_<state tokens>_<id>`; the `<state tokens>` (`Hover`, `Disabled`, `Selected`, `Down`) name the state the text belongs to | 🟡 | the entry with no state token is the object's text |
-| `vartext` | The text document ([below](#text-document)). A **string of markup** only in message scenes; an **object** in every slide file, including for `richvartext` | 🟡 | M78 T4 |
-| `vectortext` | `{left, top, right, bottom, pr}`: a pointer to the rendered text drawing in `paths.js` | 🟡 | M78 T4: only text source when `vartext` is missing |
+| `vartext` | The text document ([below](#text-document)). A **string of markup** only in message scenes; an **object** in every slide file, including for `richvartext` | 🟡 | text, paragraphs and runs |
+| `vectortext` | `{left, top, right, bottom, pr}`: a pointer to the rendered text drawing in `paths.js` | 🟡 | the text source only when `vartext` is missing |
 | `xPos`, `yPos`, `width`, `height` | The text box inside the shape: the insets | 🟡 | text box inset and size |
 | `xAccOffset`, `yAccOffset` | Accessibility offsets of the same box | 🟡 | not read |
 | `valign` | `top` or `center` | 🟡 | vertical alignment |
 | `wordwrap` | Whether lines wrap | 🟡 | wrap |
 | `scrollOverflow` | Whether overflowing text scrolls | 🟡 | left out |
 | `textshadow`, `shadowIndex` | A text shadow flag; the index is `-1` | 🟡 | left out |
-| `device`, `textLibBlockIndex` | Device-variant flag; a block index | ❓ | left out |
+| `device` | Device-variant flag | ❓ | left out |
+| `textLibBlockIndex` | The paragraph's index when a text animated by paragraph is published as one object per paragraph. The objects share `textLibItemId` and the frame; `yPos` moves each paragraph down to its line (seen in one sample) | 🟡 | not read; each object is rebuilt on its own, placed by its inset |
 
 `hiddentext` 🟡: in every sample its content equals the shape's `altText`, and the shape is a
 visible drawing that has no text on it. It is **alternative text, not visible text**, so it feeds
@@ -282,7 +283,7 @@ visible drawing that has no text on it. It is **alternative text, not visible te
 | `direction` | `horizontal` | 🟡 | |
 | `defaultBlockStyle` | The paragraph style used when a block says nothing; carries `baseSpanStyle` and `listStyle` | 🟡 | base style |
 | `blocks[]` | Paragraphs | 🟡 | paragraphs |
-| `blocks[].spans[]` | Runs: `{text, style}`. A block may have no span (empty line) | 🟡 | runs |
+| `blocks[].spans[]` | Runs: `{text, style}`. A block may have no span (empty line). In every sample, the last span of each block that another block follows ends with a line feed: the paragraph mark | 🟡 | runs; that last line feed is dropped, since the break between blocks gives it |
 | `blocks[].runs[]` | Bidirectional runs `{idx, len, flowDirection, cursive}`; `len` is the character count | 🟡 | not read |
 | `blocks[].style.justification` | `left`, `center` or `right` | 🟡 | alignment |
 | `blocks[].style.lineSpacingRule`, `lineSpacing` | A rule (`single`, `singlePt5`, `multiple`, `exactly`) and a number. For `multiple` the number is 20 for single spacing (`lineSpacing / 20` is the multiple); for `exactly` and `atLeast` it is a line height in points, like the `.story` format 🟡 | 🟡 | `line_spacing`, or `line_height` in slide px (points × 4/3) |
@@ -299,21 +300,26 @@ visible drawing that has no text on it. It is **alternative text, not visible te
 | `spans[].style.elevation` | `normal`; superscript or subscript when other | 🟡 | left out |
 | `spans[].style.spacing`, `underlineStyle`, `underlineThickness`, `underlinePosition`, `ascent`, `descent`, `leading`, `xHeight`, `ignoreKerningTable`, `languageId` | Letter spacing and font metrics the player needs to draw the text | 🟡 | not read |
 
-Text inside `spans[].text` may hold a variable reference between percent signs, in two forms ✅:
-`%_playerVars.<name>%` for a variable and `%_player.<id>.$Score%` (also `$PassScore`) for a quiz
-property. `richvartext` blocks carry them. They map to CourseCraft's variable references where the
-variable exists, and stay as plain text otherwise 🟡. A line break inside a run is a line feed
-character (a carriage return also appears) ✅.
+Text inside `spans[].text` may hold a variable reference between percent signs ✅:
+`%_player.<name>%` for an author variable, `%_playerVars.<name>%` for a player variable
+(`sceneSlideNumber`, `projectSlideNumber`, …), and `%_player.<quiz id>.$Score%` (also
+`$PercentScore`, `$PassScore`, `$PassPercent`) for a quiz property 🟡. `richvartext` blocks carry
+them. The importer writes them as CourseCraft references: the course variable, the built-in of a
+player variable (`Scene.SlideNumber`, …) or of a quiz property (`Course.ScorePoints`,
+`Course.ScorePercent`, `Quiz.PassingPoints`, `Quiz.PassingPercent`). Any other reference stays as
+plain text. A line break inside a run is a line feed character (a carriage return also appears) ✅.
 
 ### Fonts
 
 `fontFamily` is either a plain name or a quoted list such as `"<Name> Charset<n>_v<hash>","<Name>"`
-(the list form is structure ✅). The first entry names a font file the publisher embedded; the
+(the list form is structure ✅). The first entries name font files the publisher embedded; the
 plain entries repeat the families in the same order, so the **first** plain entry is the face drawn
 and the last is only the fallback face 🟡 (a list of the form `"A Charset…","B Charset…","A","B"`
-draws `A`). The importer takes the first entry that has no `Charset`, or else the first entry with
-its ` Charset…` tail removed. The drawn copy's `text` nodes use the same name with a
-` Charset<n>_ <hash>` tail. `data.js` `fontLib[]` lists the family names (`{name}`).
+draws `A`). An embedded entry has a ` Charset…` part, or ends with a style word and eight hex digits
+after a name the publisher cut short (`"<Nam>Bold<8 hex>"`, `"<Name>Bold CharBold<8 hex>"`) 🟡.
+The importer takes the first entry that is neither; with none, it takes the first entry without its
+hex digits, its ` Cha…` part and its style words. The drawn copy's `text` nodes use the same name
+with a ` Charset<n>_ <hash>` tail. `data.js` `fontLib[]` lists the family names (`{name}`).
 
 ## Shapes
 
@@ -359,9 +365,9 @@ with DOCTYPEs refused.
 | `mobileUrl` | Another file for the same asset (a legacy fallback); empty for most | 🟡 | left out |
 | `width`, `height`, `fileSize` | Pixels and bytes. `0` for audio | 🟡 | |
 | `imageType` | `normal` for pictures | 🟡 | |
-| `jsType`, `dataId` | `jssvg` and `svg-<id>` for an SVG asset ([files.md](files.md#svg-assets)) | 🟡 | M78 T4 |
+| `jsType`, `dataId` | `jssvg` and `svg-<id>` for an SVG asset ([files.md](files.md#svg-assets)) | 🟡 | the asset becomes a sanitized `.svg` file |
 | `duration` | Length of audio or video in ms | 🟡 | media duration |
-| `captions` | Path of the captions file for this audio | 🟡 | M78 T4: WebVTT |
+| `captions` | Path of the captions file for this audio | 🟡 | captions, converted to WebVTT |
 | `maskref` | A running number on masked pictures; not an asset id | ❓ | left out |
 | `mobiledx`, `mobiledy` | Small pixel offsets (`-6..0`) matching a stroke's overhang | 🟡 | not read |
 | `contentLanguage`, `framerate`, `videoType` | Extra fields on a video asset | 🟡 | left out |
@@ -517,7 +523,7 @@ Named action lists the tool generates 🟡: ids that start with `ActGrpSet…Sta
 (per state), `_player._setstates`, `_show`, and, around questions, `ReviewInt_<id>`, `AnsweredInt_<id>`,
 `DisableChoices_<id>`, `…_CheckAnswered` and a per-interaction evaluation. They are machinery.
 
-Import rules 🟡 (M78 T6):
+Import rules 🟡:
 
 - Every action becomes its own trigger, in list order, with the event's `when` and the conditions of
   the `if_action`s around it. Each trigger tests again when it runs, so when an `if_action`'s
@@ -555,7 +561,7 @@ Properties (`type: "property"`) are `$`-names, on an object (`<id>.$OnStage`), a
 or a quiz (`_player.<id>.$Passed`, `$QuizComplete`, `$Score`, `$PassScore`) 🟡. Others are
 `$DropTargetId`. The attempt count is compared with `10000` to mean "no limit" 🟡.
 
-Condition import 🟡 (M78 T6):
+Condition import 🟡:
 
 | Test | Condition |
 |---|---|
