@@ -18697,6 +18697,24 @@ fn m76_s4_toggle_media_resumes_held_cue() {
     assert!(has(&fx, &media_effect("vid", MediaOp::Play)), "{fx:?}");
     assert!(cue_effects(&fx).is_empty(), "held cue must not re-fire");
     assert!(p.is_media_playing("vid"));
+
+    // Subsequent MediaTime reports past the held cue must not re-fire c1,
+    // while later cues (c2 @ 2000ms) still fire normally.
+    let fx = p.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 1500.0,
+    });
+    assert!(
+        cue_effects(&fx).is_empty(),
+        "held cue c1 must not re-fire after resume: {fx:?}"
+    );
+    assert!(p.is_media_playing("vid"));
+
+    let fx = p.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 2500.0,
+    });
+    assert_eq!(cue_effects(&fx), vec!["c2".to_owned()]);
 }
 
 #[test]
@@ -18782,5 +18800,22 @@ fn m76_s4_toggle_media_background_audio_and_invalid_target() {
     assert!(
         !fx.iter().any(|e| matches!(e, Effect::Media { .. })),
         "must not emit Media effect for non-media target, got {fx:?}"
+    );
+
+    // Course.BackgroundAudio on a course with no background_audio also warns without emitting Media.
+    let mut c_no_bg = c_bad;
+    c_no_bg.scenes[0].slides[0].triggers[0].action = Action::ToggleMedia {
+        object: coursecraft_course::BACKGROUND_AUDIO_ID.into(),
+    };
+    let mut p_no_bg = Player::new_unvalidated(&c_no_bg);
+    p_no_bg.handle(&Input::Start);
+    let fx = p_no_bg.handle(&click("btn"));
+    assert!(
+        fx.iter().any(|e| matches!(e, Effect::Warning { .. })),
+        "expected Warning effect for unset background audio, got {fx:?}"
+    );
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::Media { .. })),
+        "must not emit Media effect when background audio is unset, got {fx:?}"
     );
 }

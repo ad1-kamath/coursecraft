@@ -22515,9 +22515,23 @@ fn m76_s4_trigger_form_toggle_media_round_trip_and_summary() {
     let mut harness = TestHarness::new(course);
     open_trigger_form(&mut harness, false);
 
+    // Pick "Play/pause media" via the Action combo and verify the media picker renders.
+    let combo = harness.find_text("Jump to slide").expect("action combo");
+    harness.click_at(combo);
+    harness.idle_frame();
+    let item = harness
+        .find_text("Play/pause media")
+        .expect("Play/pause media entry visible in action combo");
+    harness.click_at(item);
+    harness.idle_frame();
+    assert!(
+        harness.find_text("Media object").is_some(),
+        "ToggleMedia must render the Media object picker"
+    );
+
     let mut form = harness.editor.ui.trigger_form.take().expect("form");
-    form.action_tag = ActionTag::ToggleMedia;
-    form.media_object = "vid-1".to_owned();
+    assert_eq!(form.action_tag, ActionTag::ToggleMedia);
+    assert_eq!(form.media_object, "vid-1");
     form.event_tag = EventKindTag::Click;
     form.event_object = "btn-next".to_owned();
     assert!(form.commit_ok(&mut harness.editor));
