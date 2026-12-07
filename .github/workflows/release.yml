@@ -46,6 +46,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install trunk
         run: cargo install trunk --locked
+      # wasm-bindgen ships no prebuilt Windows on Arm binary, so trunk can't download one there.
+      # Build the same version as Cargo.lock from source; trunk uses it from PATH.
+      - name: Install wasm-bindgen (Windows on Arm)
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $lock = Get-Content Cargo.lock -Raw
+          if ($lock -notmatch '(?m)^name = "wasm-bindgen"\r?\nversion = "([^"]+)"') { throw "wasm-bindgen not found in Cargo.lock" }
+          $ver = $Matches[1]
+          cargo install wasm-bindgen-cli --version $ver --locked
+          if ($LASTEXITCODE -ne 0) { throw "cargo install wasm-bindgen-cli failed with exit code $LASTEXITCODE" }
       # The player has to exist before the desktop app builds, so it ends up inside it.
       - run: cargo xtask build-player
       - name: Build the desktop app
