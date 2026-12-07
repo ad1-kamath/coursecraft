@@ -4578,10 +4578,20 @@ fn m76_s3_publish_includes_pdf_web_object_file() {
 }
 
 fn published_web_flags(folder_files: &[(&str, &str)], entry: &str) -> Vec<bool> {
+    published_web_flags_preset(folder_files, entry, false)
+}
+
+fn published_web_flags_preset(
+    folder_files: &[(&str, &str)],
+    entry: &str,
+    preset: bool,
+) -> Vec<bool> {
     let mut course = minimal_course("Web pdf");
-    course.scenes[0].slides[0]
-        .objects
-        .push(web_object("web1", "web/doc", entry));
+    let mut object = web_object("web1", "web/doc", entry);
+    if let ObjectKind::Web { single_file, .. } = &mut object.kind {
+        *single_file = preset;
+    }
+    course.scenes[0].slides[0].objects.push(object);
     let player_files = fake_player();
     let course_json = course.to_json().expect("course json");
     let media = |_src: &str| -> Option<Arc<[u8]>> { None };
@@ -4647,6 +4657,18 @@ fn a_pdf_with_other_files_or_a_page_is_not_a_single_file() {
     );
     assert_eq!(
         published_web_flags(&[("web/doc/index.html", "<p>")], "index.html"),
+        vec![false]
+    );
+}
+
+#[test]
+fn a_hand_set_single_file_flag_is_cleared_when_the_folder_has_other_files() {
+    assert_eq!(
+        published_web_flags_preset(
+            &[("web/doc/guide.pdf", "%PDF"), ("web/doc/page.html", "<p>")],
+            "guide.pdf",
+            true
+        ),
         vec![false]
     );
 }

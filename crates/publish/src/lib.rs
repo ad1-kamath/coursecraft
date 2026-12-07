@@ -181,8 +181,10 @@ fn add_web_folders(
 }
 
 /// Mark every web object that shows a lone PDF from one of `folders`
-/// (`single_file: true`), so the player can drop its iframe sandbox. Returns
-/// `course_json` unchanged when `folders` is empty or it cannot be read.
+/// (`single_file: true`), so the player can drop its iframe sandbox, and clear
+/// the flag on every other web object (a hand-edited `course.json` must not drop
+/// the sandbox for a folder with other files). Returns `course_json` unchanged
+/// when it cannot be read.
 fn mark_single_file_web_objects(course_json: &str, folders: &[String]) -> String {
     fn walk(value: &mut serde_json::Value, folders: &[String]) {
         match value {
@@ -197,6 +199,8 @@ fn mark_single_file_web_objects(course_json: &str, folders: &[String]) -> String
                     });
                 if is_lone {
                     map.insert("single_file".to_owned(), serde_json::Value::Bool(true));
+                } else if map.get("type").and_then(|t| t.as_str()) == Some("web") {
+                    map.remove("single_file");
                 }
                 for child in map.values_mut() {
                     walk(child, folders);
@@ -210,7 +214,7 @@ fn mark_single_file_web_objects(course_json: &str, folders: &[String]) -> String
             _ => {}
         }
     }
-    if folders.is_empty() {
+    if !course_json.contains("single_file") && folders.is_empty() {
         return course_json.to_owned();
     }
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(course_json) else {
@@ -660,9 +664,7 @@ fn build_package_entries(
     // 3b. Web object folders: every file ships under media/<path>/ and keeps
     // its relative path, so the iframe can load `media/web/<name>/<entry>`.
     let single_pdf = add_web_folders(web_folders, &web_entries, &mut files, web_folder)?;
-    if !single_pdf.is_empty()
-        && let Some(file) = files.iter_mut().find(|f| f.path == "course.json")
-    {
+    if let Some(file) = files.iter_mut().find(|f| f.path == "course.json") {
         let marked = mark_single_file_web_objects(
             std::str::from_utf8(&file.bytes).unwrap_or_default(),
             &single_pdf,
