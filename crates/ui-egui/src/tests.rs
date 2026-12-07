@@ -7526,6 +7526,54 @@ fn drag_drop_item_combo_changes_the_dragged_object() {
 }
 
 #[test]
+fn drag_drop_panel_warns_when_two_items_share_a_target() {
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
+    for (name, x) in [("Card 1", 100.0), ("Card 2", 300.0), ("Box", 500.0)] {
+        harness.editor.run(
+            "object.add",
+            serde_json::json!({
+                "slide": "s-quiz",
+                "name": name,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": x, "y": 100.0, "w": 100.0, "h": 100.0 }
+            }),
+        );
+    }
+    harness.idle_frame();
+    harness.pick_combo("Multiple choice", "Drag and drop");
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.drag_items.len(), 1);
+    let target = q.drag_items[0].target.clone();
+    let second = {
+        let slide = harness
+            .editor
+            .session
+            .course
+            .slide("s-quiz")
+            .expect("slide");
+        let blocked = crate::question::drag_blocked_ids(slide);
+        slide
+            .objects
+            .iter()
+            .find(|o| {
+                !blocked.contains(&o.id)
+                    && o.id != q.drag_items[0].item
+                    && o.id != target
+                    && !q.drop_targets.contains(&o.id)
+            })
+            .map(|o| o.id.clone())
+            .expect("a free object")
+    };
+    harness.editor.run(
+        "question.add_drag_item",
+        serde_json::json!({ "slide": "s-quiz", "item": second, "target": target }),
+    );
+    harness.idle_frame();
+    scroll_question_to_text(&mut harness, "only one item can stay on a target");
+}
+
+#[test]
 fn is_question_object_matches_only_the_questions_own_objects() {
     let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
     harness.editor.run(

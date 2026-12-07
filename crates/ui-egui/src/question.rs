@@ -2536,6 +2536,42 @@ fn show_drag_drop(
         ));
     }
 
+    // The same two warnings the course check gives, shown where they are fixed.
+    let mut warnings: Vec<String> = Vec::new();
+    if editor.ui.question.one_per_target {
+        let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        let mut shared: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for d in &drag_items {
+            if !seen.insert(d.target.as_str()) {
+                shared.insert(d.target.as_str());
+            }
+        }
+        for target in shared {
+            warnings.push(craft_i18n::fmt(
+                crate::tl!(
+                    "Two or more items use {target}, but only one item can stay on a target. Turn off One per target or give each item its own target."
+                ),
+                &[("target", obj_name(target).as_str())],
+            ));
+        }
+    }
+    for id in &editor.ui.question.drop_targets {
+        if slide.interactive_group_of_object(id).is_some() {
+            warnings.push(craft_i18n::fmt(
+                crate::tl!(
+                    "{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off."
+                ),
+                &[("target", obj_name(id).as_str())],
+            ));
+        }
+    }
+    if !warnings.is_empty() {
+        let warn_color = coursecraft_render::palette(ui.ctx()).warning;
+        for w in &warnings {
+            ui.label(RichText::new(w).color(warn_color));
+        }
+    }
+
     ui.add_space(8.0);
 
     // Drop-target checklist

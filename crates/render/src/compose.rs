@@ -4213,8 +4213,37 @@ fn compose_inner(
         push_hotspot_markers(player, &mut items);
     }
     apply_panels(player, slide, &mut items, layers_start);
+    raise_dropped_drag_items(player, slide, base_hidden, &mut items);
     remap_interactive_group_hits(player, &mut items);
     items
+}
+
+/// A drag item that has been dropped paints and takes presses above the
+/// question prompt, its response rows and the visible layers, so a learner can
+/// always pick it up again ("a dropped item paints above everything").
+fn raise_dropped_drag_items(
+    player: &Player<'_>,
+    slide: &Slide,
+    base_hidden: bool,
+    items: &mut Vec<DrawItem>,
+) {
+    if base_hidden {
+        return;
+    }
+    let Some(q) = &slide.question else { return };
+    if q.kind != coursecraft_course::QuestionKind::DragDrop {
+        return;
+    }
+    let is_dropped = |item: &DrawItem| {
+        matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id)
+            if q.drag_items.iter().any(|d| &d.item == id) && player.state().drops.contains_key(id.as_str()))
+    };
+    if !items.iter().any(is_dropped) {
+        return;
+    }
+    let (dropped, rest): (Vec<_>, Vec<_>) = std::mem::take(items).into_iter().partition(is_dropped);
+    *items = rest;
+    items.extend(dropped);
 }
 
 /// Replace `%Name%` tokens in every text a draw item carries with the variable's value.

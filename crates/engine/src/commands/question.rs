@@ -219,7 +219,8 @@ pub(super) fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, the
                     emphasis: Vec::new(),
                     focus_order: None,
                     decorative: false,
-                    description: None,
+                    // A drop target is a control, so it needs an accessible name.
+                    description: Some("Drop target".to_owned()),
                     group: None,
                     panel: None,
                     rotation: 0.0,

@@ -4925,6 +4925,48 @@ fn drag_drop_grading_requires_every_item_on_its_target() {
 }
 
 #[test]
+fn drag_dropped_ignores_a_hidden_or_disabled_item() {
+    for (state, warns) in [("hidden", true), ("disabled", false)] {
+        let mut c = drag_course(serde_json::json!({}));
+        if let Some(card) = c
+            .slide_mut("s-quiz")
+            .and_then(|s| s.objects.iter_mut().find(|o| o.id == "card"))
+        {
+            card.initial_state = state.into();
+            if state == "disabled" {
+                card.states.push(coursecraft_course::StateDef {
+                    name: "disabled".into(),
+                    ..Default::default()
+                });
+            }
+        }
+        let mut p = open_quiz(&c);
+        let fx = p.handle(&Input::DragDropped {
+            item: "card".into(),
+            target: Some("box".into()),
+            x: 0.0,
+            y: 0.0,
+        });
+        assert!(item_drops(&fx).is_empty(), "{state}: {fx:?}");
+        assert!(p.state().drops.is_empty(), "{state}");
+        assert!(p.state().object_offsets.is_empty(), "{state}");
+        assert_eq!(
+            messages(&fx).iter().any(|m| m.contains("not on screen")),
+            warns,
+            "{state}: {fx:?}"
+        );
+        // The other item still drops.
+        let fx = p.handle(&Input::DragDropped {
+            item: "chip".into(),
+            target: Some("decoy".into()),
+            x: 0.0,
+            y: 0.0,
+        });
+        assert_eq!(item_drops(&fx).len(), 1, "{state}");
+    }
+}
+
+#[test]
 fn drag_dropped_applies_each_placement_rule() {
     let c = drag_course(serde_json::json!({}));
     let mut p = open_quiz(&c);

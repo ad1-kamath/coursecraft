@@ -2148,3 +2148,49 @@ fn m69_s8_radio_select_ignores_unknown_options_and_objects() {
     focus.process_external(&player, &mut drawer, &mut emitted);
     assert!(emitted.is_empty(), "{emitted:?}");
 }
+
+#[test]
+fn hidden_and_disabled_drag_items_are_skipped_by_tab() {
+    let drag_course = |state_a: &str, state_b: &str| {
+        course(json!([{
+            "id": "s1",
+            "title": "Drag",
+            "objects": [
+                { "id": "a", "initial_state": state_a, "states": [{ "name": "disabled" }], "kind": { "type": "text", "text": "A" }, "frame": { "x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0 } },
+                { "id": "b", "initial_state": state_b, "states": [{ "name": "disabled" }], "kind": { "type": "text", "text": "B" }, "frame": { "x": 0.0, "y": 20.0, "w": 10.0, "h": 10.0 } },
+                { "id": "target", "kind": { "type": "text", "text": "Fruit" }, "frame": { "x": 20.0, "y": 0.0, "w": 10.0, "h": 10.0 } }
+            ],
+            "question": {
+                "kind": "drag_drop",
+                "prompt": "Drag",
+                "choices": [],
+                "drag_items": [
+                    { "item": "a", "target": "target" },
+                    { "item": "b", "target": "target" }
+                ],
+                "drop_targets": ["target"],
+                "one_per_target": false
+            }
+        }]))
+    };
+    let items = |course: &Course| {
+        let player = player(course);
+        let slide = player.current_slide().expect("slide");
+        super::question_controls(&player, slide)
+    };
+    let both = drag_course("normal", "normal");
+    assert_eq!(
+        items(&both),
+        vec![
+            FocusTarget::DragItem("a".into()),
+            FocusTarget::DragItem("b".into())
+        ]
+    );
+    let one_hidden = drag_course("hidden", "normal");
+    assert_eq!(items(&one_hidden), vec![FocusTarget::DragItem("b".into())]);
+    let one_disabled = drag_course("normal", "disabled");
+    assert_eq!(
+        items(&one_disabled),
+        vec![FocusTarget::DragItem("a".into())]
+    );
+}

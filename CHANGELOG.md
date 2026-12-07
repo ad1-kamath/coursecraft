@@ -8,6 +8,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Switching a question to Drag and drop no longer turns the Submit button (or any other clickable object) into the thing you drag, which stopped Submit from working. It now picks other objects, and adds a "Drag me" and a "Drop target" if the slide has no suitable pair. Thanks to PhilOB.
 - The Drag and drop form lets you choose which object each row drags, "+ Add item" lets you choose the object to add, and the last row can be switched to another object instead of being stuck. The disabled "+ Add item" button now says the real reason.
 - New option "Show right/wrong states only after Submit" on the Drag and drop form, and switching a question away from Drag and drop clears it.
+- A drag item you have dropped now stays on top of the question text and any open layer, so you can always pick it up again. A hidden or disabled drag item can no longer be dropped or reached with Tab.
+- The check now warns when two drag items share one target while "One per target" is on, and when a drop target is in an interactive group (drops on it were never counted). The Drag and drop form shows the same warnings.
+- A new Drag and drop question's drop target now has a name for screen readers, so the accessibility check no longer flags it.
 
 ## 0.8.8
 

@@ -4209,6 +4209,23 @@ fn question_add_try_again_layer_creates_layer_button_and_undoes() {
 }
 
 #[test]
+fn fresh_drag_drop_question_has_no_control_name_audit_errors() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let report = s.course.audit();
+    let bad: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.check == "control-name")
+        .collect();
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+#[test]
 fn question_insert_drag_drop_names_the_item_target_and_label() {
     use coursecraft_course::{ObjectKind, QuestionKind};
 
