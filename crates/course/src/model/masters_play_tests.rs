@@ -227,3 +227,378 @@ fn panel_draggable_and_timer_variable_closure_keeps_resolution_valid() {
     let p = c.for_play();
     assert!(errors(&p).is_empty(), "{:?}", errors(&p));
 }
+
+/// M79-6: colliding master object id is renamed (`_m`, `_m2`) and master trigger refs are rewritten.
+#[test]
+fn m79_master_object_collision_with_slide_object_renames_object_and_trigger_targets() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let master_btn = object(json!({
+        "id": "btn",
+        "kind": {"type": "button", "label": "Master"},
+        "frame": {"x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0},
+        "states": [{"name": "active"}]
+    }));
+    c.masters[m].objects = vec![master_btn];
+    c.masters[m].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "click", "object": "btn"},
+            "condition": {"object_state": {"object": "btn", "state": "normal"}},
+            "action": {"action": "change_state", "object": "btn", "state": "active"}
+        }))
+        .expect("trigger json"),
+    );
+
+    // Case 1: slide already has "btn" -> master copy becomes "btn_m".
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    c.scenes[0].slides[0].objects.push(button("btn"));
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    let s = &p.scenes[0].slides[0];
+    let ids: Vec<&str> = s.objects.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(ids, ["btn_m", "btn"]);
+    assert_eq!(
+        s.objects[1].kind,
+        button("btn").kind,
+        "slide's own btn is untouched"
+    );
+    let t = &s.triggers[0];
+    assert_eq!(
+        t.when,
+        crate::Event::Click {
+            object: "btn_m".into()
+        }
+    );
+    assert_eq!(
+        t.condition,
+        Some(crate::Condition::ObjectState {
+            object: "btn_m".into(),
+            state: "normal".into(),
+            is: true,
+        })
+    );
+    assert_eq!(
+        t.action,
+        crate::Action::ChangeState {
+            object: "btn_m".into(),
+            state: "active".into(),
+        }
+    );
+
+    // Case 2: slide has both "btn" and "btn_m" -> master copy becomes "btn_m2".
+    c.scenes[0].slides[0].objects.push(button("btn_m"));
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    let s = &p.scenes[0].slides[0];
+    let ids: Vec<&str> = s.objects.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(ids, ["btn_m2", "btn", "btn_m"]);
+    let t = &s.triggers[0];
+    assert_eq!(
+        t.when,
+        crate::Event::Click {
+            object: "btn_m2".into()
+        }
+    );
+    assert_eq!(
+        t.condition,
+        Some(crate::Condition::ObjectState {
+            object: "btn_m2".into(),
+            state: "normal".into(),
+            is: true,
+        })
+    );
+    assert_eq!(
+        t.action,
+        crate::Action::ChangeState {
+            object: "btn_m2".into(),
+            state: "active".into(),
+        }
+    );
+}
+
+/// M79-6: colliding master object id against a slide layer object is renamed cleanly.
+#[test]
+fn m79_master_object_collision_with_layer_object_renames_cleanly() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let master_badge = object(json!({
+        "id": "badge",
+        "kind": {"type": "shape", "shape": "rectangle", "fill": "#336699"},
+        "frame": {"x": 0.0, "y": 0.0, "w": 20.0, "h": 20.0},
+        "states": [{"name": "lit"}]
+    }));
+    c.masters[m].objects = vec![master_badge];
+    c.masters[m].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "timeline_starts"},
+            "action": {"action": "change_state", "object": "badge", "state": "lit"}
+        }))
+        .expect("trigger json"),
+    );
+
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers = vec![
+        serde_json::from_value(json!({
+            "id": "l1",
+            "name": "Layer",
+            "objects": [{
+                "id": "badge",
+                "kind": {"type": "text", "text": "layer badge"},
+                "frame": {"x": 10.0, "y": 10.0, "w": 30.0, "h": 20.0}
+            }]
+        }))
+        .expect("layer json"),
+    ];
+
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    let s = &p.scenes[0].slides[0];
+    assert_eq!(s.objects[0].id, "badge_m");
+    assert_eq!(s.layers[0].objects[0].id, "badge");
+    assert_eq!(
+        s.triggers[0].action,
+        crate::Action::ChangeState {
+            object: "badge_m".into(),
+            state: "lit".into(),
+        }
+    );
+}
+
+/// M79-6: colliding master group id renames the group record, member `group` fields, and triggers.
+#[test]
+fn m79_master_group_collision_renames_group_members_and_triggers() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let mut m_btn = button("m-btn");
+    m_btn.group = Some("nav".into());
+    let mut m_lbl = text("m-lbl");
+    m_lbl.group = Some("nav".into());
+    c.masters[m].objects = vec![m_btn, m_lbl];
+    c.masters[m].groups = vec![
+        serde_json::from_value(json!({"id": "nav", "interactive": true})).expect("group json"),
+    ];
+    c.masters[m].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "click", "object": "nav"},
+            "action": {"action": "set_variable", "variable": "tabs_seen", "value": 1}
+        }))
+        .expect("trigger json"),
+    );
+
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    let mut s_item = text("s-item");
+    s_item.group = Some("nav".into());
+    c.scenes[0].slides[0].objects.push(s_item);
+    c.scenes[0].slides[0].groups =
+        vec![serde_json::from_value(json!({"id": "nav"})).expect("group json")];
+
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    let s = &p.scenes[0].slides[0];
+    let group_ids: Vec<&str> = s.groups.iter().map(|g| g.id.as_str()).collect();
+    assert_eq!(group_ids, ["nav", "nav_m"]);
+    let m_btn_after = s.objects.iter().find(|o| o.id == "m-btn").expect("m-btn");
+    let m_lbl_after = s.objects.iter().find(|o| o.id == "m-lbl").expect("m-lbl");
+    let s_item_after = s.objects.iter().find(|o| o.id == "s-item").expect("s-item");
+    assert_eq!(m_btn_after.group.as_deref(), Some("nav_m"));
+    assert_eq!(m_lbl_after.group.as_deref(), Some("nav_m"));
+    assert_eq!(s_item_after.group.as_deref(), Some("nav"));
+    assert_eq!(
+        s.triggers[0].when,
+        crate::Event::Click {
+            object: "nav_m".into()
+        }
+    );
+}
+
+/// M79-6: colliding master timer renames timer object, `Timer.<id>.Remaining` refs, and timer triggers.
+#[test]
+fn m79_master_timer_collision_renames_timer_remaining_variables() {
+    let mut c = hello();
+    c.variables
+        .push(serde_json::from_value(json!({"name": "x", "value": 0})).expect("var json"));
+    let m = with_master(&mut c, "m1");
+    let timer = object(json!({
+        "id": "clock",
+        "kind": {"type": "timer", "duration_ms": 5000},
+        "frame": {"x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0}
+    }));
+    c.masters[m].objects = vec![timer];
+    c.masters[m].triggers = vec![
+        serde_json::from_value(json!({
+            "when": {"event": "timeline_starts"},
+            "action": {"action": "start_timer", "timer": "clock"}
+        }))
+        .expect("t1"),
+        serde_json::from_value(json!({
+            "when": {"event": "variable_changes", "variable": "Timer.clock.Remaining"},
+            "condition": {
+                "compare": {
+                    "variable": "Timer.clock.Remaining",
+                    "op": "gt",
+                    "value": {"variable": "Timer.clock.Remaining"}
+                }
+            },
+            "action": {
+                "action": "set_variable",
+                "variable": "x",
+                "value": {"variable": "Timer.clock.Remaining"}
+            }
+        }))
+        .expect("t2"),
+        serde_json::from_value(json!({
+            "when": {"event": "timer_ends", "timer": "clock"},
+            "action": {"action": "pause_timeline"}
+        }))
+        .expect("t3"),
+    ];
+
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    c.scenes[0].slides[0].objects.push(text("clock"));
+
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    let s = &p.scenes[0].slides[0];
+    assert_eq!(s.objects[0].id, "clock_m");
+    assert_eq!(
+        s.triggers[0].action,
+        crate::Action::StartTimer {
+            timer: "clock_m".into()
+        }
+    );
+    assert_eq!(
+        s.triggers[1].when,
+        crate::Event::VariableChanges {
+            variable: "Timer.clock_m.Remaining".into()
+        }
+    );
+    assert_eq!(
+        s.triggers[1].condition,
+        Some(crate::Condition::Compare {
+            variable: "Timer.clock_m.Remaining".into(),
+            op: crate::CmpOp::Gt,
+            value: crate::ValueSource::Variable {
+                variable: "Timer.clock_m.Remaining".into()
+            },
+        })
+    );
+    assert_eq!(
+        s.triggers[1].action,
+        crate::Action::SetVariable {
+            variable: "x".into(),
+            op: crate::VarOp::Assign,
+            value: Some(crate::ValueSource::Variable {
+                variable: "Timer.clock_m.Remaining".into()
+            }),
+        }
+    );
+    assert_eq!(
+        s.triggers[2].when,
+        crate::Event::TimerEnds {
+            timer: "clock_m".into()
+        }
+    );
+}
+
+/// M79-6: `fresh_master_id` caps renamed ids at 128 characters even when `_m` is already taken.
+#[test]
+fn m79_fresh_master_id_respects_128_char_limit() {
+    let long_id = "a".repeat(128);
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    c.masters[m].objects = vec![button(&long_id)];
+
+    // Case 1: truncated `_m` candidate is free.
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    c.scenes[0].slides[0].objects.push(button(&long_id));
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    let renamed = p.scenes[0].slides[0].objects[0].id.clone();
+    assert!(renamed.len() <= 128);
+    assert!(renamed.ends_with("_m"));
+    assert_ne!(renamed, long_id);
+
+    // Case 2: truncated `_m` candidate is already taken on the slide -> `_m2` is chosen.
+    c.scenes[0].slides[0].objects.push(button(&renamed));
+    let p2 = c.for_play();
+    assert!(errors(&p2).is_empty(), "{:?}", errors(&p2));
+    let renamed2 = &p2.scenes[0].slides[0].objects[0].id;
+    assert!(renamed2.len() <= 128);
+    assert!(renamed2.ends_with("_m2"));
+    assert_ne!(renamed2, &long_id);
+    assert_ne!(renamed2, &renamed);
+}
+
+/// M79-6: a master `lightbox_slide` targeting a slide is omitted on that slide and kept on others.
+#[test]
+fn m79_master_lightbox_to_own_slide_is_omitted_on_that_slide_only() {
+    let mut c = hello();
+    c.scenes[0].slides[0].id = "s1".into();
+    c.scenes[0].slides[1].id = "s2".into();
+    let m = with_master(&mut c, "m1");
+    c.masters[m].objects = vec![button("help")];
+    c.masters[m].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "click", "object": "help"},
+            "action": {"action": "lightbox_slide", "slide": "s1"}
+        }))
+        .expect("trigger json"),
+    );
+
+    use_master(&mut c, 0, "m1");
+    use_master(&mut c, 1, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    c.scenes[0].slides[1].layers.clear();
+
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    assert!(
+        p.scenes[0].slides[0].triggers.is_empty(),
+        "self-targeting lightbox trigger omitted on s1"
+    );
+    assert_eq!(p.scenes[0].slides[1].triggers.len(), 1);
+    assert_eq!(
+        p.scenes[0].slides[1].triggers[0].action,
+        crate::Action::LightboxSlide { slide: "s1".into() }
+    );
+}
+
+/// M79-6: a master video cue past a using slide's shorter timeline is a validation error.
+#[test]
+fn m79_master_video_cue_past_short_slide_is_validation_error() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    c.masters[m].duration_ms = 10_000;
+    c.masters[m].objects = vec![object(json!({
+        "id": "mv",
+        "kind": {
+            "type": "video",
+            "src": "assets/clip.mp4",
+            "cues": [{"id": "c1", "name": "Cue 1", "at_ms": 6000.0}]
+        },
+        "frame": {"x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0}
+    }))];
+
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    c.scenes[0].slides[0].duration_ms = 3_000;
+
+    let errs = errors(&c);
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("cue") && e.contains("s-intro") && e.contains("3000")),
+        "expected validation error for master video cue on short slide, got {errs:?}"
+    );
+
+    c.scenes[0].slides[0].duration_ms = 10_000;
+    assert!(errors(&c).is_empty(), "{:?}", errors(&c));
+    assert!(
+        errors(&c.for_play()).is_empty(),
+        "{:?}",
+        errors(&c.for_play())
+    );
+}
