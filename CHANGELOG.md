@@ -4,6 +4,12 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+**Downloads**
+- macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
+- Windows: `-windows-x64-setup.exe` to install, or `-windows-x64-portable.zip` to run without installing. On a Windows PC with an Arm processor, use `-windows-arm64-setup.exe` or `-windows-arm64-portable.zip` instead: they run natively.
+- Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
+- `SHA256SUMS.txt` to check your download.
+
 **Editor**
 - Help › Copy System Info copies the CourseCraft version, your system, graphics card, graphics backend and driver as text, for bug reports.
 - Preferences › Graphics (and `--renderer auto|dx12|vulkan|metal|gl`, or the `COURSECRAFT_RENDERER` variable) chooses the graphics backend used the next time CourseCraft starts. Try OpenGL if the window flickers. If the chosen backend cannot start, CourseCraft starts with Automatic and says so in the status bar.
