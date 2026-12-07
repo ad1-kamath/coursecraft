@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor**
+- Insert ▸ Web object now accepts a single HTML file (copying its folder, or just the file and its local relative assets when the folder exceeds the size or file-count caps) and folders whose start page is any `.html`/`.htm` file instead of requiring `index.html`, with a picker when a folder has several. The dialog and placeholder card also note that web objects play only in the published course. Thanks to AAPhysics.
+- Insert ▸ Web object and the Web object URL inspector now accept pasted `<iframe>` embed code and normal YouTube, Vimeo, and Google Drive/Docs/Sheets/Slides links, and web object placeholder cards show the site or entry filename. Thanks to yudark.
+- Insert ▸ Web object can now embed a local PDF file into the course so browsers render it with their built-in PDF viewer.
+- New **"Play/pause media"** (`toggle_media`) trigger action toggles a media object or background audio between playing and paused, and the trigger editor notes when a click trigger on a video replaces its built-in click-to-pause. Thanks to AAPhysics.
+- Preview's full-screen toggle now fills the screen on desktop and restores the window when leaving full screen or closing Preview. Thanks to AAPhysics.
+
+**Player**
+- URL web object iframes in the published web player now allow full-screen, autoplay, encrypted media, and picture-in-picture so embedded YouTube and Vimeo players can go full-screen. Thanks to yudark.
+- Embedded local PDF web objects in the published web player omit the iframe `sandbox` attribute so Chrome and Edge's built-in PDF viewer works, and show an `"Open PDF"` link under the frame to open the PDF in a new tab.
+
 ## 0.8.8
 
 Spotlights, random numbers and Emphasize triggers, plus two Storyline import fixes. Thanks to Luca for Spotlight, random numbers and Emphasize, and to Nathan for the import fixes and the notes on writing `.story` files.
