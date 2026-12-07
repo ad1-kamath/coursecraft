@@ -260,20 +260,28 @@ fn document(doc: &Value, vars: &HashMap<String, Var>) -> Option<RichText> {
         }
         let mut breaks = 0usize;
         let mut any = false;
-        for span in block
+        let spans: Vec<&Value> = block
             .get("spans")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .take(MAX_SPANS)
-        {
+            .collect();
+        let last_span = spans.len().saturating_sub(1);
+        for (k, span) in spans.into_iter().enumerate() {
             let Some(raw) = span.get("text").and_then(Value::as_str) else {
                 continue;
             };
             if chars >= MAX_TEXT_CHARS {
                 break;
             }
-            let text: String = with_variables(&normalize_breaks(raw), vars)
+            let mut raw = normalize_breaks(raw);
+            // A block that another block follows ends with its paragraph mark, which the break
+            // between blocks already gives.
+            if k == last_span && i + 1 < count && raw.ends_with('\n') {
+                raw.pop();
+            }
+            let text: String = with_variables(&raw, vars)
                 .chars()
                 .take(MAX_TEXT_CHARS - chars)
                 .collect();
@@ -873,6 +881,22 @@ mod tests {
         );
         assert_eq!(t.paragraphs[3], json!({}));
         assert_eq!(t.paragraphs[4], json!({ "list": "number", "start_at": 3 }));
+    }
+
+    #[test]
+    fn a_paragraph_mark_before_the_next_block_is_not_a_second_break() {
+        let entry = doc(json!([
+            { "spans": [span("One ", json!({})), span("more\n", json!({ "fontIsBold": true }))],
+              "style": { "listStyle": { "listType": "bullet", "bulletChar": 8226 } } },
+            { "spans": [span("Two\n\n", json!({}))], "style": {} },
+            { "spans": [span("Three", json!({}))], "style": {} },
+            { "spans": [], "style": {} }
+        ]));
+        let t = rich(&entry, None, &none()).unwrap();
+        // Only the last mark goes; a blank line typed inside a block stays.
+        assert_eq!(t.text, "One more\nTwo\n\nThree\n");
+        assert_eq!(t.paragraphs.len(), 5);
+        assert_eq!(t.paragraphs[0], json!({ "list": "bullet" }));
     }
 
     #[test]
