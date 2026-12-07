@@ -850,3 +850,77 @@ fn hostile_references_never_break_the_course() {
     assert_eq!(ts.len(), 1, "{ts:#?}");
     assert_eq!(ts[0]["action"]["value"], 0.0);
 }
+
+#[test]
+fn nested_branches_that_explode_stay_bounded() {
+    let vars = json!([{ "name": "N", "type": "number", "value": 0 }]);
+    // Each group tests N and calls the next one twice in each branch: 4^15 paths, with a
+    // condition that grows one part per level.
+    let mut groups = serde_json::Map::new();
+    for n in 0..16 {
+        let next = json!({ "kind": "exe_actiongroup", "id": format!("G{}", n + 1) });
+        let body = if n == 15 {
+            json!([adjust(
+                "_player.N",
+                "add",
+                json!({ "type": "number", "value": 1 })
+            )])
+        } else {
+            json!([if_action(
+                compare("_player.#N", "var", "gte", json!(n), "number"),
+                json!([next.clone(), next.clone()]),
+                json!([next.clone(), next])
+            )])
+        };
+        groups.insert(
+            format!("G{n}"),
+            json!({ "kind": "actiongroup", "actions": body }),
+        );
+    }
+    let b = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([{ "kind": "exe_actiongroup", "id": "G0" }])
+        )]),
+    );
+    let mut f = slide("a1", vec![b], json!([]));
+    f["actionGroups"] = Value::Object(groups);
+    let started = std::time::Instant::now();
+    let i = pkg(&[f], vars, json!([]), vec![]);
+    assert!(started.elapsed().as_secs() < 30);
+    let ts = triggers(&i);
+    assert!(ts.len() <= MAX_TRIGGERS_PER_SLIDE);
+    assert!(
+        has_note(&i, "triggers past the limit of 2,000 per slide"),
+        "{:#?}",
+        notes(&i)
+    );
+}
+
+#[test]
+fn oversized_conditions_are_left_out() {
+    let vars = json!([{ "name": "N", "type": "number", "value": 0 }]);
+    let parts: Vec<Value> = (0..300)
+        .map(|n| compare("_player.#N", "var", "noteq", json!(n), "number"))
+        .collect();
+    let b = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([if_action(
+                json!({ "kind": "and", "statements": parts }),
+                json!([hide("6ButtonAbcd")]),
+                json!([])
+            )])
+        )]),
+    );
+    let i = pkg(&[slide("a1", vec![b], json!([]))], vars, json!([]), vec![]);
+    assert!(triggers(&i).is_empty());
+    assert!(has_note(
+        &i,
+        "Left out: 1 triggers whose conditions are too large"
+    ));
+}

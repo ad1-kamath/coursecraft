@@ -119,6 +119,33 @@ fn negate(v: Value) -> Value {
     json!({ "not": v })
 }
 
+/// How many nodes a course condition holds (a leaf is 1), counting no further than `cap`.
+pub(crate) fn size(v: &Value, cap: usize) -> usize {
+    fn walk(v: &Value, n: &mut usize, cap: usize) {
+        *n += 1;
+        if *n >= cap {
+            return;
+        }
+        if let Some(parts) = v
+            .get("all")
+            .or_else(|| v.get("any"))
+            .and_then(Value::as_array)
+        {
+            for p in parts {
+                walk(p, n, cap);
+                if *n >= cap {
+                    return;
+                }
+            }
+        } else if let Some(inner) = v.get("not") {
+            walk(inner, n, cap);
+        }
+    }
+    let mut n = 0;
+    walk(v, &mut n, cap);
+    n.min(cap)
+}
+
 /// How deep a course condition nests (a leaf is 1).
 pub(crate) fn depth(v: &Value) -> usize {
     if let Some(parts) = v
@@ -146,7 +173,7 @@ fn statement_at(
     scope: &Scope,
     depth: usize,
 ) -> Option<Cond> {
-    if depth > MAX_DEPTH {
+    if depth > MAX_DEPTH || !ex.charge_nodes(1) {
         return None;
     }
     match st.get("kind").and_then(Value::as_str)? {

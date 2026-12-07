@@ -35,6 +35,10 @@ const MAX_OBJECT_DEPTH: usize = 32;
 const MAX_FAN_OUT: usize = 64;
 /// Most `$DropTargetId` tests read from one drop event.
 const MAX_DROP_SCAN: usize = 10_000;
+/// Most condition nodes one trigger's condition may hold.
+const MAX_CONDITION_NODES: usize = 256;
+/// Most condition nodes read, built and copied on one slide.
+const MAX_SLIDE_CONDITION_NODES: usize = 500_000;
 /// Most states an object keeps (the course limit).
 const MAX_STATES: usize = coursecraft_course::MAX_STATES_PER_OBJECT;
 
@@ -53,6 +57,8 @@ const PLAYER: &str = "triggers on the player's own buttons";
 const DEEP: &str = "action groups nested past the limit of 16";
 const LOOPS: &str = "action groups that call themselves (the loop was cut)";
 const BUDGET: &str = "actions past the limit of 50,000 expanded per slide";
+const BIG: &str =
+    "triggers whose conditions are too large (over 256 parts, or past 500,000 parts per slide)";
 const LIMIT: &str = "triggers past the limit of 2,000 per slide";
 const BAD: &str = "triggers that could not be converted";
 
@@ -64,6 +70,8 @@ pub(crate) struct TriggerCx {
     made: usize,
     /// Actions expanded on this slide.
     expanded: usize,
+    /// Condition nodes read, built and copied on this slide.
+    cond_nodes: usize,
     /// Course ids a trigger changes to a state other than `hidden`.
     shown: HashSet<String>,
     /// Objects a trigger disables or tests for `disabled` that need that state defined.
@@ -771,7 +779,12 @@ impl<'v> Ex<'_, '_, '_, 'v> {
         stack: &mut Vec<String>,
         out: &mut Vec<Item>,
     ) {
-        for a in actions {
+        for (i, a) in actions.iter().enumerate() {
+            // Stop once the slide's triggers are full: nothing more could be kept.
+            if out.len().saturating_add(self.b.at.trig.made) >= MAX_TRIGGERS_PER_SLIDE {
+                self.left_out(LIMIT, actions.len() - i);
+                return;
+            }
             if self.b.at.trig.expanded >= MAX_EXPANDED_ACTIONS {
                 self.left_out(BUDGET, 1);
                 return;
@@ -803,7 +816,13 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                         let c = match (cond, &read) {
                             (Some(outer), Some(c)) => {
                                 let c = if yes { c.clone() } else { c.clone().not() };
-                                Some(outer.clone().and(c))
+                                let both = outer.clone().and(c);
+                                if self.charge_condition(&both) {
+                                    Some(both)
+                                } else {
+                                    self.left_out(BIG, branch.len());
+                                    continue;
+                                }
                             }
                             _ => None,
                         };
@@ -818,10 +837,16 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                         for action in list {
                             match (self.sink, cond) {
                                 (Some(why), _) => self.left_out(why, 1),
-                                (None, Some(c)) => out.push(Item {
-                                    cond: c.clone(),
-                                    action,
-                                }),
+                                (None, Some(c)) => {
+                                    if self.charge_condition(c) {
+                                        out.push(Item {
+                                            cond: c.clone(),
+                                            action,
+                                        });
+                                    } else {
+                                        self.left_out(BIG, 1);
+                                    }
+                                }
                                 (None, None) => self.left_out(NO_CONDITION, 1),
                             }
                         }
@@ -831,6 +856,26 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                 },
             }
         }
+    }
+
+    /// Charge the nodes of `c` to the slide's condition budget. `false` when `c` is over the
+    /// per-trigger size or the slide budget is spent.
+    fn charge_condition(&mut self, c: &Cond) -> bool {
+        let n = match c {
+            Cond::Expr(v) => conditions::size(v, MAX_CONDITION_NODES + 1),
+            _ => 1,
+        };
+        if n > MAX_CONDITION_NODES {
+            return false;
+        }
+        self.charge_nodes(n)
+    }
+
+    /// Charge `n` condition nodes to the slide's budget; `false` once it is spent.
+    pub(crate) fn charge_nodes(&mut self, n: usize) -> bool {
+        let trig = &mut self.b.at.trig;
+        trig.cond_nodes = trig.cond_nodes.saturating_add(n);
+        trig.cond_nodes <= MAX_SLIDE_CONDITION_NODES
     }
 
     /// `exe_actiongroup`: the group's actions inlined, or counted as machinery.
