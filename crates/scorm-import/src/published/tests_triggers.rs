@@ -1116,3 +1116,38 @@ fn an_objects_pause_with_no_target_pauses_its_own_timeline() {
         ]
     );
 }
+
+#[test]
+fn copies_of_a_large_test_are_charged_against_the_budget() {
+    let vars = json!([{ "name": "N", "type": "number", "value": 0 }]);
+    // A test of 250 comparisons (within the per-trigger size) over 2,100 actions: every copy of
+    // the test into a branch item is charged, so the slide budget runs out before the end.
+    let list: Vec<Value> = (0..250)
+        .map(|n| compare("_player.#N", "var", "noteq", json!(n), "number"))
+        .collect();
+    let test = json!({ "kind": "and", "statements": list });
+    let then: Vec<Value> = (0..2_100).map(|_| hide("6ButtonAbcd")).collect();
+    let b = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([if_action(test, Value::Array(then), json!([]))])
+        )]),
+    );
+    let i = pkg(&[slide("a1", vec![b], json!([]))], vars, json!([]), vec![]);
+    let ts = triggers(&i);
+    assert!(!ts.is_empty());
+    assert!(ts.len() < MAX_TRIGGERS_PER_SLIDE, "{}", ts.len());
+    let nodes: usize = ts
+        .iter()
+        .filter_map(|t| t.get("condition"))
+        .map(|c| super::conditions::size(c, usize::MAX))
+        .sum();
+    assert!(nodes <= 500_000, "{nodes}");
+    assert!(
+        has_note(&i, "triggers whose conditions are too large"),
+        "{:#?}",
+        notes(&i)
+    );
+}

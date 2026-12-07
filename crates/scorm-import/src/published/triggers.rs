@@ -852,17 +852,31 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                     never: None,
                 },
             ];
+            if !self.charge_condition(&save[1].cond) {
+                let n = out.len().saturating_sub(start);
+                out.truncate(start);
+                self.left_out(BIG, n);
+                return;
+            }
             out.splice(start..start, save);
             return;
         }
         let yes = cond_value(stand_in(name, true));
         let no = cond_value(stand_in(name, false));
         let not_test = cond_value(Cond::Expr(test.clone()).not());
-        for item in out.iter_mut().skip(start) {
+        // Each replacement copies the test: charge every copy to the slide's budget, and leave
+        // out an item whose condition grows past the per-trigger size.
+        let built = out.split_off(start);
+        for mut item in built {
             if let Cond::Expr(v) = &mut item.cond {
                 replace(v, &yes, test, 0);
                 replace(v, &no, &not_test, 0);
             }
+            if !self.charge_condition(&item.cond) {
+                self.left_out(BIG, 1);
+                continue;
+            }
+            out.push(item);
         }
     }
 
@@ -932,6 +946,14 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                     } else {
                         None
                     };
+                    // A test over the per-trigger size can never be kept: it would only be
+                    // copied into every item of its branches.
+                    if let Some(Cond::Expr(test)) = &read
+                        && conditions::size(test, MAX_CONDITION_NODES + 1) > MAX_CONDITION_NODES
+                    {
+                        self.left_out(BIG, then.len() + other.len());
+                        continue;
+                    }
                     // Each action becomes its own trigger, which tests again when it runs. The
                     // branches are built on a stand-in for the test; `settle` then keeps the test
                     // itself, or its answer saved first in a generated variable when the
