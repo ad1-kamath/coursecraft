@@ -339,6 +339,8 @@ mod m78_more_panels_tests;
 #[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
+mod motion_timeline_tests;
+#[cfg(test)]
 mod neon_editor_fix_tests;
 #[cfg(test)]
 mod outline_tests;

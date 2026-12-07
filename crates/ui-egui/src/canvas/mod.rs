@@ -827,7 +827,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         }
 
         let playhead_ms = editor.ui.timeline.playhead_ms;
-        let time_view = editor.timeline_playback.is_playing() || playhead_ms > 0;
+        // A live animation preview (▶ Preview, a picked or hovered effect) plays over the
+        // resting slide even when the paused playhead is past 0; playing the timeline wins.
+        let time_view = editor.timeline_playback.is_playing()
+            || (playhead_ms > 0 && !editor.ui.anim_preview.is_playing());
         let input_animated = if time_view {
             editor
                 .session
@@ -1340,6 +1343,15 @@ fn animate_item_with_object(
     else {
         return Vec::new();
     };
+    // Motion paths that start on the timeline move every part alike.
+    let pose = coursecraft_logic::timeline_path_pose(&obj.motion_paths, playhead_ms, obj.frame);
+    let moved = |mut s: coursecraft_logic::ObjectSample| {
+        s.offset.0 += pose.offset.0;
+        s.offset.1 += pose.offset.1;
+        s.rotation_deg += pose.rotation_deg;
+        s
+    };
+    let sample = moved(sample);
     // By paragraph or by letter: each part gets its own sample (M46 phase 7).
     if !item.is_state_extra
         && let Some(seq) = coursecraft_logic::plays_in_parts(obj)
@@ -1353,8 +1365,8 @@ fn animate_item_with_object(
         )
         && samples.len() == parts.len()
     {
-        for (part, s) in parts.iter_mut().zip(&samples) {
-            coursecraft_render::apply_sample_to_items(std::slice::from_mut(part), s);
+        for (part, s) in parts.iter_mut().zip(samples) {
+            coursecraft_render::apply_sample_to_items(std::slice::from_mut(part), &moved(s));
             if group_anim.is_some() {
                 part.group_anim = group_anim.clone();
             }

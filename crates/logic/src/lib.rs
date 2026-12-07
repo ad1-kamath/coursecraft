@@ -30,7 +30,8 @@ pub mod trace;
 pub use animation::{
     AnimationPhase, ClipFrac, ConvexPoly, MAX_MASK_POLYS, MAX_POLY_POINTS, Mask, ObjectSample,
     PathPose, SlideLook, Tint, TransitionSample, ease, resting_pose, sample_animation,
-    sample_motion_path, sample_motion_pose, sample_transition,
+    sample_motion_path, sample_motion_pose, sample_transition, timeline_path_from,
+    timeline_path_pose,
 };
 pub use builtins::TimeSpent;
 pub use spotlight::{

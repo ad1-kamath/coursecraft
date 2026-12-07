@@ -1515,6 +1515,17 @@ fn check_motion_controls(cmd: &str, controls: &[Option<[Point; 2]>], points: usi
     Ok(())
 }
 
+/// A motion path's timeline start: at most the longest timeline.
+fn check_motion_start(cmd: &str, start_ms: Option<u32>) -> Result<()> {
+    if start_ms.is_some_and(|ms| ms > coursecraft_course::MAX_TIMELINE_DURATION_MS) {
+        return Err(bad(
+            cmd,
+            "motion path start_ms is past the longest timeline",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.add_motion_path";
     let was_valid = s.is_playable();
@@ -1528,6 +1539,8 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
     let orient: Option<bool> = opt(C, p, "orient")?;
     let reverse: Option<bool> = opt(C, p, "reverse")?;
     let auto_reverse: Option<bool> = opt(C, p, "auto_reverse")?;
+    let start_ms: Option<u32> = opt(C, p, "start_ms")?;
+    check_motion_start(C, start_ms)?;
 
     let points =
         points.unwrap_or_else(|| vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }]);
@@ -1557,6 +1570,7 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
 
     target.motion_paths.push(MotionPath {
         id: id.clone(),
+        start_ms,
         points,
         duration_ms,
         easing,
@@ -1584,6 +1598,14 @@ pub(super) fn object_update_motion_path(s: &mut Session, p: &Json) -> Result<Jso
     let orient: Option<bool> = opt(C, p, "orient")?;
     let reverse: Option<bool> = opt(C, p, "reverse")?;
     let auto_reverse: Option<bool> = opt(C, p, "auto_reverse")?;
+    let start_ms: Option<Option<u32>> = match p.get("start_ms") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(_) => Some(opt(C, p, "start_ms")?),
+    };
+    if let Some(start) = start_ms {
+        check_motion_start(C, start)?;
+    }
 
     if let Some(ref pts) = points {
         check_motion_points(C, pts)?;
@@ -1638,6 +1660,9 @@ pub(super) fn object_update_motion_path(s: &mut Session, p: &Json) -> Result<Jso
     }
     if let Some(r) = relative {
         path.relative = r;
+    }
+    if let Some(start) = start_ms {
+        path.start_ms = start;
     }
 
     keep_valid(s, was_valid)?;

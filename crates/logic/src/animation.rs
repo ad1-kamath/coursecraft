@@ -420,6 +420,71 @@ pub fn sample_motion_pose(
     }
 }
 
+/// Where the motion paths that start on the object's timeline (`MotionPath::start_ms`) put an
+/// object of `frame` at `clock_ms`, as the player leaves it when nothing else moves it: the
+/// paths start in start order, each from where the one before left the object (from its pose
+/// at that moment when it is still running), and the last one started holds its resting pose.
+#[must_use]
+pub fn timeline_path_pose(paths: &[MotionPath], clock_ms: u32, frame: Rect) -> PathPose {
+    let mut started: Vec<(u32, &MotionPath)> = paths
+        .iter()
+        .filter_map(|p| p.start_ms.filter(|&s| s <= clock_ms).map(|s| (s, p)))
+        .collect();
+    started.sort_by_key(|(s, _)| *s);
+    let mut pose = PathPose {
+        offset: (0.0, 0.0),
+        rotation_deg: 0.0,
+    };
+    let mut running: Option<(u32, &MotionPath, PathPose)> = None;
+    for (start, path) in started {
+        if let Some((s, p, from)) = running {
+            pose = sample_motion_pose(
+                p,
+                start.saturating_sub(s),
+                from.offset,
+                from.rotation_deg,
+                frame,
+            );
+        }
+        running = Some((start, path, pose));
+    }
+    if let Some((s, p, from)) = running {
+        pose = sample_motion_pose(
+            p,
+            clock_ms.saturating_sub(s),
+            from.offset,
+            from.rotation_deg,
+            frame,
+        );
+    }
+    pose
+}
+
+/// Where the object of `frame` is when `paths[index]` starts on the timeline: the pose the
+/// timeline paths before it (earlier `start_ms`, or the same with a lower index) leave it in
+/// at that moment. At rest for a path without `start_ms` (a trigger starts it) or an index
+/// out of range.
+#[must_use]
+pub fn timeline_path_from(paths: &[MotionPath], index: usize, frame: Rect) -> PathPose {
+    let rest = PathPose {
+        offset: (0.0, 0.0),
+        rotation_deg: 0.0,
+    };
+    let Some(start) = paths.get(index).and_then(|p| p.start_ms) else {
+        return rest;
+    };
+    let before: Vec<MotionPath> = paths
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| {
+            p.start_ms
+                .is_some_and(|s| s < start || (s == start && *i < index))
+        })
+        .map(|(_, p)| p.clone())
+        .collect();
+    timeline_path_pose(&before, start, frame)
+}
+
 /// Where a path leaves the object when it completes: at the end of its travel (back at its
 /// start with `auto_reverse`), turned by `orient` as it was at that point.
 #[must_use]

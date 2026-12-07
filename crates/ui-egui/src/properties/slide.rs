@@ -172,6 +172,13 @@ fn apply_card_preview_for(
     }
 }
 
+/// Where a new motion path starts on the timeline: at `playhead` when it is inside the
+/// object's time on screen, else at the object's start (as a new emphasis does).
+pub(crate) fn path_start_at(playhead: u32, timing: &coursecraft_course::Timing) -> u32 {
+    let inside = playhead >= timing.start_ms && timing.end_ms.is_none_or(|end| playhead < end);
+    if inside { playhead } else { timing.start_ms }
+}
+
 /// `cmd` (an `object.set_animation` call) with the animation's text `sequence` set.
 pub(crate) fn with_sequence(
     mut cmd: (&'static str, Json),
@@ -1088,11 +1095,14 @@ pub fn show_animations_section(
         inspector_separator(ui);
         inspector_section_header(ui, "Motion paths");
         if crate::quiet_button(ui, "+ Add motion path", crate::QuietTone::Accent, true).clicked() {
+            // It plays by itself at the playhead (or when the object appears); untick
+            // "On timeline" to start it only from a trigger.
             action_to_run = Some((
                 "object.add_motion_path",
                 serde_json::json!({
                     "slide": slide.id,
                     "object": obj.id,
+                    "start_ms": path_start_at(editor.ui.timeline.playhead_ms, &obj.timing),
                 }),
             ));
         }
@@ -1133,6 +1143,59 @@ pub fn show_animations_section(
                             }
                         });
                     });
+
+                    // On timeline: the path starts by itself at Start; otherwise only a
+                    // "Move on path" trigger starts it.
+                    inspector_row(ui, "On timeline", |ui| {
+                        let mut on = path.start_ms.is_some();
+                        if ui
+                            .checkbox(&mut on, "")
+                            .on_hover_text(crate::tl!(
+                                "Start the path by itself at its start time. Off: only a trigger starts it."
+                            ))
+                            .changed()
+                            && on != path.start_ms.is_some()
+                        {
+                            let start = on.then(|| {
+                                path_start_at(editor.ui.timeline.playhead_ms, &obj.timing)
+                            });
+                            action_to_run = Some((
+                                "object.update_motion_path",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "path": path.id,
+                                    "start_ms": start,
+                                }),
+                            ));
+                        }
+                    });
+                    if let Some(start_ms) = path.start_ms {
+                        inspector_row(ui, "Start", |ui| {
+                            let start_id = ui.make_persistent_id(("mp_start", path.id.as_str()));
+                            let max = coursecraft_course::MAX_TIMELINE_DURATION_MS;
+                            let (_, committed) = crate::grid_panel::committed_drag(
+                                ui,
+                                start_id,
+                                f64::from(start_ms) / 1000.0,
+                                |d| configure_duration_drag(d, &(0..=max), 0.05),
+                            );
+                            if let Some(secs) = committed {
+                                let ms = secs_to_clamped_ms(secs, 0..=max);
+                                if ms != start_ms {
+                                    action_to_run = Some((
+                                        "object.update_motion_path",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "path": path.id,
+                                            "start_ms": ms,
+                                        }),
+                                    ));
+                                }
+                            }
+                        });
+                    }
 
                     // Relative: checkbox.
                     inspector_row(ui, "Relative", |ui| {

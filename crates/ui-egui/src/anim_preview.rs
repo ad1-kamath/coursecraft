@@ -353,6 +353,12 @@ impl PreviewState {
         self.current.is_some()
     }
 
+    /// Whether the canvas has drawn the current preview at least once.
+    #[cfg(test)]
+    pub(crate) fn has_drawn(&self) -> bool {
+        self.current.as_ref().is_some_and(|p| p.started.is_some())
+    }
+
     /// The canvas items with the preview applied at input time `now` (seconds), or `None`
     /// when nothing plays. Drops a preview that is finished, no longer hovered (`pass` is
     /// this frame's pass number), or no longer matches the selection.
