@@ -2,7 +2,9 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.9.0
+
+Import SCORM packages, slide masters with working buttons, free placement of question text and answers, offline voices (your computer's own voices, or the Kokoro voice as an optional download), a native build for Windows on Arm, and many fixes. Thanks to Luca for SCORM import, interactive slide masters, the new Storyline question types and the open-licence stand-in fonts.
 
 **Downloads**
 - macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.

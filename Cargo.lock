@@ -1083,7 +1083,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "arboard",
  "coursecraft-ai",
@@ -1121,7 +1121,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-ai"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "coursecraft-media",
@@ -1131,7 +1131,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-cli"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "clap",
  "coursecraft-control",
@@ -1161,7 +1161,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-codecs"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "craft-audio",
  "craft-media",
@@ -1172,7 +1172,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-control"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "coursecraft-course",
@@ -1188,7 +1188,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-course"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-codecs",
  "serde",
@@ -1197,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-engine"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-codecs",
  "coursecraft-course",
@@ -1216,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-export"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-logic",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-format"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "quick-xml 0.41.0",
@@ -1244,11 +1244,11 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-icons"
-version = "0.8.8"
+version = "0.9.0"
 
 [[package]]
 name = "coursecraft-kokoro"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-lms"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-lms",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-logic"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "serde",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-lti"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "ring",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-lti-server"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-mcp"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -1323,7 +1323,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-media"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "craft-image-codecs",
@@ -1337,7 +1337,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-open-fonts"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "skrifa",
@@ -1345,7 +1345,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-playback"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-codecs",
  "coursecraft-video",
@@ -1359,7 +1359,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-player"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-lms",
@@ -1379,7 +1379,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-pptx"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-logic",
@@ -1395,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-publish"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-codecs",
  "coursecraft-course",
@@ -1416,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-render"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-icons",
@@ -1434,14 +1434,14 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-scorm"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "coursecraft-scorm-import"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "craft-html",
@@ -1454,14 +1454,14 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-spell"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "spellbook",
 ]
 
 [[package]]
 name = "coursecraft-story"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-logic",
@@ -1480,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-strict-lms"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-scorm",
  "coursecraft-xapi",
@@ -1491,7 +1491,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-strict-lms-wasm"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-strict-lms",
  "serde_json",
@@ -1500,7 +1500,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-ui-egui"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "coursecraft-ai",
@@ -1528,7 +1528,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-video"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "craft-audio",
  "craft-media",
@@ -1539,7 +1539,7 @@ dependencies = [
 
 [[package]]
 name = "coursecraft-xapi"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "serde_json",
 ]
@@ -7294,7 +7294,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.8.8"
+version = "0.9.0"
 dependencies = [
  "coursecraft-course",
  "coursecraft-lms",
