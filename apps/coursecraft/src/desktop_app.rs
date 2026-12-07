@@ -972,7 +972,11 @@ impl EditorApp {
     }
 
     fn pick_web_folder(&mut self) {
-        let Some(path) = files::pick_web_folder() else {
+        #[cfg(test)]
+        let picked = self.test_picked_media_file.take();
+        #[cfg(not(test))]
+        let picked = files::pick_web_folder();
+        let Some(path) = picked else {
             return;
         };
         let existing: Vec<String> = self
@@ -981,7 +985,50 @@ impl EditorApp {
             .iter()
             .map(|(name, _)| name.clone())
             .collect();
-        match files::import_web_folder(&path, &existing) {
+        match files::import_web_folder_or_choose(&path, &existing) {
+            Ok(files::WebFolderOutcome::Ready(import)) => {
+                for (name, bytes) in import.files {
+                    self.editor.add_raw_media(name, bytes.into());
+                }
+                coursecraft_ui_egui::insert_web_object(
+                    &mut self.editor,
+                    coursecraft_course::WebSource::Folder {
+                        path: import.path,
+                        entry: import.entry,
+                    },
+                );
+            }
+            Ok(files::WebFolderOutcome::ChooseEntry {
+                path,
+                entries,
+                files,
+            }) => {
+                self.editor
+                    .open_web_entry_picker(coursecraft_ui_egui::PendingWebFolder {
+                        path,
+                        entries,
+                        files,
+                    });
+            }
+            Err(error) => self.editor.set_status(error),
+        }
+    }
+
+    fn pick_web_file(&mut self) {
+        #[cfg(test)]
+        let picked = self.test_picked_media_file.take();
+        #[cfg(not(test))]
+        let picked = files::pick_web_file();
+        let Some(path) = picked else {
+            return;
+        };
+        let existing: Vec<String> = self
+            .editor
+            .media
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        match files::import_web_file(&path, &existing) {
             Ok(import) => {
                 for (name, bytes) in import.files {
                     self.editor.add_raw_media(name, bytes.into());
@@ -1196,6 +1243,7 @@ impl EditorApp {
                 }
             }
             EditorRequest::PickLottie => self.pick_lottie(),
+            EditorRequest::PickWebFile => self.pick_web_file(),
             EditorRequest::PickWebFolder => self.pick_web_folder(),
             EditorRequest::PickCaptions => {
                 if let Some(path) = files::pick_captions_file() {

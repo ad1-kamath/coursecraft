@@ -7,7 +7,10 @@ use crate::autosave::{
     write_autosave,
 };
 use crate::export::{ExportMp4Outcome, ExportUpdate};
-use crate::files::{Project, import_web_folder, open_from, save_to};
+use crate::files::{
+    Project, WebFolderOutcome, import_web_file, import_web_folder, import_web_folder_or_choose,
+    open_from, save_to,
+};
 use crate::prefs::{AiPrefs, ElevenLabsPrefs, Prefs, SpeechSourcePref, load_prefs, save_prefs};
 use crate::publish::{PublishJob, package_files, run_publish_job};
 use crate::{EditorApp, initial_course};
@@ -2400,4 +2403,194 @@ fn pick_player_image_and_resource_file_record_read_errors() {
     );
     assert_eq!(app.editor.ui.error_history.len(), 2);
     assert_eq!(app.editor.ui.error_history[1], last_res);
+}
+
+#[test]
+fn m76_s1_import_web_file_with_any_name_copies_folder_and_sets_entry() {
+    let dir = scratch_dir("m76_s1_import_web_file_any_name");
+    let folder = dir.join("phasor");
+    std::fs::create_dir_all(&folder).unwrap();
+    let html_path = folder.join("shm_clockwise_phasor.html");
+    std::fs::write(
+        &html_path,
+        b"<html><script src=\"helper.js\"></script></html>",
+    )
+    .unwrap();
+    std::fs::write(folder.join("helper.js"), b"console.log(1);").unwrap();
+
+    let import = import_web_file(&html_path, &[]).expect("import single html file");
+    assert_eq!(import.path, "web/shm_clockwise_phasor");
+    assert_eq!(import.entry, "shm_clockwise_phasor.html");
+    let names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "web/shm_clockwise_phasor/helper.js",
+            "web/shm_clockwise_phasor/shm_clockwise_phasor.html",
+        ]
+    );
+}
+
+#[test]
+fn m76_s1_import_web_file_over_cap_copies_only_html_and_local_refs() {
+    let dir = scratch_dir("m76_s1_import_web_file_over_cap");
+    let folder = dir.join("downloads");
+    std::fs::create_dir_all(folder.join("css")).unwrap();
+    for i in 0..coursecraft_course::WEB_MAX_FILES {
+        std::fs::write(folder.join(format!("filler-{i}.txt")), b"x").unwrap();
+    }
+
+    let html = concat!(
+        "<!doctype html><html><head>",
+        "<link rel=\"stylesheet\" href=\"css/style.css?v=2#top\">",
+        "<script src=\"https://cdn.example.com/three.js\"></script>",
+        "<script src=\"//cdn.example.com/a.js\"></script>",
+        "<script src=\"../outside.js\"></script>",
+        "<script src=\"/abs.js\"></script>",
+        "<img src=\"data:image/png;base64,AA==\" data-src=\"ignored.png\">",
+        "<script src=app.js></script>",
+        "</head><body></body></html>",
+    );
+    let html_path = folder.join("sim.html");
+    std::fs::write(&html_path, html.as_bytes()).unwrap();
+    std::fs::write(folder.join("app.js"), b"run()").unwrap();
+    std::fs::write(folder.join("css/style.css"), b"body{}").unwrap();
+    std::fs::write(folder.join("ignored.png"), b"png").unwrap();
+
+    #[cfg(unix)]
+    {
+        let outside = dir.join("outside-secret.js");
+        std::fs::write(&outside, b"secret").unwrap();
+        std::os::unix::fs::symlink(&outside, folder.join("sym.js")).unwrap();
+        let html_with_sym = format!("{html}<script src=\"sym.js\"></script>");
+        std::fs::write(&html_path, html_with_sym.as_bytes()).unwrap();
+    }
+
+    let import = import_web_file(&html_path, &[]).expect("fallback copy succeeds");
+    assert_eq!(import.path, "web/sim");
+    assert_eq!(import.entry, "sim.html");
+    let mut names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        vec![
+            "web/sim/app.js",
+            "web/sim/css/style.css",
+            "web/sim/sim.html",
+        ]
+    );
+}
+
+#[test]
+fn m76_s1_import_web_folder_single_non_index_html_uses_it() {
+    let dir = scratch_dir("m76_s1_folder_single_htm");
+    let folder = dir.join("lab");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("demo.htm"), b"<html></html>").unwrap();
+    std::fs::write(folder.join("style.css"), b"body{}").unwrap();
+
+    let outcome = import_web_folder_or_choose(&folder, &[]).expect("single htm auto-selected");
+    match outcome {
+        WebFolderOutcome::Ready(import) => {
+            assert_eq!(import.path, "web/lab");
+            assert_eq!(import.entry, "demo.htm");
+        }
+        other => panic!("expected Ready, got {other:?}"),
+    }
+}
+
+#[test]
+fn m76_s1_import_web_folder_multiple_html_returns_choices() {
+    let dir = scratch_dir("m76_s1_folder_multiple_html");
+    let folder = dir.join("multi");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("b.htm"), b"<html>b</html>").unwrap();
+    std::fs::write(folder.join("a.html"), b"<html>a</html>").unwrap();
+
+    let outcome = import_web_folder_or_choose(&folder, &[]).expect("multiple htmls");
+    match outcome {
+        WebFolderOutcome::ChooseEntry { path, entries, .. } => {
+            assert_eq!(path, "web/multi");
+            assert_eq!(entries, vec!["a.html", "b.htm"]);
+        }
+        other => panic!("expected ChooseEntry, got {other:?}"),
+    }
+
+    let mut app = test_app(None);
+    app.test_picked_media_file = Some(folder);
+    let ctx = egui::Context::default();
+    app.handle_request(EditorRequest::PickWebFolder, &ctx);
+
+    let pending = app
+        .editor
+        .ui
+        .web_pending_folder
+        .as_ref()
+        .expect("picker opened for multiple HTML files");
+    assert_eq!(pending.path, "web/multi");
+    assert_eq!(pending.entries, vec!["a.html", "b.htm"]);
+    assert!(app.editor.ui.show_web_window);
+}
+
+#[test]
+fn m76_s1_import_web_folder_no_html_returns_plain_error() {
+    let dir = scratch_dir("m76_s1_folder_no_html");
+    let folder = dir.join("assets");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("style.css"), b"body{}").unwrap();
+
+    let err = import_web_folder_or_choose(&folder, &[]).expect_err("no html must fail");
+    assert!(err.contains("no HTML file"), "{err}");
+}
+
+#[test]
+fn m76_s1_import_web_file_rejects_hostile_name_and_oversized_file() {
+    let dir = scratch_dir("m76_s1_hostile_and_oversized");
+    let big_path = dir.join("huge.html");
+    let f = std::fs::File::create(&big_path).unwrap();
+    f.set_len(coursecraft_course::WEB_MAX_BYTES + 1).unwrap();
+    let err = import_web_file(&big_path, &[]).expect_err("oversized file must fail");
+    assert!(err.contains("larger than"), "{err}");
+
+    #[cfg(unix)]
+    {
+        let bad_path = dir.join("bad:name.html");
+        std::fs::write(&bad_path, b"<html></html>").unwrap();
+        let err = import_web_file(&bad_path, &[]).expect_err("unsafe name must fail");
+        assert!(err.contains("can't be used"), "{err}");
+    }
+}
+
+#[test]
+fn m76_s1_pick_web_file_request_inserts_web_object() {
+    let dir = scratch_dir("m76_s1_pick_web_file_request");
+    let folder = dir.join("sim_dir");
+    std::fs::create_dir_all(&folder).unwrap();
+    let html_path = folder.join("wave.html");
+    std::fs::write(&html_path, b"<html>wave</html>").unwrap();
+
+    let mut app = test_app(None);
+    app.test_picked_media_file = Some(html_path);
+    let ctx = egui::Context::default();
+    app.handle_request(EditorRequest::PickWebFile, &ctx);
+
+    let slide = app.editor.session.course.slides().next().unwrap();
+    let web_obj = slide.objects.iter().find_map(|obj| match &obj.kind {
+        coursecraft_course::ObjectKind::Web { source, .. } => Some(source),
+        _ => None,
+    });
+    assert_eq!(
+        web_obj,
+        Some(&coursecraft_course::WebSource::Folder {
+            path: "web/wave".to_owned(),
+            entry: "wave.html".to_owned(),
+        })
+    );
+    assert!(
+        app.editor
+            .media()
+            .iter()
+            .any(|(name, _)| name == "web/wave/wave.html"),
+        "html file was added to media"
+    );
 }
