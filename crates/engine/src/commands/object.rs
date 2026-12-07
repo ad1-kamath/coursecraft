@@ -23,6 +23,14 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let layer: Option<String> = opt(C, p, "layer")?;
     let mut kind: ObjectKind = req(C, p, "kind")?;
+    if let ObjectKind::Web {
+        source: WebSource::Url { url },
+        ..
+    } = &mut kind
+        && let Some(clean) = coursecraft_course::normalize_web_url(url)
+    {
+        *url = clean;
+    }
     clamp_shape_adjust(&mut kind);
     refuse_spotlight_on_master(C, s, &sid, &kind)?;
     let linked_spotlight =
@@ -2524,7 +2532,16 @@ pub(super) fn object_set_web_source(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let ids = object_or_objects_param(C, p)?;
     let single = p.get("objects").is_none();
-    let source: WebSource = req(C, p, "source")?;
+    let mut source: WebSource = req(C, p, "source")?;
+    if let WebSource::Url { url } = &mut source {
+        let Some(clean) = coursecraft_course::normalize_web_url(url) else {
+            return Err(bad(
+                C,
+                format!("web URL {url:?} must be an https:// address or iframe embed code"),
+            ));
+        };
+        *url = clean;
+    }
     let mut changed = 0;
     {
         let slide = slide_mut(s, &sid)?;

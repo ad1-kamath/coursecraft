@@ -113,10 +113,11 @@ pub use model::{
     icon_fill, icon_padding, is_image_src, is_language_tag_valid, is_safe_media_path,
     is_timer_remaining_variable_on, is_valid_link_url, is_valid_trigger_key, is_valid_web_entry,
     is_valid_web_folder_path, is_valid_web_url, nearest_weight, normalize_rotation,
-    normalize_table_fractions, normalize_weight, path_frame_and_points, run_weight, safe_clamp,
-    safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
-    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
-    timer_remaining_seconds, timer_remaining_variable, web_folder_within_caps,
+    normalize_table_fractions, normalize_web_url, normalize_weight, path_frame_and_points,
+    run_weight, safe_clamp, safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues,
+    table_cell_is_visible, table_cell_owners, table_fraction_offsets,
+    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable,
+    web_folder_within_caps,
 };
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,

@@ -9627,3 +9627,190 @@ fn m67_s2_hotspot_region_contains_point_rect_and_ellipse() {
     };
     assert!(!zero_w.contains_point(10.0, 20.0));
 }
+
+#[test]
+fn m76_s2_normalize_youtube_watch_short_and_shorts_with_time() {
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://youtu.be/dQw4w9WgXcQ?t=90"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://youtube.com/shorts/dQw4w9WgXcQ"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://m.youtube.com/watch?v=dQw4w9WgXcQ&start=45"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=45".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1h2m3s"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=3723".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=0"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=0".to_owned())
+    );
+}
+
+#[test]
+fn m76_s2_normalize_vimeo_and_google_links() {
+    assert_eq!(
+        crate::normalize_web_url("https://vimeo.com/123456789"),
+        Some("https://player.vimeo.com/video/123456789".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.vimeo.com/987654/?share=copy"),
+        Some("https://player.vimeo.com/video/987654".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://drive.google.com/file/d/ABC_123-xyz/view?usp=sharing"),
+        Some("https://drive.google.com/file/d/ABC_123-xyz/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://drive.google.com/file/d/ABC_123/edit"),
+        Some("https://drive.google.com/file/d/ABC_123/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://docs.google.com/document/d/doc_1/edit?usp=sharing"),
+        Some("https://docs.google.com/document/d/doc_1/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://docs.google.com/spreadsheets/d/sheet-2/edit#gid=0"),
+        Some("https://docs.google.com/spreadsheets/d/sheet-2/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://docs.google.com/presentation/d/slide_3/edit"),
+        Some("https://docs.google.com/presentation/d/slide_3/preview".to_owned())
+    );
+}
+
+#[test]
+fn m76_s2_normalize_iframe_embed_code_and_amp_decoding() {
+    assert_eq!(
+        crate::normalize_web_url(
+            r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=42" title="Video" allowfullscreen></iframe>"#
+        ),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=42".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url(
+            "<iframe data-src='https://bad.example.com' src='https://example.com/embed?a=1&amp;b=2'></iframe>"
+        ),
+        Some("https://example.com/embed?a=1&b=2".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("<IFRAME SRC=https://example.com/unquoted>"),
+        Some("https://example.com/unquoted".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url(
+            r#"  <iframe src="https://example.com/a?x=1&#38;y=2&#x26;z=3"></iframe>  "#
+        ),
+        Some("https://example.com/a?x=1&y=2&z=3".to_owned())
+    );
+}
+
+#[test]
+fn m76_s2_normalize_rejects_junk_and_non_https() {
+    let long_junk = "x".repeat(4096);
+    for bad in [
+        "",
+        "   ",
+        "not a url",
+        "http://youtube.com/watch?v=abc",
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "ftp://example.com/file",
+        "//example.com/embed",
+        "example.com",
+        "<iframe></iframe>",
+        r#"<iframe data-src="https://example.com"></iframe>"#,
+        r#"<iframe src="http://example.com"></iframe>"#,
+        r#"<iframe src="https://example.com"></iframe>"#[..20].as_ref(),
+        "<div>https://example.com</div>",
+        long_junk.as_str(),
+    ] {
+        assert_eq!(
+            crate::normalize_web_url(bad),
+            None,
+            "{bad:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn m76_s2_web_source_label_shows_site_or_file_name() {
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ".into()
+        }
+        .label(),
+        "YouTube"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://player.vimeo.com/video/123456".into()
+        }
+        .label(),
+        "Vimeo"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://drive.google.com/file/d/abc/preview".into()
+        }
+        .label(),
+        "Google Drive"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://docs.google.com/document/d/abc/preview".into()
+        }
+        .label(),
+        "Google Docs"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://docs.google.com/spreadsheets/d/abc/preview".into()
+        }
+        .label(),
+        "Google Sheets"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://docs.google.com/presentation/d/abc/preview".into()
+        }
+        .label(),
+        "Google Slides"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://www.example.com/a".into()
+        }
+        .label(),
+        "example.com"
+    );
+    assert_eq!(
+        crate::WebSource::Folder {
+            path: "web/phasor".into(),
+            entry: "shm_clockwise_phasor.html".into(),
+        }
+        .label(),
+        "shm_clockwise_phasor.html"
+    );
+    assert_eq!(
+        crate::WebSource::Folder {
+            path: "web/site".into(),
+            entry: "index.html".into(),
+        }
+        .label(),
+        "site"
+    );
+}

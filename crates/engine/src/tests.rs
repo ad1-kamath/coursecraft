@@ -6443,6 +6443,132 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
 }
 
 #[test]
+fn m76_s2_set_web_source_normalizes_embed_code_and_links() {
+    let mut s = Session::blank("WebNormalize");
+    let id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "web", "source": { "type": "url", "url": "https://example.com" } },
+            "frame": { "x": 10, "y": 10, "w": 320, "h": 180 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    ok(
+        &mut s,
+        "object.set_web_source",
+        json!({
+            "slide": "slide1",
+            "object": id.clone(),
+            "source": {
+                "type": "url",
+                "url": r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=15"></iframe>"#
+            }
+        }),
+    );
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=15".into(),
+            },
+            trusted: false,
+        }
+    );
+
+    ok(
+        &mut s,
+        "object.set_web_source",
+        json!({
+            "slide": "slide1",
+            "object": id.clone(),
+            "source": {
+                "type": "url",
+                "url": "https://drive.google.com/file/d/ABC_123/view?usp=sharing"
+            }
+        }),
+    );
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://drive.google.com/file/d/ABC_123/preview".into(),
+            },
+            trusted: false,
+        }
+    );
+
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=15".into(),
+            },
+            trusted: false,
+        }
+    );
+}
+
+#[test]
+fn m76_s2_object_add_normalizes_web_url() {
+    let mut s = Session::blank("WebAddNormalize");
+    let id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": {
+                "type": "web",
+                "source": { "type": "url", "url": "https://youtu.be/dQw4w9WgXcQ?t=90" }
+            },
+            "frame": { "x": 10, "y": 10, "w": 320, "h": 180 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".into(),
+            },
+            trusted: false,
+        }
+    );
+}
+
+#[test]
 fn opacity_fill_shadow_and_glow_commands_are_multi_select_and_undoable() {
     let mut s = Session::blank("Effects");
     let mut ids = Vec::new();
