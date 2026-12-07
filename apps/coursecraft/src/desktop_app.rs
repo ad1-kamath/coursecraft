@@ -1508,9 +1508,7 @@ impl EditorApp {
                 self.save_prefs();
             }
             EditorRequest::CopySystemInfo => {
-                ctx.copy_text(crate::system_info::collect_text());
-                self.editor
-                    .set_status(coursecraft_ui_egui::tl!("Copied system info"));
+                self.copy_system_info(ctx);
             }
         }
     }
@@ -2252,6 +2250,21 @@ impl EditorApp {
         self.save_prefs();
     }
 
+    /// Help › Copy System Info. The first click starts the one-time OS check; the text is
+    /// copied at once either way.
+    fn copy_system_info(&mut self, ctx: &egui::Context) {
+        crate::system_info::start_os_arch_probe();
+        let pending = crate::system_info::probe_pending();
+        ctx.copy_text(crate::system_info::collect_text());
+        self.editor.set_status(if pending {
+            coursecraft_ui_egui::tl!(
+                "Copied system info. The emulation check is still running: click again in a moment."
+            )
+        } else {
+            coursecraft_ui_egui::tl!("Copied system info")
+        });
+    }
+
     /// Persist the unit font sizes are shown in.
     fn set_text_unit(&mut self, unit: coursecraft_ui_egui::text_units::TextUnit) {
         self.prefs.text_unit = unit;
@@ -2490,7 +2503,6 @@ fn launch_editor(
 ) -> eframe::Result {
     let (course, media) = initial_course_and_media(blank);
     crate::system_info::record_renderer(renderer.code());
-    crate::system_info::start_os_arch_probe();
 
     let viewport = editor_viewport_builder();
     let options = eframe::NativeOptions {

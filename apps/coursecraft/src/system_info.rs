@@ -4,6 +4,7 @@
 //! the facts from this computer. Nothing here is sent anywhere.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What the graphics library reported about the adapter in use.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -30,6 +31,8 @@ pub struct SystemFacts {
     pub windows_processor: Option<[Option<String>; 3]>,
     /// Windows only: what PowerShell (which runs natively) says the OS architecture is.
     pub os_arch_probe: Option<String>,
+    /// Windows: the probe has not answered yet.
+    pub os_arch_pending: bool,
     pub gpu: Option<GpuFacts>,
     /// The renderer choice in effect for this run (`auto`, `gl`, ...).
     pub renderer: String,
@@ -52,18 +55,33 @@ pub fn record_gpu(info: &eframe::wgpu::AdapterInfo) {
     });
 }
 
-/// Windows: ask PowerShell, in the background, which architecture the OS has, so the
-/// answer is ready when Copy System Info is clicked and the UI never waits for it.
+static PROBE_STARTED: AtomicBool = AtomicBool::new(false);
+
+/// True the first time it is called with `flag`, false after: the single-run guard.
+fn claim_once(flag: &AtomicBool) -> bool {
+    !flag.swap(true, Ordering::SeqCst)
+}
+
+/// Whether the OS-architecture answer is still on its way (Windows only).
+#[must_use]
+pub fn probe_pending() -> bool {
+    cfg!(target_os = "windows") && OS_ARCH.get().is_none()
+}
+
+/// Windows: ask PowerShell, in a background thread, which architecture the OS has.
+/// Called by the first Copy System Info click, never at launch, and runs at most once.
 /// PowerShell runs natively, so on Windows on Arm it says `Arm64` even when this
 /// build is x64. Does nothing on other systems.
 pub fn start_os_arch_probe() {
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::thread::Builder::new()
-            .name("os-arch-probe".into())
-            .spawn(|| {
-                let _ = OS_ARCH.set(run_os_arch_probe());
-            });
+    if claim_once(&PROBE_STARTED) {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = std::thread::Builder::new()
+                .name("os-arch-probe".into())
+                .spawn(|| {
+                    let _ = OS_ARCH.set(run_os_arch_probe());
+                });
+        }
     }
 }
 
@@ -181,11 +199,12 @@ pub fn format_system_info(facts: &SystemFacts) -> String {
     line(&mut out, "Build architecture", &facts.build_arch);
     if let Some(processor) = &facts.windows_processor {
         let show = |v: &Option<String>| v.clone().unwrap_or_else(|| "not set".to_owned());
-        line(
-            &mut out,
-            "Running under emulation",
-            emulation_verdict(&facts.build_arch, facts.os_arch_probe.as_deref()),
-        );
+        let verdict = if facts.os_arch_pending {
+            "checking… (click again in a moment)"
+        } else {
+            emulation_verdict(&facts.build_arch, facts.os_arch_probe.as_deref())
+        };
+        line(&mut out, "Running under emulation", verdict);
         line(
             &mut out,
             "OS architecture",
@@ -264,6 +283,7 @@ pub fn collect() -> SystemFacts {
                 env("PROCESSOR_IDENTIFIER"),
             ]
         }),
+        os_arch_pending: probe_pending(),
         os_arch_probe: OS_ARCH.get().cloned().flatten(),
         gpu: GPU.get().cloned(),
         renderer: RENDERER.get().cloned().unwrap_or_else(|| "auto".to_owned()),
@@ -301,6 +321,7 @@ mod tests {
             build_arch: "x86_64".into(),
             windows_processor: Some([Some("AMD64".into()), None, Some("Intel64".into())]),
             os_arch_probe: Some("Arm64".into()),
+            os_arch_pending: false,
             gpu: Some(gpu()),
             renderer: "gl".into(),
         });
@@ -336,6 +357,30 @@ mod tests {
         assert_eq!(emulation_verdict("x86_64", Some("")), "Unknown");
         assert_eq!(emulation_verdict("x86_64", None), "Unknown");
         assert_eq!(parse_os_arch("X86"), Some(OsArch::Other));
+    }
+
+    #[test]
+    fn the_probe_guard_lets_one_start_through() {
+        let flag = AtomicBool::new(false);
+        assert!(claim_once(&flag));
+        assert!(!claim_once(&flag));
+        assert!(!claim_once(&flag));
+    }
+
+    #[test]
+    fn collecting_facts_does_not_start_the_probe() {
+        let _ = collect_text();
+        assert!(!PROBE_STARTED.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_pending_probe_says_checking() {
+        let text = format_system_info(&SystemFacts {
+            windows_processor: Some([None, None, None]),
+            os_arch_pending: true,
+            ..SystemFacts::default()
+        });
+        assert!(text.contains("Running under emulation: checking… (click again in a moment)"));
     }
 
     #[test]
