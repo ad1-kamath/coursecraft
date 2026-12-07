@@ -1287,6 +1287,26 @@ fn show_choice_rows(
         }
         show_choice_text_box_picker(ui, slide, &cid, structural);
     }
+    // With nothing to offer, one disabled line says the feature exists and what it needs.
+    if let Some(first) = editor.ui.question.choices.first()
+        && editor
+            .ui
+            .question
+            .choices
+            .iter()
+            .all(|c| c.object.is_none())
+        && choice_object_candidates(slide, &first.id).is_empty()
+    {
+        crate::quiet_button_enabled(
+            ui,
+            crate::tl!("Use text box… (add one first)"),
+            crate::QuietTone::Secondary,
+            false,
+            crate::tl!(
+                "Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)"
+            ),
+        );
+    }
 
     if let Some((i1, i2)) = choice_to_swap {
         editor.ui.question.choices.swap(i1, i2);
@@ -1370,7 +1390,7 @@ fn show_choice_text_box_picker(
         .and_then(|q| q.choices.iter().find(|c| c.id == choice))
         .and_then(|c| c.object.clone());
     let candidates = choice_object_candidates(slide, choice);
-    // Without a text box or button to offer, the row is left out: the docked panel is short.
+    // Without a text box or button to offer, the caller shows one disabled line instead.
     if candidates.is_empty() && current.is_none() {
         return;
     }

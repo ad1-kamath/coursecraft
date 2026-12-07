@@ -8,7 +8,7 @@
 //! ordinary object.
 
 use super::drag_handles::{CanvasDrag, DragOp, ResizeHandle, compute_drag_frame};
-use super::hit_test::{HANDLE_HIT_PX, get_handle_centers};
+use super::hit_test::{HANDLE_HIT_PX, get_handle_centers, handle_cursor};
 use super::overlays::draw_dashed_rect;
 use crate::Editor;
 use coursecraft_course::question_layout::{has_own_prompt, question_layout};
@@ -186,6 +186,14 @@ pub(crate) fn draw(
         };
         draw_dashed_rect(painter, screen, stroke);
         if is_picked {
+            if editor.ui.canvas_drag.is_none()
+                && let Some(pos) = current_pointer
+                && let Some((h, _)) = get_handle_centers(screen).into_iter().find(|(_, c)| {
+                    Rect::from_center_size(*c, vec2(HANDLE_HIT_PX, HANDLE_HIT_PX)).contains(pos)
+                })
+            {
+                ui.ctx().set_cursor_icon(handle_cursor(h, 0.0));
+            }
             for (_, c) in get_handle_centers(screen) {
                 let handle = Rect::from_center_size(c, vec2(8.0, 8.0));
                 painter.rect_filled(handle, CornerRadius::ZERO, Color32::WHITE);

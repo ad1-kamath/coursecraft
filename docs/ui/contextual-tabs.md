@@ -219,8 +219,9 @@ handle to resize it; each drag ends in one undo step (`question.set_prompt_frame
 (`question.reset_layout`), disabled with "Nothing has been moved" until something was placed, and
 each answer has a **Use text box…** picker (`question.set_choice_object`) listing the base-layer
 text and button objects that are free (no click trigger, not draggable, not used by another answer
-or as the prompt object) plus None; the row is left out while the slide has nothing to offer (the
-docked panel is short). An
+or as the prompt object) plus None; while the slide has nothing to offer, one disabled line under the
+answers reads "Use text box… (add one first)", with the reason (add a text box or button to the slide) on hover (the docked panel
+is short, so there is no row per answer). Picked handles show the same resize cursors as objects. An
 answer drawn by a text box has no canvas item of its own: the text box is an ordinary object.
 
 The right panel gains a **Question** pane with a **Form View | Slide View** toggle (today
