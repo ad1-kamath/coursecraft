@@ -109,6 +109,8 @@ pub enum EditorRequest {
     PickLottie,
     /// Choose a folder of HTML, CSS, JavaScript and media for a web object.
     PickWebFolder,
+    /// Choose a single HTML file for a web object.
+    PickWebFile,
     PickCaptions,
     /// Choose one or more `.ttf`/`.otf` font files to add to the course.
     PickFonts,

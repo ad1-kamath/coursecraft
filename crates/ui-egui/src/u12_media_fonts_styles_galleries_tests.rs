@@ -501,3 +501,119 @@ fn t9_8_web_insert_dialog_validation_disabled_tooltip_and_escape() {
         "Esc must close Insert web object dialog"
     );
 }
+
+#[test]
+fn m76_s1_web_dialog_choose_html_file_emits_request() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.idle_frame();
+
+    let btn = h
+        .find_text("Choose HTML file…")
+        .expect("Choose HTML file button");
+    let requests = h.click_at_requests(btn);
+    h.idle_frame();
+
+    assert!(
+        requests.contains(&crate::EditorRequest::PickWebFile),
+        "expected PickWebFile request, got {requests:?}"
+    );
+    assert!(
+        !h.editor.ui.show_web_window,
+        "choosing HTML file should close the dialog"
+    );
+}
+
+#[test]
+fn m76_s1_web_dialog_shows_published_only_note() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.idle_frame();
+
+    assert!(
+        h.find_text_containing("only in the published course")
+            .is_some(),
+        "Insert web object dialog must state that web objects play only in the published course"
+    );
+}
+
+#[test]
+fn m76_s1_web_dialog_entry_picker_lists_and_inserts_chosen_html() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.open_web_entry_picker(crate::PendingWebFolder {
+        path: "web/demo".to_owned(),
+        entries: vec!["alpha.html".to_owned(), "beta.htm".to_owned()],
+        files: vec![
+            ("web/demo/alpha.html".to_owned(), b"<h1>Alpha</h1>".to_vec()),
+            ("web/demo/beta.htm".to_owned(), b"<h1>Beta</h1>".to_vec()),
+        ],
+    });
+    h.idle_frame();
+
+    assert!(h.find_text("alpha.html").is_some(), "alpha.html listed");
+    let beta_pos = h.find_text("beta.htm").expect("beta.htm listed");
+    h.click_at(beta_pos);
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let web = slide.objects.iter().find(|o| {
+        matches!(
+            &o.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Folder { path, entry },
+                ..
+            } if path == "web/demo" && entry == "beta.htm"
+        )
+    });
+    assert!(
+        web.is_some(),
+        "expected Web object with Folder {{ path: \"web/demo\", entry: \"beta.htm\" }}"
+    );
+    assert!(h.editor.media_get("web/demo/alpha.html").is_some());
+    assert!(h.editor.media_get("web/demo/beta.htm").is_some());
+    assert!(h.editor.ui.web_pending_folder.is_none());
+    assert!(!h.editor.ui.show_web_window);
+}
+
+#[test]
+fn m76_s1_web_dialog_entry_picker_cancel_clears_pending_without_inserting() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    let before_objects = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide")
+        .objects
+        .len();
+    h.editor.open_web_entry_picker(crate::PendingWebFolder {
+        path: "web/demo".to_owned(),
+        entries: vec!["alpha.html".to_owned(), "beta.htm".to_owned()],
+        files: vec![
+            ("web/demo/alpha.html".to_owned(), b"<h1>Alpha</h1>".to_vec()),
+            ("web/demo/beta.htm".to_owned(), b"<h1>Beta</h1>".to_vec()),
+        ],
+    });
+    h.idle_frame();
+
+    let cancel_pos = h.find_text("Cancel").expect("Cancel button");
+    h.click_at(cancel_pos);
+    h.idle_frame();
+
+    assert!(h.editor.ui.web_pending_folder.is_none());
+    assert!(h.editor.media_get("web/demo/alpha.html").is_none());
+    let after_objects = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide")
+        .objects
+        .len();
+    assert_eq!(before_objects, after_objects);
+}

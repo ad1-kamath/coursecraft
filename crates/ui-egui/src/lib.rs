@@ -60,8 +60,8 @@ pub mod size_panel;
 pub mod ui_state;
 pub use ui_state::{
     ActiveArea, AuditFindingSummary, CourseUiState, CropSession, DrawTool, InlineEditSelection,
-    MediaRefsCache, PlacementTool, PropertiesListCache, RESTRICTED_FONT_NOTE, StateEditSession,
-    SyncRevision, SystemFontChoice, UiState, ValidationIssueSummary,
+    MediaRefsCache, PendingWebFolder, PlacementTool, PropertiesListCache, RESTRICTED_FONT_NOTE,
+    StateEditSession, SyncRevision, SystemFontChoice, UiState, ValidationIssueSummary,
 };
 #[allow(unused_imports)]
 pub(crate) use ui_state::{CanvasComposeCache, InlineEditTargetRef, NudgeBurst};
@@ -1256,6 +1256,13 @@ impl Editor {
     /// Append a raw media entry directly into the editor's media store.
     pub fn add_raw_media(&mut self, name: String, bytes: std::sync::Arc<[u8]>) {
         self.media.push(name, bytes);
+    }
+
+    /// Open the Insert ▸ Web object dialog in the folder entry-picker view.
+    pub fn open_web_entry_picker(&mut self, pending: PendingWebFolder) {
+        self.ui.web_pending_folder = Some(pending);
+        self.ui.web_error = None;
+        self.ui.show_web_window = true;
     }
 
     /// Return the bytes of media entry `src`, if present.

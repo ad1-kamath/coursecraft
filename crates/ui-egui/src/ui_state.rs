@@ -32,6 +32,14 @@ pub struct SystemFontChoice {
 /// Status-bar and Fonts-window note for a font that restricts embedding.
 pub const RESTRICTED_FONT_NOTE: &str = "This font's maker restricts embedding. Check your licence allows using it in a published course.";
 
+/// A local folder awaiting an entry HTML file choice in the web insert dialog.
+#[derive(Debug, Clone)]
+pub struct PendingWebFolder {
+    pub path: String,
+    pub entries: Vec<String>,
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
 /// Summary of a validation issue parsed from `course.validate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationIssueSummary {
@@ -525,6 +533,8 @@ pub struct CourseUiState {
     pub interaction_gallery_rects: Vec<(&'static str, egui::Rect)>,
     /// Insert ▸ Web object window and its URL field.
     pub show_web_window: bool,
+    /// Pending folder awaiting an entry HTML file choice in the web insert dialog.
+    pub web_pending_folder: Option<PendingWebFolder>,
     /// Insert ▸ Symbol and Reference windows (M39 package I).
     pub insert_text: insert_text::InsertTextState,
     pub web_url: String,
@@ -705,6 +715,7 @@ impl Default for CourseUiState {
             show_interaction_gallery: false,
             interaction_gallery_rects: Vec::new(),
             show_web_window: false,
+            web_pending_folder: None,
             insert_text: insert_text::InsertTextState::default(),
             web_url: String::new(),
             web_error: None,

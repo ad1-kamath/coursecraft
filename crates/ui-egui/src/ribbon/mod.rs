@@ -664,6 +664,7 @@ fn run_ui(
         UiAction::RecordNarration => editor.open_record_narration(),
         UiAction::WebObject => {
             editor.ui.web_error = None;
+            editor.ui.web_pending_folder = None;
             editor.ui.show_web_window = true;
         }
         UiAction::Lottie => crate::toolbar::insert_lottie(editor, requests),
