@@ -2,7 +2,7 @@
   "data_file_errors": 0,
   "data_files": 419,
   "min_files_for_values": 1,
-  "names_not_listed": 51,
+  "names_not_listed": 61,
   "nodes": {
     "#root.captions": {
       "count": 141,
@@ -3393,24 +3393,6 @@
             }
           }
         },
-        "patternTransform": {
-          "count": 4,
-          "files": 1,
-          "kinds": {
-            "array": 1,
-            "object": 3
-          },
-          "values": {}
-        },
-        "preserveAspectRatio": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {},
-          "values_not_listed": 1
-        },
         "result": {
           "count": 562,
           "files": 2,
@@ -3749,52 +3731,6 @@
       },
       "roots": {
         "#root.paths": 883
-      }
-    },
-    "#svg.patternTransform": {
-      "count": 3,
-      "fields": {
-        "args": {
-          "count": 10,
-          "files": 1,
-          "kinds": {
-            "array": 3,
-            "float": 2,
-            "int": 5
-          },
-          "max": 339.5,
-          "min": 0.0,
-          "values": {
-            "0": {
-              "count": 5,
-              "files": 1
-            },
-            "297.5": {
-              "count": 1,
-              "files": 1
-            },
-            "339.5": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
-        "type": {
-          "count": 3,
-          "files": 1,
-          "kinds": {
-            "string-token": 3
-          },
-          "values": {},
-          "values_not_listed": 2
-        }
-      },
-      "files": 1,
-      "parents": {
-        "#svg": 3
-      },
-      "roots": {
-        "#root.paths": 3
       }
     },
     "#svg.style": {
@@ -4483,15 +4419,6 @@
             "string-id": 141
           },
           "open": true
-        },
-        "contentLanguage": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {},
-          "values_not_listed": 1
         },
         "dataId": {
           "count": 33,
@@ -13193,17 +13120,6 @@
             }
           }
         },
-        "slideNumberInScene": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "int": 1
-          },
-          "max": 2.0,
-          "min": 2.0,
-          "values": {},
-          "values_not_listed": 1
-        },
         "sliderefs": {
           "count": 21,
           "files": 1,
@@ -15371,14 +15287,6 @@
           "values": {},
           "values_not_listed": 1
         },
-        "morphReferenceName": {
-          "count": 69,
-          "files": 1,
-          "kinds": {
-            "string-id": 69
-          },
-          "open": true
-        },
         "resume": {
           "count": 69,
           "files": 1,
@@ -16333,17 +16241,6 @@
             }
           }
         },
-        "textLibBlockIndex": {
-          "count": 1352,
-          "files": 1,
-          "kinds": {
-            "int": 1352
-          },
-          "max": 4.0,
-          "min": 0.0,
-          "values": {},
-          "values_not_listed": 5
-        },
         "textLibItemId": {
           "count": 5187,
           "files": 2,
@@ -16794,19 +16691,6 @@
           },
           "open": true
         },
-        "ignoreKerningTable": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "bool": 1
-          },
-          "values": {
-            "false": {
-              "count": 1,
-              "files": 1
-            }
-          }
-        },
         "leading": {
           "count": 5694,
           "files": 2,
@@ -16914,15 +16798,6 @@
           "max": -1.0,
           "min": -16.666667938232422,
           "open": true
-        },
-        "underlineStyle": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-token": 1
-          },
-          "values": {},
-          "values_not_listed": 1
         },
         "underlineThickness": {
           "count": 5694,
@@ -20411,14 +20286,6 @@
               "files": 1
             }
           }
-        },
-        "morphReferenceName": {
-          "count": 1,
-          "files": 1,
-          "kinds": {
-            "string-id": 1
-          },
-          "open": true
         },
         "playwithanimation": {
           "count": 1,

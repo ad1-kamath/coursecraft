@@ -218,19 +218,26 @@ fn private_field(name: &str) -> bool {
     .any(|p| n.contains(p))
 }
 
-/// A name that could be a generated id: 9 to 13 letters and digits mixing upper and lower case
+/// A name that could be a generated id: 9 or more letters and digits mixing upper and lower case
 /// (ids with a digit are caught by [`id_like`]; an all-letter id has no digit to give it away).
 fn id_shaped(seg: &str) -> bool {
-    (9..=13).contains(&seg.len())
+    seg.len() >= 9
         && seg.bytes().all(|b| b.is_ascii_alphanumeric())
         && seg.bytes().any(|b| b.is_ascii_uppercase())
         && seg.bytes().any(|b| b.is_ascii_lowercase())
 }
 
+/// Does any run of letters and digits in `name` look like an id? Splits on every other
+/// character, as [`id_like`] does.
+fn has_id_shaped_segment(name: &str) -> bool {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(id_shaped)
+}
+
 /// May a field name or node key seen in `files` packages print? A name that looks like an id
 /// needs to be seen in more than one package: format vocabulary repeats, an id does not.
 fn name_listed(name: &str, files: u32) -> bool {
-    files >= MIN_ID_LIKE_NAME_PACKAGES || !name.split('.').any(id_shaped)
+    files >= MIN_ID_LIKE_NAME_PACKAGES || !has_id_shaped_segment(name)
 }
 
 /// A key (field name or object kind) that looks like format vocabulary: letters first, then
@@ -539,9 +546,10 @@ impl Census {
         counts
             .iter()
             .filter(|(k, _)| {
-                self.nodes
-                    .get(k.as_str())
-                    .is_none_or(|n| name_listed(k, n.seen.files))
+                self.nodes.get(k.as_str()).map_or_else(
+                    || !has_id_shaped_segment(k) && !id_like(k),
+                    |n| name_listed(k, n.seen.files),
+                )
             })
             .map(|(k, v)| (k.clone(), *v))
             .collect()
@@ -937,6 +945,41 @@ mod tests {
         ] {
             assert!(private_field(f), "{f}");
         }
+    }
+
+    #[test]
+    fn unknown_parents_and_odd_separators_do_not_leak() {
+        use std::collections::BTreeMap;
+        let mut c = Census::new();
+        // A parent key that is not a node (the node table overflowed) and carries an id.
+        let mut parents = BTreeMap::new();
+        parents.insert("QwErTyUiOpA.field".to_string(), 1);
+        parents.insert("5kNFm3h9uun".to_string(), 1);
+        parents.insert("vectorshape".to_string(), 1);
+        let shown = c.visible(&parents);
+        assert_eq!(shown.keys().collect::<Vec<_>>(), ["vectorshape"]);
+        // Separators other than `.` do not hide an id-shaped run.
+        for name in [
+            "foo_5kNFm3h9uunX",
+            "a-AbCdEfGhIjK",
+            "x:QwErTyUiOpAz",
+            "#root.QwErTyUiOpAzB",
+        ] {
+            assert!(!super::name_listed(name, 1), "{name}");
+            assert!(super::name_listed(name, 2), "{name}");
+        }
+        assert!(super::name_listed("slide", 1));
+        assert!(super::name_listed("#root.slide", 1));
+        // End to end: such a field name stays out of both outputs.
+        for id in ["AbCdEfGhIjK", "ZxCvBnMaSdF"] {
+            c.add_package(&package(&format!(r#"{{"a-{id}":1,"b_{id}x":2}}"#)))
+                .unwrap();
+        }
+        let all = c.to_markdown(1) + &c.to_json(1);
+        assert!(
+            !all.contains("AbCdEfGhIjK") && !all.contains("ZxCvBnMaSdF"),
+            "{all}"
+        );
     }
 
     #[test]
