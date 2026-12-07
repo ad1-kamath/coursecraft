@@ -23,6 +23,7 @@ mod build;
 mod html;
 mod manifest;
 mod package;
+mod published;
 mod qti;
 mod report;
 mod restore;
@@ -32,6 +33,7 @@ mod storyline;
 mod tests;
 mod web;
 
+pub use published::census as published_census;
 pub use report::{ImportKind, ImportReport, Note, ScormVersion};
 
 use coursecraft_course::Course;

@@ -6614,6 +6614,7 @@ dependencies = [
  "coursecraft-course",
  "coursecraft-lms",
  "coursecraft-logic",
+ "coursecraft-scorm-import",
  "coursecraft-story",
  "coursecraft-strict-lms",
  "kurbo",
