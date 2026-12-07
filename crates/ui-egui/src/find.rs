@@ -134,8 +134,8 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
     let p = palette(ui.ctx());
     let mut action = Action::None;
 
-    let form = crate::dialog::Form::new(ui, &["Find", "Replace"]);
-    form.row(ui, "Find", |ui, width| {
+    let form = crate::dialog::Form::new(ui, &[crate::tl!("Find"), crate::tl!("Replace")]);
+    form.row(ui, crate::tl!("Find"), |ui, width| {
         let response = ui.add(
             TextEdit::singleline(&mut editor.ui.find.query)
                 .hint_text("Text to find")
@@ -150,7 +150,7 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
             editor.ui.find.selected = 0;
         }
     });
-    form.row(ui, "Replace", |ui, width| {
+    form.row(ui, crate::tl!("Replace"), |ui, width| {
         ui.add(
             TextEdit::singleline(&mut editor.ui.find.replacement)
                 .hint_text("Replacement text")

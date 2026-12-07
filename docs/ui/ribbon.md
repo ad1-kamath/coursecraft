@@ -297,7 +297,8 @@ Shown when the Course Map view tab is active.
 | | Guides | K | `view.set` `{guides}` | ✅ |
 | | Snap to Grid / Snap to Guides | K | `view.set` | ✅ |
 | | ↘ Show | — | `UiAction::PanelAt(GridGuides, Grid)` | ✅ (opens the Grid and Guides settings panel: grid spacing, snapping, the guide list, rulers; [panels.md](panels.md)) |
-| Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some) |
+| Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some, and its More panels ▾ lists every panel by family with a check on the open ones) |
+| | More panels ▾ | S | `UiAction::MorePanels` (menu `UiMenu::Panels`) | ✅ (every panel, grouped Workspace, Inspectors, Settings; ticking one opens or closes it; docked panels are disabled while Docked Panels is off) |
 | | Reset Panels | S | `ui:panel.reset` | ✅ |
 | Theme | Light / Dark | T | `ui:theme` | ✅ (Light, Dark, Match System) |
 | Publish | Preview | LS | | ✅ |

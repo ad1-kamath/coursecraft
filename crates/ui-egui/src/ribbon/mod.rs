@@ -535,6 +535,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         {
             Ok(())
         }
+        UiAction::MorePanels => Ok(()),
         UiAction::Panel(_) | UiAction::ResetPanels => {
             if editor.ui.dock.enabled {
                 Ok(())
@@ -647,7 +648,7 @@ fn run_ui(
             crate::dock::request_inspector_tab(editor, InspectorTab::Format)
         }
         // Its menu opens on click.
-        UiAction::Arrange => {}
+        UiAction::Arrange | UiAction::MorePanels => {}
         UiAction::Player => {
             editor.ui.course_settings.open_resources = false;
             editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
@@ -1731,6 +1732,7 @@ fn control(
         item.action,
         Action::Ui(
             UiAction::Arrange
+                | UiAction::MorePanels
                 | UiAction::Shape
                 | UiAction::Caption
                 | UiAction::Question
@@ -2309,11 +2311,38 @@ fn menu(
             contextual::spotlight_easing_menu(editor, ui, motion);
         }
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
+        Menu::Ui(UiMenu::Panels) => more_panels_menu(editor, ui),
         Menu::Ui(UiMenu::Arrange) => {
             let mut action = None;
             crate::menu::arrange_menu_items(editor, ui, &mut action, requests);
             if let Some((id, params)) = action {
                 editor.run(id, params);
+            }
+        }
+    }
+}
+
+/// More panels ▾: every panel under its family heading, a check mark on the open ones.
+/// Docked panels need Docked Panels; settings panels float when docking is off.
+fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
+    let docked = editor.ui.dock.enabled;
+    for family in crate::panels::Family::ALL {
+        ui.label(egui::RichText::new(tl!(family.label())).weak().small());
+        for panel in crate::dock::Panel::ALL {
+            if panel == crate::dock::Panel::Canvas || crate::panels::family(panel) != family {
+                continue;
+            }
+            let mut open = crate::panels::is_shown(editor, panel);
+            let usable = docked || family == crate::panels::Family::Settings;
+            let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
+            let resp = if usable {
+                resp
+            } else {
+                resp.on_disabled_hover_text(tl!("Turn on Docked Panels first"))
+            };
+            if resp.changed() {
+                toggle_panel(editor, panel);
+                ui.close();
             }
         }
     }

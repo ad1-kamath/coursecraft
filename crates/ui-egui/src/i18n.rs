@@ -54,6 +54,17 @@ pub fn translate_with(template: &str, args: &[(&str, &str)]) -> String {
     craft_i18n::fmt(I18N.t(current(), template), args)
 }
 
+/// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.
+#[must_use]
+pub fn trn_count(count: usize, one: &str, other: &str) -> String {
+    I18N.trn(
+        current(),
+        u64::try_from(count).unwrap_or(u64::MAX),
+        one,
+        other,
+    )
+}
+
 /// The language for a saved setting: [`AUTO`] (or empty) follows the system,
 /// a known code picks that language, anything else is English.
 #[must_use]

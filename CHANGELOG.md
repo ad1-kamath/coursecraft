@@ -11,6 +11,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - `SHA256SUMS.txt` to check your download.
 
 **Editor**
+- More of the editor now follows the language you choose: form labels in dialogs, the Slide Layers panel, the question settings, the export dialogs, the save prompts and the course map legend. Counts such as "1 file" and "3 files" now use the language's own plural forms.
+- View › Panels › More panels lists every panel by kind, with a check on the open ones, so a closed panel can be brought back by name.
 - Help › Copy System Info copies the CourseCraft version, your system, graphics card, graphics backend and driver as text, for bug reports.
 - Preferences › Graphics (and `--renderer auto|dx12|vulkan|metal|gl`, or the `COURSECRAFT_RENDERER` variable) chooses the graphics backend used the next time CourseCraft starts. Try OpenGL if the window flickers. If the chosen backend cannot start, CourseCraft starts with Automatic and says so in the status bar.
 - Narration from Text can use the voices already on your computer, with no account or internet. Each voice source now says whether commercial use is allowed.
