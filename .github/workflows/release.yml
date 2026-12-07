@@ -57,6 +57,24 @@ jobs:
           $ver = $Matches[1]
           cargo install wasm-bindgen-cli --version $ver --locked
           if ($LASTEXITCODE -ne 0) { throw "cargo install wasm-bindgen-cli failed with exit code $LASTEXITCODE" }
+      # trunk asks for the wrong wasm-opt file name on Arm Windows (404), but binaryen does ship
+      # an arm64-windows build. Put it on PATH; trunk uses it when the version matches (trunk's
+      # default, version_131 for trunk 0.22).
+      - name: Install wasm-opt (Windows on Arm)
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $bin = "version_131"
+          $url = "https://github.com/WebAssembly/binaryen/releases/download/$bin/binaryen-$bin-arm64-windows.tar.gz"
+          Invoke-WebRequest -Uri $url -OutFile binaryen.tar.gz
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\binaryen" | Out-Null
+          tar -xzf binaryen.tar.gz -C "$env:RUNNER_TEMP\binaryen"
+          if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
+          Remove-Item binaryen.tar.gz
+          $dir = "$env:RUNNER_TEMP\binaryen\binaryen-$bin\bin"
+          if (-not (Test-Path "$dir\wasm-opt.exe")) { throw "wasm-opt.exe not found in $dir" }
+          & "$dir\wasm-opt.exe" --version
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
       # The player has to exist before the desktop app builds, so it ends up inside it.
       - run: cargo xtask build-player
       - name: Build the desktop app
