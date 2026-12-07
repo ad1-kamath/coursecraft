@@ -1625,9 +1625,21 @@ fn m79_percent_encoded_href_resolves() {
 /// M79-1: percent-encoded traversal, separators, null bytes, and invalid UTF-8 are refused.
 #[test]
 fn m79_percent_encoded_unsafe_hrefs_are_refused() {
-    let bytes = zip(&[("a.html", b"<p>ok</p>")]);
+    let bad_names = [
+        "%2e%2e/secret",
+        "a%5cb",
+        "a%2fb",
+        "a%00b",
+        "%ff.html",
+        "C%3a/x",
+    ];
+    let entries: Vec<(&str, &[u8])> = std::iter::once(("a.html", b"<p>ok</p>".as_slice()))
+        .chain(bad_names.iter().map(|&n| (n, b"<p>bad</p>".as_slice())))
+        .collect();
+    let bytes = zip(&entries);
     let pkg = Package::open(&bytes, &Limits::default()).unwrap();
-    for bad in ["%2e%2e/secret", "a%5cb", "a%2fb", "a%00b", "%ff.html"] {
+    assert_eq!(pkg.find("a.html"), Some("a.html"));
+    for bad in bad_names {
         assert_eq!(resolve("imsmanifest.xml", bad), None, "resolve {bad}");
         assert_eq!(pkg.find(bad), None, "find {bad}");
     }
@@ -1642,15 +1654,25 @@ fn m79_percent_encoded_unsafe_hrefs_are_refused() {
 <resource identifier="r2" href="a%5cb"/>
 </resources>
 </manifest>"#;
-    let scorm = zip(&[("imsmanifest.xml", manifest.as_bytes())]);
+    let scorm = zip(&[
+        ("imsmanifest.xml", manifest.as_bytes()),
+        ("%2e%2e/secret", b"<p>secret</p>"),
+        ("a%5cb", b"<p>backslash</p>"),
+    ]);
     let imported = import_scorm(&scorm, "T").unwrap();
+    let outside: Vec<_> = imported
+        .report
+        .notes
+        .iter()
+        .filter(|n| n.detail.contains("outside the package"))
+        .collect();
+    assert_eq!(outside.len(), 2, "{:?}", imported.report.notes);
     assert!(
-        imported
-            .report
-            .notes
-            .iter()
-            .any(|n| n.detail.contains("outside the package")),
-        "{:?}",
-        imported.report.notes
+        outside.iter().any(|n| n.detail.contains("%2e%2e/secret")),
+        "{outside:?}"
+    );
+    assert!(
+        outside.iter().any(|n| n.detail.contains("a%5cb")),
+        "{outside:?}"
     );
 }

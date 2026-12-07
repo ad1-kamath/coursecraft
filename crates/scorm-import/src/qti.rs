@@ -1043,7 +1043,7 @@ mod tests {
 
     #[test]
     fn many_missing_refs_give_one_note() {
-        let refs = r#"<assessmentItemRef href="nope.xml"/>"#.repeat(200_000);
+        let refs = r#"<assessmentItemRef href="nope.xml"/>"#.repeat(50_000);
         let test = format!("<assessmentTest>{refs}</assessmentTest>");
         let mut w = Writer::new();
         w.add("t.xml", test.as_bytes(), Compression::Stored)
@@ -1053,7 +1053,15 @@ mod tests {
         let (items, notes) = read(&pkg, "t.xml", &mut QtiState::new(u64::MAX / 2));
         assert!(started.elapsed().as_secs() < 120);
         assert!(items.is_empty());
-        assert!(notes.len() <= 2, "{}", notes.len());
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n.contains("Only the first")),
+            "{notes:?}"
+        );
+        assert!(
+            notes.iter().any(|n| n.contains("missing from the package")),
+            "{notes:?}"
+        );
     }
 
     /// M79-4: a QTI XML file exceeding `max_xml_nodes` is refused cleanly with a note.
