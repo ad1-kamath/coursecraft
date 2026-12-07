@@ -2721,3 +2721,53 @@ fn m76_s3_pick_web_pdf_request_inserts_web_object() {
         "pdf file was added to media"
     );
 }
+
+#[test]
+fn parse_launch_args_skips_the_renderer_value() {
+    assert_eq!(
+        crate::parse_launch_args(["coursecraft", "--renderer", "gl", "/tmp/a.ccraft"]),
+        (false, Some(PathBuf::from("/tmp/a.ccraft")))
+    );
+    assert_eq!(
+        crate::parse_launch_args(["coursecraft", "--renderer=gl"]),
+        (false, None)
+    );
+    assert_eq!(
+        crate::parse_launch_args(["coursecraft", "--renderer", "gl"]),
+        (false, None)
+    );
+}
+
+#[test]
+fn renderer_pref_defaults_to_automatic_and_round_trips() {
+    use coursecraft_ui_egui::renderer::RendererPref;
+    let dir = scratch_dir("test-renderer-pref");
+    assert_eq!(
+        crate::prefs::load_prefs(&dir).renderer,
+        RendererPref::Automatic
+    );
+    let prefs = crate::prefs::Prefs {
+        renderer: RendererPref::OpenGl,
+        ..Default::default()
+    };
+    crate::prefs::save_prefs(&dir, &prefs).unwrap();
+    assert_eq!(
+        crate::prefs::load_prefs(&dir).renderer,
+        RendererPref::OpenGl
+    );
+}
+
+#[test]
+fn set_renderer_request_is_saved() {
+    use coursecraft_ui_egui::renderer::RendererPref;
+    let dir = scratch_dir("test-renderer-request");
+    let mut app = test_app(Some(dir.clone()));
+    app.handle_request(
+        coursecraft_ui_egui::EditorRequest::SetRenderer(RendererPref::OpenGl),
+        &egui::Context::default(),
+    );
+    assert_eq!(
+        crate::prefs::load_prefs(&dir).renderer,
+        RendererPref::OpenGl
+    );
+}

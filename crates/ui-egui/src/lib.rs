@@ -105,6 +105,7 @@ pub mod shape_gallery;
 pub mod shortcuts;
 #[cfg(test)]
 pub(crate) use shortcuts::registry_shortcuts;
+pub mod renderer;
 pub mod slide_size_dialog;
 pub mod slides;
 pub mod snap;
@@ -849,6 +850,11 @@ impl Editor {
     /// Set the unit font sizes are shown in.
     pub fn set_text_unit(&mut self, unit: text_units::TextUnit) {
         self.ui.prefs.text_unit = unit;
+    }
+
+    /// Show the saved graphics renderer choice in Preferences.
+    pub fn set_renderer(&mut self, renderer: renderer::RendererPref) {
+        self.ui.prefs.renderer = renderer;
     }
 
     /// Resolve the active editor [`coursecraft_render::PerfProfile`] for the current course and device.

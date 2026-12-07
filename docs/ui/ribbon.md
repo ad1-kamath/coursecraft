@@ -80,7 +80,7 @@ Project commands (below the start actions once a course is open):
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
 | Course Info… | `course.info` | 🟡 | Course settings |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
-| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels) |
+| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start |
 | Close | `ui:file.close` | ⛔ | today New replaces the course; add a real Close (drawn disabled) |
 | Save Slide as Template | `template.save` | ✅ | Project › Save as Template |
 | Fonts ▸ Add Font…, Manage Fonts… | `ui:fonts.*` | ✅ | File › Add font…, Manage fonts… |
@@ -327,7 +327,8 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | | Welcome Screen | `ui:welcome` | ✅ |
 | Community | CourseCraft on GitHub, Report a Problem…, Suggest a Feature… | `ui:help.*` | ✅ |
 | Updates | Check for Updates | `ui:updates` | ✅ |
-| About | About CourseCraft | `ui:about` | ⛔ (no About window yet; drawn disabled) |
+| About | Copy System Info | `ui:help.system_info` | ✅ (desktop: copies version, OS, GPU and backend to the clipboard; drawn disabled on the web) |
+| | About CourseCraft | `ui:about` | ⛔ (no About window yet; drawn disabled) |
 
 ### Where the menu bar went
 

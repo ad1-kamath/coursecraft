@@ -5,6 +5,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor**
+- Help › Copy System Info copies the CourseCraft version, your system, graphics card, graphics backend and driver as text, for bug reports.
+- Preferences › Graphics (and `--renderer auto|dx12|vulkan|metal|gl`, or the `COURSECRAFT_RENDERER` variable) chooses the graphics backend used the next time CourseCraft starts. Try OpenGL if the window flickers. If the chosen backend cannot start, CourseCraft starts with Automatic and says so in the status bar.
 - Insert › Web object can use a single HTML file with any name. It copies the file's folder, or only the file and the local files it uses when the folder is too big. A folder no longer needs an `index.html`: one HTML file is used as the start page, and with several you pick one. The dialog and the placeholder card say the page plays only in the published course. Thanks to AAPhysics.
 - Web objects accept pasted `<iframe>` embed code and normal YouTube, Vimeo and Google Drive, Docs, Sheets and Slides links, and turn them into the embed address. The placeholder card shows the site or file name. Thanks to yudark.
 - Insert › Web object › Choose PDF file… puts a PDF on the slide, shown with the browser's own PDF viewer.
