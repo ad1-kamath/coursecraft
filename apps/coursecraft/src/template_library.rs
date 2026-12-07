@@ -348,6 +348,37 @@ mod tests {
     }
 
     #[test]
+    fn inserting_a_template_into_its_own_course_keeps_slide_uids_unique() {
+        let dir = scratch_dir("template-library-unique-uids");
+        let course = Course::from_json(HELLO_JSON).unwrap();
+        let saved =
+            save_template(&dir, &course.scenes[0].slides[0], course.slide_size, &[]).unwrap();
+
+        let mut editor = Editor::new(course);
+        let (slide, media) = load_template(&dir, &saved.id).unwrap();
+        editor.insert_library_template(slide, media, None, None);
+
+        let course = &editor.session.course;
+        let mut uids: Vec<String> = course
+            .scenes
+            .iter()
+            .flat_map(|scene| scene.slides.iter())
+            .map(|slide| slide.effective_uid(&course.id).into_owned())
+            .collect();
+        let total = uids.len();
+        uids.sort();
+        uids.dedup();
+        assert_eq!(uids.len(), total, "every slide uid is unique");
+        assert!(
+            course
+                .validate()
+                .iter()
+                .all(|issue| !issue.message.contains("duplicate slide uid")),
+            "no duplicate-uid warning"
+        );
+    }
+
+    #[test]
     fn invalid_template_id_is_rejected() {
         let dir = scratch_dir("template-library-invalid-id");
         assert!(load_template(&dir, "../secret").is_err());

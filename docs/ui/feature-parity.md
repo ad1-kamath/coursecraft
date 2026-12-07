@@ -19,13 +19,13 @@
 | Shapes, pictures and buttons | 18 | 4 | 8 | 0 |
 | Media | 11 | 3 | 4 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 24 | 1 | 4 | 0 |
+| Animation, transitions, timeline | 23 | 2 | 4 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 19 | 4 | 5 | 2 |
 | Editor shell and panels | 15 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **156** | **37** | **41** | **12** |
+| **Total** | **155** | **38** | **41** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -197,7 +197,7 @@ Counted from the tables below; recount when a row changes.
 | Show until end / show always | `timeline.rs` | ✅ | — |
 | Cue points, snapping | `slide.add_cue` | ✅ | — |
 | Slide duration | `slide.set_duration` | ✅ | — |
-| Play / stop / zoom in timeline | `timeline_playback.rs` | ✅ | — |
+| Play / stop / zoom in timeline | `timeline_playback.rs`: Play/Pause and pinch or wheel zoom; no Stop button | 🟡 | M42 |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips) | ✅ | — |
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
 | Timeline bars show the object's kind and text | `timeline_bars.rs`: kind icon and first line of the text (text, shape text, button label, media file name) at the start of each bar's visible part | ✅ | — |

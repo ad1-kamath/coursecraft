@@ -168,7 +168,7 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
 1. Workspace on `craft-ui` docking and panes with today's panels inside; then port the ribbon
    widgets and draw the tab strip + Home from `spec.rs`, side by side with the old toolbar behind
    a View › Ribbon toggle. **Ribbon built first** (it doesn't depend on docking): the tab strip,
-   Home (Slide and Course Map variants) and View › Ribbon, off by default. Controls whose
+   Home (Slide and Course Map variants) and View › Ribbon (on by default since it was finished). Controls whose
    feature exists but needs the text-selection or inspector plumbing are drawn disabled with
    "ribbon wiring (use the Format inspector)" until step 2. Icons use today's Phosphor subset;
    Paste and Cut need better glyphs (clipboard, scissors) in the next re-subset.
