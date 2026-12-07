@@ -4,6 +4,7 @@ mod inputs;
 mod media;
 mod shape_text;
 mod slide;
+pub(crate) use slide::path_start_at;
 mod table_chart;
 
 use self::inputs::{

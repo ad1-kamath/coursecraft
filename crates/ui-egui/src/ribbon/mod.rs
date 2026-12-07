@@ -761,9 +761,20 @@ fn run_ui(
         UiAction::AddMotionPath => {
             if let Some(object) = editor.selection.object.clone() {
                 let slide = editor.selection.slide.clone();
+                // The path plays by itself on the timeline, at the playhead (or when the
+                // object appears).
+                let playhead = editor.ui.timeline.playhead_ms;
+                let start_ms = editor
+                    .session
+                    .course
+                    .slide(&slide)
+                    .and_then(|s| s.object(&object))
+                    .map_or(0, |(o, _)| {
+                        crate::properties::path_start_at(playhead, &o.timing)
+                    });
                 editor.run(
                     "object.add_motion_path",
-                    json!({ "slide": slide, "object": object }),
+                    json!({ "slide": slide, "object": object, "start_ms": start_ms }),
                 );
                 crate::dock::request_inspector_tab(editor, InspectorTab::Animate);
             }

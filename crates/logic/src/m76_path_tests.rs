@@ -16,6 +16,7 @@ fn pt(x: f32, y: f32) -> Point {
 
 fn path(points: Vec<Point>) -> MotionPath {
     MotionPath {
+        start_ms: None,
         id: "p".into(),
         points,
         controls: Vec::new(),
@@ -319,4 +320,96 @@ fn next_path_starts_from_rested_rotation() {
     assert!(player.state().running_paths.is_empty());
     assert_eq!(player.state().object_rotations.get("o"), Some(&90.0));
     assert_eq!(player.state().object_offsets.get("o"), Some(&(50.0, 100.0)));
+}
+
+// Motion paths that start by themselves on the object's timeline (`start_ms`).
+
+fn offset(p: &Player<'_>) -> (f32, f32) {
+    p.sample_object("o")
+        .map_or((f32::NAN, f32::NAN), |s| s.offset)
+}
+
+#[test]
+fn a_timeline_path_starts_at_its_start_time_and_fires_its_completion() {
+    let mut mp = path(vec![pt(0.0, 0.0), pt(100.0, 0.0)]);
+    mp.start_ms = Some(1000);
+    let c = course(&[mp]);
+    let mut p = started(&c);
+    tick(&mut p, 500);
+    assert!(near(offset(&p), (0.0, 0.0), 0.01), "still before its start");
+    tick(&mut p, 1000);
+    // 1500 ms on the clock: half-way.
+    assert!(near(offset(&p), (50.0, 0.0), 0.5), "{:?}", offset(&p));
+    tick(&mut p, 600);
+    assert!(near(offset(&p), (100.0, 0.0), 0.01), "rests at the end");
+    assert_eq!(
+        n(&p),
+        Some(&Value::Number(1.0)),
+        "animation_completes fired once"
+    );
+    tick(&mut p, 5000);
+    assert_eq!(n(&p), Some(&Value::Number(1.0)), "and only once");
+}
+
+#[test]
+fn a_timeline_path_at_zero_starts_with_the_slide_and_chains_with_the_next() {
+    let mut a = path(vec![pt(0.0, 0.0), pt(100.0, 0.0)]);
+    a.start_ms = Some(0);
+    let mut b = path(vec![pt(0.0, 0.0), pt(0.0, 100.0)]);
+    b.id = "p2".into();
+    b.start_ms = Some(2000);
+    let c = course(&[a.clone(), b.clone()]);
+    let mut p = started(&c);
+    tick(&mut p, 250);
+    assert!(near(offset(&p), (25.0, 0.0), 0.5), "{:?}", offset(&p));
+    tick(&mut p, 2250);
+    // 2500 ms: the second path is half-way, from where the first left the object.
+    assert!(near(offset(&p), (100.0, 50.0), 0.5), "{:?}", offset(&p));
+    // The editor's stateless pose agrees with the player at the same clock.
+    let pose = crate::timeline_path_pose(&[a, b], 2500, FRAME);
+    assert!(near(pose.offset, (100.0, 50.0), 0.5), "{:?}", pose.offset);
+}
+
+#[test]
+fn a_path_without_a_start_waits_for_its_trigger() {
+    let c = course(&[path(vec![pt(0.0, 0.0), pt(100.0, 0.0)])]);
+    let mut p = started(&c);
+    tick(&mut p, 5000);
+    assert!(near(offset(&p), (0.0, 0.0), 0.01));
+    assert!(
+        crate::timeline_path_pose(&c.scenes[0].slides[0].objects[0].motion_paths, 5000, FRAME)
+            .offset
+            == (0.0, 0.0)
+    );
+}
+
+#[test]
+fn a_chained_timeline_path_is_drawn_from_where_the_one_before_leaves_the_object() {
+    let mut a = path(vec![pt(0.0, 0.0), pt(100.0, 0.0)]);
+    a.start_ms = Some(0);
+    let mut b = path(vec![pt(0.0, 0.0), pt(0.0, 100.0)]);
+    b.id = "p2".into();
+    b.start_ms = Some(2000);
+    let trigger_only = path(vec![pt(0.0, 0.0), pt(50.0, 0.0)]);
+    let paths = [b, a, trigger_only];
+    assert!(near(
+        crate::timeline_path_from(&paths, 1, FRAME).offset,
+        (0.0, 0.0),
+        0.01
+    ));
+    assert!(near(
+        crate::timeline_path_from(&paths, 0, FRAME).offset,
+        (100.0, 0.0),
+        0.01
+    ));
+    assert!(near(
+        crate::timeline_path_from(&paths, 2, FRAME).offset,
+        (0.0, 0.0),
+        0.01
+    ));
+    assert!(near(
+        crate::timeline_path_from(&paths, 9, FRAME).offset,
+        (0.0, 0.0),
+        0.01
+    ));
 }
