@@ -109,14 +109,18 @@ pub fn show_export_dialog(
     let mut close_after = false;
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
 
-    Dialog::new("Export video")
+    Dialog::new(crate::tl!("Export video"))
         .width(380.0)
         .open(&mut open)
         .show(ctx, |ui| {
             let p = palette(ctx);
             ui.set_max_width(380.0);
 
-            ui.label(small("Size").size(SIZE_BODY).color(p.text_secondary));
+            ui.label(
+                small(crate::tl!("Size"))
+                    .size(SIZE_BODY)
+                    .color(p.text_secondary),
+            );
             for (label, width) in [("720p", 1280u32), ("1080p", 1920u32)] {
                 if ui
                     .add(egui::RadioButton::new(
@@ -131,7 +135,11 @@ pub fn show_export_dialog(
             ui.add_space(SPACE_SM);
 
             ui.horizontal(|ui| {
-                ui.label(small("Frame rate").size(SIZE_BODY).color(p.text_secondary));
+                ui.label(
+                    small(crate::tl!("Frame rate"))
+                        .size(SIZE_BODY)
+                        .color(p.text_secondary),
+                );
                 crate::widgets::styled_combo(
                     ui,
                     "export-video-fps",
@@ -147,13 +155,15 @@ pub fn show_export_dialog(
             ui.add_space(SPACE_MD);
 
             ui.label(
-                small("The export follows the linear path. Questions are shown unanswered.")
-                    .color(p.text_secondary),
+                small(crate::tl!(
+                    "The export follows the linear path. Questions are shown unanswered."
+                ))
+                .color(p.text_secondary),
             );
             ui.add_space(SPACE_MD);
 
             if !desktop {
-                ui.label(small("Available in the desktop app").color(p.text_secondary));
+                ui.label(small(crate::tl!("Available in the desktop app")).color(p.text_secondary));
                 ui.add_space(SPACE_SM);
             }
 
@@ -173,7 +183,7 @@ pub fn show_export_dialog(
                     });
                     close_after = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(crate::tl!("Cancel")).clicked() {
                     close_after = true;
                 }
             });
@@ -199,7 +209,7 @@ pub fn show_export_review_dialog(
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
     let label = editor.ui.review_format.label();
 
-    Dialog::new("Export for review")
+    Dialog::new(crate::tl!("Export for review"))
         .width(380.0)
         .open(&mut open)
         .show(ctx, |ui| {
@@ -212,20 +222,34 @@ pub fn show_export_review_dialog(
                     .color(p.text_secondary),
             );
             ui.add_space(SPACE_SM);
-            ui.checkbox(&mut editor.ui.review_options.include_layers, "Layers");
-            ui.checkbox(&mut editor.ui.review_options.include_notes, "Notes");
-            ui.checkbox(&mut editor.ui.review_options.include_text, "Slide text");
-            ui.checkbox(&mut editor.ui.review_options.include_banks, "Bank slides");
+            ui.checkbox(
+                &mut editor.ui.review_options.include_layers,
+                crate::tl!("Layers"),
+            );
+            ui.checkbox(
+                &mut editor.ui.review_options.include_notes,
+                crate::tl!("Notes"),
+            );
+            ui.checkbox(
+                &mut editor.ui.review_options.include_text,
+                crate::tl!("Slide text"),
+            );
+            ui.checkbox(
+                &mut editor.ui.review_options.include_banks,
+                crate::tl!("Bank slides"),
+            );
             ui.add_space(SPACE_MD);
 
             ui.label(
-                small("The document follows the linear path. Questions are shown unanswered.")
-                    .color(p.text_secondary),
+                small(crate::tl!(
+                    "The document follows the linear path. Questions are shown unanswered."
+                ))
+                .color(p.text_secondary),
             );
             ui.add_space(SPACE_MD);
 
             if !desktop {
-                ui.label(small("Available in the desktop app").color(p.text_secondary));
+                ui.label(small(crate::tl!("Available in the desktop app")).color(p.text_secondary));
                 ui.add_space(SPACE_SM);
             }
 
@@ -245,7 +269,7 @@ pub fn show_export_review_dialog(
                     });
                     close_after = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(crate::tl!("Cancel")).clicked() {
                     close_after = true;
                 }
             });
@@ -268,7 +292,7 @@ pub fn show_export_status(editor: &mut Editor, ui: &mut egui::Ui) {
         );
         let fraction = current as f32 / total as f32;
         ui.add(egui::ProgressBar::new(fraction).desired_width(120.0));
-        if ui.button("Cancel").clicked() {
+        if ui.button(crate::tl!("Cancel")).clicked() {
             job.cancel.store(true, Ordering::Relaxed);
         }
     } else if let Some(message) = editor.ui.export_status.clone() {

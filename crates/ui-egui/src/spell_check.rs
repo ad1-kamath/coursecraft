@@ -812,11 +812,11 @@ fn window_body(
     ui.add_space(6.0);
     ui.label(job);
 
-    let form = Form::new(ui, &["Word", "Change to"]);
-    form.row(ui, "Word", |ui, _| {
+    let form = Form::new(ui, &[crate::tl!("Word"), crate::tl!("Change to")]);
+    form.row(ui, crate::tl!("Word"), |ui, _| {
         ui.label(RichText::new(&issue.misspelling.word).strong());
     });
-    form.row(ui, "Change to", |ui, width| {
+    form.row(ui, crate::tl!("Change to"), |ui, width| {
         ui.add(
             egui::TextEdit::singleline(change_to)
                 .hint_text("Type a replacement")

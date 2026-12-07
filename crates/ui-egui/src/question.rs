@@ -616,12 +616,14 @@ pub fn show_question_tab(
     }
     let slide_arc = {
         let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-            ui.label("No slide selected");
+            ui.label(crate::tl!("No slide selected"));
             return;
         };
         // A draw slide has no question of its own; its questions come from a bank.
         if slide.draw.is_some() {
-            ui.label("This slide draws questions from a bank. Edit the draw in the inspector.");
+            ui.label(crate::tl!(
+                "This slide draws questions from a bank. Edit the draw in the inspector."
+            ));
             return;
         }
         let Some(slide_arc) = sync_question_slide(editor) else {
@@ -637,9 +639,11 @@ pub fn show_question_tab(
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
             ui.label(
-                RichText::new("This slide has no question. Insert one from the toolbar.")
-                    .color(p.text_secondary)
-                    .size(coursecraft_render::SIZE_BODY),
+                RichText::new(crate::tl!(
+                    "This slide has no question. Insert one from the toolbar."
+                ))
+                .color(p.text_secondary)
+                .size(coursecraft_render::SIZE_BODY),
             );
             ui.add_space(12.0);
             if crate::primary_button(ui, "Question").clicked() {
@@ -695,7 +699,7 @@ fn show_question_editor_body(
         // Header bar: Kind, tip line, Remove button
         if wide {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Kind").strong());
+                ui.label(RichText::new(crate::tl!("Kind")).strong());
                 let prev_kind = editor.ui.question.kind;
                 crate::widgets::styled_combo(
                     ui,
@@ -753,7 +757,7 @@ fn show_question_editor_body(
             });
         } else {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Kind").strong());
+                ui.label(RichText::new(crate::tl!("Kind")).strong());
                 let prev_kind = editor.ui.question.kind;
                 crate::widgets::styled_combo(
                     ui,
@@ -837,7 +841,7 @@ fn show_question_editor_body(
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.set_width(SETTINGS_COLUMN_WIDTH);
-                        ui.label(RichText::new("Settings").strong());
+                        ui.label(RichText::new(crate::tl!("Settings")).strong());
                         show_settings(
                             editor,
                             ui,
@@ -937,7 +941,7 @@ fn show_prompt_and_choices(
     structural: &mut Vec<(&'static str, Json)>,
 ) {
     let mut committed = false;
-    ui.label(RichText::new("Prompt").strong());
+    ui.label(RichText::new(crate::tl!("Prompt")).strong());
     let pr = ui.add(
         TextEdit::multiline(&mut editor.ui.question.prompt)
             .desired_rows(2)
@@ -1001,8 +1005,10 @@ fn show_prompt_and_choices(
         QuestionKind::ShortAnswer | QuestionKind::Essay => {
             let p = coursecraft_render::palette(ui.ctx());
             ui.label(
-                coursecraft_render::caption("Learners type their own answer. It is not graded.")
-                    .color(p.text_secondary),
+                coursecraft_render::caption(crate::tl!(
+                    "Learners type their own answer. It is not graded."
+                ))
+                .color(p.text_secondary),
             );
         }
         QuestionKind::Freeform => show_freeform(editor, ui, slide, &mut committed),
@@ -1014,13 +1020,17 @@ fn show_prompt_and_choices(
 /// form's condition builder.
 fn show_freeform(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed: &mut bool) {
     let p = coursecraft_render::palette(ui.ctx());
-    ui.label(RichText::new("Correct when").strong());
+    ui.label(RichText::new(crate::tl!("Correct when")).strong());
     ui.label(
-        coursecraft_render::caption("Design the slide yourself. Submit grades the condition.")
-            .color(p.text_secondary),
+        coursecraft_render::caption(crate::tl!(
+            "Design the slide yourself. Submit grades the condition."
+        ))
+        .color(p.text_secondary),
     );
     let Some(condition) = editor.ui.question.correct_when.clone() else {
-        ui.label(coursecraft_render::caption("No condition set.").color(p.text_secondary));
+        ui.label(
+            coursecraft_render::caption(crate::tl!("No condition set.")).color(p.text_secondary),
+        );
         return;
     };
     let mut node = crate::triggers::ConditionNode::from_condition(&condition);
@@ -1047,7 +1057,7 @@ fn show_choice_rows(
 ) {
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption("Choices").color(p.text_secondary));
+        ui.label(coursecraft_render::caption(crate::tl!("Choices")).color(p.text_secondary));
         let moved = slide.question.as_ref().is_some_and(layout_is_changed);
         if crate::quiet_button_enabled(
             ui,
@@ -1132,7 +1142,7 @@ fn show_choice_rows(
                             .suffix(" pts"),
                     )
                 }
-                .on_hover_text("Points for this answer");
+                .on_hover_text(crate::tl!("Points for this answer"));
                 let enter = pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let current = editor.ui.question.choices.get(idx).map(|c| c.points);
                 if (pr.drag_stopped() || pr.lost_focus() || enter) && current != saved {
@@ -1201,7 +1211,7 @@ fn show_choice_rows(
                 if single {
                     if ui
                         .radio(is_correct, "")
-                        .on_hover_text("Mark as correct choice")
+                        .on_hover_text(crate::tl!("Mark as correct choice"))
                         .clicked()
                         && !is_correct
                     {
@@ -1214,7 +1224,7 @@ fn show_choice_rows(
                     let mut checked = is_correct;
                     if ui
                         .checkbox(&mut checked, "")
-                        .on_hover_text("Mark as correct choice")
+                        .on_hover_text(crate::tl!("Mark as correct choice"))
                         .changed()
                     {
                         if let Some(c) = editor.ui.question.choices.get_mut(idx) {
@@ -1443,7 +1453,9 @@ fn show_fill_in(
     let n = editor.ui.question.accepted.len();
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption("Accepted answers").color(p.text_secondary));
+        ui.label(
+            coursecraft_render::caption(crate::tl!("Accepted answers")).color(p.text_secondary),
+        );
         if crate::quiet_button_enabled(
             ui,
             crate::tl!("+ Add answer"),
@@ -1513,7 +1525,10 @@ fn show_fill_in(
     }
 
     if ui
-        .checkbox(&mut editor.ui.question.case_sensitive, "Case sensitive")
+        .checkbox(
+            &mut editor.ui.question.case_sensitive,
+            crate::tl!("Case sensitive"),
+        )
         .changed()
     {
         structural.push((
@@ -1537,7 +1552,10 @@ fn show_sequence(
     let n = editor.ui.question.choices.len();
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption("Items (correct order)").color(p.text_secondary));
+        ui.label(
+            coursecraft_render::caption(crate::tl!("Items (correct order)"))
+                .color(p.text_secondary),
+        );
         if crate::quiet_button_enabled(
             ui,
             crate::tl!("+ Add item"),
@@ -1675,7 +1693,7 @@ fn show_pairs(
     let n = editor.ui.question.pairs.len();
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption("Pairs").color(p.text_secondary));
+        ui.label(coursecraft_render::caption(crate::tl!("Pairs")).color(p.text_secondary));
         if crate::quiet_button_enabled(
             ui,
             crate::tl!("+ Add pair"),
@@ -1915,7 +1933,7 @@ fn show_hotspot(
     let narrow_hotspot = ui.available_width() < 660.0;
     // 1. Image picker row
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Hotspot image").strong());
+        ui.label(RichText::new(crate::tl!("Hotspot image")).strong());
         let base_images: Vec<(&str, &str)> = slide
             .objects
             .iter()
@@ -1976,7 +1994,7 @@ fn show_hotspot(
                 .color(p.warning),
             );
             ui.label(
-                RichText::new("Choose the image learners will click on.")
+                RichText::new(crate::tl!("Choose the image learners will click on."))
                     .color(p.warning)
                     .size(coursecraft_render::SIZE_BODY),
             );
@@ -2001,7 +2019,7 @@ fn show_hotspot(
                 .color(p.warning),
             );
             ui.label(
-                RichText::new("Choose a hotspot image.")
+                RichText::new(crate::tl!("Choose a hotspot image."))
                     .color(p.warning)
                     .size(coursecraft_render::SIZE_BODY),
             );
@@ -2016,7 +2034,7 @@ fn show_hotspot(
     }
     // Markers get their own line: the warning above can fill the whole row.
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Markers").strong());
+        ui.label(RichText::new(crate::tl!("Markers")).strong());
         let (_, committed_markers) = crate::grid_panel::committed_drag(
             ui,
             ui.make_persistent_id("question_markers"),
@@ -2093,7 +2111,7 @@ fn show_hotspot(
     let n = regions.len();
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption("Regions").color(p.text_secondary));
+        ui.label(coursecraft_render::caption(crate::tl!("Regions")).color(p.text_secondary));
         if crate::quiet_button_enabled(
             ui,
             crate::tl!("+ Add region"),
@@ -2167,7 +2185,7 @@ fn show_hotspot(
         let narrow_region = ui.available_width() < 520.0;
         ui.horizontal(|ui| {
             ui.add_space(22.0);
-            ui.label("X");
+            ui.label(crate::tl!("X"));
             let (_, committed_x) = crate::grid_panel::committed_drag(
                 ui,
                 ui.make_persistent_id(("question_region_x", r.id.as_str())),
@@ -2185,7 +2203,7 @@ fn show_hotspot(
                 ));
             }
 
-            ui.label("Y");
+            ui.label(crate::tl!("Y"));
             let (_, committed_y) = crate::grid_panel::committed_drag(
                 ui,
                 ui.make_persistent_id(("question_region_y", r.id.as_str())),
@@ -2204,7 +2222,7 @@ fn show_hotspot(
             }
 
             if !narrow_region {
-                ui.label("W");
+                ui.label(crate::tl!("W"));
                 let (_, committed_w) = crate::grid_panel::committed_drag(
                     ui,
                     ui.make_persistent_id(("question_region_w", r.id.as_str())),
@@ -2222,7 +2240,7 @@ fn show_hotspot(
                     ));
                 }
 
-                ui.label("H");
+                ui.label(crate::tl!("H"));
                 let (_, committed_h) = crate::grid_panel::committed_drag(
                     ui,
                     ui.make_persistent_id(("question_region_h", r.id.as_str())),
@@ -2248,7 +2266,9 @@ fn show_hotspot(
                         can_toggle_correct,
                         egui::Checkbox::new(&mut correct, "Correct"),
                     )
-                    .on_disabled_hover_text("At least one region must be marked correct")
+                    .on_disabled_hover_text(crate::tl!(
+                        "At least one region must be marked correct"
+                    ))
                     .changed()
                 {
                     structural.push((
@@ -2284,7 +2304,7 @@ fn show_hotspot(
         if narrow_region {
             ui.horizontal(|ui| {
                 ui.add_space(22.0);
-                ui.label("W");
+                ui.label(crate::tl!("W"));
                 let (_, committed_w) = crate::grid_panel::committed_drag(
                     ui,
                     ui.make_persistent_id(("question_region_w", r.id.as_str())),
@@ -2302,7 +2322,7 @@ fn show_hotspot(
                     ));
                 }
 
-                ui.label("H");
+                ui.label(crate::tl!("H"));
                 let (_, committed_h) = crate::grid_panel::committed_drag(
                     ui,
                     ui.make_persistent_id(("question_region_h", r.id.as_str())),
@@ -2330,7 +2350,9 @@ fn show_hotspot(
                         can_toggle_correct,
                         egui::Checkbox::new(&mut correct, "Correct"),
                     )
-                    .on_disabled_hover_text("At least one region must be marked correct")
+                    .on_disabled_hover_text(crate::tl!(
+                        "At least one region must be marked correct"
+                    ))
                     .changed()
                 {
                     structural.push((
@@ -2566,7 +2588,9 @@ fn show_drag_drop(
 
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption("Drag items & targets").color(p.text_secondary));
+        ui.label(
+            coursecraft_render::caption(crate::tl!("Drag items & targets")).color(p.text_secondary),
+        );
         let can_add = n < 20 && !available_new_items.is_empty();
         let reason = if n >= 20 {
             crate::tl!("Drag and drop allows at most 20 items")
@@ -2839,7 +2863,7 @@ fn points_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed: 
         ui.label(format!("Worth {n} points"));
         return;
     }
-    ui.label("Points");
+    ui.label(crate::tl!("Points"));
     let pr = ui.add(
         DragValue::new(&mut editor.ui.question.points)
             .speed(1.0)
@@ -2867,7 +2891,7 @@ fn scoring_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     if options.is_empty() {
         return;
     }
-    ui.label("Scoring");
+    ui.label(crate::tl!("Scoring"));
     let current = editor.ui.question.scoring;
     let selected = scoring_label(current);
     crate::widgets::styled_combo(
@@ -2892,7 +2916,7 @@ fn attempts_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed
     if editor.ui.question.to_question().is_survey() {
         return;
     }
-    ui.label("Attempts (0 = unlimited)");
+    ui.label(crate::tl!("Attempts (0 = unlimited)"));
     let ar = ui.add(
         DragValue::new(&mut editor.ui.question.attempts)
             .speed(1.0)
@@ -2909,11 +2933,14 @@ fn attempts_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed
 fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     match editor.ui.question.kind {
         QuestionKind::Sequence | QuestionKind::Matching => {
-            ui.label("Shuffled each attempt");
+            ui.label(crate::tl!("Shuffled each attempt"));
         }
         QuestionKind::MultipleChoice | QuestionKind::MultipleResponse | QuestionKind::TrueFalse => {
             if ui
-                .checkbox(&mut editor.ui.question.shuffle, "Shuffle choices")
+                .checkbox(
+                    &mut editor.ui.question.shuffle,
+                    crate::tl!("Shuffle choices"),
+                )
                 .changed()
             {
                 *committed = true;
@@ -2944,7 +2971,7 @@ fn show_settings(
     if stacked {
         if is_survey {
             ui.horizontal(|ui| {
-                ui.label("Not graded");
+                ui.label(crate::tl!("Not graded"));
             });
         } else {
             ui.horizontal(|ui| points_ui(editor, ui, slide, committed));
@@ -2975,7 +3002,7 @@ fn show_settings(
     }
     ui.horizontal(|ui| {
         if is_survey {
-            ui.label("Not graded");
+            ui.label(crate::tl!("Not graded"));
         } else {
             points_ui(editor, ui, slide, committed);
         }
@@ -3020,8 +3047,13 @@ fn show_settings(
 /// "Practice question": answered as usual but left out of the quiz score.
 fn practice_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     if ui
-        .checkbox(&mut editor.ui.question.practice, "Practice (not scored)")
-        .on_hover_text("Answered and given feedback as usual, but adds nothing to the quiz score")
+        .checkbox(
+            &mut editor.ui.question.practice,
+            crate::tl!("Practice (not scored)"),
+        )
+        .on_hover_text(crate::tl!(
+            "Answered and given feedback as usual, but adds nothing to the quiz score"
+        ))
         .changed()
     {
         *committed = true;
@@ -3051,7 +3083,7 @@ fn feedback_rows(
     let q = &mut editor.ui.question;
     if takes_choice_feedback(q.kind) {
         ui.horizontal(|ui| {
-            ui.label("Feedback");
+            ui.label(crate::tl!("Feedback"));
             let mut by = q.by_choice;
             let label = if by { "By choice" } else { "By question" };
             crate::widgets::styled_combo(

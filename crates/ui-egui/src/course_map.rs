@@ -110,12 +110,37 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
     // Legend, pinned above the scroll area.
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        ui.label(coursecraft_render::small("Map"));
-        legend_entry(ui, edge_color(p, MapEdgeKind::Jump), false, "Jump");
-        legend_entry(ui, edge_color(p, MapEdgeKind::Lightbox), false, "Lightbox");
-        legend_entry(ui, edge_color(p, MapEdgeKind::Link), false, "Link");
-        legend_entry(ui, edge_color(p, MapEdgeKind::Next), true, "Next");
-        legend_entry(ui, edge_color(p, MapEdgeKind::Jump), true, "Conditional");
+        ui.label(coursecraft_render::small(crate::tl!("Map")));
+        legend_entry(
+            ui,
+            edge_color(p, MapEdgeKind::Jump),
+            false,
+            crate::tl!("Jump"),
+        );
+        legend_entry(
+            ui,
+            edge_color(p, MapEdgeKind::Lightbox),
+            false,
+            crate::tl!("Lightbox"),
+        );
+        legend_entry(
+            ui,
+            edge_color(p, MapEdgeKind::Link),
+            false,
+            crate::tl!("Link"),
+        );
+        legend_entry(
+            ui,
+            edge_color(p, MapEdgeKind::Next),
+            true,
+            crate::tl!("Next"),
+        );
+        legend_entry(
+            ui,
+            edge_color(p, MapEdgeKind::Jump),
+            true,
+            crate::tl!("Conditional"),
+        );
     });
 
     // Cached graph: ids, titles and edges only (never the whole course).
@@ -517,7 +542,7 @@ fn show_map_thumbnail(
             ui.scope_id().with("map_unreachable").with(slide_id),
             Sense::hover(),
         )
-        .on_hover_text("Unreachable: nothing leads to this slide");
+        .on_hover_text(crate::tl!("Unreachable: nothing leads to this slide"));
     }
 
     let title_color = if is_selected || resp.hovered() || pressed {

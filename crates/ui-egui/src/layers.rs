@@ -429,7 +429,7 @@ fn painter_header(ui: &Ui, rect: Rect, p: &coursecraft_render::Palette) {
     painter.text(
         pos2(rect.left() + 8.0, rect.center().y),
         Align2::LEFT_CENTER,
-        "Slide Layers",
+        crate::tl!("Slide Layers"),
         FontId::new(
             coursecraft_render::SIZE_CAPTION,
             FontFamily::Name("inter-semibold".into()),
@@ -474,7 +474,7 @@ fn show_base_row(
     painter.text(
         pos2(rect.left() + 8.0, rect.center().y),
         Align2::LEFT_CENTER,
-        "Base layer",
+        crate::tl!("Base layer"),
         FontId::proportional(coursecraft_render::SIZE_BODY),
         if selected || response.hovered() {
             p.text
@@ -709,11 +709,11 @@ fn show_layer_row(
         paint_icon(ui, eye_rect, icon, color);
     }
     let eye_tooltip = if focused {
-        "The focused layer stays visible"
+        crate::tl!("The focused layer stays visible")
     } else if shown {
-        "Hide layer"
+        crate::tl!("Hide layer")
     } else {
-        "Show layer"
+        crate::tl!("Show layer")
     };
     let eye_resp = ui
         .interact(
@@ -746,7 +746,7 @@ fn show_layer_row(
             ui.scope_id().with(("layer_gear", slide_id, layer_id)),
             Sense::hover(),
         )
-        .on_hover_text("Layer settings")
+        .on_hover_text(crate::tl!("Layer settings"))
         .on_hover_cursor(CursorIcon::PointingHand);
     gear_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Layer settings"));
 }
@@ -859,15 +859,15 @@ fn show_layer_row_menu(
     layer_count: usize,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    if ui.button("Rename").clicked() {
+    if ui.button(crate::tl!("Rename")).clicked() {
         start_layer_rename(editor, slide_id, layer_id);
         ui.close();
     }
-    if ui.button("Layer settings…").clicked() {
+    if ui.button(crate::tl!("Layer settings…")).clicked() {
         open_layer_settings(editor, slide_id, layer_id);
         ui.close();
     }
-    if ui.button("Duplicate").clicked() {
+    if ui.button(crate::tl!("Duplicate")).clicked() {
         actions.push((
             "layer.duplicate",
             serde_json::json!({ "slide": slide_id, "layer": layer_id }),
@@ -876,8 +876,8 @@ fn show_layer_row_menu(
     }
     let can_forward = index.saturating_add(1) < layer_count;
     if ui
-        .add_enabled(can_forward, egui::Button::new("Bring forward"))
-        .on_disabled_hover_text("Already at the front")
+        .add_enabled(can_forward, egui::Button::new(crate::tl!("Bring forward")))
+        .on_disabled_hover_text(crate::tl!("Already at the front"))
         .clicked()
     {
         actions.push((
@@ -892,8 +892,8 @@ fn show_layer_row_menu(
     }
     let can_backward = index > 0;
     if ui
-        .add_enabled(can_backward, egui::Button::new("Send backward"))
-        .on_disabled_hover_text("Already at the back")
+        .add_enabled(can_backward, egui::Button::new(crate::tl!("Send backward")))
+        .on_disabled_hover_text(crate::tl!("Already at the back"))
         .clicked()
     {
         actions.push((
@@ -931,9 +931,9 @@ fn show_footer(
             ui.add_space(8.0);
             ui.add(
                 egui::Label::new(
-                    RichText::new(
-                        "Layers show extra content on top of the slide, like popups and feedback.",
-                    )
+                    RichText::new(crate::tl!(
+                        "Layers show extra content on top of the slide, like popups and feedback."
+                    ))
                     .color(p.text_secondary)
                     .size(coursecraft_render::SIZE_SMALL),
                 )
@@ -949,7 +949,12 @@ fn show_footer(
     );
     footer.spacing_mut().item_spacing.x = 4.0;
 
-    let add = crate::quiet_button(&mut footer, "+ New layer", crate::QuietTone::Accent, true);
+    let add = crate::quiet_button(
+        &mut footer,
+        crate::tl!("+ New layer"),
+        crate::QuietTone::Accent,
+        true,
+    );
     editor.ui.layers.add_button_rect = Some(add.rect);
     if add.clicked() {
         actions.push(("layer.add", serde_json::json!({ "slide": slide_id })));
@@ -996,9 +1001,9 @@ fn show_footer(
     }
 
     footer.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let dim = ui.checkbox(&mut editor.ui.layers.dim_other_layers, "Dim");
+        let dim = ui.checkbox(&mut editor.ui.layers.dim_other_layers, crate::tl!("Dim"));
         editor.ui.layers.dim_rect = Some(dim.rect);
-        dim.on_hover_text("Dim everything except the focused layer");
+        dim.on_hover_text(crate::tl!("Dim everything except the focused layer"));
     });
 }
 
@@ -1170,14 +1175,14 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             dialog.body(|ui| {
             let form = crate::dialog::Form::new(
                 ui,
-                &["Name", "Duration", "Allow seeking", "When revisiting"],
+                &[crate::tl!("Name"), crate::tl!("Duration"), crate::tl!("Allow seeking"), crate::tl!("When revisiting")],
             );
-            form.row(ui, "Name", |ui, width| {
+            form.row(ui, crate::tl!("Name"), |ui, width| {
                 let name = ui.add(TextEdit::singleline(&mut state.name).desired_width(width));
                 state.name_rect = Some(name.rect);
             });
 
-            form.row(ui, "Duration", |ui, _| {
+            form.row(ui, crate::tl!("Duration"), |ui, _| {
                 let duration = crate::properties::duration_ms_drag(
                     ui,
                     &mut state.duration_ms,
@@ -1190,40 +1195,40 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             ui.add_space(6.0);
             ui.separator();
             ui.label(
-                RichText::new("While this layer shows")
+                RichText::new(crate::tl!("While this layer shows"))
                     .strong()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
-            let hide = ui.checkbox(&mut state.hide_other_layers, "Hide other layers");
+            let hide = ui.checkbox(&mut state.hide_other_layers, crate::tl!("Hide other layers"));
             state.hide_other_rect = Some(hide.rect);
             let hide_base = ui.checkbox(
                 &mut state.hide_base_objects,
                 "Hide objects on the base layer",
             );
             state.hide_base_rect = Some(hide_base.rect);
-            let pause = ui.checkbox(&mut state.pause_base_timeline, "Pause the base timeline");
+            let pause = ui.checkbox(&mut state.pause_base_timeline, crate::tl!("Pause the base timeline"));
             state.pause_base_rect = Some(pause.rect);
-            let prevent = ui.checkbox(&mut state.prevent_base_clicks, "Block clicks on the base layer");
+            let prevent = ui.checkbox(&mut state.prevent_base_clicks, crate::tl!("Block clicks on the base layer"));
             state.prevent_clicks_rect = Some(prevent.rect);
 
             ui.add_space(6.0);
             ui.separator();
             ui.label(
-                RichText::new("When its timeline ends")
+                RichText::new(crate::tl!("When its timeline ends"))
                     .strong()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
-            let ends = ui.checkbox(&mut state.hide_when_timeline_ends, "Hide this layer");
+            let ends = ui.checkbox(&mut state.hide_when_timeline_ends, crate::tl!("Hide this layer"));
             state.hide_when_ends_rect = Some(ends.rect);
 
             ui.add_space(6.0);
             ui.separator();
             ui.label(
-                RichText::new("Learner seeking")
+                RichText::new(crate::tl!("Learner seeking"))
                     .strong()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
-            form.row(ui, "Allow seeking", |ui, width| {
+            form.row(ui, crate::tl!("Allow seeking"), |ui, width| {
                 let combo = crate::widgets::styled_combo(ui, "layer_allow_seek", width)
                     .selected_text(seek_label(state.allow_seek))
                     .show_ui(ui, |ui| {
@@ -1233,18 +1238,18 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     });
                 state.allow_seek_rect = Some(combo.response.rect);
                 combo.response.on_hover_text(
-                    "Automatic means the seekbar controls this layer only if it pauses the base timeline.",
+                    crate::tl!("Automatic means the seekbar controls this layer only if it pauses the base timeline."),
                 );
             });
 
             ui.add_space(6.0);
             ui.separator();
             ui.label(
-                RichText::new("When shown again")
+                RichText::new(crate::tl!("When shown again"))
                     .strong()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
-            form.row(ui, "When revisiting", |ui, width| {
+            form.row(ui, crate::tl!("When revisiting"), |ui, width| {
                 let combo = crate::widgets::styled_combo(ui, "layer_revisit", width)
                     .selected_text(revisit_label(state.revisit))
                     .show_ui(ui, |ui| {
@@ -1263,7 +1268,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             dialog.footer(|ui| {
             ui.add_space(coursecraft_render::SPACE_SM);
             ui.horizontal(|ui| {
-                let cancel = ui.button("Cancel");
+                let cancel = ui.button(crate::tl!("Cancel"));
                 state.cancel_rect = Some(cancel.rect);
                 if cancel.clicked() {
                     close = true;

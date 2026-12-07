@@ -608,8 +608,16 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
 fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     let p = coursecraft_render::palette(ui.ctx());
-    let form = Form::new(ui, &["Provider", "Base URL", "Model", "API key"]);
-    form.row(ui, "Provider", |ui, width| {
+    let form = Form::new(
+        ui,
+        &[
+            crate::tl!("Provider"),
+            crate::tl!("Base URL"),
+            crate::tl!("Model"),
+            crate::tl!("API key"),
+        ],
+    );
+    form.row(ui, crate::tl!("Provider"), |ui, width| {
         crate::widgets::styled_combo(ui, "ai_provider", width)
             .selected_text(editor.ui.ai.provider.label())
             .show_ui(ui, |ui| {
@@ -628,7 +636,7 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     });
 
     ui.add_space(coursecraft_render::SPACE_SM);
-    form.row(ui, "Base URL", |ui, width| {
+    form.row(ui, crate::tl!("Base URL"), |ui, width| {
         ui.add(
             TextEdit::singleline(&mut editor.ui.ai.config.base_url)
                 .id_salt("ai_base_url")
@@ -636,7 +644,7 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
         );
     });
 
-    form.row(ui, "Model", |ui, width| {
+    form.row(ui, crate::tl!("Model"), |ui, width| {
         ui.add(
             TextEdit::singleline(&mut editor.ui.ai.config.model)
                 .id_salt("ai_model")
@@ -645,7 +653,7 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     });
 
     ui.add_space(coursecraft_render::SPACE_SM);
-    form.row(ui, "API key", |ui, _| {
+    form.row(ui, crate::tl!("API key"), |ui, _| {
         let label = if editor.ui.ai.show_key {
             "Hide"
         } else {
@@ -684,9 +692,13 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
             );
             let audio = Form::new(
                 ui,
-                &["Speech-to-text model", "Text-to-speech model", "Voice"],
+                &[
+                    crate::tl!("Speech-to-text model"),
+                    crate::tl!("Text-to-speech model"),
+                    crate::tl!("Voice"),
+                ],
             );
-            audio.row(ui, "Speech-to-text model", |ui, width| {
+            audio.row(ui, crate::tl!("Speech-to-text model"), |ui, width| {
                 ui.add(
                     TextEdit::singleline(&mut editor.ui.ai.config.speech_to_text_model)
                         .id_salt("ai_speech_to_text_model")
@@ -694,7 +706,7 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
                         .desired_width(width),
                 );
             });
-            audio.row(ui, "Text-to-speech model", |ui, width| {
+            audio.row(ui, crate::tl!("Text-to-speech model"), |ui, width| {
                 ui.add(
                     TextEdit::singleline(&mut editor.ui.ai.config.text_to_speech_model)
                         .id_salt("ai_text_to_speech_model")
@@ -702,7 +714,7 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
                         .desired_width(width),
                 );
             });
-            audio.row(ui, "Voice", |ui, width| {
+            audio.row(ui, crate::tl!("Voice"), |ui, width| {
                 ui.add(
                     TextEdit::singleline(&mut editor.ui.ai.config.voice)
                         .id_salt("ai_voice")

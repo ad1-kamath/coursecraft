@@ -710,7 +710,8 @@ impl EditorApp {
             .zip(self.project.path.as_deref())
             .and_then(|(dir, project)| versions::version_path(dir, project, id));
         let Some(path) = path else {
-            self.editor.set_status("That version no longer exists.");
+            self.editor
+                .set_status(coursecraft_ui_egui::tl!("That version no longer exists."));
             return;
         };
         if self.project.is_dirty(&self.editor.session) {
@@ -839,7 +840,13 @@ impl EditorApp {
                 let _ = prefs::save_prefs(dir, &self.prefs);
             }
             self.editor.set_recent(self.prefs.recent.clone());
-            self.error_modal = Some(format!("File not found: {}", path.display()));
+            self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                "File not found: {path}",
+                &[(
+                    "path",
+                    &coursecraft_ui_egui::i18n::ltr(&path.display().to_string()),
+                )],
+            ));
             return;
         }
         self.initiate_open(path);
@@ -1220,7 +1227,9 @@ impl EditorApp {
                                 })
                                 .collect(),
                         );
-                        self.editor.set_status("Deleted template from My library.");
+                        self.editor.set_status(coursecraft_ui_egui::tl!(
+                            "Deleted template from My library."
+                        ));
                     }
                     Err(err) => {
                         self.editor.set_status(err);
@@ -2009,7 +2018,9 @@ impl EditorApp {
     /// Reveal the last exported video or review document in the system file browser.
     fn show_exported(&mut self) {
         let Some(path) = self.exported_path.clone() else {
-            self.editor.set_status("There is no exported file to show.");
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "There is no exported file to show."
+            ));
             return;
         };
         if let Err(message) = reveal_in_folder(&path) {

@@ -656,8 +656,12 @@ fn apply_rows(editor: &mut Editor) {
     editor.ui.alt.running = false;
     editor.ui.alt.next_number = 1;
 
-    let plural = if written == 1 { "image" } else { "images" };
-    let mut message = format!("Updated {written} {plural}.");
+    let mut message = crate::i18n::I18N.trn(
+        crate::i18n::current(),
+        u64::try_from(written).unwrap_or(u64::MAX),
+        "Updated 1 image.",
+        "Updated {n} images.",
+    );
     if skipped > 0 {
         message.push(' ');
         message.push_str(&skipped_line(skipped));
@@ -666,38 +670,44 @@ fn apply_rows(editor: &mut Editor) {
 }
 
 fn skipped_line(count: usize) -> String {
-    if count == 1 {
-        "Skipped 1 image that changed or no longer exists.".to_string()
-    } else {
-        format!("Skipped {count} images that changed or no longer exist.")
-    }
+    crate::i18n::trn_count(
+        count,
+        "Skipped 1 image that changed or no longer exists.",
+        "Skipped {n} images that changed or no longer exist.",
+    )
 }
 
 fn missing_line(count: usize) -> String {
-    if count == 1 {
-        "1 image has no file yet.".to_string()
-    } else {
-        format!("{count} images have no file yet.")
-    }
+    crate::i18n::trn_count(
+        count,
+        "1 image has no file yet.",
+        "{n} images have no file yet.",
+    )
 }
 
 fn consent_line(editor: &Editor, count: usize) -> String {
-    let images = if count == 1 {
-        "1 image".to_string()
-    } else {
-        format!("{count} images")
-    };
+    use crate::i18n::translate_with as tw;
+    let images = crate::i18n::trn_count(count, "1 image", "{n} images");
     if let Some(destination) = crate::ai_settings::agent_destination(editor.ui.ai.source) {
-        return format!("This sends {images} and nearby slide text to {destination}.");
+        return tw(
+            "This sends {images} and nearby slide text to {destination}.",
+            &[("images", &images), ("destination", destination)],
+        );
     }
     let host = coursecraft_ai::endpoint_host(&editor.ui.ai.config);
     let local = coursecraft_ai::endpoint_is_local(&editor.ui.ai.config);
     match host {
-        Some(host) if local => {
-            format!("This sends {images} and nearby slide text to {host}, on this computer.")
+        Some(host) if local => tw(
+            "This sends {images} and nearby slide text to {host}, on this computer.",
+            &[("images", &images), ("host", &host.to_string())],
+        ),
+        Some(host) => tw(
+            "This sends {images} and nearby slide text to {host}.",
+            &[("images", &images), ("host", &host.to_string())],
+        ),
+        None => {
+            crate::tl!("This sends images and nearby slide text to the AI endpoint.").to_string()
         }
-        Some(host) => format!("This sends {images} and nearby slide text to {host}."),
-        None => "This sends images and nearby slide text to the AI endpoint.".to_string(),
     }
 }
 
