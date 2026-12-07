@@ -5435,6 +5435,7 @@ mod offscreen_tests {
             },
             rect: egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(0.1, 1.0)),
             text: "H".into(),
+            group: 0,
         }];
         // Rotated 90 degrees counter-clockwise on screen, the left end is at the bottom.
         let centre = item.rect.center();
@@ -5462,6 +5463,7 @@ mod offscreen_tests {
                     },
                     rect: egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(0.1, 1.0)),
                     text: "H".into(),
+                    group: 0,
                 }];
                 let corners = link_group_corners(&item, 0).expect("corners");
                 let centre = egui::pos2(
@@ -11953,6 +11955,7 @@ fn m69_s14_links_for(object: serde_json::Value) -> Vec<crate::compose::DrawItem>
             },
             rect: egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             text: "stale".into(),
+            group: 0,
         }];
     }
     crate::text_layout::fill_item_links(&text_layout_context(), &mut items);
@@ -12028,4 +12031,41 @@ fn m69_s14_table_with_one_linked_cell_gives_exactly_one_link() {
         "{:?}",
         item.links[0]
     );
+}
+
+#[test]
+fn two_separate_links_with_one_address_keep_separate_focus_rects() {
+    let link = serde_json::json!({ "type": "url", "url": "https://example.com/same" });
+    let json = serde_json::json!({
+        "schema_version": 1, "id": "c", "title": "T", "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s", "title": "S", "objects": [{
+                "id": "txt",
+                "kind": { "type": "text", "text": "One and two", "runs": [
+                    { "text": "One", "link": link },
+                    { "text": " and ", "size": 24 },
+                    { "text": "two", "link": link }
+                ] },
+                "frame": { "x": 0.0, "y": 0.0, "w": 600.0, "h": 60.0 }
+            }]
+        }]}]
+    });
+    let course = Course::from_json(&json.to_string()).expect("valid course");
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    assert_eq!(
+        player.object_links("txt").len(),
+        2,
+        "the runtime lists two links"
+    );
+    let mut items = compose(&player);
+    crate::text_layout::fill_item_links(&text_layout_context(), &mut items);
+    let item = items
+        .iter()
+        .find(|item| item.hit == Hit::Object("txt".into()))
+        .expect("text item");
+    let first = crate::compose::link_group_rect(item, 0).expect("first link rect");
+    let second = crate::compose::link_group_rect(item, 1).expect("second link rect");
+    assert!(first.max.x <= second.min.x, "{first:?} {second:?}");
+    assert!(crate::compose::link_group_rect(item, 2).is_none());
 }

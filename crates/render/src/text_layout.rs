@@ -639,6 +639,7 @@ fn translate_laid_text(base: &LaidText, offset: egui::Vec2) -> LaidText {
             link: l.link.clone(),
             text: l.text.clone(),
             rect: l.rect.translate(offset),
+            group: l.group,
         })
         .collect();
     LaidText {
@@ -703,12 +704,41 @@ pub struct LaidParagraph {
     pub shadow: Option<(Arc<egui::Galley>, egui::Vec2)>,
 }
 
+/// Numbers links across runs: adjacent runs with one address are one group,
+/// and a run of plain text between two of them starts a new group.
+#[derive(Default)]
+struct LinkGroups {
+    group: usize,
+    previous: Option<Link>,
+}
+
+impl LinkGroups {
+    fn link_run(&mut self, link: &Link, text: &str) -> usize {
+        if !text.is_empty() {
+            if self.previous.as_ref() != Some(link) {
+                self.group = self.group.saturating_add(1);
+            }
+            self.previous = Some(link.clone());
+        }
+        self.group
+    }
+
+    fn plain_run(&mut self, text: &str) {
+        if !text.is_empty() {
+            self.previous = None;
+        }
+    }
+}
+
 /// A link region in screen space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidLink {
     pub link: Link,
     pub text: String,
     pub rect: Rect,
+    /// Rects with the same group are lines of one link; adjacent runs with the
+    /// same address are one group, plain text between them starts a new one.
+    pub group: usize,
 }
 
 /// The result of laying out a text box.
@@ -1506,6 +1536,7 @@ fn layout_at(
     let split = split_paragraphs(runs);
     let mut laid = Vec::with_capacity(split.len());
     let mut links = Vec::new();
+    let mut link_groups = LinkGroups::default();
     let mut y = 0.0f32;
     let mut max_width = 0.0f32;
     let mut levels = [LevelState::default(); 5];
@@ -1544,7 +1575,7 @@ fn layout_at(
             break_on_newline: false,
             ..Default::default()
         };
-        let mut spans: Vec<(usize, usize, Link, String)> = Vec::new();
+        let mut spans: Vec<(usize, usize, Link, String, usize)> = Vec::new();
         let mut underlines: Vec<(usize, usize, Stroke)> = Vec::new();
         let mut highlights: Vec<(usize, usize, Color32)> = Vec::new();
         let mut shadow_job: Option<LayoutJob> =
@@ -1635,7 +1666,10 @@ fn layout_at(
                 highlights.push((start, char_count, highlight));
             }
             if let Some(link) = &run.link {
-                spans.push((start, char_count, link.clone(), run.text.clone()));
+                let group = link_groups.link_run(link, &run.text);
+                spans.push((start, char_count, link.clone(), run.text.clone(), group));
+            } else {
+                link_groups.plain_run(&run.text);
             }
         }
         let x = match align {
@@ -1900,7 +1934,7 @@ pub fn underline_segments(paragraph: &LaidParagraph, origin: Pos2) -> Vec<([Pos2
 fn collect_links(
     galley: &egui::Galley,
     origin: Pos2,
-    spans: &[(usize, usize, Link, String)],
+    spans: &[(usize, usize, Link, String, usize)],
 ) -> Vec<LaidLink> {
     let mut out: Vec<LaidLink> = Vec::new();
     let mut char_index = 0usize;
@@ -1909,7 +1943,7 @@ fn collect_links(
         for glyph in &row.glyphs {
             let span = spans
                 .iter()
-                .position(|(start, end, _, _)| char_index >= *start && char_index < *end);
+                .position(|(start, end, _, _, _)| char_index >= *start && char_index < *end);
             if let Some(span_index) = span {
                 let rect = Rect::from_min_size(
                     pos2(origin.x + row.pos.x + glyph.pos.x, origin.y + row.pos.y),
@@ -1937,15 +1971,16 @@ fn collect_links(
 fn flush_link(
     out: &mut Vec<LaidLink>,
     active: &mut Option<(usize, Rect)>,
-    spans: &[(usize, usize, Link, String)],
+    spans: &[(usize, usize, Link, String, usize)],
 ) {
     if let Some((index, rect)) = active.take()
-        && let Some((_, _, link, text)) = spans.get(index)
+        && let Some((_, _, link, text, group)) = spans.get(index)
     {
         out.push(LaidLink {
             link: link.clone(),
             text: text.clone(),
             rect,
+            group: *group,
         });
     }
 }
@@ -2103,7 +2138,7 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                     (*align, *valign, *autofit),
                     (*wrap, *insets, *direction),
                 );
-                found.extend(to_fractions(frame, links));
+                found.extend(to_fractions(frame, links, next_link_group(&found)));
             }
             Visual::Path(path) if path.text.is_some() => {
                 if let Some(text) = &path.text {
@@ -2116,7 +2151,7 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                         (text.align, text.valign, text.autofit),
                         (text.wrap, text.insets, text.direction),
                     );
-                    found.extend(to_fractions(frame, links));
+                    found.extend(to_fractions(frame, links, next_link_group(&found)));
                 }
             }
             Visual::Shape {
@@ -2144,7 +2179,7 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                         (text.align, text.valign, text.autofit),
                         (text.wrap, text.insets, text.direction),
                     );
-                    found.extend(to_fractions(frame, links));
+                    found.extend(to_fractions(frame, links, next_link_group(&found)));
                 }
             }
             Visual::Table(table) if !table.columns.is_empty() && !table.rows.is_empty() => {
@@ -2198,7 +2233,7 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                                 link.rect.is_positive().then_some(link)
                             })
                             .collect();
-                        found.extend(to_fractions(frame, clipped_links));
+                        found.extend(to_fractions(frame, clipped_links, next_link_group(&found)));
                     }
                 }
             }
@@ -2208,7 +2243,17 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
     }
 }
 
-fn to_fractions(frame: Rect, links: Vec<LaidLink>) -> Vec<ResolvedLinkRect> {
+/// The first group number not used by `found`, so links laid out separately
+/// (table cells) never share a group.
+fn next_link_group(found: &[ResolvedLinkRect]) -> usize {
+    found
+        .iter()
+        .map(|l| l.group)
+        .max()
+        .map_or(0, |g| g.saturating_add(1))
+}
+
+fn to_fractions(frame: Rect, links: Vec<LaidLink>, group_base: usize) -> Vec<ResolvedLinkRect> {
     let width = frame.width();
     let height = frame.height();
     links
@@ -2231,6 +2276,7 @@ fn to_fractions(frame: Rect, links: Vec<LaidLink>) -> Vec<ResolvedLinkRect> {
                 link: link.link,
                 rect,
                 text: link.text,
+                group: link.group.saturating_add(group_base),
             })
         })
         .collect()

@@ -33,7 +33,7 @@ pub(crate) fn draw_origin<'c>(course: &'c Course, seed: u32, id: &str) -> Option
 }
 
 /// [`play_order`], each slide paired with the draw slide that drew it.
-fn play_order_with_origin(course: &Course, seed: u32) -> Vec<(&Slide, Option<&Slide>)> {
+pub(crate) fn play_order_with_origin(course: &Course, seed: u32) -> Vec<(&Slide, Option<&Slide>)> {
     let mut out: Vec<(&Slide, Option<&Slide>)> = Vec::new();
     // Per bank: (shuffled ids, how many already taken from the front).
     let mut per_bank: BTreeMap<String, (Vec<String>, usize)> = BTreeMap::new();

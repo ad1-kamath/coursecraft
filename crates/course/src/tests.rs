@@ -1866,6 +1866,7 @@ fn web_urls_must_be_https_with_a_host() {
         let course = course_with_media(crate::ObjectKind::Web {
             source: crate::WebSource::Url { url: url.into() },
             trusted: false,
+            single_file: false,
         });
         assert!(
             errors(&course)
@@ -1881,6 +1882,7 @@ fn web_urls_must_be_https_with_a_host() {
             url: "https://example.com/lesson?x=1".into(),
         },
         trusted: false,
+        single_file: false,
     });
     assert_eq!(errors(&course), Vec::<String>::new());
 }
@@ -1901,6 +1903,7 @@ fn web_folder_paths_must_stay_inside_media_web_and_entry_must_be_relative() {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         });
         assert!(
             errors(&course)
@@ -1918,6 +1921,7 @@ fn web_folder_paths_must_stay_inside_media_web_and_entry_must_be_relative() {
                 entry: entry.into(),
             },
             trusted: false,
+            single_file: false,
         });
         assert!(
             errors(&course)
@@ -1934,6 +1938,7 @@ fn web_folder_paths_must_stay_inside_media_web_and_entry_must_be_relative() {
             entry: "index.html".into(),
         },
         trusted: false,
+        single_file: false,
     });
     assert_eq!(errors(&course), Vec::<String>::new());
 }
@@ -1953,6 +1958,7 @@ fn web_folder_entry_defaults_to_index_html_and_round_trips() {
                 entry: "index.html".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
     let value = serde_json::to_value(&kind).expect("serialize");
@@ -1977,6 +1983,7 @@ fn m55b_b42_web_trusted_round_trip() {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
     let untrusted_val = serde_json::to_value(&untrusted).expect("serialize untrusted");
@@ -1991,6 +1998,7 @@ fn m55b_b42_web_trusted_round_trip() {
             entry: "index.html".into(),
         },
         trusted: true,
+        single_file: false,
     };
     let trusted_val = serde_json::to_value(&trusted).expect("serialize trusted");
     assert_eq!(trusted_val.get("trusted"), Some(&serde_json::json!(true)));
@@ -7522,6 +7530,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                     url: "https://example.com".into(),
                 },
                 trusted: false,
+                single_file: false,
             },
         ),
         (

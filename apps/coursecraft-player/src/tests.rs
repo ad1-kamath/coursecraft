@@ -2900,19 +2900,19 @@ fn m55b_b42_web_object_sandbox_policy() {
         url: "https://example.com".into(),
     };
     assert_eq!(
-        crate::web_object_sandbox(&folder, false),
+        crate::web_object_sandbox(&folder, false, false),
         Some("allow-scripts allow-forms allow-popups")
     );
     assert_eq!(
-        crate::web_object_sandbox(&folder, true),
+        crate::web_object_sandbox(&folder, true, false),
         Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
     assert_eq!(
-        crate::web_object_sandbox(&url, false),
+        crate::web_object_sandbox(&url, false, false),
         Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
     assert_eq!(
-        crate::web_object_sandbox(&url, true),
+        crate::web_object_sandbox(&url, true, false),
         Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
 }
@@ -2974,14 +2974,28 @@ fn m76_s3_pdf_folder_omits_sandbox_and_marks_pdf() {
     assert!(!crate::web_object_is_pdf(&html_folder));
     assert!(!crate::web_object_is_pdf(&pdf_url));
 
-    assert_eq!(crate::web_object_sandbox(&pdf_folder, false), None);
-    assert_eq!(crate::web_object_sandbox(&pdf_folder, true), None);
+    // A lone PDF has no sandbox; a PDF with other files beside it keeps the normal one.
+    assert_eq!(crate::web_object_sandbox(&pdf_folder, false, true), None);
+    assert_eq!(crate::web_object_sandbox(&pdf_folder, true, true), None);
     assert_eq!(
-        crate::web_object_sandbox(&html_folder, false),
+        crate::web_object_sandbox(&pdf_folder, false, false),
         Some("allow-scripts allow-forms allow-popups")
     );
     assert_eq!(
-        crate::web_object_sandbox(&pdf_url, false),
+        crate::web_object_sandbox(&pdf_folder, true, false),
+        Some("allow-scripts allow-same-origin allow-forms allow-popups")
+    );
+    // The flag means nothing for other entries.
+    assert_eq!(
+        crate::web_object_sandbox(&html_folder, false, true),
+        Some("allow-scripts allow-forms allow-popups")
+    );
+    assert_eq!(
+        crate::web_object_sandbox(&html_folder, false, false),
+        Some("allow-scripts allow-forms allow-popups")
+    );
+    assert_eq!(
+        crate::web_object_sandbox(&pdf_url, false, false),
         Some("allow-scripts allow-same-origin allow-forms allow-popups")
     );
 

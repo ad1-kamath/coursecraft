@@ -89,6 +89,7 @@ fn web_object(id: &str, path: &str, entry: &str) -> Object {
                 entry: entry.into(),
             },
             trusted: false,
+            single_file: false,
         },
         frame: Rect {
             x: 0.0,
@@ -4573,5 +4574,79 @@ fn m76_s3_publish_includes_pdf_web_object_file() {
     assert!(
         manifest_str.contains("media/web/handout/handout.pdf"),
         "manifest must list media/web/handout/handout.pdf"
+    );
+}
+
+fn published_web_flags(folder_files: &[(&str, &str)], entry: &str) -> Vec<bool> {
+    let mut course = minimal_course("Web pdf");
+    course.scenes[0].slides[0]
+        .objects
+        .push(web_object("web1", "web/doc", entry));
+    let player_files = fake_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let owned: Vec<(String, Arc<[u8]>)> = folder_files
+        .iter()
+        .map(|(name, body)| {
+            (
+                (*name).to_owned(),
+                Arc::from(body.as_bytes().to_vec().into_boxed_slice()),
+            )
+        })
+        .collect();
+    let folder = |path: &str| -> Option<Vec<(String, Arc<[u8]>)>> {
+        (path == "web/doc").then(|| owned.clone())
+    };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let files = build_package_standard_with_folders(
+        &input,
+        PackageStandard::Scorm(Standard::Scorm12),
+        &folder,
+    )
+    .expect("package builds");
+    let json = files
+        .iter()
+        .find(|f| f.path == "course.json")
+        .expect("course.json");
+    let published = Course::from_json(std::str::from_utf8(&json.bytes).expect("utf8"))
+        .expect("published course parses");
+    published
+        .slides()
+        .flat_map(|s| s.objects.iter())
+        .filter_map(|o| match &o.kind {
+            ObjectKind::Web { single_file, .. } => Some(*single_file),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_folder_holding_only_a_pdf_is_published_as_a_single_file() {
+    assert_eq!(
+        published_web_flags(&[("web/doc/Guide.PDF", "%PDF")], "Guide.PDF"),
+        vec![true]
+    );
+}
+
+#[test]
+fn a_pdf_with_other_files_or_a_page_is_not_a_single_file() {
+    assert_eq!(
+        published_web_flags(
+            &[("web/doc/guide.pdf", "%PDF"), ("web/doc/notes.txt", "n")],
+            "guide.pdf"
+        ),
+        vec![false]
+    );
+    assert_eq!(
+        published_web_flags(&[("web/doc/index.html", "<p>")], "index.html"),
+        vec![false]
     );
 }

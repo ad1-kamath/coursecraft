@@ -78,7 +78,7 @@ impl<'c> Player<'c> {
 
     /// Whether the question's answer rows are inside their timing window on the
     /// base timeline, so the learner can see and pick them.
-    fn question_on_screen(&self, question: &coursecraft_course::Question) -> bool {
+    pub(super) fn question_on_screen(&self, question: &coursecraft_course::Question) -> bool {
         let at = self.st.base.ms;
         at >= question.timing.start_ms && question.timing.end_ms.is_none_or(|end| at < end)
     }
@@ -98,6 +98,10 @@ impl<'c> Player<'c> {
             && question.kind != QuestionKind::Essay
         {
             warn(out, "text_entered does not apply to this question");
+            return;
+        }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
             return;
         }
         if self.question_locked_on_slide(slide) {
@@ -126,6 +130,10 @@ impl<'c> Player<'c> {
         };
         if question.kind != QuestionKind::Sequence {
             warn(out, "sequence_moved does not apply to this question");
+            return;
+        }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
             return;
         }
         if !self.st.sequence.iter().any(|id| id == choice) {
@@ -159,6 +167,10 @@ impl<'c> Player<'c> {
         };
         if question.kind != QuestionKind::Matching {
             warn(out, "match_selected does not apply to this question");
+            return;
+        }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
             return;
         }
         if !question.pairs.iter().any(|p| p.id == left) {
@@ -203,6 +215,10 @@ impl<'c> Player<'c> {
             warn(out, "hotspot_clicked does not apply to this question");
             return;
         }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
+            return;
+        }
         if self.question_locked_on_slide(slide) {
             warn(out, "this question is already answered");
             return;
@@ -225,6 +241,10 @@ impl<'c> Player<'c> {
         };
         if layer.is_some() {
             warn(out, "hotspot image is not a base-layer object");
+            return;
+        }
+        if self.object_state(&image_id).unwrap_or(object.start_state()) == "hidden" {
+            warn(out, "hotspot image is not on screen");
             return;
         }
         let Some(sample) = self.sample_object(&image_id) else {
@@ -262,6 +282,10 @@ impl<'c> Player<'c> {
                 out,
                 "hotspot_marker_removed does not apply to this question",
             );
+            return;
+        }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
             return;
         }
         if self.question_locked_on_slide(slide) {
@@ -529,6 +553,23 @@ impl<'c> Player<'c> {
             .collect();
         for id in &question_ids {
             self.st.saved_slides.remove(id);
+        }
+        // The drops are gone, so the drop states they set go too.
+        for slide in self.slides.iter().filter(|s| Self::in_quiz(s, graded)) {
+            let Some(question) = slide.question.as_ref() else {
+                continue;
+            };
+            let Some(states) = self.st.object_states.get_mut(&slide.id) else {
+                continue;
+            };
+            for drag in &question.drag_items {
+                if matches!(
+                    states.get(&drag.item).map(String::as_str),
+                    Some("drop_correct" | "drop_incorrect")
+                ) {
+                    states.insert(drag.item.clone(), "normal".to_owned());
+                }
+            }
         }
         if !self.course.banks.is_empty() {
             let new_seed = seed_for(&self.st.draw_seed.to_string(), self.st.quiz_attempts) as u32;

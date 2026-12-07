@@ -2551,6 +2551,7 @@ pub(super) fn object_set_web_source(s: &mut Session, p: &Json) -> Result<Json> {
             let ObjectKind::Web {
                 source: current,
                 trusted,
+                ..
             } = &mut object.kind
             else {
                 if single {
@@ -2593,7 +2594,10 @@ pub(super) fn object_set_web_trusted(s: &mut Session, p: &Json) -> Result<Json> 
         let slide = slide_mut(s, &sid)?;
         for id in &ids {
             let object = find_object_mut(slide, id)?;
-            let ObjectKind::Web { source, trusted } = &mut object.kind else {
+            let ObjectKind::Web {
+                source, trusted, ..
+            } = &mut object.kind
+            else {
                 if single {
                     return Err(bad(C, format!("object {id:?} is not a web object")));
                 }

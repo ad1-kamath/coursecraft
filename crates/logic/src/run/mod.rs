@@ -143,14 +143,21 @@ fn object_visible_end_ms(obj: &coursecraft_course::Object, duration_ms: u32) -> 
 }
 
 fn push_run_links(runs: &[coursecraft_course::TextRun], out: &mut Vec<Link>) {
+    // The link that the previous non-empty run carried. Plain text between two
+    // runs with the same address makes them two links.
+    let mut previous: Option<&Link> = None;
     for run in runs {
-        let Some(link) = &run.link else {
-            continue;
-        };
-        if run.text.is_empty() || out.last() == Some(link) {
+        if run.text.is_empty() {
             continue;
         }
-        out.push(link.clone());
+        let Some(link) = &run.link else {
+            previous = None;
+            continue;
+        };
+        if previous != Some(link) {
+            out.push(link.clone());
+        }
+        previous = Some(link);
     }
 }
 
@@ -1846,13 +1853,20 @@ impl<'c> Player<'c> {
         if held_cue.is_none() && self.object_is_lottie(object) {
             self.st.media_clocks.insert(object.to_owned(), 0);
         }
-        // Media started while the learner has paused waits for the resume.
+        // Media started while the learner has paused waits for the resume, and
+        // keeps its trim start for then.
         if self.st.player_paused {
             self.st
                 .media_playback
                 .insert(object.to_owned(), MediaPlaybackState::PausedByPlayer);
+            if held_cue.is_none() {
+                self.hold_start_position(object, 0);
+            } else {
+                self.st.media_pending_seek.remove(object);
+            }
             return;
         }
+        self.st.media_pending_seek.remove(object);
         self.st
             .media_playback
             .insert(object.to_owned(), MediaPlaybackState::Playing);
@@ -1914,9 +1928,10 @@ impl<'c> Player<'c> {
                         .media_playback
                         .insert(id.clone(), MediaPlaybackState::Playing);
                     out.push(Effect::Media {
-                        object: id,
+                        object: id.clone(),
                         op: MediaOp::Play,
                     });
+                    self.release_pending_seek(&id, out);
                 }
             } else if state == Some(MediaPlaybackState::PausedAtCue) {
                 // A layer the cue opened keeps control until it closes.
@@ -2158,6 +2173,12 @@ impl<'c> Player<'c> {
                             object: obj.id.clone(),
                             op: MediaOp::Play,
                         });
+                        if let Some(ms) = self.st.media_pending_seek.remove(&obj.id) {
+                            out.push(Effect::MediaSeek {
+                                object: obj.id.clone(),
+                                ms,
+                            });
+                        }
                     }
                 }
             }
@@ -2423,7 +2444,12 @@ impl<'c> Player<'c> {
             return;
         }
         if let Some(open) = self.st.marker_open.clone() {
+            let epoch = self.st.epoch;
             self.close_marker(&open, out, trace.as_deref_mut());
+            // A `marker_closed` trigger that jumped slides ends the input.
+            if self.st.epoch != epoch || self.st.exited {
+                return;
+            }
         }
         self.st.marker_open = Some(object.to_owned());
         out.push(Effect::MarkerOpened {
@@ -2962,7 +2988,12 @@ impl<'c> Player<'c> {
         if let Some(open) = self.st.marker_open.clone()
             && open != id
         {
+            let epoch = self.st.epoch;
             self.close_marker(&open, out, trace.as_deref_mut());
+            // A `marker_closed` trigger that jumped slides ends the click.
+            if self.st.epoch != epoch || self.st.exited {
+                return;
+            }
         }
         let check = self.click_check(id);
         let (obj, _layer) = match check {
@@ -3700,6 +3731,7 @@ impl<'c> Player<'c> {
             self.st
                 .media_playback
                 .insert(object.to_owned(), MediaPlaybackState::PausedByPlayer);
+            self.hold_start_position(object, elapsed_ms);
             return;
         }
         let is_base = self
@@ -3710,8 +3742,10 @@ impl<'c> Player<'c> {
             self.st
                 .media_playback
                 .insert(object.to_owned(), MediaPlaybackState::PausedByTimeline);
+            self.hold_start_position(object, elapsed_ms);
             return;
         }
+        self.st.media_pending_seek.remove(object);
         self.st
             .media_playback
             .insert(object.to_owned(), MediaPlaybackState::Playing);
@@ -3719,16 +3753,55 @@ impl<'c> Player<'c> {
             object: object.to_owned(),
             op: MediaOp::Play,
         });
-        // A trimmed clip starts at its trim start, not at file time 0.
-        if let Some(trim) = self
-            .slide()
-            .and_then(|slide| slide.object(object))
-            .and_then(|(obj, _)| media_trim(obj))
-        {
-            let mut ms = trim.start_ms.saturating_add(elapsed_ms);
-            if let Some(end_ms) = trim.end_ms {
-                ms = ms.min(end_ms);
+        // A trimmed clip starts at its trim start, not at file time 0; a long
+        // tick also moves untrimmed audio and video to the elapsed time.
+        if let Some(ms) = self.media_start_position(object, elapsed_ms) {
+            out.push(Effect::MediaSeek {
+                object: object.to_owned(),
+                ms,
+            });
+        }
+    }
+
+    /// File time an audio or video object starts at when `elapsed_ms` of its
+    /// run is already behind: the trim start plus the elapsed time (kept inside
+    /// the trim end), or just the elapsed time for untrimmed media. `None`
+    /// when it starts at 0 or is not audio or video.
+    fn media_start_position(&self, object: &str, elapsed_ms: u64) -> Option<u64> {
+        let (obj, _) = self.slide()?.object(object)?;
+        if !matches!(
+            obj.kind,
+            ObjectKind::Audio { .. } | ObjectKind::Video { .. }
+        ) {
+            return None;
+        }
+        match media_trim(obj) {
+            Some(trim) => {
+                let mut ms = trim.start_ms.saturating_add(elapsed_ms);
+                if let Some(end_ms) = trim.end_ms {
+                    ms = ms.min(end_ms);
+                }
+                Some(ms)
             }
+            None => (elapsed_ms > 0).then_some(elapsed_ms),
+        }
+    }
+
+    /// Remember where held media must begin when it is released.
+    fn hold_start_position(&mut self, object: &str, elapsed_ms: u64) {
+        match self.media_start_position(object, elapsed_ms) {
+            Some(ms) => {
+                self.st.media_pending_seek.insert(object.to_owned(), ms);
+            }
+            None => {
+                self.st.media_pending_seek.remove(object);
+            }
+        }
+    }
+
+    /// The seek held media was waiting for, sent right after its `Play`.
+    pub(super) fn release_pending_seek(&mut self, object: &str, out: &mut Vec<Effect>) {
+        if let Some(ms) = self.st.media_pending_seek.remove(object) {
             out.push(Effect::MediaSeek {
                 object: object.to_owned(),
                 ms,
@@ -3788,6 +3861,9 @@ impl<'c> Player<'c> {
         let Some(slide) = self.slides.get(self.st.slide).copied() else {
             return;
         };
+        if self.is_reviewing() {
+            return; // like `tick`, a frozen review slide ignores the clock silently
+        }
         if self.seekbar_locked() {
             warn(out, "the seekbar is locked on this slide; seek refused");
             return;
@@ -4041,8 +4117,15 @@ impl<'c> Player<'c> {
                 None => {
                     // `start_autoplay` emits the mapped seek for a trimmed
                     // object; untrimmed objects keep their explicit seek.
+                    let before = out.len();
                     self.start_autoplay(&obj.id, offset, out);
-                    if trim.is_none() {
+                    // `start_autoplay` may already have sent the seek.
+                    let seeked = out.get(before..).is_some_and(|new| {
+                        new.iter().any(
+                            |e| matches!(e, Effect::MediaSeek { object, .. } if *object == obj.id),
+                        )
+                    });
+                    if trim.is_none() && !seeked {
                         out.push(Effect::MediaSeek {
                             object: obj.id.clone(),
                             ms: media_ms,

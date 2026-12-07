@@ -269,6 +269,12 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     cx.with_field("question", |cx| {
         let mut ids = BTreeSet::new();
         for c in &q.choices {
+            if !valid_name(&c.id) {
+                cx.err(format!(
+                    "choice id {:?} must be 1-128 chars of [A-Za-z0-9_-]",
+                    c.id
+                ));
+            }
             if !ids.insert(c.id.as_str()) {
                 cx.err(format!("duplicate choice id {:?}", c.id));
                 if cx.should_stop() {

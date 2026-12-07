@@ -59,8 +59,11 @@ pub(crate) fn web_object_pdf_link_pos(
 pub(crate) fn web_object_sandbox(
     source: &coursecraft_course::WebSource,
     trusted: bool,
+    single_file: bool,
 ) -> Option<&'static str> {
-    if web_object_is_pdf(source) {
+    // The sandbox blocks the browser's PDF viewer, so a PDF is shown without it
+    // only when its folder holds nothing else (publish sets `single_file`).
+    if web_object_is_pdf(source) && single_file {
         return None;
     }
     match source {

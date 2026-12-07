@@ -51,15 +51,24 @@ impl Player<'_> {
     /// Scene index (course order) of each play-order slide. A drawn bank
     /// question belongs to the scene it is drawn into.
     fn play_scenes(&self) -> Vec<Option<usize>> {
+        let scene_of = |id: &str| {
+            self.course
+                .scenes
+                .iter()
+                .position(|sc| sc.slides.iter().any(|s| s.id == id))
+        };
+        // A drawn bank slide takes the scene of the draw slide that drew it.
+        let origins: std::collections::BTreeMap<&str, &str> =
+            crate::draw::play_order_with_origin(self.course, self.st.draw_seed)
+                .into_iter()
+                .filter_map(|(slide, origin)| Some((slide.id.as_str(), origin?.id.as_str())))
+                .collect();
         let mut current = None;
         self.slides
             .iter()
             .map(|slide| {
-                let own = self
-                    .course
-                    .scenes
-                    .iter()
-                    .position(|sc| sc.slides.iter().any(|s| s.id == slide.id));
+                let own = scene_of(&slide.id)
+                    .or_else(|| origins.get(slide.id.as_str()).and_then(|o| scene_of(o)));
                 if own.is_some() {
                     current = own;
                 }

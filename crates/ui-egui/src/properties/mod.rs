@@ -6131,7 +6131,9 @@ fn show_object_properties(
                 actions_to_run,
             );
         }
-        ObjectKind::Web { source, trusted } => {
+        ObjectKind::Web {
+            source, trusted, ..
+        } => {
             let p = coursecraft_render::palette(ui.ctx());
             inspector_row(ui, "Source", |ui| {
                 // Wraps so "Folder" moves under "Web address" in a narrow inspector.
