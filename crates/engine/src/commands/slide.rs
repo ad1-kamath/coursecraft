@@ -1897,6 +1897,7 @@ fn remap_action(action: &mut Action, r: &Remap<'_>) -> bool {
         },
         Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object } => remap_media_object(object, r),
         Action::ChangeState { object, .. }
         | Action::StartTimer { timer: object }

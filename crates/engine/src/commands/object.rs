@@ -950,6 +950,7 @@ fn action_references_target(action: &Action, target_id: &str) -> bool {
         Action::ChangeState { object, .. }
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
         | Action::Emphasize { object, .. } => object == target_id,

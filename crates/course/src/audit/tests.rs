@@ -2003,3 +2003,36 @@ fn media_that_start_hidden_do_not_need_autoplay_control() {
         assert!(!has(&course, "autoplay-control"), "{initial} {eye}");
     }
 }
+
+#[test]
+fn m76_s4_toggle_media_satisfies_autoplay_control_audit() {
+    let mut course = empty_course();
+    slide(&mut course)
+        .objects
+        .push(audio("narration", true, Some("n.vtt")));
+    assert!(
+        has(&course, "autoplay-control"),
+        "autoplay audio without control should warn"
+    );
+
+    slide(&mut course).triggers.push(Trigger {
+        action: Action::ToggleMedia {
+            object: "narration".to_owned(),
+        },
+        when: Event::Click {
+            object: "narration".to_owned(),
+        },
+        condition: None,
+        disabled: true,
+    });
+    assert!(
+        has(&course, "autoplay-control"),
+        "disabled ToggleMedia trigger must not suppress autoplay-control"
+    );
+
+    slide(&mut course).triggers[0].disabled = false;
+    assert!(
+        !has(&course, "autoplay-control"),
+        "enabled ToggleMedia trigger should satisfy autoplay-control"
+    );
+}

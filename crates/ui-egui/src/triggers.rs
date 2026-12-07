@@ -189,12 +189,12 @@ fn target_display_name(slide: &Slide, target_id: &str) -> String {
 /// without relying on scrolling (the popup still scrolls when the window is smaller).
 #[must_use]
 pub fn combo_popup_height(ctx: &egui::Context) -> f32 {
-    (ctx.content_rect().height() * 0.8).max(200.0)
+    (ctx.content_rect().height() * 0.85).max(200.0)
 }
 
 /// A [`egui::ComboBox`] whose popup is tall enough to show long lists in full and has a minimum width.
 fn tall_combo<'a>(ui: &Ui, id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
-    crate::widgets::styled_combo(ui, id_salt, 140.0)
+    crate::widgets::styled_combo(ui, id_salt, 140.0).height(combo_popup_height(ui.ctx()))
 }
 
 /// Display name of a layer on `slide` (its name if non-empty, otherwise its id).
@@ -372,6 +372,9 @@ pub fn describe_action(action: &Action, slide: &Slide) -> String {
         Action::PlayMedia { object } => format!("Play media {}", media_object_name(slide, object)),
         Action::PauseMedia { object } => {
             format!("Pause media {}", media_object_name(slide, object))
+        }
+        Action::ToggleMedia { object } => {
+            format!("Play/pause media {}", media_object_name(slide, object))
         }
         Action::StopMedia { object } => format!("Stop media {}", media_object_name(slide, object)),
         Action::PauseTimeline { timeline } => format!("Pause {}", timeline_name(slide, timeline)),
@@ -681,6 +684,7 @@ fn row_highlight(trigger: &Trigger, target: &str) -> Option<RowHighlight> {
         Action::ChangeState { object, .. }
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
         | Action::Emphasize { object, .. } => object == target,
@@ -924,6 +928,7 @@ pub enum ActionTag {
     SetVariable,
     PlayMedia,
     PauseMedia,
+    ToggleMedia,
     StopMedia,
     PauseTimeline,
     ResumeTimeline,
@@ -957,6 +962,7 @@ impl ActionTag {
             Self::SetVariable => "Set variable",
             Self::PlayMedia => "Play media",
             Self::PauseMedia => "Pause media",
+            Self::ToggleMedia => "Play/pause media",
             Self::StopMedia => "Stop media",
             Self::PauseTimeline => "Pause timeline",
             Self::ResumeTimeline => "Resume timeline",
@@ -980,7 +986,7 @@ impl ActionTag {
         }
     }
 
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::JumpToSlide,
         Self::ShowLayer,
         Self::HideLayer,
@@ -988,6 +994,7 @@ impl ActionTag {
         Self::SetVariable,
         Self::PlayMedia,
         Self::PauseMedia,
+        Self::ToggleMedia,
         Self::StopMedia,
         Self::PauseTimeline,
         Self::ResumeTimeline,
@@ -1393,6 +1400,10 @@ impl TriggerFormState {
                 s.action_tag = ActionTag::PauseMedia;
                 s.media_object = object.clone();
             }
+            Action::ToggleMedia { object } => {
+                s.action_tag = ActionTag::ToggleMedia;
+                s.media_object = object.clone();
+            }
             Action::StopMedia { object } => {
                 s.action_tag = ActionTag::StopMedia;
                 s.media_object = object.clone();
@@ -1650,6 +1661,9 @@ impl TriggerFormState {
                 object: self.media_object.clone(),
             },
             ActionTag::PauseMedia => Action::PauseMedia {
+                object: self.media_object.clone(),
+            },
+            ActionTag::ToggleMedia => Action::ToggleMedia {
                 object: self.media_object.clone(),
             },
             ActionTag::StopMedia => Action::StopMedia {
@@ -2845,6 +2859,7 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 tall_combo(ui, "trigger_action_combo")
                     .selected_text(form.action_tag.name())
                     .show_ui(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
                         for tag in ActionTag::ALL {
                             ui.selectable_value(&mut form.action_tag, tag, tag.name());
                         }
@@ -3285,7 +3300,10 @@ pub(crate) fn render_action_fields(
                 }
             }
         }
-        ActionTag::PlayMedia | ActionTag::PauseMedia | ActionTag::StopMedia => {
+        ActionTag::PlayMedia
+        | ActionTag::PauseMedia
+        | ActionTag::ToggleMedia
+        | ActionTag::StopMedia => {
             if !is_valid_media_target(slide, course, &form.media_object) {
                 form.media_object = first_media_object_id(slide, course).unwrap_or_default();
             }
@@ -3554,6 +3572,22 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                         }
                     });
             });
+            if form.event_tag == EventKindTag::Click
+                && slide.object(&form.event_object).is_some_and(|(obj, _)| {
+                    matches!(obj.kind, coursecraft_course::ObjectKind::Video { .. })
+                })
+            {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(tl!(
+                            "A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it."
+                        ))
+                        .small()
+                        .color(coursecraft_render::palette(ui.ctx()).text_secondary),
+                    )
+                    .wrap(),
+                );
+            }
         }
         EventKindTag::MarkerOpened | EventKindTag::MarkerClosed => {
             if !is_valid_marker_target(slide, &form.event_object) {

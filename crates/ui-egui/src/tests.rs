@@ -22493,3 +22493,130 @@ fn m76_s3_publish_note_skips_pdf_web_object() {
         "local PDF web objects omit sandbox and must not be flagged as locked down"
     );
 }
+
+#[test]
+fn m76_s4_trigger_form_toggle_media_round_trip_and_summary() {
+    use coursecraft_course::{Action, Event as CourseEvent};
+
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let vid: Object = serde_json::from_value(serde_json::json!({
+        "id": "vid-1",
+        "name": "Intro Video",
+        "kind": { "type": "video", "src": "v.mp4", "autoplay": false },
+        "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+    }))
+    .expect("video object");
+    course
+        .slide_mut("s-tabs")
+        .expect("s-tabs")
+        .objects
+        .push(vid);
+
+    let mut harness = TestHarness::new(course);
+    open_trigger_form(&mut harness, false);
+
+    let mut form = harness.editor.ui.trigger_form.take().expect("form");
+    form.action_tag = ActionTag::ToggleMedia;
+    form.media_object = "vid-1".to_owned();
+    form.event_tag = EventKindTag::Click;
+    form.event_object = "btn-next".to_owned();
+    assert!(form.commit_ok(&mut harness.editor));
+
+    let slide = harness
+        .editor
+        .session
+        .course
+        .slide("s-tabs")
+        .expect("s-tabs");
+    let trigger = slide
+        .triggers
+        .iter()
+        .find(|t| {
+            t.action
+                == Action::ToggleMedia {
+                    object: "vid-1".to_owned(),
+                }
+        })
+        .expect("ToggleMedia trigger added");
+    assert_eq!(
+        trigger.when,
+        CourseEvent::Click {
+            object: "btn-next".to_owned()
+        }
+    );
+
+    let round_trip =
+        TriggerFormState::from_existing(0, trigger, slide, None, &harness.editor.session.course);
+    assert_eq!(round_trip.action_tag, ActionTag::ToggleMedia);
+    assert_eq!(round_trip.media_object, "vid-1");
+    assert_eq!(
+        round_trip
+            .build_trigger(&harness.editor.session.course)
+            .expect("build trigger")
+            .action,
+        trigger.action
+    );
+
+    let summary = crate::triggers::describe_action(&trigger.action, slide);
+    assert!(
+        summary.starts_with("Play/pause media"),
+        "unexpected summary: {summary}"
+    );
+}
+
+#[test]
+fn m76_s4_trigger_editor_shows_note_for_click_on_video_only() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let vid: Object = serde_json::from_value(serde_json::json!({
+        "id": "vid-1",
+        "name": "Intro Video",
+        "kind": { "type": "video", "src": "v.mp4", "autoplay": false },
+        "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+    }))
+    .expect("video object");
+    course
+        .slide_mut("s-tabs")
+        .expect("s-tabs")
+        .objects
+        .push(vid);
+
+    let mut harness = TestHarness::new(course);
+    open_trigger_form(&mut harness, false);
+
+    let note = "A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it.";
+
+    // Click on video -> note is visible.
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_tag = EventKindTag::Click;
+        form.event_object = "vid-1".to_owned();
+    }
+    harness.idle_frame();
+    assert!(
+        harness.find_text(note).is_some(),
+        "expected video click note when Click targets a video"
+    );
+
+    // Switch event to HoverStart -> note disappears.
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_tag = EventKindTag::HoverStart;
+    }
+    harness.idle_frame();
+    assert!(
+        harness.find_text(note).is_none(),
+        "note must not appear for HoverStart"
+    );
+
+    // Switch back to Click, target button -> note stays hidden.
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_tag = EventKindTag::Click;
+        form.event_object = "btn-next".to_owned();
+    }
+    harness.idle_frame();
+    assert!(
+        harness.find_text(note).is_none(),
+        "note must not appear when Click targets a non-video"
+    );
+}

@@ -1352,6 +1352,7 @@ impl<'c> Player<'c> {
             } => self.set_variable(variable, *op, value.as_ref(), q, out),
             Action::PlayMedia { object } => self.play_media(object, out),
             Action::PauseMedia { object } => self.pause_media(object, out),
+            Action::ToggleMedia { object } => self.toggle_media(object, out),
             Action::StopMedia { object } => self.stop_media(object, out),
             Action::MoveOnPath { object, path } => self.move_on_path(object, path, out),
             Action::Emphasize { object, emphasis } => self.emphasize(object, emphasis, out),
@@ -1976,6 +1977,29 @@ impl<'c> Player<'c> {
             object: object.to_owned(),
             op: MediaOp::Pause,
         });
+    }
+
+    fn toggle_media(&mut self, object: &str, out: &mut Vec<Effect>) {
+        if object == BACKGROUND_AUDIO_ID {
+            if self.course.background_audio.is_none() {
+                warn(out, "the course has no background audio");
+                return;
+            }
+            if self.st.background.playing {
+                self.pause_media(object, out);
+            } else {
+                self.play_media(object, out);
+            }
+            return;
+        }
+        if self.check_media_target(object, out).is_none() {
+            return;
+        }
+        if self.st.media_playback.get(object) == Some(&MediaPlaybackState::Playing) {
+            self.pause_media(object, out);
+        } else {
+            self.play_media(object, out);
+        }
     }
 
     fn stop_media(&mut self, object: &str, out: &mut Vec<Effect>) {
@@ -3084,11 +3108,7 @@ impl<'c> Player<'c> {
         self.process(&mut q, out, trace.as_deref_mut());
 
         if is_video && !has_author_click_trigger && self.st.epoch == epoch && !self.st.exited {
-            if self.st.media_playback.get(id) == Some(&MediaPlaybackState::Playing) {
-                self.pause_media(id, out);
-            } else {
-                self.play_media(id, out);
-            }
+            self.toggle_media(id, out);
         }
 
         // Built-in states apply after the click's triggers, and only if those

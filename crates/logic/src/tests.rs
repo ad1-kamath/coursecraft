@@ -18595,3 +18595,192 @@ fn m74_s2_revisit_resume_keeps_saved_position_and_reset_starts_at_zero() {
     });
     assert_eq!(p.seek_info().elapsed_ms, 0);
 }
+
+#[test]
+fn m76_s4_toggle_media_from_stopped_playing_and_paused() {
+    let c: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "toggle-media",
+        "title": "Toggle media",
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "S1",
+                "objects": [
+                    {
+                        "id": "vid",
+                        "name": "Video",
+                        "kind": {
+                            "type": "video",
+                            "src": "v.mp4",
+                            "autoplay": false,
+                            "trim": { "start_ms": 3000, "end_ms": 9000 }
+                        },
+                        "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+                    },
+                    {
+                        "id": "btn",
+                        "name": "Toggle",
+                        "kind": { "type": "button", "label": "Toggle" },
+                        "frame": { "x": 0.0, "y": 200.0, "w": 120.0, "h": 40.0 }
+                    }
+                ],
+                "triggers": [{
+                    "when": { "event": "click", "object": "btn" },
+                    "action": { "action": "toggle_media", "object": "vid" }
+                }]
+            }]
+        }]
+    }))
+    .expect("course");
+
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+
+    // Stopped -> Play (with MediaSeek to trim.start_ms).
+    let fx = p.handle(&click("btn"));
+    assert!(has(&fx, &media_effect("vid", MediaOp::Play)), "{fx:?}");
+    assert!(has(&fx, &seek_effect("vid", 3000)), "{fx:?}");
+    assert!(p.is_media_playing("vid"));
+
+    // Playing -> Pause.
+    let fx = p.handle(&click("btn"));
+    assert!(has(&fx, &media_effect("vid", MediaOp::Pause)), "{fx:?}");
+    assert_eq!(p.media_state("vid"), Some(MediaPlaybackState::Paused));
+
+    // Paused -> Play.
+    let fx = p.handle(&click("btn"));
+    assert!(has(&fx, &media_effect("vid", MediaOp::Play)), "{fx:?}");
+    assert!(p.is_media_playing("vid"));
+}
+
+#[test]
+fn m76_s4_toggle_media_resumes_held_cue() {
+    let mut c = pause_cue_course(false);
+    c.scenes[0].slides[0]
+        .triggers
+        .push(coursecraft_course::Trigger {
+            when: coursecraft_course::Event::Click {
+                object: "play".into(),
+            },
+            action: Action::ToggleMedia {
+                object: "vid".into(),
+            },
+            condition: None,
+            disabled: false,
+        });
+    // Remove the original play_media trigger on "play" so only toggle_media runs.
+    c.scenes[0].slides[0].triggers.retain(|t| {
+        !matches!(
+            (&t.when, &t.action),
+            (
+                coursecraft_course::Event::Click { object: w },
+                Action::PlayMedia { .. }
+            ) if w == "play"
+        )
+    });
+
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+
+    let fx = p.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 1500.0,
+    });
+    assert_eq!(cue_effects(&fx), vec!["c1".to_owned()]);
+    assert_eq!(p.media_state("vid"), Some(MediaPlaybackState::PausedAtCue));
+
+    let fx = p.handle(&click("play"));
+    assert!(has(&fx, &seek_effect("vid", 1000)), "{fx:?}");
+    assert!(has(&fx, &media_effect("vid", MediaOp::Play)), "{fx:?}");
+    assert!(cue_effects(&fx).is_empty(), "held cue must not re-fire");
+    assert!(p.is_media_playing("vid"));
+}
+
+#[test]
+fn m76_s4_toggle_media_background_audio_and_invalid_target() {
+    let c_bg: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "bg-toggle",
+        "title": "BG toggle",
+        "background_audio": { "src": "bg.mp3", "volume": 0.5, "loop": true },
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "S1",
+                "objects": [{
+                    "id": "btn",
+                    "name": "Toggle BG",
+                    "kind": { "type": "button", "label": "Toggle" },
+                    "frame": { "x": 0.0, "y": 0.0, "w": 120.0, "h": 40.0 }
+                }],
+                "triggers": [{
+                    "when": { "event": "click", "object": "btn" },
+                    "action": { "action": "toggle_media", "object": "Course.BackgroundAudio" }
+                }]
+            }]
+        }]
+    }))
+    .expect("bg course");
+
+    let mut p = Player::new(&c_bg).expect("player");
+    let fx = p.handle(&Input::Start);
+    assert!(has(
+        &fx,
+        &media_effect("Course.BackgroundAudio", MediaOp::Play)
+    ));
+
+    let fx = p.handle(&click("btn"));
+    assert!(has(
+        &fx,
+        &media_effect("Course.BackgroundAudio", MediaOp::Pause)
+    ));
+
+    let fx = p.handle(&click("btn"));
+    assert!(has(
+        &fx,
+        &media_effect("Course.BackgroundAudio", MediaOp::Play)
+    ));
+
+    // Invalid (non-media) target emits Effect::Warning and no Effect::Media.
+    let c_bad: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "invalid-toggle",
+        "title": "Invalid toggle",
+        "scenes": [{
+            "id": "sc",
+            "title": "S",
+            "slides": [{
+                "id": "s1",
+                "title": "S1",
+                "objects": [{
+                    "id": "btn",
+                    "name": "Bad",
+                    "kind": { "type": "button", "label": "Bad" },
+                    "frame": { "x": 0.0, "y": 0.0, "w": 120.0, "h": 40.0 }
+                }],
+                "triggers": [{
+                    "when": { "event": "click", "object": "btn" },
+                    "action": { "action": "toggle_media", "object": "btn" }
+                }]
+            }]
+        }]
+    }))
+    .expect("bad course");
+
+    let mut p_bad = Player::new_unvalidated(&c_bad);
+    p_bad.handle(&Input::Start);
+    let fx = p_bad.handle(&click("btn"));
+    assert!(
+        fx.iter().any(|e| matches!(e, Effect::Warning { .. })),
+        "expected Warning effect, got {fx:?}"
+    );
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::Media { .. })),
+        "must not emit Media effect for non-media target, got {fx:?}"
+    );
+}

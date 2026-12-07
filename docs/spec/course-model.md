@@ -132,7 +132,7 @@ A course may carry one track that plays across every slide:
 
 - `src` is a non-empty relative path under `media/` following the same safe-relative-path rule as every other media source.
 - `volume` is a finite number in `0.0..=1.0`, default `0.5`. `loop` defaults to `true`. Both are omitted from JSON when default, so a course without background audio serializes unchanged.
-- The runtime addresses it with the reserved media object id `Course.BackgroundAudio`. The dot keeps it apart from every valid user object id; `play_media`, `pause_media`, `stop_media` and `media_ends` accept it only when the course has background audio. See [triggers.md](triggers.md#background-audio).
+- The runtime addresses it with the reserved media object id `Course.BackgroundAudio`. The dot keeps it apart from every valid user object id; `play_media`, `pause_media`, `toggle_media`, `stop_media` and `media_ends` accept it only when the course has background audio. See [triggers.md](triggers.md#background-audio).
 - The player resolves the reserved id to this file and its volume; publishing packages the file like any other media reference.
 
 ### Lottie animations
@@ -140,7 +140,7 @@ A course may carry one track that plays across every slide:
 A `lottie` object plays a `.json` or `.lottie` file under `media/` through the shared media runtime. `loop` defaults to `true`, `autoplay` to `true`, and `speed` to `1`; all three are omitted from JSON when default, so existing courses stay byte-identical.
 
 - `speed` is finite and clamped into `0.1..=4` when a file loads and when `object.set_lottie` stores it. The player advances the animation at `elapsed × speed`.
-- Triggers `play_media`, `pause_media` and `stop_media` act on a Lottie object exactly as they do on audio and video. An `autoplay` animation starts when its timeline reaches `timing.start_ms`. `media_ends` fires at the end of a non-looping run; a looping animation never ends.
+- Triggers `play_media`, `pause_media`, `toggle_media` and `stop_media` act on a Lottie object exactly as they do on audio and video. An `autoplay` animation starts when its timeline reaches `timing.start_ms`. `media_ends` fires at the end of a non-looping run; a looping animation never ends.
 - Playback position belongs to `coursecraft-logic` (`PlayerState.media_clocks`), is runtime-only, and is never encoded in `suspend_data`. A paused animation keeps its position; a stopped one forgets it and shows frame 0 again.
 - The animation is fitted into the object frame preserving its aspect ratio, then rotated, flipped and faded like any object. The canvas, thumbnails and static renders show frame 0; preview and the player follow the media clock, and offscreen player mode advances it with `--at-ms`.
 - A `.lottie` file is a zip containing `animations/*.json` and `manifest.json`; the first animation entry is used. Images embedded in the animation are not drawn in this step.
@@ -768,7 +768,7 @@ Pair ids and hotspot region ids follow the id rule below (1–128 characters of 
       { "object_state": { "object": "tab2", "state": "visited", "is": false } } ] } }
 ```
 
-Actions: `jump_to_slide {target: "next"|"previous"|{"id": …}}`, `show_layer`, `hide_layer`, `change_state`, `set_variable {variable, op, value}` (`value` a literal, `{"variable": name}` or `{"random": {"min", "max"}}`), `play/pause/stop_media`, `pause/resume_timeline {timeline?: "slide" | {"layer": id}}` (the owner's timeline when omitted), `submit_question`, `submit_results`, `complete_course {status}`, `exit_course`, `open_url` (http(s) and mailto only), `move_on_path {object, path}`, `emphasize {object, emphasis}` (an `Emphasis` record played from now; its `start_ms` is ignored), `run_javascript {code}`, `lightbox_slide {slide}` and `close_lightbox`.
+Actions: `jump_to_slide {target: "next"|"previous"|{"id": …}}`, `show_layer`, `hide_layer`, `change_state`, `set_variable {variable, op, value}` (`value` a literal, `{"variable": name}` or `{"random": {"min", "max"}}`), `play/pause/toggle/stop_media`, `pause/resume_timeline {timeline?: "slide" | {"layer": id}}` (the owner's timeline when omitted), `submit_question`, `submit_results`, `complete_course {status}`, `exit_course`, `open_url` (http(s) and mailto only), `move_on_path {object, path}`, `emphasize {object, emphasis}` (an `Emphasis` record played from now; its `start_ms` is ignored), `run_javascript {code}`, `lightbox_slide {slide}` and `close_lightbox`.
 
 Events: `timeline_starts`, `timeline_ends`, `timeline_reaches {ms}` (each with optional `layer`), `click`, `hover_start`, `hover_end`, `media_ends`, `state_changes {object, to?}`, `variable_changes`, `key_pressed {key, object?}`, `dropped_on {object, target}`, `objects_intersect {a, b}`, `objects_stop_intersecting {a, b}`, `submit`, `choice_selected {choice?}` (the slide question's choice becomes selected; no `choice` = any), `animation_completes {object, path?}`.
 

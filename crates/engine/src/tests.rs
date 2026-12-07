@@ -17619,3 +17619,116 @@ fn view_set_last_publish_keeps_legacy_quality_and_starts_new_courses_at_scorm12(
         ("web", Some(70))
     );
 }
+
+#[test]
+fn m76_s4_toggle_media_cleanup_on_delete_and_remap_on_duplicate() {
+    let mut s = Session::blank("Test");
+    let slide_id = s.course.scenes[0].slides[0].id.clone();
+
+    ok(
+        &mut s,
+        "course.set_background_audio",
+        json!({ "src": "bg.mp3" }),
+    );
+    let vid_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide_id,
+            "kind": { "type": "video", "src": "v.mp4", "autoplay": false },
+            "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("vid id")
+        .to_owned();
+    let btn_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide_id,
+            "kind": { "type": "button", "label": "Toggle" },
+            "frame": { "x": 0.0, "y": 200.0, "w": 120.0, "h": 40.0 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("btn id")
+        .to_owned();
+
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": slide_id,
+            "trigger": {
+                "when": { "event": "click", "object": btn_id },
+                "action": { "action": "toggle_media", "object": vid_id }
+            }
+        }),
+    );
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": slide_id,
+            "trigger": {
+                "when": { "event": "click", "object": btn_id },
+                "action": { "action": "toggle_media", "object": "Course.BackgroundAudio" }
+            }
+        }),
+    );
+
+    // Duplicate the slide: the video target must be remapped to the new video id,
+    // while Course.BackgroundAudio must be preserved.
+    let dup_id = ok(&mut s, "slide.duplicate", json!({ "slide": slide_id }))["id"]
+        .as_str()
+        .expect("dup slide id")
+        .to_owned();
+    let dup_slide = s.course.slide(&dup_id).expect("dup slide");
+    let dup_vid_id = dup_slide
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Video { .. }))
+        .expect("dup video")
+        .id
+        .clone();
+    assert_ne!(dup_vid_id, vid_id);
+    assert!(dup_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object } if object == &dup_vid_id
+        )
+    }));
+    assert!(dup_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object }
+                if object == coursecraft_course::BACKGROUND_AUDIO_ID
+        )
+    }));
+
+    // Delete the original video: its toggle_media trigger is removed, and undo restores both.
+    ok(
+        &mut s,
+        "object.delete",
+        json!({ "slide": slide_id, "object": vid_id }),
+    );
+    let orig_slide = s.course.slide(&slide_id).expect("orig slide");
+    assert!(!orig_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object } if object == &vid_id
+        )
+    }));
+    assert_eq!(orig_slide.triggers.len(), 1);
+
+    s.undo().expect("undo delete");
+    let restored_slide = s.course.slide(&slide_id).expect("restored slide");
+    assert_eq!(restored_slide.triggers.len(), 2);
+    assert!(restored_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object } if object == &vid_id
+        )
+    }));
+}

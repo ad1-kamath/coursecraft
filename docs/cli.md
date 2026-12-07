@@ -557,6 +557,8 @@ A trigger may use `run_javascript`:
 
 The code is at most 64 KiB and validation warns that it runs only in the published course. `CourseCraft.getVar(name)`, `CourseCraft.setVar(name, value)` and `CourseCraft.jump(slideId)` are available there; `setVar` writes go back through the runtime so `variable_changes` triggers fire. `simulate` prints the effect as `run_javascript`; the desktop player and preview ignore it. See [triggers.md](spec/triggers.md#run-javascript).
 
+Media triggers (`play_media`, `pause_media`, `toggle_media`, `stop_media`) accept audio, video, Lottie, or `Course.BackgroundAudio` via `trigger.add` and `trigger.update`. `toggle_media` pauses a playing target and plays a paused or stopped target. See [triggers.md](spec/triggers.md#media).
+
 ### Paths
 
 A `path` is a line, curve, freeform, scribble or connector. `object.add` and `object.update` take it like any other kind:

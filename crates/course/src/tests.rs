@@ -9840,3 +9840,98 @@ fn m76_s2_normalize_youtube_edge_cases_and_fragment_time() {
         Some("https://www.youtube.com/embed/videoseries?list=PL12345".to_owned())
     );
 }
+
+#[test]
+fn m76_s4_toggle_media_serde_and_validation() {
+    let raw = r#"{"action":"toggle_media","object":"vid1"}"#;
+    let parsed: crate::Action = serde_json::from_str(raw).expect("parse toggle_media");
+    assert_eq!(
+        parsed,
+        crate::Action::ToggleMedia {
+            object: "vid1".into()
+        }
+    );
+    let back = serde_json::to_string(&parsed).expect("serialize toggle_media");
+    assert_eq!(back, raw);
+
+    let mut c = Course::from_json(HELLO).unwrap();
+    let slide = c.slide_mut("s-intro").unwrap();
+    for (id, kind) in [
+        (
+            "aud1",
+            serde_json::json!({"type": "audio", "src": "a.mp3", "autoplay": false}),
+        ),
+        (
+            "vid1",
+            serde_json::json!({"type": "video", "src": "v.mp4", "autoplay": false}),
+        ),
+        (
+            "lot1",
+            serde_json::json!({"type": "lottie", "src": "l.json", "autoplay": false}),
+        ),
+        ("btn1", serde_json::json!({"type": "button", "label": "Go"})),
+    ] {
+        let obj: crate::Object = serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": id,
+            "kind": kind,
+            "frame": { "x": 0.0, "y": 0.0, "w": 100.0, "h": 40.0 }
+        }))
+        .unwrap();
+        slide.objects.push(obj);
+    }
+
+    for valid_id in ["aud1", "vid1", "lot1"] {
+        let mut c2 = c.clone();
+        c2.slide_mut("s-intro").unwrap().triggers.push(Trigger {
+            when: Event::TimelineStarts { layer: None },
+            action: crate::Action::ToggleMedia {
+                object: valid_id.into(),
+            },
+            condition: None,
+            disabled: false,
+        });
+        assert!(errors(&c2).is_empty(), "{valid_id}: {:?}", errors(&c2));
+    }
+
+    // Course.BackgroundAudio: invalid when unset, valid when set.
+    let mut c_bg = c.clone();
+    c_bg.slide_mut("s-intro").unwrap().triggers.push(Trigger {
+        when: Event::TimelineStarts { layer: None },
+        action: crate::Action::ToggleMedia {
+            object: crate::BACKGROUND_AUDIO_ID.into(),
+        },
+        condition: None,
+        disabled: false,
+    });
+    assert!(
+        errors(&c_bg)
+            .iter()
+            .any(|m| m.contains("the course has no background audio")),
+        "{:?}",
+        errors(&c_bg)
+    );
+    c_bg.background_audio = Some(crate::BackgroundAudio {
+        src: "music.mp3".into(),
+        volume: 0.5,
+        looping: true,
+    });
+    assert!(errors(&c_bg).is_empty(), "{:?}", errors(&c_bg));
+
+    // Reject missing object and non-media object.
+    for bad_id in ["missing-id", "btn1"] {
+        let mut c_bad = c.clone();
+        c_bad.slide_mut("s-intro").unwrap().triggers.push(Trigger {
+            when: Event::TimelineStarts { layer: None },
+            action: crate::Action::ToggleMedia {
+                object: bad_id.into(),
+            },
+            condition: None,
+            disabled: false,
+        });
+        assert!(
+            !errors(&c_bad).is_empty(),
+            "{bad_id} should fail validation"
+        );
+    }
+}
