@@ -343,7 +343,12 @@ fn var_compare(
             let (name, kind) = course_var(ex, &r)?;
             let value = match tb {
                 "var" => {
-                    let (other, _) = course_var(ex, &variable(vb.as_str()?))?;
+                    // Variables of different kinds never compare equal at run time
+                    // (`triggers.md` › Conditions): not expressible.
+                    let (other, other_kind) = course_var(ex, &variable(vb.as_str()?))?;
+                    if other_kind != kind {
+                        return None;
+                    }
                     json!({ "variable": other })
                 }
                 "boolean" | "string" | "number" => literal(kind, vb),

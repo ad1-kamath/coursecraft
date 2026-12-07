@@ -167,16 +167,29 @@ fn package(files: &[(&str, Vec<u8>)]) -> Package {
     Package::open(&zip(&refs), &Limits::default()).unwrap()
 }
 
-const DATA: &str = r#"{"scenes":[{"slides":[]}],"it":"it's"}"#;
+/// A `data.js` whose one scene names the slides `ids` and whose `assetLib` names `assets`.
+fn data_with(ids: &[&str], assets: serde_json::Value) -> String {
+    let slides: Vec<_> = ids.iter().map(|id| json!({ "id": id })).collect();
+    json!({ "scenes": [{ "slides": slides }], "assetLib": assets }).to_string()
+}
 
 #[test]
 fn read_collects_the_data_files() {
+    let d = json!({
+        "scenes": [{ "slides": [{ "id": "5kQwInvent9" }] }],
+        "assetLib": [
+            { "id": 1, "url": "story_content/6abc.js", "captions": "story_content/6abc_captions.js" },
+            { "id": 2, "url": "./story_content/user.js" }
+        ],
+        "it": "it's"
+    })
+    .to_string();
     let pkg = package(&[
-        ("html5/data/js/data.js", encode("data", DATA)),
+        ("html5/data/js/data.js", encode("data", &d)),
         ("html5/data/js/frame.js", encode("frame", "{}")),
         ("html5/data/js/paths.js", encode("paths", r#"{"Lib":{}}"#)),
         (
-            "html5/data/js/5kNFm3h9uun.js",
+            "html5/data/js/5kQwInvent9.js",
             encode("slide", r#"{"title":"t"}"#),
         ),
         (
@@ -195,11 +208,85 @@ fn read_collects_the_data_files() {
     let p: Published = read(&pkg, &mut notes).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(p.data["it"], "it's");
-    assert_eq!(p.slides.keys().collect::<Vec<_>>(), ["5kNFm3h9uun"]);
-    assert_eq!(p.slides["5kNFm3h9uun"]["title"], "t");
+    assert_eq!(p.slides.keys().collect::<Vec<_>>(), ["5kQwInvent9"]);
+    assert_eq!(p.slides["5kQwInvent9"]["title"], "t");
     assert_eq!(p.paths.unwrap()["Lib"], json!({}));
     assert_eq!(p.svg["story_content/6abc.js"], "<svg/>");
     assert!(p.captions.contains_key("story_content/6abc_captions.js"));
+}
+
+#[test]
+fn files_data_js_does_not_name_are_not_decoded() {
+    let d = json!({
+        "scenes": [
+            { "slides": [{ "id": "a1" }, { "id": "x9", "html5url": "html5/data/js/b2.js" }] },
+            { "isMessageScene": true, "slides": [{ "id": "m1" }] }
+        ],
+        "slideBank": { "slides": [{ "id": "q3" }] },
+        "assetLib": [{ "id": 1, "url": "story_content/used.js" }]
+    })
+    .to_string();
+    let svg = |id: &str| format!("window.globalProvideSvgData('{id}', \"<svg/>\");").into_bytes();
+    let pkg = package(&[
+        ("html5/data/js/data.js", encode("data", &d)),
+        ("html5/data/js/a1.js", encode("slide", "{}")),
+        ("html5/data/js/b2.js", encode("slide", "{}")),
+        ("html5/data/js/q3.js", encode("slide", "{}")),
+        ("html5/data/js/m1.js", encode("slide", "{}")),
+        // Not named anywhere: never decoded, so its junk is not even counted.
+        ("html5/data/js/stray.js", b"junk".to_vec()),
+        ("html5/data/js/other.js", encode("slide", "{}")),
+        ("story_content/used.js", svg("u")),
+        ("story_content/unused.js", svg("n")),
+        ("story_content/unused_captions.js", b"junk".to_vec()),
+    ]);
+    let mut notes = Vec::new();
+    let p = read(&pkg, &mut notes).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(p.slides.keys().collect::<Vec<_>>(), ["a1", "b2", "q3"]);
+    assert_eq!(p.svg.keys().collect::<Vec<_>>(), ["story_content/used.js"]);
+    assert!(p.captions.is_empty());
+    // Only the first `slides` records have their files decoded.
+    let caps = Caps {
+        slides: 2,
+        ..Caps::default()
+    };
+    let p = read_with(&pkg, &mut notes, &caps).unwrap();
+    assert_eq!(p.slides.keys().collect::<Vec<_>>(), ["a1", "b2"]);
+}
+
+#[test]
+fn the_decoded_bytes_cap_leaves_files_out_with_one_note() {
+    let d = data_with(
+        &["s1", "s2", "s3"],
+        json!([{ "id": 1, "url": "story_content/p.js" }]),
+    );
+    let slide = encode("slide", r#"{"title":"0123456789"}"#);
+    let pkg = package(&[
+        ("html5/data/js/data.js", encode("data", &d)),
+        ("html5/data/js/s1.js", slide.clone()),
+        ("html5/data/js/s2.js", slide.clone()),
+        ("html5/data/js/s3.js", slide.clone()),
+        (
+            "story_content/p.js",
+            b"window.globalProvideSvgData('p', \"<svg/>\");".to_vec(),
+        ),
+    ]);
+    let caps = Caps {
+        total: slide.len() as u64 * 2,
+        ..Caps::default()
+    };
+    let mut notes = Vec::new();
+    let p = read_with(&pkg, &mut notes, &caps).unwrap();
+    assert_eq!(p.slides.keys().collect::<Vec<_>>(), ["s1", "s2"]);
+    assert!(p.svg.is_empty());
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0]
+            .detail
+            .contains("limit of 0 MiB per import; 2 slide, picture or caption files"),
+        "{notes:?}"
+    );
 }
 
 #[test]
@@ -207,7 +294,11 @@ fn read_is_none_without_scenes_or_data() {
     let mut notes = Vec::new();
     let no_data = package(&[("story.html", b"x".to_vec())]);
     assert!(read(&no_data, &mut notes).is_none());
-    assert!(notes.is_empty());
+    assert_eq!(notes.len(), 1);
+    assert!(
+        notes[0].detail.contains("html5/data/js/data.js"),
+        "{notes:?}"
+    );
     for body in [
         encode("data", "{}"),
         encode("data", r#"{"scenes":{}}"#),
@@ -224,8 +315,9 @@ fn read_is_none_without_scenes_or_data() {
 
 #[test]
 fn over_limit_sizes_are_left_out() {
+    let d = data_with(&["big", "ok"], json!([]));
     let pkg = package(&[
-        ("html5/data/js/data.js", encode("data", DATA)),
+        ("html5/data/js/data.js", encode("data", &d)),
         (
             "html5/data/js/big.js",
             encode("slide", r#"{"title":"padding padding"}"#),
@@ -240,6 +332,7 @@ fn over_limit_sizes_are_left_out() {
         data: 1 << 20,
         slide: 50,
         paths: 30,
+        ..Caps::default()
     };
     let mut notes = Vec::new();
     let p = read_with(&pkg, &mut notes, &caps).unwrap();
@@ -255,8 +348,9 @@ fn over_limit_sizes_are_left_out() {
 
 #[test]
 fn slide_files_of_the_wrong_kind_or_shape_are_counted() {
+    let d = data_with(&["a", "b", "c", "sub/d", "data"], json!([]));
     let pkg = package(&[
-        ("html5/data/js/data.js", encode("data", DATA)),
+        ("html5/data/js/data.js", encode("data", &d)),
         ("html5/data/js/a.js", encode("data", "{}")),
         ("html5/data/js/b.js", b"junk".to_vec()),
         ("html5/data/js/c.js", encode("slide", "{}")),

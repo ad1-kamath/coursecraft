@@ -11,12 +11,13 @@ use coursecraft_course::{Size, ValueKind};
 use craft_html::{Lexer, Token, unescape};
 use serde_json::{Value, json};
 
+use super::limits::{Budgets, Caps, MAX_IMPORT_CONDITION_NODES, MAX_IMPORT_EXPANDED_ACTIONS};
 use super::{Published, questions};
 use crate::build::{Ctx, finish, manifest_language, manifest_mastery};
 use crate::manifest::Manifest;
 use crate::package::{Package, resolve};
 use crate::report::Note;
-use crate::{Imported, Limits, ScormVersion};
+use crate::{Imported, Limits, ScormImportError, ScormVersion};
 
 /// Longest slide or scene title kept, in characters.
 pub(crate) const MAX_TITLE_CHARS: usize = 200;
@@ -39,7 +40,11 @@ pub(crate) fn import(
     carried: &[Note],
 ) -> Result<Imported, Vec<Note>> {
     let mut notes = carried.to_vec();
-    let Some(published) = super::read(pkg, &mut notes) else {
+    let caps = Caps {
+        slides: limits.max_slides,
+        ..Caps::default()
+    };
+    let Some(published) = super::read_with(pkg, &mut notes, &caps) else {
         return Err(notes);
     };
     let mut cx = Ctx::new(pkg, manifest, limits, notes.clone());
@@ -47,7 +52,8 @@ pub(crate) fn import(
         Ok(doc) => match finish(cx, &doc, version) {
             Ok(imported) => return Ok(imported),
             Err(e) => format!(
-                "The course rebuilt from the published data could not be used ({e}), so the package was not rebuilt."
+                "The course rebuilt from the published data could not be used ({}), so the package was not rebuilt.",
+                brief(&e)
             ),
         },
         Err(why) => why,
@@ -57,6 +63,52 @@ pub(crate) fn import(
         detail: why,
     });
     Err(notes)
+}
+
+/// `n` with a comma between groups of three digits.
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Most validation problems named in the fallback note.
+const MAX_PROBLEMS_SHOWN: usize = 5;
+
+#[cfg(test)]
+#[test]
+fn notes_name_few_problems_and_group_digits() {
+    assert_eq!(grouped(500_000), "500,000");
+    assert_eq!(grouped(5_000_000), "5,000,000");
+    assert_eq!(grouped(12), "12");
+    let many = ScormImportError::Invalid((1..=8).map(|n| format!("p{n}")).collect());
+    assert_eq!(
+        brief(&many),
+        "The imported course is not valid: p1; p2; p3; p4; p5; and 3 more"
+    );
+    let few = ScormImportError::Invalid(vec!["p1".into()]);
+    assert_eq!(brief(&few), few.to_string());
+}
+
+/// `e` for a note: a validation failure names its first few problems and counts the rest.
+fn brief(e: &ScormImportError) -> String {
+    match e {
+        ScormImportError::Invalid(problems) if problems.len() > MAX_PROBLEMS_SHOWN => {
+            let shown = problems.get(..MAX_PROBLEMS_SHOWN).unwrap_or_default();
+            format!(
+                "The imported course is not valid: {}; and {} more",
+                shown.join("; "),
+                problems.len() - MAX_PROBLEMS_SHOWN
+            )
+        }
+        other => other.to_string(),
+    }
 }
 
 /// The course document rebuilt from `published`, or why it could not be.
@@ -298,6 +350,10 @@ pub(crate) struct Build<'a, 'p> {
     pub(crate) if_vars: Vec<String>,
     /// Candidate names given out for those variables so far.
     if_seq: usize,
+    /// The course names of the author variables, so generated names never take one.
+    var_names: HashSet<String>,
+    /// What is left of the import-wide trigger budgets.
+    pub(crate) budgets: Budgets,
     /// The published id of the slide being built.
     pub(crate) at_slide: Option<String>,
     /// The slide file of the slide being built.
@@ -334,6 +390,8 @@ impl<'a, 'p> Build<'a, 'p> {
             shape_cache: super::shapes::ShapeCache::default(),
             if_vars: Vec::new(),
             if_seq: 0,
+            var_names: HashSet::new(),
+            budgets: Budgets::start(),
             at_slide: None,
             at_file: None,
             questions: super::questions::Stats::default(),
@@ -345,6 +403,7 @@ impl<'a, 'p> Build<'a, 'p> {
     /// before any slide is built. Gives the course `variables` and `quiz` values.
     pub(crate) fn prepare(&mut self, mastery: Option<f64>) -> (Vec<Value>, Option<Value>) {
         let variables = self.variables();
+        self.var_names = self.vars.values().map(|v| v.name.clone()).collect();
         let quiz = self.quiz(mastery);
         (variables, quiz)
     }
@@ -355,7 +414,7 @@ impl<'a, 'p> Build<'a, 'p> {
         loop {
             self.if_seq += 1;
             let name = format!("Import_If_{}", self.if_seq);
-            if !self.vars.values().any(|v| v.name == name) {
+            if !self.var_names.contains(&name) {
                 return name;
             }
         }
@@ -606,6 +665,14 @@ impl<'a, 'p> Build<'a, 'p> {
 
     /// Notes that concern the whole course, once every slide is built.
     fn course_notes(&mut self) {
+        if self.budgets.spent {
+            self.note(format!(
+                "The triggers passed the import's limit of {} expanded actions or {} condition \
+                 nodes; the triggers past it were left out.",
+                grouped(MAX_IMPORT_EXPANDED_ACTIONS),
+                grouped(MAX_IMPORT_CONDITION_NODES)
+            ));
+        }
         if self.size_mismatches > 0 {
             let (w, h) = (self.size.w, self.size.h);
             let n = self.size_mismatches;

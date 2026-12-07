@@ -395,7 +395,7 @@ fn motion_paths_are_noted() {
         0,
         json!([
             anim(
-                "5d3sqeSFG8o",
+                "5zzTestId7x",
                 1000,
                 json!([{ "position": absolute_path() }])
             ),

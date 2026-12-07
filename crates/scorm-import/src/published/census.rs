@@ -848,7 +848,7 @@ mod tests {
                 "html5/data/js/data.js",
                 &enc("data", r#"{"scenes":[],"title":"Secret title"}"#),
             ),
-            ("html5/data/js/5kNFm3h9uun.js", &enc("slide", slide)),
+            ("html5/data/js/5kQwInvent9.js", &enc("slide", slide)),
             ("html5/lib/scripts/player.js", b"SECRETPLAYER"),
         ])
     }
@@ -858,8 +858,8 @@ mod tests {
         assert_eq!(classify_str(""), Kind::Empty);
         assert_eq!(classify_str("onrelease"), Kind::Token);
         assert_eq!(classify_str("#FFAA00"), Kind::Color);
-        assert_eq!(classify_str("5kNFm3h9uun"), Kind::Id);
-        assert_eq!(classify_str("txt__default_5kNFm3h9uun"), Kind::Id);
+        assert_eq!(classify_str("5kQwInvent9"), Kind::Id);
+        assert_eq!(classify_str("txt__default_5kQwInvent9"), Kind::Id);
         assert_eq!(classify_str("story_content/x.png"), Kind::Path);
         assert_eq!(classify_str("<p>x</p>"), Kind::Markup);
         assert_eq!(classify_str("Hello there"), Kind::Text);
@@ -876,7 +876,7 @@ mod tests {
             assert!(!private_field(f), "{f}");
         }
         assert!(vocabulary_key("slideLayers"));
-        assert!(!vocabulary_key("5kNFm3h9uun"));
+        assert!(!vocabulary_key("5kQwInvent9"));
         assert!(!vocabulary_key("My Title"));
     }
 
@@ -914,7 +914,7 @@ mod tests {
             assert!(!all.contains("Private words"), "{all}");
             assert!(!all.contains("Secret title"), "{all}");
             assert!(!all.contains("Same"), "{all}");
-            assert!(!all.contains("5kNFm3h9uun"), "{all}");
+            assert!(!all.contains("5kQwInvent9"), "{all}");
             assert!(!all.contains("SECRETPLAYER"), "{all}");
         }
         // The slide's `objects` array of kind-tagged objects links to the kind nodes.
@@ -954,13 +954,13 @@ mod tests {
         // A parent key that is not a node (the node table overflowed) and carries an id.
         let mut parents = BTreeMap::new();
         parents.insert("QwErTyUiOpA.field".to_string(), 1);
-        parents.insert("5kNFm3h9uun".to_string(), 1);
+        parents.insert("5kQwInvent9".to_string(), 1);
         parents.insert("vectorshape".to_string(), 1);
         let shown = c.visible(&parents);
         assert_eq!(shown.keys().collect::<Vec<_>>(), ["vectorshape"]);
         // Separators other than `.` do not hide an id-shaped run.
         for name in [
-            "foo_5kNFm3h9uunX",
+            "foo_5kQwInvent9X",
             "a-AbCdEfGhIjK",
             "x:QwErTyUiOpAz",
             "#root.QwErTyUiOpAzB",
@@ -986,12 +986,12 @@ mod tests {
     fn id_keyed_maps_fold_into_one_field() {
         let mut c = Census::new();
         c.add_package(&package(
-            r#"{"map":{"5kNFm3h9uun":{"kind":"a"},"6defRt9XQEP":{"kind":"a"}},"nodes":[{"nodeType":"g","children":[{"nodeType":"path"}]}]}"#,
+            r#"{"map":{"5kQwInvent9":{"kind":"a"},"6zzMadeUp42":{"kind":"a"}},"nodes":[{"nodeType":"g","children":[{"nodeType":"path"}]}]}"#,
         ))
         .unwrap();
         let all = c.to_markdown(1) + &c.to_json(1);
-        assert!(!all.contains("5kNFm3h9uun"), "{all}");
-        assert!(!all.contains("6defRt9XQEP"), "{all}");
+        assert!(!all.contains("5kQwInvent9"), "{all}");
+        assert!(!all.contains("6zzMadeUp42"), "{all}");
         assert!(all.contains("`*`"), "{all}");
         assert!(all.contains("## `#svg`"), "{all}");
     }

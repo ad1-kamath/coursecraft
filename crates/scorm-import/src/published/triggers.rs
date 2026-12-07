@@ -200,7 +200,11 @@ pub(crate) fn prepare(at: &mut SlideCx, layers: &[LayerOut<'_>]) {
             );
         }
     }
-    // Plain groups: every built object under the group's published path.
+    // Plain groups: every built object under the group's published path. The sources sorted
+    // by path, so each group's members are one range.
+    let mut by_path: Vec<(&str, &String)> =
+        at.sources.iter().map(|(id, p)| (p.as_str(), id)).collect();
+    by_path.sort_unstable();
     for g in &at.groups {
         if t.groups.contains_key(&g.id) || t.objects.contains_key(&g.id) {
             continue;
@@ -210,11 +214,13 @@ pub(crate) fn prepare(at: &mut SlideCx, layers: &[LayerOut<'_>]) {
         };
         let prefix = format!("{path}.");
         let mut members: Vec<String> = Vec::new();
-        let mut ids: Vec<&String> = at
-            .sources
+        let from = by_path.partition_point(|(p, _)| *p < prefix.as_str());
+        let mut ids: Vec<&String> = by_path
+            .get(from..)
+            .unwrap_or_default()
             .iter()
-            .filter(|(_, p)| p.starts_with(&prefix))
-            .map(|(id, _)| id)
+            .take_while(|(p, _)| p.starts_with(&prefix))
+            .map(|(_, id)| *id)
             .collect();
         ids.sort();
         for id in ids {
@@ -914,6 +920,12 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                 self.left_out(BUDGET, 1);
                 return;
             }
+            // The import-wide budget: one course note once it is spent.
+            let Some(left) = self.b.budgets.actions.checked_sub(1) else {
+                self.b.budgets.spent = true;
+                return;
+            };
+            self.b.budgets.actions = left;
             self.b.at.trig.expanded += 1;
             match a.get("kind").and_then(Value::as_str).unwrap_or("") {
                 "exe_actiongroup" => self.call(a, scope, cond, depth, ifs, stack, out),
@@ -1029,8 +1041,16 @@ impl<'v> Ex<'_, '_, '_, 'v> {
         self.charge_nodes(n)
     }
 
-    /// Charge `n` condition nodes to the slide's budget; `false` once it is spent.
+    /// Charge `n` condition nodes to the slide's and the import's budgets; `false` once
+    /// either is spent.
     pub(crate) fn charge_nodes(&mut self, n: usize) -> bool {
+        let budgets = &mut self.b.budgets;
+        let Some(left) = budgets.cond_nodes.checked_sub(n) else {
+            budgets.cond_nodes = 0;
+            budgets.spent = true;
+            return false;
+        };
+        budgets.cond_nodes = left;
         let trig = &mut self.b.at.trig;
         trig.cond_nodes = trig.cond_nodes.saturating_add(n);
         trig.cond_nodes <= MAX_SLIDE_CONDITION_NODES

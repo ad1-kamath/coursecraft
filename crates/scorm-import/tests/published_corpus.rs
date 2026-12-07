@@ -158,7 +158,6 @@ fn every_published_storyline_package_is_rebuilt() {
                 continue;
             }
         };
-        rebuilt += 1;
         let course = &imported.course;
         let first = imported.report.notes.first().map(|n| n.detail.as_str());
         if !first.is_some_and(|n| n.starts_with("Rebuilt from a package published from Storyline"))
@@ -168,6 +167,8 @@ fn every_published_storyline_package_is_rebuilt() {
             ));
             continue;
         }
+        // Only real rebuilds count.
+        rebuilt += 1;
         let errors = course
             .validate()
             .iter()

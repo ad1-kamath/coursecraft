@@ -1151,3 +1151,106 @@ fn copies_of_a_large_test_are_charged_against_the_budget() {
         notes(&i)
     );
 }
+
+#[test]
+fn a_compare_of_two_variables_of_different_kinds_is_left_out() {
+    let vars = json!([
+        { "name": "Score", "type": "number", "value": 0 },
+        { "name": "Best", "type": "number", "value": 0 },
+        { "name": "Name", "type": "string", "value": "" },
+    ]);
+    let b = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([
+                if_action(
+                    compare("_player.#Score", "var", "eq", json!("_player.#Best"), "var"),
+                    json!([hide("6ButtonAbcd")]),
+                    json!([])
+                ),
+                if_action(
+                    compare("_player.#Score", "var", "eq", json!("_player.#Name"), "var"),
+                    json!([show("6ButtonAbcd")]),
+                    json!([])
+                )
+            ])
+        )]),
+    );
+    let i = pkg(&[slide("a1", vec![b], json!([]))], vars, json!([]), vec![]);
+    let ts = triggers(&i);
+    assert_eq!(ts.len(), 1, "{ts:#?}");
+    assert_eq!(
+        ts[0]["condition"],
+        json!({ "compare": { "variable": "Score", "op": "eq", "value": { "variable": "Best" } } })
+    );
+    assert!(has_note(
+        &i,
+        "Left out: 1 triggers under a condition CourseCraft cannot express."
+    ));
+}
+
+#[test]
+fn the_import_wide_trigger_budgets_leave_the_rest_out_with_one_note() {
+    use super::limits::{Budgets, TEST_BUDGETS};
+    let click = |id: &str| {
+        button(
+            id,
+            0,
+            json!([ev("onrelease", json!([hide(id), show(id), hide(id)]))]),
+        )
+    };
+    let files = [
+        slide("a1", vec![click("6ButtonAbcd")], json!([])),
+        slide("a2", vec![click("6ButtonBcde")], json!([])),
+    ];
+    let low = |actions, cond_nodes| {
+        TEST_BUDGETS.with(|b| {
+            b.set(Some(Budgets {
+                actions,
+                cond_nodes,
+                spent: false,
+            }));
+        });
+    };
+    // Four actions: the first slide's three, then one of the second's.
+    low(4, usize::MAX);
+    let i = pkg(&files, json!([]), json!([]), vec![]);
+    let first = slide_json(&i, 0)["triggers"].as_array().unwrap().len();
+    let second = slide_json(&i, 1)["triggers"].as_array().unwrap().len();
+    assert_eq!((first, second), (3, 1));
+    let budget_notes = notes(&i)
+        .iter()
+        .filter(|n| n.contains("limit of 500,000 expanded actions"))
+        .count();
+    assert_eq!(budget_notes, 1, "{:#?}", notes(&i));
+    // Condition nodes: an if on the second slide finds the budget spent.
+    let vars = json!([{ "name": "Score", "type": "number", "value": 0 }]);
+    let iffy = button(
+        "6ButtonBcde",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([if_action(
+                compare("_player.#Score", "var", "gt", json!(1), "number"),
+                json!([hide("6ButtonBcde")]),
+                json!([])
+            )])
+        )]),
+    );
+    low(usize::MAX, 0);
+    let i = pkg(
+        &[slide("a1", vec![iffy], json!([]))],
+        vars,
+        json!([]),
+        vec![],
+    );
+    TEST_BUDGETS.with(|b| b.set(None));
+    assert!(triggers(&i).is_empty());
+    assert!(
+        has_note(&i, "5,000,000 condition nodes"),
+        "{:#?}",
+        notes(&i)
+    );
+}
