@@ -54,6 +54,8 @@ const MAX_POINTS: f64 = 1_000.0;
 const MAX_DRAWS: usize = 100;
 /// Longest prompt or choice text kept, in characters.
 const MAX_TEXT_CHARS: usize = 2_000;
+/// Most choices of one radio group that get radio triggers (n² triggers).
+const MAX_RADIOS_PER_SET: usize = 20;
 /// Most states an object keeps (the course limit).
 const MAX_STATES: usize = coursecraft_course::MAX_STATES_PER_OBJECT;
 
@@ -574,20 +576,24 @@ pub(crate) fn slide_question(
         }
     }
     drags(b, &mut draft, &items);
-    if fits(b, &draft) {
-        *slide = draft;
-    } else {
-        if made.take().is_some() {
-            b.slide_note(
-                "The question was not rebuilt: it does not fit CourseCraft's question rules."
-                    .to_owned(),
-            );
-        }
-        // The slide without the question, with its draggable objects when those fit.
-        let mut d = slide.clone();
-        drags(b, &mut d, &HashSet::new());
-        if fits(b, &d) {
-            *slide = d;
+    // Only errors the slide did not have before count against the question.
+    if draft != *slide {
+        let baseline = errors(b, slide);
+        if fits(b, &draft, &baseline) {
+            *slide = draft;
+        } else {
+            if made.take().is_some() {
+                b.slide_note(
+                    "The question was not rebuilt: it does not fit CourseCraft's question rules."
+                        .to_owned(),
+                );
+            }
+            // The slide without the question, with its draggable objects when those fit.
+            let mut d = slide.clone();
+            drags(b, &mut d, &HashSet::new());
+            if d != *slide && fits(b, &d, &baseline) {
+                *slide = d;
+            }
         }
     }
     waiting_drops(b, slide);
@@ -665,26 +671,38 @@ fn question(
         .collect();
     let survey = it.get("issurvey").and_then(Value::as_bool) == Some(true);
     let ix = Index::of(slide);
+    let mut radio = false;
     let mut q = match ty {
         "multiplechoice" | "multipleresponse" | "truefalse" => {
             match from_objects(b, &ix, slide, &choices, &answers, survey)? {
                 Some(q) => {
-                    if ty != "multipleresponse" {
-                        radios(b, &ix, slide, &choices);
-                    }
+                    radio = ty != "multipleresponse";
                     q
                 }
-                None => listed(ty, it, &choices, &answers)?,
+                None => listed(ty, it, &choices, &answers, survey)?,
             }
         }
         "matching" if !statements.is_empty() => {
             match drag_drop(b, &ix, &choices, &statements, &answers)? {
                 Some(q) => q,
                 None => {
-                    let q = matching(it, &choices, &statements, &answers)?;
-                    if choices.iter().any(|c| ix.target(b, c.id).is_some()) {
+                    let mut q = matching(it, &choices, &statements, &answers)?;
+                    let items: Vec<String> = choices
+                        .iter()
+                        .filter_map(|c| ix.target(b, c.id).map(|(id, _)| id))
+                        .collect();
+                    if !items.is_empty() {
+                        // The player draws the list where the items were; the items go, and
+                        // the slide's own text stays the prompt.
+                        if let Some(frame) = cover(b, &ix, slide, &items) {
+                            q.insert("frame".into(), frame);
+                        }
+                        for id in &items {
+                            start_hidden(slide, id);
+                        }
+                        q.insert("prompt".into(), json!(""));
                         b.slide_note(
-                            "The drag-and-drop question's items are groups or sit on a layer, which CourseCraft cannot drag, so the player shows it as a matching list over the slide; check its layout."
+                            "The drag-and-drop question's items are groups or sit on a layer, which CourseCraft cannot drag, so the items are hidden and the player shows a matching list in their place; check its layout."
                                 .to_owned(),
                         );
                     }
@@ -743,7 +761,7 @@ fn question(
         q.insert("scoring".into(), json!("partial"));
     }
     // Quiz membership: a quiz that lists slides scores only those.
-    let pid = it_slide_id(b);
+    let pid = b.at_slide.clone();
     let in_quiz = b.quiz_slides.is_empty()
         || pid
             .as_deref()
@@ -764,14 +782,18 @@ fn question(
             }
         }
     }
-    submits(b, slide, it, &enablers);
+    // Submit first, so the radio helpers can never take its room under the trigger limit.
+    let mut refused = submits(b, slide, it, &enablers);
+    if radio {
+        refused += radios(b, &ix, slide, &choices);
+    }
+    if refused > 0 {
+        b.slide_note(format!(
+            "{refused} question triggers were left out: the slide is past the limit of 2,000 triggers."
+        ));
+    }
     slide.insert("question".into(), Value::Object(q));
     Ok((kind, scored, layers))
-}
-
-/// The published id of the slide being built.
-fn it_slide_id(b: &Build<'_, '_>) -> Option<String> {
-    b.at_slide.clone()
 }
 
 /// Whether the quiz scores partly right answers (`scoretype: partial`).
@@ -935,6 +957,7 @@ fn listed(
     it: &Value,
     choices: &[Part<'_>],
     answers: &[Answer<'_>],
+    survey: bool,
 ) -> Result<Map<String, Value>, String> {
     if choices.len() > MAX_ROWS {
         return Err(format!("it has more than {MAX_ROWS} choices"));
@@ -961,7 +984,32 @@ fn listed(
             json!({ "id": format!("c{}", i + 1), "text": text, "correct": correct })
         })
         .collect();
+    let mut rows = rows;
     let correct = rows.iter().filter(|c| c["correct"] == json!(true)).count();
+    if survey && correct == 0 && rows.len() >= 2 {
+        // A survey has no right answer: a pick-one scale is `likert`, anything else counts
+        // every choice as right. Either way it is not scored (`practice`).
+        if ty != "multipleresponse" && rows.len() <= 11 {
+            for r in rows.iter_mut() {
+                if let Some(m) = r.as_object_mut() {
+                    m.remove("correct");
+                }
+            }
+            let mut q = Map::new();
+            q.insert("kind".into(), json!("likert"));
+            q.insert("prompt".into(), json!(prompt(it)));
+            q.insert("choices".into(), Value::Array(rows));
+            return Ok(q);
+        }
+        for r in rows.iter_mut() {
+            r["correct"] = json!(true);
+        }
+        let mut q = Map::new();
+        q.insert("kind".into(), json!("multiple_response"));
+        q.insert("prompt".into(), json!(prompt(it)));
+        q.insert("choices".into(), Value::Array(rows));
+        return Ok(q);
+    }
     if rows.len() < 2 || correct == 0 {
         return Err("it has no correct choice among two or more".to_owned());
     }
@@ -1283,10 +1331,10 @@ fn scan(
                 let st = a.get("condition").and_then(|c| c.get("statement"));
                 let test = st.and_then(|s| attempt_test(s, iid));
                 if let Some((op, n)) = test {
-                    // The limit: `lt n`/`gte n` say n attempts; `lte n`/`gt n` say n (on a
-                    // correct answer `lte n` is "any attempt up to n").
+                    // The limit: `lt n`/`gte n` say n attempts; `lte n`/`gt n` (the same test as
+                    // `lt n+1`/`gte n+1`) say n + 1.
                     let at = match op {
-                        "gt" => n + 1.0,
+                        "gt" | "lte" => n + 1.0,
                         _ => n,
                     };
                     if !correct || limit.is_none() {
@@ -1402,7 +1450,8 @@ fn submits(
     slide: &mut Map<String, Value>,
     it: &Value,
     enablers: &[(String, Option<String>)],
-) {
+) -> usize {
+    let mut refused = 0usize;
     let iid = it.get("id").and_then(Value::as_str).unwrap_or("");
     let mut seen: HashSet<(Option<String>, Option<String>)> = HashSet::new();
     let evals: Vec<(Option<String>, Option<String>)> =
@@ -1423,7 +1472,7 @@ fn submits(
             }
         };
         let t = json!({ "action": { "action": "submit_question" }, "when": when });
-        push_trigger(slide, layer.as_deref(), t);
+        refused += usize::from(!push_trigger(slide, layer.as_deref(), t));
         let Some(o) = object.filter(|o| starts_disabled(slide, o)) else {
             continue;
         };
@@ -1437,7 +1486,7 @@ fn submits(
                 "when": { "event": "click", "object": c },
                 "condition": { "object_state": { "object": o, "state": "disabled", "is": true } },
             });
-            push_trigger(slide, l.as_deref(), t);
+            refused += usize::from(!push_trigger(slide, l.as_deref(), t));
         }
     }
     if player {
@@ -1445,6 +1494,52 @@ fn submits(
             "The question was submitted with the player's Submit button; CourseCraft has no such button, so add one with a submit_question trigger."
                 .to_owned(),
         );
+    }
+    refused
+}
+
+/// The part of the slide the objects (or interactive groups' members) `ids` cover, clamped to
+/// the slide: `{x, y, w, h}`.
+fn cover(
+    b: &Build<'_, '_>,
+    ix: &Index,
+    slide: &mut Map<String, Value>,
+    ids: &[String],
+) -> Option<Value> {
+    let members: HashSet<String> = ids.iter().flat_map(|id| ix.members(id)).collect();
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for r in records_mut(slide) {
+        let Some(id) = r.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if !members.contains(id) {
+            continue;
+        }
+        let f = &r["frame"];
+        let n = |k: &str| f.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+        let (Some(x), Some(y), Some(w), Some(h)) = (n("x"), n("y"), n("w"), n("h")) else {
+            continue;
+        };
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x + w);
+        y1 = y1.max(y + h);
+    }
+    let (sw, sh) = (f64::from(b.size.w), f64::from(b.size.h));
+    let (x0, y0) = (x0.clamp(0.0, sw), y0.clamp(0.0, sh));
+    let (x1, y1) = (x1.clamp(0.0, sw), y1.clamp(0.0, sh));
+    (x1 - x0 >= 1.0 && y1 - y0 >= 1.0)
+        .then(|| json!({ "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0 }))
+}
+
+/// Start the object or group record `id` hidden.
+fn start_hidden(slide: &mut Map<String, Value>, id: &str) {
+    for r in records_mut(slide) {
+        if r.get("id").and_then(Value::as_str) == Some(id)
+            && let Some(m) = r.as_object_mut()
+        {
+            m.insert("initial_state".into(), json!("hidden"));
+        }
     }
 }
 
@@ -1490,8 +1585,17 @@ fn enable(slide: &mut Map<String, Value>, id: &str) {
 }
 
 /// A pick-one question's choices act as radio buttons: a click on one clears the others of
-/// its `radioGroup` that are selected.
-fn radios(b: &Build<'_, '_>, ix: &Index, slide: &mut Map<String, Value>, choices: &[Part<'_>]) {
+/// its `radioGroup` that are selected, and a click on the selected one keeps it selected. A
+/// click selects the choice first; on a click of the selected one, the built-in click turns it
+/// back to normal and a `state_changes` trigger selects it again when no other choice of the
+/// group is selected. At most [`MAX_RADIOS_PER_SET`] choices of a group
+/// get these triggers. Gives how many triggers the slide limit refused.
+fn radios(
+    b: &Build<'_, '_>,
+    ix: &Index,
+    slide: &mut Map<String, Value>,
+    choices: &[Part<'_>],
+) -> usize {
     let published = published_objects(b);
     let mut groups: BTreeMap<String, Vec<(String, Option<String>)>> = BTreeMap::new();
     for c in choices {
@@ -1506,12 +1610,22 @@ fn radios(b: &Build<'_, '_>, ix: &Index, slide: &mut Map<String, Value>, choices
             .unwrap_or("")
             .to_owned();
         let members = groups.entry(group).or_default();
-        if !members.iter().any(|(m, _)| m == &id) {
+        if !members.iter().any(|(m, _)| m == &id) && members.len() < MAX_RADIOS_PER_SET {
             members.push((id, layer));
         }
     }
-    for members in groups.values() {
+    let mut refused = 0usize;
+    let selected = |o: &str, is: bool| json!({ "object_state": { "object": o, "state": "selected", "is": is } });
+    for members in groups.values().filter(|m| m.len() > 1) {
         for (a, layer) in members {
+            // Select the clicked choice first, so the cleared ones see it selected (and the
+            // built-in click, seeing a change, leaves it alone).
+            let t = json!({
+                "action": { "action": "change_state", "object": a, "state": "selected" },
+                "when": { "event": "click", "object": a },
+                "condition": selected(a, false),
+            });
+            refused += usize::from(!push_trigger(slide, layer.as_deref(), t));
             for (other, _) in members {
                 if other == a {
                     continue;
@@ -1519,25 +1633,38 @@ fn radios(b: &Build<'_, '_>, ix: &Index, slide: &mut Map<String, Value>, choices
                 let t = json!({
                     "action": { "action": "change_state", "object": other, "state": "normal" },
                     "when": { "event": "click", "object": a },
-                    "condition": { "object_state": { "object": other, "state": "selected", "is": true } },
+                    "condition": selected(other, true),
                 });
-                push_trigger(slide, layer.as_deref(), t);
+                refused += usize::from(!push_trigger(slide, layer.as_deref(), t));
             }
+            let none_other: Vec<Value> = members
+                .iter()
+                .filter(|(o, _)| o != a)
+                .map(|(o, _)| selected(o, false))
+                .collect();
+            let t = json!({
+                "action": { "action": "change_state", "object": a, "state": "selected" },
+                "when": { "event": "state_changes", "object": a, "to": "normal" },
+                "condition": all(none_other),
+            });
+            refused += usize::from(!push_trigger(slide, layer.as_deref(), t));
         }
     }
+    refused
 }
 
-/// Add trigger `t` to the base layer or to `layer`, within the slide's trigger limit.
-fn push_trigger(slide: &mut Map<String, Value>, layer: Option<&str>, t: Value) {
+/// Add trigger `t` to the base layer or to `layer`, within the slide's trigger limit. `false`
+/// when it was not added.
+fn push_trigger(slide: &mut Map<String, Value>, layer: Option<&str>, t: Value) -> bool {
     if serde_json::from_value::<coursecraft_course::Trigger>(t.clone()).is_err() {
-        return;
+        return false;
     }
     let mut count = list(slide.get("triggers")).len();
     for l in list(slide.get("layers")) {
         count += list(l.get("triggers")).len();
     }
     if count >= MAX_TRIGGERS_PER_SLIDE {
-        return;
+        return false;
     }
     let target = match layer {
         None => Some(slide),
@@ -1556,8 +1683,10 @@ fn push_trigger(slide: &mut Map<String, Value>, layer: Option<&str>, t: Value) {
             .or_insert_with(|| Value::Array(Vec::new()));
         if let Value::Array(list) = list {
             list.push(t);
+            return true;
         }
     }
+    false
 }
 
 // ------------------------------------------------------------------ draggable objects
@@ -1677,9 +1806,19 @@ fn waiting_drops(b: &mut Build<'_, '_>, slide: &Map<String, Value>) {
 
 // ------------------------------------------------------------------ the check
 
-/// Whether `slide` keeps the course's question and drag rules (checked on its own, without
-/// its triggers).
-fn fits(b: &Build<'_, '_>, slide: &Map<String, Value>) -> bool {
+/// Whether `slide` has no validation error that `baseline` (the slide before the question)
+/// does not have.
+fn fits(b: &Build<'_, '_>, slide: &Map<String, Value>, baseline: &Option<HashSet<String>>) -> bool {
+    match (errors(b, slide), baseline) {
+        (Some(now), Some(before)) => now.is_subset(before),
+        (Some(now), None) => now.is_empty(),
+        (None, _) => false,
+    }
+}
+
+/// The validation errors of `slide` checked on its own, without its triggers (they may name
+/// other slides and course variables), as `path: message`. `None` when it does not load.
+fn errors(b: &Build<'_, '_>, slide: &Map<String, Value>) -> Option<HashSet<String>> {
     let mut s = slide.clone();
     s.remove("triggers");
     if let Some(Value::Array(layers)) = s.get_mut("layers") {
@@ -1703,11 +1842,13 @@ fn fits(b: &Build<'_, '_>, slide: &Map<String, Value>) -> bool {
         "slide_size": { "w": b.size.w, "h": b.size.h },
         "scenes": [{ "id": "check", "title": "check", "slides": [Value::Object(s)] }],
     });
-    let Ok(course) = coursecraft_course::Course::from_json(&doc.to_string()) else {
-        return false;
-    };
-    !course.validate().into_iter().any(|i| {
-        i.severity == coursecraft_course::Severity::Error
-            && (i.path.contains("question") || i.path.contains("drag") || i.path.contains("states"))
-    })
+    let course = coursecraft_course::Course::from_json(&doc.to_string()).ok()?;
+    Some(
+        course
+            .validate()
+            .into_iter()
+            .filter(|i| i.severity == coursecraft_course::Severity::Error)
+            .map(|i| format!("{}: {}", i.path, i.message))
+            .collect(),
+    )
 }

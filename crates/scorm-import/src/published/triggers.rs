@@ -840,7 +840,7 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                     never: None,
                 },
             ];
-            if !self.charge_condition(&save[1].cond) {
+            if !self.charge_condition(&save[0].cond) || !self.charge_condition(&save[1].cond) {
                 let n = out.len().saturating_sub(start);
                 out.truncate(start);
                 self.left_out(BIG, n);

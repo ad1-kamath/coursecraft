@@ -185,12 +185,13 @@ fn choices_that_are_objects_grade_a_freeform_question_by_their_selected_state() 
         "action": { "action": "change_state", "object": "6SubmitBtn1", "state": "normal" },
         "when": { "event": "click", "object": "6ChoiceOne1" },
         "condition": { "object_state": { "object": "6SubmitBtn1", "state": "disabled", "is": true } } })));
-    // Radio buttons: a click clears the other selected choices of the group.
+    // Radio buttons: a click selects the choice (3) and clears the other selected choices of
+    // the group (6).
     let radio: Vec<&Value> = ts
         .iter()
         .filter(|t| t["condition"]["object_state"]["state"] == "selected")
         .collect();
-    assert_eq!(radio.len(), 6);
+    assert_eq!(radio.len(), 9);
     assert!(ts.contains(&json!({
         "action": { "action": "change_state", "object": "6ChoiceTwo2", "state": "normal" },
         "when": { "event": "click", "object": "6ChoiceOne1" },
@@ -705,4 +706,158 @@ fn hostile_questions_never_break_the_course() {
     assert_eq!(q["practice"], true);
     assert!(q["correct_when"]["any"].is_array());
     assert!(has_note(&i, "questions past the first on the slide"));
+}
+
+/// A choice card drawn as a `stategroup` of two shapes (an interactive group).
+fn card(id: &str, y: i64) -> Value {
+    json!({ "kind": "stategroup", "id": id, "xPos": 100, "yPos": y, "width": 200, "height": 50,
+        "actionstates": [{ "kind": "state", "name": "_default" }],
+        "objects": [shape(&format!("{id}a"), (0, 0, 200, 50), 1),
+                    shape(&format!("{id}b"), (0, 0, 20, 20), 1)] })
+}
+
+#[test]
+fn drag_cards_that_cannot_be_dragged_give_way_to_a_matching_list_in_their_place() {
+    let (r, mut f) = matching_question(false);
+    f["slideLayers"][0]["objects"] = json!([
+        card("6DragOne001", 100),
+        card("6DragTwo002", 200),
+        shape("6DropOne001", (600, 100, 100, 40), 1),
+        shape("6DropTwo002", (600, 200, 100, 40), 1),
+    ]);
+    let i = run(vec![(r, f)], json!([]), vec![]);
+    let s = slide_n(&i, 0);
+    let q = &s["question"];
+    assert_eq!(q["kind"], "matching");
+    // The list sits where the cards were, with no prompt of its own (the slide shows it).
+    assert_eq!(
+        q["frame"],
+        json!({ "x": 100.0, "y": 100.0, "w": 200.0, "h": 150.0 })
+    );
+    assert_eq!(q["prompt"], "");
+    // The cards start hidden; the drop targets stay as labels.
+    let groups = s["groups"].as_array().unwrap();
+    for g in ["6DragOne001", "6DragTwo002"] {
+        let rec = groups.iter().find(|r| r["id"] == g).unwrap();
+        assert_eq!(rec["initial_state"], "hidden", "{rec}");
+    }
+    let drop = s["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == "6DropOne001")
+        .unwrap();
+    assert_ne!(drop["initial_state"], "hidden");
+    assert!(has_note(
+        &i,
+        "the items are hidden and the player shows a matching list in their place"
+    ));
+}
+
+#[test]
+fn a_radio_choice_clicked_again_stays_selected() {
+    let (r, f) = pick_one(vec![], vec![]);
+    let i = run(vec![(r, f)], json!([]), vec![]);
+    let ts = all_triggers(&slide_n(&i, 0));
+    let sel = |o: &str, is: bool| json!({ "object_state": { "object": o, "state": "selected", "is": is } });
+    // A click selects the choice first, then clears the others.
+    let first = ts
+        .iter()
+        .position(|t| {
+            t["when"] == json!({ "event": "click", "object": "6ChoiceOne1" })
+                && t["action"]["object"] == "6ChoiceOne1"
+        })
+        .unwrap();
+    let clear = ts
+        .iter()
+        .position(|t| {
+            t["when"] == json!({ "event": "click", "object": "6ChoiceOne1" })
+                && t["action"]["object"] == "6ChoiceTwo2"
+        })
+        .unwrap();
+    assert!(first < clear);
+    assert_eq!(ts[first]["condition"], sel("6ChoiceOne1", false));
+    assert!(ts.contains(&json!({
+        "action": { "action": "change_state", "object": "6ChoiceOne1", "state": "selected" },
+        "when": { "event": "state_changes", "object": "6ChoiceOne1", "to": "normal" },
+        "condition": { "all": [sel("6ChoiceTwo2", false), sel("6ChoiceTri3", false)] } })));
+}
+
+#[test]
+fn submit_is_kept_when_the_slide_is_near_the_trigger_limit() {
+    let (r, mut f) = pick_one(vec![], vec![]);
+    // 1,995 triggers of the author's own on the Submit button's neighbour.
+    let hides: Vec<Value> = (0..1_995)
+        .map(|_| json!({ "kind": "hide", "objRef": { "type": "string", "value": "6ChoiceOne1" } }))
+        .collect();
+    let busy = with(
+        shape("6BusyButton", (700, 0, 50, 50), 1),
+        "events",
+        json!([{ "kind": "onrelease", "actions": hides }]),
+    );
+    f["slideLayers"][0]["objects"]
+        .as_array_mut()
+        .unwrap()
+        .push(busy);
+    let i = run(vec![(r, f)], json!([]), vec![]);
+    let ts = all_triggers(&slide_n(&i, 0));
+    assert_eq!(ts.len(), 2_000);
+    assert!(
+        ts.iter()
+            .any(|t| t["action"]["action"] == "submit_question")
+    );
+    assert!(has_note(&i, "question triggers were left out"));
+}
+
+#[test]
+fn lte_attempts_and_surveys_drawn_by_the_player() {
+    let iid = "6Interact01";
+    let wrong = vec![
+        attempt_if(
+            iid,
+            "lte",
+            1.0,
+            vec![show_layer("6LayerAgain", "oncomplete")],
+        ),
+        attempt_if(
+            iid,
+            "gt",
+            1.0,
+            vec![show_layer("6LayerWrong", "oncomplete")],
+        ),
+    ];
+    let (r, f) = pick_one(vec![], wrong);
+    let i = run(vec![(r, f)], json!([]), vec![]);
+    // `lte 1` is `lt 2`: two attempts.
+    assert_eq!(slide_n(&i, 0)["question"]["attempts"], 2);
+
+    let survey = |ty: &str| {
+        with(
+            interaction("6Interact02", ty, &["6NotHere001", "6NotHere002"], vec![]),
+            "issurvey",
+            json!(true),
+        )
+    };
+    let f1 = slide_file("6SlideQuest", vec![], &[]);
+    let f2 = slide_file("6SlideQues2", vec![], &[]);
+    let i = run(
+        vec![
+            (record("6SlideQuest", survey("multiplechoice")), f1),
+            (record("6SlideQues2", survey("multipleresponse")), f2),
+        ],
+        json!([]),
+        vec![],
+    );
+    let q = &slide_n(&i, 0)["question"];
+    assert_eq!(q["kind"], "likert");
+    let q = &slide_n(&i, 1)["question"];
+    assert_eq!(q["kind"], "multiple_response");
+    assert_eq!(q["practice"], true);
+    assert!(
+        q["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["correct"] == true)
+    );
 }
