@@ -118,9 +118,9 @@ inside the limit and notes the rest, or is refused with a message that says why.
 | Limit | Value |
 |---|---|
 | Package entries | 20 000 |
-| One entry inflated | 512 MiB (256 MiB in the web build) |
-| Whole package inflated | 2 GiB (512 MiB in the web build), and at most 200 x the zip's own size (never below 1 MiB) |
-| Media kept | Media and interactive-page copies together at most the whole-package limit (2 GiB; 512 MiB in the web build), so an import holds about twice the package at most; past it, the rest is left out with one note |
+| One entry inflated | 256 MiB (256 MiB in the web build) |
+| Whole package inflated | 1 GiB (512 MiB in the web build), and at most 100 x the zip's own size (never below 1 MiB) |
+| Media kept | Media and interactive-page copies together at most the whole-package limit (1 GiB; 512 MiB in the web build), so an import holds about the package size at most; past it, the rest is left out with one note |
 | Manifest items | 5 000; nesting 32 (iterative walk, no recursion on input depth) |
 | Manifest & QTI XML | 16 MiB input, 200 000 nodes; 10 000 resources per manifest, 10 000 files per resource |
 | Titles | item and organization titles cut to 200 characters |

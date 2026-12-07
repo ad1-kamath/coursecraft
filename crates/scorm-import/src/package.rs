@@ -9,7 +9,7 @@ use crate::{Limits, ScormImportError};
 
 /// The inflated entries of a package, by name.
 pub(crate) struct Package {
-    entries: Vec<(String, Vec<u8>)>,
+    entries: Vec<(String, Option<Vec<u8>>)>,
     exact: HashMap<String, usize>,
     lower: HashMap<String, usize>,
 }
@@ -17,7 +17,7 @@ pub(crate) struct Package {
 /// Floor of the expansion cap, so a tiny package of small files is never refused.
 const RATIO_FLOOR: u64 = 1024 * 1024;
 /// Most times a package may grow when inflated.
-const RATIO: u64 = 200;
+const RATIO: u64 = 100;
 
 impl Package {
     /// Index and inflate `bytes`, refusing anything over `limits` or the expansion ratio.
@@ -57,7 +57,7 @@ impl Package {
             let index = package.entries.len();
             package.exact.entry(name.clone()).or_insert(index);
             package.lower.entry(name.to_lowercase()).or_insert(index);
-            package.entries.push((name, data));
+            package.entries.push((name, Some(data)));
         }
         Ok(package)
     }
@@ -65,7 +65,13 @@ impl Package {
     /// The bytes of the entry named exactly `path`.
     pub(crate) fn get(&self, path: &str) -> Option<&[u8]> {
         let i = *self.exact.get(path)?;
-        self.entries.get(i).map(|(_, d)| d.as_slice())
+        self.entries.get(i).and_then(|(_, d)| d.as_deref())
+    }
+
+    /// Move the bytes of the entry named exactly `path` out of the package.
+    pub(crate) fn take(&mut self, path: &str) -> Option<Vec<u8>> {
+        let i = *self.exact.get(path)?;
+        self.entries.get_mut(i)?.1.take()
     }
 
     /// The stored name matching `path`: exact, else ignoring case. Query and fragment are dropped.
