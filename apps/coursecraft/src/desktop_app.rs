@@ -137,6 +137,7 @@ pub(crate) fn control_waker(
 
 impl EditorApp {
     pub(crate) fn new_desktop(course: Course, config_dir: Option<PathBuf>) -> Self {
+        let kokoro = crate::kokoro_runtime::Runtime::new(config_dir.as_deref());
         let prefs = config_dir
             .as_ref()
             .map(|d| prefs::load_prefs(d))
@@ -199,6 +200,14 @@ impl EditorApp {
         );
         editor.set_speech_source(prefs.speech_source.into());
         editor.set_system_voice(&prefs.system_voice);
+        editor.set_kokoro_settings(
+            &prefs.kokoro_voice,
+            if prefs.kokoro_speed_percent > 0 {
+                prefs.kokoro_speed_percent as f32 / 100.0
+            } else {
+                1.0
+            },
+        );
         editor.ui.show_welcome = true;
         editor.ui.has_loaded_course = false;
 
@@ -264,6 +273,7 @@ impl EditorApp {
             system_fonts_rx: Some(fonts_rx),
             system_font_index: None,
             system_voices_rx: None,
+            kokoro,
             published_path: None,
             exported_path: None,
             preview_server: None,
@@ -1500,6 +1510,24 @@ impl EditorApp {
                 self.prefs.system_voice = voice;
                 self.persist_prefs();
             }
+            EditorRequest::KokoroCheck => {
+                let (install, voices) = self.kokoro.status();
+                self.editor.set_kokoro_status(install, voices);
+            }
+            EditorRequest::KokoroDownload => self.start_kokoro_download(ctx),
+            EditorRequest::KokoroCancelDownload => self.kokoro.cancel_download(),
+            EditorRequest::KokoroRemove => self.remove_kokoro(),
+            EditorRequest::SpeakWithKokoro {
+                purpose,
+                text,
+                voice,
+                speed,
+            } => self.start_kokoro_speech(purpose, text, voice, speed, ctx),
+            EditorRequest::SaveKokoroSettings { voice, speed } => {
+                self.prefs.kokoro_voice = voice;
+                self.prefs.kokoro_speed_percent = (speed * 100.0).round().clamp(0.0, 1000.0) as u32;
+                self.persist_prefs();
+            }
             EditorRequest::AgentDetect => {
                 self.start_agent_detect(ctx);
             }
@@ -1933,6 +1961,82 @@ impl EditorApp {
                     "Couldn't read the voices on this computer.".to_string(),
                 ));
             }
+        }
+    }
+
+    /// Start the Kokoro download. Only ever called from the author's click.
+    fn start_kokoro_download(&mut self, ctx: &egui::Context) {
+        let repaint_ctx = ctx.clone();
+        match self
+            .kokoro
+            .start_download(std::sync::Arc::new(move || repaint_ctx.request_repaint()))
+        {
+            Ok(()) => {
+                self.editor.set_kokoro_error(None);
+                self.editor
+                    .set_kokoro_download_progress(0, crate::kokoro_download::total_bytes());
+            }
+            Err(message) => {
+                let (install, voices) = self.kokoro.status();
+                self.editor.set_kokoro_status(install, voices);
+                self.editor.set_kokoro_error(Some(message));
+            }
+        }
+    }
+
+    /// Delete the Kokoro files. Never while a download or a narration runs.
+    fn remove_kokoro(&mut self) {
+        let result = if self.ai.is_pending() {
+            Err("Wait for the audio to finish first.".to_string())
+        } else {
+            self.kokoro.remove()
+        };
+        let (install, voices) = self.kokoro.status();
+        self.editor.set_kokoro_status(install, voices);
+        self.editor.set_kokoro_error(result.err());
+    }
+
+    /// Make narration audio with the downloaded Kokoro voice.
+    fn start_kokoro_speech(
+        &mut self,
+        purpose: AiPurpose,
+        text: String,
+        voice: String,
+        speed: f32,
+        ctx: &egui::Context,
+    ) {
+        self.cancel_stale_ai();
+        let Some(model_dir) = self.kokoro.model_dir() else {
+            let (install, voices) = self.kokoro.status();
+            self.editor.set_kokoro_status(install, voices);
+            self.editor
+                .set_audio_result(purpose, Err("Download the Kokoro voice first.".to_string()));
+            return;
+        };
+        let now = ctx.input(|input| input.time);
+        let repaint_ctx = ctx.clone();
+        match self.ai.begin_kokoro_speech(
+            purpose.clone(),
+            model_dir,
+            text,
+            voice,
+            speed,
+            now,
+            move || {
+                repaint_ctx.request_repaint();
+            },
+        ) {
+            Ok(()) => self.record_ai_epoch(&purpose),
+            Err(message) => self.editor.set_audio_result(purpose, Err(message)),
+        }
+    }
+
+    /// Once a frame: the download bar and the narration progress.
+    pub(crate) fn poll_kokoro(&mut self) {
+        self.kokoro.poll(&mut self.editor);
+        let progress = self.ai.kokoro_progress();
+        if progress != self.editor.ui.kokoro.progress {
+            self.editor.set_kokoro_progress(progress);
         }
     }
 

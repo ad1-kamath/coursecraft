@@ -36,6 +36,9 @@ coursecraft-cli.workspace = true
 coursecraft-control.workspace = true
 coursecraft-mcp.workspace = true
 coursecraft-export.workspace = true
+coursecraft-kokoro.workspace = true
+# The Kokoro voice download (only after the author clicks Download).
+ureq.workspace = true
 egui = { workspace = true, features = ["default_fonts"] }
 eframe = { workspace = true, features = ["default_fonts"] }
 # The system clipboard on the desktop: egui-winit's clipboard feature for text,

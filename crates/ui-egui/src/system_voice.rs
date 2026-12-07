@@ -94,7 +94,9 @@ pub fn offered_sources(web: bool) -> Vec<SpeechSource> {
     SpeechSource::ALL
         .iter()
         .copied()
-        .filter(|source| !(web && *source == SpeechSource::ThisComputer))
+        .filter(|source| {
+            !(web && matches!(source, SpeechSource::ThisComputer | SpeechSource::Kokoro))
+        })
         .collect()
 }
 
@@ -108,6 +110,7 @@ pub fn commercial_use_line(source: SpeechSource, platform: VoicePlatform) -> Str
         SpeechSource::ElevenLabs => {
             crate::tl!("Commercial use: Depends on your ElevenLabs plan").to_string()
         }
+        SpeechSource::Kokoro => crate::tl!("Commercial use: Yes").to_string(),
         SpeechSource::ThisComputer => match platform {
             VoicePlatform::Mac => crate::tl!(
                 "Commercial use: No — Apple allows system voices for personal, non-commercial \

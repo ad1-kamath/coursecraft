@@ -66,6 +66,7 @@ const LAYERS: &[(&str, u8, bool)] = &[
     ("engine", 5, false),
     ("ui-egui", 6, false),
     ("control", 6, false),
+    ("kokoro", 6, true),
 ];
 
 /// Binaries and tooling are exempt.

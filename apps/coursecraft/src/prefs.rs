@@ -171,6 +171,10 @@ impl ElevenLabsPrefs {
     }
 }
 
+fn is_zero_speed(speed: &u32) -> bool {
+    *speed == 0
+}
+
 /// Which service the Narration from Text window used last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -182,6 +186,8 @@ pub enum SpeechSourcePref {
     ElevenLabs,
     /// A voice already installed in the operating system.
     ThisComputer,
+    /// The downloaded Kokoro voice.
+    Kokoro,
 }
 
 impl From<SpeechSourcePref> for coursecraft_ui_egui::SpeechSource {
@@ -190,6 +196,7 @@ impl From<SpeechSourcePref> for coursecraft_ui_egui::SpeechSource {
             SpeechSourcePref::AiProvider => Self::AiProvider,
             SpeechSourcePref::ElevenLabs => Self::ElevenLabs,
             SpeechSourcePref::ThisComputer => Self::ThisComputer,
+            SpeechSourcePref::Kokoro => Self::Kokoro,
         }
     }
 }
@@ -200,6 +207,7 @@ impl From<coursecraft_ui_egui::SpeechSource> for SpeechSourcePref {
             coursecraft_ui_egui::SpeechSource::AiProvider => Self::AiProvider,
             coursecraft_ui_egui::SpeechSource::ElevenLabs => Self::ElevenLabs,
             coursecraft_ui_egui::SpeechSource::ThisComputer => Self::ThisComputer,
+            coursecraft_ui_egui::SpeechSource::Kokoro => Self::Kokoro,
         }
     }
 }
@@ -263,6 +271,12 @@ pub struct Prefs {
     /// The voice chosen for the "This computer" narration source.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system_voice: String,
+    /// The voice chosen for the Kokoro narration source.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kokoro_voice: String,
+    /// The Kokoro speech speed in percent. 0 means "not set", which reads as 100.
+    #[serde(default, skip_serializing_if = "is_zero_speed")]
+    pub kokoro_speed_percent: u32,
     /// Minutes between autosaves. 0 turns autosave off.
     #[serde(default = "default_autosave_minutes")]
     pub autosave_minutes: u32,
@@ -479,6 +493,8 @@ impl Default for Prefs {
             elevenlabs: None,
             speech_source: SpeechSourcePref::default(),
             system_voice: String::new(),
+            kokoro_voice: String::new(),
+            kokoro_speed_percent: 0,
             autosave_minutes: default_autosave_minutes(),
             versions_to_keep: default_versions_to_keep(),
             default_slide: DefaultSlideSize::default(),
