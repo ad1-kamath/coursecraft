@@ -5391,8 +5391,11 @@ fn last_response_is_never_encoded_in_suspend_data() {
     assert!(decoded.last_response.is_none());
 }
 
+/// M79-5: Static master objects leave play-time effects unchanged, whereas
+/// buttons and objects with states on a master are now live (clickable, Tab
+/// stop, and saved in progress).
 #[test]
-fn a_master_changes_no_play_time_effects() {
+fn static_master_leaves_effects_unchanged_while_master_buttons_and_states_are_now_live() {
     let plain = course();
     let mut with_master = plain.clone();
     let mut master = plain.scenes[0].slides[0].clone();
@@ -5401,7 +5404,8 @@ fn a_master_changes_no_play_time_effects() {
     master.triggers.clear();
     master.layers.clear();
     master.question = None;
-    // Only a drawing object: buttons on a master now play (M76) and must not share ids.
+    // Static drawing object only: static master objects leave play-time
+    // effects unchanged, whereas buttons and objects with states are now live.
     master.objects.truncate(1);
     master.objects[0].id = "master-object".to_owned();
     with_master.masters.push(master);
@@ -5414,6 +5418,79 @@ fn a_master_changes_no_play_time_effects() {
         assert_eq!(a.handle(input), b.handle(input));
     }
     assert_eq!(a.state(), b.state());
+
+    // Companion check: a master with a button and a stateful shape (no master
+    // triggers) resolved via `for_play()` makes both objects live on the slide.
+    let live_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m79-live-master-check",
+        "title": "Live Master",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1",
+            "title": "Master",
+            "duration_ms": 5000,
+            "objects": [
+                {
+                    "id": "m-btn",
+                    "kind": { "type": "button", "label": "Master Button" },
+                    "frame": { "x": 100.0, "y": 100.0, "w": 140.0, "h": 50.0 }
+                },
+                {
+                    "id": "m-card",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+                    "frame": { "x": 300.0, "y": 100.0, "w": 120.0, "h": 80.0 },
+                    "states": [{ "name": "visited" }]
+                }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "master": "m1",
+                "duration_ms": 5000,
+                "objects": []
+            }]
+        }]
+    });
+    let live_course = Course::from_json(&live_json.to_string()).expect("valid json");
+    let live = live_course.for_play();
+    let mut p = Player::new(&live).expect("player");
+    p.handle(&Input::Start);
+
+    assert!(
+        p.keyboard_objects().iter().any(|id| id == "m-btn"),
+        "master button must be a Tab stop in keyboard_objects: {:?}",
+        p.keyboard_objects()
+    );
+    let btn_fx = p.handle(&click("m-btn"));
+    assert!(
+        !warned(&btn_fx),
+        "clicking a live master button must not emit a warning: {btn_fx:?}"
+    );
+
+    let card_fx = p.handle(&click("m-card"));
+    assert!(
+        !warned(&card_fx),
+        "clicking a live stateful master object must not emit a warning: {card_fx:?}"
+    );
+    assert_eq!(p.object_state("m-card"), Some("visited"));
+    assert_eq!(
+        p.state()
+            .object_states
+            .get("s1")
+            .and_then(|s| s.get("m-card"))
+            .map(String::as_str),
+        Some("visited")
+    );
+
+    let suspend = encode_suspend(&live, p.state());
+    let decoded = decode_suspend(&live, &suspend).expect("decode suspend");
+    let resumed = Player::resume(&live, decoded).expect("resume");
+    assert_eq!(resumed.object_state("m-card"), Some("visited"));
 }
 
 #[test]
@@ -15012,8 +15089,11 @@ fn m49_s4_master_object_exit_hides_until_slide_ends() {
     assert!(p.sample_master_object("m_shape").is_none());
 }
 
+/// M79-5: Static master objects stay non-interactive, unfocusable, and event-free,
+/// while master buttons and objects with states are now live (clickable, Tab
+/// stop, and saved in progress).
 #[test]
-fn m49_s4_master_objects_stay_noninteractive_unfocusable_and_event_free() {
+fn m49_s4_static_master_objects_stay_noninteractive_while_buttons_and_states_are_now_live() {
     let json = r##"{
         "schema_version": 1,
         "id": "m49-master-static-behaviour",
@@ -15026,7 +15106,7 @@ fn m49_s4_master_objects_stay_noninteractive_unfocusable_and_event_free() {
             "duration_ms": 5000,
             "objects": [
                 {
-                    "id": "m_btn",
+                    "id": "m_static",
                     "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" },
                     "frame": { "x": 100, "y": 100, "w": 140, "h": 50 },
                     "entrance": { "effect": { "type": "fade" }, "duration_ms": 400, "easing": "linear" }
@@ -15063,15 +15143,14 @@ fn m49_s4_master_objects_stay_noninteractive_unfocusable_and_event_free() {
     let mut p = Player::new(&c).expect("player");
     p.handle(&Input::Start);
 
-    // A static master object (a button would play since M76) never joins keyboard focus
-    // order or accepts FocusChanged.
+    // A static master shape never joins keyboard focus order or accepts FocusChanged.
     assert!(
-        !p.keyboard_objects().iter().any(|id| id == "m_btn"),
-        "master button must not appear in keyboard_objects: {:?}",
+        !p.keyboard_objects().iter().any(|id| id == "m_static"),
+        "static master shape must not appear in keyboard_objects: {:?}",
         p.keyboard_objects()
     );
     p.handle(&Input::FocusChanged {
-        object: Some("m_btn".into()),
+        object: Some("m_static".into()),
     });
     assert_eq!(p.state().focused_object, None);
 
@@ -15084,17 +15163,101 @@ fn m49_s4_master_objects_stay_noninteractive_unfocusable_and_event_free() {
         "expected no effects from master entrance tick, got {tick_effects:?}"
     );
 
-    // Clicking a master object produces a Warning (not on this slide) and no action effects.
+    // Clicking a static master object produces a Warning (not on this slide) and no action effects.
     let click_effects = p.handle(&Input::Click {
-        object: "m_btn".into(),
+        object: "m_static".into(),
     });
     assert!(
         click_effects
             .iter()
             .any(|e| matches!(e, Effect::Warning { .. })),
-        "expected warning when clicking master object, got {click_effects:?}"
+        "expected warning when clicking static master object, got {click_effects:?}"
     );
     assert_eq!(p.variable("hits"), Some(&Value::Number(0.0)));
+
+    // Part 2: Master buttons and objects with states are now live on every slide using the master.
+    let live_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m49-master-live-behaviour",
+        "title": "Master Live",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1",
+            "title": "Master",
+            "duration_ms": 5000,
+            "objects": [
+                {
+                    "id": "m_btn",
+                    "kind": { "type": "button", "label": "Master Button" },
+                    "frame": { "x": 100.0, "y": 100.0, "w": 140.0, "h": 50.0 }
+                },
+                {
+                    "id": "m_card",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#00AA00" },
+                    "frame": { "x": 300.0, "y": 100.0, "w": 120.0, "h": 80.0 },
+                    "states": [{ "name": "visited" }]
+                }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc0",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "master": "m1",
+                "duration_ms": 3000,
+                "objects": []
+            }]
+        }]
+    });
+    let live_course = Course::from_json(&live_json.to_string()).expect("valid json");
+    let live = live_course.for_play();
+    let mut lp = Player::new(&live).expect("player");
+    lp.handle(&Input::Start);
+
+    assert!(
+        lp.keyboard_objects().iter().any(|id| id == "m_btn"),
+        "live master button must appear in keyboard_objects: {:?}",
+        lp.keyboard_objects()
+    );
+    lp.handle(&Input::FocusChanged {
+        object: Some("m_btn".into()),
+    });
+    assert_eq!(lp.state().focused_object.as_deref(), Some("m_btn"));
+
+    let btn_click = lp.handle(&Input::Click {
+        object: "m_btn".into(),
+    });
+    assert!(
+        !btn_click
+            .iter()
+            .any(|e| matches!(e, Effect::Warning { .. })),
+        "clicking live master button must not emit Warning: {btn_click:?}"
+    );
+
+    let card_click = lp.handle(&Input::Click {
+        object: "m_card".into(),
+    });
+    assert!(
+        !card_click
+            .iter()
+            .any(|e| matches!(e, Effect::Warning { .. })),
+        "clicking live stateful master object must not emit Warning: {card_click:?}"
+    );
+    assert_eq!(
+        lp.state()
+            .object_states
+            .get("s1")
+            .and_then(|s| s.get("m_card"))
+            .map(String::as_str),
+        Some("visited")
+    );
+
+    let suspend = encode_suspend(&live, lp.state());
+    let decoded = decode_suspend(&live, &suspend).expect("decode suspend");
+    let resumed = Player::resume(&live, decoded).expect("resume");
+    assert_eq!(resumed.object_state("m_card"), Some("visited"));
 }
 
 #[test]

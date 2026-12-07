@@ -12,6 +12,8 @@ Triggers belong to an **owner**: the slide's base layer (`slide.triggers`), a sl
 
 A slide may name a **master** (`slide.master`). A master may carry triggers, and objects that play (states, inputs, media, buttons). It has no layers, no question and no `draw`, and validation rejects one that does.
 
+Buttons and objects with states placed on a slide master are **live** on every slide that uses that master: they are clickable, join the keyboard Tab order as focus stops, and have their state saved in progress (`object_states` and suspend data), even when the master has no triggers of its own. Plain static objects on a master (without states, triggers, motion paths, or interactive kinds) remain non-interactive, unfocusable, and decorative.
+
 **Resolution before play.** Hosts never play the authored course: they play `Course::for_play()`, and every `Player` constructor refuses a course whose masters still need it (`Course::masters_need_play()`), with an error at `/masters` naming `for_play`. A course with no master triggers and no playing master objects comes back borrowed, so it plays, simulates and publishes byte-identically. For each slide that names a master (scene slides and question-bank slides alike), resolution:
 
 - puts the master's triggers first in the slide's base-layer triggers, in master order, before the slide's own. So a master `timeline_starts` trigger runs on every slide using the master, before that slide's own `timeline_starts` triggers. A master `lightbox_slide` that opens the slide itself is left out on that slide (opening a lightbox of the slide you are on does nothing) and kept on the others;
