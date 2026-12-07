@@ -262,8 +262,10 @@ pub struct Preview {
     /// Whether the preview window is currently filling the app window.
     pub fullscreen: bool,
     /// Previous OS window fullscreen state before Preview entered fullscreen (`None` if not entered by Preview).
+    #[cfg(not(target_arch = "wasm32"))]
     restore_window_fullscreen: Option<bool>,
     /// Last `egui::Context` seen in `show`, used to restore OS fullscreen if Preview is dropped externally.
+    #[cfg(not(target_arch = "wasm32"))]
     last_ctx: Option<egui::Context>,
     /// Cached play order for [`Player::resume_trusted`], updated on open/restart/retry.
     play_plan: Option<PlayPlan>,
@@ -744,7 +746,9 @@ impl Preview {
                 non_fullscreen_rect: None,
                 remembered_size: None,
                 fullscreen: false,
+                #[cfg(not(target_arch = "wasm32"))]
                 restore_window_fullscreen: None,
+                #[cfg(not(target_arch = "wasm32"))]
                 last_ctx: None,
                 play_plan: None,
                 preview_subset: subset_owned,
@@ -828,7 +832,9 @@ impl Preview {
                     non_fullscreen_rect: None,
                     remembered_size: None,
                     fullscreen: false,
+                    #[cfg(not(target_arch = "wasm32"))]
                     restore_window_fullscreen: None,
+                    #[cfg(not(target_arch = "wasm32"))]
                     last_ctx: None,
                     play_plan: Some(plan),
                     preview_subset: actual_subset,
@@ -868,7 +874,9 @@ impl Preview {
                 non_fullscreen_rect: None,
                 remembered_size: None,
                 fullscreen: false,
+                #[cfg(not(target_arch = "wasm32"))]
                 restore_window_fullscreen: None,
+                #[cfg(not(target_arch = "wasm32"))]
                 last_ctx: None,
                 play_plan: None,
                 preview_subset: subset_owned,
@@ -1095,11 +1103,15 @@ impl Preview {
             self.media.stop_all();
             self.last_frame_time = None;
             self.ticker.reset();
+            self.sync_viewport_fullscreen(ctx, self.fullscreen, false);
             return;
         }
 
         let prev_fullscreen = self.fullscreen;
-        self.last_ctx = Some(ctx.clone());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.last_ctx = Some(ctx.clone());
+        }
 
         let (now, stable_dt) = ctx.input(|i| (i.time, i.stable_dt));
         let dt = match self.last_frame_time {
