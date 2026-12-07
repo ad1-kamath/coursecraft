@@ -1,5 +1,6 @@
 //! Objects of one published layer (M78 Task 4): kinds, places, text, pictures, shapes, groups,
-//! scroll areas and media. Timeline, states and animations are Task 5's.
+//! scroll areas and media. Timeline, states and animations are applied by
+//! [`super::timeline::apply`] before the final check.
 //!
 //! Positions inside a group or scroll area are relative to it, so the walk adds the parents'
 //! offsets. CourseCraft groups do not nest: every object under an outermost group carries its id
@@ -14,6 +15,7 @@ use super::course::{Build, GroupCx, MAX_UNKNOWN_KINDS, SlideCx};
 use super::limits::MAX_OBJECTS_PER_SLIDE;
 use super::shapes::{self, Plain};
 use super::text::{self, RichText};
+use super::timeline;
 
 /// Deepest nesting of groups and scroll areas read.
 const MAX_NESTING: usize = 32;
@@ -65,11 +67,18 @@ pub(crate) fn layer_objects(b: &mut Build<'_, '_>, layer: &Value) -> Vec<Value> 
         }
     }
     single_member_groups(b, groups_from, &mut out);
+    timeline::apply(b, layer, &mut out, groups_from);
     let dropped = prune(&mut out, |o| {
         serde_json::from_value::<coursecraft_course::Object>(o.clone()).is_ok()
     });
     b.at.left_out("objects that could not be converted", dropped.len());
     forget(&mut b.at, &dropped);
+    // A group record needs a member on the layer.
+    b.at.group_records.retain(|r| {
+        let id = r.get("id").and_then(Value::as_str);
+        out.iter()
+            .any(|o| id.is_some() && o.get("group").and_then(Value::as_str) == id)
+    });
     out
 }
 
@@ -418,6 +427,9 @@ impl Walk<'_> {
         let pid = published_id(o);
         let id = b.at.claim(pid, "group");
         register_path(b, place, pid, &id);
+        if pid.is_some() {
+            b.at.sources.insert(id.clone(), dotted(&place.path, pid));
+        }
         if kind == "shufflegroup" && o.get("shuffle").and_then(Value::as_bool) == Some(true) {
             b.at.left_out(
                 "random orders of answer choices (the choices keep their order)",
@@ -544,7 +556,7 @@ fn plain_object(p: &Plain, frame: Frame, text: Option<(&RichText, &Value)>) -> (
 
 /// A drawing written out as an SVG file: the image kind and its frame (the object's box joined
 /// with the drawing's bounds `html5`, both relative to the object).
-fn svg_picture(
+pub(crate) fn svg_picture(
     b: &mut Build<'_, '_>,
     node: &Value,
     pr: Option<&Value>,
@@ -633,6 +645,10 @@ fn envelope(
     (x, y, w, h): Frame,
 ) -> Map<String, Value> {
     register_path(b, place, published_id(o), id);
+    if let Some(pid) = published_id(o) {
+        b.at.sources
+            .insert(id.to_owned(), dotted(&place.path, Some(pid)));
+    }
     let r1 = |v: f64| (v * 10.0).round() / 10.0;
     let mut m = Map::new();
     m.insert("id".into(), json!(id));
@@ -728,7 +744,7 @@ fn geometry(o: &Value, place: &Place) -> Frame {
 }
 
 /// A `{xPos, yPos, width, height}` box relative to its object.
-fn local_box(v: &Value) -> Option<Frame> {
+pub(crate) fn local_box(v: &Value) -> Option<Frame> {
     let n = |k: &str| {
         v.get(k)
             .and_then(Value::as_f64)

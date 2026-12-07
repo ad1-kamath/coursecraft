@@ -21,13 +21,17 @@ mod objects;
 mod questions;
 mod shapes;
 mod slides;
+mod states;
 #[cfg(test)]
 mod tests_course;
 #[cfg(test)]
 mod tests_decode;
 #[cfg(test)]
 mod tests_objects;
+#[cfg(test)]
+mod tests_timeline;
 mod text;
+mod timeline;
 mod triggers;
 
 pub(crate) use course::import;

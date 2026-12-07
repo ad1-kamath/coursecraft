@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::course::{Build, plain_title, size_of};
 use super::limits::MAX_LAYERS_PER_SLIDE;
-use super::{objects, questions, triggers};
+use super::{objects, questions, timeline, triggers};
 
 /// Longest timeline kept, in milliseconds (the course limit).
 const MAX_DURATION_MS: f64 = coursecraft_course::MAX_TIMELINE_DURATION_MS as f64;
@@ -114,11 +114,19 @@ impl<'a> Build<'a, '_> {
             others.push((layer, id, n));
         }
         slide.insert("duration_ms".into(), json!(duration(base)));
+        self.at.trigger_shown = timeline::trigger_shown(file);
         let objects = base.map_or_else(Vec::new, |l| objects::layer_objects(self, l));
+        let base_groups = std::mem::take(&mut self.at.group_records);
         let mut built: Vec<(Map<String, Value>, Vec<Value>)> = Vec::new();
         for (layer, id, n) in &others {
             let objects = objects::layer_objects(self, layer);
-            built.push((layer_json(layer, id, *n), objects));
+            let mut json = layer_json(layer, id, *n);
+            put_list(
+                &mut json,
+                "groups",
+                std::mem::take(&mut self.at.group_records),
+            );
+            built.push((json, objects));
         }
         let mut base_triggers = triggers::slide_triggers(self, scene, file);
         if let Some(l) = base {
@@ -132,6 +140,7 @@ impl<'a> Build<'a, '_> {
             out_layers.push(Value::Object(layer));
         }
         put_list(slide, "objects", objects);
+        put_list(slide, "groups", base_groups);
         put_list(slide, "layers", out_layers);
         put_list(slide, "triggers", base_triggers);
         self.background(slide, file.get("background"));

@@ -13,7 +13,7 @@ use super::tests_course::{
 use crate::Imported;
 
 /// A slide file `s1` whose base layer holds `objects`, with timeline `events`.
-fn slide(objects: Vec<Value>, events: Vec<Value>) -> Value {
+pub(super) fn slide(objects: Vec<Value>, events: Vec<Value>) -> Value {
     let mut layer = base_layer(5000);
     layer["objects"] = Value::Array(objects);
     layer["timeline"]["events"] = Value::Array(events);
@@ -23,7 +23,12 @@ fn slide(objects: Vec<Value>, events: Vec<Value>) -> Value {
 
 /// Import one slide `s` with `assets` in `assetLib`, `lib` as the `paths.js` `Lib` map, and the
 /// `extra` files.
-fn run(s: Value, assets: Vec<Value>, lib: Value, extra: Vec<(&str, Vec<u8>)>) -> Imported {
+pub(super) fn run(
+    s: Value,
+    assets: Vec<Value>,
+    lib: Value,
+    extra: Vec<(&str, Vec<u8>)>,
+) -> Imported {
     let mut d = data(vec![scene("x", "Scene1", vec![rec("s1", "T")])]);
     d["assetLib"] = Value::Array(assets);
     let paths = encode("paths", &json!({ "Lib": lib, "common": {} }));
@@ -32,21 +37,21 @@ fn run(s: Value, assets: Vec<Value>, lib: Value, extra: Vec<(&str, Vec<u8>)>) ->
     import(&d, &[s], &files)
 }
 
-fn objects(i: &Imported) -> Vec<Value> {
+pub(super) fn objects(i: &Imported) -> Vec<Value> {
     course_json(i)["scenes"][0]["slides"][0]["objects"]
         .as_array()
         .cloned()
         .unwrap_or_default()
 }
 
-fn by_id<'a>(objs: &'a [Value], id: &str) -> &'a Value {
+pub(super) fn by_id<'a>(objs: &'a [Value], id: &str) -> &'a Value {
     objs.iter()
         .find(|o| o["id"] == id)
         .unwrap_or_else(|| panic!("no object {id} in {objs:#?}"))
 }
 
 /// A `vectorshape` drawn by `Lib` entry `pr`.
-fn shape(id: &str, (x, y, w, h): (i64, i64, i64, i64), pr: u64) -> Value {
+pub(super) fn shape(id: &str, (x, y, w, h): (i64, i64, i64, i64), pr: u64) -> Value {
     json!({ "kind": "vectorshape", "id": id, "accType": "text", "xPos": x, "yPos": y,
         "width": w, "height": h, "alpha": 100, "rotation": 0, "depth": 1,
         "data": { "vectorData": { "left": 0, "top": 0, "right": w, "bottom": h,
@@ -55,7 +60,7 @@ fn shape(id: &str, (x, y, w, h): (i64, i64, i64, i64), pr: u64) -> Value {
 }
 
 /// A `textdata` entry whose one block says `text` in 12 pt `font`.
-fn text_entry(id: &str, text: &str, font: &str) -> Value {
+pub(super) fn text_entry(id: &str, text: &str, font: &str) -> Value {
     json!({ "kind": "textdata", "id": "01", "linkId": format!("txt__default_{id}"), "type": "acctext",
         "xPos": 10, "yPos": 10, "width": 180, "height": 30, "valign": "top", "wordwrap": true,
         "vartext": { "direction": "horizontal",
@@ -66,12 +71,12 @@ fn text_entry(id: &str, text: &str, font: &str) -> Value {
                 "listStyle": { "listType": "none" } } } })
 }
 
-fn with(mut v: Value, key: &str, field: Value) -> Value {
+pub(super) fn with(mut v: Value, key: &str, field: Value) -> Value {
     v[key] = field;
     v
 }
 
-fn rect_node(fill: &str) -> Value {
+pub(super) fn rect_node(fill: &str) -> Value {
     json!({ "nodeType": "g", "children": [
         { "nodeType": "path", "d": "M0,0L200,0 200,50 0,50z", "fill": fill, "fill-opacity": 1 },
         { "nodeType": "use", "data-reference-type": "text", "data-reference-id": "01" } ] })

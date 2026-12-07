@@ -13,7 +13,6 @@ pub(crate) const MAX_LAYERS_PER_SLIDE: usize = 500;
 /// Most objects read from one slide, nested groups included.
 pub(crate) const MAX_OBJECTS_PER_SLIDE: usize = 4_000;
 /// Deepest expansion of action groups inside action groups.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_ACTION_DEPTH: usize = 16;
 /// Most triggers read from one slide.
 #[allow(dead_code)] // Used by the rebuild (later M78 tasks).

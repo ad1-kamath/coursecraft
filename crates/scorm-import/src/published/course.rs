@@ -171,6 +171,16 @@ pub(crate) struct SlideCx {
     /// Course id of an object → the course id of its text, when the text became a separate
     /// object on top of it (a vector shape written out as an SVG picture).
     pub(crate) companions: HashMap<String, String>,
+    /// Course id of an object or group → the dotted published path of the object it was made
+    /// from (`<group>.<child>`, or the bare id at the top of a layer). A companion text and a
+    /// scroll frame map to the object they belong to.
+    pub(crate) sources: HashMap<String, String>,
+    /// Object references that some trigger of the slide shows (`show` outside timeline ticks),
+    /// whole and as their last dotted part ([`super::timeline::trigger_shown`]).
+    pub(crate) trigger_shown: HashSet<String>,
+    /// Group records (`Slide.groups` / `Layer.groups`) of the layer just built; the slide
+    /// builder takes them after each layer.
+    pub(crate) group_records: Vec<Value>,
 }
 
 /// Most distinct unknown object kinds named per slide.
