@@ -851,7 +851,7 @@ impl WebSource {
                     }
                     _ => host
                         .get(..4)
-                        .filter(|p| p.eq_ignore_ascii_case("www."))
+                        .filter(|p| p.eq_ignore_ascii_case("www.") && host.len() > 4)
                         .map_or(host, |_| &host[4..])
                         .to_owned(),
                 }

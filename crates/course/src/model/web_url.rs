@@ -51,8 +51,8 @@ fn extract_iframe_src(input: &str) -> Option<String> {
     let tag_len = b"<iframe".len();
     let mut start = None;
 
-    for i in 0..=bytes.len().saturating_sub(tag_len) {
-        if bytes[i..i + tag_len].eq_ignore_ascii_case(b"<iframe") {
+    for (i, window) in bytes.windows(tag_len).enumerate() {
+        if window.eq_ignore_ascii_case(b"<iframe") {
             let next = bytes.get(i + tag_len).copied();
             if next.is_some_and(|b| b.is_ascii_whitespace() || b == b'>' || b == b'/') {
                 start = Some(i + tag_len);
@@ -213,20 +213,29 @@ fn rewrite_youtube(
             } else {
                 let rest = trimmed_path.strip_prefix("embed/")?;
                 let id = rest.split('/').next()?;
+                if id.eq_ignore_ascii_case("videoseries") {
+                    return None;
+                }
                 is_valid_youtube_id(id).then_some(id)?
             }
         }
         "youtube-nocookie.com" | "www.youtube-nocookie.com" => {
             let rest = trimmed_path.strip_prefix("embed/")?;
             let id = rest.split('/').next()?;
+            if id.eq_ignore_ascii_case("videoseries") {
+                return None;
+            }
             is_valid_youtube_id(id).then_some(id)?
         }
         _ => return None,
     };
 
     let start_secs = query
-        .and_then(|q| find_query_param(q, "start").or_else(|| find_query_param(q, "t")))
-        .and_then(parse_youtube_time)
+        .and_then(|q| {
+            find_query_param(q, "start")
+                .and_then(parse_youtube_time)
+                .or_else(|| find_query_param(q, "t").and_then(parse_youtube_time))
+        })
         .or_else(|| {
             frag.and_then(|f| find_query_param(f, "t"))
                 .and_then(parse_youtube_time)

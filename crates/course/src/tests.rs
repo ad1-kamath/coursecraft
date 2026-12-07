@@ -9732,6 +9732,9 @@ fn m76_s2_normalize_rejects_junk_and_non_https() {
         "//example.com/embed",
         "example.com",
         "<iframe></iframe>",
+        "<",
+        "<a>",
+        "<ifram",
         r#"<iframe data-src="https://example.com"></iframe>"#,
         r#"<iframe src="http://example.com"></iframe>"#,
         r#"<iframe src="https://example.com"></iframe>"#[..20].as_ref(),
@@ -9812,5 +9815,28 @@ fn m76_s2_web_source_label_shows_site_or_file_name() {
         }
         .label(),
         "site"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://www./a".into()
+        }
+        .label(),
+        "www."
+    );
+}
+
+#[test]
+fn m76_s2_normalize_youtube_edge_cases_and_fragment_time() {
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ#t=1m10s"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=70".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&start=bad&t=30"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=30".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/embed/videoseries?list=PL12345"),
+        Some("https://www.youtube.com/embed/videoseries?list=PL12345".to_owned())
     );
 }
