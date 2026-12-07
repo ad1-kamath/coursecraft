@@ -279,14 +279,14 @@ visible drawing that has no text on it. It is **alternative text, not visible te
 | `blocks[].spans[]` | Runs: `{text, style}`. A block may have no span (empty line) | 🟡 | runs |
 | `blocks[].runs[]` | Bidirectional runs `{idx, len, flowDirection, cursive}`; `len` is the character count | 🟡 | not read |
 | `blocks[].style.justification` | `left`, `center` or `right` | 🟡 | alignment |
-| `blocks[].style.lineSpacingRule`, `lineSpacing` | A rule (`single`, `singlePt5`, `multiple`, `exactly`) and a number. For `exactly` the number is a line height in pixels; for `multiple` it is a size too 🟡 | 🟡 | line spacing |
-| `blocks[].style.spacingBefore`, `spacingAfter` | Space around the paragraph in pixels | 🟡 | spacing |
+| `blocks[].style.lineSpacingRule`, `lineSpacing` | A rule (`single`, `singlePt5`, `multiple`, `exactly`) and a number. For `multiple` the number is 20 for single spacing (`lineSpacing / 20` is the multiple); for `exactly` and `atLeast` it is a line height in points, like the `.story` format 🟡 | 🟡 | `line_spacing`, or `line_height` in slide px (points × 4/3) |
+| `blocks[].style.spacingBefore`, `spacingAfter` | Space around the paragraph in points 🟡 | 🟡 | `space_before`, `space_after` in slide px (× 4/3); none before the first paragraph or after the last |
 | `blocks[].style.leadingMargin`, `firstLineMargin`, `trailingMargin`, `indentSize`, `defaultTabStop` | Indent in pixels | 🟡 | left margin where we have one |
 | `blocks[].style.listLevel`, `listStyle` | `listStyle` has `listType` (`none` or `bullet`), `listTypeFormat` (`plain`, `parentheses`, `period`), `bulletChar` (a code point), `bulletFont`, `color`, `size`, `start`, `bulletPicture` | 🟡 | bullets where the model has them |
 | `blocks[].style.tagType` | Paragraph role: `P`, `H1`, `H2`, `H3` | 🟡 | heading level where we have one |
 | `blocks[].style.baseSpanStyle`, `flowDirection` | A paragraph-level base style; text direction | 🟡 | base style |
 | `spans[].style.fontFamily` | The font name, sometimes a quoted list with a generated suffix ([Fonts](#fonts)) | 🟡 | M77 stand-ins |
-| `spans[].style.fontSize` | Font size in pixels | 🟡 | `font_size` |
+| `spans[].style.fontSize` | Font size in **points**: in every text of the samples, the drawn copy's `font-size` (pixels) is this value × 4/3 ✅ | ✅ | `size` in slide px (× 4/3) |
 | `spans[].style.fontIsBold`, `fontIsItalic`, `fontIsUnderline`, `fontIsStrikeout` | Booleans | 🟡 | bold, italic, underline, strike |
 | `spans[].style.foregroundColor`, `linkColor` | Text colour and link colour, `#rrggbb` | 🟡 | colour |
 | `spans[].style.displayCase` | A case mode (all caps and so on) | 🟡 | left out |
@@ -302,9 +302,12 @@ character (a carriage return also appears) ✅.
 ### Fonts
 
 `fontFamily` is either a plain name or a quoted list such as `"<Name> Charset<n>_v<hash>","<Name>"`
-(the list form is structure ✅). Our reading is that the first entry names a font file the publisher
-embedded and the last plain entry is the real family 🟡. The importer takes the last entry that has no `Charset`, or else the first with the
-`Charset…` tail and the hash removed. `data.js` `fontLib[]` lists the family names (`{name}`).
+(the list form is structure ✅). The first entry names a font file the publisher embedded; the
+plain entries repeat the families in the same order, so the **first** plain entry is the face drawn
+and the last is only the fallback face 🟡 (a list of the form `"A Charset…","B Charset…","A","B"`
+draws `A`). The importer takes the first entry that has no `Charset`, or else the first entry with
+its ` Charset…` tail removed. The drawn copy's `text` nodes use the same name with a
+` Charset<n>_ <hash>` tail. `data.js` `fontLib[]` lists the family names (`{name}`).
 
 ## Shapes
 
@@ -317,11 +320,11 @@ embedded and the last plain entry is the real family 🟡. The importer takes th
 | `children[]` | Child nodes; a `tspan` has strings | ✅ | |
 | `className` | `eventable` or `uneventable` on a `g`: whether the group reacts to the pointer | 🟡 | not read |
 | `path.d` | SVG path data. Only absolute `M`, `L`, `C` and `z` appear in the samples; numbers may use `E` exponents | ✅ | `path` object points; the rest falls back to SVG |
-| `path.fill`, `fill-opacity`, `fill-rule` | `#rrggbb`, `none`, or `url(#…)` for a gradient or pattern; opacity 0 to 1 | 🟡 | fill |
+| `path.fill`, `fill-opacity`, `fill-rule` | `#rrggbb`, `none`, or `url(#…)` for a gradient or pattern; opacity 0 to 1 | 🟡 | fill; an `opacity` below 1 on a `g` or `path` makes the shape complex |
 | `path.stroke`, `stroke-width`, `stroke-opacity`, `stroke-linecap`, `stroke-linejoin` | Outline | 🟡 | outline |
 | `transform[]` | `{type, args[]}` with `rotate`, `scale` or `translate` | 🟡 | |
 | `linearGradient` and `stop` | A gradient: `stop` has `offset`, `stop-color`, `stop-opacity`; the gradient has a `gradientTransform[]` | 🟡 | makes the shape complex |
-| `filter` (`feFlood`, `feGaussianBlur`, `feComposite`) | A drop shadow (`data-adornment-type: drop-shadow`) | 🟡 | makes the shape complex; shadow dropped on a plain path |
+| `filter` (`feFlood`, `feGaussianBlur`, `feComposite`) | A drop shadow (`data-adornment-type: drop-shadow`), drawn by a `use` of the shape through the filter | 🟡 | does not make the shape complex: becomes the object's `shadow` (flood colour and opacity, offset from `data-angle`/`data-distance`, blur 2 × `stdDeviation`) |
 | `use` | A reference. `data-reference-type: text` and `data-reference-id` point to a `textLib` entry of the object; `xlink:href` points to another `g` in the same node | 🟡 | |
 | `image` | A raster inside the drawing (`data-original-image`) | 🟡 | makes the shape complex |
 | `text`, `tspan` | Rendered text: `font-family`, `font-size` (a string with `px`), `fill`, then `tspan` with `x`, `y` and the text | 🟡 | the text source for `vectortext`-only objects |
@@ -330,6 +333,13 @@ embedded and the last plain entry is the real family 🟡. The importer takes th
 A shape is **plain** when its tree has only `path` children with a solid `fill` and/or `stroke`, no
 `image`, no gradient `defs` and no clip 🟡. That is the design's test for a `path` object;
 anything else becomes an `.svg` image.
+
+SVG written by the importer, and every SVG asset of the package (`jssvg`, `.svg` files), goes
+through one allowlist: known drawing elements only (no `script`, `foreignObject`, `a`, `image`,
+animation elements), no `on*` or `data-*` attributes, `href` only to `#…`, and no attribute value
+or style sheet with a backslash, `@`, `javascript:`, `image(`, `image-set(`, `src(` or a `url(` that
+does not point at `#…`. Such a value (or the whole `<style>`) is left out. Assets are parsed as XML
+with DOCTYPEs refused.
 
 ## Media assets
 

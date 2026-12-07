@@ -6,7 +6,9 @@
 //! Path data accepts the whole SVG command set (`M L H V C S Q T A Z`, absolute and relative);
 //! quadratic curves and arcs become cubic segments. Every count is bounded.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 
@@ -20,6 +22,71 @@ const MAX_NODES: usize = 10_000;
 const MAX_COORD: f64 = 1.0e6;
 /// Longest SVG file written for one shape, in bytes.
 const MAX_SVG_BYTES: usize = 4 * 1024 * 1024;
+/// Longest path data read, in bytes.
+const MAX_PATH_D_BYTES: usize = 256 * 1024;
+/// Most commands read from one path's data, dropped one-point contours included.
+const MAX_PATH_COMMANDS: usize = 50_000;
+/// Longest attribute value written to an SVG file, in bytes.
+const MAX_ATTR_BYTES: usize = 256 * 1024;
+/// Most SVG bytes written for vector shapes in one import; past it, shapes are left out.
+pub(crate) const MAX_SVG_WORK: usize = 256 * 1024 * 1024;
+
+/// What one import already worked out per drawing (`pr {l, i}`), so many shapes that point at
+/// the same drawing cost one reading, and how many SVG bytes were written.
+#[derive(Debug, Default)]
+pub(crate) struct ShapeCache {
+    plain: HashMap<(String, u64), Option<Rc<Plain>>>,
+    ellipse: HashMap<(String, u64), bool>,
+    /// SVG file key (drawing and view) → the kept `src`.
+    svg: HashMap<String, Option<String>>,
+    /// SVG bytes written so far.
+    pub(crate) work: usize,
+    /// Whether the report already says the SVG budget was reached.
+    pub(crate) over_noted: bool,
+}
+
+/// The cache key of a `pr {l, i}` pointer.
+pub(crate) fn pr_key(pr: Option<&Value>) -> Option<(String, u64)> {
+    let pr = pr?;
+    Some((pr.get("l")?.as_str()?.to_owned(), pr.get("i")?.as_u64()?))
+}
+
+impl ShapeCache {
+    /// [`plain`] of the drawing `node` that `pr` points at, worked out once per import.
+    pub(crate) fn plain(&mut self, pr: Option<&Value>, node: &Value) -> Option<Rc<Plain>> {
+        let Some(key) = pr_key(pr) else {
+            return plain(node).map(Rc::new);
+        };
+        self.plain
+            .entry(key)
+            .or_insert_with(|| plain(node).map(Rc::new))
+            .clone()
+    }
+
+    /// [`is_ellipse`] of the drawing `node` that `pr` points at, worked out once per import.
+    pub(crate) fn ellipse(&mut self, pr: Option<&Value>, node: &Value) -> bool {
+        let Some(key) = pr_key(pr) else {
+            return is_ellipse(node);
+        };
+        *self.ellipse.entry(key).or_insert_with(|| is_ellipse(node))
+    }
+
+    /// The `src` already kept for the SVG file `key`, if it was made.
+    pub(crate) fn svg_src(&self, key: &str) -> Option<&Option<String>> {
+        self.svg.get(key)
+    }
+
+    pub(crate) fn remember_svg(&mut self, key: String, src: Option<String>) {
+        self.svg.insert(key, src);
+    }
+}
+
+/// A short stable hash (FNV-1a, 64 bits) of `text`, for file names.
+pub(crate) fn hash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
 
 /// The drawing `pr {l, i}` points at in `paths.js` (`paths.<l>["commandset-<i>"]`).
 pub(crate) fn node<'p>(paths: Option<&'p Value>, pr: Option<&Value>) -> Option<&'p Value> {
@@ -44,6 +111,10 @@ pub(crate) struct Contour {
 /// number is not finite or too large, a contour has more than `MAX_PATH_POINTS` points, or there
 /// are more than `MAX_SHAPE_PATHS` contours. Contours of one point are dropped.
 pub(crate) fn parse_path(d: &str) -> Option<Vec<Contour>> {
+    if d.len() > MAX_PATH_D_BYTES {
+        return None;
+    }
+    let mut commands = 0usize;
     let mut p = PathParser {
         s: d.as_bytes(),
         at: 0,
@@ -53,6 +124,10 @@ pub(crate) fn parse_path(d: &str) -> Option<Vec<Contour>> {
     loop {
         p.skip_sep();
         let Some(&c) = p.s.get(p.at) else { break };
+        commands += 1;
+        if commands > MAX_PATH_COMMANDS {
+            return None;
+        }
         if c.is_ascii_alphabetic() {
             p.at += 1;
             cmd = Some(c);
@@ -508,6 +583,10 @@ impl PlainWalk {
         if !identity_transform(node.get("transform")) {
             return None;
         }
+        // Group or path opacity is not a plain paint.
+        if node.get("opacity").is_some_and(|o| o.as_f64() != Some(1.0)) {
+            return None;
+        }
         match node.get("nodeType")?.as_str()? {
             "g" => {
                 if node.get("filter").is_some() || node.get("clip-path").is_some() {
@@ -859,10 +938,7 @@ fn write_node(out: &mut String, node: &Value, depth: usize, count: &mut usize) -
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .any(|c| {
-                !c.as_str()
-                    .is_some_and(|t| safe_value(t) && !t.to_ascii_lowercase().contains("@import"))
-            })
+            .any(|c| !c.as_str().is_some_and(safe_value))
     {
         return Some(());
     }
@@ -898,7 +974,7 @@ fn write_node(out: &mut String, node: &Value, depth: usize, count: &mut usize) -
                     .join(" "),
                 _ => continue,
             };
-            if !safe_value(&text) {
+            if text.len() > MAX_ATTR_BYTES || !safe_value(&text) {
                 continue;
             }
             let _ = write!(out, " {key}=\"{}\"", escape(&text));
@@ -929,7 +1005,20 @@ fn safe_value(v: &str) -> bool {
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
-    if lower.contains("javascript:") || lower.contains("expression(") {
+    // A backslash can spell any CSS name (`u\72l(`), and `@` starts an at-rule (`@import`);
+    // neither appears in the drawings we read, so both refuse the value.
+    const REFUSED: &[&str] = &[
+        "\\",
+        "@",
+        "javascript:",
+        "expression(",
+        "image(",
+        "image-set(",
+        "src(",
+        "element(",
+        "cross-fade(",
+    ];
+    if REFUSED.iter().any(|r| lower.contains(r)) {
         return false;
     }
     lower.match_indices("url(").all(|(i, _)| {
@@ -1290,5 +1379,61 @@ mod tests {
         assert!(sanitize_svg("<html><script/></html>").is_none());
         assert!(sanitize_svg("<!DOCTYPE svg [<!ENTITY a \"b\">]><svg>&a;</svg>").is_none());
         assert!(sanitize_svg("not xml at all").is_none());
+    }
+
+    /// CSS that reaches outside the drawing, spelled the ways a plain `url(` check misses.
+    const BYPASSES: &[&str] = &[
+        r"fill: u\72l(https://x.invalid/a)",
+        r#"@\69mport "https://x.invalid/a.css""#,
+        r#"@import "https://x.invalid/a.css""#,
+        r#"fill: image-set("https://x.invalid/a.png" 1x)"#,
+        r#"fill: -webkit-image-set("https://x.invalid/a.png" 1x)"#,
+        r#"fill: image("https://x.invalid/a.png")"#,
+        r#"fill: src("https://x.invalid/a.png")"#,
+        "fill: URL( 'https://x.invalid/a' )",
+    ];
+
+    #[test]
+    fn css_escapes_and_image_functions_are_refused_in_assets() {
+        for bad in BYPASSES {
+            let asset = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a {{ {bad} }}</style><path d="M0 0L1 1" style="{bad}" fill="{bad}"/></svg>"#,
+                bad = bad.replace('"', "&quot;")
+            );
+            let out = sanitize_svg(&asset).unwrap();
+            assert!(!out.contains("x.invalid"), "{bad}: {out}");
+            assert!(!out.contains("<style"), "{bad}: {out}");
+        }
+    }
+
+    #[test]
+    fn css_escapes_and_image_functions_are_refused_in_drawings() {
+        for bad in BYPASSES {
+            let node = json!({ "nodeType": "g", "children": [
+                { "nodeType": "style", "children": [format!(".a {{ {bad} }}")] },
+                { "nodeType": "path", "d": "M0 0L1 1", "fill": bad, "stroke": bad,
+                  "style": { "fill": bad } } ] });
+            let svg = svg_document(&node, (0.0, 0.0, 1.0, 1.0)).unwrap();
+            assert!(!svg.contains("x.invalid"), "{bad}: {svg}");
+        }
+    }
+
+    #[test]
+    fn long_or_busy_path_data_is_refused() {
+        let long = format!("M0 0 L{}", "1".repeat(MAX_PATH_D_BYTES));
+        assert!(parse_path(&long).is_none());
+        // One-point contours are dropped but still count as work.
+        let busy = "M0 0".repeat(MAX_PATH_COMMANDS + 1);
+        assert!(parse_path(&busy).is_none());
+        let node = json!({ "nodeType": "path", "d": "M0 0L1 1", "fill": "#000", "opacity": 0.5 });
+        assert!(plain(&node).is_none());
+    }
+
+    #[test]
+    fn long_attribute_values_are_not_written() {
+        let node =
+            json!({ "nodeType": "path", "d": "M0 0L1 1", "class": "a".repeat(MAX_ATTR_BYTES + 1) });
+        let svg = svg_document(&node, (0.0, 0.0, 1.0, 1.0)).unwrap();
+        assert!(!svg.contains("class="));
     }
 }

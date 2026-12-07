@@ -502,3 +502,37 @@ fn hostile_values_do_not_break_the_slide() {
         notes(&i)
     );
 }
+
+#[test]
+fn svg_files_are_named_by_their_view() {
+    let node = json!({ "nodeType": "g", "children": [
+        { "nodeType": "line", "x1": 0, "y1": 0, "x2": 10, "y2": 10, "stroke": "#000000" } ] });
+    let at = |id: &str, hx: i64| {
+        with(
+            shape(id, (0, 0, 10, 10), 1),
+            "data",
+            json!({
+            "vectorData": { "pr": { "l": "Lib", "i": 1 } },
+            "html5data": { "xPos": hx, "yPos": hx, "width": 10, "height": 10 } }),
+        )
+    };
+    let i = run(
+        slide(vec![at("a", 0), at("b", -3), at("c", 0)], vec![]),
+        vec![],
+        json!({ "commandset-1": node }),
+        vec![],
+    );
+    let objs = objects(&i);
+    let src = |id: &str| by_id(&objs, id)["kind"]["src"].as_str().unwrap().to_owned();
+    assert_ne!(src("a"), src("b"));
+    assert_eq!(src("a"), src("c"));
+    let body = |s: String| {
+        i.media
+            .iter()
+            .find(|(k, _)| *k == s)
+            .map(|(_, b)| String::from_utf8(b.clone()).unwrap())
+            .unwrap()
+    };
+    assert!(body(src("a")).contains("viewBox=\"0 0 10 10\""));
+    assert!(body(src("b")).contains("viewBox=\"-3 -3 13 13\""));
+}

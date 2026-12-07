@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use super::course::{Build, GroupCx, MAX_UNKNOWN_KINDS};
+use super::course::{Build, GroupCx, MAX_UNKNOWN_KINDS, SlideCx};
 use super::limits::MAX_OBJECTS_PER_SLIDE;
 use super::shapes::{self, Plain};
 use super::text::{self, RichText};
@@ -65,10 +65,51 @@ pub(crate) fn layer_objects(b: &mut Build<'_, '_>, layer: &Value) -> Vec<Value> 
         }
     }
     single_member_groups(b, groups_from, &mut out);
-    let before = out.len();
-    out.retain(|o| serde_json::from_value::<coursecraft_course::Object>(o.clone()).is_ok());
-    b.at.left_out("objects that could not be converted", before - out.len());
+    let dropped = prune(&mut out, |o| {
+        serde_json::from_value::<coursecraft_course::Object>(o.clone()).is_ok()
+    });
+    b.at.left_out("objects that could not be converted", dropped.len());
+    forget(&mut b.at, &dropped);
     out
+}
+
+/// Drop the objects `keep` refuses; give their ids. Objects that scrolled in a dropped panel
+/// become free.
+fn prune(out: &mut Vec<Value>, keep: impl Fn(&Value) -> bool) -> HashSet<String> {
+    let mut dropped = HashSet::new();
+    out.retain(|o| {
+        let ok = keep(o);
+        if !ok && let Some(id) = o.get("id").and_then(Value::as_str) {
+            dropped.insert(id.to_owned());
+        }
+        ok
+    });
+    if !dropped.is_empty() {
+        for o in out.iter_mut() {
+            if let Value::Object(m) = o
+                && m.get("panel")
+                    .and_then(Value::as_str)
+                    .is_some_and(|p| dropped.contains(p))
+            {
+                m.remove("panel");
+            }
+        }
+    }
+    dropped
+}
+
+/// Forget the course ids `dropped` in the slide's maps, group records and companions, so later
+/// steps never name a missing object.
+fn forget(at: &mut SlideCx, dropped: &HashSet<String>) {
+    if dropped.is_empty() {
+        return;
+    }
+    at.ids.retain(|_, id| !dropped.contains(id));
+    for g in &mut at.groups {
+        g.members.retain(|m| !dropped.contains(m));
+    }
+    at.companions
+        .retain(|owner, text| !dropped.contains(owner) && !dropped.contains(text));
 }
 
 /// What the walk of one layer shares.
@@ -206,7 +247,8 @@ impl Walk<'_> {
                 .find_map(usable_alt)
                 .unwrap_or_default();
             let mut kind = json!({ "type": "image", "src": src, "alt": alt });
-            if node.is_some_and(shapes::is_ellipse) {
+            let pr = vector.and_then(|v| v.get("pr"));
+            if node.is_some_and(|n| b.shape_cache.ellipse(pr, n)) {
                 kind["shape"] = json!("ellipse");
             }
             let pic = match html5 {
@@ -235,7 +277,8 @@ impl Walk<'_> {
             }
             return;
         };
-        match shapes::plain(node) {
+        let plain = b.shape_cache.plain(vector.and_then(|v| v.get("pr")), node);
+        match plain {
             Some(p) if p.visible() || (rich.is_none() && !p.contours.is_empty()) => {
                 let id = b.at.claim(published_id(o), "shape");
                 let (kind, drawn) = plain_object(&p, frame, rich.as_ref().zip(entry));
@@ -440,7 +483,7 @@ impl Walk<'_> {
         // The frame Storyline draws around the area.
         let bg = o.get("background").and_then(|g| g.get("vectorData"));
         if let Some(node) = shapes::node(b.published.paths.as_ref(), bg.and_then(|v| v.get("pr"))) {
-            let drawn = match shapes::plain(node) {
+            let drawn = match b.shape_cache.plain(bg.and_then(|v| v.get("pr")), node) {
                 Some(p) if p.visible() => Some(plain_object(&p, (x, y, w, h), None)),
                 Some(_) => None,
                 None => svg_picture(
@@ -521,23 +564,45 @@ fn svg_picture(
     if vw <= 0.0 || vh <= 0.0 {
         return None;
     }
-    let svg = shapes::svg_document(node, (l, t, vw, vh))?;
-    let lib = pr
-        .and_then(|p| p.get("l"))
-        .and_then(Value::as_str)
-        .unwrap_or("x");
-    let i = pr
-        .and_then(|p| p.get("i"))
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let name = format!(
-        "shapes/{lib}-{i}-{}x{}.svg",
-        vw.round() as i64,
-        vh.round() as i64
-    );
-    let src = b.keep_svg(&name, &svg)?;
+    // One file per drawing and view: everything that changes the output is in the key.
+    let key = shapes::pr_key(pr).map(|(lib, i)| format!("{lib}-{i}-{l:.3}-{t:.3}-{vw:.3}-{vh:.3}"));
+    let src = match key.as_deref().and_then(|k| b.shape_cache.svg_src(k)) {
+        Some(known) => known.clone(),
+        None => {
+            let src = new_svg(b, node, pr, (l, t, vw, vh));
+            if let Some(k) = key {
+                b.shape_cache.remember_svg(k, src.clone());
+            }
+            src
+        }
+    }?;
     let kind = json!({ "type": "image", "src": src, "alt": alt.unwrap_or_default() });
     Some((kind, (x + l, y + t, vw, vh)))
+}
+
+/// Write the drawing `node` as an SVG file showing `view`, within the import's SVG budget. The
+/// file name holds a hash of the text, so different views never share a file.
+fn new_svg(b: &mut Build<'_, '_>, node: &Value, pr: Option<&Value>, view: Frame) -> Option<String> {
+    if b.shape_cache.work >= shapes::MAX_SVG_WORK {
+        if !b.shape_cache.over_noted {
+            b.shape_cache.over_noted = true;
+            b.note(
+                "The vector shapes written as pictures reached the import limit, so the rest were left out."
+                    .to_owned(),
+            );
+        }
+        return None;
+    }
+    let svg = shapes::svg_document(node, view)?;
+    b.shape_cache.work = b.shape_cache.work.saturating_add(svg.len());
+    let (lib, i) = shapes::pr_key(pr).unwrap_or_else(|| ("x".to_owned(), 0));
+    let lib: String = lib
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(16)
+        .collect();
+    let name = format!("shapes/{lib}-{i}-{:016x}.svg", shapes::hash(&svg));
+    b.keep_svg(&name, &svg)
 }
 
 /// A text object for `t` (from the `textdata` `entry`) in the object's box `frame`.
@@ -811,4 +876,41 @@ fn looks_like_path(s: &str) -> bool {
         (Some(d), Some(':'), Some('\\' | '/')) if d.is_ascii_alphabetic()
     );
     drive || s.starts_with(['/', '\\', '~']) || s.starts_with("file:")
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn dropped_objects_leave_no_references_behind() {
+        let mut at = SlideCx::new(1);
+        let panel = at.claim(Some("p"), "panel");
+        let child = at.claim(Some("c"), "shape");
+        let pic = at.claim(Some("i"), "image");
+        let text = at.claim(None, "i-text");
+        at.ids.insert("g.p".to_owned(), panel.clone());
+        at.companions.insert(pic.clone(), text.clone());
+        at.groups.push(GroupCx {
+            id: "g".to_owned(),
+            kind: "objgroup".to_owned(),
+            members: vec![panel.clone(), child.clone()],
+            course_group: Some("g".to_owned()),
+        });
+        let mut out = vec![
+            json!({ "id": panel, "kind": { "type": "scroll_panel" } }),
+            json!({ "id": child, "panel": "p" }),
+            json!({ "id": pic }),
+            json!({ "id": text }),
+        ];
+        let dropped = prune(&mut out, |o| o["id"] != "p" && o["id"] != "i-text");
+        forget(&mut at, &dropped);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].get("panel").is_none());
+        assert!(at.ids.values().all(|v| v != "p" && v != "i-text"));
+        assert_eq!(at.groups[0].members, vec!["c".to_owned()]);
+        assert!(at.companions.is_empty());
+    }
 }

@@ -260,6 +260,8 @@ pub(crate) struct Build<'a, 'p> {
     pub(crate) unknown_transitions: BTreeMap<String, usize>,
     /// Slides with a transition CourseCraft does not have, all names counted.
     pub(crate) unknown_transition_slides: usize,
+    /// Vector drawings already read in this import, and the SVG budget.
+    pub(crate) shape_cache: super::shapes::ShapeCache,
 }
 
 impl<'a, 'p> Build<'a, 'p> {
@@ -285,6 +287,7 @@ impl<'a, 'p> Build<'a, 'p> {
             size_mismatches: 0,
             unknown_transitions: BTreeMap::new(),
             unknown_transition_slides: 0,
+            shape_cache: super::shapes::ShapeCache::default(),
         }
     }
 
