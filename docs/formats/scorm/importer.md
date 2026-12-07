@@ -33,6 +33,8 @@ Where it is used:
 | Anything else (Flash, PDF, unknown) | The file kept as media, and a slide that says it can't be shown |
 | A package published from Storyline | Its pictures, audio and video kept as media (at most 300); one slide that says to import the `.story` project; nothing of its player |
 
+The Storyline row above is the M75 behaviour. How a published Storyline package is laid out and what its data fields mean is in [`../storyline-published/`](../storyline-published/README.md); the rebuild of its slides from that data is M78.
+
 A package that is not Restored is **Converted**: the course is built from the package's pages, and
 the report lists what changed.
 
