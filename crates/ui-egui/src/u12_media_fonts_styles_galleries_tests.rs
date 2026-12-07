@@ -617,3 +617,32 @@ fn m76_s1_web_dialog_entry_picker_cancel_clears_pending_without_inserting() {
         .len();
     assert_eq!(before_objects, after_objects);
 }
+
+#[test]
+fn m76_s1_web_dialog_entry_picker_failed_insert_keeps_media_clean() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.open_web_entry_picker(crate::PendingWebFolder {
+        path: "web/demo".to_owned(),
+        entries: vec!["../escape.html".to_owned(), "ok.html".to_owned()],
+        files: vec![("web/demo/ok.html".to_owned(), b"<h1>OK</h1>".to_vec())],
+    });
+    h.idle_frame();
+
+    let bad_pos = h.find_text("../escape.html").expect("bad entry listed");
+    h.click_at(bad_pos);
+    h.idle_frame();
+
+    assert!(
+        h.editor.media_get("web/demo/ok.html").is_none(),
+        "failed entry insert must not leak media files into the project"
+    );
+    assert!(
+        h.editor.ui.web_pending_folder.is_some(),
+        "failed entry insert should keep the entry picker open"
+    );
+    assert!(
+        h.find_text_containing("Couldn't insert the web object.")
+            .is_some(),
+        "entry picker should display the error when insertion fails"
+    );
+}

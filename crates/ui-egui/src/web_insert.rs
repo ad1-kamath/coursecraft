@@ -68,6 +68,7 @@ pub fn show_web_insert_window(
     let mut cancel_pending = false;
 
     Dialog::new(crate::tl!("Insert web object"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Insert web object")))
         .open(&mut open)
         .show(ctx, |ui| {
             if let Some(pending) = editor.ui.web_pending_folder.as_ref() {
@@ -147,6 +148,7 @@ pub fn show_web_insert_window(
             }
             #[cfg(target_arch = "wasm32")]
             {
+                let _ = requests;
                 ui.label(crate::tl!(
                     "HTML files and folders can be added in the desktop editor."
                 ));
@@ -159,21 +161,22 @@ pub fn show_web_insert_window(
     } else if let Some(entry) = chosen_entry
         && let Some(pending) = editor.ui.web_pending_folder.take()
     {
-        for (name, bytes) in pending.files {
-            editor.add_raw_media(name, bytes.into());
-        }
         if insert_web_object(
             editor,
             WebSource::Folder {
-                path: pending.path,
+                path: pending.path.clone(),
                 entry,
             },
         )
         .is_some()
         {
+            for (name, bytes) in pending.files {
+                editor.add_raw_media(name, bytes.into());
+            }
             editor.ui.web_error = None;
             close = true;
         } else {
+            editor.ui.web_pending_folder = Some(pending);
             editor.ui.web_error = Some(crate::tl!("Couldn't insert the web object.").to_owned());
         }
     }
