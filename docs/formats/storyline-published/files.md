@@ -78,7 +78,7 @@ match plain `<svg>` or `<path>` text.
 | `quizzes[].sliderefs[].id` and `scenes[].startingSlide` | A slide | `_player.<scene id>.<slide id>` ✅ |
 | `gotoplay` target | A slide | `_player.<scene id>.<slide id>`, or `_parent.<slide id>` for a slide of the same scene ✅ |
 | `slidedraws[].sliderefs[].id` | A slide of the question bank | The bare slide id ✅ |
-| Object reference (`objRef.value`) | An object, layer or group | A bare id; `<group id>.<object id>` for a child of a group; `_this`, `_parent` and `_parent._parent` are relative paths (`_children` shows up in action-group ids); `_player.…` reaches the player ✅. For `show_slidelayer` and `hide_slidelayer` the value is a layer id, or `_parent` for the layer the action runs in ✅ |
+| Object reference (`objRef.value`) | An object, layer or group | A bare id; `<group id>.<object id>` for a child of a group; `_this`, `_parent` and `_parent._parent` are relative paths (`_children` shows up in action-group ids); `_player.…` reaches the player ✅. For `show_slidelayer` and `hide_slidelayer` the value is a layer id, or `_parent`, which we read as the layer the action runs in 🟡 |
 | `imagedata.assetId`, `audio.assetId`, `videodata.assetId`, `background.imagedata.assetId` | `assetLib[].id` | The `id` of an asset ✅ |
 | `assetLib[].url` | A file in the ZIP | A relative path ✅ |
 | `assetLib[].maskref` | Not an asset id | A running number, one per masked picture; it points at nothing we could find ❓ |

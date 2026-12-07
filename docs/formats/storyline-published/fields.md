@@ -8,7 +8,7 @@ adds the meaning. Read [files.md](files.md) first for the file layout and the id
 |---|---|
 | Field | A JSON key. `a.b` is a key inside `a`. `[]` marks an array |
 | Meaning | Our reading, in our own words |
-| Mark | 🟡 confirmed · 🟡 observed, meaning inferred · ❓ unknown (see the [marks](README.md#confidence-markers)) |
+| Mark | ✅ Confirmed (structure checked directly) · 🟡 Observed, meaning inferred · ❓ Unknown (see the [marks](README.md#confidence-markers)) |
 | Import | The CourseCraft field it maps to, `M78 T<n>` for the task that maps it, `left out`, or `not read` |
 
 Units: positions, sizes and font sizes are in slide pixels; times are in milliseconds. A slide is
@@ -138,7 +138,7 @@ The slide records of the bank are in `slideBank.slides[]` and have the same shap
 | `ontimelinetick.time` | When the tick fires, in ms from the start of the timeline | 🟡 | start and end times; `timeline_reaches {ms}` |
 | `ontimelinetick.actions[]` | Almost always `show` (the object appears at that time), `hide` (it disappears), or media actions (`media_play`, `media_seek`, `set_volume`) | 🟡 | start time from `show`, end time from `hide` |
 
-How an object's life on the timeline is read ✅🟡:
+How an object's life on the timeline is read 🟡:
 
 - A `show` tick names the object in `objRef.value`. Its time is the object's start time. A `hide`
   tick gives the end time.
@@ -208,7 +208,7 @@ The main kind. It draws a shape, a picture or a text box. The `accType` field te
 | `multiplegrouptitleid` | Id of the text that titles a group of choices | 🟡 | not read |
 | `dragdrop` | Drag-and-drop settings ([below](#drag-and-drop)) | 🟡 | M78 T7 |
 
-Reading rule ✅🟡 (matches the design): a `vectorshape` with `imagelib` is a picture. One with
+Reading rule 🟡 (matches the design): a `vectorshape` with `imagelib` is a picture. One with
 `textLib` and only a text-role shape (no fill and no stroke, or only a faint outline) is a text
 box. A shape with solid `path` children is a vector shape. The rest of the drawing logic lives in
 [Shapes](#shapes).
@@ -301,8 +301,8 @@ character (a carriage return also appears) ✅.
 ### Fonts
 
 `fontFamily` is either a plain name or a quoted list such as `"<Name> Charset<n>_v<hash>","<Name>"`
-✅. The first entry looks like the name of a font file the publisher embedded 🟡; the last plain entry
-is the real family ✅. The importer takes the last entry that has no `Charset`, or else the first with the
+(the list form is structure ✅). Our reading is that the first entry names a font file the publisher
+embedded and the last plain entry is the real family 🟡. The importer takes the last entry that has no `Charset`, or else the first with the
 `Charset…` tail and the hash removed. `data.js` `fontLib[]` lists the family names (`{name}`).
 
 ## Shapes
@@ -327,7 +327,7 @@ is the real family ✅. The importer takes the last entry that has no `Charset`,
 | `data-width`, `data-height`, `data-scale`, `data-angle`, `data-distance`, `data-rotation`, `data-shadow`, `data-reference-id`, `data-ref-id`, `data-type`, `data-reference-type` | Helper attributes of the drawing | 🟡 | not read |
 
 A shape is **plain** when its tree has only `path` children with a solid `fill` and/or `stroke`, no
-`image`, no gradient `defs` and no clip ✅🟡. That is the design's test for a `path` object;
+`image`, no gradient `defs` and no clip 🟡. That is the design's test for a `path` object;
 anything else becomes an `.svg` image.
 
 ## Media assets
@@ -356,7 +356,7 @@ Pictures sit in `mobile/`; their file names do not say what is in them. A file w
 ## States and object variables
 
 `states[]` on a shape or picture object holds more than the default look. The default look is the
-object's own `data`, so the list has no `_default` entry for most objects ✅.
+object's own `data`, so the list has no `_default` entry for most objects 🟡.
 
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
@@ -400,8 +400,8 @@ these exact patterns (`<id>` is an eleven-character generated id):
 | `QuizAdvanceModeWarningShown` | boolean | A quiz-advance warning shown once |
 
 Names that start with `_` or `#` and the names in `playervars[]` are also not course variables
-✅. Everything else is an author variable: `boolean`, `string` (text) or `number`, with an initial
-`value` ✅.
+🟡. Everything else is read as an author variable: `boolean`, `string` (text) or `number`, with an
+initial `value` 🟡.
 
 ## Animations
 
@@ -486,7 +486,7 @@ An action is `{kind, …}`. The common targets use `objRef: {type: "string", val
 | `trigger_next_slide`, `trigger_prev_slide`, `trigger_slide_finish`, `trigger_submit_slide`, `trigger_submitall_slide`, `close_window`, `resume_player` | | Course-level player buttons | 🟡 | left out |
 | `setting` | `name`, `value` | A parameter of a mask tween | 🟡 | in [Animations](#animations) |
 
-Named action lists the tool generates ✅: ids that start with `ActGrpSet…State`, `ActGrpClear…State`
+Named action lists the tool generates 🟡: ids that start with `ActGrpSet…State`, `ActGrpClear…State`
 (per state), `_player._setstates`, `_show`, and, around questions, `ReviewInt_<id>`, `AnsweredInt_<id>`,
 `DisableChoices_<id>`, `…_CheckAnswered` and a per-interaction evaluation. They are machinery.
 
@@ -504,7 +504,7 @@ A condition is `{statement}`; the statement is one of these.
 
 Properties (`type: "property"`) are `$`-names, on an object (`<id>.$OnStage`), an interaction
 (`<id>.$AttemptCount`, `<id>.$Status`, `<id>.$Answered`), the player (`$WindowId`, `$AbsoluteId`, `$Id`)
-or a quiz (`_player.<id>.$Passed`, `$QuizComplete`, `$Score`, `$PassScore`) ✅. Others are
+or a quiz (`_player.<id>.$Passed`, `$QuizComplete`, `$Score`, `$PassScore`) 🟡. Others are
 `$DropTargetId`. The attempt count is compared with `10000` to mean "no limit" 🟡.
 
 ## Questions
@@ -530,7 +530,7 @@ The question's objects stay in the slide file; the interaction links to them.
 
 A `multiplechoice` has one `correct` answer and an `incorrect` answer for each other choice. A
 `multipleresponse` has one `correct` answer whose `evaluate.statements` lists every right choice
-(`equals` each) ✅. A `matching` has one `correct` answer with every `pair` ✅.
+(`equals` each) 🟡. A `matching` has one `correct` answer with every `pair` 🟡.
 
 ## Quiz and scoring
 
