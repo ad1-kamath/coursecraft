@@ -2,7 +2,7 @@
 
 These notes describe the course data inside a SCORM, xAPI or web package that Storyline published.
 They are written so CourseCraft can **rebuild the slides** when the `.story` project is lost. The
-package is often the only copy left. They come from our own look at two packages the owner made, in
+package is often the only copy left. They come from our own look at packages made for this purpose, in
 our own words.
 
 Status: **notes written; the rebuild is M78 work in progress** (`coursecraft-scorm-import`, module
@@ -54,12 +54,13 @@ Every field in [fields.md](fields.md) carries one of these marks.
 
 | Mark | Meaning here |
 |---|---|
-| ✅ **Confirmed** | The structure holds in every occurrence in both packages and was cross-checked, for example an id that always resolves, a count that always matches, or a value that always equals another field |
-| 🟡 **Observed** | Seen in the samples; the meaning is our best reading and no controlled change proved it |
+| ✅ **Confirmed** | Seen consistently across samples, and its meaning is clear from a controlled change |
+| 🟡 **Observed** | Seen in samples; the meaning is our best reading but no controlled change proved it yet |
 | ❓ **Unknown** | Present but not understood, or only one value was ever seen so the range is unknown |
 
-We have no differential samples for this format (two packages, no matching pairs). A meaning that
-would need a controlled change stays 🟡. Promote a mark only with new evidence, and rerun the census
+We have no differential samples for this format. A meaning read from a name, from a value that
+equals another field, or from how a field is used stays 🟡. We use ✅ only for structure we checked
+directly in every occurrence: wrappers, encoding, and id joins. Promote a mark only with new evidence, and rerun the census
 when the sample set grows.
 
 ## The Import column
