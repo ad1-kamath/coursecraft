@@ -1000,6 +1000,13 @@ fn write_node(out: &mut String, node: &Value, depth: usize, count: &mut usize) -
 /// Whether an attribute value or style sheet points only inside the drawing: no script
 /// address, and every `url(…)` a `#fragment`.
 fn safe_value(v: &str) -> bool {
+    // `escape` drops control characters when it writes, which would join `u\u{1}rl(` into
+    // `url(`; a value holding one is refused, so the check sees exactly what is written.
+    if v.chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+    {
+        return false;
+    }
     let lower: String = v
         .to_ascii_lowercase()
         .chars()
@@ -1391,19 +1398,35 @@ mod tests {
         r#"fill: image("https://x.invalid/a.png")"#,
         r#"fill: src("https://x.invalid/a.png")"#,
         "fill: URL( 'https://x.invalid/a' )",
+        "fill: u\u{1}rl(https://x.invalid/a)",
+        "fill: image-s\u{0}et(\"https://x.invalid/a.png\" 1x)",
+        "fill: ja\u{1}vascript:alert(1)",
+        "fill: u\u{7f}rl(https://x.invalid/a)",
+        "fill: u\u{85}rl(https://x.invalid/a)",
     ];
 
     #[test]
     fn css_escapes_and_image_functions_are_refused_in_assets() {
+        let mut read_with_control = 0;
         for bad in BYPASSES {
             let asset = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a {{ {bad} }}</style><path d="M0 0L1 1" style="{bad}" fill="{bad}"/></svg>"#,
                 bad = bad.replace('"', "&quot;")
             );
-            let out = sanitize_svg(&asset).unwrap();
+            // A control character may already make the XML unreadable: refused as a whole.
+            let Some(out) = sanitize_svg(&asset) else {
+                assert!(bad.chars().any(char::is_control), "{bad}");
+                continue;
+            };
+            if bad.chars().any(char::is_control) {
+                read_with_control += 1;
+            }
             assert!(!out.contains("x.invalid"), "{bad}: {out}");
+            assert!(!out.contains("javascript"), "{bad}: {out}");
             assert!(!out.contains("<style"), "{bad}: {out}");
         }
+        // U+0085 is a legal XML character: the asset is read and the value refused by the check.
+        assert!(read_with_control >= 1);
     }
 
     #[test]
@@ -1415,6 +1438,7 @@ mod tests {
                   "style": { "fill": bad } } ] });
             let svg = svg_document(&node, (0.0, 0.0, 1.0, 1.0)).unwrap();
             assert!(!svg.contains("x.invalid"), "{bad}: {svg}");
+            assert!(!svg.contains("javascript"), "{bad}: {svg}");
         }
     }
 
