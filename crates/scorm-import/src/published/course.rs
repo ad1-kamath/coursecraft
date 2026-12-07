@@ -32,7 +32,7 @@ const MAX_SLIDE_SIDE: f64 = 8192.0;
 /// fallback (the M80 notice slide) starts with: `carried`, what reading the data found, and why
 /// the rebuild did not happen, when it was tried.
 pub(crate) fn import(
-    pkg: &Package,
+    pkg: &mut Package,
     manifest: &Manifest,
     limits: &Limits,
     title: &str,
@@ -50,7 +50,7 @@ pub(crate) fn import(
     let mut cx = Ctx::new(pkg, manifest, limits, notes.clone());
     let why = match rebuild(&mut cx, &published, title, manifest) {
         Ok(doc) => match finish(cx, &doc, version) {
-            Ok(imported) => return Ok(imported),
+            Ok(pending) => return Ok(pending.into_imported(pkg)),
             Err(e) => format!(
                 "The course rebuilt from the published data could not be used ({}), so the package was not rebuilt.",
                 brief(&e)
@@ -482,7 +482,7 @@ impl<'a, 'p> Build<'a, 'p> {
             let clean = std::str::from_utf8(bytes)
                 .ok()
                 .and_then(super::shapes::sanitize_svg)?;
-            return self.cx.keep_media(name, clean.as_bytes());
+            return self.cx.keep_owned("package-svg", name, clean.into_bytes());
         }
         self.cx.keep_media(name, bytes)
     }

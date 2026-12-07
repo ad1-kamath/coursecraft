@@ -12,7 +12,7 @@ impl Build<'_, '_> {
     /// Keep `svg` as an `.svg` media file named after `name` (a package-like path ending in
     /// `.svg`) and give its `src`. The same name always gives the same file.
     pub(crate) fn keep_svg(&mut self, name: &str, svg: &str) -> Option<String> {
-        self.cx.keep_media(name, svg.as_bytes())
+        self.cx.keep_owned("svg", name, svg.as_bytes().to_vec())
     }
 
     /// Charge `bytes` of SVG work (written or sanitized) against the import's budget
@@ -97,7 +97,8 @@ impl Build<'_, '_> {
             .strip_suffix(".js")
             .unwrap_or(&path)
             .trim_end_matches("_captions");
-        self.cx.keep_media(&format!("{stem}.vtt"), vtt.as_bytes())
+        self.cx
+            .keep_owned("captions", &format!("{stem}.vtt"), vtt.into_bytes())
     }
 
     /// A `video` object's kind: its media, poster, autoplay and captions. `None` when the media

@@ -541,3 +541,85 @@ fn svg_files_are_named_by_their_view() {
     assert!(body(src("a")).contains("viewBox=\"0 0 10 10\""));
     assert!(body(src("b")).contains("viewBox=\"-3 -3 13 13\""));
 }
+
+#[test]
+fn package_svg_pictures_keep_only_the_cleaned_bytes() {
+    let o = with(
+        shape("p1", (10, 20, 100, 80), 1),
+        "imagelib",
+        json!([{ "kind": "imagedata", "assetId": 7, "id": "01", "url": "", "altText": "A sign" }]),
+    );
+    let lib = json!({ "commandset-1": { "nodeType": "g", "children": [
+        { "nodeType": "image", "data-original-image": "01" } ] } });
+    let assets = vec![json!({ "kind": "asset", "id": 7, "url": "story_content/sign.svg" })];
+    let raw = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><script>alert(2)</script><path d="M0 0L1 1"/></svg>"#.to_vec();
+    let i = run(
+        slide(vec![o], vec![]),
+        assets,
+        lib,
+        vec![("story_content/sign.svg", raw)],
+    );
+    let objs = objects(&i);
+    let src = by_id(&objs, "p1")["kind"]["src"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let body = i
+        .media
+        .iter()
+        .find(|(k, _)| *k == src)
+        .map(|(_, b)| b.clone())
+        .unwrap();
+    let body = String::from_utf8(body).unwrap();
+    assert!(body.starts_with("<svg"), "{body}");
+    assert!(!body.contains("alert"), "{body}");
+    assert!(!body.contains("onload"), "{body}");
+}
+
+#[test]
+fn generated_svg_files_never_share_a_key_with_package_files() {
+    // The package holds a real picture at the path a converted SVG asset would be named after.
+    let pic = with(
+        shape("p1", (0, 0, 10, 10), 1),
+        "imagelib",
+        json!([{ "kind": "imagedata", "assetId": 7, "id": "01", "url": "" }]),
+    );
+    let lib = json!({ "commandset-1": { "nodeType": "g", "children": [
+        { "nodeType": "image", "data-original-image": "01" } ] } });
+    let icon = json!({ "kind": "svgimage", "id": "icon", "xPos": 20, "yPos": 0, "width": 10, "height": 10,
+        "data": { "imagedata": { "assetId": 4 } } });
+    let assets = vec![
+        json!({ "kind": "asset", "id": 7, "url": "story_content/ab.svg" }),
+        json!({ "kind": "asset", "id": 4, "jsType": "jssvg", "dataId": "svg-ab", "url": "story_content/ab.js" }),
+    ];
+    let real = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0L1 1" fill="#111111"/></svg>"##.to_vec();
+    let js = b"window.globalProvideSvgData('svg-ab', \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 2 2\\\"></svg>\");".to_vec();
+    let i = run(
+        slide(vec![pic, icon], vec![]),
+        assets,
+        lib,
+        vec![("story_content/ab.svg", real), ("story_content/ab.js", js)],
+    );
+    let objs = objects(&i);
+    let a = by_id(&objs, "p1")["kind"]["src"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let b = by_id(&objs, "icon")["kind"]["src"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(a, b);
+    let body = |k: &str| {
+        String::from_utf8(
+            i.media
+                .iter()
+                .find(|(m, _)| m == k)
+                .map(|(_, b)| b.clone())
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert!(body(&a).contains("#111111"), "{}", body(&a));
+    assert!(body(&b).contains("0 0 2 2"), "{}", body(&b));
+}
