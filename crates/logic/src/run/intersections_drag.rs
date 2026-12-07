@@ -105,6 +105,10 @@ impl<'c> Player<'c> {
             warn(out, "drag_dropped does not apply to this question");
             return;
         }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
+            return;
+        }
         if self.question_locked_on_slide(slide) {
             warn(out, "this question is already answered");
             return;
@@ -298,6 +302,9 @@ impl<'c> Player<'c> {
         };
         if applies {
             self.set_state(item, want, q, out);
+        } else if correct.is_some() && matches!(current, Some("drop_correct" | "drop_incorrect")) {
+            // The item has only the other drop state: it must not keep it.
+            self.set_state(item, "normal", q, out);
         }
     }
 

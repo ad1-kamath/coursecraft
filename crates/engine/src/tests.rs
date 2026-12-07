@@ -6318,6 +6318,7 @@ fn set_web_source_changes_kind_and_undoes_in_one_step() {
                 url: "https://example.com".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6345,6 +6346,7 @@ fn set_web_source_changes_kind_and_undoes_in_one_step() {
                 entry: "index.html".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
     assert_eq!(s.undo_len(), before + 1);
@@ -6363,6 +6365,7 @@ fn set_web_source_changes_kind_and_undoes_in_one_step() {
                 url: "https://example.com".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6420,6 +6423,7 @@ fn m55b_b42_set_web_trusted_toggles_folder_and_undoes() {
                 entry: "index.html".into(),
             },
             trusted: true,
+            single_file: false,
         }
     );
 
@@ -6438,6 +6442,7 @@ fn m55b_b42_set_web_trusted_toggles_folder_and_undoes() {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 }
@@ -6521,6 +6526,7 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
                 entry: "start.html".into(),
             },
             trusted: true,
+            single_file: false,
         }
     );
 
@@ -6548,6 +6554,7 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6579,6 +6586,7 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
                 url: "https://example.com".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 }
@@ -6624,6 +6632,7 @@ fn m76_s2_set_web_source_normalizes_embed_code_and_links() {
                 url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=15".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6652,6 +6661,7 @@ fn m76_s2_set_web_source_normalizes_embed_code_and_links() {
                 url: "https://drive.google.com/file/d/ABC_123/preview".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6669,6 +6679,7 @@ fn m76_s2_set_web_source_normalizes_embed_code_and_links() {
                 url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=15".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 }
@@ -6705,6 +6716,7 @@ fn m76_s2_object_add_normalizes_web_url() {
                 url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 }

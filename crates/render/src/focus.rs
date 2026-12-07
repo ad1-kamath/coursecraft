@@ -635,12 +635,16 @@ fn is_choice_object(slide: &Slide, id: &str) -> bool {
 }
 
 fn is_control_object(player: &Player<'_>, slide: &Slide, id: &str) -> bool {
-    if player.question_locked() {
-        return false;
-    }
     let Some(question) = slide.question.as_ref() else {
         return false;
     };
+    if player.question_locked() {
+        // While reviewing, the hotspot question still offers its own stop
+        // (`question_controls`), so the image must not be a second one.
+        return player.is_reviewing()
+            && question.kind == QuestionKind::Hotspot
+            && question.hotspot_image.as_deref() == Some(id);
+    }
     match question.kind {
         QuestionKind::Hotspot => question.hotspot_image.as_deref() == Some(id),
         QuestionKind::DragDrop => question.drag_items.iter().any(|d| d.item == id),

@@ -1620,6 +1620,12 @@ pub enum ObjectKind {
         source: WebSource,
         #[serde(default, skip_serializing_if = "is_false")]
         trusted: bool,
+        /// Set by publish, never by the editor: the published folder holds only
+        /// the `entry` file. The player shows such a lone PDF without an iframe
+        /// sandbox (the sandbox blocks the browser's PDF viewer); a PDF with
+        /// other files beside it keeps the normal sandbox. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        single_file: bool,
     },
     /// A field the learner types text into. Writes a text variable on commit.
     TextEntry {

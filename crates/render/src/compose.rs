@@ -81,6 +81,9 @@ pub struct ResolvedLinkRect {
     pub rect: egui::Rect,
     /// The link's text, for the keyboard ring and screen readers.
     pub text: String,
+    /// Rects with the same group are the lines of one link. Two links with the
+    /// same address stay in different groups when anything else separates them.
+    pub group: usize,
 }
 
 /// The screen rect of the `index`th link in `item`, in the order the runtime
@@ -92,13 +95,13 @@ pub struct ResolvedLinkRect {
 #[must_use]
 pub fn link_group_rect(item: &DrawItem, index: usize) -> Option<egui::Rect> {
     let mut group = 0usize;
-    let mut previous: Option<&Link> = None;
+    let mut previous: Option<usize> = None;
     let mut union: Option<egui::Rect> = None;
     for link in &item.links {
-        if previous.is_some_and(|previous| previous != &link.link) {
+        if previous.is_some_and(|previous| previous != link.group) {
             group += 1;
         }
-        previous = Some(&link.link);
+        previous = Some(link.group);
         if group > index {
             break;
         }

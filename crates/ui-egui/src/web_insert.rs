@@ -37,6 +37,7 @@ pub fn insert_web_object(editor: &mut Editor, source: WebSource) -> Option<Strin
     let kind = serde_json::to_value(ObjectKind::Web {
         source,
         trusted: false,
+        single_file: false,
     })
     .ok()?;
     let result = editor.run(

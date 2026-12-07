@@ -501,6 +501,21 @@ pub fn show_publish_dialog(
                 }
             }
 
+            let shared_pdfs = pdf_folders_with_other_files(
+                &editor.session.course,
+                editor.media.iter().map(|(src, _)| src.as_str()),
+            );
+            if !shared_pdfs.is_empty() {
+                ui.add_space(SPACE_SM);
+                for (where_label, obj_label) in &shared_pdfs {
+                    let note = crate::i18n::translate_with(
+                        "{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.",
+                        &[("name", obj_label), ("slide", where_label)],
+                    );
+                    ui.label(small(note).color(p.text_secondary));
+                }
+            }
+
             let warnings = editor.ui.validation_warnings;
             let audit_errors = editor
                 .ui
@@ -1161,6 +1176,7 @@ pub(crate) fn untrusted_folder_web_objects(course: &Course) -> Vec<(String, Stri
                 if let coursecraft_course::ObjectKind::Web {
                     source: coursecraft_course::WebSource::Folder { path, entry },
                     trusted: false,
+                    single_file: false,
                 } = &obj.kind
                     && !std::path::Path::new(entry)
                         .extension()
@@ -1172,6 +1188,65 @@ pub(crate) fn untrusted_folder_web_objects(course: &Course) -> Vec<(String, Stri
                         obj.name.clone()
                     };
                     out.push((container_label.clone(), obj_label));
+                }
+            }
+        };
+        check_objects(&slide.objects);
+        for layer in &slide.layers {
+            check_objects(&layer.objects);
+        }
+    };
+    for scene in &course.scenes {
+        for slide in &scene.slides {
+            collect_slide(slide);
+        }
+    }
+    for master in &course.masters {
+        collect_slide(master);
+    }
+    for bank in &course.banks {
+        for slide in &bank.slides {
+            collect_slide(slide);
+        }
+    }
+    out
+}
+
+/// Returns `(container_label, object_label)` for each folder web object whose
+/// entry is a PDF and whose folder holds other files. Publish shows such a PDF
+/// inside the normal iframe sandbox, which blocks the PDF viewer in Chrome and
+/// Edge; a folder with only the PDF is shown without a sandbox. `media` lists
+/// the media names the editor holds.
+pub(crate) fn pdf_folders_with_other_files<'a>(
+    course: &Course,
+    media: impl Iterator<Item = &'a str> + Clone,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut collect_slide = |slide: &coursecraft_course::Slide| {
+        let container_label = if slide.title.trim().is_empty() {
+            slide.id.clone()
+        } else {
+            slide.title.clone()
+        };
+        let mut check_objects = |objects: &[coursecraft_course::Object]| {
+            for obj in objects {
+                if let coursecraft_course::ObjectKind::Web {
+                    source: coursecraft_course::WebSource::Folder { path, entry },
+                    ..
+                } = &obj.kind
+                    && std::path::Path::new(entry)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+                {
+                    let prefix = format!("{path}/");
+                    if media.clone().filter(|src| src.starts_with(&prefix)).count() > 1 {
+                        let obj_label = if obj.name.trim().is_empty() {
+                            path.clone()
+                        } else {
+                            obj.name.clone()
+                        };
+                        out.push((container_label.clone(), obj_label));
+                    }
                 }
             }
         };

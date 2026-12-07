@@ -683,3 +683,31 @@ fn a_dropped_drag_item_stays_below_a_visible_layer() {
         Some(Hit::Object(id)) if id == "pop-obj"
     ));
 }
+
+#[test]
+fn a_hotspot_image_is_not_a_second_focus_stop_in_review() {
+    let slide = with_objects(
+        question_slide(
+            "q1",
+            json!({
+                "kind": "hotspot",
+                "prompt": "Click the right spot",
+                "choices": [],
+                "hotspot_image": "img",
+                "regions": [
+                    { "id": "r1", "shape": "rect", "x": 100.0, "y": 160.0, "w": 100.0, "h": 80.0, "correct": true }
+                ]
+            }),
+        ),
+        vec![image_object("img", 80.0, 140.0, 600.0, 300.0)],
+    );
+    let mut player = review_player(vec![slide]);
+    player.handle(&Input::HotspotClicked { x: 120.0, y: 180.0 });
+    enter_review(&mut player);
+    let list = crate::focus::build_list(&player, false, false, false);
+    assert!(
+        !list.contains(&FocusTarget::Object("img".into())),
+        "the image is also the Hotspot stop: {list:?}"
+    );
+    assert!(list.contains(&FocusTarget::Hotspot), "{list:?}");
+}

@@ -551,6 +551,7 @@ fn fixture_session() -> Session {
                 url: "https://example.com".into(),
             },
             trusted: false,
+            single_file: false,
         },
         Rect {
             x: 520.0,
@@ -568,6 +569,7 @@ fn fixture_session() -> Session {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         },
         Rect {
             x: 520.0,

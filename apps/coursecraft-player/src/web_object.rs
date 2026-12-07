@@ -75,14 +75,19 @@ impl WebObjects {
                 .iter()
                 .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
             {
-                if let ObjectKind::Web { source, trusted } = &object.kind {
+                if let ObjectKind::Web {
+                    source,
+                    trusted,
+                    single_file,
+                } = &object.kind
+                {
                     let src = crate::web_object_url(source);
                     let title = if object.name.trim().is_empty() {
                         "Web object".to_owned()
                     } else {
                         object.name.clone()
                     };
-                    let sandbox = crate::web_object_sandbox(source, *trusted);
+                    let sandbox = crate::web_object_sandbox(source, *trusted, *single_file);
                     let allow = crate::web_object_allow(source);
                     let is_pdf = crate::web_object_is_pdf(source);
                     current.push(WebFrameSpec {

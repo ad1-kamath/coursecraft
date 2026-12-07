@@ -32,6 +32,22 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Embedded YouTube and Vimeo players can go full screen, autoplay and use picture-in-picture. Thanks to yudark.
 - An embedded PDF shows in Chrome, Edge, Firefox and Safari, with an "Open PDF" link under it (Safari on iPhone and iPad shows only the first page inside a course).
 
+**Fixes**
+- A question drawn from a bank at the start of a scene now counts in that scene (Scene.Number, scene progress and time).
+- A marker whose "closes" trigger jumps to another slide no longer carries on with the click or opens the next marker on the new slide.
+- Text, sequence, matching, hotspot and drag and drop answers are ignored until the question appears, as choices already were.
+- A hidden hotspot image no longer takes clicks.
+- In answer review, a hotspot image is no longer a second Tab stop.
+- A choice with an empty or invalid id is now an error in the check.
+- Two separate links with the same address (for example "Link, some text, link") now each get their own Tab stop and focus ring.
+- Audio and video that start while you have paused, or while the slide timeline is held, begin at their trim start when they resume.
+- After a long jump forward, audio and video without a trim start at the right place.
+- Drag items no longer keep a green or red "dropped" look after Retry.
+- A drag item with only one of the two dropped looks goes back to normal when dropped on the other kind of target.
+- Opening a lightbox ends the learner's pause.
+- The seek bar does nothing while reviewing answers.
+- An embedded PDF is shown without the locked-down frame only when its folder holds nothing but that PDF. With other files beside it the PDF stays locked down (and may not show in Chrome or Edge); the Publish window now says so.
+
 ## 0.8.8
 
 Spotlights, random numbers and Emphasize triggers, plus two Storyline import fixes. Thanks to Luca for Spotlight, random numbers and Emphasize, and to Nathan for the import fixes and the notes on writing `.story` files.

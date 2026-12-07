@@ -22812,3 +22812,33 @@ fn m76_s4_trigger_editor_shows_note_for_click_on_video_only() {
         "note must not appear when Click targets a non-video"
     );
 }
+
+#[test]
+fn m78a_publish_note_lists_a_pdf_whose_folder_has_other_files() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let make_pdf = |id: &str, name: &str, folder: &str| -> Object {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": name,
+            "kind": { "type": "web", "source": { "type": "folder", "path": folder, "entry": "Guide.pdf" } },
+            "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 150.0 },
+        }))
+        .expect("web object")
+    };
+    let slide = course.slide_mut("s-intro").expect("s-intro");
+    slide.title = "Intro".to_owned();
+    slide
+        .objects
+        .push(make_pdf("pdf-alone", "Lone", "web/alone"));
+    slide
+        .objects
+        .push(make_pdf("pdf-shared", "Shared", "web/shared"));
+    let media = [
+        "web/alone/Guide.pdf",
+        "web/shared/Guide.pdf",
+        "web/shared/notes.txt",
+        "hero.png",
+    ];
+    let listed = crate::publish::pdf_folders_with_other_files(&course, media.iter().copied());
+    assert_eq!(listed, vec![("Intro".to_owned(), "Shared".to_owned())]);
+}
