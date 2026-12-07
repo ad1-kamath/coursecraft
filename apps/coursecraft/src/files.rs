@@ -846,6 +846,9 @@ pub fn import_web_file(file: &Path, existing: &[String]) -> Result<WebFolderImpo
         let Some(segments) = normalize_local_ref(&raw_ref) else {
             continue;
         };
+        if segments.len() > WEB_MAX_DEPTH + 1 {
+            continue;
+        }
         let rel = segments.join("/");
         let key = format!("{path}/{rel}");
         if files.iter().any(|(existing_key, _)| existing_key == &key)
@@ -968,7 +971,11 @@ fn extract_html_src_href_refs(html: &str) -> Vec<String> {
         } else {
             let start = j;
             let mut k = start;
-            while k < bytes.len() && !bytes[k].is_ascii_whitespace() && bytes[k] != b'>' {
+            while k < bytes.len()
+                && !bytes[k].is_ascii_whitespace()
+                && bytes[k] != b'>'
+                && !(bytes[k] == b'/' && bytes.get(k + 1) == Some(&b'>'))
+            {
                 k += 1;
             }
             (start, k, k)
@@ -1108,7 +1115,14 @@ fn collect_web_folder(
         let data = std::fs::read(entry.path()).map_err(|e| {
             CollectWebError::Other(format!("Couldn't read {}: {e}", entry.path().display()))
         })?;
-        *bytes = bytes.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
+        let actual = u64::try_from(data.len()).unwrap_or(u64::MAX);
+        if bytes.saturating_add(actual) > coursecraft_course::WEB_MAX_BYTES {
+            return Err(CollectWebError::Cap(format!(
+                "The folder is larger than {} MiB.",
+                coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+            )));
+        }
+        *bytes = bytes.saturating_add(actual);
         files.push((next_prefix, data));
     }
     Ok(())

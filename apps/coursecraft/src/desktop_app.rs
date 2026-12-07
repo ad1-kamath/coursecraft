@@ -987,16 +987,19 @@ impl EditorApp {
             .collect();
         match files::import_web_folder_or_choose(&path, &existing) {
             Ok(files::WebFolderOutcome::Ready(import)) => {
-                for (name, bytes) in import.files {
-                    self.editor.add_raw_media(name, bytes.into());
-                }
-                coursecraft_ui_egui::insert_web_object(
+                if coursecraft_ui_egui::insert_web_object(
                     &mut self.editor,
                     coursecraft_course::WebSource::Folder {
                         path: import.path,
                         entry: import.entry,
                     },
-                );
+                )
+                .is_some()
+                {
+                    for (name, bytes) in import.files {
+                        self.editor.add_raw_media(name, bytes.into());
+                    }
+                }
             }
             Ok(files::WebFolderOutcome::ChooseEntry {
                 path,
@@ -1030,16 +1033,19 @@ impl EditorApp {
             .collect();
         match files::import_web_file(&path, &existing) {
             Ok(import) => {
-                for (name, bytes) in import.files {
-                    self.editor.add_raw_media(name, bytes.into());
-                }
-                coursecraft_ui_egui::insert_web_object(
+                if coursecraft_ui_egui::insert_web_object(
                     &mut self.editor,
                     coursecraft_course::WebSource::Folder {
                         path: import.path,
                         entry: import.entry,
                     },
-                );
+                )
+                .is_some()
+                {
+                    for (name, bytes) in import.files {
+                        self.editor.add_raw_media(name, bytes.into());
+                    }
+                }
             }
             Err(error) => self.editor.set_status(error),
         }

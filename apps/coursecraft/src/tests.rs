@@ -2448,12 +2448,15 @@ fn m76_s1_import_web_file_over_cap_copies_only_html_and_local_refs() {
         "<script src=\"../outside.js\"></script>",
         "<script src=\"/abs.js\"></script>",
         "<img src=\"data:image/png;base64,AA==\" data-src=\"ignored.png\">",
+        "<img src=icon.png/>",
         "<script src=app.js></script>",
         "</head><body></body></html>",
     );
     let html_path = folder.join("sim.html");
     std::fs::write(&html_path, html.as_bytes()).unwrap();
+    std::fs::write(dir.join("outside.js"), b"parent secret").unwrap();
     std::fs::write(folder.join("app.js"), b"run()").unwrap();
+    std::fs::write(folder.join("icon.png"), b"icon").unwrap();
     std::fs::write(folder.join("css/style.css"), b"body{}").unwrap();
     std::fs::write(folder.join("ignored.png"), b"png").unwrap();
 
@@ -2476,6 +2479,7 @@ fn m76_s1_import_web_file_over_cap_copies_only_html_and_local_refs() {
         vec![
             "web/sim/app.js",
             "web/sim/css/style.css",
+            "web/sim/icon.png",
             "web/sim/sim.html",
         ]
     );
@@ -2593,4 +2597,57 @@ fn m76_s1_pick_web_file_request_inserts_web_object() {
             .any(|(name, _)| name == "web/wave/wave.html"),
         "html file was added to media"
     );
+}
+
+#[test]
+fn m76_s1_pick_web_file_and_folder_failed_insert_keep_media_clean() {
+    let dir = scratch_dir("m76_s1_pick_failed_insert_clean");
+    let folder = dir.join("sim_dir");
+    std::fs::create_dir_all(&folder).unwrap();
+    let html_path = folder.join("wave.html");
+    std::fs::write(&html_path, b"<html>wave</html>").unwrap();
+
+    let mut app = test_app(None);
+    app.editor.ui.master_view = true;
+    let ctx = egui::Context::default();
+
+    app.test_picked_media_file = Some(html_path);
+    app.handle_request(EditorRequest::PickWebFile, &ctx);
+    assert!(
+        app.editor.media().is_empty(),
+        "failed PickWebFile must not leak media"
+    );
+
+    app.test_picked_media_file = Some(folder);
+    app.handle_request(EditorRequest::PickWebFolder, &ctx);
+    assert!(
+        app.editor.media().is_empty(),
+        "failed PickWebFolder must not leak media"
+    );
+}
+
+#[test]
+fn m76_s1_import_web_file_fallback_respects_depth_cap() {
+    let dir = scratch_dir("m76_s1_fallback_depth_cap");
+    let folder = dir.join("deep");
+    let mut deep_dir = folder.clone();
+    let mut rel_parts = Vec::new();
+    for i in 0..34 {
+        let seg = format!("d{i}");
+        deep_dir.push(&seg);
+        rel_parts.push(seg);
+    }
+    std::fs::create_dir_all(&deep_dir).unwrap();
+    std::fs::write(deep_dir.join("deep.js"), b"deep()").unwrap();
+    let deep_rel = format!("{}/deep.js", rel_parts.join("/"));
+    let html_path = folder.join("sim.html");
+    std::fs::write(
+        &html_path,
+        format!("<html><script src=\"{deep_rel}\"></script></html>").as_bytes(),
+    )
+    .unwrap();
+
+    let import = import_web_file(&html_path, &[]).expect("fallback copy succeeds");
+    let names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, vec!["web/sim/sim.html"]);
 }
