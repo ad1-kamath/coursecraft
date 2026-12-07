@@ -160,6 +160,36 @@ pub(crate) struct SlideCx {
     used: HashSet<String>,
     /// Counts of items left out, by what they are; one note each when the slide ends.
     left_out: BTreeMap<&'static str, usize>,
+    /// Published objects read on this slide so far, nested ones included (see
+    /// `limits::MAX_OBJECTS_PER_SLIDE`).
+    pub(crate) objects: usize,
+    /// Object kinds the rebuild does not read, with how many were left out; one note each when
+    /// the slide ends. At most [`MAX_UNKNOWN_KINDS`] names are kept.
+    pub(crate) unknown_kinds: BTreeMap<String, usize>,
+    /// The groups read on this slide (`objgroup`, `stategroup`, `shufflegroup`).
+    pub(crate) groups: Vec<GroupCx>,
+    /// Course id of an object → the course id of its text, when the text became a separate
+    /// object on top of it (a vector shape written out as an SVG picture).
+    pub(crate) companions: HashMap<String, String>,
+}
+
+/// Most distinct unknown object kinds named per slide.
+pub(crate) const MAX_UNKNOWN_KINDS: usize = 10;
+
+/// A published group read on a slide. CourseCraft groups do not nest, so every object under the
+/// outermost group carries that group's id; inner groups are recorded here only.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct GroupCx {
+    /// The group's course id (claimed in [`SlideCx::ids`] under its published id).
+    pub(crate) id: String,
+    /// The published kind: `objgroup`, `stategroup` or `shufflegroup`.
+    pub(crate) kind: String,
+    /// Course ids of the direct members: objects and inner groups, bottom to top.
+    pub(crate) members: Vec<String>,
+    /// The course group id the members carry in `group`: this group's own id when it is
+    /// outermost, else the outermost group's. `None` when the group has fewer than two objects
+    /// in all, so no `group` is set.
+    pub(crate) course_group: Option<String>,
 }
 
 impl SlideCx {
@@ -302,6 +332,13 @@ impl<'a, 'p> Build<'a, 'p> {
         let pkg = self.cx.pkg;
         let name = pkg.find(&path)?;
         let bytes = pkg.get(name)?;
+        if lower.ends_with(".svg") || lower.ends_with(".svgz") {
+            // SVG markup from the package is rewritten through the allowlist, never kept as is.
+            let clean = std::str::from_utf8(bytes)
+                .ok()
+                .and_then(super::shapes::sanitize_svg)?;
+            return self.cx.keep_media(name, clean.as_bytes());
+        }
         self.cx.keep_media(name, bytes)
     }
 
@@ -379,6 +416,12 @@ impl<'a, 'p> Build<'a, 'p> {
         let left_out = std::mem::take(&mut self.at.left_out);
         for (what, n) in left_out {
             self.slide_note(format!("Left out: {n} {what}."));
+        }
+        let unknown = std::mem::take(&mut self.at.unknown_kinds);
+        for (kind, n) in unknown {
+            self.slide_note(format!(
+                "Left out: {n} objects of a kind CourseCraft does not read ({kind})."
+            ));
         }
     }
 

@@ -10,13 +10,13 @@ use crate::tests::{assert_valid, manifest_with, zip};
 use crate::{ImportKind, Imported, Limits, import_scorm, import_scorm_with_limits};
 
 /// A data file as the publisher writes it: JSON in a single-quoted JavaScript string.
-fn encode(kind: &str, value: &Value) -> Vec<u8> {
+pub(super) fn encode(kind: &str, value: &Value) -> Vec<u8> {
     let text = value.to_string();
     let escaped = text.replace('\\', "\\\\").replace('\'', "\\'");
     format!("window.globalProvideData('{kind}', '{escaped}');").into_bytes()
 }
 
-fn png() -> Vec<u8> {
+pub(super) fn png() -> Vec<u8> {
     let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
     v.extend_from_slice(&[0, 0, 0, 13]);
     v.extend_from_slice(b"IHDR");
@@ -26,7 +26,11 @@ fn png() -> Vec<u8> {
 
 /// The files of a published package: the wrapper, `data.js` when given, the slide files and
 /// `extra`.
-fn package(data: Option<Vec<u8>>, slides: &[Value], extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub(super) fn package(
+    data: Option<Vec<u8>>,
+    slides: &[Value],
+    extra: &[(&str, Vec<u8>)],
+) -> Vec<u8> {
     let manifest = manifest_with(
         r#"<item identifier="a" identifierref="r"><title>Published</title></item>"#,
         r#"<resource identifier="r" type="webcontent" href="story.html"/>"#,
@@ -57,7 +61,7 @@ fn package(data: Option<Vec<u8>>, slides: &[Value], extra: &[(&str, Vec<u8>)]) -
     zip(&refs)
 }
 
-fn rec(id: &str, title: &str) -> Value {
+pub(super) fn rec(id: &str, title: &str) -> Value {
     json!({
         "kind": "slide", "id": id, "title": title, "width": 1280, "height": 720,
         "transition": "appear", "transDuration": 0,
@@ -65,22 +69,22 @@ fn rec(id: &str, title: &str) -> Value {
     })
 }
 
-fn base_layer(duration: u64) -> Value {
+pub(super) fn base_layer(duration: u64) -> Value {
     json!({ "kind": "slidelayer", "isBaseLayer": true, "objects": [],
             "timeline": { "duration": duration, "events": [] } })
 }
 
-fn solid(rgb: &str) -> Value {
+pub(super) fn solid(rgb: &str) -> Value {
     json!({ "type": "fill", "fill": { "type": "linear", "rotation": 90,
         "colors": [{ "kind": "color", "rgb": rgb, "alpha": 100, "stop": 0 }] } })
 }
 
-fn file(id: &str) -> Value {
+pub(super) fn file(id: &str) -> Value {
     json!({ "id": id, "width": 1280, "height": 720, "background": solid("0xFFFFFF"),
             "slideLayers": [base_layer(5000)] })
 }
 
-fn scene(id: &str, lms: &str, slides: Vec<Value>) -> Value {
+pub(super) fn scene(id: &str, lms: &str, slides: Vec<Value>) -> Value {
     json!({ "kind": "scene", "id": id, "lmsId": lms, "isMessageScene": false, "slides": slides })
 }
 
@@ -89,27 +93,27 @@ fn message_scene() -> Value {
             "slides": [{ "kind": "slide", "id": "m1", "title": "Resume?", "slideLayers": [] }] })
 }
 
-fn data(scenes: Vec<Value>) -> Value {
+pub(super) fn data(scenes: Vec<Value>) -> Value {
     json!({ "scenes": scenes, "variables": [], "playervars": [], "assetLib": [], "quizzes": [] })
 }
 
-fn import(data_v: &Value, slides: &[Value], extra: &[(&str, Vec<u8>)]) -> Imported {
+pub(super) fn import(data_v: &Value, slides: &[Value], extra: &[(&str, Vec<u8>)]) -> Imported {
     let bytes = package(Some(encode("data", data_v)), slides, extra);
     let imported = import_scorm(&bytes, "File").unwrap();
     assert_valid(&imported.course);
     imported
 }
 
-fn course_json(i: &Imported) -> Value {
+pub(super) fn course_json(i: &Imported) -> Value {
     serde_json::to_value(&i.course).unwrap()
 }
 
-fn notes(i: &Imported) -> Vec<String> {
+pub(super) fn notes(i: &Imported) -> Vec<String> {
     i.report.notes.iter().map(|n| n.to_string()).collect()
 }
 
 /// A one-slide package whose slide file is `f`.
-fn one(f: Value) -> Imported {
+pub(super) fn one(f: Value) -> Imported {
     let id = f["id"].as_str().unwrap().to_string();
     let d = data(vec![scene("s1", "Scene1", vec![rec(&id, "T")])]);
     import(&d, &[f], &[])

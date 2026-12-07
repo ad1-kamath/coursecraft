@@ -11,7 +11,6 @@ pub(crate) const MAX_PATHS_BYTES: u64 = 64 * 1024 * 1024;
 /// Most layers read from one slide, besides the base layer.
 pub(crate) const MAX_LAYERS_PER_SLIDE: usize = 500;
 /// Most objects read from one slide, nested groups included.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_OBJECTS_PER_SLIDE: usize = 4_000;
 /// Deepest expansion of action groups inside action groups.
 #[allow(dead_code)] // Used by the rebuild (later M78 tasks).
@@ -20,10 +19,8 @@ pub(crate) const MAX_ACTION_DEPTH: usize = 16;
 #[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_TRIGGERS_PER_SLIDE: usize = 2_000;
 /// Most paths read from one shape.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_SHAPE_PATHS: usize = 200;
 /// Most points kept in one path (the course limit).
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_PATH_POINTS: usize = 2_000;
 
 /// The byte caps [`super::read_with`] applies, so tests can use small ones.

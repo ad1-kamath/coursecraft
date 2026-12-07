@@ -16,13 +16,18 @@ pub mod census;
 mod course;
 pub(crate) mod decode;
 pub(crate) mod limits;
+mod media;
 mod objects;
 mod questions;
+mod shapes;
 mod slides;
 #[cfg(test)]
 mod tests_course;
 #[cfg(test)]
 mod tests_decode;
+#[cfg(test)]
+mod tests_objects;
+mod text;
 mod triggers;
 
 pub(crate) use course::import;
