@@ -109,10 +109,14 @@ pub fn show_web_insert_window(
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 close = try_insert_url(editor);
             }
-            if let Some(clean) = &normalized
+            if !close
+                && let Some(clean) = &normalized
                 && clean != editor.ui.web_url.trim()
             {
-                ui.small(format!("{} {clean}", crate::tl!("Embed URL:")));
+                ui.small(crate::i18n::translate_with(
+                    "Embed URL: {url}",
+                    &[("url", &craft_i18n::ltr(clean))],
+                ));
             }
             if !is_empty && !url_valid {
                 ui.colored_label(

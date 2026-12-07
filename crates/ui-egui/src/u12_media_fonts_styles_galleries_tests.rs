@@ -655,6 +655,11 @@ fn m76_s2_web_dialog_accepts_iframe_embed_code_and_inserts_clean_url() {
         r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=abc123&amp;t=30"></iframe>"#
             .to_owned();
     h.idle_frame();
+    assert!(
+        h.find_text_containing("https://www.youtube-nocookie.com/embed/abc123?start=30")
+            .is_some(),
+        "expected dialog to preview normalized embed URL"
+    );
 
     let insert_pos = h
         .find_text("Insert address")
@@ -714,7 +719,14 @@ fn m76_s2_web_inspector_accepts_embed_code_and_normalizes() {
     h.click_at(url_pos);
     h.idle_frame();
 
-    h.editor.ui.properties.web_url = "https://vimeo.com/123456789".to_owned();
+    h.editor.ui.properties.web_url =
+        r#"<iframe src="https://vimeo.com/123456789"></iframe>"#.to_owned();
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Must start with https://", panel_rect)
+            .is_none(),
+        "valid iframe embed code must not show URL validation error"
+    );
     h.press(Key::Enter, Modifiers::NONE);
     h.idle_frame();
 
@@ -743,5 +755,34 @@ fn m76_s2_web_inspector_accepts_embed_code_and_normalizes() {
     assert_eq!(
         h.editor.ui.properties.web_url,
         "https://player.vimeo.com/video/123456789"
+    );
+
+    // Flushing pending edits without pressing Enter also normalizes pasted embed code.
+    h.editor.ui.properties.web_url =
+        r#"<iframe src="https://youtu.be/abc123?t=15"></iframe>"#.to_owned();
+    h.editor.selection.clear_objects();
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let obj = slide
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .expect("web object");
+    assert!(
+        matches!(
+            &obj.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Url { url },
+                ..
+            } if url == "https://www.youtube-nocookie.com/embed/abc123?start=15"
+        ),
+        "expected flushed YouTube embed URL, got {:?}",
+        obj.kind
     );
 }

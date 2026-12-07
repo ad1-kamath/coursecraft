@@ -19,6 +19,14 @@ struct WebFrame {
     allow: Option<&'static str>,
 }
 
+struct WebFrameSpec {
+    key: (String, String),
+    src: String,
+    title: String,
+    sandbox: &'static str,
+    allow: Option<&'static str>,
+}
+
 /// One iframe per visible web object on the current slide, keyed by `(slide_id, object_id)`.
 #[derive(Default)]
 pub struct WebObjects {
@@ -54,13 +62,7 @@ impl WebObjects {
             self.laid_out.clear();
             return;
         }
-        let mut current: Vec<(
-            (String, String),
-            String,
-            String,
-            &'static str,
-            Option<&'static str>,
-        )> = Vec::new();
+        let mut current: Vec<WebFrameSpec> = Vec::new();
         if let Some(slide) = player.current_slide() {
             for object in slide
                 .objects
@@ -76,21 +78,19 @@ impl WebObjects {
                     };
                     let sandbox = crate::web_object_sandbox(source, *trusted);
                     let allow = crate::web_object_allow(source);
-                    current.push((
-                        crate::web_object_key(&slide.id, &object.id),
+                    current.push(WebFrameSpec {
+                        key: crate::web_object_key(&slide.id, &object.id),
                         src,
                         title,
                         sandbox,
                         allow,
-                    ));
+                    });
                 }
             }
         }
 
-        let current_ids: HashSet<(String, String)> = current
-            .iter()
-            .map(|(key, _, _, _, _)| key.clone())
-            .collect();
+        let current_ids: HashSet<(String, String)> =
+            current.iter().map(|spec| spec.key.clone()).collect();
         let gone: Vec<(String, String)> = self
             .frames
             .keys()
@@ -118,7 +118,14 @@ impl WebObjects {
         };
         let items = view.last_items();
         let transitioning = view.transition_active();
-        for (key, src, title, sandbox, allow) in current {
+        for WebFrameSpec {
+            key,
+            src,
+            title,
+            sandbox,
+            allow,
+        } in current
+        {
             let needs_frame = self.frames.get(&key).is_none_or(|frame| {
                 frame.source != src || frame.sandbox != sandbox || frame.allow != allow
             });
