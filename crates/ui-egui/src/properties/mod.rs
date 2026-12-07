@@ -5914,16 +5914,29 @@ fn show_object_properties(
             ui.add_space(6.0);
             ui.label(RichText::new(tl!("Cues")).color(p.text_secondary));
             let max_ms = f64::from(cue_duration_ms.max(1));
-            if ui.button(tl!("Add cue at playhead")).clicked() {
-                action_to_run = Some((
-                    "video.add_cue",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "object": obj.id,
-                        "at_ms": f64::from(playhead_ms).min(max_ms),
-                    }),
-                ));
-            }
+            ui.horizontal_wrapped(|ui| {
+                let pause_point = ui
+                    .button(tl!("Add pause point"))
+                    .on_hover_text(tl!("Add a cue at the playhead that pauses the video there"))
+                    .clicked();
+                let plain_cue = ui
+                    .button(tl!("Add cue"))
+                    .on_hover_text(tl!(
+                        "Add a cue at the playhead that doesn't pause (for triggers)"
+                    ))
+                    .clicked();
+                if pause_point || plain_cue {
+                    action_to_run = Some((
+                        "video.add_cue",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "at_ms": f64::from(playhead_ms).min(max_ms),
+                            "pause": pause_point,
+                        }),
+                    ));
+                }
+            });
             if ui.button(tl!("Add question here")).clicked() {
                 action_to_run = Some((
                     "video.add_question_cue",

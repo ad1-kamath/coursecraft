@@ -15805,6 +15805,41 @@ fn timeline_cue_marker_drags_with_snapping_and_shift_unsnaps() {
 }
 
 #[test]
+fn inspector_pause_point_button_adds_a_pausing_cue_and_add_cue_does_not() {
+    let mut harness = TestHarness::new(cue_ui_course());
+    harness.editor.selection.slide = "s1".into();
+    harness.editor.selection.set_many(["vid"]);
+    harness.editor.ui.timeline.playhead_ms = 2000;
+    harness.idle_frame();
+    let before: std::collections::HashSet<String> = {
+        let slide = harness.editor.session.course.slide("s1").expect("slide");
+        let ObjectKind::Video { cues, .. } = &slide.object("vid").expect("video").0.kind else {
+            panic!("video");
+        };
+        cues.iter().map(|c| c.id.clone()).collect()
+    };
+    let pause = harness
+        .find_text("Add pause point")
+        .expect("add pause point button");
+    harness.click_at(pause);
+    harness.idle_frame();
+    harness.editor.ui.timeline.playhead_ms = 2500;
+    harness.idle_frame();
+    let plain = harness.find_text("Add cue").expect("add cue button");
+    harness.click_at(plain);
+    harness.idle_frame();
+    let slide = harness.editor.session.course.slide("s1").expect("slide");
+    let ObjectKind::Video { cues, .. } = &slide.object("vid").expect("video").0.kind else {
+        panic!("video");
+    };
+    let added: Vec<_> = cues.iter().filter(|c| !before.contains(&c.id)).collect();
+    assert_eq!(added.len(), 2);
+    let at = |ms: f64| added.iter().find(|c| (c.at_ms - ms).abs() < 0.1);
+    assert!(at(2000.0).expect("pause point cue").pause);
+    assert!(!at(2500.0).expect("plain cue").pause);
+}
+
+#[test]
 fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     let mut harness = TestHarness::new(cue_ui_course());
     harness.editor.selection.slide = "s1".into();
@@ -15812,9 +15847,7 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     harness.editor.ui.timeline.playhead_ms = 2000;
     harness.idle_frame();
     assert!(harness.find_text("Cues").is_some());
-    let add = harness
-        .find_text("Add cue at playhead")
-        .expect("add cue button");
+    let add = harness.find_text("Add cue").expect("add cue button");
     harness.click_at(add);
     harness.idle_frame();
     let slide = harness.editor.session.course.slide("s1").expect("slide");
@@ -16212,9 +16245,7 @@ fn timeline_cue_at_playhead_reads_the_playhead_the_author_sees() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 3000;
     harness.idle_frame();
-    let add = harness
-        .find_text("Add cue at playhead")
-        .expect("add cue button");
+    let add = harness.find_text("Add cue").expect("add cue button");
     harness.click_at(add);
     harness.idle_frame();
     let slide = harness.editor.session.course.slide("s1").expect("slide");

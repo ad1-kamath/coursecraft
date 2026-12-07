@@ -9,6 +9,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Web objects accept pasted `<iframe>` embed code and normal YouTube, Vimeo and Google Drive, Docs, Sheets and Slides links, and turn them into the embed address. The placeholder card shows the site or file name. Thanks to yudark.
 - Insert › Web object › Choose PDF file… puts a PDF on the slide, shown with the browser's own PDF viewer.
 - New trigger action Play/pause media (`toggle_media`): it pauses a playing video or audio and plays a paused one. The trigger editor now says when a click trigger on a video turns off its built-in click-to-pause. Thanks to AAPhysics.
+- The video Cues section has two buttons: Add pause point (the video stops there) and Add cue (for triggers, no pause). Thanks to AAPhysics.
 - Preview's full-screen button now fills the whole screen on the desktop, and the window goes back to normal when you leave full screen or close Preview. Thanks to AAPhysics.
 - Switching a question to Drag and drop no longer turns the Submit button (or any other clickable object) into the thing you drag, which stopped Submit from working. It now picks other objects, and adds a "Drag me" and a "Drop target" if the slide has no suitable pair. Thanks to PhilOB.
 - The Drag and drop form lets you choose which object each row drags, "+ Add item" lets you choose the object to add, and the last row can be switched to another object instead of being stuck. The disabled "+ Add item" button now says the real reason.
