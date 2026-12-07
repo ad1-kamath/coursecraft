@@ -36,4 +36,12 @@ CourseCraft reuses open-source libraries, forks and widget code from the ArtCraf
 | Ribbon widget patterns (`crates/ui-egui/src/ribbon/widgets.rs`) | ArtCraft Team (DeckCraft, commit `7fbdc085`) | https://github.com/storytold/deckcraft | MIT OR Apache-2.0 |
 | Video decoder wrappers and Y'CbCr conversion (`crates/video/src/decode.rs`, `crates/video/src/yuv.rs`), adapted from `deckcraft-media` | ArtCraft Team (DeckCraft) | https://github.com/storytold/deckcraft | MIT OR Apache-2.0 |
 
+## Ideas and format notes
+
+CourseCraft credits **Midline** (https://github.com/natestoker/midline, MPL-2.0) for **ideas and format facts, no code copied**:
+
+- `.story` form question import facts (`crates/story/src/import/forms.rs`),
+- the LMS conformance testing idea (`docs/testing/lms-conformance.md`),
+- the `.story` writing notes (`docs/formats/story/writing.md`).
+
 Other Rust crates are listed in `Cargo.lock`, under their own licenses.
