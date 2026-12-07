@@ -1065,7 +1065,7 @@ fn a_branch_that_changes_its_test_still_runs_whole() {
 }
 
 #[test]
-fn drops_are_recorded_for_draggable_objects_later() {
+fn drops_make_their_objects_draggable() {
     let drag = button(
         "6DragAbcdef",
         0,
@@ -1090,10 +1090,10 @@ fn drops_are_recorded_for_draggable_objects_later() {
         json!([]),
     ));
     assert_eq!(triggers(&i).len(), 1);
-    assert!(has_note(
-        &i,
-        "Slide 1: 1 drop triggers wait for draggable objects (M78 T7)."
-    ));
+    // No question holds the dragged object, so it becomes draggable onto its target.
+    let drag = slide_json(&i, 0)["objects"][0].clone();
+    assert_eq!(drag["drag"], json!({ "targets": ["6DropOneAbc"] }));
+    assert!(!has_note(&i, "drop triggers"));
 }
 
 #[test]

@@ -29,6 +29,8 @@ impl<'a> Build<'a, '_> {
         self.built += 1;
         self.begin_slide(self.built);
         let file = self.slide_file(record);
+        self.at_slide = Some(id.to_owned());
+        self.at_file = file;
         let title = [Some(record), file]
             .into_iter()
             .flatten()
@@ -156,9 +158,7 @@ impl<'a> Build<'a, '_> {
         put_list(slide, "layers", out_layers);
         put_list(slide, "triggers", base_triggers);
         self.background(slide, file.get("background"));
-        if let Some(q) = questions::slide_question(self, record, file) {
-            slide.insert("question".into(), q);
-        }
+        questions::slide_question(self, slide, record);
     }
 
     /// `transition` and `transDuration` of a slide record. Names CourseCraft has no effect for

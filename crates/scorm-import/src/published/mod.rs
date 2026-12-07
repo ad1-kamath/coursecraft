@@ -30,6 +30,8 @@ mod tests_decode;
 #[cfg(test)]
 mod tests_objects;
 #[cfg(test)]
+mod tests_questions;
+#[cfg(test)]
 mod tests_timeline;
 #[cfg(test)]
 mod tests_triggers;

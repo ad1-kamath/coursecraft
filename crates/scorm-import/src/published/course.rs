@@ -80,6 +80,8 @@ fn rebuild(
     // Variables and the quiz first, so every slide hook sees `b.vars` and `b.quiz_slides`.
     let (variables, quiz) = b.prepare(manifest_mastery(manifest));
     let plan = b.plan(&content);
+    let planned: Vec<(usize, &Value)> = plan.iter().map(|(n, s, _)| (*n, *s)).collect();
+    questions::plan_banks(&mut b, &planned);
     let mut scenes: Vec<Value> = Vec::new();
     for (number, scene, records) in plan {
         let mut slides: Vec<Value> = Vec::new();
@@ -88,7 +90,8 @@ fn rebuild(
                 slides.push(slide);
             }
         }
-        slides.extend(questions::scene_draws(&mut b, scene));
+        let draws = questions::scene_draws(&mut b, number);
+        questions::place_draws(&mut b, &mut slides, draws);
         if !slides.is_empty() {
             scenes.push(json!({
                 "id": format!("scene-{}", scenes.len() + 1),
@@ -104,6 +107,9 @@ fn rebuild(
         );
     }
     let banks = questions::banks(&mut b);
+    questions::settle_draws(&mut b, &mut scenes);
+    let mut quiz = quiz;
+    questions::finish(&mut b, &mut quiz);
     let mut variables = variables;
     if !b.if_vars.is_empty() {
         let n = b.if_vars.len();
@@ -292,6 +298,14 @@ pub(crate) struct Build<'a, 'p> {
     pub(crate) if_vars: Vec<String>,
     /// Candidate names given out for those variables so far.
     if_seq: usize,
+    /// The published id of the slide being built.
+    pub(crate) at_slide: Option<String>,
+    /// The slide file of the slide being built.
+    pub(crate) at_file: Option<&'a Value>,
+    /// What the question rebuild made ([`super::questions`]).
+    pub(crate) questions: super::questions::Stats,
+    /// The question banks and draws, planned before slides are built.
+    pub(crate) bank_plan: super::questions::BankPlan,
 }
 
 impl<'a, 'p> Build<'a, 'p> {
@@ -320,6 +334,10 @@ impl<'a, 'p> Build<'a, 'p> {
             shape_cache: super::shapes::ShapeCache::default(),
             if_vars: Vec::new(),
             if_seq: 0,
+            at_slide: None,
+            at_file: None,
+            questions: super::questions::Stats::default(),
+            bank_plan: super::questions::BankPlan::default(),
         }
     }
 

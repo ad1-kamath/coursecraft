@@ -78,19 +78,16 @@ pub(crate) struct TriggerCx {
     needs_disabled: BTreeSet<String>,
     /// Layer course id → (shown with `hideOthers: never`, shown otherwise).
     hide_others: HashMap<String, (bool, bool)>,
-    /// `dropped_on` triggers made on this slide (they wait for draggable objects, M78 T7).
-    drop_triggers: usize,
-    /// Which object drops onto which target (course ids), from `ondragconnect`, for Task 7.
-    #[allow(dead_code)] // Read by M78 Task 7 (questions and drag objects).
+    /// Which object drops onto which target (course ids), from `ondragconnect`: the questions
+    /// make these objects draggable.
     pub(crate) drops: Vec<(String, String)>,
-    /// Question evaluations (`eval_interaction`) the question machinery ran, for Task 7.
-    #[allow(dead_code)] // Read by M78 Task 7 (questions).
+    /// Question evaluations (`eval_interaction`) the question machinery ran: where the
+    /// question is submitted.
     pub(crate) evaluations: Vec<Evaluation>,
 }
 
 /// An `eval_interaction` found in a trigger: where the learner submits a question.
 #[derive(Clone, Debug, PartialEq)]
-#[allow(dead_code)] // Read by M78 Task 7 (questions).
 pub(crate) struct Evaluation {
     /// The interaction id (`interactions[].id`), bare.
     pub(crate) interaction: String,
@@ -336,12 +333,6 @@ pub(crate) fn finish(
         b.slide_note(format!(
             "{hidden} objects start hidden and no rebuilt trigger shows them (Storyline showed \
              them in question review or with triggers that were left out)."
-        ));
-    }
-    if trig.drop_triggers > 0 {
-        b.slide_note(format!(
-            "{} drop triggers wait for draggable objects (M78 T7).",
-            trig.drop_triggers
         ));
     }
     b.at.trig.evaluations = trig.evaluations;
@@ -795,9 +786,6 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                 }
             }
             _ => {}
-        }
-        if t["when"]["event"] == "dropped_on" {
-            trig.drop_triggers += 1;
         }
         if let Some(c) = t.get("condition") {
             let mut tested = Vec::new();

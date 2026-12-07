@@ -324,7 +324,14 @@ fn variables_keep_their_types_and_skip_generated_and_player_names() {
 
 #[test]
 fn the_pass_mark_comes_from_the_quiz() {
-    let mut d = data(vec![scene("s1", "Scene1", vec![rec("a1", "T")])]);
+    // The pass mark needs a question (M78 Task 7).
+    let mut r = rec("a1", "T");
+    r["interactions"] = json!([{ "kind": "interaction", "id": "i1", "type": "multiplechoice",
+        "choices": [{ "kind": "choice", "id": "choice_x", "lmstext": "X" },
+                    { "kind": "choice", "id": "choice_y", "lmstext": "Y" }],
+        "answers": [{ "kind": "answer", "status": "correct",
+            "evaluate": { "statements": [{ "kind": "equals", "choiceid": "choices.choice_x" }] } }] }]);
+    let mut d = data(vec![scene("s1", "Scene1", vec![r])]);
     d["quizzes"] = json!([{ "kind": "quiz", "id": "q", "passPercent": 70,
         "sliderefs": [{ "kind": "slideref", "id": "_player.s1.a1" }] }]);
     let c = course_json(&import(&d, &[file("a1")], &[]));
@@ -462,7 +469,9 @@ fn hostile_values_do_not_break_the_course() {
                     "variables": "nope", "quizzes": [{ "passPercent": 900 }] });
     let i = import(&d, &[f], &[]);
     let c = course_json(&i);
-    assert_eq!(c["quiz"]["passing_percent"], 100);
+    // No question was built, so the (clamped) pass mark is not used.
+    assert!(c.get("quiz").is_none());
+    assert!(notes(&i).iter().any(|n| n.contains("pass mark of 100%")));
     assert_eq!(c["scenes"][0]["slides"][0]["duration_ms"], 5000);
 }
 

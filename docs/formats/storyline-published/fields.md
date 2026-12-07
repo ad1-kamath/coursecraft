@@ -28,13 +28,13 @@ The top of `data.js`.
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
 | `scenes[]` | Scenes in play order. The first one is usually a message scene (see below) | 🟡 | M78 T3: scenes |
-| `slideBank.slides[]` | Slide records of question banks. They are not in any scene's `slides` | 🟡 | M78 T3: a CourseCraft question bank (see [Question banks](#question-banks)) |
+| `slideBank.slides[]` | Slide records of question banks. They are not in any scene's `slides` | 🟡 | 🟡 question banks: one per `slidedraw` (the slides it names), one more for slides no draw names; a bank slide with no question is left out (see [Question banks](#question-banks)) |
 | `slideCount` | Number of content slides: the slides of non-message scenes plus the bank slides | 🟡 | not read |
 | `slideMap.slideRefs[]`, `slideMap.queueSize` | A reference per slide with the media it uses (`assetIds`) and its links; the player's preload map | 🟡 | not read |
 | `variables[]` | Course variables: `{name, type, value, resume}`. `type` is `boolean`, `string` or `number`. `resume` says whether the value is saved for resuming | 🟡 | M78 T3: course variables (see [variables](#variables)) |
 | `playervars[]` | The built-in player variables: `{name, value}`. They are never in `variables[]` | 🟡 | not read; use the names to skip player variables inside conditions and text |
 | `assetLib[]` | The media list ([Media assets](#media-assets)) | 🟡 | M78 T4 |
-| `quizzes[]`, `scorings[]` | The quiz and the completion rules ([Quiz and scoring](#quiz-and-scoring)) | 🟡 | M78 T3, T7 |
+| `quizzes[]`, `scorings[]` | The quiz and the completion rules ([Quiz and scoring](#quiz-and-scoring)) | 🟡 | 🟡 the pass mark and quiz membership ([Quiz and scoring](#quiz-and-scoring)); `scorings[]` left out |
 | `actionGroups` | Named action lists shared by the whole course: the buttons the player passes events to, such as previous, next, finish and submit | 🟡 | left out |
 | `events[]` | Course-level events (`onobjectevent`) that run those action groups | 🟡 | left out |
 | `fontLib[]`, `defaultFont` | Fonts used, by name. See [fonts](#fonts) | 🟡 | left out |
@@ -58,7 +58,7 @@ The top of `data.js`.
 | `isMessageScene` | `true` for the scene that holds the player's own prompts (resume prompt and similar) | 🟡 | M78 T3: scene skipped |
 | `startingSlide` | The first slide, as `_player.<scene id>.<slide id>` | 🟡 | not read |
 | `slides[]` | Slide records in play order ([below](#slide-record)) | 🟡 | slides, in order |
-| `slidedraws[]` | Random draws from a question bank ([Question banks](#question-banks)) | 🟡 | M78 T3: each `slidedraw` becomes a random-draw slide |
+| `slidedraws[]` | Random draws from a question bank ([Question banks](#question-banks)) | 🟡 | 🟡 each `slidedraw` becomes a random-draw slide, placed by `slideNumberInScene` |
 
 ### Slide record
 
@@ -77,7 +77,7 @@ needs before it loads the slide file.
 | `width`, `height` | Slide size in pixels | 🟡 | course slide size, from the first slide; a later mismatch gets one note |
 | `transition` | Slide transition name. Every content slide in the samples is `appear` (none); one other token was seen on a player slide | 🟡 | `slide.transition` when the name maps to one of ours, else none with a note (the mapping has never met a real value) |
 | `transDuration`, `transDir`, `wipeTrans` | Transition length in ms (always `0` in the samples), a direction number, and a wipe flag | ❓ | read with `transition`; the non-zero range is unknown |
-| `interactions[]` | The slide's question, if any ([Questions](#questions)) | 🟡 | M78 T7 |
+| `interactions[]` | The slide's question, if any ([Questions](#questions)) | 🟡 | 🟡 the slide's question (the first one; more are counted) |
 | `slideLayers[]` | On a content slide: only the base layer's flags, no objects. On a message-scene slide: the full layers | 🟡 | the slide file is the source |
 | `trackViews`, `viewGroupId`, `historyGroupId`, `slideLock`, `navIndex`, `thumbnailid`, `showMenuResultIcon`, `includeInSlideCounts`, `showAnimationId`, `videoZoom`, `scrolling`, `resume` | Player bookkeeping: view tracking, navigation, menu icons, whether the slide is saved on resume | 🟡 | left out |
 
@@ -101,10 +101,10 @@ A scene may hold `slidedraws[]`. A draw picks some slides at random from the ban
 
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
-| `slidedraw.kind`, `id`, `lmsId`, `slideNumberInScene`, `navindex`, `elapsedtimemode` | Identity and position of the draw | 🟡 | not read |
-| `shuffle`, `shufflecount` | Pick `shufflecount` slides in random order | 🟡 | a random-draw slide over the question bank (`course-model.md` › Question banks and random draw) |
-| `sliderefs[]` | The bank slides: `{id, shuffleinclude, linknext, linkprev, skipreview, showinmenu}` with the bare slide id | 🟡 | M78 T3: the bank's questions, in bank order |
-| `exitaction` | A `gotoplay` that runs when the draw ends | 🟡 | M78 T7 (with the draw) |
+| `slidedraw.kind`, `id`, `lmsId`, `slideNumberInScene`, `navindex`, `elapsedtimemode` | Identity and position of the draw. The quiz's `sliderefs` and jumps name the draw by `id` | 🟡 | 🟡 `id`: the draw slide's id for jumps and quiz membership; `slideNumberInScene`: its place in the scene; the rest not read |
+| `shuffle`, `shufflecount` | Pick `shufflecount` slides in random order | 🟡 | 🟡 `draw.count` (`shufflecount` when `shuffle`, else every listed slide), at most the slides the bank kept (`course-model.md` › Question banks and random draw) |
+| `sliderefs[]` | The bank slides: `{id, shuffleinclude, linknext, linkprev, skipreview, showinmenu}` with the bare slide id | 🟡 | 🟡 the bank's slides, in this order; the other fields are not read |
+| `exitaction` | A `gotoplay` that runs when the draw ends | 🟡 | 🟡 not rebuilt: the course goes on to the slide after the draw; a note counts draws whose exit goes elsewhere |
 
 The slide records of the bank are in `slideBank.slides[]` and have the same shape as scene slides.
 
@@ -213,7 +213,7 @@ The main kind. It draws a shape, a picture or a text box. The `accType` field te
 | `defaultAction` | `onrelease` when the shape is clickable, empty otherwise | 🟡 | left out |
 | `radioGroup` | Name of the radio group (on `radio`) | 🟡 | question grouping |
 | `multiplegrouptitleid` | Id of the text that titles a group of choices | 🟡 | not read |
-| `dragdrop` | Drag-and-drop settings ([below](#drag-and-drop)) | 🟡 | M78 T7 |
+| `dragdrop` | Drag-and-drop settings ([below](#drag-and-drop)) | 🟡 | 🟡 drag item or `drag` spec ([below](#drag-and-drop)) |
 
 Reading rule 🟡 (matches the design): a `vectorshape` with `imagelib` is a picture. One with
 `textLib` and only a text-role shape (no fill and no stroke, or only a faint outline) is a text
@@ -241,12 +241,12 @@ On `vectorshape` and `stategroup`.
 
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
-| `dragdrop.dragenabled`, `dropenabled`, `dragoverenabled` | The object can be dragged, can receive a drop, reports a drag-over | 🟡 | `draggable`, drop target |
-| `dragdrop.droptype` | `snap` or `stackrandom`: what a dropped object does | 🟡 | snap on drop |
-| `dragdrop.dragreturn` | Returns to its start when dropped on nothing | 🟡 | return on miss |
-| `dragdrop.multidrop` | More than one object may land on the target | 🟡 | left out |
-| `dragdrop.dragdropids`, `dragoverids` | The group of objects that may be dropped on this one, as ids or group names (`_group1`, `_drop_<id>`) | 🟡 | drop target match |
-| `dragdrop.snapx`, `snapy`, `dropoffsetx`, `dropoffsety` | Snap and offset in pixels | 🟡 | snap position |
+| `dragdrop.dragenabled`, `dropenabled`, `dragoverenabled` | The object can be dragged, can receive a drop, reports a drag-over | 🟡 | 🟡 not read: an object is draggable when a question holds it as a drag item, or an `ondragconnect` names its targets (then `drag.targets`) |
+| `dragdrop.droptype` | `snap` or `stackrandom`: what a dropped object does | 🟡 | 🟡 `snap`/`snap_to_center` false when it is not `snap` |
+| `dragdrop.dragreturn` | Returns to its start when dropped on nothing | 🟡 | 🟡 `return_on_miss` false when it is false |
+| `dragdrop.multidrop` | More than one object may land on the target | 🟡 | 🟡 on a drop target of a question: `one_per_target` false |
+| `dragdrop.dragdropids`, `dragoverids` | The group of objects that may be dropped on this one, as ids or group names (`_group1`, `_drop_<id>`) | 🟡 | 🟡 not read (targets come from the question or the drop triggers) |
+| `dragdrop.snapx`, `snapy`, `dropoffsetx`, `dropoffsety` | Snap and offset in pixels | 🟡 | 🟡 not read |
 
 ## Text
 
@@ -507,7 +507,7 @@ An action is `{kind, …}`. The common targets use `objRef: {type: "string", val
 | `show_prompt` | `promptId`, `promptType` | A player message (used by quiz review) | 🟡 | left out |
 | `enable_frame_control`, `enable_window_control`, `set_frame_layout`, `set_window_control_layout`, `setfocus` | `name`, `enable`, `affectTabStop`, `showrect`, `value` | Player controls and keyboard focus | 🟡 | left out, counted |
 | `set_volume`, `setdrawreview`, `resetquiz`, `setquizcomplete` | `volume`, `drawid`, `review`, `objRef` | Media volume and quiz machinery | 🟡 | left out, counted |
-| `eval_interaction`, `eval_all_unanswered` | `id` / `objRef` | Run the question evaluation | 🟡 | machinery (our questions replace it); where it runs is recorded for M78 T7 |
+| `eval_interaction`, `eval_all_unanswered` | `id` / `objRef` | Run the question evaluation | 🟡 | 🟡 `submit_question` on a click of the object whose event runs it, or on the slide's `submit` event (with a note) |
 | `addchoiceresponse`, `addpairresponse` | `interactionId`, `value` / `valuea`, `valueb` | Record a choice or a matched pair as the user's answer | 🟡 | not read; the answer definition comes from `interactions[]` |
 | `foreach` | `iterables[]`, `actions[]` | Run actions for each item | 🟡 | left out, counted |
 | `trigger_next_slide`, `trigger_prev_slide`, `trigger_slide_finish`, `trigger_submit_slide`, `trigger_submitall_slide`, `close_window`, `resume_player` | | Course-level player buttons | 🟡 | left out, counted |
@@ -524,8 +524,9 @@ Import rules 🟡 (M78 T6):
   branches hold more than one action and change a variable or object state its test reads, the
   answer is saved first in a generated true/false variable `Import_If_<n>` (set false, then true
   under the test) and the branches test that variable; one course note counts them.
-- `ondragconnect` pairs (dragged object, target) are kept for M78 T7, and a slide note counts the
-  `dropped_on` triggers that wait for draggable objects.
+- `ondragconnect` pairs (dragged object, target) make the dragged object draggable onto its
+  targets (`drag.targets`) unless the slide's question holds it as a drag item. A slide note counts
+  the `dropped_on` triggers whose object still cannot be dragged (in an interactive group).
 - Machinery is left out with one count note per slide: the generated lists above, lists named
   `<object id>_<interaction id>` (a submit button's enable rule), `NavigationRestriction…` and
   `SetLayout_…`, anything under `_player.` or `_children.`, player and frame actions, question and
@@ -577,19 +578,25 @@ The question's objects stay in the slide file; the interaction links to them.
 
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
-| `id`, `lmsId` | Question id and reporting id | 🟡 | id map |
-| `type` | `multiplechoice`, `multipleresponse`, `truefalse`, `matching` seen | 🟡 | `multiple_choice`, `multiple_response`, `true_false`, `drag_drop`/`matching`; others `freeform` |
-| `lmstext` | The prompt text, for reports | 🟡 | question text (the slide's own text is the display) |
-| `maxpoints` | Points for a full score (a small whole number) | 🟡 | question points |
-| `aoinclude`, `istracked`, `skipenabled`, `issurvey` | Include in the quiz, track, allow skip, survey (not scored) | 🟡 | `issurvey` makes it unscored |
-| `choices[]` | `{kind: "choice", id, lmstext}`. `id` is `choice_<object id>` | 🟡 | choices |
-| `statements[]` | On a matching question: the drop targets `{kind: "statement", id, lmstext}`, `id` is `statement_<object id>` | 🟡 | pairs' left side |
-| `answers[]` | One per choice plus a catch-all | 🟡 | correctness |
-| `answer.status` | `correct` or `incorrect` | 🟡 | correct choices |
-| `answer.points` | Points of that answer | 🟡 | partial scores |
-| `answer.evaluate.statements[]` | `equals {choiceid: "choices.<id>", ignorecase}` for a choice; `pair {choiceid, statementid}` for a match; `other` for the catch-all | 🟡 | the correct set |
-| `answer.actions[]` | `if_action` that shows a feedback layer, tested on the attempt count | 🟡 | correct and incorrect feedback layers; attempts |
-| `responseDefinition.actions[]` | `if_action` per choice that records the answer when the object is checked | 🟡 | not read (machinery) |
+| `id`, `lmsId` | Question id and reporting id. `lmsId` holds Storyline's kind name by default (`MultiChoice`, `FreeFormPickOne`, …) but the author may change it | 🟡 | 🟡 `id`: matches `eval_interaction` and `$AttemptCount` tests; `lmsId` not read |
+| `type` | `multiplechoice`, `multipleresponse`, `truefalse`, `matching` seen | 🟡 | 🟡 choice types: `freeform` graded by the choice objects' `selected` state when the choices are objects on the slide, else `multiple_choice`, `multiple_response`, `true_false`; `matching`: `drag_drop` when its choices and statements are base-layer objects outside interactive groups, else `matching`; others: `freeform` when the correct answer names objects, else not rebuilt (noted) |
+| `lmstext` | The prompt text, for reports | 🟡 | 🟡 `prompt` of a question the player draws; empty on `freeform` and `drag_drop` (the slide's objects show it) |
+| `maxpoints` | Points for a full score (a small whole number) | 🟡 | 🟡 `points` (rounded, 0 to 1000), else the correct answer's `points` |
+| `aoinclude`, `istracked`, `skipenabled`, `issurvey` | Include in the quiz, track, allow skip, survey (not scored) | 🟡 | 🟡 `issurvey`: `practice` (not scored); a survey with no correct answer is answered by picking any choice; the rest not read |
+| `choices[]` | `{kind: "choice", id, lmstext}`. `id` is `choice_<object id>` | 🟡 | 🟡 the choice objects (an interactive group stands for its members); `lmstext` is the row text when the player draws the rows. A choice with no `selected` state gets an empty one |
+| `statements[]` | On a matching question: the drop targets `{kind: "statement", id, lmstext}`, `id` is `statement_<object id>` | 🟡 | 🟡 drop targets, or the right side of `matching` pairs |
+| `answers[]` | One per choice plus a catch-all | 🟡 | 🟡 correctness and feedback |
+| `answer.status` | `correct` or `incorrect` | 🟡 | 🟡 answers with `correct` give the right choices; several correct answers are alternatives (`any`) |
+| `answer.points` | Points of that answer | 🟡 | 🟡 the points when `maxpoints` is missing |
+| `answer.evaluate.statements[]` | `equals {choiceid: "choices.<id>", ignorecase}` for a choice; `pair {choiceid, statementid}` for a match; `other` for the catch-all | 🟡 | 🟡 `equals`: that choice selected, every other choice not (`correct_when`), or `correct` on the row; `pair`: a drag item and its target, or a matching pair |
+| `answer.actions[]` | `if_action` that shows a feedback layer, tested on the attempt count | 🟡 | 🟡 the correct answer's layer is `correct_layer`; on the first wrong answer, the layer below the limit (`lt`) is `try_again_layer` and the one from it (`gte`) `incorrect_layer` (only one: `incorrect_layer`); the limit is `attempts` (10000: unlimited, 0); `hideOthers: never` on every show keeps the other layers up (`hide_other_layers: false`). Wrong answers with different layers get a note |
+| `responseDefinition.actions[]` | `if_action` per choice that records the answer when the object is checked | 🟡 | 🟡 not read (machinery) |
+
+A choice object carries `radioGroup` (a name shared by the choices of a pick-one question). The
+import gives a pick-one question's choices the radio behaviour: a click on one sets the others of
+its group that are selected back to normal 🟡. A Submit object that starts disabled (Storyline
+enables it once a choice is picked) is set back to normal by a click on any choice object, or
+starts enabled when the question has no choice objects 🟡.
 
 A `multiplechoice` has one `correct` answer and an `incorrect` answer for each other choice. A
 `multipleresponse` has one `correct` answer whose `evaluate.statements` lists every right choice
@@ -600,9 +607,9 @@ A `multiplechoice` has one `correct` answer and an `incorrect` answer for each o
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
 | `quiz.id`, `lmstext`, `issurvey` | Quiz identity | 🟡 | |
-| `quiz.passPercent` | The pass mark, 0 to 100 | 🟡 | `quiz.passing_percent` |
-| `quiz.sliderefs[]` | The quiz slides, `{kind, id}` with `_player.<scene>.<slide>` | ✅ | quiz membership |
-| `quiz.scoretype` | `all` or `partial` | 🟡 | `partial` when it is `partial` |
+| `quiz.passPercent` | The pass mark, 0 to 100 | 🟡 | 🟡 `quiz.passing_percent`, only when at least one question was rebuilt (else a note) |
+| `quiz.sliderefs[]` | The quiz slides, `{kind, id}` with `_player.<scene>.<slide>` | ✅ | 🟡 quiz membership: when a quiz lists slides, questions on other slides are `practice`; a draw listed here puts its bank's slides in the quiz |
+| `quiz.scoretype` | `all` or `partial` | 🟡 | 🟡 `scoring: partial` on `multiple_response`, `matching` and `drag_drop` when it is `partial` (`freeform` is all or nothing) |
 | `quiz.submitunanswered`, `reviewtype`, `resettype` | `all` or `viewed`; `all`; `all`: submit, review and reset behaviour | 🟡 | left out |
 | `quiz.actionGroups` | One action list for the quiz | 🟡 | left out |
 | `scoring.type` | `quiz`, `view` or `action`: how completion is decided | 🟡 | the pass mark fallback |
