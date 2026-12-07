@@ -2992,6 +2992,22 @@ fn m76_s3_pdf_folder_omits_sandbox_and_marks_pdf() {
 }
 
 #[test]
+fn m76_s3_pdf_link_pos_clamps_within_viewport() {
+    assert_eq!(
+        crate::web_object_pdf_link_pos([40.0, 50.0, 400.0, 300.0], Some(720.0)),
+        (40.0, 354.0)
+    );
+    assert_eq!(
+        crate::web_object_pdf_link_pos([0.0, 0.0, 1280.0, 720.0], Some(720.0)),
+        (0.0, 692.0)
+    );
+    assert_eq!(
+        crate::web_object_pdf_link_pos([-10.0, 10.0, 200.0, 100.0], None),
+        (0.0, 114.0)
+    );
+}
+
+#[test]
 fn m74_s2_player_app_next_slide_starts_at_zero() {
     let json = serde_json::json!({
         "schema_version": 1,

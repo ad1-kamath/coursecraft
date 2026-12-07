@@ -22460,3 +22460,36 @@ fn m76_s3_web_dialog_choose_pdf_emits_request() {
         "choosing PDF file should close the dialog"
     );
 }
+
+#[test]
+fn m76_s3_publish_note_skips_pdf_web_object() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let make_folder_web = |id: &str, name: &str, path: &str, entry: &str| -> Object {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": name,
+            "kind": { "type": "web", "source": { "type": "folder", "path": path, "entry": entry } },
+            "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 150.0 },
+        }))
+        .expect("web object")
+    };
+    course.scenes[0].slides[0].objects.push(make_folder_web(
+        "web-pdf",
+        "Handout PDF",
+        "web/handout",
+        "Handout.PDF",
+    ));
+    course.scenes[0].slides[0].objects.push(make_folder_web(
+        "web-html",
+        "Sim Widget",
+        "web/sim",
+        "index.html",
+    ));
+
+    let listed = crate::publish::untrusted_folder_web_objects(&course);
+    assert_eq!(
+        listed,
+        vec![("Welcome".to_owned(), "Sim Widget".to_owned())],
+        "local PDF web objects omit sandbox and must not be flagged as locked down"
+    );
+}

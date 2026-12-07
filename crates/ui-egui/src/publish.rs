@@ -1159,9 +1159,12 @@ pub(crate) fn untrusted_folder_web_objects(course: &Course) -> Vec<(String, Stri
         let mut check_objects = |objects: &[coursecraft_course::Object]| {
             for obj in objects {
                 if let coursecraft_course::ObjectKind::Web {
-                    source: coursecraft_course::WebSource::Folder { path, .. },
+                    source: coursecraft_course::WebSource::Folder { path, entry },
                     trusted: false,
                 } = &obj.kind
+                    && !std::path::Path::new(entry)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
                 {
                     let obj_label = if obj.name.trim().is_empty() {
                         path.clone()

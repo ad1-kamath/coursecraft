@@ -6181,7 +6181,13 @@ fn show_object_properties(
                     }
                 });
             }
-            if matches!(source, coursecraft_course::WebSource::Folder { .. }) {
+            if matches!(
+                source,
+                coursecraft_course::WebSource::Folder { entry, .. }
+                    if !std::path::Path::new(entry)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+            ) {
                 ui.add_space(coursecraft_render::SPACE_SM);
                 let mut is_trusted = *trusted;
                 let cb = ui

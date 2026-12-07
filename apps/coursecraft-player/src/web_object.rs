@@ -266,10 +266,15 @@ fn layout_frame(
             let _ = style.set_property("width", &format!("{w}px"));
             let _ = style.set_property("height", &format!("{h}px"));
             if let Some(link) = pdf_link {
+                #[allow(clippy::cast_possible_truncation)]
+                let viewport_height = web_sys::window()
+                    .and_then(|window| window.inner_height().ok())
+                    .and_then(|height| height.as_f64())
+                    .map(|height| height as f32);
+                let (left, top) = crate::web_object_pdf_link_pos([x, y, w, h], viewport_height);
                 let link_style = link.style();
-                let top = (y + h + 4.0).max(0.0);
                 let _ = link_style.set_property("display", "inline-block");
-                let _ = link_style.set_property("left", &format!("{}px", x.max(0.0)));
+                let _ = link_style.set_property("left", &format!("{left}px"));
                 let _ = link_style.set_property("top", &format!("{top}px"));
             }
         }

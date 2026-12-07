@@ -42,6 +42,20 @@ pub(crate) fn web_object_is_pdf(source: &coursecraft_course::WebSource) -> bool 
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_object_pdf_link_pos(
+    [x, y, _w, h]: [f32; 4],
+    viewport_height: Option<f32>,
+) -> (f32, f32) {
+    let left = x.max(0.0);
+    let raw_top = (y + h + 4.0).max(0.0);
+    let top = match viewport_height {
+        Some(vh) if vh.is_finite() => raw_top.min((vh - 28.0).max(0.0)),
+        _ => raw_top,
+    };
+    (left, top)
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_object_sandbox(
     source: &coursecraft_course::WebSource,
     trusted: bool,
