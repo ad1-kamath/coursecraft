@@ -646,3 +646,102 @@ fn m76_s1_web_dialog_entry_picker_failed_insert_keeps_media_clean() {
         "entry picker should display the error when insertion fails"
     );
 }
+
+#[test]
+fn m76_s2_web_dialog_accepts_iframe_embed_code_and_inserts_clean_url() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.editor.ui.web_url =
+        r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=abc123&amp;t=30"></iframe>"#
+            .to_owned();
+    h.idle_frame();
+
+    let insert_pos = h
+        .find_text("Insert address")
+        .expect("Insert address button");
+    h.click_at(insert_pos);
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let web = slide.objects.iter().find(|o| {
+        matches!(
+            &o.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Url { url },
+                ..
+            } if url == "https://www.youtube-nocookie.com/embed/abc123?start=30"
+        )
+    });
+    assert!(
+        web.is_some(),
+        "expected Web object with normalized YouTube embed URL"
+    );
+    assert!(!h.editor.ui.show_web_window);
+}
+
+#[test]
+fn m76_s2_web_inspector_accepts_embed_code_and_normalizes() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    let id = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": h.editor.selection.slide,
+                "kind": {
+                    "type": "web",
+                    "source": { "type": "url", "url": "https://example.com" }
+                },
+                "frame": { "x": 40.0, "y": 40.0, "w": 400.0, "h": 240.0 }
+            }),
+        )
+        .expect("add web object")["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    h.editor.selection.set_many([id.as_str()]);
+    h.idle_frame();
+
+    let panel_rect = h.right_panel_rect();
+    let url_pos = h
+        .find_text_in("https://example.com", panel_rect)
+        .expect("URL field in inspector");
+    h.click_at(url_pos);
+    h.idle_frame();
+
+    h.editor.ui.properties.web_url = "https://vimeo.com/123456789".to_owned();
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let obj = slide
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .expect("web object");
+    assert!(
+        matches!(
+            &obj.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Url { url },
+                ..
+            } if url == "https://player.vimeo.com/video/123456789"
+        ),
+        "expected Vimeo embed URL, got {:?}",
+        obj.kind
+    );
+    assert_eq!(
+        h.editor.ui.properties.web_url,
+        "https://player.vimeo.com/video/123456789"
+    );
+}

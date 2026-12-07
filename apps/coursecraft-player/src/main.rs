@@ -47,6 +47,18 @@ pub(crate) fn web_object_sandbox(
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
+pub(crate) const WEB_URL_IFRAME_ALLOW: &str =
+    "fullscreen; autoplay; encrypted-media; picture-in-picture";
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_object_allow(source: &coursecraft_course::WebSource) -> Option<&'static str> {
+    match source {
+        coursecraft_course::WebSource::Url { .. } => Some(WEB_URL_IFRAME_ALLOW),
+        coursecraft_course::WebSource::Folder { .. } => None,
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_object_url(source: &coursecraft_course::WebSource) -> String {
     match source {
         coursecraft_course::WebSource::Url { url } => url.clone(),

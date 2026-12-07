@@ -2812,10 +2812,8 @@ fn collect_interactive_kind_edits(
         ObjectKind::Web { source, .. } => {
             if state_name.is_none() {
                 if props.web_is_url {
-                    let url = props.web_url.trim();
-                    if !url.is_empty()
-                        && coursecraft_course::is_valid_web_url(url)
-                        && !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == url)
+                    if let Some(url) = coursecraft_course::normalize_web_url(&props.web_url)
+                        && !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == &url)
                     {
                         actions.push((
                             "object.set_web_source",
@@ -6136,23 +6134,27 @@ fn show_object_properties(
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
                         TextEdit::singleline(&mut props.web_url).id_salt("prop_web_url"),
                     );
-                    let url = props.web_url.trim();
                     if is_committed(&r, ui)
-                        && !url.is_empty()
-                        && !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == url)
+                        && let Some(url) = coursecraft_course::normalize_web_url(&props.web_url)
                     {
-                        action_to_run = Some((
-                            "object.set_web_source",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "source": { "type": "url", "url": url },
-                            }),
-                        ));
+                        if !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == &url)
+                        {
+                            props.web_url = url.clone();
+                            action_to_run = Some((
+                                "object.set_web_source",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "source": { "type": "url", "url": url },
+                                }),
+                            ));
+                        } else if props.web_url.trim() != url {
+                            props.web_url = url;
+                        }
                     }
                 });
                 let url = props.web_url.trim();
-                if !url.is_empty() && !coursecraft_course::is_valid_web_url(url) {
+                if !url.is_empty() && coursecraft_course::normalize_web_url(url).is_none() {
                     inspector_error_row(ui, p.danger, tl!("Must start with https://"));
                 }
             } else {

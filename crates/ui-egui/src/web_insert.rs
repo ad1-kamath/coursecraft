@@ -94,25 +94,31 @@ pub fn show_web_insert_window(
 
             ui.heading(crate::tl!("Web address"));
             ui.label(crate::tl!(
-                "Plays only in the published course (not on the editor canvas or in Preview). It must use https://."
+                "Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code."
             ));
             let width = ui.available_width().max(260.0);
             let response = ui.add_sized(
                 [width, coursecraft_render::CONTROL_COMPACT],
                 TextEdit::singleline(&mut editor.ui.web_url)
                     .id_salt("web_insert_url")
-                    .hint_text("https://example.com"),
+                    .hint_text(crate::tl!("https://… or paste <iframe> embed code")),
             );
             let is_empty = editor.ui.web_url.trim().is_empty();
-            let url_valid = coursecraft_course::is_valid_web_url(editor.ui.web_url.trim());
+            let normalized = coursecraft_course::normalize_web_url(&editor.ui.web_url);
+            let url_valid = normalized.is_some();
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 close = try_insert_url(editor);
+            }
+            if let Some(clean) = &normalized
+                && clean != editor.ui.web_url.trim()
+            {
+                ui.small(format!("{} {clean}", crate::tl!("Embed URL:")));
             }
             if !is_empty && !url_valid {
                 ui.colored_label(
                     coursecraft_render::palette(ui.ctx()).danger,
                     crate::tl!(
-                        "Enter an https:// address with a host, or choose a file or folder below."
+                        "Enter an https:// address, link, or <iframe> embed code, or choose a file or folder below."
                     ),
                 );
             } else if let Some(error) = &editor.ui.web_error {
@@ -121,7 +127,7 @@ pub fn show_web_insert_window(
             if ui
                 .add_enabled(url_valid, egui::Button::new(crate::tl!("Insert address")))
                 .on_disabled_hover_text(crate::tl!(
-                    "Enter a valid https:// address (for example, https://example.com)"
+                    "Enter a valid https:// address, link, or <iframe> embed code"
                 ))
                 .clicked()
             {
@@ -189,11 +195,10 @@ pub fn show_web_insert_window(
 }
 
 fn try_insert_url(editor: &mut Editor) -> bool {
-    let url = editor.ui.web_url.trim().to_owned();
-    if !coursecraft_course::is_valid_web_url(&url) {
+    let Some(url) = coursecraft_course::normalize_web_url(&editor.ui.web_url) else {
         editor.ui.web_error = Some(crate::tl!("Enter an https:// address with a host.").to_owned());
         return false;
-    }
+    };
     if insert_web_object(editor, WebSource::Url { url }).is_some() {
         editor.ui.web_url.clear();
         editor.ui.web_error = None;

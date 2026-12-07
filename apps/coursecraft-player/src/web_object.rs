@@ -16,6 +16,7 @@ struct WebFrame {
     element: web_sys::HtmlElement,
     source: String,
     sandbox: &'static str,
+    allow: Option<&'static str>,
 }
 
 /// One iframe per visible web object on the current slide, keyed by `(slide_id, object_id)`.
@@ -53,7 +54,13 @@ impl WebObjects {
             self.laid_out.clear();
             return;
         }
-        let mut current: Vec<((String, String), String, String, &'static str)> = Vec::new();
+        let mut current: Vec<(
+            (String, String),
+            String,
+            String,
+            &'static str,
+            Option<&'static str>,
+        )> = Vec::new();
         if let Some(slide) = player.current_slide() {
             for object in slide
                 .objects
@@ -68,18 +75,22 @@ impl WebObjects {
                         object.name.clone()
                     };
                     let sandbox = crate::web_object_sandbox(source, *trusted);
+                    let allow = crate::web_object_allow(source);
                     current.push((
                         crate::web_object_key(&slide.id, &object.id),
                         src,
                         title,
                         sandbox,
+                        allow,
                     ));
                 }
             }
         }
 
-        let current_ids: HashSet<(String, String)> =
-            current.iter().map(|(key, _, _, _)| key.clone()).collect();
+        let current_ids: HashSet<(String, String)> = current
+            .iter()
+            .map(|(key, _, _, _, _)| key.clone())
+            .collect();
         let gone: Vec<(String, String)> = self
             .frames
             .keys()
@@ -107,16 +118,15 @@ impl WebObjects {
         };
         let items = view.last_items();
         let transitioning = view.transition_active();
-        for (key, src, title, sandbox) in current {
-            let needs_frame = self
-                .frames
-                .get(&key)
-                .is_none_or(|frame| frame.source != src || frame.sandbox != sandbox);
+        for (key, src, title, sandbox, allow) in current {
+            let needs_frame = self.frames.get(&key).is_none_or(|frame| {
+                frame.source != src || frame.sandbox != sandbox || frame.allow != allow
+            });
             if needs_frame {
                 if let Some(old) = self.frames.remove(&key) {
                     remove(&old.element);
                 }
-                if let Some(frame) = create_frame(&src, &title, sandbox) {
+                if let Some(frame) = create_frame(&src, &title, sandbox, allow) {
                     self.frames.insert(key.clone(), frame);
                 } else {
                     continue;
@@ -147,7 +157,12 @@ impl Drop for WebObjects {
     }
 }
 
-fn create_frame(src: &str, title: &str, sandbox: &'static str) -> Option<WebFrame> {
+fn create_frame(
+    src: &str,
+    title: &str,
+    sandbox: &'static str,
+    allow: Option<&'static str>,
+) -> Option<WebFrame> {
     let document = web_sys::window()?.document()?;
     let element = document
         .create_element("iframe")
@@ -162,6 +177,10 @@ fn create_frame(src: &str, title: &str, sandbox: &'static str) -> Option<WebFram
     let _ = style.set_property("background", "#FFFFFF");
     let _ = element.set_attribute("src", src);
     let _ = element.set_attribute("sandbox", sandbox);
+    if let Some(allow_value) = allow {
+        let _ = element.set_attribute("allow", allow_value);
+        let _ = element.set_attribute("allowfullscreen", "");
+    }
     let _ = element.set_attribute("referrerpolicy", "no-referrer");
     let _ = element.set_attribute("loading", "lazy");
     let _ = element.set_attribute("title", title);
@@ -170,6 +189,7 @@ fn create_frame(src: &str, title: &str, sandbox: &'static str) -> Option<WebFram
         element,
         source: src.to_owned(),
         sandbox,
+        allow,
     })
 }
 

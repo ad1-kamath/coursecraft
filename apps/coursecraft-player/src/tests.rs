@@ -2941,6 +2941,22 @@ fn m55c_p1_web_media_url_and_web_object_url_encode_paths_not_external_urls() {
 }
 
 #[test]
+fn m76_s2_web_object_allow_for_url_only() {
+    let url = coursecraft_course::WebSource::Url {
+        url: "https://example.com".into(),
+    };
+    let folder = coursecraft_course::WebSource::Folder {
+        path: "web/site".into(),
+        entry: "index.html".into(),
+    };
+    assert_eq!(
+        crate::web_object_allow(&url),
+        Some("fullscreen; autoplay; encrypted-media; picture-in-picture")
+    );
+    assert_eq!(crate::web_object_allow(&folder), None);
+}
+
+#[test]
 fn m74_s2_player_app_next_slide_starts_at_zero() {
     let json = serde_json::json!({
         "schema_version": 1,
