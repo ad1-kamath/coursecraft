@@ -104,6 +104,19 @@ fn rebuild(
         );
     }
     let banks = questions::banks(&mut b);
+    let mut variables = variables;
+    if !b.if_vars.is_empty() {
+        let n = b.if_vars.len();
+        variables.extend(
+            b.if_vars
+                .iter()
+                .map(|v| json!({ "name": v, "value": false })),
+        );
+        b.note(format!(
+            "{n} if/else triggers change what they test, so each saves its answer first in a \
+             generated variable (Import_If_…)."
+        ));
+    }
     b.course_notes();
     let built = b.built;
 
@@ -274,6 +287,11 @@ pub(crate) struct Build<'a, 'p> {
     pub(crate) unknown_transition_slides: usize,
     /// Vector drawings already read in this import, and the SVG budget.
     pub(crate) shape_cache: super::shapes::ShapeCache,
+    /// Generated true/false variables that save an `if_action`'s answer
+    /// (`super::triggers`), declared in the course.
+    pub(crate) if_vars: Vec<String>,
+    /// Candidate names given out for those variables so far.
+    if_seq: usize,
 }
 
 impl<'a, 'p> Build<'a, 'p> {
@@ -300,6 +318,8 @@ impl<'a, 'p> Build<'a, 'p> {
             unknown_transitions: BTreeMap::new(),
             unknown_transition_slides: 0,
             shape_cache: super::shapes::ShapeCache::default(),
+            if_vars: Vec::new(),
+            if_seq: 0,
         }
     }
 
@@ -309,6 +329,25 @@ impl<'a, 'p> Build<'a, 'p> {
         let variables = self.variables();
         let quiz = self.quiz(mastery);
         (variables, quiz)
+    }
+
+    /// A fresh name for a variable that saves an `if_action`'s answer: `Import_If_<n>`, never an
+    /// author variable's name. It is declared only once [`Build::keep_if_var`] keeps it.
+    pub(crate) fn next_if_var(&mut self) -> String {
+        loop {
+            self.if_seq += 1;
+            let name = format!("Import_If_{}", self.if_seq);
+            if !self.vars.values().any(|v| v.name == name) {
+                return name;
+            }
+        }
+    }
+
+    /// Declare the variable `name` from [`Build::next_if_var`] in the course.
+    pub(crate) fn keep_if_var(&mut self, name: &str) {
+        if !self.if_vars.iter().any(|v| v == name) {
+            self.if_vars.push(name.to_owned());
+        }
     }
 
     /// A note about the slide being built.

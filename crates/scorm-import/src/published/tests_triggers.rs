@@ -595,6 +595,7 @@ fn if_branches_become_conditions_and_else_is_the_opposite() {
     let vars = json!([
         { "name": "Score", "type": "number", "value": 0 },
         { "name": "Done", "type": "boolean", "value": false },
+        { "name": "Low", "type": "boolean", "value": false },
     ]);
     let test = json!({ "kind": "and", "statements": [
         compare("_player.#Score", "var", "gte", json!(3), "number"),
@@ -612,7 +613,7 @@ fn if_branches_become_conditions_and_else_is_the_opposite() {
                     if_action(
                         compare("_player.#Score", "var", "lt", json!(1), "number"),
                         json!([adjust(
-                            "_player.Done",
+                            "_player.Low",
                             "set",
                             json!({ "type": "boolean", "value": true })
                         )]),
@@ -624,6 +625,8 @@ fn if_branches_become_conditions_and_else_is_the_opposite() {
     );
     let i = pkg(&[slide("a1", vec![b], json!([]))], vars, json!([]), vec![]);
     let ts = triggers(&i);
+    // Nothing in the branches changes what the tests read: the tests are kept as they are.
+    assert!(course_json(&i)["variables"].as_array().unwrap().len() == 3);
     let both = json!({ "all": [
         { "compare": { "variable": "Score", "op": "ge", "value": 3.0 } },
         { "compare": { "variable": "Done", "op": "eq", "value": true } }] });
@@ -902,25 +905,214 @@ fn nested_branches_that_explode_stay_bounded() {
 #[test]
 fn oversized_conditions_are_left_out() {
     let vars = json!([{ "name": "N", "type": "number", "value": 0 }]);
-    let parts: Vec<Value> = (0..300)
-        .map(|n| compare("_player.#N", "var", "noteq", json!(n), "number"))
-        .collect();
+    let parts = |count: i64, from: i64| -> Value {
+        let list: Vec<Value> = (from..from + count)
+            .map(|n| compare("_player.#N", "var", "noteq", json!(n), "number"))
+            .collect();
+        json!({ "kind": "and", "statements": list })
+    };
+    // Past 256 parts an `and` is not read at all (never cut short).
+    let wide = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([if_action(
+                parts(300, 0),
+                json!([hide("6ButtonAbcd")]),
+                json!([])
+            )])
+        )]),
+    );
+    // Two tests of 200 parts each make a condition over 256 parts.
+    let nested = button(
+        "6NestedAbcd",
+        50,
+        json!([ev(
+            "onrelease",
+            json!([if_action(
+                parts(200, 0),
+                json!([if_action(
+                    parts(200, 1000),
+                    json!([hide("6NestedAbcd")]),
+                    json!([])
+                )]),
+                json!([])
+            )])
+        )]),
+    );
+    let i = pkg(
+        &[slide("a1", vec![wide, nested], json!([]))],
+        vars,
+        json!([]),
+        vec![],
+    );
+    assert!(triggers(&i).is_empty(), "{:#?}", triggers(&i));
+    assert!(has_note(
+        &i,
+        "Left out: 1 triggers under a condition CourseCraft cannot express."
+    ));
+    assert!(has_note(
+        &i,
+        "Left out: 1 triggers whose conditions are too large"
+    ));
+}
+
+/// A `when`, action and condition of each trigger, for order checks.
+fn plan(i: &Imported) -> Vec<(Value, Value)> {
+    triggers(i)
+        .into_iter()
+        .map(|t| {
+            (
+                t["action"].clone(),
+                t.get("condition").cloned().unwrap_or(Value::Null),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_toggle_saves_its_test_before_the_branches_run() {
+    let vars = json!([{ "name": "X", "type": "boolean", "value": false }]);
     let b = button(
         "6ButtonAbcd",
         0,
         json!([ev(
             "onrelease",
             json!([if_action(
-                json!({ "kind": "and", "statements": parts }),
-                json!([hide("6ButtonAbcd")]),
-                json!([])
+                compare("_player.#X", "var", "eq", json!(true), "boolean"),
+                json!([adjust(
+                    "_player.X",
+                    "set",
+                    json!({ "type": "boolean", "value": false })
+                )]),
+                json!([adjust(
+                    "_player.X",
+                    "set",
+                    json!({ "type": "boolean", "value": true })
+                )])
             )])
         )]),
     );
     let i = pkg(&[slide("a1", vec![b], json!([]))], vars, json!([]), vec![]);
-    assert!(triggers(&i).is_empty());
+    let set = |var: &str, v: bool| json!({ "action": "set_variable", "variable": var, "op": "assign", "value": v });
+    let saved = |v: bool| json!({ "compare": { "variable": "Import_If_1", "op": if v { "eq" } else { "ne" }, "value": true } });
+    assert_eq!(
+        plan(&i),
+        [
+            (set("Import_If_1", false), Value::Null),
+            (
+                set("Import_If_1", true),
+                json!({ "compare": { "variable": "X", "op": "eq", "value": true } })
+            ),
+            (set("X", false), saved(true)),
+            (set("X", true), saved(false)),
+        ]
+    );
+    let c = course_json(&i);
+    assert!(
+        c["variables"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({ "name": "Import_If_1", "value": false }))
+    );
+    assert!(has_note(&i, "1 if/else triggers change what they test"));
+}
+
+#[test]
+fn a_branch_that_changes_its_test_still_runs_whole() {
+    let vars = json!([{ "name": "Seen", "type": "boolean", "value": false }]);
+    let b = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([if_action(
+                compare("_player.#Seen", "var", "eq", json!(false), "boolean"),
+                json!([
+                    adjust(
+                        "_player.Seen",
+                        "set",
+                        json!({ "type": "boolean", "value": true })
+                    ),
+                    act("show_slidelayer", "6LayerAbcde")
+                ]),
+                json!([])
+            )])
+        )]),
+    );
+    let mut f = slide("a1", vec![b], json!([]));
+    f["slideLayers"].as_array_mut().unwrap().push(json!({
+        "kind": "slidelayer", "id": "6LayerAbcde", "objects": [], "timeline": { "duration": 3000 } }));
+    let i = pkg(&[f], vars, json!([]), vec![]);
+    let p = plan(&i);
+    assert_eq!(p.len(), 4, "{p:#?}");
+    // The answer is saved before Seen changes; the layer is shown on the saved answer.
+    assert_eq!(p[0].0["variable"], "Import_If_1");
+    assert_eq!(
+        p[1].1,
+        json!({ "compare": { "variable": "Seen", "op": "eq", "value": false } })
+    );
+    assert_eq!(p[2].0["variable"], "Seen");
+    assert_eq!(
+        p[3].0,
+        json!({ "action": "show_layer", "layer": "6LayerAbcde" })
+    );
+    assert_eq!(
+        p[3].1,
+        json!({ "compare": { "variable": "Import_If_1", "op": "eq", "value": true } })
+    );
+}
+
+#[test]
+fn drops_are_recorded_for_draggable_objects_later() {
+    let drag = button(
+        "6DragAbcdef",
+        0,
+        json!([ev(
+            "ondragconnect",
+            json!([if_action(
+                compare(
+                    "$DropTargetId",
+                    "property",
+                    "eq",
+                    json!("6DropOneAbc"),
+                    "string"
+                ),
+                json!([hide("6DragAbcdef")]),
+                json!([])
+            )])
+        )]),
+    );
+    let i = one(slide(
+        "a1",
+        vec![drag, shape("6DropOneAbc", (200, 0, 100, 40), 1)],
+        json!([]),
+    ));
+    assert_eq!(triggers(&i).len(), 1);
     assert!(has_note(
         &i,
-        "Left out: 1 triggers whose conditions are too large"
+        "Slide 1: 1 drop triggers wait for draggable objects (M78 T7)."
     ));
+}
+
+#[test]
+fn an_objects_pause_with_no_target_pauses_its_own_timeline() {
+    let b = button(
+        "6ButtonAbcd",
+        0,
+        json!([ev(
+            "onrelease",
+            json!([{ "kind": "pause_animations" }, act("resume_timeline", "_this")])
+        )]),
+    );
+    let i = one(slide("a1", vec![b], json!([])));
+    let actions: Vec<Value> = triggers(&i).iter().map(|t| t["action"].clone()).collect();
+    assert_eq!(
+        actions,
+        [
+            json!({ "action": "pause_timeline" }),
+            json!({ "action": "resume_timeline" })
+        ]
+    );
 }

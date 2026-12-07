@@ -78,6 +78,11 @@ pub(crate) struct TriggerCx {
     needs_disabled: BTreeSet<String>,
     /// Layer course id → (shown with `hideOthers: never`, shown otherwise).
     hide_others: HashMap<String, (bool, bool)>,
+    /// `dropped_on` triggers made on this slide (they wait for draggable objects, M78 T7).
+    drop_triggers: usize,
+    /// Which object drops onto which target (course ids), from `ondragconnect`, for Task 7.
+    #[allow(dead_code)] // Read by M78 Task 7 (questions and drag objects).
+    pub(crate) drops: Vec<(String, String)>,
     /// Question evaluations (`eval_interaction`) the question machinery ran, for Task 7.
     #[allow(dead_code)] // Read by M78 Task 7 (questions).
     pub(crate) evaluations: Vec<Evaluation>,
@@ -333,7 +338,14 @@ pub(crate) fn finish(
              them in question review or with triggers that were left out)."
         ));
     }
+    if trig.drop_triggers > 0 {
+        b.slide_note(format!(
+            "{} drop triggers wait for draggable objects (M78 T7).",
+            trig.drop_triggers
+        ));
+    }
     b.at.trig.evaluations = trig.evaluations;
+    b.at.trig.drops = trig.drops;
 }
 
 /// Where the actions being expanded run.
@@ -380,6 +392,8 @@ enum Owner {
 struct Item {
     cond: Cond,
     action: Value,
+    /// For a `show_layer` made from `show_slidelayer`: whether it was `hideOthers: never`.
+    never: Option<bool>,
 }
 
 /// What became of one published action.
@@ -515,13 +529,11 @@ impl<'v> Ex<'_, '_, '_, 'v> {
     /// Expand `actions` only to count what they would have made, as left out for `why`.
     /// Nothing they would show or change is recorded.
     fn count_only(&mut self, actions: &[&'v Value], scope: &Scope, why: &'static str) {
-        let shown = self.b.at.trig.shown.clone();
-        let hide_others = self.b.at.trig.hide_others.clone();
+        let evaluations = self.b.at.trig.evaluations.len();
         self.sink = Some(why);
         let _ = self.expand_list(actions, scope, Some(&Cond::True));
         self.sink = None;
-        self.b.at.trig.shown = shown;
-        self.b.at.trig.hide_others = hide_others;
+        self.b.at.trig.evaluations.truncate(evaluations);
     }
 
     /// `ondragconnect`: one set of triggers per drop target its conditions test.
@@ -555,6 +567,13 @@ impl<'v> Ex<'_, '_, '_, 'v> {
             self.count_only(actions, scope, NO_DROP);
             return;
         };
+        for t in &targets {
+            let pair = (object.clone(), t.clone());
+            let drops = &mut self.b.at.trig.drops;
+            if !drops.contains(&pair) && drops.len() < 4 * MAX_FAN_OUT {
+                drops.push(pair);
+            }
+        }
         for t in targets {
             let inner = Scope {
                 drop_target: Some(t.clone()),
@@ -716,6 +735,10 @@ impl<'v> Ex<'_, '_, '_, 'v> {
 
     /// Add a trigger, within the slide limit.
     fn push(&mut self, out: &mut Vec<Value>, when: &Value, item: &Item) {
+        if self.b.at.trig.made >= MAX_TRIGGERS_PER_SLIDE {
+            self.left_out(LIMIT, 1);
+            return;
+        }
         let mut t = Map::new();
         t.insert("action".into(), item.action.clone());
         t.insert("when".into(), when.clone());
@@ -723,6 +746,10 @@ impl<'v> Ex<'_, '_, '_, 'v> {
             Cond::True => {}
             Cond::False => return,
             Cond::Expr(c) => {
+                if conditions::size(c, MAX_CONDITION_NODES + 1) > MAX_CONDITION_NODES {
+                    self.left_out(BIG, 1);
+                    return;
+                }
                 if conditions::depth(c) > conditions::MAX_CONDITION_DEPTH {
                     self.left_out(NO_CONDITION, 1);
                     return;
@@ -730,17 +757,113 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                 t.insert("condition".into(), c.clone());
             }
         }
-        if self.b.at.trig.made >= MAX_TRIGGERS_PER_SLIDE {
-            self.left_out(LIMIT, 1);
-            return;
-        }
         let t = Value::Object(t);
         if serde_json::from_value::<coursecraft_course::Trigger>(t.clone()).is_err() {
             self.left_out(BAD, 1);
             return;
         }
         self.b.at.trig.made += 1;
+        self.record(&t, item.never);
         out.push(t);
+    }
+
+    /// What a kept trigger needs of the built output: objects it shows (for the hidden-objects
+    /// note), `disabled` states it names, how its layer shows, drop triggers.
+    fn record(&mut self, t: &Value, never: Option<bool>) {
+        let trig = &mut self.b.at.trig;
+        let a = &t["action"];
+        let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+        match a.get("action").and_then(Value::as_str) {
+            Some("change_state") => {
+                if let (Some(o), Some(st)) = (text(a, "object"), text(a, "state")) {
+                    if st == "disabled" && trig.targets.objects.contains_key(&o) {
+                        trig.needs_disabled.insert(o.clone());
+                    }
+                    if st != "hidden" {
+                        trig.shown.insert(o);
+                    }
+                }
+            }
+            Some("show_layer") => {
+                if let Some(l) = text(a, "layer") {
+                    let slot = trig.hide_others.entry(l).or_default();
+                    if never == Some(true) {
+                        slot.0 = true;
+                    } else {
+                        slot.1 = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+        if t["when"]["event"] == "dropped_on" {
+            trig.drop_triggers += 1;
+        }
+        if let Some(c) = t.get("condition") {
+            let mut tested = Vec::new();
+            disabled_tests(c, &mut tested, 0);
+            for o in tested {
+                if trig.targets.objects.contains_key(&o) {
+                    trig.needs_disabled.insert(o);
+                }
+            }
+        }
+    }
+
+    /// After an `if_action`'s branches were built into `out[start..]` on the stand-in `name`:
+    /// when they hold more than one action and change a variable or object state the test
+    /// reads, save the test's answer first (`name` false, then true under the test) and keep
+    /// the stand-in; otherwise put the test itself back in place of the stand-in.
+    fn settle(
+        &mut self,
+        name: &str,
+        test: &Value,
+        outer: &Cond,
+        start: usize,
+        out: &mut Vec<Item>,
+    ) {
+        let Some(items) = out.get(start..) else {
+            return;
+        };
+        let mut reads = Vec::new();
+        reads_of(test, &mut reads, 0);
+        let writes = items.iter().any(|i| {
+            let a = &i.action;
+            let w = match a.get("action").and_then(Value::as_str) {
+                Some("set_variable") => a.get("variable"),
+                Some("change_state") => a.get("object"),
+                _ => None,
+            };
+            w.and_then(Value::as_str)
+                .is_some_and(|w| reads.iter().any(|r| r == w))
+        });
+        if items.len() > 1 && writes {
+            self.b.keep_if_var(name);
+            let set = |v: bool| json!({ "action": "set_variable", "variable": name, "op": "assign", "value": v });
+            let save = [
+                Item {
+                    cond: outer.clone(),
+                    action: set(false),
+                    never: None,
+                },
+                Item {
+                    cond: outer.clone().and(Cond::Expr(test.clone())),
+                    action: set(true),
+                    never: None,
+                },
+            ];
+            out.splice(start..start, save);
+            return;
+        }
+        let yes = cond_value(stand_in(name, true));
+        let no = cond_value(stand_in(name, false));
+        let not_test = cond_value(Cond::Expr(test.clone()).not());
+        for item in out.iter_mut().skip(start) {
+            if let Cond::Expr(v) = &mut item.cond {
+                replace(v, &yes, test, 0);
+                replace(v, &no, &not_test, 0);
+            }
+        }
     }
 
     fn expand_list(
@@ -809,13 +932,28 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                     } else {
                         None
                     };
+                    // Each action becomes its own trigger, which tests again when it runs. The
+                    // branches are built on a stand-in for the test; `settle` then keeps the test
+                    // itself, or its answer saved first in a generated variable when the
+                    // branches change what it reads.
+                    let snap = match (&read, cond) {
+                        (Some(Cond::Expr(_)), Some(_)) if self.sink.is_none() => {
+                            Some(self.b.next_if_var())
+                        }
+                        _ => None,
+                    };
+                    let start = out.len();
                     for (branch, yes) in [(then, true), (other, false)] {
                         if branch.is_empty() {
                             continue;
                         }
                         let c = match (cond, &read) {
                             (Some(outer), Some(c)) => {
-                                let c = if yes { c.clone() } else { c.clone().not() };
+                                let c = match &snap {
+                                    Some(name) => stand_in(name, yes),
+                                    None if yes => c.clone(),
+                                    None => c.clone().not(),
+                                };
                                 let both = outer.clone().and(c);
                                 if self.charge_condition(&both) {
                                     Some(both)
@@ -831,6 +969,9 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                         }
                         self.expand(branch, scope, c.as_ref(), depth, ifs + 1, stack, out);
                     }
+                    if let (Some(name), Some(Cond::Expr(test)), Some(outer)) = (snap, &read, cond) {
+                        self.settle(&name, test, outer, start, out);
+                    }
                 }
                 _ => match self.action(a, scope) {
                     Made::Actions(list) => {
@@ -839,9 +980,16 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                                 (Some(why), _) => self.left_out(why, 1),
                                 (None, Some(c)) => {
                                     if self.charge_condition(c) {
+                                        let never = (a.get("kind")
+                                            == Some(&json!("show_slidelayer")))
+                                        .then(|| {
+                                            a.get("hideOthers").and_then(Value::as_str)
+                                                == Some("never")
+                                        });
                                         out.push(Item {
                                             cond: c.clone(),
                                             action,
+                                            never,
                                         });
                                     } else {
                                         self.left_out(BIG, 1);
@@ -1059,8 +1207,8 @@ impl<'v> Ex<'_, '_, '_, 'v> {
             return true;
         }
         if state == "disabled" && o.states.len() < MAX_STATES {
+            // Defined from here on; `finish` adds it to objects a kept trigger names.
             o.states.insert(state.to_owned());
-            trig.needs_disabled.insert(id.to_owned());
             return true;
         }
         false
@@ -1100,13 +1248,6 @@ impl<'v> Ex<'_, '_, '_, 'v> {
             }
             "show_slidelayer" => match self.target(target(), scope) {
                 Target::Layer(id) => {
-                    let never = a.get("hideOthers").and_then(Value::as_str) == Some("never");
-                    let slot = self.b.at.trig.hide_others.entry(id.clone()).or_default();
-                    if never {
-                        slot.0 = true;
-                    } else {
-                        slot.1 = true;
-                    }
                     Made::Actions(vec![json!({ "action": "show_layer", "layer": id })])
                 }
                 Target::Missing => Made::Dropped(GONE),
@@ -1182,7 +1323,13 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                     "resume_timeline"
                 };
                 let r = object_ref(a).unwrap_or("_this");
-                let timeline = match self.target(r, scope) {
+                // No target, or `_this`, is the trigger's own timeline, also in an object's event.
+                let target = if r == "_this" {
+                    Target::Owner
+                } else {
+                    self.target(r, scope)
+                };
+                let timeline = match target {
                     Target::Owner => None,
                     Target::Slide => Some(json!("slide")),
                     Target::Layer(id) => Some(json!({ "layer": id })),
@@ -1275,9 +1422,6 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                 all.push(text);
             }
             for id in all {
-                if state != "hidden" {
-                    self.b.at.trig.shown.insert(id.clone());
-                }
                 out.push(json!({ "action": "change_state", "object": id, "state": state }));
             }
         }
@@ -1417,5 +1561,95 @@ fn drop_targets(a: &Value, out: &mut Vec<String>, seen: &mut usize, depth: usize
             }
         }
         _ => {}
+    }
+}
+
+/// The stand-in condition for an `if_action`'s test while its branches are built:
+/// `name == true` for `then`, its opposite for `else`.
+fn stand_in(name: &str, yes: bool) -> Cond {
+    let c = Cond::Expr(json!({ "compare": { "variable": name, "op": "eq", "value": true } }));
+    if yes { c } else { c.not() }
+}
+
+/// Replace every node of `v` equal to `from` by `to`.
+fn replace(v: &mut Value, from: &Value, to: &Value, depth: usize) {
+    if depth > 2 * conditions::MAX_CONDITION_DEPTH {
+        return;
+    }
+    if v == from {
+        *v = to.clone();
+        return;
+    }
+    match v {
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|i| replace(i, from, to, depth + 1)),
+        Value::Object(m) => m.values_mut().for_each(|i| replace(i, from, to, depth + 1)),
+        _ => {}
+    }
+}
+
+/// A condition as JSON (constants as an empty `all` or `any`).
+fn cond_value(c: Cond) -> Value {
+    match c {
+        Cond::Expr(v) => v,
+        Cond::True => json!({ "all": [] }),
+        Cond::False => json!({ "any": [] }),
+    }
+}
+
+/// The variables and objects a condition reads.
+fn reads_of(c: &Value, out: &mut Vec<String>, depth: usize) {
+    if depth > 2 * conditions::MAX_CONDITION_DEPTH {
+        return;
+    }
+    if let Some(cmp) = c.get("compare") {
+        out.extend(
+            cmp.get("variable")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        );
+        out.extend(
+            cmp.get("value")
+                .and_then(|v| v.get("variable"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        );
+    }
+    if let Some(o) = c
+        .get("object_state")
+        .and_then(|o| o.get("object"))
+        .and_then(Value::as_str)
+    {
+        out.push(o.to_owned());
+    }
+    for k in ["all", "any"] {
+        for p in list(c.get(k)) {
+            reads_of(p, out, depth + 1);
+        }
+    }
+    if let Some(n) = c.get("not") {
+        reads_of(n, out, depth + 1);
+    }
+}
+
+/// Objects a condition tests for `disabled`.
+fn disabled_tests(c: &Value, out: &mut Vec<String>, depth: usize) {
+    if depth > 2 * conditions::MAX_CONDITION_DEPTH {
+        return;
+    }
+    if let Some(os) = c.get("object_state")
+        && os.get("state").and_then(Value::as_str) == Some("disabled")
+        && let Some(o) = os.get("object").and_then(Value::as_str)
+    {
+        out.push(o.to_owned());
+    }
+    for k in ["all", "any"] {
+        for p in list(c.get(k)) {
+            disabled_tests(p, out, depth + 1);
+        }
+    }
+    if let Some(n) = c.get("not") {
+        disabled_tests(n, out, depth + 1);
     }
 }

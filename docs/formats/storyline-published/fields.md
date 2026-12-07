@@ -520,7 +520,12 @@ Named action lists the tool generates 🟡: ids that start with `ActGrpSet…Sta
 Import rules 🟡 (M78 T6):
 
 - Every action becomes its own trigger, in list order, with the event's `when` and the conditions of
-  the `if_action`s around it.
+  the `if_action`s around it. Each trigger tests again when it runs, so when an `if_action`'s
+  branches hold more than one action and change a variable or object state its test reads, the
+  answer is saved first in a generated true/false variable `Import_If_<n>` (set false, then true
+  under the test) and the branches test that variable; one course note counts them.
+- `ondragconnect` pairs (dragged object, target) are kept for M78 T7, and a slide note counts the
+  `dropped_on` triggers that wait for draggable objects.
 - Machinery is left out with one count note per slide: the generated lists above, lists named
   `<object id>_<interaction id>` (a submit button's enable rule), `NavigationRestriction…` and
   `SetLayout_…`, anything under `_player.` or `_children.`, player and frame actions, question and
@@ -539,7 +544,7 @@ A condition is `{statement}`; the statement is one of these.
 | Statement `kind` | Fields | Meaning | Mark | Import |
 |---|---|---|---|---|
 | `compare` | `typea`, `valuea`, `operator` (`eq`, `noteq`, `gte`, `lte`, `lt`), `typeb`, `valueb` | Compare two values. A `type` is `var` (a variable), `property` (see below), `boolean`, `string`, `number`, `valueref` | 🟡 | author variable (`_player.#Name`): `compare`, a literal in the variable's type or `{variable}`; a player variable with a built-in (`sceneSlideNumber` → `Scene.SlideNumber`, `projectSceneNumber` → `Scene.Number`, `questionCorrect` → `Question.Correct`, …) and `ReviewMode_<id>` (`Quiz.Reviewing`) the same; object flags `object_state` (below); operands swapped when the literal comes first |
-| `and`, `or` | `statements[]` | Combine | 🟡 | `and`, `or` |
+| `and`, `or` | `statements[]` | Combine | 🟡 | `all`, `any`; more than 256 parts: not read (the branch is left out and counted) |
 | `varexists` | `value`, `type` | The variable exists | 🟡 | true for an author variable; otherwise not read |
 | `stateexists`, `actiongroupexists` | `objRef`, `stateRef` / `value` | A state or action list exists | 🟡 | left out |
 | `valueref`, `iterable`, `group` | | Reference helpers | 🟡 | left out |

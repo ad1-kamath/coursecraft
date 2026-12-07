@@ -178,15 +178,23 @@ fn statement_at(
     }
     match st.get("kind").and_then(Value::as_str)? {
         "and" => {
+            let parts = list(st.get("statements"));
+            if parts.len() > MAX_PARTS {
+                return None;
+            }
             let mut c = Cond::True;
-            for s in list(st.get("statements")).iter().take(MAX_PARTS) {
+            for s in parts {
                 c = c.and(statement_at(ex, s, scope, depth + 1)?);
             }
             Some(c)
         }
         "or" => {
+            let parts = list(st.get("statements"));
+            if parts.len() > MAX_PARTS {
+                return None;
+            }
             let mut c = Cond::False;
-            for s in list(st.get("statements")).iter().take(MAX_PARTS) {
+            for s in parts {
                 c = c.or(statement_at(ex, s, scope, depth + 1)?);
             }
             Some(c)
