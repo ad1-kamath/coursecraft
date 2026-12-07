@@ -5,6 +5,7 @@ mod hit_test;
 mod inline_edit;
 mod overlays;
 mod path_edit;
+pub(crate) mod question_items;
 
 pub use drag_handles::{CanvasDrag, DragOp, PlacementDrag, ResizeHandle};
 #[allow(unused_imports)]
@@ -1149,6 +1150,9 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 && q.kind == QuestionKind::Hotspot
             {
                 draw_hotspot_regions(editor, &painter, &t, q, ui, current_pointer);
+            }
+            if !base_hidden {
+                question_items::draw(editor, &painter, &t, ui, current_pointer);
             }
 
             let layer_is_empty = match editor.selection.layer.as_deref() {

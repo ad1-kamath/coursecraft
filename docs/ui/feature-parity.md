@@ -20,12 +20,12 @@
 | Media | 11 | 3 | 4 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
 | Animation, transitions, timeline | 23 | 1 | 5 | 0 |
-| Questions and quizzes | 10 | 3 | 3 | 0 |
+| Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 19 | 4 | 5 | 2 |
 | Editor shell and panels | 14 | 9 | 2 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **154** | **35** | **42** | **12** |
+| **Total** | **155** | **35** | **42** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -233,6 +233,7 @@ Counted from the tables below; recount when a row changes.
 | Certificate slide | `certificate.insert` | ✅ (CourseCraft extra) | — |
 | Feedback by choice | `question.set` with `Choice.feedback_layer`: the question form's Feedback list (By question / By choice) shows a layer picker per choice; played and imported from `.story` | ✅ | M41 |
 | Practice question (not scored) | `question.set` with `practice`: question form checkbox; left out of score and results; imported from `.story` | ✅ | — |
+| Place question text and choices freely | `question.set_prompt_frame`, `question.set_choice_frame`, `question.set_choice_object`, `question.reset_layout`: on the canvas the question text and each answer row are picked, dragged and resized (one undo step per drag); the Question panel has Reset layout and a "Use text box…" picker per answer that makes a text or button object draw the answer's text; played, read and hit at the placed positions | ✅ | M77 |
 | Scoring by choice | | 🟡 | M41 |
 | Insert Question dialog with filters and preview | new-slide popup | 🟡 | M38 |
 | Question form view (grid editor) | inspector | ⛔ | M41 |

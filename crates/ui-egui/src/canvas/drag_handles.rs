@@ -1420,6 +1420,16 @@ pub(super) fn start_drag_if_pressed(
         }
     }
 
+    let (item_handle_hit, item_hit) = if path_handle_hit.is_none()
+        && handle_hit.is_none()
+        && region_handle_hit.is_none()
+        && region_hit.is_none()
+    {
+        super::question_items::press_targets(editor, t, start_pos)
+    } else {
+        (None, None)
+    };
+
     if let Some((sel_id, path_id, point_index, orig_points, relative, obj_origin, press_offset)) =
         path_handle_hit
     {
@@ -1516,6 +1526,16 @@ pub(super) fn start_drag_if_pressed(
             frames: Vec::new(),
             alt_duplicate: false,
         });
+    } else if let Some((h, key, orig_frame)) = item_handle_hit {
+        super::question_items::begin_drag(
+            editor,
+            DragOp::RegionResize(h),
+            key,
+            orig_frame,
+            start_pos,
+        );
+    } else if let Some((key, orig_frame)) = item_hit {
+        super::question_items::begin_drag(editor, DragOp::RegionMove, key, orig_frame, start_pos);
     } else if t.slide_rect().contains(start_pos) {
         let slide_pos = t.to_slide_pos(start_pos);
         if let Some((id, orig_frame)) = pick_object(
@@ -2162,17 +2182,21 @@ pub(super) fn process_active_drag(
                     || fw != orig_f.width()
                     || fh != orig_f.height()
                 {
-                    editor.run(
-                        "question.update_region",
-                        serde_json::json!({
-                            "slide": editor.selection.slide,
-                            "id": drag.object_id,
-                            "x": fx,
-                            "y": fy,
-                            "w": fw,
-                            "h": fh,
-                        }),
-                    );
+                    if super::question_items::is_item_key(&drag.object_id) {
+                        super::question_items::commit(editor, &drag.object_id, preview_rect);
+                    } else {
+                        editor.run(
+                            "question.update_region",
+                            serde_json::json!({
+                                "slide": editor.selection.slide,
+                                "id": drag.object_id,
+                                "x": fx,
+                                "y": fy,
+                                "w": fw,
+                                "h": fh,
+                            }),
+                        );
+                    }
                 }
             }
         }

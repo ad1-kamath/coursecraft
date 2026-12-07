@@ -325,6 +325,8 @@ mod m69_s12_tests;
 #[cfg(test)]
 mod m69_s9_tests;
 #[cfg(test)]
+mod m77_question_canvas_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod neon_editor_fix_tests;

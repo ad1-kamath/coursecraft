@@ -111,6 +111,8 @@ pub struct QuestionState {
     /// How the answer rows appear; kept as loaded (no editor for it yet).
     pub entrance: Option<coursecraft_course::Animation>,
     pub selected_region: Option<String>,
+    /// The prompt or answer row picked on the canvas (see `canvas::question_items`).
+    pub selected_item: Option<String>,
     /// Buffered per-region screen-reader label edits keyed by region id.
     pub region_label_edits: std::collections::BTreeMap<String, String>,
 
@@ -163,6 +165,7 @@ impl Default for QuestionState {
             timing: coursecraft_course::Timing::default(),
             entrance: None,
             selected_region: None,
+            selected_item: None,
             region_label_edits: std::collections::BTreeMap::new(),
             prompt_edit_rect: None,
             scroll_offset_y: 0.0,
@@ -953,22 +956,48 @@ fn show_prompt_and_choices(
     ui.add_space(8.0);
     match editor.ui.question.kind {
         QuestionKind::MultipleChoice => {
-            show_choice_rows(editor, ui, slide, &mut committed, true, true, true);
+            show_choice_rows(
+                editor,
+                ui,
+                slide,
+                &mut committed,
+                structural,
+                (true, true, true),
+            );
         }
         QuestionKind::MultipleResponse => {
-            show_choice_rows(editor, ui, slide, &mut committed, false, true, true);
+            show_choice_rows(
+                editor,
+                ui,
+                slide,
+                &mut committed,
+                structural,
+                (false, true, true),
+            );
         }
         QuestionKind::TrueFalse => {
-            show_choice_rows(editor, ui, slide, &mut committed, true, false, true);
+            show_choice_rows(
+                editor,
+                ui,
+                slide,
+                &mut committed,
+                structural,
+                (true, false, true),
+            );
         }
         QuestionKind::FillIn => show_fill_in(editor, ui, slide, &mut committed, structural),
         QuestionKind::Sequence => show_sequence(editor, ui, slide, &mut committed, structural),
         QuestionKind::Matching => show_pairs(editor, ui, slide, &mut committed, structural),
         QuestionKind::Hotspot => show_hotspot(editor, ui, slide, &mut committed, structural),
         QuestionKind::DragDrop => show_drag_drop(editor, ui, slide, &mut committed, structural),
-        QuestionKind::Likert => {
-            show_choice_rows(editor, ui, slide, &mut committed, true, true, false)
-        }
+        QuestionKind::Likert => show_choice_rows(
+            editor,
+            ui,
+            slide,
+            &mut committed,
+            structural,
+            (true, true, false),
+        ),
         QuestionKind::ShortAnswer | QuestionKind::Essay => {
             let p = coursecraft_render::palette(ui.ctx());
             ui.label(
@@ -1005,7 +1034,7 @@ fn show_freeform(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committ
     }
 }
 
-/// Choice rows. `single` is a radio (one correct); `list_edit` shows add, reorder, and remove.
+/// Choice rows. The last argument is `(single, list_edit, marks)`: `single` is a radio (one correct); `list_edit` shows add, reorder, and remove.
 /// `marks` draws the correct marker and lets the first choice start correct; survey
 /// choices (`marks: false`) never mark a choice correct.
 fn show_choice_rows(
@@ -1013,13 +1042,30 @@ fn show_choice_rows(
     ui: &mut Ui,
     slide: &Slide,
     committed: &mut bool,
-    single: bool,
-    list_edit: bool,
-    marks: bool,
+    structural: &mut Vec<(&'static str, Json)>,
+    (single, list_edit, marks): (bool, bool, bool),
 ) {
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(coursecraft_render::caption("Choices").color(p.text_secondary));
+        let moved = slide.question.as_ref().is_some_and(layout_is_changed);
+        if crate::quiet_button_enabled(
+            ui,
+            crate::tl!("Reset layout"),
+            crate::QuietTone::Secondary,
+            moved,
+            crate::tl!("Nothing has been moved"),
+        )
+        .on_hover_text(crate::tl!(
+            "Put the question text and the answers back in their places"
+        ))
+        .clicked()
+        {
+            structural.push((
+                "question.reset_layout",
+                serde_json::json!({ "slide": slide.id }),
+            ));
+        }
         let show_add = list_edit && (marks || editor.ui.question.choices.len() < 11);
         if show_add && crate::quiet_primary_button(ui, "+ Add choice").clicked() {
             let next_id = next_choice_id(&editor.ui.question.choices);
@@ -1239,6 +1285,7 @@ fn show_choice_rows(
             });
             ui.add_space(4.0);
         }
+        show_choice_text_box_picker(ui, slide, &cid, structural);
     }
 
     if let Some((i1, i2)) = choice_to_swap {
@@ -1257,6 +1304,111 @@ fn show_choice_rows(
             first.correct = true;
         }
         *committed = true;
+    }
+}
+
+/// Whether any prompt or answer of `question` has been moved off its automatic place.
+pub(crate) fn layout_is_changed(question: &Question) -> bool {
+    question.prompt_frame.is_some()
+        || question
+            .choices
+            .iter()
+            .any(|c| c.frame.is_some() || c.object.is_some())
+}
+
+/// Base-layer text and button objects that can draw the text of answer `choice`: not used by
+/// another answer or as the prompt object, with no click trigger and not draggable.
+/// Returns `(object id, name)` in slide order.
+pub(crate) fn choice_object_candidates(slide: &Slide, choice: &str) -> Vec<(String, String)> {
+    let Some(question) = slide.question.as_ref() else {
+        return Vec::new();
+    };
+    let clicked = |id: &str| {
+        slide
+            .triggers
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+            .any(|t| matches!(&t.when, coursecraft_course::Event::Click { object } if object == id))
+    };
+    slide
+        .objects
+        .iter()
+        .filter(|o| {
+            matches!(
+                o.kind,
+                coursecraft_course::ObjectKind::Text { .. }
+                    | coursecraft_course::ObjectKind::Button { .. }
+            ) && o.drag.is_none()
+                && question.prompt_object.as_deref() != Some(o.id.as_str())
+                && !clicked(&o.id)
+                && !question
+                    .choices
+                    .iter()
+                    .any(|c| c.id != choice && c.object.as_deref() == Some(o.id.as_str()))
+        })
+        .map(|o| {
+            let name = if o.name.trim().is_empty() {
+                o.id.clone()
+            } else {
+                o.name.clone()
+            };
+            (o.id.clone(), name)
+        })
+        .collect()
+}
+
+/// "Use text box…" for one answer: the object that draws its text, or none.
+fn show_choice_text_box_picker(
+    ui: &mut Ui,
+    slide: &Slide,
+    choice: &str,
+    structural: &mut Vec<(&'static str, Json)>,
+) {
+    let current = slide
+        .question
+        .as_ref()
+        .and_then(|q| q.choices.iter().find(|c| c.id == choice))
+        .and_then(|c| c.object.clone());
+    let candidates = choice_object_candidates(slide, choice);
+    // Without a text box or button to offer, the row is left out: the docked panel is short.
+    if candidates.is_empty() && current.is_none() {
+        return;
+    }
+    let label = current
+        .as_ref()
+        .map(|id| {
+            candidates
+                .iter()
+                .find(|(cid, _)| cid == id)
+                .map_or_else(|| id.clone(), |(_, name)| name.clone())
+        })
+        .unwrap_or_else(|| crate::tl!("None").to_owned());
+    let mut pick: Option<Option<String>> = None;
+    ui.horizontal(|ui| {
+        ui.add_space(24.0);
+        egui::ComboBox::from_id_salt(format!("choice_text_box_{choice}"))
+            .selected_text(format!("{} {}", crate::tl!("Use text box…"), label))
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(current.is_none(), crate::tl!("None"))
+                    .clicked()
+                    && current.is_some()
+                {
+                    pick = Some(None);
+                }
+                for (id, name) in &candidates {
+                    let on = current.as_deref() == Some(id.as_str());
+                    if ui.selectable_label(on, name).clicked() && !on {
+                        pick = Some(Some(id.clone()));
+                    }
+                }
+            });
+    });
+    if let Some(object) = pick {
+        structural.push((
+            "question.set_choice_object",
+            serde_json::json!({ "slide": slide.id, "choice": choice, "object": object }),
+        ));
     }
 }
 
