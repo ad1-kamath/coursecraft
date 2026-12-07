@@ -136,8 +136,9 @@ fn a8_1_windows_iss_required_installer_directives() {
         "UninstallDisplayIcon={app}\\coursecraft.exe",
         "{autoprograms}\\CourseCraft",
         "{autodesktop}\\CourseCraft",
-        "ArchitecturesAllowed=x64compatible",
-        "ArchitecturesInstallIn64BitMode=x64compatible",
+        "ArchitecturesAllowed={#InstallArch}",
+        "ArchitecturesInstallIn64BitMode={#InstallArch}",
+        "#define InstallArch \"x64compatible\"",
         "nowait postinstall skipifsilent",
     ] {
         assert!(

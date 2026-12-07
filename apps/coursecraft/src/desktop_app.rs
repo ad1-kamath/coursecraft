@@ -2490,6 +2490,7 @@ fn launch_editor(
 ) -> eframe::Result {
     let (course, media) = initial_course_and_media(blank);
     crate::system_info::record_renderer(renderer.code());
+    crate::system_info::start_os_arch_probe();
 
     let viewport = editor_viewport_builder();
     let options = eframe::NativeOptions {

@@ -28,12 +28,15 @@ pub struct SystemFacts {
     /// Windows only: the `PROCESSOR_ARCHITECTURE`, `PROCESSOR_ARCHITEW6432` and
     /// `PROCESSOR_IDENTIFIER` values, as read.
     pub windows_processor: Option<[Option<String>; 3]>,
+    /// Windows only: what PowerShell (which runs natively) says the OS architecture is.
+    pub os_arch_probe: Option<String>,
     pub gpu: Option<GpuFacts>,
     /// The renderer choice in effect for this run (`auto`, `gl`, ...).
     pub renderer: String,
 }
 
 static GPU: OnceLock<GpuFacts> = OnceLock::new();
+static OS_ARCH: OnceLock<Option<String>> = OnceLock::new();
 static RENDERER: OnceLock<String> = OnceLock::new();
 
 /// Remember the adapter the window opened with (called once at start).
@@ -49,30 +52,108 @@ pub fn record_gpu(info: &eframe::wgpu::AdapterInfo) {
     });
 }
 
+/// Windows: ask PowerShell, in the background, which architecture the OS has, so the
+/// answer is ready when Copy System Info is clicked and the UI never waits for it.
+/// PowerShell runs natively, so on Windows on Arm it says `Arm64` even when this
+/// build is x64. Does nothing on other systems.
+pub fn start_os_arch_probe() {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::thread::Builder::new()
+            .name("os-arch-probe".into())
+            .spawn(|| {
+                let _ = OS_ARCH.set(run_os_arch_probe());
+            });
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_os_arch_probe() -> Option<String> {
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut child = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                break;
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut text = String::new();
+    child
+        .stdout
+        .take()?
+        .take(64)
+        .read_to_string(&mut text)
+        .ok()?;
+    let text = text.trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
 /// Remember which renderer choice this run started with.
 pub fn record_renderer(code: &str) {
     let _ = RENDERER.set(code.to_owned());
 }
 
-/// True when the build is for x64 but the machine looks like Arm, so the build
-/// runs under emulation. `None` when the values do not say.
+/// The operating system's architecture as the probe reported it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OsArch {
+    X64,
+    Arm64,
+    Other,
+}
+
+/// Read the probe's output (`X64`, `Arm64`, ...). `None` for empty or unusable output.
 #[must_use]
-pub fn looks_emulated(build_arch: &str, processor: &[Option<String>; 3]) -> Option<bool> {
-    let native_arm = |text: &Option<String>| {
-        text.as_deref()
-            .is_some_and(|t| t.to_ascii_uppercase().contains("ARM"))
-    };
-    if build_arch != "x86_64" {
-        return Some(false);
-    }
-    if native_arm(&processor[1]) || native_arm(&processor[2]) {
-        return Some(true);
-    }
-    if processor.iter().all(Option::is_none) {
+pub fn parse_os_arch(output: &str) -> Option<OsArch> {
+    let word = output.trim();
+    if word.is_empty() || word.len() > 16 || !word.chars().all(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
-    // An x64 process on an Arm PC may still say AMD64 here; the raw values are printed too.
-    None
+    Some(match word.to_ascii_lowercase().as_str() {
+        "x64" => OsArch::X64,
+        "arm64" => OsArch::Arm64,
+        _ => OsArch::Other,
+    })
+}
+
+/// The "running under emulation" line from the build architecture and the probe output.
+/// An x64 process on Windows on Arm still sees `PROCESSOR_ARCHITECTURE=AMD64`, so only
+/// the operating system's own answer tells.
+#[must_use]
+pub fn emulation_verdict(build_arch: &str, probe: Option<&str>) -> &'static str {
+    match (build_arch, probe.and_then(parse_os_arch)) {
+        ("x86_64", Some(OsArch::Arm64)) => "Yes (x64 build running under emulation on ARM64)",
+        (_, Some(_)) => "No",
+        (_, None) => "Unknown",
+    }
 }
 
 fn line(out: &mut String, label: &str, value: &str) {
@@ -100,12 +181,16 @@ pub fn format_system_info(facts: &SystemFacts) -> String {
     line(&mut out, "Build architecture", &facts.build_arch);
     if let Some(processor) = &facts.windows_processor {
         let show = |v: &Option<String>| v.clone().unwrap_or_else(|| "not set".to_owned());
-        let emulated = match looks_emulated(&facts.build_arch, processor) {
-            Some(true) => "yes (x64 build on an Arm PC)",
-            Some(false) => "no",
-            None => "not detected",
-        };
-        line(&mut out, "Running under emulation", emulated);
+        line(
+            &mut out,
+            "Running under emulation",
+            emulation_verdict(&facts.build_arch, facts.os_arch_probe.as_deref()),
+        );
+        line(
+            &mut out,
+            "OS architecture",
+            facts.os_arch_probe.as_deref().unwrap_or("unknown").trim(),
+        );
         line(&mut out, "PROCESSOR_ARCHITECTURE", &show(&processor[0]));
         line(&mut out, "PROCESSOR_ARCHITEW6432", &show(&processor[1]));
         line(&mut out, "PROCESSOR_IDENTIFIER", &show(&processor[2]));
@@ -179,6 +264,7 @@ pub fn collect() -> SystemFacts {
                 env("PROCESSOR_IDENTIFIER"),
             ]
         }),
+        os_arch_probe: OS_ARCH.get().cloned().flatten(),
         gpu: GPU.get().cloned(),
         renderer: RENDERER.get().cloned().unwrap_or_else(|| "auto".to_owned()),
     }
@@ -213,18 +299,15 @@ mod tests {
             os: "windows".into(),
             os_version: "Microsoft Windows [Version 10.0.22631.1]".into(),
             build_arch: "x86_64".into(),
-            windows_processor: Some([
-                Some("AMD64".into()),
-                None,
-                Some("ARMv8 (64-bit) Family 8 Model 1".into()),
-            ]),
+            windows_processor: Some([Some("AMD64".into()), None, Some("Intel64".into())]),
+            os_arch_probe: Some("Arm64".into()),
             gpu: Some(gpu()),
             renderer: "gl".into(),
         });
         assert!(text.starts_with("CourseCraft: 0.8.9\n"));
         assert!(text.contains("OS: windows Microsoft Windows [Version 10.0.22631.1]"));
         assert!(text.contains("Build architecture: x86_64"));
-        assert!(text.contains("Running under emulation: yes"));
+        assert!(text.contains("Running under emulation: Yes"));
         assert!(text.contains("PROCESSOR_ARCHITEW6432: not set"));
         assert!(text.contains("Renderer setting: gl"));
         assert!(text.contains("GPU: Test GPU"));
@@ -242,12 +325,17 @@ mod tests {
     }
 
     #[test]
-    fn emulation_needs_an_x64_build_and_an_arm_machine() {
-        let arm = [None, None, Some("ARMv8".to_owned())];
-        assert_eq!(looks_emulated("x86_64", &arm), Some(true));
-        assert_eq!(looks_emulated("aarch64", &arm), Some(false));
-        let intel = [Some("AMD64".to_owned()), None, Some("Intel64".to_owned())];
-        assert_eq!(looks_emulated("x86_64", &intel), None);
+    fn emulation_verdict_uses_the_os_answer() {
+        assert!(emulation_verdict("x86_64", Some("Arm64\r\n")).starts_with("Yes"));
+        assert_eq!(emulation_verdict("aarch64", Some("Arm64")), "No");
+        assert_eq!(emulation_verdict("x86_64", Some("X64")), "No");
+        assert_eq!(
+            emulation_verdict("x86_64", Some("garbage output!")),
+            "Unknown"
+        );
+        assert_eq!(emulation_verdict("x86_64", Some("")), "Unknown");
+        assert_eq!(emulation_verdict("x86_64", None), "Unknown");
+        assert_eq!(parse_os_arch("X86"), Some(OsArch::Other));
     }
 
     #[test]

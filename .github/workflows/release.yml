@@ -53,6 +53,21 @@ jobs:
         run: cargo build --release -p coursecraft
       # Native Windows on Arm build. The target is named so the result does not depend on
       # which host triple rustup picked on the Arm runner.
+      # `ring` compiles C and assembly for aarch64-pc-windows-msvc with clang, so make sure
+      # LLVM is on PATH (installed the same way as Inno Setup, through Chocolatey).
+      - name: Install LLVM (Windows on Arm)
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
+            if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
+              throw "clang is not installed and Chocolatey is not available to install it"
+            }
+            choco install llvm -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install llvm failed with exit code $LASTEXITCODE" }
+          }
+          $llvm = "${env:ProgramFiles}\LLVM\bin"
+          if (Test-Path $llvm) { $llvm | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
       - name: Build for Windows on Arm
         if: matrix.name == 'windows-arm64'
         run: cargo build --release -p coursecraft --target aarch64-pc-windows-msvc
@@ -116,16 +131,11 @@ jobs:
             $iscc = $defaultIscc
           }
           if (-not $iscc) {
-            if (Get-Command choco -ErrorAction SilentlyContinue) {
-              choco install innosetup -y --no-progress
-              if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with exit code $LASTEXITCODE" }
-            } else {
-              # No Chocolatey on this image: use the publisher's own installer.
-              $setup = Join-Path $env:RUNNER_TEMP "innosetup.exe"
-              Invoke-WebRequest -Uri "https://jrsoftware.org/download.php/is.exe" -OutFile $setup
-              $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -Wait -PassThru
-              if ($p.ExitCode -ne 0) { throw "Inno Setup installer failed with exit code $($p.ExitCode)" }
+            if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
+              throw "Inno Setup is not installed and Chocolatey is not available to install it"
             }
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with exit code $LASTEXITCODE" }
             $cmd = Get-Command iscc -ErrorAction SilentlyContinue
             if ($cmd) {
               $iscc = $cmd.Source
