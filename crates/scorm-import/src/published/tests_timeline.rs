@@ -494,3 +494,152 @@ fn a_state_group_becomes_an_interactive_group_whose_members_show_by_state() {
         .find(|o| o["group"] == "sg" && o["states"][0]["fill"] == "#0000FF");
     assert!(face.is_some(), "{objs:#?}");
 }
+
+#[test]
+fn members_of_a_group_with_an_exit_end_after_the_exit() {
+    let g = with(
+        group(
+            "objgroup",
+            "g",
+            vec![
+                shape("c", (0, 0, 100, 50), 1),
+                shape("d", (0, 60, 100, 50), 1),
+            ],
+        ),
+        "animations",
+        json!([anim("Exit", 700, json!([{ "alpha": alpha() }]))]),
+    );
+    let events = vec![
+        tick(0, json!([show("g")])),
+        tick(2000, json!([hide_custom("g", "Exit")])),
+    ];
+    let i = one_slide(vec![g], events);
+    let objs = objects(&i);
+    for id in ["c", "d"] {
+        assert_eq!(
+            by_id(&objs, id)["timing"],
+            json!({ "start_ms": 0, "end_ms": 2700 })
+        );
+        assert!(by_id(&objs, id).get("exit").is_none());
+    }
+    assert_eq!(first_slide(&i)["groups"][0]["exit"]["duration_ms"], 700);
+}
+
+#[test]
+fn a_hide_tick_without_a_show_ends_an_object_shown_from_the_start() {
+    let gone = shape("gone", (0, 0, 100, 50), 1);
+    // A trigger also shows it, but the tick puts it on stage from 0.
+    let mut s = slide(vec![gone], vec![tick(1200, json!([hide("gone")]))]);
+    s["slideLayers"][0]["objects"][0]["events"] =
+        json!([{ "kind": "onrelease", "actions": [show("gone")] }]);
+    let i = run(s, vec![], rects(), vec![]);
+    let o = by_id(&objects(&i), "gone").clone();
+    assert_eq!(o["timing"], json!({ "start_ms": 0, "end_ms": 1200 }));
+    assert_eq!(o["initial_state"], "normal");
+}
+
+#[test]
+fn exit_masks_are_turned_round() {
+    let wipe = |dir: &str| {
+        json!([anim(
+            "Exit",
+            500,
+            json!([{ "mask": { "type": "wipe", "effecttype": "exit",
+            "settings": [{ "kind": "setting", "name": "direction", "value": dir }] } }])
+        )])
+    };
+    let split = json!([anim(
+        "Exit",
+        500,
+        json!([{ "mask": { "type": "split", "effecttype": "exit",
+        "settings": [{ "kind": "setting", "name": "direction", "value": "verticalin" }] } }])
+    )]);
+    let objs = vec![
+        animated("l", 0, wipe("fromleft")),
+        animated("t", 50, wipe("fromtop")),
+        animated("s", 100, split),
+    ];
+    let events = vec![
+        tick(0, json!([show("l"), show("t"), show("s")])),
+        tick(
+            1000,
+            json!([
+                hide_custom("l", "Exit"),
+                hide_custom("t", "Exit"),
+                hide_custom("s", "Exit")
+            ]),
+        ),
+    ];
+    let i = one_slide(objs, events);
+    let o = objects(&i);
+    assert_eq!(
+        by_id(&o, "l")["exit"]["effect"],
+        json!({ "type": "wipe", "from": "right" })
+    );
+    assert_eq!(
+        by_id(&o, "t")["exit"]["effect"],
+        json!({ "type": "wipe", "from": "bottom" })
+    );
+    assert_eq!(
+        by_id(&o, "s")["exit"]["effect"],
+        json!({ "type": "split", "orientation": "vertical", "inout": "out" })
+    );
+}
+
+#[test]
+fn state_parts_match_built_ins_in_any_case() {
+    assert_eq!(
+        state_name("_default_hover"),
+        StateName::Named("hover".to_owned())
+    );
+    assert_eq!(
+        state_name("_default_DISABLED"),
+        StateName::Named("disabled".to_owned())
+    );
+}
+
+#[test]
+fn an_svg_asset_shown_by_many_states_is_kept_once() {
+    let state = |name: &str| json!({ "kind": "state", "name": name, "data": { "imagedata": { "assetId": 5 } } });
+    let icon = |id: &str, y: i64| {
+        json!({ "kind": "svgimage", "id": id, "xPos": 0, "yPos": y, "width": 50, "height": 50,
+            "data": { "imagedata": { "assetId": 4 } },
+            "states": [state("_default_Hover"), state("_default_Selected")] })
+    };
+    let assets = vec![
+        json!({ "kind": "asset", "id": 4, "jsType": "jssvg", "url": "story_content/a.js" }),
+        json!({ "kind": "asset", "id": 5, "jsType": "jssvg", "url": "story_content/b.js" }),
+    ];
+    let svg = |id: &str| {
+        format!("window.globalProvideSvgData('{id}', \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 10 10\\\"></svg>\");")
+            .into_bytes()
+    };
+    let i = run(
+        slide(vec![icon("i1", 0), icon("i2", 60)], vec![]),
+        assets,
+        json!({}),
+        vec![
+            ("story_content/a.js", svg("svg-a")),
+            ("story_content/b.js", svg("svg-b")),
+        ],
+    );
+    let objs = objects(&i);
+    let srcs: Vec<&str> = ["i1", "i2"]
+        .iter()
+        .flat_map(|id| {
+            by_id(&objs, id)["states"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["src"].as_str().unwrap())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(srcs.len(), 4);
+    assert!(srcs.iter().all(|s| *s == srcs[0]), "{srcs:?}");
+    assert_eq!(i.media.iter().filter(|(k, _)| k == srcs[0]).count(), 1);
+    assert_eq!(
+        i.media.iter().filter(|(k, _)| k.ends_with(".svg")).count(),
+        2
+    );
+}

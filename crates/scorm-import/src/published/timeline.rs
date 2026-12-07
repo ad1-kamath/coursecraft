@@ -94,6 +94,8 @@ pub(crate) fn ticks(layer: &Value) -> HashMap<String, Life> {
     for (key, mut list) in hides {
         list.sort_by_key(|h| h.0);
         let life = out.entry(key).or_default();
+        // Hidden by a tick but never shown by one: on stage from 0 until the hide.
+        life.show.get_or_insert((0, None));
         let from = life.show.as_ref().map_or(0, |s| s.0);
         life.hide = list.into_iter().find(|h| h.0 >= from);
     }
@@ -215,8 +217,12 @@ pub(crate) fn tree(layer: &Value) -> HashMap<String, &Value> {
 }
 
 /// The tick life of the object at dotted `path`: its own (by the whole path, then its last
-/// part), else the nearest group's above it. The flag says whether it is the object's own.
-fn life_of<'t>(ticks: &'t HashMap<String, Life>, path: &str) -> Option<(&'t Life, bool)> {
+/// part), else the nearest group's above it. The second item is that group's dotted path, or
+/// `None` when the life is the object's own.
+fn life_of<'t, 'p>(
+    ticks: &'t HashMap<String, Life>,
+    path: &'p str,
+) -> Option<(&'t Life, Option<&'p str>)> {
     let own = |p: &str| {
         ticks
             .get(p)
@@ -224,12 +230,12 @@ fn life_of<'t>(ticks: &'t HashMap<String, Life>, path: &str) -> Option<(&'t Life
             .filter(|l| l.show.is_some())
     };
     if let Some(l) = own(path) {
-        return Some((l, true));
+        return Some((l, None));
     }
     let mut p = path;
     while let Some((up, _)) = p.rsplit_once('.') {
         if let Some(l) = own(up) {
-            return Some((l, false));
+            return Some((l, Some(up)));
         }
         p = up;
     }
@@ -274,18 +280,26 @@ pub(crate) fn apply(b: &mut Build<'_, '_>, layer: &Value, out: &mut [Value], gro
             continue;
         };
         match life_of(&ticks, &path) {
-            Some((life, own)) => {
-                let exit = match (&life.hide, own, source) {
-                    (Some((_, Some(anim))), true, Some(o)) => {
+            Some((life, owner)) => {
+                let own = owner.is_none();
+                // The exit of whoever owns the tick: the object's own, or its group's (played
+                // by the group record or by the members), which ends the object too.
+                let holder = match owner {
+                    None => source,
+                    Some(up) => tree.get(up).copied(),
+                };
+                let tick_exit = match (&life.hide, holder) {
+                    (Some((_, Some(anim))), Some(o)) => {
                         find_animation(o, anim).map(|a| animation(a, Role::Exit))
                     }
                     _ => None,
                 };
                 if !m.contains_key("timing")
-                    && let Some(t) = timing(life, exit.as_ref())
+                    && let Some(t) = timing(life, tick_exit.as_ref())
                 {
                     m.insert("timing".into(), t);
                 }
+                let exit = tick_exit.filter(|_| own);
                 if own
                     && let (Some((_, Some(anim))), Some(o)) = (&life.show, source)
                     && let Some(a) = find_animation(o, anim)
@@ -337,7 +351,7 @@ pub(crate) fn apply(b: &mut Build<'_, '_>, layer: &Value, out: &mut [Value], gro
             motion_paths += count_motion_paths(source);
         }
         let mut record = Map::new();
-        if let Some((life, true)) = life_of(&ticks, &path) {
+        if let Some((life, None)) = life_of(&ticks, &path) {
             for (slot, role, field) in [
                 (&life.show, Role::Entrance, "entrance"),
                 (&life.hide, Role::Exit, "exit"),
@@ -482,14 +496,11 @@ pub(crate) fn animation(anim: &Value, role: Role) -> Made {
     let alpha = part("alpha");
     let mut unmatched = false;
     let (effect, lead) = if let Some(m) = mask
-        && let Some(e) = mask_effect(m)
+        && let Some(e) = mask_effect(m, role)
     {
         (e, Some(m))
     } else if let Some((p, (dx, dy))) = moves {
-        (
-            json!({ "type": "fly_in", "from": side(dx, dy, role) }),
-            Some(p),
-        )
+        (json!({ "type": "fly_in", "from": side(dx, dy) }), Some(p))
     } else if let Some(r) = rotation {
         let id = if scale.is_some() { "spin_grow" } else { "spin" };
         (json!({ "type": id, "turn": turn(r) }), Some(r))
@@ -522,8 +533,11 @@ pub(crate) fn animation(anim: &Value, role: Role) -> Made {
 }
 
 /// A mask tween as one of our effects: `wipe` with its side, `split`, or `shape` (box, circle,
-/// diamond, plus). `None` for other mask types.
-fn mask_effect(m: &Value) -> Option<Value> {
+/// diamond, plus). `None` for other mask types. Our exits play the effect backwards, so an
+/// exit's side and in/out are turned round: a Storyline wipe-out from the left takes the object
+/// away starting at the left, which is our wipe from the right played backwards.
+fn mask_effect(m: &Value, role: Role) -> Option<Value> {
+    let exit = role == Role::Exit;
     let dir = list(m.get("settings"))
         .iter()
         .find(|s| s.get("name").and_then(Value::as_str) == Some("direction"))
@@ -531,13 +545,18 @@ fn mask_effect(m: &Value) -> Option<Value> {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_ascii_lowercase();
-    let inout = if dir.ends_with("in") { "in" } else { "out" };
+    let inout = match (dir.ends_with("in"), exit) {
+        (true, false) | (false, true) => "in",
+        _ => "out",
+    };
     match m.get("type").and_then(Value::as_str)? {
         "wipe" => {
-            let from = match dir.as_str() {
-                "fromright" => "right",
-                "fromtop" => "top",
-                "frombottom" => "bottom",
+            let from = match (dir.as_str(), exit) {
+                ("fromright", false) => "right",
+                ("fromtop", false) | ("frombottom", true) => "top",
+                ("frombottom", false) | ("fromtop", true) => "bottom",
+                ("fromright", true) => "left",
+                (_, true) => "right",
                 _ => "left",
             };
             Some(json!({ "type": "wipe", "from": from }))
@@ -584,7 +603,7 @@ fn relative_offset(p: &Value, role: Role) -> Option<(f64, f64)> {
 
 /// The side or corner an offset points to (y grows down). For an entrance it is where the object
 /// comes from; for an exit, where it goes.
-fn side(dx: f64, dy: f64, _role: Role) -> &'static str {
+fn side(dx: f64, dy: f64) -> &'static str {
     let (h, v) = (dx.abs(), dy.abs());
     if h > 2.0 * v {
         if dx < 0.0 { "left" } else { "right" }

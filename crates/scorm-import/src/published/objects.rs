@@ -595,18 +595,11 @@ pub(crate) fn svg_picture(
 /// Write the drawing `node` as an SVG file showing `view`, within the import's SVG budget. The
 /// file name holds a hash of the text, so different views never share a file.
 fn new_svg(b: &mut Build<'_, '_>, node: &Value, pr: Option<&Value>, view: Frame) -> Option<String> {
-    if b.shape_cache.work >= shapes::MAX_SVG_WORK {
-        if !b.shape_cache.over_noted {
-            b.shape_cache.over_noted = true;
-            b.note(
-                "The vector shapes written as pictures reached the import limit, so the rest were left out."
-                    .to_owned(),
-            );
-        }
+    if !b.charge_svg(0) {
         return None;
     }
     let svg = shapes::svg_document(node, view)?;
-    b.shape_cache.work = b.shape_cache.work.saturating_add(svg.len());
+    b.charge_svg(svg.len());
     let (lib, i) = shapes::pr_key(pr).unwrap_or_else(|| ("x".to_owned(), 0));
     let lib: String = lib
         .chars()

@@ -342,10 +342,24 @@ impl<'a, 'p> Build<'a, 'p> {
         {
             return None;
         }
+        let key = format!("file:{path}");
+        if let Some(known) = self.shape_cache.assets.get(&key) {
+            return known.clone();
+        }
+        let src = self.keep_file(&path, &lower);
+        self.shape_cache.assets.insert(key, src.clone());
+        src
+    }
+
+    /// [`Build::keep_asset`] of the package file `path` (not cached).
+    fn keep_file(&mut self, path: &str, lower: &str) -> Option<String> {
         let pkg = self.cx.pkg;
-        let name = pkg.find(&path)?;
+        let name = pkg.find(path)?;
         let bytes = pkg.get(name)?;
         if lower.ends_with(".svg") || lower.ends_with(".svgz") {
+            if !self.charge_svg(bytes.len()) {
+                return None;
+            }
             // SVG markup from the package is rewritten through the allowlist, never kept as is.
             let clean = std::str::from_utf8(bytes)
                 .ok()

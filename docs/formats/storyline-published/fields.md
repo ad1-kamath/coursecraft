@@ -118,7 +118,7 @@ The slide records of the bank are in `slideBank.slides[]` and have the same shap
 | `isBaseLayer` | `true` on the base layer only | 🟡 | base layer |
 | `id` | The layer id. Absent on the base layer. The data has no layer name | 🟡 | layer named "Layer n" |
 | `objects[]` | The layer's objects | 🟡 | [Objects](#objects) |
-| `timeline` | `{duration, events[]}` ([Timeline](#timeline)) | 🟡 | M78 T5 |
+| `timeline` | `{duration, events[]}` ([Timeline](#timeline)) | 🟡 | layer duration; ticks give object times ([Timeline](#timeline)) |
 | `audiolib[]` | The layer's audio objects (`kind: audio`) | 🟡 | M78 T4 |
 | `modal` | Blocks clicks on the layers below | 🟡 | layer modal flag |
 | `pauseParent` | Pauses the base timeline while the layer shows. Equal to `modal` on every layer in the samples | 🟡 | pauses the base timeline |
@@ -135,7 +135,7 @@ The slide records of the bank are in `slideBank.slides[]` and have the same shap
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
 | `timeline.duration` | Length of the layer's timeline in ms | 🟡 | slide or layer duration |
-| `timeline.events[]` | `ontimelinetick` events, `{kind, time, actions[]}` | 🟡 | M78 T5 |
+| `timeline.events[]` | `ontimelinetick` events, `{kind, time, actions[]}` | 🟡 | `show`/`hide`: object `timing`; other actions: M78 T6 |
 | `ontimelinetick.time` | When the tick fires, in ms from the start of the timeline | 🟡 | start and end times; `timeline_reaches {ms}` |
 | `ontimelinetick.actions[]` | Almost always `show` (the object appears at that time), `hide` (it disappears), or media actions (`media_play`, `media_seek`, `set_volume`) | 🟡 | start time from `show`, end time from `hide` |
 
@@ -148,6 +148,12 @@ How an object's life on the timeline is read 🟡:
 - An object that no tick shows is not "hidden at the start" as a rule. The importer's rule 🟡:
   it starts `hidden` when some trigger shows it; it is left out, with no note, when its width or
   height is 0 (a helper shape); otherwise it is visible from 0.
+- Import rules 🟡: the earliest show and the first hide at or after it count. An object with no
+  tick of its own takes the tick of the nearest group above it. A hide with no show means on stage
+  from 0. A hide with an Exit animation ends the object after the exit (the exit starts at the
+  hide tick), for the members of a group whose exit it is too. "Some trigger shows it" means a
+  `show` action anywhere outside ticks (events and action groups, inside `if_action` branches),
+  except in state machinery groups (`ActGrp…`, `_setstates`, `_show`).
 
 ## Backgrounds
 
@@ -185,11 +191,11 @@ A layer's `objects[]` holds objects of these kinds. Groups hold more objects in 
 | `useHandCursor`, `shuffleLock`, `scrolling`, `resume`, `cliptobounds`, `shapemaskId` | Player behaviour: pointer cursor, shuffle lock, whether it scrolls inside a scroll area, whether its state is saved, clipping, a mask id (always empty) | 🟡 | left out |
 | `referenceName`, `morphReferenceName` | A reference name shared across slides for the same object | 🟡 | not read |
 | `altText` | Alternative text (on `objgroup`; on shapes it is inside `data`) | 🟡 | `alt` |
-| `animations[]` | The object's animations ([Animations](#animations)) | 🟡 | M78 T5 |
+| `animations[]` | The object's animations ([Animations](#animations)) | 🟡 | `entrance` / `exit`; a group's on its group record |
 | `events[]` | Click, hover and other events ([Events](#events)) | 🟡 | M78 T6 |
 | `actionGroups` | Named action lists private to the object (state changes on hover, press, …) | 🟡 | M78 T6 |
-| `states[]` | Extra states ([States](#states-and-object-variables)) | 🟡 | M78 T5 |
-| `variables[]` | The object's private variables (`_state`, `_hover`, `_checked`, …) | 🟡 | M78 T5, T6 |
+| `states[]` | Extra states ([States](#states-and-object-variables)) | 🟡 | `StateDef`s: text, picture, fill, outline |
+| `variables[]` | The object's private variables (`_state`, `_hover`, `_checked`, …) | 🟡 | `_disabled` true: starts `disabled`; the rest M78 T6 |
 
 ### `vectorshape`
 
@@ -219,7 +225,7 @@ box. A shape with solid `path` children is a vector shape. The rest of the drawi
 | Kind | Meaning | Mark | Import |
 |---|---|---|---|
 | `objgroup` | A group. Has `objects[]`, an `altText`, and sometimes a `data` block with a picture | 🟡 | group |
-| `stategroup` | A group whose states apply to its children. `actionstates[]` lists, for each state, the `setobjstate` action for every child and the `clickdef` (the children that react to the pointer). Has its own `variables[]`, `dragdrop` and `objects[]` | 🟡 | group; M78 T5 for its states |
+| `stategroup` | A group whose states apply to its children. `actionstates[]` lists, for each state, the `setobjstate` action for every child and the `clickdef` (the children that react to the pointer). Has its own `variables[]`, `dragdrop` and `objects[]` | 🟡 | interactive group when outermost with only drawable members; members show by state ([States](#states-and-object-variables)) |
 | `shufflegroup` | A zero-size container of answer choices. `shuffle` says whether the choices are shown in random order. No geometry | 🟡 | group; `shuffle` left out with a note |
 | `scrollarea` | A scroll panel. `objects[]` inside; `contentwidth`/`contentheight` is the scrollable size; `background.vectorData` draws its frame | 🟡 | `panel` |
 | `svgimage` | A picture that is an SVG asset (`data.imagedata.assetId` points to an asset with `jsType: "jssvg"`). It has `states[]` | 🟡 | M78 T4: `image` whose source is the decoded `.svg`. The design does not list this kind yet |
@@ -375,10 +381,16 @@ object's own `data`, so the list has no `_default` entry for most objects 🟡.
 | `state.name` | `_default`, or `_default` followed by state tokens in this order: `_Hover`, `_Down`, `_Selected`, `_Visited`, `_Disabled`, `_Review`; any mix (`_default_Hover_Disabled`). A custom state keeps its name after `_default_`. The normal state usually has no entry: it is the object's own data | 🟡 | Exactly one built-in part after `_default` maps to that state (`hover`, `down`, `selected`, `visited`, `disabled`). Any other compound becomes a custom state with the parts joined (`Hover Disabled`); a custom name keeps its text. The normal state is the object's own data |
 | `state.data` | Same shape as the object's `data`: `vectorData` (a different drawing per state), `html5data`, `imagedata`, `accState` | 🟡 | the state's fill and picture |
 | `state.data.accState` | A flag for the state: `1` disabled, `8` pressed, `16` selected; hover and visited use `0` | 🟡 | not read |
-| `stategroup.actionstates[].name`, `actions[]`, `clickdef[]` | A group state: the name, a `setobjstate` for each child, the children that react to the pointer | 🟡 | M78 T5 |
+| `stategroup.actionstates[].name`, `actions[]`, `clickdef[]` | A group state: the name, a `setobjstate` for each child, the children that react to the pointer | 🟡 | the group's state names |
 
 The matching text for a state is the `textLib` entry whose `linkId` carries the state tokens
 ([Text](#text-blocks)).
+
+State groups 🟡: the group's `ActGrpSetStatesFinal` list holds one `if_action` per child that
+shows it while one flag holds (`#_hover`, `#_visited`, `#_state` equal to a name, …). The importer
+draws a child shown only in some states at opacity 0 with an opacity override in those states,
+and gives a child shown in the normal state opacity 0 in the group's other states. A start flag
+`_disabled` true starts the object (or group) `disabled`.
 
 ### Object variables
 
@@ -426,10 +438,10 @@ On an object, `animations[]`.
 | `animation.tweens[]` | The pieces. Each has `time` (start offset in ms, `0` in the samples), `duration`, and one or more of `alpha`, `mask`, `position`, `scale`, `rotation` | 🟡 | the effect is named from these |
 | `hidetextatstart`, `hidetextatend`, `returntextatend`, `animateshapewithtext`, `pushdirection` | Text handling during the effect; the push direction token (`up`) | 🟡 | left out |
 | `tween.alpha` | `{path[], duration, easing, easingdir}`: fade | 🟡 | fade |
-| `tween.mask` | `{type, settings[], effecttype?, duration, easing, easingdir}`. `type` is `wipe`, `box`, `circle` or `split`; `settings` holds `{kind: "setting", name: "direction", value}` with `fromleft`, `fromtop`, `fromright`, `out`, `verticalout`, `verticalin`; `effecttype: "exit"` marks an exit | 🟡 | M78 T5: by `type` (wipe, split; box and circle to the nearest of ours) |
-| `tween.position` | `{path[], …, relativerotation, relativestartpoint}`. Each `path` item is a `segment` `{type: "line", anchora, anchorb}` with coordinates | 🟡 | a fly-in or a motion path: motion path left out with a note |
-| `tween.scale` | `{path[], textonly, useglobalaxes}` | 🟡 | scale (zoom) |
-| `tween.rotation` | `{path[]}` | 🟡 | spin |
+| `tween.mask` | `{type, settings[], effecttype?, duration, easing, easingdir}`. `type` is `wipe`, `box`, `circle` or `split`; `settings` holds `{kind: "setting", name: "direction", value}` with `fromleft`, `fromtop`, `fromright`, `out`, `verticalout`, `verticalin`; `effecttype: "exit"` marks an exit | 🟡 | `wipe` with its side, `split` with orientation and in/out, `box`/`circle` as `shape`; an exit's side and in/out are turned round (our exits play backwards) |
+| `tween.position` | `{path[], …, relativerotation, relativestartpoint}`. Each `path` item is a `segment` `{type: "line", anchora, anchorb}` with coordinates | 🟡 | anchors at `$RawXPos`/`$RawYPos` with offsets: `fly_in` from the side of the offset (an exit toward it); absolute numbers: a motion path, left out with a note |
+| `tween.scale` | `{path[], textonly, useglobalaxes}` | 🟡 | `grow`; with rotation `spin_grow` |
+| `tween.rotation` | `{path[]}` | 🟡 | `spin`, `turn` from the largest number in the segment (sign not kept) |
 | `easing`, `easingdir` | `linear`, `cubic`, `quintic`, `exponetial`; `easein`, `easeout`, `easeinout` | 🟡 | |
 | `segment.startx`, `starty`, `endx`, `endy`, `dsx`, `dsy`, `dex`, `dey`, `startrelative`, `endrelative`, `dstart`, `dend`, `start`, `end` | Start and end values for a tween. A value can be a number as text or a variable (`$ScaleX`, `$ScaleY`, `$Rotation`) | 🟡 | |
 
@@ -437,6 +449,10 @@ Because no effect has a name, the importer decides the effect from the tween mix
 fade; `position` is a fly in or out, read from the direction of the motion; `scale` is a grow or
 shrink; `rotation` is a spin; a `mask` of `wipe` is a wipe with its direction. Anything else becomes
 a fade with a note 🟡.
+
+The order the importer reads them in 🟡: a mask, a relative move, rotation (with scale:
+`spin_grow`), scale, alpha. A move along absolute coordinates is a motion path and does not decide
+the effect. The duration is `animation.duration`; the easing comes from the deciding tween.
 
 ## Events
 

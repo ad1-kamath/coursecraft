@@ -55,14 +55,9 @@ pub(crate) fn state_name(name: &str) -> StateName {
 }
 
 fn builtin(part: &str) -> Option<&'static str> {
-    Some(match part {
-        "Hover" => "hover",
-        "Down" => "down",
-        "Selected" => "selected",
-        "Visited" => "visited",
-        "Disabled" => "disabled",
-        _ => return None,
-    })
+    ["hover", "down", "selected", "visited", "disabled"]
+        .into_iter()
+        .find(|b| part.trim().eq_ignore_ascii_case(b))
 }
 
 fn named(s: &str) -> StateName {
@@ -325,6 +320,7 @@ pub(crate) fn state_group(
         }
     }
     let prefix = format!("{path}.");
+    let mut dropped = 0usize;
     for (reference, visible) in &shows {
         let last = reference.rsplit('.').next().unwrap_or(reference);
         let member = format!("{prefix}{last}");
@@ -340,10 +336,14 @@ pub(crate) fn state_group(
                 .and_then(Value::as_str)
                 .is_some_and(|id| ids.iter().any(|i| i == id));
             if let (true, Value::Object(m)) = (hit, obj) {
-                show_in(m, visible, &group_states);
+                dropped += show_in(m, visible, &group_states);
             }
         }
     }
+    b.at.left_out(
+        "state group visibility changes past the limit of 32 states per object",
+        dropped,
+    );
     let outermost = g.course_group.as_deref() == Some(g.id.as_str());
     let drawable = |o: &Value| {
         matches!(
@@ -437,41 +437,49 @@ fn tested_state(statement: &Value) -> Option<Option<String>> {
 }
 
 /// Make the member `m` visible only in the states `visible` (`None` is normal) of a group with
-/// the states `all`.
-fn show_in(m: &mut Map<String, Value>, visible: &BTreeSet<Option<String>>, all: &BTreeSet<String>) {
+/// the states `all`. Gives how many overrides did not fit under the state limit.
+fn show_in(
+    m: &mut Map<String, Value>,
+    visible: &BTreeSet<Option<String>>,
+    all: &BTreeSet<String>,
+) -> usize {
     let own = m.get("opacity").and_then(Value::as_f64).unwrap_or(1.0);
+    let mut dropped = 0;
     if visible.contains(&None) {
         for s in all
             .iter()
             .filter(|s| !visible.contains(&Some((*s).clone())))
         {
-            set_opacity(m, s, 0.0);
+            dropped += usize::from(!set_opacity(m, s, 0.0));
         }
     } else {
         m.insert("opacity".into(), json!(0.0));
         for s in visible.iter().flatten() {
-            set_opacity(m, s, own);
+            dropped += usize::from(!set_opacity(m, s, own));
         }
     }
+    dropped
 }
 
 /// Set `opacity` in the state `name` of `m`, adding the state when it is missing (within the
-/// state limit).
-fn set_opacity(m: &mut Map<String, Value>, name: &str, opacity: f64) {
+/// state limit). `false` when it did not fit.
+fn set_opacity(m: &mut Map<String, Value>, name: &str, opacity: f64) -> bool {
     let states = m
         .entry("states")
         .or_insert_with(|| Value::Array(Vec::new()));
     let Value::Array(list) = states else {
-        return;
+        return false;
     };
     if let Some(Value::Object(def)) = list
         .iter_mut()
         .find(|s| s.get("name").and_then(Value::as_str) == Some(name))
     {
         def.insert("opacity".into(), json!(opacity));
-        return;
+        return true;
     }
     if list.len() < MAX_STATES {
         list.push(json!({ "name": name, "opacity": opacity }));
+        return true;
     }
+    false
 }

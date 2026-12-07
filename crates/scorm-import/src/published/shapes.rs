@@ -39,7 +39,10 @@ pub(crate) struct ShapeCache {
     ellipse: HashMap<(String, u64), bool>,
     /// SVG file key (drawing and view) → the kept `src`.
     svg: HashMap<String, Option<String>>,
-    /// SVG bytes written so far.
+    /// Kept package files by key (`file:<path>`, `svg:<asset url>`) → their `src`, so a file
+    /// many objects or states show is read and sanitized once per import.
+    pub(crate) assets: HashMap<String, Option<String>>,
+    /// SVG bytes written or sanitized so far.
     pub(crate) work: usize,
     /// Whether the report already says the SVG budget was reached.
     pub(crate) over_noted: bool,

@@ -15,6 +15,24 @@ impl Build<'_, '_> {
         self.cx.keep_media(name, svg.as_bytes())
     }
 
+    /// Charge `bytes` of SVG work (written or sanitized) against the import's budget
+    /// ([`super::shapes::MAX_SVG_WORK`]). `false` once the budget is spent; the first refusal
+    /// gives one course note.
+    pub(crate) fn charge_svg(&mut self, bytes: usize) -> bool {
+        if self.shape_cache.work >= super::shapes::MAX_SVG_WORK {
+            if !self.shape_cache.over_noted {
+                self.shape_cache.over_noted = true;
+                self.note(
+                    "The vector shapes and SVG pictures reached the import limit, so the rest were left out."
+                        .to_owned(),
+                );
+            }
+            return false;
+        }
+        self.shape_cache.work = self.shape_cache.work.saturating_add(bytes);
+        true
+    }
+
     /// The `src` of the SVG asset `asset_id` (`jsType: "jssvg"`): its decoded document, kept as
     /// `<file stem>.svg` next to the data file that held it.
     pub(crate) fn svg_asset(&mut self, asset_id: &Value) -> Option<String> {
@@ -23,6 +41,21 @@ impl Build<'_, '_> {
             .and_then(|a| a.get("url"))
             .and_then(Value::as_str)
             .unwrap_or("");
+        let key = format!("svg:{url}");
+        if let Some(known) = self.shape_cache.assets.get(&key).cloned() {
+            if known.is_none() {
+                self.at
+                    .left_out("vector pictures that could not be read", 1);
+            }
+            return known;
+        }
+        let src = self.new_svg_asset(url);
+        self.shape_cache.assets.insert(key, src.clone());
+        src
+    }
+
+    /// [`Build::svg_asset`] of the asset at `url`, read and sanitized (not cached).
+    fn new_svg_asset(&mut self, url: &str) -> Option<String> {
         let svg = self.published.svg.iter().find_map(|(path, svg)| {
             (!url.is_empty()
                 && (path.eq_ignore_ascii_case(url)
@@ -30,6 +63,9 @@ impl Build<'_, '_> {
             .then_some(svg.as_str())
         });
         let stem = url.strip_suffix(".js").unwrap_or(url);
+        if !self.charge_svg(svg.map_or(0, str::len)) {
+            return None;
+        }
         // Package markup is rewritten through the allowlist, never kept as written.
         let Some(clean) = svg.and_then(super::shapes::sanitize_svg) else {
             self.at
