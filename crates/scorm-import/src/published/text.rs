@@ -453,8 +453,10 @@ fn with_variables(text: &str, vars: &HashMap<String, Var>) -> String {
 }
 
 /// A family name from a `fontFamily` value. A quoted list such as
-/// `"<Name> Charset0_v…","<Name>"` gives its first entry without a `Charset` tail (the face the
-/// publisher embedded, which the plain entries repeat); a single name loses its ` Charset…` tail.
+/// `"<Name> Charset0_v…","<Name>"` or `"<Nam>Bold1A2B3C4D","<Name>"` gives its first plain
+/// entry: the first one the publisher did not generate for an embedded face (those repeat a
+/// plain entry). A list of generated entries only gives the first one without its generated
+/// tail.
 pub(crate) fn clean_font(family: &str) -> String {
     let entries: Vec<&str> = family
         .split(',')
@@ -463,13 +465,9 @@ pub(crate) fn clean_font(family: &str) -> String {
         .collect();
     let name = entries
         .iter()
-        .find(|e| !e.contains("Charset"))
+        .find(|e| !generated_face(e))
         .map(|e| (*e).to_owned())
-        .or_else(|| {
-            let first = entries.first()?;
-            let cut = first.find(" Charset").unwrap_or(first.len());
-            Some(first[..cut].trim().to_owned())
-        })
+        .or_else(|| entries.first().map(|e| without_face_tail(e)))
         .unwrap_or_default();
     name.chars()
         .filter(|c| !c.is_control())
@@ -477,6 +475,46 @@ pub(crate) fn clean_font(family: &str) -> String {
         .collect::<String>()
         .trim()
         .to_owned()
+}
+
+/// The eight upper-case hex digits (at least one a digit) the publisher appends to the name of
+/// an embedded face, such as `1A2B3C4D`, when `entry` ends with them after a name.
+fn face_hash(entry: &str) -> Option<usize> {
+    let at = entry.len().checked_sub(8)?;
+    let tail = entry.get(at..)?;
+    let hex = tail
+        .chars()
+        .all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c));
+    (at > 0 && hex && tail.chars().any(|c| c.is_ascii_digit())).then_some(at)
+}
+
+/// Whether a family list entry names a face the publisher embedded (`Name Charset0_v…`,
+/// `NameBold CharBold1A2B3C4D`), not a plain family.
+fn generated_face(entry: &str) -> bool {
+    entry.contains("Charset") || face_hash(entry).is_some()
+}
+
+/// A generated entry without its hash, its ` Charset…` part and its style words: the name of the
+/// face (`NameBold CharBold1A2B3C4D` gives `Name`).
+fn without_face_tail(entry: &str) -> String {
+    let mut name = entry
+        .get(..face_hash(entry).unwrap_or(entry.len()))
+        .unwrap_or(entry);
+    // The publisher cuts `Charset` short (` Char`, ` Cha`) before the style and the hash.
+    if let Some(cut) = name.rfind(" Cha").filter(|c| *c > 0) {
+        name = name.get(..cut).unwrap_or(name);
+    }
+    loop {
+        let trimmed = ["Bold", "Italic"]
+            .iter()
+            .find_map(|w| name.strip_suffix(w))
+            .filter(|n| !n.trim().is_empty());
+        match trimmed {
+            Some(n) => name = n,
+            None => break,
+        }
+    }
+    name.trim().to_owned()
 }
 
 /// Merge neighbouring pieces with equal formatting, take the base style from the first piece
@@ -811,6 +849,25 @@ mod tests {
         assert_eq!(clean_font("Name Charset1_ 615BDC7E3"), "Name");
         assert_eq!(clean_font("Plain"), "Plain");
         assert_eq!(clean_font("\"Name Charset0_vX\""), "Name");
+    }
+
+    #[test]
+    fn hashed_face_entries_give_way_to_the_plain_family() {
+        // A face entry cut short and ending with a style and a hash, then the plain names.
+        assert_eq!(
+            clean_font(
+                "\"Wide NameHeavBold1A2B3C4D\",\"Wide Charset0_vAB\",\"Wide NameHeavy\",\"Wide\""
+            ),
+            "Wide NameHeavy"
+        );
+        assert_eq!(clean_font("\"NameBold CharBold9A8B7C6D\",\"Name\""), "Name");
+        // Only generated entries: the first loses its hash and style words.
+        assert_eq!(clean_font("\"NameBold CharBold9A8B7C6D\""), "Name");
+        assert_eq!(clean_font("NameItalic ChaItalicE65B7532"), "Name");
+        // Plain names that look a little like a hash stay as they are.
+        assert_eq!(clean_font("DECADE"), "DECADE");
+        assert_eq!(clean_font("ABCDEF12"), "ABCDEF12");
+        assert_eq!(clean_font("\"Name Bold\",\"Other\""), "Name Bold");
     }
 
     #[test]
