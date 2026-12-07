@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use coursecraft_course::Course;
-use coursecraft_ui_egui::{Editor, EditorRequest};
+use coursecraft_ui_egui::{AiPurpose, Editor, EditorRequest};
 
 use crate::autosave::Autosaver;
 use crate::control_adapter::has_extension_ignore_ascii_case;
@@ -87,15 +87,41 @@ pub(crate) fn title_changed(last: &mut Option<String>, title: &str) -> bool {
     true
 }
 
-/// The bytes of a `.zip` file when it is a SCORM package (a zip with `imsmanifest.xml` at its
-/// root). An unreadable or other file gives `None`, so it takes the usual path and error.
-fn read_scorm_zip(path: &Path) -> Option<Vec<u8>> {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ScormZipRead {
+    Ready(Vec<u8>),
+    TooLarge(u64),
+    NotScorm,
+}
+
+/// Read a `.zip` file when it is a SCORM package (a zip with `imsmanifest.xml` at its root) and
+/// does not exceed `max_bytes`.
+pub(crate) fn read_scorm_zip_with_cap(path: &Path, max_bytes: u64) -> ScormZipRead {
     if !has_extension_ignore_ascii_case(path, "zip") {
-        return None;
+        return ScormZipRead::NotScorm;
     }
-    std::fs::read(path)
-        .ok()
-        .filter(|bytes| coursecraft_scorm_import::looks_like_scorm(bytes))
+    let Ok(meta) = std::fs::metadata(path) else {
+        return ScormZipRead::NotScorm;
+    };
+    if meta.len() > max_bytes {
+        return ScormZipRead::TooLarge(meta.len());
+    }
+    match std::fs::read(path) {
+        Ok(bytes) if coursecraft_scorm_import::looks_like_scorm(&bytes) => {
+            ScormZipRead::Ready(bytes)
+        }
+        _ => ScormZipRead::NotScorm,
+    }
+}
+
+/// The bytes of a `.zip` file when it is a SCORM package (a zip with `imsmanifest.xml` at its
+/// root). An unreadable or other file gives `ScormZipRead::NotScorm`, so it takes the usual path
+/// and error; a zip over the package size cap gives `ScormZipRead::TooLarge`.
+fn read_scorm_zip(path: &Path) -> ScormZipRead {
+    read_scorm_zip_with_cap(
+        path,
+        coursecraft_scorm_import::Limits::default().max_total_bytes,
+    )
 }
 
 /// The course title an import falls back to: the file name without its extension.
@@ -160,6 +186,7 @@ pub(crate) fn control_waker(
 
 impl EditorApp {
     pub(crate) fn new_desktop(course: Course, config_dir: Option<PathBuf>) -> Self {
+        let kokoro = crate::kokoro_runtime::Runtime::new(config_dir.as_deref());
         let prefs = config_dir
             .as_ref()
             .map(|d| prefs::load_prefs(d))
@@ -192,6 +219,7 @@ impl EditorApp {
         editor.set_auto_check_updates(prefs.auto_check_updates);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
         editor.set_text_unit(prefs.text_unit);
+        editor.set_renderer(prefs.renderer);
         editor.set_agent_exe_path(
             std::env::current_exe()
                 .ok()
@@ -220,6 +248,15 @@ impl EditorApp {
                 .map(prefs::ElevenLabsPrefs::to_config),
         );
         editor.set_speech_source(prefs.speech_source.into());
+        editor.set_system_voice(&prefs.system_voice);
+        editor.set_kokoro_settings(
+            &prefs.kokoro_voice,
+            if prefs.kokoro_speed_percent > 0 {
+                prefs.kokoro_speed_percent as f32 / 100.0
+            } else {
+                1.0
+            },
+        );
         editor.ui.show_welcome = true;
         editor.ui.has_loaded_course = false;
 
@@ -282,8 +319,11 @@ impl EditorApp {
             publish_worker: None,
             export_rx: None,
             export_review_rx: None,
+            scorm_import_job_rx: None,
             system_fonts_rx: Some(fonts_rx),
             system_font_index: None,
+            system_voices_rx: None,
+            kokoro,
             published_path: None,
             exported_path: None,
             preview_server: None,
@@ -730,7 +770,8 @@ impl EditorApp {
             .zip(self.project.path.as_deref())
             .and_then(|(dir, project)| versions::version_path(dir, project, id));
         let Some(path) = path else {
-            self.editor.set_status("That version no longer exists.");
+            self.editor
+                .set_status(coursecraft_ui_egui::tl!("That version no longer exists."));
             return;
         };
         if self.project.is_dirty(&self.editor.session) {
@@ -841,9 +882,16 @@ impl EditorApp {
             }
             return;
         }
-        if let Some(bytes) = read_scorm_zip(&path) {
-            self.finish_import_scorm(&bytes, &import_title(&path));
-            return;
+        match read_scorm_zip(&path) {
+            ScormZipRead::Ready(bytes) => {
+                self.start_import_scorm_bytes(bytes, import_title(&path));
+                return;
+            }
+            ScormZipRead::TooLarge(_) => {
+                self.report_scorm_too_large();
+                return;
+            }
+            ScormZipRead::NotScorm => {}
         }
         if let Some(prompt) = restore_prompt_for_path(&path) {
             self.restore_prompt = Some(prompt);
@@ -863,7 +911,13 @@ impl EditorApp {
                 let _ = prefs::save_prefs(dir, &self.prefs);
             }
             self.editor.set_recent(self.prefs.recent.clone());
-            self.error_modal = Some(format!("File not found: {}", path.display()));
+            self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                "File not found: {path}",
+                &[(
+                    "path",
+                    &coursecraft_ui_egui::i18n::ltr(&path.display().to_string()),
+                )],
+            ));
             return;
         }
         self.initiate_open(path);
@@ -924,7 +978,7 @@ impl EditorApp {
                 }
             }
             PendingAction::ImportScormBytes(path, bytes) => {
-                self.finish_import_scorm(&bytes, &import_title(&path));
+                self.start_import_scorm_bytes(bytes, import_title(&path));
             }
         }
     }
@@ -1007,7 +1061,11 @@ impl EditorApp {
     }
 
     fn pick_web_folder(&mut self) {
-        let Some(path) = files::pick_web_folder() else {
+        #[cfg(test)]
+        let picked = self.test_picked_media_file.take();
+        #[cfg(not(test))]
+        let picked = files::pick_web_folder();
+        let Some(path) = picked else {
             return;
         };
         let existing: Vec<String> = self
@@ -1016,18 +1074,101 @@ impl EditorApp {
             .iter()
             .map(|(name, _)| name.clone())
             .collect();
-        match files::import_web_folder(&path, &existing) {
-            Ok(import) => {
-                for (name, bytes) in import.files {
-                    self.editor.add_raw_media(name, bytes.into());
-                }
-                coursecraft_ui_egui::insert_web_object(
+        match files::import_web_folder_or_choose(&path, &existing) {
+            Ok(files::WebFolderOutcome::Ready(import)) => {
+                if coursecraft_ui_egui::insert_web_object(
                     &mut self.editor,
                     coursecraft_course::WebSource::Folder {
                         path: import.path,
                         entry: import.entry,
                     },
-                );
+                )
+                .is_some()
+                {
+                    for (name, bytes) in import.files {
+                        self.editor.add_raw_media(name, bytes.into());
+                    }
+                }
+            }
+            Ok(files::WebFolderOutcome::ChooseEntry {
+                path,
+                entries,
+                files,
+            }) => {
+                self.editor
+                    .open_web_entry_picker(coursecraft_ui_egui::PendingWebFolder {
+                        path,
+                        entries,
+                        files,
+                    });
+            }
+            Err(error) => self.editor.set_status(error),
+        }
+    }
+
+    fn pick_web_file(&mut self) {
+        #[cfg(test)]
+        let picked = self.test_picked_media_file.take();
+        #[cfg(not(test))]
+        let picked = files::pick_web_file();
+        let Some(path) = picked else {
+            return;
+        };
+        let existing: Vec<String> = self
+            .editor
+            .media
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        match files::import_web_file(&path, &existing) {
+            Ok(import) => {
+                if coursecraft_ui_egui::insert_web_object(
+                    &mut self.editor,
+                    coursecraft_course::WebSource::Folder {
+                        path: import.path,
+                        entry: import.entry,
+                    },
+                )
+                .is_some()
+                {
+                    for (name, bytes) in import.files {
+                        self.editor.add_raw_media(name, bytes.into());
+                    }
+                }
+            }
+            Err(error) => self.editor.set_status(error),
+        }
+    }
+
+    fn pick_web_pdf(&mut self) {
+        #[cfg(test)]
+        let picked = self.test_picked_media_file.take();
+        #[cfg(not(test))]
+        let picked = files::pick_web_pdf_file();
+        let Some(path) = picked else {
+            return;
+        };
+        let existing: Vec<String> = self
+            .editor
+            .media
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        match files::import_web_pdf(&path, &existing) {
+            Ok(import) => {
+                if coursecraft_ui_egui::insert_web_object(
+                    &mut self.editor,
+                    coursecraft_course::WebSource::Folder {
+                        path: import.path,
+                        entry: import.entry,
+                    },
+                )
+                .is_some()
+                {
+                    for (name, bytes) in import.files {
+                        self.editor.add_raw_media(name, bytes.into());
+                    }
+                }
             }
             Err(error) => self.editor.set_status(error),
         }
@@ -1174,7 +1315,9 @@ impl EditorApp {
                                 })
                                 .collect(),
                         );
-                        self.editor.set_status("Deleted template from My library.");
+                        self.editor.set_status(coursecraft_ui_egui::tl!(
+                            "Deleted template from My library."
+                        ));
                     }
                     Err(err) => {
                         self.editor.set_status(err);
@@ -1240,6 +1383,8 @@ impl EditorApp {
                 }
             }
             EditorRequest::PickLottie => self.pick_lottie(),
+            EditorRequest::PickWebFile => self.pick_web_file(),
+            EditorRequest::PickWebPdf => self.pick_web_pdf(),
             EditorRequest::PickWebFolder => self.pick_web_folder(),
             EditorRequest::PickCaptions => {
                 if let Some(path) = files::pick_captions_file() {
@@ -1440,6 +1585,34 @@ impl EditorApp {
                     let _ = prefs::save_prefs(dir, &self.prefs);
                 }
             }
+            EditorRequest::ListSystemVoices => self.start_system_voice_list(ctx),
+            EditorRequest::SpeakWithSystemVoice {
+                purpose,
+                text,
+                voice,
+            } => self.start_system_speech(purpose, text, voice, ctx),
+            EditorRequest::SaveSystemVoice(voice) => {
+                self.prefs.system_voice = voice;
+                self.persist_prefs();
+            }
+            EditorRequest::KokoroCheck => {
+                let (install, voices) = self.kokoro.status();
+                self.editor.set_kokoro_status(install, voices);
+            }
+            EditorRequest::KokoroDownload => self.start_kokoro_download(ctx),
+            EditorRequest::KokoroCancelDownload => self.kokoro.cancel_download(),
+            EditorRequest::KokoroRemove => self.remove_kokoro(),
+            EditorRequest::SpeakWithKokoro {
+                purpose,
+                text,
+                voice,
+                speed,
+            } => self.start_kokoro_speech(purpose, text, voice, speed, ctx),
+            EditorRequest::SaveKokoroSettings { voice, speed } => {
+                self.prefs.kokoro_voice = voice;
+                self.prefs.kokoro_speed_percent = (speed * 100.0).round().clamp(0.0, 1000.0) as u32;
+                self.persist_prefs();
+            }
             EditorRequest::AgentDetect => {
                 self.start_agent_detect(ctx);
             }
@@ -1454,6 +1627,14 @@ impl EditorApp {
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
             EditorRequest::SetTextUnit(unit) => self.set_text_unit(unit),
+            EditorRequest::SetRenderer(renderer) => {
+                self.prefs.renderer = renderer;
+                self.editor.set_renderer(renderer);
+                self.save_prefs();
+            }
+            EditorRequest::CopySystemInfo => {
+                self.copy_system_info(ctx);
+            }
         }
     }
 
@@ -1560,12 +1741,19 @@ impl EditorApp {
                 self.guard_unsaved(PendingAction::ImportPptxPath(path.to_path_buf()), ctx);
                 continue;
             }
-            if let Some(bytes) = read_scorm_zip(path) {
-                self.guard_unsaved(
-                    PendingAction::ImportScormBytes(path.to_path_buf(), bytes),
-                    ctx,
-                );
-                continue;
+            match read_scorm_zip(path) {
+                ScormZipRead::Ready(bytes) => {
+                    self.guard_unsaved(
+                        PendingAction::ImportScormBytes(path.to_path_buf(), bytes),
+                        ctx,
+                    );
+                    continue;
+                }
+                ScormZipRead::TooLarge(_) => {
+                    self.report_scorm_too_large();
+                    continue;
+                }
+                ScormZipRead::NotScorm => {}
             }
             if lower.ends_with(".story") {
                 if coursecraft_story::IMPORT_ENABLED {
@@ -1762,9 +1950,67 @@ impl EditorApp {
         }
     }
 
+    fn report_scorm_too_large(&mut self) {
+        let mib = coursecraft_scorm_import::Limits::default().max_total_bytes / (1024 * 1024);
+        let msg = coursecraft_ui_egui::i18n::translate_with(
+            "SCORM package is too large to import (over {mib} MiB).",
+            &[("mib", &mib.to_string())],
+        );
+        self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+        self.editor.ui.error_history.push(msg);
+    }
+
+    fn spawn_scorm_import_job<F>(&mut self, work: F)
+    where
+        F: FnOnce() -> Result<coursecraft_scorm_import::Imported, crate::ScormImportJobError>
+            + Send
+            + 'static,
+    {
+        if self.scorm_import_job_rx.is_some() {
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "A SCORM import is already running."
+            ));
+            return;
+        }
+        self.editor
+            .set_status(coursecraft_ui_egui::tl!("Importing SCORM package…"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = std::sync::Arc::clone(&self.repaint_ctx);
+        match std::thread::Builder::new()
+            .name("coursecraft-scorm-import".to_string())
+            .spawn(move || {
+                let _ = tx.send(work());
+                if let Ok(guard) = repaint.lock()
+                    && let Some(ctx) = guard.as_ref()
+                {
+                    ctx.request_repaint();
+                }
+            }) {
+            Ok(_) => {
+                self.scorm_import_job_rx = Some(rx);
+            }
+            Err(e) => {
+                let msg = coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to start SCORM import: {error}",
+                    &[("error", &e.to_string())],
+                );
+                self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
+                self.editor.ui.error_history.push(msg);
+            }
+        }
+    }
+
+    pub(crate) fn start_import_scorm_bytes(&mut self, bytes: Vec<u8>, title: String) {
+        self.spawn_scorm_import_job(move || {
+            coursecraft_scorm_import::import_scorm(&bytes, &title)
+                .map_err(crate::ScormImportJobError::Import)
+        });
+    }
+
     fn import_scorm_file(&mut self, path: &Path) {
-        match std::fs::read(path) {
-            Ok(bytes) => self.finish_import_scorm(&bytes, &import_title(path)),
+        let max_bytes = coursecraft_scorm_import::Limits::default().max_total_bytes;
+        let meta = match std::fs::metadata(path) {
+            Ok(meta) => meta,
             Err(e) => {
                 let msg = coursecraft_ui_egui::i18n::translate_with(
                     "Failed to read SCORM package: {error}",
@@ -1772,8 +2018,21 @@ impl EditorApp {
                 );
                 self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
                 self.editor.ui.error_history.push(msg);
+                return;
             }
+        };
+        if meta.len() > max_bytes {
+            self.report_scorm_too_large();
+            return;
         }
+        let path_buf = path.to_path_buf();
+        let title = import_title(path);
+        self.spawn_scorm_import_job(move || {
+            let bytes = std::fs::read(&path_buf)
+                .map_err(|e| crate::ScormImportJobError::Read(e.to_string()))?;
+            coursecraft_scorm_import::import_scorm(&bytes, &title)
+                .map_err(crate::ScormImportJobError::Import)
+        });
     }
 
     fn import_pptx_file(&mut self, path: &Path) {
@@ -1868,6 +2127,135 @@ impl EditorApp {
         }
     }
 
+    /// List the installed voices in the background.
+    fn start_system_voice_list(&mut self, ctx: &egui::Context) {
+        if self.system_voices_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.system_voices_rx = Some(rx);
+        let repaint_ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::system_speech::list_voices(
+                crate::system_speech::Backend::current(),
+            ));
+            repaint_ctx.request_repaint();
+        });
+    }
+
+    /// Hand a finished voice list to the Narration from Text window.
+    pub(crate) fn poll_system_voices(&mut self) {
+        let Some(rx) = self.system_voices_rx.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(result) => self.editor.set_system_voices_result(result),
+            Err(std::sync::mpsc::TryRecvError::Empty) => self.system_voices_rx = Some(rx),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.editor.set_system_voices_result(Err(
+                    "Couldn't read the voices on this computer.".to_string(),
+                ));
+            }
+        }
+    }
+
+    /// Start the Kokoro download. Only ever called from the author's click.
+    fn start_kokoro_download(&mut self, ctx: &egui::Context) {
+        let repaint_ctx = ctx.clone();
+        match self
+            .kokoro
+            .start_download(std::sync::Arc::new(move || repaint_ctx.request_repaint()))
+        {
+            Ok(()) => {
+                self.editor.set_kokoro_error(None);
+                self.editor
+                    .set_kokoro_download_progress(0, crate::kokoro_download::total_bytes());
+            }
+            Err(message) => {
+                let (install, voices) = self.kokoro.status();
+                self.editor.set_kokoro_status(install, voices);
+                self.editor.set_kokoro_error(Some(message));
+            }
+        }
+    }
+
+    /// Delete the Kokoro files. Never while a download or a narration runs.
+    fn remove_kokoro(&mut self) {
+        let result = if self.ai.is_pending() {
+            Err("Wait for the audio to finish first.".to_string())
+        } else {
+            self.kokoro.remove()
+        };
+        let (install, voices) = self.kokoro.status();
+        self.editor.set_kokoro_status(install, voices);
+        self.editor.set_kokoro_error(result.err());
+    }
+
+    /// Make narration audio with the downloaded Kokoro voice.
+    fn start_kokoro_speech(
+        &mut self,
+        purpose: AiPurpose,
+        text: String,
+        voice: String,
+        speed: f32,
+        ctx: &egui::Context,
+    ) {
+        self.cancel_stale_ai();
+        let Some(model_dir) = self.kokoro.model_dir() else {
+            let (install, voices) = self.kokoro.status();
+            self.editor.set_kokoro_status(install, voices);
+            self.editor
+                .set_audio_result(purpose, Err("Download the Kokoro voice first.".to_string()));
+            return;
+        };
+        let now = ctx.input(|input| input.time);
+        let repaint_ctx = ctx.clone();
+        match self.ai.begin_kokoro_speech(
+            purpose.clone(),
+            model_dir,
+            text,
+            voice,
+            speed,
+            now,
+            move || {
+                repaint_ctx.request_repaint();
+            },
+        ) {
+            Ok(()) => self.record_ai_epoch(&purpose),
+            Err(message) => self.editor.set_audio_result(purpose, Err(message)),
+        }
+    }
+
+    /// Once a frame: the download bar and the narration progress.
+    pub(crate) fn poll_kokoro(&mut self) {
+        self.kokoro.poll(&mut self.editor);
+        let progress = self.ai.kokoro_progress();
+        if progress != self.editor.ui.kokoro.progress {
+            self.editor.set_kokoro_progress(progress);
+        }
+    }
+
+    /// Make narration audio with a voice installed on this computer.
+    fn start_system_speech(
+        &mut self,
+        purpose: AiPurpose,
+        text: String,
+        voice: String,
+        ctx: &egui::Context,
+    ) {
+        self.cancel_stale_ai();
+        let now = ctx.input(|input| input.time);
+        let repaint_ctx = ctx.clone();
+        match self
+            .ai
+            .begin_system_speech(purpose.clone(), text, voice, now, move || {
+                repaint_ctx.request_repaint();
+            }) {
+            Ok(()) => self.record_ai_epoch(&purpose),
+            Err(message) => self.editor.set_audio_result(purpose, Err(message)),
+        }
+    }
+
     /// Hand an installed-font index to the editor: the font lists, the provider that
     /// draws installed fonts, and the cached index.
     pub(crate) fn install_system_fonts(
@@ -1931,7 +2319,9 @@ impl EditorApp {
     /// Reveal the last exported video or review document in the system file browser.
     fn show_exported(&mut self) {
         let Some(path) = self.exported_path.clone() else {
-            self.editor.set_status("There is no exported file to show.");
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "There is no exported file to show."
+            ));
             return;
         };
         if let Err(message) = reveal_in_folder(&path) {
@@ -2140,6 +2530,43 @@ impl EditorApp {
         }
     }
 
+    /// Poll a background SCORM import, requesting repaints until it finishes.
+    pub(crate) fn poll_scorm_import(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.scorm_import_job_rx.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(result) => {
+                let mapped = result.map_err(|err| match err {
+                    crate::ScormImportJobError::Read(e) => {
+                        coursecraft_ui_egui::i18n::translate_with(
+                            "Failed to read SCORM package: {error}",
+                            &[("error", &e)],
+                        )
+                    }
+                    crate::ScormImportJobError::Import(e) => {
+                        coursecraft_ui_egui::i18n::translate_with(
+                            "Failed to import SCORM package: {error}",
+                            &[("error", &e.to_string())],
+                        )
+                    }
+                });
+                self.apply_import_scorm(mapped);
+                ctx.request_repaint();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.scorm_import_job_rx = Some(rx);
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.apply_import_scorm(Err(coursecraft_ui_egui::tl!(
+                    "SCORM import stopped unexpectedly. Try again."
+                )
+                .to_string()));
+            }
+        }
+    }
+
     /// Show a finished review export in the status bar, or its error.
     pub(crate) fn finish_export_review(&mut self, result: Result<PathBuf, String>) {
         match result {
@@ -2235,6 +2662,21 @@ impl EditorApp {
         self.prefs.auto_check_updates = enabled;
         self.editor.set_auto_check_updates(enabled);
         self.save_prefs();
+    }
+
+    /// Help › Copy System Info. The first click starts the one-time OS check; the text is
+    /// copied at once either way.
+    fn copy_system_info(&mut self, ctx: &egui::Context) {
+        crate::system_info::start_os_arch_probe();
+        let pending = crate::system_info::probe_pending();
+        ctx.copy_text(crate::system_info::collect_text());
+        self.editor.set_status(if pending {
+            coursecraft_ui_egui::tl!(
+                "Copied system info. The emulation check is still running: click again in a moment."
+            )
+        } else {
+            coursecraft_ui_egui::tl!("Copied system info")
+        });
     }
 
     /// Persist the unit font sizes are shown in.
@@ -2399,13 +2841,20 @@ where
 {
     let mut blank = false;
     let mut initial_path = None;
+    let mut skip_value = false;
     for arg in args.into_iter().skip(1) {
         let os_arg: std::ffi::OsString = arg.into();
         if os_arg.is_empty() {
             continue;
         }
         let text = os_arg.to_string_lossy();
-        if text == "--blank" {
+        // `--renderer gl`: the word after the flag is its value, not a file.
+        if std::mem::take(&mut skip_value) {
+            continue;
+        }
+        if text == "--renderer" {
+            skip_value = true;
+        } else if text == "--blank" {
             blank = true;
         } else if !text.starts_with("--") && initial_path.is_none() {
             initial_path = Some(PathBuf::from(os_arg));
@@ -2415,7 +2864,8 @@ where
 }
 
 fn run_editor_window() -> eframe::Result {
-    let (blank, initial_path) = parse_launch_args(std::env::args_os());
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let (blank, initial_path) = parse_launch_args(args.iter().cloned());
 
     let prefs::ConfigLocation {
         dir: config_dir,
@@ -2423,17 +2873,67 @@ fn run_editor_window() -> eframe::Result {
     } = prefs::config_location();
     crash::install_panic_hook(config_dir.clone());
 
+    let saved = config_dir
+        .as_ref()
+        .map(|d| prefs::load_prefs(d).renderer)
+        .unwrap_or_default();
+    let flag = crate::graphics::renderer_flag(args.iter().cloned());
+    let env = std::env::var("COURSECRAFT_RENDERER").ok();
+    let (renderer, renderer_notice) =
+        coursecraft_ui_egui::renderer::resolve_renderer(flag.as_deref(), env.as_deref(), saved);
+    let mut notices: Vec<String> = config_notice.into_iter().chain(renderer_notice).collect();
+
+    let mut result = launch_editor(renderer, blank, &initial_path, &config_dir, &notices);
+    // A backend that cannot start must not leave the author without an editor: try
+    // Automatic once, and say so in the status bar.
+    if let Err(error) = &result
+        && renderer != coursecraft_ui_egui::renderer::RendererPref::Automatic
+    {
+        eprintln!(
+            "CourseCraft could not start with {}: {error}",
+            renderer.label()
+        );
+        notices.push(format!(
+            "{} could not start, so CourseCraft used the automatic renderer.",
+            renderer.label()
+        ));
+        result = launch_editor(
+            coursecraft_ui_egui::renderer::RendererPref::Automatic,
+            blank,
+            &initial_path,
+            &config_dir,
+            &notices,
+        );
+    }
+    result
+}
+
+fn launch_editor(
+    renderer: coursecraft_ui_egui::renderer::RendererPref,
+    blank: bool,
+    initial_path: &Option<PathBuf>,
+    config_dir: &Option<PathBuf>,
+    notices: &[String],
+) -> eframe::Result {
     let (course, media) = initial_course_and_media(blank);
+    crate::system_info::record_renderer(renderer.code());
 
     let viewport = editor_viewport_builder();
     let options = eframe::NativeOptions {
         viewport,
+        wgpu_options: crate::graphics::wgpu_options_for(renderer),
         ..Default::default()
     };
+    let initial_path = initial_path.clone();
+    let config_dir = config_dir.clone();
+    let notices = notices.to_vec();
     eframe::run_native(
         "CourseCraft",
         options,
         Box::new(move |cc| {
+            if let Some(state) = &cc.wgpu_render_state {
+                crate::system_info::record_gpu(&state.adapter.get_info());
+            }
             coursecraft_ui_egui::install_fonts(&cc.egui_ctx);
             let mut app = EditorApp::new_desktop(course, config_dir);
             app.editor.set_media(media);
@@ -2443,8 +2943,8 @@ fn run_editor_window() -> eframe::Result {
                 *slot = Some(cc.egui_ctx.clone());
             }
             app.startup(initial_path, blank);
-            if let Some(notice) = config_notice {
-                app.editor.set_status(notice);
+            if !notices.is_empty() {
+                app.editor.set_status(notices.join(" "));
             }
             Ok(Box::new(app))
         }),

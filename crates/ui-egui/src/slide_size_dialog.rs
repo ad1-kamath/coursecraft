@@ -578,9 +578,9 @@ pub fn show_slide_size_dialog(
             let mut save_default = false;
             dialog.body(|ui| {
                 let state = &mut editor.ui.slide_size_dialog;
-                let form = Form::new(ui, &["Preset", "Dimensions", "Aspect ratio"]);
+                let form = Form::new(ui, &[crate::tl!("Preset"), crate::tl!("Dimensions"), crate::tl!("Aspect ratio")]);
 
-                form.row(ui, "Preset", |ui, _| {
+                form.row(ui, crate::tl!("Preset"), |ui, _| {
                     let selected_label = state.preset_index().map_or("Custom", |i| PRESETS[i].label);
                     styled_combo(ui, "slide_size_preset_combo", 260.0)
                         .selected_text(selected_label)
@@ -616,7 +616,7 @@ pub fn show_slide_size_dialog(
 
                 let prev_w = state.w;
                 let prev_h = state.h;
-                form.row(ui, "Dimensions", |ui, _| {
+                form.row(ui, crate::tl!("Dimensions"), |ui, _| {
                     ui.horizontal(|ui| {
                         ui.label("W");
                         ui.add(
@@ -655,7 +655,7 @@ pub fn show_slide_size_dialog(
 
                 ui.add_space(coursecraft_render::SPACE_XS);
 
-                form.row(ui, "Aspect ratio", |ui, _| {
+                form.row(ui, crate::tl!("Aspect ratio"), |ui, _| {
                     ui.horizontal(|ui| {
                         let lock_resp = ui.checkbox(&mut state.lock_aspect, "Lock aspect ratio");
                         if lock_resp.changed() && state.lock_aspect && state.h > 0 {

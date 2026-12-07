@@ -26,6 +26,7 @@ use crate::elevenlabs::{
     push_save as push_elevenlabs_save, request_models as request_elevenlabs_models,
     request_voices as request_elevenlabs_voices,
 };
+use crate::system_voice::{self, VoicePlatform};
 use crate::{AiPurpose, Editor, EditorRequest};
 
 /// Where an audio request has got to.
@@ -646,6 +647,10 @@ pub fn show_speech_window(
     let mut paste_committed = false;
     let mut model_selected: Option<String> = None;
     let mut voice_selected: Option<(String, String)> = None;
+    let mut system_voice_selected: Option<String> = None;
+    let mut refresh_system_voices = false;
+    let mut kokoro_actions = crate::kokoro_voice::KokoroActions::default();
+    let source = editor.ui.speech_source;
 
     if let Some(player) = editor.ui.speech.player.as_mut()
         && player
@@ -668,17 +673,29 @@ pub fn show_speech_window(
                 ui.set_max_width(560.0);
                 ui.horizontal(|ui| {
                     ui.label("Voice source");
-                    for option in SpeechSource::ALL {
+                    for option in system_voice::offered_sources(cfg!(target_arch = "wasm32")) {
                         let selected = editor.ui.speech_source == option;
-                        if ui.selectable_label(selected, option.label()).clicked() && !selected {
+                        if ui
+                            .selectable_label(selected, crate::tl!(option.label()))
+                            .clicked()
+                            && !selected
+                        {
                             editor.ui.speech_source = option;
                             source_changed = true;
                         }
                     }
                 });
+                ui.label(
+                    RichText::new(system_voice::commercial_use_line(
+                        source,
+                        VoicePlatform::current(),
+                    ))
+                    .size(SIZE_SMALL)
+                    .color(p.text_tertiary),
+                );
                 ui.add_space(6.0);
 
-                if editor.ui.speech_source == SpeechSource::AiProvider {
+                if source == SpeechSource::AiProvider {
                     if agent_source {
                         ui.label(
                             RichText::new("Narration needs an API endpoint or ElevenLabs")
@@ -708,6 +725,21 @@ pub fn show_speech_window(
                         }
                         return;
                     }
+                } else if source == SpeechSource::Kokoro {
+                    if !crate::kokoro_voice::show_settings(ui, editor, &mut kokoro_actions) {
+                        ui.add_space(8.0);
+                        if ui.button(crate::tl!("Close")).clicked() {
+                            close_clicked = true;
+                        }
+                        return;
+                    }
+                } else if source == SpeechSource::ThisComputer {
+                    system_voice::show_settings(
+                        ui,
+                        editor,
+                        &mut system_voice_selected,
+                        &mut refresh_system_voices,
+                    );
                 } else {
                     show_elevenlabs_settings(
                         ui,
@@ -721,10 +753,11 @@ pub fn show_speech_window(
                 }
 
                 let characters = editor.ui.speech.text.chars().count();
-                let limit = if editor.ui.speech_source == SpeechSource::ElevenLabs {
-                    editor.ui.elevenlabs.max_chars()
-                } else {
-                    MAX_SPEECH_CHARS
+                let limit = match source {
+                    SpeechSource::ElevenLabs => editor.ui.elevenlabs.max_chars(),
+                    SpeechSource::AiProvider
+                    | SpeechSource::ThisComputer
+                    | SpeechSource::Kokoro => MAX_SPEECH_CHARS,
                 };
                 ui.add(
                     TextEdit::multiline(&mut editor.ui.speech.text)
@@ -753,40 +786,51 @@ pub fn show_speech_window(
                     );
                 }
                 ui.add_space(6.0);
-                let consent = if editor.ui.speech_source == SpeechSource::ElevenLabs {
-                    format!(
+                let consent = match source {
+                    SpeechSource::ElevenLabs => Some(format!(
                         "This sends {characters} characters to ElevenLabs, which uses your \
                              account's credits."
-                    )
-                } else {
-                    speech_consent_line(editor, characters)
+                    )),
+                    SpeechSource::AiProvider => Some(speech_consent_line(editor, characters)),
+                    // Nothing leaves this computer.
+                    SpeechSource::ThisComputer | SpeechSource::Kokoro => None,
                 };
-                ui.label(
-                    RichText::new(consent)
-                        .size(SIZE_BODY)
-                        .color(p.text_secondary),
-                );
-                ui.label(
-                    RichText::new(
-                        "Tell your learners this voice is AI-generated, if your provider's \
-                             terms require it.",
-                    )
-                    .size(SIZE_SMALL)
-                    .color(p.text_tertiary),
-                );
+                if let Some(consent) = consent {
+                    ui.label(
+                        RichText::new(consent)
+                            .size(SIZE_BODY)
+                            .color(p.text_secondary),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "Tell your learners this voice is AI-generated, if your provider's \
+                                 terms require it.",
+                        )
+                        .size(SIZE_SMALL)
+                        .color(p.text_tertiary),
+                    );
+                }
                 ui.add_space(8.0);
 
-                let elevenlabs_problem = if editor.ui.speech_source == SpeechSource::ElevenLabs {
-                    elevenlabs_generate_problem(editor, characters)
-                } else {
-                    None
+                let elevenlabs_problem = match source {
+                    SpeechSource::ElevenLabs => elevenlabs_generate_problem(editor, characters),
+                    SpeechSource::ThisComputer => {
+                        system_voice::generate_problem(editor, characters)
+                    }
+                    SpeechSource::Kokoro => {
+                        crate::kokoro_voice::generate_problem(editor, characters)
+                    }
+                    SpeechSource::AiProvider => None,
                 };
-                let can_generate = if editor.ui.speech_source == SpeechSource::ElevenLabs {
-                    elevenlabs_problem.is_none()
-                } else {
-                    !editor.ui.speech.text.trim().is_empty() && characters <= MAX_SPEECH_CHARS
+                let can_generate = match source {
+                    SpeechSource::ElevenLabs
+                    | SpeechSource::ThisComputer
+                    | SpeechSource::Kokoro => elevenlabs_problem.is_none(),
+                    SpeechSource::AiProvider => {
+                        !editor.ui.speech.text.trim().is_empty() && characters <= MAX_SPEECH_CHARS
+                    }
                 };
-                let disabled_reason = if editor.ui.speech_source == SpeechSource::ElevenLabs {
+                let disabled_reason = if source != SpeechSource::AiProvider {
                     elevenlabs_problem.as_deref().unwrap_or("")
                 } else if editor.ui.speech.text.trim().is_empty() {
                     "Type the words to speak first"
@@ -798,7 +842,7 @@ pub fn show_speech_window(
                     AudioPhase::Running => {
                         ui.horizontal(|ui| {
                             ui.add(egui::Spinner::new());
-                            ui.label("Making audio…");
+                            ui.label(crate::kokoro_voice::running_label(editor, source));
                             if ui.button("Cancel").clicked() {
                                 cancel = true;
                             }
@@ -891,6 +935,19 @@ pub fn show_speech_window(
         editor.ui.elevenlabs.saved = editor.ui.elevenlabs.config.clone();
         let config = editor.ui.elevenlabs.config.clone();
         requests.push(EditorRequest::SaveElevenLabs(Some(config)));
+    }
+    if let Some(id) = system_voice_selected {
+        editor.ui.system_voices.selected = id.clone();
+        requests.push(EditorRequest::SaveSystemVoice(id));
+    }
+    if source == SpeechSource::Kokoro {
+        crate::kokoro_voice::apply_actions(editor, kokoro_actions, requests);
+    }
+    if source == SpeechSource::ThisComputer {
+        let state = &editor.ui.system_voices;
+        if refresh_system_voices || (!state.loaded && !state.running) {
+            system_voice::request_voices(editor, requests);
+        }
     }
     if key_committed {
         push_elevenlabs_save(editor, requests);
@@ -1116,9 +1173,20 @@ fn start_speech(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     editor.ui.speech.phase = AudioPhase::Idle;
     editor.ui.speech.error = None;
     editor.ui.speech.mp3 = None;
-    if editor.ui.speech_source == SpeechSource::ElevenLabs {
-        start_elevenlabs_speech(editor, requests);
-        return;
+    match editor.ui.speech_source {
+        SpeechSource::ElevenLabs => {
+            start_elevenlabs_speech(editor, requests);
+            return;
+        }
+        SpeechSource::ThisComputer => {
+            system_voice::start_speech(editor, requests);
+            return;
+        }
+        SpeechSource::Kokoro => {
+            crate::kokoro_voice::start_speech(editor, requests);
+            return;
+        }
+        SpeechSource::AiProvider => {}
     }
     let config = editor.ui.ai.config.clone();
     let model = config.text_to_speech_model.trim().to_string();
@@ -1165,9 +1233,10 @@ fn play_speech(editor: &mut Editor) {
     let player = state
         .player
         .get_or_insert_with(coursecraft_playback::create_default_backend);
+    let preview_name = format!("narration-preview.{}", audio_extension(&mp3));
     player.play(
         PREVIEW_OBJECT,
-        "narration-preview.mp3",
+        &preview_name,
         MediaKind::Audio,
         Arc::from(mp3),
     );
@@ -1193,12 +1262,25 @@ fn apply_speech(editor: &mut Editor) {
     let Some(mp3) = editor.ui.speech.mp3.clone() else {
         return;
     };
-    if editor.add_narration_audio(&slide, &mp3).is_none() {
+    let extension = audio_extension(&mp3);
+    if editor
+        .add_narration_audio_with_extension(&slide, &mp3, extension)
+        .is_none()
+    {
         editor.ui.speech.error = Some("Couldn't add the audio. Nothing was changed.".to_string());
         return;
     }
     editor.set_status("Added the narration to the slide.");
     editor.ui.speech = SpeechState::default();
+}
+
+/// `wav` for a RIFF/WAVE file (the "This computer" source), otherwise `mp3`.
+fn audio_extension(bytes: &[u8]) -> &'static str {
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE" {
+        "wav"
+    } else {
+        "mp3"
+    }
 }
 
 fn feature_problem(config: &AiConfig, model: &str, label: &str) -> Option<String> {

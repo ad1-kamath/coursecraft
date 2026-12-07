@@ -870,6 +870,14 @@ pub(super) fn handle_canvas_click(
                 }
             }
         }
+        if editor.ui.editing_state.is_none() {
+            if let Some((key, _)) = super::question_items::hit(editor, slide_pos) {
+                editor.ui.question.selected_item = Some(key);
+                editor.selection.clear_objects();
+                return;
+            }
+            editor.ui.question.selected_item = None;
+        }
         let picked = pick_object(
             &editor.session.course,
             &editor.selection,

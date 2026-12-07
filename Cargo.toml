@@ -4,7 +4,7 @@ members = ["crates/*", "apps/*", "xtask", "xtask/strict-lms-wasm"]
 default-members = ["crates/*", "apps/coursecraft-cli", "apps/coursecraft-mcp"]
 
 [workspace.package]
-version = "0.8.8"
+version = "0.9.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.99"
@@ -38,6 +38,7 @@ coursecraft-spell = { path = "crates/spell" }
 coursecraft-strict-lms = { path = "crates/strict-lms" }
 coursecraft-icons = { path = "crates/icons" }
 coursecraft-codecs = { path = "crates/codecs" }
+coursecraft-kokoro = { path = "crates/kokoro" }
 coursecraft-open-fonts = { path = "crates/open-fonts" }
 
 # external
@@ -130,6 +131,11 @@ debug = false
 # Video frames are converted and scaled pixel by pixel in coursecraft-video: unoptimised,
 # a debug build plays 1080p video at a few frames per second.
 [profile.dev.package.coursecraft-video]
+opt-level = 3
+
+# The Kokoro voice runs the network and the iSTFT sample loops in our own crate;
+# unoptimised it is far too slow to use from a debug editor build.
+[profile.dev.package.coursecraft-kokoro]
 opt-level = 3
 
 [profile.release]

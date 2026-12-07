@@ -599,30 +599,37 @@ fn one_file_launched_three_times_is_one_media_entry() {
 #[test]
 fn paths_that_sanitise_alike_get_distinct_safe_keys() {
     let mut sink = crate::build::MediaSink::new(u64::MAX);
-    let a = sink.add("a:b.png", b"1").unwrap();
-    let b = sink.add("a_b.png", b"2").unwrap();
-    let c = sink.add("web/x.png", b"3").unwrap();
-    let d = sink.add("WEB/y.png", b"4").unwrap();
-    let e = sink.add("q?x#y.png", b"5").unwrap();
+    let a = sink.add("a:b.png", 1).unwrap();
+    let b = sink.add("a_b.png", 1).unwrap();
+    let c = sink.add("web/x.png", 1).unwrap();
+    let d = sink.add("WEB/y.png", 1).unwrap();
+    let e = sink.add("q?x#y.png", 1).unwrap();
     assert_ne!(a, b);
-    for k in [&a, &b, &c, &d, &e] {
+    let keys = [&a, &b, &c, &d, &e];
+    let unique: std::collections::HashSet<&str> = keys.iter().map(|s| s.as_str()).collect();
+    assert_eq!(unique.len(), 5);
+    for k in keys {
         assert!(coursecraft_course::is_safe_media_path(k), "{k}");
         assert!(!k.contains(['?', '#']), "{k}");
         assert!(!k.to_ascii_lowercase().starts_with("web/"), "{k}");
     }
     assert_eq!(e, "q_x_y.png");
-    assert_eq!(sink.add("a:b.png", b"1"), Some(a));
-    assert_eq!(sink.into_files().len(), 5);
+    assert_eq!(sink.add("a:b.png", 1), Some(a));
 }
 
 #[test]
 fn media_sink_keeps_to_its_budget() {
+    let mut pkg = Package::open(
+        &zip(&[("a.png", &[0; 6]), ("b.png", &[0; 6]), ("c.png", &[0; 4])]),
+        &Limits::default(),
+    )
+    .unwrap();
     let mut sink = crate::build::MediaSink::new(10);
-    assert!(sink.add("a.png", &[0; 6]).is_some());
-    assert!(sink.add("b.png", &[0; 6]).is_none());
-    assert!(sink.add("c.png", &[0; 4]).is_some());
+    assert!(sink.add("a.png", 6).is_some());
+    assert!(sink.add("b.png", 6).is_none());
+    assert!(sink.add("c.png", 4).is_some());
     assert_eq!(sink.room(), 0);
-    assert_eq!(sink.into_files().len(), 2);
+    assert_eq!(sink.into_files(&mut pkg).len(), 2);
 }
 
 /// A zip whose entries are stored, so a big plain file is not refused for its expansion ratio.
@@ -636,7 +643,7 @@ fn stored(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn huge_titles_are_cut_on_every_slide() {
-    let huge = "x".repeat(10 * 1024 * 1024);
+    let huge = "x".repeat(3 * 1024 * 1024);
     let m = format!(
         r#"<manifest><organizations default="o"><organization identifier="o"><title>{huge}</title>
 <item identifier="a"><title>{huge}</title></item>
@@ -833,7 +840,7 @@ fn a_shared_dependency_is_scanned_once() {
         files.push((n, page));
     }
     let limits = Limits::default();
-    let pkg = Package::open(&zip(&files), &limits).unwrap();
+    let mut pkg = Package::open(&zip(&files), &limits).unwrap();
     let manifest = crate::manifest::read(&pkg, &limits).unwrap();
     let mut cx = crate::build::Ctx::new(&pkg, &manifest, &limits, Vec::new());
     for i in 0..50 {
@@ -842,7 +849,7 @@ fn a_shared_dependency_is_scanned_once() {
     }
     // Each launch page once, then lib.html and a.css once for all 50 resources.
     assert_eq!(cx.web.scans, 52);
-    let media = cx.media.into_files();
+    let media = cx.media.into_files(&mut pkg);
     assert!(media.iter().any(|(k, _)| k == "web/sco-r49/shared/bg.png"));
 }
 
@@ -1585,4 +1592,320 @@ fn two_items_sharing_one_qti_resource_both_get_questions() {
         .filter(|s| s.question.is_some())
         .count();
     assert_eq!(questions, 2);
+}
+
+/// M79-1: percent-encoded hrefs resolve to their decoded package entry and import cleanly.
+#[test]
+fn m79_percent_encoded_href_resolves() {
+    assert_eq!(
+        resolve("imsmanifest.xml", "My%20Page.html").as_deref(),
+        Some("My Page.html")
+    );
+    let bytes = zip(&[("My Page.html", b"<h1>Hello</h1><p>World</p>")]);
+    let pkg = Package::open(&bytes, &Limits::default()).unwrap();
+    assert_eq!(pkg.find("My%20Page.html?x=1"), Some("My Page.html"));
+
+    let manifest = r#"<manifest xmlns="http://www.imsglobal.org/xsd/imscp_v1p1">
+<organizations default="o"><organization identifier="o"><title>T</title>
+<item identifier="i1" identifierref="r1"><title>Intro</title></item>
+</organization></organizations>
+<resources><resource identifier="r1" href="My%20Page.html"><file href="My%20Page.html"/></resource></resources>
+</manifest>"#;
+    let scorm = zip(&[
+        ("imsmanifest.xml", manifest.as_bytes()),
+        ("My Page.html", b"<h1>Hello</h1><p>World</p>"),
+    ]);
+    let imported = import_scorm(&scorm, "T").unwrap();
+    assert_valid(&imported.course);
+    let slide = imported.course.slides().next().unwrap();
+    let texts: Vec<_> = slide
+        .objects
+        .iter()
+        .filter_map(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.iter().any(|t| t.contains("World")), "{texts:?}");
+}
+
+/// M79-1: percent-encoded traversal, separators, null bytes, and invalid UTF-8 are refused.
+#[test]
+fn m79_percent_encoded_unsafe_hrefs_are_refused() {
+    let bad_names = [
+        "%2e%2e/secret",
+        "a%5cb",
+        "a%2fb",
+        "a%00b",
+        "%ff.html",
+        "C%3a/x",
+    ];
+    let entries: Vec<(&str, &[u8])> = std::iter::once(("a.html", b"<p>ok</p>".as_slice()))
+        .chain(bad_names.iter().map(|&n| (n, b"<p>bad</p>".as_slice())))
+        .collect();
+    let bytes = zip(&entries);
+    let pkg = Package::open(&bytes, &Limits::default()).unwrap();
+    assert_eq!(pkg.find("a.html"), Some("a.html"));
+    for bad in bad_names {
+        assert_eq!(resolve("imsmanifest.xml", bad), None, "resolve {bad}");
+        assert_eq!(pkg.find(bad), None, "find {bad}");
+    }
+
+    let manifest = r#"<manifest xmlns="http://www.imsglobal.org/xsd/imscp_v1p1">
+<organizations default="o"><organization identifier="o"><title>T</title>
+<item identifier="i1" identifierref="r1"><title>Bad1</title></item>
+<item identifier="i2" identifierref="r2"><title>Bad2</title></item>
+</organization></organizations>
+<resources>
+<resource identifier="r1" href="%2e%2e/secret"/>
+<resource identifier="r2" href="a%5cb"/>
+</resources>
+</manifest>"#;
+    let scorm = zip(&[
+        ("imsmanifest.xml", manifest.as_bytes()),
+        ("%2e%2e/secret", b"<p>secret</p>"),
+        ("a%5cb", b"<p>backslash</p>"),
+    ]);
+    let imported = import_scorm(&scorm, "T").unwrap();
+    let outside: Vec<_> = imported
+        .report
+        .notes
+        .iter()
+        .filter(|n| n.detail.contains("outside the package"))
+        .collect();
+    assert_eq!(outside.len(), 2, "{:?}", imported.report.notes);
+    assert!(
+        outside.iter().any(|n| n.detail.contains("%2e%2e/secret")),
+        "{outside:?}"
+    );
+    assert!(
+        outside.iter().any(|n| n.detail.contains("a%5cb")),
+        "{outside:?}"
+    );
+}
+
+/// M79-2: default limits are 1 GiB total, 256 MiB per part, and 100x expansion ratio.
+#[test]
+fn m79_default_limits_are_1gib_total_256mib_part_and_100x_ratio() {
+    let defaults = Limits::default();
+    assert_eq!(defaults.max_total_bytes, 1024 * 1024 * 1024);
+    assert_eq!(defaults.max_part_bytes, 256 * 1024 * 1024);
+
+    // ~20 KiB of incompressible noise keeps the zip around ~20-24 KiB while ~3 MiB of zeros
+    // inflates past 100x (and above the 1 MiB floor) without reaching the old 200x cap.
+    let mut state: u32 = 0x1234_5678;
+    let noise: Vec<u8> = (0..20 * 1024)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
+        .collect();
+    let zeros = vec![0u8; 3 * 1024 * 1024];
+    let bytes = zip(&[
+        ("imsmanifest.xml", b"<manifest/>"),
+        ("noise.bin", &noise),
+        ("zeros.bin", &zeros),
+    ]);
+    assert_eq!(
+        import_scorm(&bytes, "T").unwrap_err(),
+        ScormImportError::Limit("expansion ratio")
+    );
+}
+
+/// M79-2: a part whose declared uncompressed size exceeds 256 MiB is refused before inflating.
+#[test]
+fn m79_part_over_256_mib_declared_size_is_refused_before_inflating() {
+    let mut bytes = zip(&[("imsmanifest.xml", b"<manifest/>"), ("huge.bin", b"tiny")]);
+    let over = (257u32 * 1024 * 1024).to_le_bytes();
+    let name = b"huge.bin";
+    let mut patched_local = false;
+    let mut patched_cd = false;
+    for i in 0..bytes.len().saturating_sub(46 + name.len()) {
+        if bytes.get(i..i + 4) == Some(b"PK\x03\x04")
+            && bytes.get(i + 30..i + 30 + name.len()) == Some(name.as_slice())
+        {
+            bytes[i + 22..i + 26].copy_from_slice(&over);
+            patched_local = true;
+        }
+        if bytes.get(i..i + 4) == Some(b"PK\x01\x02")
+            && bytes.get(i + 46..i + 46 + name.len()) == Some(name.as_slice())
+        {
+            bytes[i + 24..i + 28].copy_from_slice(&over);
+            patched_cd = true;
+        }
+    }
+    assert!(patched_local && patched_cd);
+    assert_eq!(
+        import_scorm(&bytes, "T").unwrap_err(),
+        ScormImportError::Limit("part size")
+    );
+}
+
+/// M79-2: media bytes are moved without copying for single-use and restored entries, and shared
+/// web files are preserved identically across all SCO folders.
+#[test]
+fn m79_media_bytes_moved_zero_copy_for_single_and_shared_entries() {
+    let pic_bytes = png();
+    let shared_js = b"window.sharedSco = function() { return 42; };";
+    let sco1 = b"<script src=\"shared.js\"></script><p>SCO 1</p>";
+    let sco2 = b"<script src=\"shared.js\"></script><p>SCO 2</p>";
+    let manifest = manifest_with(
+        r#"<item identifier="i1" identifierref="r1"><title>Pic</title></item>
+<item identifier="i2" identifierref="r2"><title>One</title></item>
+<item identifier="i3" identifierref="r3"><title>Two</title></item>"#,
+        r#"<resource identifier="r1" type="webcontent" adlcp:scormtype="asset" href="pic.png"/>
+<resource identifier="r2" type="webcontent" adlcp:scormtype="sco" href="sco1.html"/>
+<resource identifier="r3" type="webcontent" adlcp:scormtype="sco" href="sco2.html"/>"#,
+    );
+    let converted = import_scorm(
+        &zip(&[
+            ("imsmanifest.xml", manifest.as_bytes()),
+            ("pic.png", &pic_bytes),
+            ("shared.js", shared_js),
+            ("sco1.html", sco1),
+            ("sco2.html", sco2),
+        ]),
+        "T",
+    )
+    .unwrap();
+    assert_eq!(converted.report.kind, ImportKind::Converted);
+    let find_media = |key: &str| {
+        converted
+            .media
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, b)| b.as_slice())
+    };
+    assert_eq!(find_media("pic.png"), Some(pic_bytes.as_slice()));
+    assert_eq!(
+        find_media("web/sco-r2/shared.js"),
+        Some(shared_js.as_slice())
+    );
+    assert_eq!(
+        find_media("web/sco-r3/shared.js"),
+        Some(shared_js.as_slice())
+    );
+
+    // Restored package: media bytes match exactly for both regular files and web folders.
+    let course = coursecraft_course::Course::from_json(REFERENCE).unwrap();
+    let mut restored_files: Vec<(String, Vec<u8>)> = vec![
+        (
+            "imsmanifest.xml".into(),
+            b"<manifest><schemaversion>1.2</schemaversion></manifest>".to_vec(),
+        ),
+        ("course.json".into(), REFERENCE.as_bytes().to_vec()),
+    ];
+    let mut added = std::collections::HashSet::new();
+    for r in media_references(&course) {
+        let (path, data) = if r.src.ends_with('/') {
+            (format!("media/{}index.html", r.src), b"<p>w</p>".to_vec())
+        } else {
+            (
+                format!("media/{}", r.src),
+                format!("bytes:{}", r.src).into_bytes(),
+            )
+        };
+        if added.insert(path.clone()) {
+            restored_files.push((path, data));
+        }
+    }
+    let refs: Vec<(&str, &[u8])> = restored_files
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_slice()))
+        .collect();
+    let restored = import_scorm(&zip(&refs), "T").unwrap();
+    assert_eq!(restored.report.kind, ImportKind::Restored);
+    assert!(
+        restored.report.notes.is_empty(),
+        "{:?}",
+        restored.report.notes
+    );
+    assert!(!restored.media.is_empty());
+    let mut saw_file = false;
+    let mut saw_folder = false;
+    for r in media_references(&course) {
+        let (key, expected) = if r.src.ends_with('/') {
+            saw_folder = true;
+            (format!("{}index.html", r.src), b"<p>w</p>".to_vec())
+        } else {
+            saw_file = true;
+            (r.src.clone(), format!("bytes:{}", r.src).into_bytes())
+        };
+        let got = restored
+            .media
+            .iter()
+            .find(|(k, _)| k == &key)
+            .map(|(_, b)| b.as_slice());
+        assert_eq!(
+            got,
+            Some(expected.as_slice()),
+            "missing or mismatched {key}"
+        );
+    }
+    assert!(saw_file && saw_folder);
+}
+
+/// M79-2: restoring a course with case-variant references to the same package entry copies it once
+/// and notes the duplicate instead of reporting the entry as missing after `pkg.take()`.
+#[test]
+fn m79_restore_case_variant_reference_notes_duplicate_not_missing() {
+    let variant_json = REFERENCE.replace(
+        r#"{ "name": "alt", "src": "alt-state.png" }"#,
+        r#"{ "name": "alt", "src": "ALT-STATE.PNG" }"#,
+    );
+    assert_ne!(variant_json, REFERENCE);
+    let base = coursecraft_course::Course::from_json(REFERENCE).unwrap();
+    let expected = b"exact-alt-state-bytes";
+    let mut files: Vec<(String, Vec<u8>)> = vec![
+        (
+            "imsmanifest.xml".into(),
+            b"<manifest><schemaversion>1.2</schemaversion></manifest>".to_vec(),
+        ),
+        ("course.json".into(), variant_json.into_bytes()),
+    ];
+    let mut added = std::collections::HashSet::new();
+    for r in media_references(&base) {
+        let (path, data) = if r.src.ends_with('/') {
+            (format!("media/{}index.html", r.src), b"<p>w</p>".to_vec())
+        } else if r.src == "alt-state.png" {
+            (format!("media/{}", r.src), expected.to_vec())
+        } else {
+            (format!("media/{}", r.src), r.src.as_bytes().to_vec())
+        };
+        if added.insert(path.clone()) {
+            files.push((path, data));
+        }
+    }
+    let refs: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_slice()))
+        .collect();
+    let imported = import_scorm(&zip(&refs), "T").unwrap();
+    assert_eq!(imported.report.kind, ImportKind::Restored);
+    let matching: Vec<_> = imported
+        .media
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case("alt-state.png"))
+        .collect();
+    assert_eq!(matching.len(), 1, "{matching:?}");
+    assert_eq!(matching[0].0, "alt-state.png");
+    assert_eq!(matching[0].1.as_slice(), expected);
+    assert!(
+        imported.report.notes.iter().any(|n| {
+            n.detail.contains("ALT-STATE.PNG")
+                && n.detail
+                    .contains("is the same package file as an earlier media path")
+        }),
+        "{:?}",
+        imported.report.notes
+    );
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("is missing from the package")),
+        "{:?}",
+        imported.report.notes
+    );
 }

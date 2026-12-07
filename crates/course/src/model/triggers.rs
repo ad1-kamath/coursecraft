@@ -145,6 +145,9 @@ pub enum Action {
     PauseMedia {
         object: String,
     },
+    ToggleMedia {
+        object: String,
+    },
     StopMedia {
         object: String,
     },

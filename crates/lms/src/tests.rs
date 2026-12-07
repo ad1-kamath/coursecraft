@@ -2914,6 +2914,8 @@ fn m53_b38_colliding_choice_ids_and_interaction_ids_pass_strict_scorm2004() {
                     correct: true,
                     points: 0,
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                 },
                 coursecraft_course::Choice {
                     id: "opt/1".into(),
@@ -2921,6 +2923,8 @@ fn m53_b38_colliding_choice_ids_and_interaction_ids_pass_strict_scorm2004() {
                     correct: true,
                     points: 0,
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                 },
             ];
         }
@@ -2934,6 +2938,8 @@ fn m53_b38_colliding_choice_ids_and_interaction_ids_pass_strict_scorm2004() {
                 correct: true,
                 points: 0,
                 feedback_layer: None,
+                frame: None,
+                object: None,
             }];
         }
     }
@@ -3019,6 +3025,8 @@ fn m53_b38_unique_sanitized_id_small_limit_terminates_and_long_choice_ids_pass_s
                 correct: true,
                 points: 0,
                 feedback_layer: None,
+                frame: None,
+                object: None,
             },
             coursecraft_course::Choice {
                 id: long_b.clone(),
@@ -3026,6 +3034,8 @@ fn m53_b38_unique_sanitized_id_small_limit_terminates_and_long_choice_ids_pass_s
                 correct: true,
                 points: 0,
                 feedback_layer: None,
+                frame: None,
+                object: None,
             },
         ];
     }

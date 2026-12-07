@@ -41,6 +41,8 @@ pub struct PrefsState {
     pub preview_choices_on_hover: bool,
     /// The unit font sizes are shown in.
     pub text_unit: crate::text_units::TextUnit,
+    /// Graphics backend used the next time CourseCraft starts (desktop only).
+    pub renderer: crate::renderer::RendererPref,
 }
 
 impl Default for PrefsState {
@@ -55,6 +57,7 @@ impl Default for PrefsState {
             auto_check_updates: true,
             preview_choices_on_hover: true,
             text_unit: crate::text_units::TextUnit::default(),
+            renderer: crate::renderer::RendererPref::default(),
         }
     }
 }
@@ -110,6 +113,8 @@ pub fn show_preferences_window(
     let mut auto_check = editor.ui.prefs.auto_check_updates;
     let mut preview_on_hover = editor.ui.prefs.preview_choices_on_hover;
     let mut text_unit = editor.ui.prefs.text_unit;
+    let mut renderer = editor.ui.prefs.renderer;
+    let can_pick_renderer = editor.automation_available && !cfg!(target_arch = "wasm32");
     let mut language = editor.language.clone();
     let autosave = tl!("Autosave every");
     let versions = tl!("Versions to keep");
@@ -202,6 +207,23 @@ pub fn show_preferences_window(
                     }
                 });
                 ui.separator();
+                if can_pick_renderer {
+                    ui.label(tl!("Graphics"));
+                    ui.horizontal_wrapped(|ui| {
+                        for choice in crate::renderer::RendererPref::offered() {
+                            if ui
+                                .radio(renderer == choice, tl!(choice.label()))
+                                .clicked()
+                            {
+                                renderer = choice;
+                            }
+                        }
+                    });
+                    ui.small(tl!(
+                        "Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers."
+                    ));
+                    ui.separator();
+                }
                 language_picker(ui, &mut language);
                 ui.separator();
                 ui.label(tl!("Default slide size for new courses"));
@@ -310,6 +332,10 @@ pub fn show_preferences_window(
         editor.set_text_unit(text_unit);
         requests.push(EditorRequest::SetTextUnit(text_unit));
     }
+    if renderer != editor.ui.prefs.renderer {
+        editor.set_renderer(renderer);
+        requests.push(EditorRequest::SetRenderer(renderer));
+    }
     if !open || close {
         editor.ui.prefs.open = false;
     }
@@ -409,5 +435,38 @@ mod tests {
                 .any(|r| matches!(r, EditorRequest::SetPreferences { .. })),
             "toggling auto_check_updates must not emit SetPreferences, got {reqs:?}"
         );
+    }
+
+    /// Preferences › Graphics: picking OpenGL emits `SetRenderer`, and the group is
+    /// not drawn without the desktop host.
+    #[test]
+    fn graphics_renderer_choice_emits_set_renderer() {
+        let mut h = TestHarness::new_with_size(sample_course(), (1280.0, 1400.0));
+        h.editor.set_automation_available(true);
+        h.editor.open_preferences();
+        h.idle_frame();
+        h.idle_frame();
+        assert!(h.find_text("Graphics").is_some());
+        let pos = h.find_text("OpenGL").expect("OpenGL radio");
+        let reqs = h.click_at_requests(pos);
+        assert!(
+            reqs.contains(&EditorRequest::SetRenderer(
+                crate::renderer::RendererPref::OpenGl
+            )),
+            "got {reqs:?}"
+        );
+        assert_eq!(
+            h.editor.ui.prefs.renderer,
+            crate::renderer::RendererPref::OpenGl
+        );
+    }
+
+    #[test]
+    fn graphics_group_is_hidden_without_the_desktop_host() {
+        let mut h = TestHarness::new_with_size(sample_course(), (1280.0, 1400.0));
+        h.editor.open_preferences();
+        h.idle_frame();
+        h.idle_frame();
+        assert!(h.find_text("OpenGL").is_none());
     }
 }

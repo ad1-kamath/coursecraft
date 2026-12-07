@@ -487,3 +487,146 @@ fn a_form_question_without_its_parts_is_reported() {
             .any(|n| matches!(n.kind, NoteKind::Question))
     );
 }
+
+/// M79-8: Every experimental `.story` form question kind imported through `forms::convert`
+/// emits a `NoteKind::Experimental` reminder to check the correct answer.
+#[test]
+fn m79_experimental_form_questions_emit_check_answer_note() {
+    let cases = [
+        (
+            "whichWordIntr",
+            format!(
+                r#"{TITLE}{}<wordBankItem g="w1" parentG="q">{}<plain>cat</plain></wordBankItem><wordBankItem g="w2" parentG="q">{}<plain>dog</plain></wordBankItem>"#,
+                intr("whichWordIntr", "", "", ""),
+                loc(200),
+                loc(300),
+            ),
+        ),
+        (
+            "matchDragDropIntr",
+            format!(
+                r#"{TITLE}{}<matchDragDropItem g="r1" parentG="q">{l1}<childLst><g>r1a</g><g>r1b</g></childLst></matchDragDropItem><matchDropArea g="r1a" parentG="r1">{l1}<plain>Rome</plain></matchDropArea><matchDragItem g="r1b" parentG="r1">{l1}<plain>Italy</plain></matchDragItem><matchDragDropItem g="r2" parentG="q">{l2}<childLst><g>r2a</g><g>r2b</g></childLst></matchDragDropItem><matchDropArea g="r2a" parentG="r2">{l2}<plain>Paris</plain></matchDropArea><matchDragItem g="r2b" parentG="r2">{l2}<plain>France</plain></matchDragItem>"#,
+                intr("matchDragDropIntr", "", "", ""),
+                l1 = loc(200),
+                l2 = loc(300),
+            ),
+        ),
+        (
+            "seqDragDropIntr",
+            format!(
+                r#"{TITLE}{}<seqDragDropItem g="s1" parentG="q">{}<plain>First</plain></seqDragDropItem><seqDragDropItem g="s2" parentG="q">{}<plain>Second</plain></seqDragDropItem>"#,
+                intr("seqDragDropIntr", "", "", ""),
+                loc(200),
+                loc(300),
+            ),
+        ),
+        (
+            "textEntryIntr",
+            format!(
+                r#"{TITLE}{}<intrTextEntryBox g="e" parentG="q">{}</intrTextEntryBox>"#,
+                intr(
+                    "textEntryIntr",
+                    r#"textEntryG="e""#,
+                    "",
+                    r#"<choices><intrFreeChoice g="a1"><plain>Rome</plain></intrFreeChoice></choices>"#
+                ),
+                loc(200),
+            ),
+        ),
+        (
+            "numericIntr",
+            format!(
+                "{TITLE}{}",
+                intr(
+                    "numericIntr",
+                    "",
+                    "",
+                    r#"<choices><intrFreeChoice g="a1" compType="eq" numA="42" /></choices>"#
+                ),
+            ),
+        ),
+        (
+            "hotSpotIntr",
+            format!(
+                r#"<pic g="p" name="Map" assetG="{ASSET}" parentG="q"><loc l="0" t="0" r="1000" b="700" /></pic>{}<clkAreaRect g="h1" parentG="q"><loc l="100" t="100" r="200" b="200" /><scoreData correct="true" /></clkAreaRect>"#,
+                intr("hotSpotIntr", "", "", ""),
+            ),
+        ),
+        (
+            "freeTextEntryIntr",
+            format!(
+                r#"<textEntry g="e" name="Entry" varG="{VAR_NAME}">{}<plain>Type</plain></textEntry>{}"#,
+                loc(200),
+                intr(
+                    "freeTextEntryIntr",
+                    r#"textEntryG="e""#,
+                    "",
+                    r#"<choices><intrFreeChoice g="a1"><text>blue</text></intrFreeChoice></choices>"#
+                ),
+            ),
+        ),
+        (
+            "likertIntr",
+            format!(
+                r#"{}<likertStatement g="s1" parentG="q">{}<plain>I enjoyed it</plain></likertStatement><likertLabel g="k1" parentG="q"><loc l="100" t="150" r="180" b="180" /><plain>Disagree</plain></likertLabel><likertLabel g="k2" parentG="q"><loc l="300" t="150" r="380" b="180" /><plain>Agree</plain></likertLabel>"#,
+                intr("likertIntr", "", "", ""),
+                loc(200),
+            ),
+        ),
+    ];
+
+    for (label, shapes) in cases {
+        let imported = import(&shapes);
+        assert!(
+            slide(&imported).question.is_some(),
+            "{label}: expected question"
+        );
+        let exp_notes: Vec<_> = imported
+            .report
+            .notes
+            .iter()
+            .filter(|n| n.kind == NoteKind::Experimental)
+            .collect();
+        assert_eq!(
+            exp_notes.len(),
+            1,
+            "{label}: expected one experimental note, got {:?}",
+            imported.report.notes
+        );
+        assert_eq!(exp_notes[0].slide, Some(1), "{label}");
+        assert_eq!(
+            exp_notes[0].detail,
+            crate::EXPERIMENTAL_QUESTION_NOTE,
+            "{label}"
+        );
+        assert!(
+            imported
+                .report
+                .summary_text()
+                .contains(crate::EXPERIMENTAL_QUESTION_NOTE),
+            "{label}: summary_text missing note"
+        );
+    }
+}
+
+/// M79-8: Standard question kinds handled in `questions.rs` must not emit an
+/// experimental-question note.
+#[test]
+fn m79_standard_multiple_choice_does_not_emit_experimental_question_note() {
+    let shapes = format!(
+        r#"{TITLE}<multiChoiceIntr g="q" name="Question"><loc l="100" t="100" r="900" b="600" /><childLst><g>a</g><g>b</g></childLst><intrProps titleBoxG="title" attempts="one" corPts="1" /></multiChoiceIntr><radio g="a" parentG="q">{}<plain>Yes</plain><scoreData correct="true" /></radio><radio g="b" parentG="q">{}<plain>No</plain><scoreData correct="false" /></radio>"#,
+        loc(200),
+        loc(300),
+    );
+    let imported = import(&shapes);
+    assert!(slide(&imported).question.is_some());
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.kind == NoteKind::Experimental),
+        "unexpected experimental note: {:?}",
+        imported.report.notes
+    );
+}

@@ -1,6 +1,6 @@
 # Settings panels: what the ↘ launcher opens
 
-> Part of [the ribbon plan](README.md). **Status:** step 1 built, steps 2 (Text) and 4 (bottom tabs) partly built.
+> Part of [the ribbon plan](README.md). **Status:** step 1 built; steps 2 (Text), 3 (Size and Position, Shape Style), 4 (bottom tabs) and 6 (Grid and Guides) partly built.
 > **Written:** 2026-11-23. Status marks as in README. Long-term plan: it starts in M38 and grows with every milestone after it.
 
 The ↘ in a group's caption opens a **dock panel** rather than a modal dialog: the author can keep
@@ -29,7 +29,7 @@ What there was when the plan was written. What is built since is under [Order of
 | Canvas | the slide being edited | no (protected) |
 | Timeline | bottom tabs Timeline, States, Triggers, Variables, Question (`timeline.rs` `BottomTab`), and Slide Layers on its right (`layers.rs`) | yes |
 | Format | inspector: Position & Size, Shape, Text, Image, Path, Effects, Frame, Rotate, Table (Rows, Columns, Cell, Borders), Draggable, Question, States, Accessibility (`properties.rs`) | yes |
-| Animate | inspector: Auto-preview, Entrance, Emphasis and Exit cards (M46: effect picker with drawn icons, search, Recent and category headers; one row of icon buttons per option; Duration in seconds; Easing drawn as curves (seven, with Overshoot, Bounce and Elastic); Sequence for objects with text; ▶ Preview; Remove), Motion Paths (one card per path: Path with Delete, Relative, Orient to path, Reverse, Play back to start, Duration and Easing, one X/Y row per point; curved paths draw as dashed curves on the canvas, M77), Transition | yes |
+| Animate | inspector: Auto-preview, Entrance, Emphasis and Exit cards (M46: effect picker with drawn icons, search, Recent and category headers; one row of icon buttons per option; Duration in seconds; Easing drawn as curves (seven, with Overshoot, Bounce and Elastic); Sequence for objects with text; ▶ Preview; Remove), Motion Paths (one card per path: Path with Delete, Relative, Orient to path, Reverse, Play back to start, Duration and Easing, one X/Y row per point; curved paths draw as dashed curves on the canvas, M82), Transition | yes |
 | Slide | inspector: Draw, Master, Question, Notes, background, advance and revisit | yes |
 | Course | inspector: Title, Pass mark, Slides | yes |
 
@@ -40,12 +40,12 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 
 | Ribbon group | ↘ today |
 |---|---|
-| Home › Font | disabled: "the Font dialog" |
-| Home › Paragraph | disabled: "the Paragraph dialog" |
+| Home › Font | Text panel at Font ✅ |
+| Home › Paragraph | Text panel at Paragraph ✅ |
 | Home › Drawing | Shape Style panel at Fill ✅ |
 | Design › Background | Slide inspector |
 | Animations › Size and Position | Size and Position panel at Size ✅ (the button too) |
-| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Video Options, Audio Options, Background | listed in [contextual-tabs.md](contextual-tabs.md), not wired |
+| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); most open the matching panel or the Format inspector (`PanelAt`), Background opens the Slide inspector |
 
 Every other group has no ↘.
 

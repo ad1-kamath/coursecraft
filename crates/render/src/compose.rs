@@ -81,6 +81,9 @@ pub struct ResolvedLinkRect {
     pub rect: egui::Rect,
     /// The link's text, for the keyboard ring and screen readers.
     pub text: String,
+    /// Rects with the same group are the lines of one link. Two links with the
+    /// same address stay in different groups when anything else separates them.
+    pub group: usize,
 }
 
 /// The screen rect of the `index`th link in `item`, in the order the runtime
@@ -92,13 +95,13 @@ pub struct ResolvedLinkRect {
 #[must_use]
 pub fn link_group_rect(item: &DrawItem, index: usize) -> Option<egui::Rect> {
     let mut group = 0usize;
-    let mut previous: Option<&Link> = None;
+    let mut previous: Option<usize> = None;
     let mut union: Option<egui::Rect> = None;
     for link in &item.links {
-        if previous.is_some_and(|previous| previous != &link.link) {
+        if previous.is_some_and(|previous| previous != link.group) {
             group += 1;
         }
-        previous = Some(&link.link);
+        previous = Some(link.group);
         if group > index {
             break;
         }
@@ -2764,108 +2767,18 @@ fn compose_state_extra(
     })
 }
 
-/// Row height and stride (height plus gap) so `count` rows fit the grid's height when they can.
-fn row_metrics(grid: &QuestionGrid, count: usize) -> (f32, f32) {
-    const DEFAULT_H: f32 = 56.0;
-    const DEFAULT_GAP: f32 = 16.0;
-    const MIN_H: f32 = 28.0;
-    const MIN_GAP: f32 = 4.0;
-    let n = count.max(1) as f32;
-    let available = grid.available;
-    let default_stride = DEFAULT_H + DEFAULT_GAP;
-    if n * default_stride <= available {
-        return (DEFAULT_H, default_stride);
-    }
-    let min_stride = MIN_H + MIN_GAP;
-    if !available.is_finite() || n * min_stride > available {
-        return (MIN_H, min_stride);
-    }
-    let stride = available / n;
-    let h = (stride - MIN_GAP).clamp(MIN_H, DEFAULT_H);
-    (h, h + (stride - h).max(0.0))
-}
+use coursecraft_course::question_layout::{
+    QuestionGrid, finite_slide, question_layout, row_metrics,
+};
 
-fn finite_slide(slide_w: f32, slide_h: f32) -> (f32, f32) {
-    let w = if slide_w.is_finite() && slide_w > 0.0 {
-        slide_w
-    } else {
-        1280.0
-    };
-    let h = if slide_h.is_finite() && slide_h > 0.0 {
-        slide_h
-    } else {
-        720.0
-    };
-    (w, h)
+fn to_egui_rect(r: coursecraft_course::Rect) -> egui::Rect {
+    egui::Rect::from_min_size(egui::pos2(r.x, r.y), egui::vec2(r.w, r.h))
 }
 
 fn row_rect(grid: &QuestionGrid, index: usize, row_h: f32, stride: f32) -> egui::Rect {
-    let y = grid.row_top + stride * index as f32;
-    egui::Rect::from_min_size(
-        egui::pos2(grid.row_x, y),
-        egui::vec2(grid.row_w.max(0.0), row_h.max(0.0)),
-    )
-}
-
-/// Where a question's prompt and answer rows go, in slide coordinates.
-///
-/// Without a frame this is the original full-width layout: the prompt at the top, the rows
-/// from y = 160 down to 24 px above the slide's bottom edge. With a frame the prompt sits at
-/// the frame's top, the rows follow it, and everything stays inside the frame.
-#[derive(Debug, Clone, Copy)]
-struct QuestionGrid {
-    prompt: egui::Rect,
-    row_x: f32,
-    row_top: f32,
-    row_w: f32,
-    /// The lowest y a row may reach.
-    bottom: f32,
-    /// Height the rows may use (`bottom - row_top`).
-    available: f32,
-}
-
-/// A question frame the layout can use: finite, with a positive size.
-fn usable_question_frame(frame: Option<&coursecraft_course::Rect>) -> Option<egui::Rect> {
-    let f = frame?;
-    let ok = [f.x, f.y, f.w, f.h].iter().all(|v| v.is_finite()) && f.w > 0.0 && f.h > 0.0;
-    ok.then(|| egui::Rect::from_min_size(egui::pos2(f.x, f.y), egui::vec2(f.w, f.h)))
-}
-
-fn question_grid(
-    slide_w: f32,
-    slide_h: f32,
-    frame: Option<&coursecraft_course::Rect>,
-    own_prompt: bool,
-) -> QuestionGrid {
-    let (slide_w, slide_h) = finite_slide(slide_w, slide_h);
-    let Some(frame) = usable_question_frame(frame) else {
-        let prompt = question_prompt_rect(slide_w, slide_h);
-        let bottom = slide_h - 24.0;
-        return QuestionGrid {
-            prompt,
-            row_x: 80.0,
-            row_top: 160.0,
-            row_w: 900.0f32.min(prompt.width()),
-            bottom,
-            available: (bottom - 160.0).max(0.0),
-        };
-    };
-    // A prompt shown by its own object takes no room: the rows start at the top.
-    let (prompt_h, gap) = if own_prompt {
-        (0.0, 0.0)
-    } else {
-        ((frame.height() * 0.3).clamp(0.0, 80.0), 20.0)
-    };
-    let prompt = egui::Rect::from_min_size(frame.min, egui::vec2(frame.width(), prompt_h));
-    let row_top = (prompt.max.y + gap).min(frame.max.y);
-    QuestionGrid {
-        prompt,
-        row_x: frame.min.x,
-        row_top,
-        row_w: 900.0f32.min(frame.width()),
-        bottom: frame.max.y,
-        available: (frame.max.y - row_top).max(0.0),
-    }
+    to_egui_rect(coursecraft_course::question_layout::row_rect(
+        grid, index, row_h, stride,
+    ))
 }
 
 /// The rect the question prompt occupies, honouring the question's own frame.
@@ -2878,7 +2791,9 @@ pub fn question_prompt_rect_in(
     slide_h: f32,
     frame: Option<&coursecraft_course::Rect>,
 ) -> egui::Rect {
-    question_grid(slide_w, slide_h, frame, false).prompt
+    to_egui_rect(
+        coursecraft_course::question_layout::question_grid(slide_w, slide_h, frame, false).prompt,
+    )
 }
 
 fn sequence_button_rects(row: egui::Rect) -> (egui::Rect, egui::Rect) {
@@ -2898,6 +2813,7 @@ fn is_permutation(order: &[String], authored: &[String]) -> bool {
 }
 
 struct QuestionCompose<'a> {
+    slide: &'a Slide,
     slide_w: f32,
     slide_h: f32,
     question: &'a Question,
@@ -2950,14 +2866,9 @@ fn push_item(items: &mut Vec<DrawItem>, hit: Hit, rect: egui::Rect, visual: Visu
 /// overlap warning both use it, so they can never disagree.
 #[must_use]
 pub fn question_prompt_rect(slide_w: f32, slide_h: f32) -> egui::Rect {
-    let (slide_w, _slide_h) = finite_slide(slide_w, slide_h);
-    let margin = if slide_w < 320.0 {
-        (slide_w * 0.1).min(80.0)
-    } else {
-        80.0
-    };
-    let prompt_w = (slide_w - 2.0 * margin).max(0.0);
-    egui::Rect::from_min_size(egui::pos2(margin, 60.0), egui::vec2(prompt_w, 80.0))
+    to_egui_rect(coursecraft_course::question_layout::default_prompt_rect(
+        slide_w, slide_h,
+    ))
 }
 
 fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
@@ -2965,9 +2876,12 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
     let question = view.question;
     // A prompt shown by its own object, or a blank one (the slide's own text asks
     // the question), takes no room: the rows start at the top of the frame.
-    let own_prompt = question.prompt_object.is_some() || question.prompt.trim().is_empty();
-    let grid = question_grid(slide_w, slide_h, question.frame.as_ref(), own_prompt);
-    let prompt_rect = grid.prompt;
+    let own_prompt = coursecraft_course::question_layout::has_own_prompt(question);
+    let Some(layout) = question_layout(view.slide, slide_w, slide_h, view.choice_order) else {
+        return;
+    };
+    let grid = layout.grid;
+    let prompt_rect = to_egui_rect(layout.prompt);
     if !own_prompt && (question.kind != QuestionKind::Freeform || !question.prompt.is_empty()) {
         push_item(
             items,
@@ -2985,19 +2899,12 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
         | QuestionKind::MultipleResponse
         | QuestionKind::TrueFalse
         | QuestionKind::Likert => {
-            let (row_h, stride) = row_metrics(&grid, question.choices.len());
             let multiple = question.kind == QuestionKind::MultipleResponse;
             let likert = question.kind == QuestionKind::Likert;
-            let authored: Vec<String> = question.choices.iter().map(|c| c.id.clone()).collect();
-            let order: &[String] = if is_permutation(view.choice_order, &authored) {
-                view.choice_order
-            } else {
-                &authored
-            };
-            let rows = order
-                .iter()
-                .filter_map(|id| question.choices.iter().find(|c| &c.id == id));
-            for (i, choice) in rows.enumerate() {
+            for slot in &layout.choices {
+                let Some(choice) = question.choices.iter().find(|c| c.id == slot.id) else {
+                    continue;
+                };
                 let selected = view.selected.contains(&choice.id);
                 let mark = (view.reviewing && !likert)
                     .then_some(if selected {
@@ -3017,9 +2924,14 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     } else {
                         Hit::Choice(choice.id.clone())
                     },
-                    row_rect(&grid, i, row_h, stride),
+                    to_egui_rect(slot.rect),
                     Visual::ChoiceRow {
-                        text: choice.text.clone(),
+                        // A row backed by an object leaves the text to that object.
+                        text: if slot.object.is_some() {
+                            String::new()
+                        } else {
+                            choice.text.clone()
+                        },
                         multiple,
                         selected,
                         mark,
@@ -3882,6 +3794,7 @@ fn push_question_items(
     let choice_order = player.choice_order();
     compose_question(
         &QuestionCompose {
+            slide,
             slide_w: player.course().slide_size.w as f32,
             slide_h: player.course().slide_size.h as f32,
             question,
@@ -3912,6 +3825,19 @@ fn push_question_items(
             },
             |f| egui::Rect::from_min_size(egui::pos2(f.x, f.y), egui::vec2(f.w, f.h)),
         );
+        // Rows the author placed elsewhere animate with the block, so the block spans them.
+        let placed = question.prompt_frame.is_some()
+            || question
+                .choices
+                .iter()
+                .any(|c| c.frame.is_some() || c.object.is_some());
+        let frame = if placed {
+            items[first..]
+                .iter()
+                .fold(frame, |acc, item| acc.union(item.rect))
+        } else {
+            frame
+        };
         let ga = std::sync::Arc::new(GroupAnim {
             id: QUESTION_ANIM_ID.to_owned(),
             frame,
@@ -4205,13 +4131,50 @@ fn compose_inner(
     }
 
     retarget_question_hits(player, &mut items);
+    retarget_choice_object_hits(player, &mut items);
     retarget_review_hits(player, &mut items);
     if !base_hidden {
         push_hotspot_markers(player, &mut items);
     }
+    // Before `apply_panels`, which may insert scrollbar copies and so move the
+    // index where the layer items start.
+    raise_dropped_drag_items(player, slide, base_hidden, layers_start, &mut items);
     apply_panels(player, slide, &mut items, layers_start);
     remap_interactive_group_hits(player, &mut items);
     items
+}
+
+/// A drag item that has been dropped paints and takes presses above the
+/// question prompt and its response rows, so a learner can pick it up again.
+/// It stays below every visible layer (a feedback popup still covers it).
+/// `layers_start` is the index of the first layer item.
+fn raise_dropped_drag_items(
+    player: &Player<'_>,
+    slide: &Slide,
+    base_hidden: bool,
+    layers_start: usize,
+    items: &mut Vec<DrawItem>,
+) {
+    if base_hidden {
+        return;
+    }
+    let Some(q) = &slide.question else { return };
+    if q.kind != coursecraft_course::QuestionKind::DragDrop {
+        return;
+    }
+    let is_dropped = |item: &DrawItem| {
+        matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id)
+            if q.drag_items.iter().any(|d| &d.item == id) && player.state().drops.contains_key(id.as_str()))
+    };
+    let split = layers_start.min(items.len());
+    if !items[..split].iter().any(is_dropped) {
+        return;
+    }
+    let layer_items = items.split_off(split);
+    let (dropped, rest): (Vec<_>, Vec<_>) = std::mem::take(items).into_iter().partition(is_dropped);
+    *items = rest;
+    items.extend(dropped);
+    items.extend(layer_items);
 }
 
 /// Replace `%Name%` tokens in every text a draw item carries with the variable's value.
@@ -4491,6 +4454,30 @@ fn retarget_question_hits(player: &Player<'_>, items: &mut [DrawItem]) {
     }
 }
 
+/// A choice backed by a text or button object: a click on the object picks the answer,
+/// so the object's own hit becomes that choice's.
+fn retarget_choice_object_hits(player: &Player<'_>, items: &mut [DrawItem]) {
+    let Some(slide) = player.current_slide() else {
+        return;
+    };
+    let Some(question) = slide.question.as_ref() else {
+        return;
+    };
+    if !coursecraft_course::question_layout::kind_has_placeable_choices(question.kind) {
+        return;
+    }
+    for choice in &question.choices {
+        let Some(object) = choice.object.as_deref() else {
+            continue;
+        };
+        for item in items.iter_mut() {
+            if matches!(&item.hit, Hit::Object(id) if id == object) {
+                item.hit = Hit::Choice(choice.id.clone());
+            }
+        }
+    }
+}
+
 /// While reviewing, nothing in a question takes a real interaction: every
 /// response hit becomes chrome so a click sends no input.
 fn retarget_review_hits(player: &Player<'_>, items: &mut [DrawItem]) {
@@ -4752,6 +4739,7 @@ pub fn compose_authoring_layers_with_override(
         let authored: Vec<String> = q.choices.iter().map(|c| c.id.clone()).collect();
         compose_question(
             &QuestionCompose {
+                slide,
                 slide_w: course.slide_size.w as f32,
                 slide_h: course.slide_size.h as f32,
                 question: q,

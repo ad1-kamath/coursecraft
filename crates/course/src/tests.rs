@@ -1607,6 +1607,96 @@ fn drag_drop_rules_reject_shared_ids_and_missing_targets() {
     assert!(e.is_empty(), "{e:?}");
 }
 
+fn drag_drop_issues(
+    one_per_target: bool,
+    second_target: &str,
+    group_the_box: bool,
+) -> Vec<crate::Issue> {
+    let mut c = Course::from_json(HELLO).unwrap();
+    let slide = c.slide_mut("s-quiz").unwrap();
+    let mut objects: Vec<crate::Object> = serde_json::from_value(serde_json::json!([
+        { "id": "card1", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }, "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 } },
+        { "id": "card2", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }, "frame": { "x": 0.0, "y": 80.0, "w": 40.0, "h": 40.0 } },
+        { "id": "box", "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" }, "frame": { "x": 200.0, "y": 0.0, "w": 80.0, "h": 80.0 } },
+        { "id": "box2", "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" }, "frame": { "x": 400.0, "y": 0.0, "w": 80.0, "h": 80.0 } }
+    ]))
+    .unwrap();
+    if group_the_box {
+        for o in objects
+            .iter_mut()
+            .filter(|o| o.id == "box" || o.id == "box2")
+        {
+            o.group = Some("g1".into());
+        }
+        slide.groups.push(
+            serde_json::from_value(serde_json::json!({ "id": "g1", "interactive": true })).unwrap(),
+        );
+    }
+    slide.objects.extend(objects);
+    slide.question = Some(
+        serde_json::from_value(serde_json::json!({
+            "kind": "drag_drop",
+            "prompt": "Sort them.",
+            "choices": [],
+            "drag_items": [
+                { "item": "card1", "target": "box" },
+                { "item": "card2", "target": second_target }
+            ],
+            "drop_targets": ["box", "box2"],
+            "one_per_target": one_per_target
+        }))
+        .unwrap(),
+    );
+    c.validate()
+}
+
+#[test]
+fn drag_drop_warns_when_items_share_a_target_under_one_per_target() {
+    let issues = drag_drop_issues(true, "box", false);
+    assert!(
+        issues.iter().all(|i| i.severity != Severity::Error),
+        "{issues:?}"
+    );
+    assert!(
+        issues.iter().any(|i| i.severity == Severity::Warning
+            && i.message.contains("only one item can stay on a target")),
+        "{issues:?}"
+    );
+    for issues in [
+        drag_drop_issues(false, "box", false),
+        drag_drop_issues(true, "box2", false),
+    ] {
+        assert!(
+            !issues
+                .iter()
+                .any(|i| i.message.contains("only one item can stay")),
+            "{issues:?}"
+        );
+    }
+}
+
+#[test]
+fn drag_drop_warns_when_a_drop_target_is_in_an_interactive_group() {
+    let issues = drag_drop_issues(true, "box2", true);
+    assert!(
+        issues.iter().all(|i| i.severity != Severity::Error),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.severity == Severity::Warning && i.message.contains("interactive group")),
+        "{issues:?}"
+    );
+    let issues = drag_drop_issues(true, "box2", false);
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.message.contains("interactive group")),
+        "{issues:?}"
+    );
+}
+
 fn course_with_image_crop(crop: Option<crate::CropRect>) -> Course {
     course_with_media(crate::ObjectKind::Image {
         src: "media/pic.png".into(),
@@ -1780,6 +1870,7 @@ fn web_urls_must_be_https_with_a_host() {
         let course = course_with_media(crate::ObjectKind::Web {
             source: crate::WebSource::Url { url: url.into() },
             trusted: false,
+            single_file: false,
         });
         assert!(
             errors(&course)
@@ -1795,6 +1886,7 @@ fn web_urls_must_be_https_with_a_host() {
             url: "https://example.com/lesson?x=1".into(),
         },
         trusted: false,
+        single_file: false,
     });
     assert_eq!(errors(&course), Vec::<String>::new());
 }
@@ -1815,6 +1907,7 @@ fn web_folder_paths_must_stay_inside_media_web_and_entry_must_be_relative() {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         });
         assert!(
             errors(&course)
@@ -1832,6 +1925,7 @@ fn web_folder_paths_must_stay_inside_media_web_and_entry_must_be_relative() {
                 entry: entry.into(),
             },
             trusted: false,
+            single_file: false,
         });
         assert!(
             errors(&course)
@@ -1848,6 +1942,7 @@ fn web_folder_paths_must_stay_inside_media_web_and_entry_must_be_relative() {
             entry: "index.html".into(),
         },
         trusted: false,
+        single_file: false,
     });
     assert_eq!(errors(&course), Vec::<String>::new());
 }
@@ -1867,6 +1962,7 @@ fn web_folder_entry_defaults_to_index_html_and_round_trips() {
                 entry: "index.html".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
     let value = serde_json::to_value(&kind).expect("serialize");
@@ -1891,6 +1987,7 @@ fn m55b_b42_web_trusted_round_trip() {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
     let untrusted_val = serde_json::to_value(&untrusted).expect("serialize untrusted");
@@ -1905,6 +2002,7 @@ fn m55b_b42_web_trusted_round_trip() {
             entry: "index.html".into(),
         },
         trusted: true,
+        single_file: false,
     };
     let trusted_val = serde_json::to_value(&trusted).expect("serialize trusted");
     assert_eq!(trusted_val.get("trusted"), Some(&serde_json::json!(true)));
@@ -4942,6 +5040,7 @@ fn bank_question_slide(id: &str) -> crate::Slide {
     let course = Course::from_json(HELLO).unwrap();
     let mut slide = course.slide("s-quiz").expect("quiz slide").clone();
     slide.id = id.to_owned();
+    slide.uid.clear();
     slide
 }
 
@@ -7820,6 +7919,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                     url: "https://example.com".into(),
                 },
                 trusted: false,
+                single_file: false,
             },
         ),
         (
@@ -10017,6 +10117,314 @@ fn m67_s2_hotspot_region_contains_point_rect_and_ellipse() {
         ..rect.clone()
     };
     assert!(!zero_w.contains_point(10.0, 20.0));
+}
+
+#[test]
+fn m76_s2_normalize_youtube_watch_short_and_shorts_with_time() {
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://youtu.be/dQw4w9WgXcQ?t=90"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://youtube.com/shorts/dQw4w9WgXcQ"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://m.youtube.com/watch?v=dQw4w9WgXcQ&start=45"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=45".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1h2m3s"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=3723".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=0"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=0".to_owned())
+    );
+}
+
+#[test]
+fn m76_s2_normalize_vimeo_and_google_links() {
+    assert_eq!(
+        crate::normalize_web_url("https://vimeo.com/123456789"),
+        Some("https://player.vimeo.com/video/123456789".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.vimeo.com/987654/?share=copy"),
+        Some("https://player.vimeo.com/video/987654".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://drive.google.com/file/d/ABC_123-xyz/view?usp=sharing"),
+        Some("https://drive.google.com/file/d/ABC_123-xyz/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://drive.google.com/file/d/ABC_123/edit"),
+        Some("https://drive.google.com/file/d/ABC_123/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://docs.google.com/document/d/doc_1/edit?usp=sharing"),
+        Some("https://docs.google.com/document/d/doc_1/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://docs.google.com/spreadsheets/d/sheet-2/edit#gid=0"),
+        Some("https://docs.google.com/spreadsheets/d/sheet-2/preview".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://docs.google.com/presentation/d/slide_3/edit"),
+        Some("https://docs.google.com/presentation/d/slide_3/preview".to_owned())
+    );
+}
+
+#[test]
+fn m76_s2_normalize_iframe_embed_code_and_amp_decoding() {
+    assert_eq!(
+        crate::normalize_web_url(
+            r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=42" title="Video" allowfullscreen></iframe>"#
+        ),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=42".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url(
+            "<iframe data-src='https://bad.example.com' src='https://example.com/embed?a=1&amp;b=2'></iframe>"
+        ),
+        Some("https://example.com/embed?a=1&b=2".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("<IFRAME SRC=https://example.com/unquoted>"),
+        Some("https://example.com/unquoted".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url(
+            r#"  <iframe src="https://example.com/a?x=1&#38;y=2&#x26;z=3"></iframe>  "#
+        ),
+        Some("https://example.com/a?x=1&y=2&z=3".to_owned())
+    );
+}
+
+#[test]
+fn m76_s2_normalize_rejects_junk_and_non_https() {
+    let long_junk = "x".repeat(4096);
+    for bad in [
+        "",
+        "   ",
+        "not a url",
+        "http://youtube.com/watch?v=abc",
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "ftp://example.com/file",
+        "//example.com/embed",
+        "example.com",
+        "<iframe></iframe>",
+        "<",
+        "<a>",
+        "<ifram",
+        r#"<iframe data-src="https://example.com"></iframe>"#,
+        r#"<iframe src="http://example.com"></iframe>"#,
+        r#"<iframe src="https://example.com"></iframe>"#[..20].as_ref(),
+        "<div>https://example.com</div>",
+        long_junk.as_str(),
+    ] {
+        assert_eq!(
+            crate::normalize_web_url(bad),
+            None,
+            "{bad:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn m76_s2_web_source_label_shows_site_or_file_name() {
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ".into()
+        }
+        .label(),
+        "YouTube"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://player.vimeo.com/video/123456".into()
+        }
+        .label(),
+        "Vimeo"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://drive.google.com/file/d/abc/preview".into()
+        }
+        .label(),
+        "Google Drive"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://docs.google.com/document/d/abc/preview".into()
+        }
+        .label(),
+        "Google Docs"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://docs.google.com/spreadsheets/d/abc/preview".into()
+        }
+        .label(),
+        "Google Sheets"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://docs.google.com/presentation/d/abc/preview".into()
+        }
+        .label(),
+        "Google Slides"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://www.example.com/a".into()
+        }
+        .label(),
+        "example.com"
+    );
+    assert_eq!(
+        crate::WebSource::Folder {
+            path: "web/phasor".into(),
+            entry: "shm_clockwise_phasor.html".into(),
+        }
+        .label(),
+        "shm_clockwise_phasor.html"
+    );
+    assert_eq!(
+        crate::WebSource::Folder {
+            path: "web/site".into(),
+            entry: "index.html".into(),
+        }
+        .label(),
+        "site"
+    );
+    assert_eq!(
+        crate::WebSource::Url {
+            url: "https://www./a".into()
+        }
+        .label(),
+        "www."
+    );
+}
+
+#[test]
+fn m76_s2_normalize_youtube_edge_cases_and_fragment_time() {
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ#t=1m10s"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=70".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&start=bad&t=30"),
+        Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=30".to_owned())
+    );
+    assert_eq!(
+        crate::normalize_web_url("https://www.youtube.com/embed/videoseries?list=PL12345"),
+        Some("https://www.youtube.com/embed/videoseries?list=PL12345".to_owned())
+    );
+}
+
+#[test]
+fn m76_s4_toggle_media_serde_and_validation() {
+    let raw = r#"{"action":"toggle_media","object":"vid1"}"#;
+    let parsed: crate::Action = serde_json::from_str(raw).expect("parse toggle_media");
+    assert_eq!(
+        parsed,
+        crate::Action::ToggleMedia {
+            object: "vid1".into()
+        }
+    );
+    let back = serde_json::to_string(&parsed).expect("serialize toggle_media");
+    assert_eq!(back, raw);
+
+    let mut c = Course::from_json(HELLO).unwrap();
+    let slide = c.slide_mut("s-intro").unwrap();
+    for (id, kind) in [
+        (
+            "aud1",
+            serde_json::json!({"type": "audio", "src": "a.mp3", "autoplay": false}),
+        ),
+        (
+            "vid1",
+            serde_json::json!({"type": "video", "src": "v.mp4", "autoplay": false}),
+        ),
+        (
+            "lot1",
+            serde_json::json!({"type": "lottie", "src": "l.json", "autoplay": false}),
+        ),
+        ("btn1", serde_json::json!({"type": "button", "label": "Go"})),
+    ] {
+        let obj: crate::Object = serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": id,
+            "kind": kind,
+            "frame": { "x": 0.0, "y": 0.0, "w": 100.0, "h": 40.0 }
+        }))
+        .unwrap();
+        slide.objects.push(obj);
+    }
+
+    for valid_id in ["aud1", "vid1", "lot1"] {
+        let mut c2 = c.clone();
+        c2.slide_mut("s-intro").unwrap().triggers.push(Trigger {
+            when: Event::TimelineStarts { layer: None },
+            action: crate::Action::ToggleMedia {
+                object: valid_id.into(),
+            },
+            condition: None,
+            disabled: false,
+        });
+        assert!(errors(&c2).is_empty(), "{valid_id}: {:?}", errors(&c2));
+    }
+
+    // Course.BackgroundAudio: invalid when unset, valid when set.
+    let mut c_bg = c.clone();
+    c_bg.slide_mut("s-intro").unwrap().triggers.push(Trigger {
+        when: Event::TimelineStarts { layer: None },
+        action: crate::Action::ToggleMedia {
+            object: crate::BACKGROUND_AUDIO_ID.into(),
+        },
+        condition: None,
+        disabled: false,
+    });
+    assert!(
+        errors(&c_bg)
+            .iter()
+            .any(|m| m.contains("the course has no background audio")),
+        "{:?}",
+        errors(&c_bg)
+    );
+    c_bg.background_audio = Some(crate::BackgroundAudio {
+        src: "music.mp3".into(),
+        volume: 0.5,
+        looping: true,
+    });
+    assert!(errors(&c_bg).is_empty(), "{:?}", errors(&c_bg));
+
+    // Reject missing object and non-media object.
+    for bad_id in ["missing-id", "btn1"] {
+        let mut c_bad = c.clone();
+        c_bad.slide_mut("s-intro").unwrap().triggers.push(Trigger {
+            when: Event::TimelineStarts { layer: None },
+            action: crate::Action::ToggleMedia {
+                object: bad_id.into(),
+            },
+            condition: None,
+            disabled: false,
+        });
+        assert!(
+            !errors(&c_bad).is_empty(),
+            "{bad_id} should fail validation"
+        );
+    }
 }
 
 // ---- M76 curved motion paths ------------------------------------------------

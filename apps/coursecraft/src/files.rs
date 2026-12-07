@@ -622,21 +622,19 @@ pub struct WebFolderImport {
     pub files: Vec<MediaItem>,
 }
 
-/// Copy a folder of HTML, CSS, JavaScript and media into media entries.
-///
-/// Hidden files and symlinks are skipped. The copy is rejected when it has
-/// more than [`coursecraft_course::WEB_MAX_FILES`] files or more than
-/// [`coursecraft_course::WEB_MAX_BYTES`] bytes. `existing` holds the current
-/// media keys so the new `web/<name>/` does not collide with one already there.
-///
-/// # Errors
-/// Returns a sentence when the folder cannot be read, has no `index.html` at
-/// its root, contains a name that is not valid UTF-8, or exceeds the caps.
-pub fn import_web_folder(folder: &Path, existing: &[String]) -> Result<WebFolderImport, String> {
-    let raw_name = folder
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("web");
+/// The result of copying a web folder: either an immediate entry file or
+/// several top-level HTML files for the author to choose between.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebFolderOutcome {
+    Ready(WebFolderImport),
+    ChooseEntry {
+        path: String,
+        entries: Vec<String>,
+        files: Vec<MediaItem>,
+    },
+}
+
+fn allocate_web_path(raw_name: &str, existing: &[String]) -> String {
     let stem: String = raw_name
         .chars()
         .map(|c| {
@@ -651,7 +649,7 @@ pub fn import_web_folder(folder: &Path, existing: &[String]) -> Result<WebFolder
     let stem = if stem.is_empty() { "web" } else { stem };
 
     let mut counter = 1u32;
-    let path = loop {
+    loop {
         let candidate = if counter == 1 {
             format!("web/{stem}")
         } else {
@@ -661,24 +659,457 @@ pub fn import_web_folder(folder: &Path, existing: &[String]) -> Result<WebFolder
             .iter()
             .any(|name| name == &candidate || name.starts_with(&format!("{candidate}/")));
         if !taken {
-            break candidate;
+            return candidate;
         }
         counter = counter.saturating_add(1);
-    };
+    }
+}
+
+fn is_html_filename(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+}
+
+/// Copy a folder of HTML, CSS, JavaScript and media into media entries.
+///
+/// Hidden files and symlinks are skipped. The copy is rejected when it has
+/// more than [`coursecraft_course::WEB_MAX_FILES`] files or more than
+/// [`coursecraft_course::WEB_MAX_BYTES`] bytes. `existing` holds the current
+/// media keys so the new `web/<name>/` does not collide with one already there.
+///
+/// # Errors
+/// Returns a sentence when the folder cannot be read, has no `index.html` at
+/// its root, contains a name that is not valid UTF-8, or exceeds the caps.
+pub fn import_web_folder(folder: &Path, existing: &[String]) -> Result<WebFolderImport, String> {
+    match import_web_folder_or_choose(folder, existing)? {
+        WebFolderOutcome::Ready(import) => Ok(import),
+        WebFolderOutcome::ChooseEntry { .. } => {
+            Err("The folder needs an index.html file at its top level.".to_owned())
+        }
+    }
+}
+
+/// Copy a folder of HTML, CSS, JavaScript and media into media entries,
+/// auto-selecting `index.html` or a sole top-level HTML file, or returning the
+/// sorted top-level HTML choices when several exist.
+///
+/// # Errors
+/// Returns a sentence when the folder cannot be read, has no top-level HTML
+/// file, contains an unsafe or non-UTF-8 name, or exceeds the caps.
+pub fn import_web_folder_or_choose(
+    folder: &Path,
+    existing: &[String],
+) -> Result<WebFolderOutcome, String> {
+    let raw_name = folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("web");
+    let path = allocate_web_path(raw_name, existing);
 
     let mut files = Vec::new();
     let mut bytes: u64 = 0;
-    collect_web_folder(folder, &path, 0, &mut files, &mut bytes)?;
+    collect_web_folder(folder, &path, 0, &mut files, &mut bytes)
+        .map_err(CollectWebError::into_string)?;
 
-    let entry = "index.html".to_owned();
-    if !files
+    let prefix = format!("{path}/");
+    if files
         .iter()
-        .any(|(name, _)| name == &format!("{path}/{entry}"))
+        .any(|(name, _)| name == &format!("{prefix}index.html"))
     {
-        return Err("The folder needs an index.html file at its top level.".to_owned());
+        return Ok(WebFolderOutcome::Ready(WebFolderImport {
+            path,
+            entry: "index.html".to_owned(),
+            files,
+        }));
     }
 
-    Ok(WebFolderImport { path, entry, files })
+    let mut html_entries: Vec<String> = files
+        .iter()
+        .filter_map(|(name, _)| {
+            let rel = name.strip_prefix(&prefix)?;
+            (!rel.contains('/') && is_html_filename(rel)).then(|| rel.to_owned())
+        })
+        .collect();
+    html_entries.sort();
+
+    match html_entries.as_slice() {
+        [] => Err(
+            "The folder has no HTML file at its top level. Choose a folder containing an .html or .htm file."
+                .to_owned(),
+        ),
+        [single] => Ok(WebFolderOutcome::Ready(WebFolderImport {
+            path,
+            entry: single.clone(),
+            files,
+        })),
+        _ => Ok(WebFolderOutcome::ChooseEntry {
+            path,
+            entries: html_entries,
+            files,
+        }),
+    }
+}
+
+/// Copy a single HTML file (and its folder, or just the HTML file and its local
+/// relative `src`/`href` assets when the folder exceeds the web caps) into
+/// `media/web/<name>/`.
+///
+/// # Errors
+/// Returns a sentence when the file cannot be read, has an unsafe or non-UTF-8
+/// name, or exceeds the web file/byte caps.
+pub fn import_web_file(file: &Path, existing: &[String]) -> Result<WebFolderImport, String> {
+    let metadata = std::fs::symlink_metadata(file)
+        .map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    let file_type = metadata.file_type();
+    if file_type.is_symlink() || !file_type.is_file() {
+        return Err(format!("{} is not a regular file.", file.display()));
+    }
+
+    let Some(os_name) = file.file_name() else {
+        return Err("The chosen path has no file name.".to_owned());
+    };
+    let Some(entry) = os_name.to_str() else {
+        return Err("The file name is not valid UTF-8.".to_owned());
+    };
+    if entry.starts_with('.') {
+        return Err("Hidden files starting with '.' can't be imported.".to_owned());
+    }
+    if !is_safe_relative_path(entry) {
+        return Err(format!(
+            "The name {entry:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
+        ));
+    }
+    if metadata.len() > coursecraft_course::WEB_MAX_BYTES {
+        return Err(format!(
+            "The file is larger than {} MiB.",
+            coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+
+    let parent = match file.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let raw_stem =
+        if entry.eq_ignore_ascii_case("index.html") || entry.eq_ignore_ascii_case("index.htm") {
+            parent
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("web")
+        } else {
+            file.file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("web")
+        };
+    let path = allocate_web_path(raw_stem, existing);
+    let entry_key = format!("{path}/{entry}");
+    if !is_safe_relative_path(&entry_key) {
+        return Err(format!(
+            "The name {entry:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
+        ));
+    }
+
+    let mut files = Vec::new();
+    let mut bytes: u64 = 0;
+    match collect_web_folder(parent, &path, 0, &mut files, &mut bytes) {
+        Ok(()) => {
+            if files.iter().any(|(name, _)| name == &entry_key) {
+                return Ok(WebFolderImport {
+                    path,
+                    entry: entry.to_owned(),
+                    files,
+                });
+            }
+        }
+        Err(CollectWebError::Other(err)) => return Err(err),
+        Err(CollectWebError::Cap(_)) => {}
+    }
+
+    let html_bytes =
+        std::fs::read(file).map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    let html_len = u64::try_from(html_bytes.len()).unwrap_or(u64::MAX);
+    if html_len > coursecraft_course::WEB_MAX_BYTES {
+        return Err(format!(
+            "The file is larger than {} MiB.",
+            coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+
+    let html_text = String::from_utf8_lossy(&html_bytes);
+    let refs = extract_html_src_href_refs(&html_text);
+    let mut files = vec![(entry_key, html_bytes)];
+    let mut bytes = html_len;
+
+    for raw_ref in refs {
+        let Some(segments) = normalize_local_ref(&raw_ref) else {
+            continue;
+        };
+        if segments.len() > WEB_MAX_DEPTH + 1 {
+            continue;
+        }
+        let rel = segments.join("/");
+        let key = format!("{path}/{rel}");
+        if files.iter().any(|(existing_key, _)| existing_key == &key)
+            || !is_safe_relative_path(&key)
+        {
+            continue;
+        }
+
+        let mut cur = parent.to_path_buf();
+        let mut file_meta = None;
+        for (idx, seg) in segments.iter().enumerate() {
+            cur.push(seg);
+            let Ok(meta) = std::fs::symlink_metadata(&cur) else {
+                file_meta = None;
+                break;
+            };
+            let ft = meta.file_type();
+            if ft.is_symlink() {
+                file_meta = None;
+                break;
+            }
+            let is_last = idx + 1 == segments.len();
+            if (is_last && !ft.is_file()) || (!is_last && !ft.is_dir()) {
+                file_meta = None;
+                break;
+            }
+            if is_last {
+                file_meta = Some(meta);
+            }
+        }
+        let Some(meta) = file_meta else {
+            continue;
+        };
+
+        if files.len() >= coursecraft_course::WEB_MAX_FILES {
+            return Err(format!(
+                "The folder has more than {} files.",
+                coursecraft_course::WEB_MAX_FILES
+            ));
+        }
+        let declared = meta.len();
+        if bytes.saturating_add(declared) > coursecraft_course::WEB_MAX_BYTES {
+            return Err(format!(
+                "The folder is larger than {} MiB.",
+                coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+            ));
+        }
+        let data =
+            std::fs::read(&cur).map_err(|e| format!("Couldn't read {}: {e}", cur.display()))?;
+        let actual_len = u64::try_from(data.len()).unwrap_or(u64::MAX);
+        if bytes.saturating_add(actual_len) > coursecraft_course::WEB_MAX_BYTES {
+            return Err(format!(
+                "The folder is larger than {} MiB.",
+                coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+            ));
+        }
+        bytes = bytes.saturating_add(actual_len);
+        files.push((key, data));
+    }
+
+    Ok(WebFolderImport {
+        path,
+        entry: entry.to_owned(),
+        files,
+    })
+}
+
+/// Copy a local PDF file into `media/web/<name>/` as a single-file web object.
+///
+/// # Errors
+/// Returns a sentence when the file cannot be read, is not a `.pdf` file, has
+/// an unsafe or non-UTF-8 name, or exceeds [`coursecraft_course::WEB_MAX_BYTES`].
+pub fn import_web_pdf(file: &Path, existing: &[String]) -> Result<WebFolderImport, String> {
+    let metadata = std::fs::symlink_metadata(file)
+        .map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    let file_type = metadata.file_type();
+    if file_type.is_symlink() || !file_type.is_file() {
+        return Err(format!("{} is not a regular file.", file.display()));
+    }
+
+    let Some(os_name) = file.file_name() else {
+        return Err("The chosen path has no file name.".to_owned());
+    };
+    let Some(entry) = os_name.to_str() else {
+        return Err("The file name is not valid UTF-8.".to_owned());
+    };
+    if entry.starts_with('.') {
+        return Err("Hidden files starting with '.' can't be imported.".to_owned());
+    }
+    let is_pdf = Path::new(entry)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+    if !is_pdf {
+        return Err("Choose a .pdf file.".to_owned());
+    }
+    if !is_safe_relative_path(entry) {
+        return Err(format!(
+            "The name {entry:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
+        ));
+    }
+    if metadata.len() > coursecraft_course::WEB_MAX_BYTES {
+        return Err(format!(
+            "The file is larger than {} MiB.",
+            coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+
+    let raw_stem = file
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("pdf");
+    let path = allocate_web_path(raw_stem, existing);
+    let entry_key = format!("{path}/{entry}");
+    if !is_safe_relative_path(&entry_key) {
+        return Err(format!(
+            "The name {entry:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
+        ));
+    }
+
+    let bytes =
+        std::fs::read(file).map_err(|e| format!("Couldn't read {}: {e}", file.display()))?;
+    let actual_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if actual_len > coursecraft_course::WEB_MAX_BYTES {
+        return Err(format!(
+            "The file is larger than {} MiB.",
+            coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+
+    Ok(WebFolderImport {
+        path,
+        entry: entry.to_owned(),
+        files: vec![(entry_key, bytes)],
+    })
+}
+
+fn extract_html_src_href_refs(html: &str) -> Vec<String> {
+    let bytes = html.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let matched_len = if bytes
+            .get(i..i + 4)
+            .is_some_and(|s| s.eq_ignore_ascii_case(b"href"))
+        {
+            4
+        } else if bytes
+            .get(i..i + 3)
+            .is_some_and(|s| s.eq_ignore_ascii_case(b"src"))
+        {
+            3
+        } else {
+            i += 1;
+            continue;
+        };
+        if i > 0 {
+            let prev = bytes[i - 1];
+            if prev.is_ascii_alphanumeric() || prev == b'-' || prev == b'_' || prev == b':' {
+                i += 1;
+                continue;
+            }
+        }
+        let mut j = i + matched_len;
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if j >= bytes.len() || bytes[j] != b'=' {
+            i += matched_len;
+            continue;
+        }
+        j += 1;
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if j >= bytes.len() {
+            break;
+        }
+        let quote = bytes[j];
+        let (start, end, next_i) = if quote == b'"' || quote == b'\'' {
+            let start = j + 1;
+            let mut k = start;
+            while k < bytes.len() && bytes[k] != quote {
+                k += 1;
+            }
+            if k >= bytes.len() {
+                break;
+            }
+            (start, k, k + 1)
+        } else {
+            let start = j;
+            let mut k = start;
+            while k < bytes.len()
+                && !bytes[k].is_ascii_whitespace()
+                && bytes[k] != b'>'
+                && !(bytes[k] == b'/' && bytes.get(k + 1) == Some(&b'>'))
+            {
+                k += 1;
+            }
+            (start, k, k)
+        };
+        if let Some(raw) = html.get(start..end) {
+            out.push(raw.replace("&amp;", "&"));
+        }
+        i = next_i;
+    }
+    out
+}
+
+fn normalize_local_ref(raw: &str) -> Option<Vec<&str>> {
+    let mut val = raw.trim();
+    if let Some((before, _)) = val.split_once('#') {
+        val = before;
+    }
+    if let Some((before, _)) = val.split_once('?') {
+        val = before;
+    }
+    val = val.trim();
+    if val.is_empty() || val.starts_with('#') || val.starts_with('/') {
+        return None;
+    }
+    if let Some(colon) = val.find(':')
+        && val.find('/').is_none_or(|slash| colon < slash)
+    {
+        return None;
+    }
+    while let Some(rest) = val.strip_prefix("./") {
+        val = rest;
+    }
+    if val.is_empty() {
+        return None;
+    }
+    let mut segments = Vec::new();
+    for seg in val.split('/') {
+        if seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.starts_with('.')
+            || seg.contains('\\')
+            || seg.contains(':')
+            || seg.contains('"')
+            || seg.chars().any(char::is_control)
+        {
+            return None;
+        }
+        segments.push(seg);
+    }
+    (!segments.is_empty()).then_some(segments)
+}
+
+enum CollectWebError {
+    Cap(String),
+    Other(String),
+}
+
+impl CollectWebError {
+    fn into_string(self) -> String {
+        match self {
+            Self::Cap(msg) | Self::Other(msg) => msg,
+        }
+    }
 }
 
 /// How deep a web folder may nest before it is refused.
@@ -690,21 +1121,24 @@ fn collect_web_folder(
     depth: usize,
     files: &mut Vec<MediaItem>,
     bytes: &mut u64,
-) -> Result<(), String> {
+) -> Result<(), CollectWebError> {
     if depth > WEB_MAX_DEPTH {
-        return Err(format!(
+        return Err(CollectWebError::Cap(format!(
             "The folder is nested more than {WEB_MAX_DEPTH} levels deep."
-        ));
+        )));
     }
-    let entries = std::fs::read_dir(dir)
-        .map_err(|e| format!("Couldn't read the folder {}: {e}", dir.display()))?;
+    let entries = std::fs::read_dir(dir).map_err(|e| {
+        CollectWebError::Other(format!("Couldn't read the folder {}: {e}", dir.display()))
+    })?;
     let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
 
     for entry in entries {
         let name = entry.file_name();
         let Some(name) = name.to_str() else {
-            return Err("The folder contains a file name that is not valid UTF-8.".to_owned());
+            return Err(CollectWebError::Other(
+                "The folder contains a file name that is not valid UTF-8.".to_owned(),
+            ));
         };
         if name.starts_with('.') {
             continue;
@@ -718,9 +1152,9 @@ fn collect_web_folder(
         }
         let next_prefix = format!("{prefix}/{name}");
         if !is_safe_relative_path(&next_prefix) {
-            return Err(format!(
+            return Err(CollectWebError::Other(format!(
                 "The name {name:?} can't be used in a project (it has a character such as : or \" in it). Rename it and try again."
-            ));
+            )));
         }
         if file_type.is_dir() {
             collect_web_folder(&entry.path(), &next_prefix, depth + 1, files, bytes)?;
@@ -730,25 +1164,35 @@ fn collect_web_folder(
             continue;
         }
         if files.len() >= coursecraft_course::WEB_MAX_FILES {
-            return Err(format!(
+            return Err(CollectWebError::Cap(format!(
                 "The folder has more than {} files.",
                 coursecraft_course::WEB_MAX_FILES
-            ));
+            )));
         }
         // Check the size before the file is read, so one huge file is never held in memory.
         let declared = entry
             .metadata()
-            .map_err(|e| format!("Couldn't read {}: {e}", entry.path().display()))?
+            .map_err(|e| {
+                CollectWebError::Other(format!("Couldn't read {}: {e}", entry.path().display()))
+            })?
             .len();
         if bytes.saturating_add(declared) > coursecraft_course::WEB_MAX_BYTES {
-            return Err(format!(
+            return Err(CollectWebError::Cap(format!(
                 "The folder is larger than {} MiB.",
                 coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
-            ));
+            )));
         }
-        let data = std::fs::read(entry.path())
-            .map_err(|e| format!("Couldn't read {}: {e}", entry.path().display()))?;
-        *bytes = bytes.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
+        let data = std::fs::read(entry.path()).map_err(|e| {
+            CollectWebError::Other(format!("Couldn't read {}: {e}", entry.path().display()))
+        })?;
+        let actual = u64::try_from(data.len()).unwrap_or(u64::MAX);
+        if bytes.saturating_add(actual) > coursecraft_course::WEB_MAX_BYTES {
+            return Err(CollectWebError::Cap(format!(
+                "The folder is larger than {} MiB.",
+                coursecraft_course::WEB_MAX_BYTES / (1024 * 1024)
+            )));
+        }
+        *bytes = bytes.saturating_add(actual);
         files.push((next_prefix, data));
     }
     Ok(())
@@ -792,6 +1236,24 @@ pub fn pick_video_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_web_folder() -> Option<PathBuf> {
     rfd::FileDialog::new().pick_folder()
+}
+
+/// Open a native file picker dialog to select an HTML file for a web object.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_web_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("HTML (*.html, *.htm)", &["html", "htm"])
+        .pick_file()
+}
+
+/// Open a native file picker dialog to select a PDF file for a web object.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_web_pdf_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("PDF (*.pdf)", &["pdf"])
+        .pick_file()
 }
 
 /// Open a native file picker dialog to select a Lottie animation.

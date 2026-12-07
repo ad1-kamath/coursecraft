@@ -8,6 +8,7 @@ mod questions;
 mod theme;
 mod triggers;
 mod types;
+mod web_url;
 
 pub use objects::{
     Align, AnimEffect, Animation, Autofit, CellBorders, ConnectorStyle, Cue,
@@ -61,3 +62,4 @@ pub use types::{
     TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef, fill,
     is_language_tag_valid, is_valid_trigger_key, script_unsupported,
 };
+pub use web_url::normalize_web_url;

@@ -331,6 +331,7 @@ fn check_action(
         } => check_set_variable(course, cx, slide, variable, *op, value.as_ref()),
         Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object } => {
             if object == crate::BACKGROUND_AUDIO_ID {
                 if course.background_audio.is_none() {

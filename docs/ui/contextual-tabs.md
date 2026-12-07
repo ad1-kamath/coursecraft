@@ -6,7 +6,7 @@
 > `CONTEXT_TABS` in `crates/ui-egui/src/ribbon/spec.rs`; `ribbon/contextual.rs` decides which ones
 > the selection shows and runs the controls that act on the selected object. The coloured caption
 > sits in the tab strip, left of its tabs. Built features that the ribbon doesn't reach yet are
-> drawn disabled with "Not available yet: ribbon wiring (use the Format inspector…)"; the ↘
+> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use the Format inspector)", "(use the Format inspector's media rows)" or "(use the Question panel)"; the ↘
 > launchers open the matching settings panel or the Format inspector. **Slide Master mode is
 > built** (2026-11-24): Master View opens on the Slide Master tab and the strip shows only Home,
 > Insert, Transitions, Animations, View and Help beside it (`MASTER_TAB`, `MASTER_STRIP`);
@@ -53,7 +53,7 @@ Modes replace the tab strip:
 | | Change Shape | SS | `object.update` `{shape}` | ⛔ | keep size and format, change geometry |
 | | Edit Points | S | `ContextOp::EditPoints` | ✅ | a freeform (path) selected; not a `bezier` path (an imported vector graphic), which is moved and resized by its frame |
 | | Text Box | S | `object.add` `{text}` | ✅ | |
-| Shape Styles ↘ | style gallery | G | `object.apply_style` | ✅ | drawn disabled until the galleries; ↘ opens the Shape Style panel |
+| Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Shape Style panel, which sets fill, outline and effects |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens the Shape Style panel at Outline |
 | | Shape Effect | SS | `object.set_shadow`, `object.set_glow` | 🟡 | opens the Shape Style panel; ▸ Shadow ✅, Glow ✅, Reflection ⛔, Soft Edges ⛔ |
@@ -74,7 +74,7 @@ Modes replace the tab strip:
 | | Align Icon | SS | `object.update` `{icon_align}` | ⛔ | left, right, top, bottom, centre |
 | | Icon Colour | SS | `object.update` `{icon_color}` | ⛔ | |
 | | Remove Icon | S | `object.update` `{icon: null}` | ⛔ | |
-| Button Styles ↘ | Format inspector (label, fill, text) | G | `object.apply_style` | ✅ | Shape Style only styles shapes (N94); button text formatting (font, size, colour, alignment, wrap, direction, insets) is available in the Format inspector, Text panel, and Home ribbon |
+| Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Format inspector. Shape Style only styles shapes (N94); button text formatting (font, size, colour, alignment, wrap, direction, insets) is available in the Format inspector, Text panel, and Home ribbon |
 | | Button Fill | SS | Format inspector Fill row | ✅ | |
 | | Button Border | SS | button borders | ⛔ | a button has no outline yet; drawn disabled (N94) |
 | | Button Effects | SS | as Shape Effect | ✅ | |
@@ -91,13 +91,13 @@ already creates them (M29), check the set matches.
 |---|---|---|---|---|---|
 | Adjust | Brightness | SS | — | ⛔ | |
 | | Contrast | SS | — | ⛔ | (`contrast` in code is the accessibility checker) |
-| | Recolour | SS | `course.recolor` | 🟡 | recolours SVG/icons; photos ⛔ |
+| | Recolour | SS | `course.recolor` | ⛔ | drawn disabled ("recolouring photos"); recolouring SVG and icons is done from the Format inspector |
 | | Replace Picture | SS | `object.update` `{src}` | ✅ | from a file (▾ From Media Library ⛔); a picture of another shape opens the Replace picture dialog (`replace_crop.rs`): Crop to fit (drag and size the kept area, `{crop}`) or Keep picture's shape (`object.set_frame`), one undo step |
 | | Reset Picture | SS | `object.set_crop` (clear) + reset size | ✅ | clears the crop, back to the picture's own size |
 | | Save as Picture | S | `ui:media.export` | ✅ | saves the picture file to disk (a download on the web) |
 | Picture Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | frames, bevels: needs picture style presets |
 | | Picture Shape | SS | `object.set_crop` `{mask}` | ⛔ | crop to shape |
-| | Picture Border | SS | `object.update` `{outline}` | ✅ | drawn disabled: ribbon wiring (Format inspector) |
+| | Picture Border | SS | `object.update` `{outline}` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | | Picture Effects | SS | `object.set_shadow`, `object.set_glow` | ⛔ | drawn disabled (ribbon wiring, Format inspector) | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Zoom Picture | L | `object.update` `{zoom_on_click}` | ⛔ | learner clicks to enlarge |
@@ -111,14 +111,14 @@ Mirrors Audio Tools plus video specifics.
 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
-| Play | Preview | L | `ui:media.preview` | ✅ |
-| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ |
-| | Video Editor (trim) | L | `object.set_media` `{trim}` | 🟡 |
+| Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
+| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Video Editor (trim) | L | `object.set_media` `{trim}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
 | | Show Video: On Slide / In New Window | C | `object.set_media` | ⛔ |
-| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ✅ |
-| | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ✅ |
+| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Compression | C | — | ⛔ |
 | Closed Captions | Add / Import / Export / Delete | | `object.set_captions` | 🟡 Import Captions ✅ wired (WebVTT or SRT; SRT is stored as WebVTT) |
 | Cue points | Add Cue / Question at time | | `video.add_cue`, `video.add_question_cue` | ⛔ (no ribbon control; cues are added in the timeline) |
@@ -128,9 +128,9 @@ Mirrors Audio Tools plus video specifics.
 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
-| Play | Preview | L | `ui:media.preview` | ✅ |
-| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ |
-| | Audio Editor | L | `ui:audioEditor` | 🟡 trim ✅, edit waveform ⛔ |
+| Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
+| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Audio Editor | L | `ui:audioEditor` | ⛔ drawn disabled: use the Format inspector's media rows (trim is there) |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |
 | | Compression | C | — | ⛔ |
@@ -203,13 +203,26 @@ them.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Feedback | Feedback Layouts | LS | — | ⛔ | |
-| Display | Feedback: By Question / By Choice / None | C | `question.set` `{feedback}` | 🟡 | per-choice feedback to verify |
+| Display | Feedback: By Question / By Choice / None | C | `question.set` `{feedback}` | ⛔ | drawn disabled: use the Question panel |
 | | Shuffle: Answers / None | C | `question.set` `{shuffle}` | ✅ | Shuffle Answers toggle, wired |
-| | Results Slide | C | `question.set` `{results}` | ✅ | |
-| Scoring | Score: By Question / By Choice | C | `question.set` `{scoring}` | 🟡 | |
-| | Attempts | C | `question.set` `{attempts}` | ✅ | |
-| AI | Edit Question / Insert Question | L | — | ⛔ | an Edit Question button opens the Question panel |
+| | Results Slide | C | `question.set` `{results}` | ⛔ | drawn disabled: use the Question panel |
+| Scoring | Score: By Question / By Choice | C | `question.set` `{scoring}` | ⛔ | drawn disabled: use the Question panel |
+| | Attempts | C | `question.set` `{attempts}` | ⛔ | drawn disabled: use the Question panel |
+| Question | Edit Question | L | `ContextOp::QuestionPanel` | ✅ | opens the Question panel; the group is called Question in the ribbon. Insert Question has no ribbon control (⛔, not drawn) |
 | Publish | Player / Preview / Publish | | | ✅ | |
+
+**Question panel, placing text and answers (multiple choice, multiple response, true/false, likert).**
+On the canvas the drawn question text and each answer row are items: click one to pick it
+(a dashed outline shows on all of them while no object is selected), drag to move it, drag a
+handle to resize it; each drag ends in one undo step (`question.set_prompt_frame` or
+`question.set_choice_frame`). The Question panel's Choices line has **Reset layout**
+(`question.reset_layout`), disabled with "Nothing has been moved" until something was placed, and
+each answer has a **Use text box…** picker (`question.set_choice_object`) listing the base-layer
+text and button objects that are free (no click trigger, not draggable, not used by another answer
+or as the prompt object) plus None; while the slide has nothing to offer, one disabled line under the
+answers reads "Use text box… (add one first)", with the reason (add a text box or button to the slide) on hover (the docked panel
+is short, so there is no row per answer). Picked handles show the same resize cursors as objects. An
+answer drawn by a text box has no canvas item of its own: the text box is an ordinary object.
 
 The right panel gains a **Question** pane with a **Form View | Slide View** toggle (today
 `question.rs` shows the question editor in the inspector).
@@ -246,7 +259,8 @@ Master View keeps the bottom Triggers and States panels: they edit the master's 
 | | Title | K | — | ⛔ |
 | Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery |
 | | Colours / Fonts | SS | as Design | as Design |
-| Background ↘ | Background Styles, Hide Background Graphics | | as Design | as Design |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (use the Slide inspector) |
+| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ⛔ drawn disabled ("hiding the master's graphics on one slide") |
 | Close | Close Master View | L | `ui:view.slide` | ✅ wired |
 
 ## Feedback Layouts tab
@@ -262,7 +276,7 @@ feedback layers (today generated by `question.add_feedback_layers`).
 | Preview | Select | LS | `ui:preview.scope` | ✅ This Slide / This Scene / Entire Course |
 | | Replay | LS | `ui:preview.replay` | 🟡 ▾ Replay Slide, Replay Scene, Replay Course |
 | | Edit Slide | L | `ui:preview.edit` | ⛔ close preview on the current slide |
-| | Inspect | L | `ui:preview.inspect` | ⛔ variables and trigger log (the simulator has the data) |
+| | Inspect | L | keys F2, F3, F4 in `preview.rs` | ✅ effect log (F2), variables (F3) and "Why?" (F4) side panels; no ribbon action id |
 | (right) | Desktop / Tablet landscape / Tablet portrait / Phone landscape / Phone portrait | T×5 | `ui:preview.device` | ⛔ |
 | | Settings ⚙ | S | `ui:preview.settings` | ⛔ |
 

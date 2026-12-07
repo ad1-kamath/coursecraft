@@ -1,4 +1,4 @@
-//! Objects of one published layer (M78 Task 4): kinds, places, text, pictures, shapes, groups,
+//! Objects of one published layer (M83 Task 4): kinds, places, text, pictures, shapes, groups,
 //! scroll areas and media. Timeline, states and animations are applied by
 //! [`super::timeline::apply`] before the final check.
 //!

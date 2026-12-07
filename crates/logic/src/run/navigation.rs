@@ -111,6 +111,7 @@ impl<'c> Player<'c> {
         }
         self.st.media_playback.clear();
         self.st.media_clocks.clear();
+        self.st.media_pending_seek.clear();
         self.st.cue_progress.clear();
         self.st.cue_held.clear();
         self.st.cue_layers.clear();
@@ -310,6 +311,7 @@ impl<'c> Player<'c> {
                 base_layer_clocks: self.st.layer_clocks.clone(),
                 base_media_playback: self.st.media_playback.clone(),
                 base_media_clocks: self.st.media_clocks.clone(),
+                base_media_pending_seek: self.st.media_pending_seek.clone(),
                 base_running_paths: self.st.running_paths.clone(),
                 base_object_offsets: self.st.object_offsets.clone(),
                 base_object_rotations: self.st.object_rotations.clone(),
@@ -416,6 +418,8 @@ impl<'c> Player<'c> {
         self.st.epoch = self.st.epoch.wrapping_add(1);
         self.st.slide = idx;
         self.refresh_slide_cache();
+        // The learner's pause belongs to the slide they paused on.
+        self.st.player_paused = false;
         self.st.base = Clock::default();
         self.st.visible_layers.clear();
         self.st.layer_clocks.clear();
@@ -438,6 +442,7 @@ impl<'c> Player<'c> {
         self.st.intersecting_pairs.clear();
         self.st.media_playback.clear();
         self.st.media_clocks.clear();
+        self.st.media_pending_seek.clear();
         self.st.cue_progress.clear();
         self.st.cue_held.clear();
         self.st.cue_layers.clear();
@@ -498,6 +503,7 @@ impl<'c> Player<'c> {
         self.st.layer_clocks = lb.base_layer_clocks;
         self.st.media_playback = lb.base_media_playback;
         self.st.media_clocks = lb.base_media_clocks;
+        self.st.media_pending_seek = lb.base_media_pending_seek;
         self.st.running_paths = lb.base_running_paths;
         self.st.running_emphasis.clear();
         self.st.object_offsets = lb.base_object_offsets;
@@ -519,13 +525,30 @@ impl<'c> Player<'c> {
         self.st.cue_layers = lb.base_cue_layers;
         self.check_intersections(&mut Queue::new());
         if resume_media {
-            for (object, state) in &self.st.media_playback {
-                if *state == MediaPlaybackState::Playing {
-                    out.push(Effect::Media {
-                        object: object.clone(),
-                        op: MediaOp::Play,
-                    });
-                }
+            let playing: Vec<String> = self
+                .st
+                .media_playback
+                .iter()
+                .filter(|(_, state)| **state == MediaPlaybackState::Playing)
+                .map(|(object, _)| object.clone())
+                .collect();
+            for object in playing {
+                out.push(Effect::Media {
+                    object: object.clone(),
+                    op: MediaOp::Play,
+                });
+                self.release_pending_seek(&object, out);
+            }
+            // The learner's pause ended when the lightbox opened, so media it was
+            // holding resumes now (unless the author's hold still applies).
+            if self
+                .st
+                .media_playback
+                .values()
+                .any(|state| *state == MediaPlaybackState::PausedByPlayer)
+            {
+                self.st.player_paused = true;
+                self.set_player_paused(false, out);
             }
         }
     }

@@ -305,6 +305,16 @@ impl Course {
             if !cx.should_stop() {
                 check_bank_slide(&mut cx, slide);
             }
+            if !cx.should_stop()
+                && let Some(rule) = slide
+                    .player
+                    .as_ref()
+                    .and_then(|overrides| overrides.next_requires.as_ref())
+            {
+                cx.with_field("player", |cx| {
+                    cx.with_field("next_requires", |cx| check_next_rule(self, cx, rule));
+                });
+            }
             return cx.issues.into_iter().next();
         }
         if let Some(rule) = slide
@@ -391,6 +401,10 @@ impl Course {
             return;
         }
         check_banks(self, cx, &mut all_slide_ids);
+        if cx.should_stop() {
+            return;
+        }
+        check_slide_uids(self, cx);
         if cx.should_stop() {
             return;
         }
@@ -1408,6 +1422,73 @@ fn check_next_rules(course: &Course, cx: &mut Ctx<'_>) {
                 }
             }
         }
+    }
+    for (bi, bank) in course.banks.iter().enumerate() {
+        for (li, slide) in bank.slides.iter().enumerate() {
+            if let Some(rule) = slide
+                .player
+                .as_ref()
+                .and_then(|overrides| overrides.next_requires.as_ref())
+            {
+                cx.with_field_index("banks", bi, |cx| {
+                    cx.with_field_index("slides", li, |cx| {
+                        cx.with_field("player", |cx| {
+                            cx.with_field("next_requires", |cx| check_next_rule(course, cx, rule));
+                        });
+                    });
+                });
+                if cx.should_stop() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// Slides name saved learner progress by `uid`, so a stored uid should be unique
+/// across scene and bank slides. A warning, not an error: a slide inserted from the
+/// template library keeps the uid it was saved with, and that must stay possible.
+fn check_slide_uids(course: &Course, cx: &mut Ctx<'_>) {
+    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+    for (si, scene) in course.scenes.iter().enumerate() {
+        for (li, slide) in scene.slides.iter().enumerate() {
+            if is_uid_duplicate(&mut seen, slide) {
+                cx.with_field_index("scenes", si, |cx| {
+                    cx.with_field_index("slides", li, |cx| {
+                        cx.warn(format!("duplicate slide uid {:?}; saved learner progress cannot tell these slides apart", slide.uid));
+                    });
+                });
+                if cx.should_stop() {
+                    return;
+                }
+            }
+        }
+    }
+    for (bi, bank) in course.banks.iter().enumerate() {
+        for (li, slide) in bank.slides.iter().enumerate() {
+            if is_uid_duplicate(&mut seen, slide) {
+                cx.with_field_index("banks", bi, |cx| {
+                    cx.with_field_index("slides", li, |cx| {
+                        cx.warn(format!("duplicate slide uid {:?}; saved learner progress cannot tell these slides apart", slide.uid));
+                    });
+                });
+                if cx.should_stop() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// True when `slide`'s stored uid was already used by a slide with a different
+/// id. Two slides sharing an id are reported by the duplicate-id check instead.
+fn is_uid_duplicate<'a>(seen: &mut BTreeMap<&'a str, &'a str>, slide: &'a Slide) -> bool {
+    if slide.uid.is_empty() {
+        return false;
+    }
+    match seen.insert(slide.uid.as_str(), slide.id.as_str()) {
+        Some(first_id) => first_id != slide.id,
+        None => false,
     }
 }
 

@@ -47,6 +47,8 @@ pub mod find;
 pub mod fonts;
 #[cfg(test)]
 mod import_resize_tests;
+pub mod kokoro_voice;
+pub mod system_voice;
 #[macro_use]
 pub mod i18n;
 pub mod doc_tabs;
@@ -61,8 +63,8 @@ pub mod size_panel;
 pub mod ui_state;
 pub use ui_state::{
     ActiveArea, AuditFindingSummary, CourseUiState, CropSession, DrawTool, InlineEditSelection,
-    MediaRefsCache, PlacementTool, PropertiesListCache, RESTRICTED_FONT_NOTE, StateEditSession,
-    SyncRevision, SystemFontChoice, UiState, ValidationIssueSummary,
+    MediaRefsCache, PendingWebFolder, PlacementTool, PropertiesListCache, RESTRICTED_FONT_NOTE,
+    StateEditSession, SyncRevision, SystemFontChoice, UiState, ValidationIssueSummary,
 };
 #[allow(unused_imports)]
 pub(crate) use ui_state::{CanvasComposeCache, InlineEditTargetRef, NudgeBurst};
@@ -106,6 +108,7 @@ pub mod shape_gallery;
 pub mod shortcuts;
 #[cfg(test)]
 pub(crate) use shortcuts::registry_shortcuts;
+pub mod renderer;
 pub mod slide_size_dialog;
 pub mod slides;
 pub mod snap;
@@ -240,6 +243,8 @@ mod idle_tests;
 #[cfg(test)]
 mod issue8_timeline_group_tests;
 #[cfg(test)]
+mod kokoro_voice_tests;
+#[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
 mod m25_input_tests;
@@ -328,6 +333,10 @@ mod m69_s9_tests;
 #[cfg(test)]
 mod m76_master_panels_tests;
 #[cfg(test)]
+mod m77_question_canvas_tests;
+#[cfg(test)]
+mod m78_more_panels_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod neon_editor_fix_tests;
@@ -365,6 +374,8 @@ mod spell_check_tests;
 mod spotlight_ui_tests;
 #[cfg(test)]
 mod style_toggles_tests;
+#[cfg(test)]
+mod system_voice_tests;
 #[cfg(test)]
 mod templates_tests;
 #[cfg(test)]
@@ -471,6 +482,7 @@ pub use interaction_gallery::{
     show_interaction_gallery_window,
 };
 pub use interaction_insert::{insert_marker, insert_scroll_panel};
+pub use kokoro_voice::{KokoroInstall, KokoroState, KokoroVoiceChoice};
 pub use layers::{
     LAYER_ROW_HEIGHT, LAYERS_PANEL_NARROW_BELOW, LAYERS_PANEL_NARROW_WIDTH, LAYERS_PANEL_WIDTH,
     LayerRename, LayerRowDrag, LayerSettingsState, LayerSettingsTarget, LayersState,
@@ -509,6 +521,7 @@ pub use spell_check::{
 };
 pub use states::{SUGGESTED_STATE_NAMES, StateEditBuffer, StatesState};
 pub use status::{STATUS_BAR_HEIGHT, navigate_to_issue_path, show_status_bar};
+pub use system_voice::{SystemVoice, SystemVoicesState, VoicePlatform};
 pub use theme_dialog::{ThemeDialogState, show_theme_dialog_window};
 pub use timeline::{
     BottomTab, PLAYHEAD_SNAP_PX, TIMELINE_HEADER_HEIGHT, TIMELINE_PANEL_HEIGHT,
@@ -852,6 +865,11 @@ impl Editor {
     /// Set the unit font sizes are shown in.
     pub fn set_text_unit(&mut self, unit: text_units::TextUnit) {
         self.ui.prefs.text_unit = unit;
+    }
+
+    /// Show the saved graphics renderer choice in Preferences.
+    pub fn set_renderer(&mut self, renderer: renderer::RendererPref) {
+        self.ui.prefs.renderer = renderer;
     }
 
     /// Resolve the active editor [`coursecraft_render::PerfProfile`] for the current course and device.
@@ -1259,6 +1277,13 @@ impl Editor {
     /// Append a raw media entry directly into the editor's media store.
     pub fn add_raw_media(&mut self, name: String, bytes: std::sync::Arc<[u8]>) {
         self.media.push(name, bytes);
+    }
+
+    /// Open the Insert ▸ Web object dialog in the folder entry-picker view.
+    pub fn open_web_entry_picker(&mut self, pending: PendingWebFolder) {
+        self.ui.web_pending_folder = Some(pending);
+        self.ui.web_error = None;
+        self.ui.show_web_window = true;
     }
 
     /// Return the bytes of media entry `src`, if present.

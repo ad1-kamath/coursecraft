@@ -2627,20 +2627,152 @@ fn question_hotspot_lifecycle_and_undo() {
     assert_eq!(quiz(&s).regions.len(), 2);
 }
 
+fn add_rect(s: &mut Session, x: f64) -> String {
+    ok(
+        s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#ff0000" },
+            "frame": { "x": x, "y": 200.0, "w": 100.0, "h": 100.0 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn question_update_drag_item_refuses_a_clickable_new_item() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let submit = s
+        .course
+        .slide("slide1")
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| o.name == "Submit")
+        .unwrap()
+        .id
+        .clone();
+    let first = quiz(&s).drag_items[0].clone();
+    let before = s.course.clone();
+    assert!(
+        s.execute(
+            "question.update_drag_item",
+            &json!({ "slide": "slide1", "item": first.item, "target": first.target, "new_item": submit })
+        )
+        .is_err()
+    );
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn question_set_kind_drag_drop_never_picks_the_submit_button() {
+    let mut s = Session::blank("Title");
+    ok(&mut s, "question.insert", json!({ "slide": "slide1" }));
+    let submit = s.course.slide("slide1").unwrap().objects[0].id.clone();
+    let a = add_rect(&mut s, 100.0);
+    let b = add_rect(&mut s, 400.0);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let q = quiz(&s);
+    assert_eq!(q.drag_items[0].item, a);
+    assert_eq!(q.drag_items[0].target, b);
+    assert!(!q.drag_items.iter().any(|d| d.item == submit));
+    assert!(!q.drop_targets.contains(&submit));
+}
+
+#[test]
+fn question_set_kind_drag_drop_adds_placeholders_on_an_empty_slide() {
+    let mut s = Session::blank("Title");
+    ok(&mut s, "question.insert", json!({ "slide": "slide1" }));
+    let submit = s.course.slide("slide1").unwrap().objects[0].id.clone();
+    // Only the submit button and one ordinary object: not enough for a pair.
+    let only = add_rect(&mut s, 100.0);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let q = slide.question.as_ref().unwrap();
+    assert_ne!(q.drag_items[0].item, submit);
+    assert_ne!(q.drop_targets[0], submit);
+    let name = |id: &str| slide.object(id).unwrap().0.name.clone();
+    assert_eq!(name(&q.drag_items[0].item), "Drag me");
+    assert_eq!(name(&q.drop_targets[0]), "Drop target");
+    assert!(slide.object(&only).is_some());
+    assert!(s.course.is_playable());
+}
+
+#[test]
+fn question_set_kind_away_from_drag_drop_resets_drop_states_on_submit() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    ok(
+        &mut s,
+        "question.set_drag_options",
+        json!({ "slide": "slide1", "drop_states_on_submit": true }),
+    );
+    assert!(quiz(&s).drop_states_on_submit);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "true_false" }),
+    );
+    assert!(!quiz(&s).drop_states_on_submit);
+}
+
+#[test]
+fn question_update_drag_item_can_change_the_dragged_object() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let spare = add_rect(&mut s, 700.0);
+    let first = quiz(&s).drag_items[0].clone();
+    ok(
+        &mut s,
+        "question.update_drag_item",
+        json!({ "slide": "slide1", "item": first.item, "target": first.target, "new_item": spare }),
+    );
+    assert_eq!(quiz(&s).drag_items[0].item, spare);
+    // The target, the old item's replacement and unknown objects are refused.
+    for bad in [first.target.clone(), "nope".to_owned()] {
+        assert!(
+            s.execute(
+                "question.update_drag_item",
+                &json!({ "slide": "slide1", "item": spare, "target": first.target, "new_item": bad })
+            )
+            .is_err()
+        );
+    }
+    assert_eq!(quiz(&s).drag_items[0].item, spare);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(quiz(&s).drag_items[0].item, first.item);
+}
+
 #[test]
 fn question_drag_drop_lifecycle_and_undo() {
     use coursecraft_course::QuestionKind;
     let mut s = mc_session();
-    // Cannot switch to drag_drop with < 2 objects on the slide (0 initially)
-    assert!(
-        s.execute(
-            "question.set_kind",
-            &json!({ "slide": "slide1", "kind": "drag_drop" })
-        )
-        .is_err()
-    );
-
-    // Add 1 object; still < 2 so it must still fail
+    // (Switching with fewer than two usable objects adds placeholders; see
+    // `question_set_kind_drag_drop_adds_placeholders_on_an_empty_slide`.)
     let _obj1 = ok(
         &mut s,
         "object.add",
@@ -2653,14 +2785,6 @@ fn question_drag_drop_lifecycle_and_undo() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        s.execute(
-            "question.set_kind",
-            &json!({ "slide": "slide1", "kind": "drag_drop" })
-        )
-        .is_err()
-    );
-
     // Add a second object so there are 2 objects
     let obj2 = ok(
         &mut s,
@@ -4112,6 +4236,23 @@ fn question_add_try_again_layer_creates_layer_button_and_undoes() {
 
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(s.course, before);
+}
+
+#[test]
+fn fresh_drag_drop_question_has_no_control_name_audit_errors() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let report = s.course.audit();
+    let bad: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.check == "control-name")
+        .collect();
+    assert!(bad.is_empty(), "{bad:?}");
 }
 
 #[test]
@@ -6179,6 +6320,7 @@ fn set_web_source_changes_kind_and_undoes_in_one_step() {
                 url: "https://example.com".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6206,6 +6348,7 @@ fn set_web_source_changes_kind_and_undoes_in_one_step() {
                 entry: "index.html".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
     assert_eq!(s.undo_len(), before + 1);
@@ -6224,6 +6367,7 @@ fn set_web_source_changes_kind_and_undoes_in_one_step() {
                 url: "https://example.com".into()
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6281,6 +6425,7 @@ fn m55b_b42_set_web_trusted_toggles_folder_and_undoes() {
                 entry: "index.html".into(),
             },
             trusted: true,
+            single_file: false,
         }
     );
 
@@ -6299,6 +6444,7 @@ fn m55b_b42_set_web_trusted_toggles_folder_and_undoes() {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 }
@@ -6382,6 +6528,7 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
                 entry: "start.html".into(),
             },
             trusted: true,
+            single_file: false,
         }
     );
 
@@ -6409,6 +6556,7 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         }
     );
 
@@ -6440,6 +6588,137 @@ fn m55b_b42_set_web_source_resets_trusted_on_url_or_folder_change_keeps_on_entry
                 url: "https://example.com".into(),
             },
             trusted: false,
+            single_file: false,
+        }
+    );
+}
+
+#[test]
+fn m76_s2_set_web_source_normalizes_embed_code_and_links() {
+    let mut s = Session::blank("WebNormalize");
+    let id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "web", "source": { "type": "url", "url": "https://example.com" } },
+            "frame": { "x": 10, "y": 10, "w": 320, "h": 180 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    ok(
+        &mut s,
+        "object.set_web_source",
+        json!({
+            "slide": "slide1",
+            "object": id.clone(),
+            "source": {
+                "type": "url",
+                "url": r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=15"></iframe>"#
+            }
+        }),
+    );
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=15".into(),
+            },
+            trusted: false,
+            single_file: false,
+        }
+    );
+
+    ok(
+        &mut s,
+        "object.set_web_source",
+        json!({
+            "slide": "slide1",
+            "object": id.clone(),
+            "source": {
+                "type": "url",
+                "url": "https://drive.google.com/file/d/ABC_123/view?usp=sharing"
+            }
+        }),
+    );
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://drive.google.com/file/d/ABC_123/preview".into(),
+            },
+            trusted: false,
+            single_file: false,
+        }
+    );
+
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=15".into(),
+            },
+            trusted: false,
+            single_file: false,
+        }
+    );
+}
+
+#[test]
+fn m76_s2_object_add_normalizes_web_url() {
+    let mut s = Session::blank("WebAddNormalize");
+    let id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": {
+                "type": "web",
+                "source": { "type": "url", "url": "https://youtu.be/dQw4w9WgXcQ?t=90" }
+            },
+            "frame": { "x": 10, "y": 10, "w": 320, "h": 180 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(&id)
+            .unwrap()
+            .0
+            .kind,
+        coursecraft_course::ObjectKind::Web {
+            source: coursecraft_course::WebSource::Url {
+                url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90".into(),
+            },
+            trusted: false,
+            single_file: false,
         }
     );
 }
@@ -11372,7 +11651,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 210, "unexpected registry command count");
+    assert_eq!(cmds.len(), 214, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -12896,7 +13175,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 210);
+    assert_eq!(reg.len(), 214);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13228,6 +13507,25 @@ fn r5_01_registry_golden_lock() {
         ),
         ("question.set_markers", true, UndoScope::SingleSlide, false),
         (
+            "question.set_choice_frame",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.set_prompt_frame",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.set_choice_object",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        ("question.reset_layout", true, UndoScope::SingleSlide, false),
+        (
             "question.add_drag_item",
             true,
             UndoScope::SingleSlide,
@@ -13289,10 +13587,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 28_568, "registry golden table byte length");
+    assert_eq!(table.len(), 29_058, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        17_544_125_529_094_028_829,
+        10_029_367_556_937_806_004,
         "registry golden table FNV-1a hash"
     );
 }
@@ -17519,6 +17817,119 @@ fn view_set_last_publish_keeps_legacy_quality_and_starts_new_courses_at_scorm12(
         (saved.standard.as_str(), saved.image_quality),
         ("web", Some(70))
     );
+}
+
+#[test]
+fn m76_s4_toggle_media_cleanup_on_delete_and_remap_on_duplicate() {
+    let mut s = Session::blank("Test");
+    let slide_id = s.course.scenes[0].slides[0].id.clone();
+
+    ok(
+        &mut s,
+        "course.set_background_audio",
+        json!({ "src": "bg.mp3" }),
+    );
+    let vid_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide_id,
+            "kind": { "type": "video", "src": "v.mp4", "autoplay": false },
+            "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("vid id")
+        .to_owned();
+    let btn_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide_id,
+            "kind": { "type": "button", "label": "Toggle" },
+            "frame": { "x": 0.0, "y": 200.0, "w": 120.0, "h": 40.0 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("btn id")
+        .to_owned();
+
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": slide_id,
+            "trigger": {
+                "when": { "event": "click", "object": btn_id },
+                "action": { "action": "toggle_media", "object": vid_id }
+            }
+        }),
+    );
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": slide_id,
+            "trigger": {
+                "when": { "event": "click", "object": btn_id },
+                "action": { "action": "toggle_media", "object": "Course.BackgroundAudio" }
+            }
+        }),
+    );
+
+    // Duplicate the slide: the video target must be remapped to the new video id,
+    // while Course.BackgroundAudio must be preserved.
+    let dup_id = ok(&mut s, "slide.duplicate", json!({ "slide": slide_id }))["id"]
+        .as_str()
+        .expect("dup slide id")
+        .to_owned();
+    let dup_slide = s.course.slide(&dup_id).expect("dup slide");
+    let dup_vid_id = dup_slide
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Video { .. }))
+        .expect("dup video")
+        .id
+        .clone();
+    assert_ne!(dup_vid_id, vid_id);
+    assert!(dup_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object } if object == &dup_vid_id
+        )
+    }));
+    assert!(dup_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object }
+                if object == coursecraft_course::BACKGROUND_AUDIO_ID
+        )
+    }));
+
+    // Delete the original video: its toggle_media trigger is removed, and undo restores both.
+    ok(
+        &mut s,
+        "object.delete",
+        json!({ "slide": slide_id, "object": vid_id }),
+    );
+    let orig_slide = s.course.slide(&slide_id).expect("orig slide");
+    assert!(!orig_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object } if object == &vid_id
+        )
+    }));
+    assert_eq!(orig_slide.triggers.len(), 1);
+
+    s.undo().expect("undo delete");
+    let restored_slide = s.course.slide(&slide_id).expect("restored slide");
+    assert_eq!(restored_slide.triggers.len(), 2);
+    assert!(restored_slide.triggers.iter().any(|t| {
+        matches!(
+            &t.action,
+            coursecraft_course::Action::ToggleMedia { object } if object == &vid_id
+        )
+    }));
 }
 
 #[test]

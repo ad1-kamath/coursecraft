@@ -292,7 +292,7 @@ visible drawing that has no text on it. It is **alternative text, not visible te
 | `blocks[].style.listLevel`, `listStyle` | `listStyle` has `listType` (`none` or `bullet`), `listTypeFormat` (`plain`, `parentheses`, `period`), `bulletChar` (a code point), `bulletFont`, `color`, `size`, `start`, `bulletPicture` | 🟡 | bullets where the model has them |
 | `blocks[].style.tagType` | Paragraph role: `P`, `H1`, `H2`, `H3` | 🟡 | heading level where we have one |
 | `blocks[].style.baseSpanStyle`, `flowDirection` | A paragraph-level base style; text direction | 🟡 | base style |
-| `spans[].style.fontFamily` | The font name, sometimes a quoted list with a generated suffix ([Fonts](#fonts)) | 🟡 | M77 stand-ins |
+| `spans[].style.fontFamily` | The font name, sometimes a quoted list with a generated suffix ([Fonts](#fonts)) | 🟡 | M82 stand-ins |
 | `spans[].style.fontSize` | Font size in **points**: in every text of the samples, the drawn copy's `font-size` (pixels) is this value × 4/3 ✅ | ✅ | `size` in slide px (× 4/3) |
 | `spans[].style.fontIsBold`, `fontIsItalic`, `fontIsUnderline`, `fontIsStrikeout` | Booleans | 🟡 | bold, italic, underline, strike |
 | `spans[].style.foregroundColor`, `linkColor` | Text colour and link colour, `#rrggbb` | 🟡 | colour |

@@ -190,7 +190,7 @@ fn image_picker(
     let mut chosen = None;
     form.row(ui, label, |ui, _| {
         crate::widgets::styled_combo(ui, id, 160.0)
-            .selected_text(current.unwrap_or("None"))
+            .selected_text(current.unwrap_or(crate::tl!("None")))
             .show_ui(ui, |ui| {
                 for (src, _) in media {
                     if coursecraft_course::is_image_src(src)
@@ -212,7 +212,7 @@ fn image_picker(
             chosen = Some(ImageChoice::Add);
         }
         if ui
-            .add_enabled(current.is_some(), egui::Button::new("Clear"))
+            .add_enabled(current.is_some(), egui::Button::new(crate::tl!("Clear")))
             .on_disabled_hover_text(crate::tl!("No picture is selected"))
             .clicked()
         {
@@ -428,26 +428,30 @@ fn paint_layout_preview(
 
 fn nav_mode_label(mode: NavMode) -> &'static str {
     match mode {
-        NavMode::Free => "Free",
-        NavMode::Restricted => "Restricted",
-        NavMode::Locked => "Locked",
+        NavMode::Free => crate::tl!("Free"),
+        NavMode::Restricted => crate::tl!("Restricted"),
+        NavMode::Locked => crate::tl!("Locked"),
     }
 }
 
 fn seekbar_label(mode: SeekbarBehaviour) -> &'static str {
     match mode {
-        SeekbarBehaviour::Free => "Free",
-        SeekbarBehaviour::Locked => "Locked",
-        SeekbarBehaviour::UntilTimelineEnds => "Locked until timeline ends",
+        SeekbarBehaviour::Free => crate::tl!("Free"),
+        SeekbarBehaviour::Locked => crate::tl!("Locked"),
+        SeekbarBehaviour::UntilTimelineEnds => crate::tl!("Locked until timeline ends"),
     }
 }
 
 fn seekbar_hint(mode: SeekbarBehaviour) -> &'static str {
     match mode {
-        SeekbarBehaviour::Free => "Learners can drag the seekbar at any time.",
-        SeekbarBehaviour::Locked => "The seekbar shows progress, but learners can't move it.",
+        SeekbarBehaviour::Free => crate::tl!("Learners can drag the seekbar at any time."),
+        SeekbarBehaviour::Locked => {
+            crate::tl!("The seekbar shows progress, but learners can't move it.")
+        }
         SeekbarBehaviour::UntilTimelineEnds => {
-            "Learners can move the seekbar once the slide's timeline has played to the end."
+            crate::tl!(
+                "Learners can move the seekbar once the slide's timeline has played to the end."
+            )
         }
     }
 }
@@ -621,7 +625,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let bool_names = bool_variable_names(&editor.session.course);
 
     let tab_width = 600.0;
-    Dialog::new("Course settings")
+    Dialog::new(crate::tl!("Course settings"))
         .open(&mut open)
         .resizable(true)
         .default_size(egui::vec2(tab_width, 560.0))
@@ -638,26 +642,26 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                 let form = Form::new(
                     ui,
                     &[
-                        "Course title",
-                        "Course ID",
-                        "Language",
-                        "Slide size",
-                        "Course image",
-                        "Logo",
-                        "Menu access",
-                        "Seekbar",
-                        "Next unlocks",
-                        "Passing score",
-                        "Volume",
-                        crate::tl!("Preset"),
-                        crate::tl!("Pictures"),
-                        crate::tl!("Video"),
-                        crate::tl!("Audio"),
+                        crate::tl!("Course title"),
+                        crate::tl!("Course ID"),
+                        crate::tl!("Language"),
+                        crate::tl!("Slide size"),
+                        crate::tl!("Course image"),
+                        crate::tl!("Logo"),
+                        crate::tl!("Menu access"),
+                        crate::tl!("Seekbar"),
+                        crate::tl!("Next unlocks"),
+                        crate::tl!("Passing score"),
+                        crate::tl!("Volume"),
+                        crate::tl!(crate::tl!("Preset")),
+                        crate::tl!(crate::tl!("Pictures")),
+                        crate::tl!(crate::tl!("Video")),
+                        crate::tl!(crate::tl!("Audio")),
                     ],
                 );
                 match editor.ui.course_settings.tab {
                     CourseSettingsTab::General => {
-                        form.row(ui, "Course title", |ui, width| {
+                        form.row(ui, crate::tl!("Course title"), |ui, width| {
                             let tr = ui.add(
                                 TextEdit::singleline(&mut editor.ui.course_settings.title)
                                     .desired_width(width),
@@ -671,7 +675,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             }
                         });
 
-                        form.row(ui, "Course ID", |ui, width| {
+                        form.row(ui, crate::tl!("Course ID"), |ui, width| {
                             let ir = ui.add(
                                 TextEdit::singleline(&mut editor.ui.course_settings.id)
                                     .desired_width(width),
@@ -686,7 +690,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         });
 
                         let mut language_valid = true;
-                        form.row(ui, "Language", |ui, width| {
+                        form.row(ui, crate::tl!("Language"), |ui, width| {
                             let lr = ui.add(
                                 TextEdit::singleline(&mut editor.ui.course_settings.language)
                                     .desired_width(width),
@@ -710,7 +714,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             if language_valid {
                                 ui.label(
                                     egui::RichText::new(
-                                        "Used by screen readers. For example en, fr or pt-BR.",
+                                        crate::tl!("Used by screen readers. For example en, fr or pt-BR."),
                                     )
                                     .color(p.text_secondary)
                                     .size(coursecraft_render::SIZE_SMALL),
@@ -720,13 +724,13 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             }
                         });
 
-                        form.row(ui, "Slide size", |ui, _width| {
+                        form.row(ui, crate::tl!("Slide size"), |ui, _width| {
                             let size = editor.session.course.slide_size;
                             let ratio =
                                 crate::slide_size_dialog::format_aspect_ratio(size.w, size.h);
                             ui.horizontal(|ui| {
                                 ui.label(format!("{} × {} px ({ratio})", size.w, size.h));
-                                if ui.button("Change…").clicked() {
+                                if ui.button(crate::tl!("Change…")).clicked() {
                                     editor.open_slide_size_dialog();
                                 }
                             });
@@ -735,7 +739,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         if let Some(choice) = image_picker(
                             ui,
                             &form,
-                            "Course image",
+                            crate::tl!("Course image"),
                             "course_player_cover",
                             editor.ui.course_settings.cover.as_deref(),
                             &editor.media,
@@ -752,7 +756,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
 
                         ui.add_space(8.0);
                         ui.separator();
-                        ui.heading("Background audio");
+                        ui.heading(crate::tl!("Background audio"));
                         if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
                             ui.horizontal(|ui| {
                                 ui.label(src);
@@ -772,7 +776,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                     remove_background_audio = true;
                                 }
                             });
-                            form.row(ui, "Volume", |ui, rem_w| {
+                            form.row(ui, crate::tl!("Volume"), |ui, rem_w| {
                                 let response = ui.add_sized(
                                     [rem_w, coursecraft_render::CONTROL_COMPACT],
                                     egui::Slider::new(
@@ -798,7 +802,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 }
                             });
                             if ui
-                                .checkbox(&mut editor.ui.course_settings.background_loop, "Loop")
+                                .checkbox(&mut editor.ui.course_settings.background_loop, crate::tl!("Loop"))
                                 .changed()
                             {
                                 update_background_loop = true;
@@ -808,7 +812,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 pick_background_audio = true;
                             }
                             ui.label(
-                                egui::RichText::new("Plays under every slide.")
+                                egui::RichText::new(crate::tl!("Plays under every slide."))
                                     .color(coursecraft_render::palette(ui.ctx()).text_secondary)
                                     .size(coursecraft_render::SIZE_SMALL),
                             );
@@ -838,7 +842,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                     }
                     CourseSettingsTab::Player => {
                         if ui
-                            .checkbox(&mut editor.ui.course_settings.show_bar, "Player bar")
+                            .checkbox(&mut editor.ui.course_settings.show_bar, crate::tl!("Player bar"))
                             .changed()
                         {
                             update_player = true;
@@ -944,7 +948,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             if let Some(choice) = image_picker(
                                 ui,
                                 &form,
-                                "Logo",
+                                crate::tl!("Logo"),
                                 "course_player_logo",
                                 editor.ui.course_settings.logo.as_deref(),
                                 &editor.media,
@@ -952,7 +956,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 logo_choice = Some(choice);
                             }
                         });
-                        form.row(ui, "Menu access", |ui, _| {
+                        form.row(ui, crate::tl!("Menu access"), |ui, _| {
                             let mut mode = editor.ui.course_settings.navigation;
                             crate::widgets::styled_combo(
                                 ui,
@@ -975,7 +979,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 update_player = true;
                             }
                         });
-                        form.row(ui, "Seekbar", |ui, _| {
+                        form.row(ui, crate::tl!("Seekbar"), |ui, _| {
                             let mut mode = editor.ui.course_settings.seekbar;
                             let seekbar_enabled = editor.ui.course_settings.show_bar
                                 && editor.ui.course_settings.show_seekbar;
@@ -1014,7 +1018,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 update_player = true;
                             }
                         });
-                        form.row(ui, "Next unlocks", |ui, _| {
+                        form.row(ui, crate::tl!("Next unlocks"), |ui, _| {
                             let current = editor.ui.course_settings.next_requires.clone();
                             if let Some(Some(rule)) = next_rule_editor(
                                 ui,
@@ -1046,7 +1050,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         }
 
                         if editor.ui.course_settings.quiz_enabled {
-                            form.row(ui, "Passing score", |ui, _| {
+                            form.row(ui, crate::tl!("Passing score"), |ui, _| {
                                 let pr = ui.add(
                                     DragValue::new(&mut editor.ui.course_settings.passing_percent)
                                         .speed(1.0)

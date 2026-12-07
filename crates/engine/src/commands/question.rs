@@ -14,17 +14,18 @@ use crate::{EngineError, Result, Session};
 
 use coursecraft_course::scaffold::feedback_text_frame;
 pub(super) use coursecraft_course::scaffold::{
-    add_feedback_layers, add_submit_button, default_multiple_choice_question,
+    add_feedback_layers, add_submit_button, default_multiple_choice_question, drag_excluded,
     ensure_question_support,
 };
 
 /// Switch a question to `kind`; the builder's message becomes an invalid-input error.
 pub(super) fn apply_question_kind(
     base_objects: &[Object],
+    excluded: &BTreeSet<String>,
     q: &mut Question,
     kind: QuestionKind,
 ) -> Result<()> {
-    coursecraft_course::scaffold::apply_question_kind(base_objects, q, kind)
+    coursecraft_course::scaffold::apply_question_kind(base_objects, excluded, q, kind)
         .map_err(EngineError::Invalid)
 }
 
@@ -289,7 +290,8 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
     }
     ensure_question_support(slide, kind, &theme);
     let mut question = default_multiple_choice_question();
-    apply_question_kind(&slide.objects, &mut question, kind)?;
+    let excluded = drag_excluded(slide);
+    apply_question_kind(&slide.objects, &excluded, &mut question, kind)?;
     if kind == QuestionKind::Freeform {
         question.correct_when = Some(freeform_default);
     }
@@ -396,12 +398,31 @@ pub(super) fn question_set_kind(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let kind: QuestionKind = req(C, p, "kind")?;
     let freeform_default = freeform_default_condition(&s.course);
+    let theme = s.course.theme.clone();
     let slide = slide_mut(s, &sid)?;
+    let switching_to_drag = slide
+        .question
+        .as_ref()
+        .is_some_and(|q| q.kind != kind && kind == QuestionKind::DragDrop);
+    if switching_to_drag {
+        // Without two objects that can be dragged or dropped on, add the same
+        // placeholders a new drag-and-drop question starts with.
+        let excluded = drag_excluded(slide);
+        let free = slide
+            .objects
+            .iter()
+            .filter(|o| !excluded.contains(&o.id))
+            .count();
+        if free < 2 {
+            ensure_question_support(slide, kind, &theme);
+        }
+    }
+    let excluded = drag_excluded(slide);
     let q = slide
         .question
         .as_mut()
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} has no question")))?;
-    apply_question_kind(&slide.objects, q, kind)?;
+    apply_question_kind(&slide.objects, &excluded, q, kind)?;
     if kind == QuestionKind::Freeform {
         q.correct_when = Some(freeform_default);
     }
@@ -577,6 +598,126 @@ pub(super) fn question_reorder_sequence(s: &mut Session, p: &Json) -> Result<Jso
             )));
         };
         move_to(&mut q.choices, from, to);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+/// A frame given to a layout command: finite, inside ±100000, with a positive size.
+fn layout_frame(cmd: &str, p: &Json, key: &str) -> Result<Option<Rect>> {
+    let Some(frame) = opt::<Rect>(cmd, p, key)? else {
+        return Ok(None);
+    };
+    let coord = |v: f32| v.is_finite() && (-100_000.0..=100_000.0).contains(&v);
+    let extent = |v: f32| v.is_finite() && v > 0.0 && v <= 100_000.0;
+    if !coord(frame.x) || !coord(frame.y) || !extent(frame.w) || !extent(frame.h) {
+        return Err(bad(
+            cmd,
+            format!("`{key}` must be finite, within ±100000, and have a width and height above 0"),
+        ));
+    }
+    Ok(Some(frame))
+}
+
+fn require_placeable(q: &Question, cmd: &str) -> Result<()> {
+    if coursecraft_course::question_layout::kind_has_placeable_choices(q.kind) {
+        Ok(())
+    } else {
+        Err(bad(
+            cmd,
+            format!(
+                "{cmd} only applies to multiple choice, multiple response, true/false and likert questions"
+            ),
+        ))
+    }
+}
+
+pub(super) fn question_set_choice_frame(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_choice_frame";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let id: String = req(C, p, "choice")?;
+    let frame = layout_frame(C, p, "frame")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_placeable(q, C)?;
+        let Some(choice) = q.choices.iter_mut().find(|c| c.id == id) else {
+            return Err(EngineError::NotFound(format!(
+                "choice {id:?} does not exist"
+            )));
+        };
+        choice.frame = frame;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_set_prompt_frame(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_prompt_frame";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let frame = layout_frame(C, p, "frame")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_placeable(q, C)?;
+        q.prompt_frame = frame;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_set_choice_object(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_choice_object";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let id: String = req(C, p, "choice")?;
+    let object: Option<String> = opt(C, p, "object")?;
+    {
+        let slide = slide_mut(s, &sid)?;
+        if let Some(object) = &object {
+            match slide.object(object) {
+                Some((o, None))
+                    if matches!(o.kind, ObjectKind::Text { .. } | ObjectKind::Button { .. }) => {}
+                Some(_) => {
+                    return Err(bad(
+                        C,
+                        format!("object {object:?} must be a base-layer text or button object"),
+                    ));
+                }
+                None => {
+                    return Err(EngineError::NotFound(format!(
+                        "object {object:?} is not on slide {sid:?}"
+                    )));
+                }
+            }
+        }
+        let q = slide
+            .question
+            .as_mut()
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} has no question")))?;
+        require_placeable(q, C)?;
+        let Some(choice) = q.choices.iter_mut().find(|c| c.id == id) else {
+            return Err(EngineError::NotFound(format!(
+                "choice {id:?} does not exist"
+            )));
+        };
+        choice.object = object;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_reset_layout(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.reset_layout";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    {
+        let q = question_of(s, &sid)?;
+        q.prompt_frame = None;
+        for choice in &mut q.choices {
+            choice.frame = None;
+            choice.object = None;
+        }
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -841,7 +982,10 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
     let sid: String = req(C, p, "slide")?;
     let item: String = req(C, p, "item")?;
     let target: String = req(C, p, "target")?;
-    if item == target {
+    // Optional: replace the dragged object with another one.
+    let new_item: Option<String> = opt(C, p, "new_item")?;
+    let final_item = new_item.clone().unwrap_or_else(|| item.clone());
+    if final_item == target {
         return Err(bad(C, "drag item cannot target itself"));
     }
     let slide = slide_mut(s, &sid)?;
@@ -849,6 +993,20 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
         return Err(bad(
             C,
             format!("target {target:?} is not a base-layer object"),
+        ));
+    }
+    if base_object(slide, &final_item).is_none() {
+        return Err(bad(
+            C,
+            format!("item {final_item:?} is not a base-layer object"),
+        ));
+    }
+    if final_item != item && drag_excluded(slide).contains(&final_item) {
+        return Err(bad(
+            C,
+            format!(
+                "object {final_item:?} is clickable (or the prompt), so it cannot be a drag item"
+            ),
         ));
     }
     let q = slide
@@ -859,11 +1017,23 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
     if q.drag_items.iter().any(|d| d.item == target) {
         return Err(bad(C, format!("target {target:?} is a drag item")));
     }
+    if final_item != item {
+        if q.drag_items.iter().any(|d| d.item == final_item) {
+            return Err(bad(C, format!("drag item {final_item:?} already exists")));
+        }
+        if q.drop_targets.contains(&final_item) {
+            return Err(bad(
+                C,
+                format!("item {final_item:?} is already a drop target"),
+            ));
+        }
+    }
     let Some(drag) = q.drag_items.iter_mut().find(|d| d.item == item) else {
         return Err(EngineError::NotFound(format!(
             "drag item {item:?} does not exist"
         )));
     };
+    drag.item = final_item;
     drag.target = target.clone();
     if !q.drop_targets.contains(&target) {
         if q.drop_targets.len() >= 20 {

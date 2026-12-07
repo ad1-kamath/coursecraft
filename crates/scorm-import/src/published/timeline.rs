@@ -1,4 +1,4 @@
-//! Timeline of a published layer (M78 Task 5): start and end times from `show` and `hide`
+//! Timeline of a published layer (M83 Task 5): start and end times from `show` and `hide`
 //! ticks, hidden starts, entrance and exit animations, and the group records that carry a
 //! group's animation or its button behaviour. States come from [`super::states`].
 //!

@@ -2812,10 +2812,8 @@ fn collect_interactive_kind_edits(
         ObjectKind::Web { source, .. } => {
             if state_name.is_none() {
                 if props.web_is_url {
-                    let url = props.web_url.trim();
-                    if !url.is_empty()
-                        && coursecraft_course::is_valid_web_url(url)
-                        && !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == url)
+                    if let Some(url) = coursecraft_course::normalize_web_url(&props.web_url)
+                        && !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == &url)
                     {
                         actions.push((
                             "object.set_web_source",
@@ -5916,16 +5914,29 @@ fn show_object_properties(
             ui.add_space(6.0);
             ui.label(RichText::new(tl!("Cues")).color(p.text_secondary));
             let max_ms = f64::from(cue_duration_ms.max(1));
-            if ui.button(tl!("Add cue at playhead")).clicked() {
-                action_to_run = Some((
-                    "video.add_cue",
-                    serde_json::json!({
-                        "slide": slide.id,
-                        "object": obj.id,
-                        "at_ms": f64::from(playhead_ms).min(max_ms),
-                    }),
-                ));
-            }
+            ui.horizontal_wrapped(|ui| {
+                let pause_point = ui
+                    .button(tl!("Add pause point"))
+                    .on_hover_text(tl!("Add a cue at the playhead that pauses the video there"))
+                    .clicked();
+                let plain_cue = ui
+                    .button(tl!("Add cue"))
+                    .on_hover_text(tl!(
+                        "Add a cue at the playhead that doesn't pause (for triggers)"
+                    ))
+                    .clicked();
+                if pause_point || plain_cue {
+                    action_to_run = Some((
+                        "video.add_cue",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "at_ms": f64::from(playhead_ms).min(max_ms),
+                            "pause": pause_point,
+                        }),
+                    ));
+                }
+            });
             if ui.button(tl!("Add question here")).clicked() {
                 action_to_run = Some((
                     "video.add_question_cue",
@@ -6120,7 +6131,9 @@ fn show_object_properties(
                 actions_to_run,
             );
         }
-        ObjectKind::Web { source, trusted } => {
+        ObjectKind::Web {
+            source, trusted, ..
+        } => {
             let p = coursecraft_render::palette(ui.ctx());
             inspector_row(ui, "Source", |ui| {
                 // Wraps so "Folder" moves under "Web address" in a narrow inspector.
@@ -6136,23 +6149,27 @@ fn show_object_properties(
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
                         TextEdit::singleline(&mut props.web_url).id_salt("prop_web_url"),
                     );
-                    let url = props.web_url.trim();
                     if is_committed(&r, ui)
-                        && !url.is_empty()
-                        && !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == url)
+                        && let Some(url) = coursecraft_course::normalize_web_url(&props.web_url)
                     {
-                        action_to_run = Some((
-                            "object.set_web_source",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "source": { "type": "url", "url": url },
-                            }),
-                        ));
+                        if !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == &url)
+                        {
+                            props.web_url = url.clone();
+                            action_to_run = Some((
+                                "object.set_web_source",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "source": { "type": "url", "url": url },
+                                }),
+                            ));
+                        } else if props.web_url.trim() != url {
+                            props.web_url = url;
+                        }
                     }
                 });
                 let url = props.web_url.trim();
-                if !url.is_empty() && !coursecraft_course::is_valid_web_url(url) {
+                if !url.is_empty() && coursecraft_course::normalize_web_url(url).is_none() {
                     inspector_error_row(ui, p.danger, tl!("Must start with https://"));
                 }
             } else {
@@ -6179,7 +6196,13 @@ fn show_object_properties(
                     }
                 });
             }
-            if matches!(source, coursecraft_course::WebSource::Folder { .. }) {
+            if matches!(
+                source,
+                coursecraft_course::WebSource::Folder { entry, .. }
+                    if !std::path::Path::new(entry)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+            ) {
                 ui.add_space(coursecraft_render::SPACE_SM);
                 let mut is_trusted = *trusted;
                 let cb = ui

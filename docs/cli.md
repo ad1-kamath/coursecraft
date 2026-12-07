@@ -445,8 +445,12 @@ question.add_region  -                        -          {"slide": id, "shape"?:
 question.update_region -                        -          {"slide": id, "id": string, "shape"?: HotspotShape, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "correct"?: bool, "label"?: string}
 question.remove_region -                        -          {"slide": id, "id": string}
 question.set_markers -                        -          {"slide": id, "markers"?: number, "require_all_regions"?: bool}
+question.set_choice_frame -                    -          {"slide": id, "choice": id, "frame": {x,y,w,h}|null}
+question.set_prompt_frame -                    -          {"slide": id, "frame": {x,y,w,h}|null}
+question.set_choice_object -                   -          {"slide": id, "choice": id, "object": id|null}
+question.reset_layout -                        -          {"slide": id}
 question.add_drag_item -                        -          {"slide": id, "item": string, "target": string}
-question.update_drag_item -                        -          {"slide": id, "item": string, "target": string}
+question.update_drag_item -                        -          {"slide": id, "item": string, "target": string, "new_item"?: string}
 question.remove_drag_item -                        -          {"slide": id, "item": string}
 question.set_drop_targets -                        -          {"slide": id, "targets": [string]}
 question.set_drag_options -                        -          {"slide": id, "snap_to_center"?: bool, "return_if_wrong"?: bool, "one_per_target"?: bool, "drop_states_on_submit"?: bool}
@@ -542,7 +546,7 @@ A `web` object takes a URL or a media folder:
 { "type": "web", "source": { "type": "folder", "path": "web/site", "entry": "index.html" } }
 ```
 
-The URL must be `https://` with a host. A folder lives under `media/web/<name>/`; `entry` defaults to `index.html` and must be a safe relative file inside it. Publishing copies the folder, so missing-media checks and `.ccraft` saves cover it. Change the source with `object.set_web_source {"slide", "object"|"objects", "source": WebSource}` (one undo step), and toggle same-origin trust on folder web objects with `object.set_web_trusted {"slide", "object"|"objects", "trusted": bool}` (one undo step). The published web player shows an iframe; the canvas, desktop player and renders show a placeholder. See [course-model.md](spec/course-model.md#web-objects).
+The URL must be `https://` with a host; `object.add` and `object.set_web_source` also accept pasted `<iframe … src="…">` embed code (`&amp;` decoded) and rewrite YouTube, Vimeo, and Google Drive/Docs/Sheets/Slides links to their clean `https://` embed/preview URLs. A folder lives under `media/web/<name>/`; `entry` defaults to `index.html` and must be a safe relative file inside it. Publishing copies the folder, so missing-media checks and `.ccraft` saves cover it. Change the source with `object.set_web_source {"slide", "object"|"objects", "source": WebSource}` (one undo step), and toggle same-origin trust on folder web objects with `object.set_web_trusted {"slide", "object"|"objects", "trusted": bool}` (one undo step). The published web player shows an iframe; the canvas, desktop player and renders show a placeholder. See [course-model.md](spec/course-model.md#web-objects).
 
 Input objects (`text_entry`, `slider`, `dial`, `checkbox`, `radio_group`) edit their properties with `object.set_input {"slide", "object"|"objects", "patch": {...}}` (one undo step). The patch carries only the kind's own fields: `variable`, `placeholder`/`multiline`/`max_chars`, `min`/`max`/`step`/`orientation` or `start_angle`/`end_angle`, `label`, or `options: [{label, value}]`. Use `variable.add` first when the input needs a new variable; the inspector's "New variable…" does both in one batch. See [course-model.md](spec/course-model.md#input-objects).
 
@@ -559,6 +563,8 @@ A trigger may use `run_javascript`:
 ```
 
 The code is at most 64 KiB and validation warns that it runs only in the published course. `CourseCraft.getVar(name)`, `CourseCraft.setVar(name, value)` and `CourseCraft.jump(slideId)` are available there; `setVar` writes go back through the runtime so `variable_changes` triggers fire. `simulate` prints the effect as `run_javascript`; the desktop player and preview ignore it. See [triggers.md](spec/triggers.md#run-javascript).
+
+Media triggers (`play_media`, `pause_media`, `toggle_media`, `stop_media`) accept audio, video, Lottie, or `Course.BackgroundAudio` via `trigger.add` and `trigger.update`. `toggle_media` pauses a playing target and plays a paused or stopped target. See [triggers.md](spec/triggers.md#media).
 
 ### Paths
 

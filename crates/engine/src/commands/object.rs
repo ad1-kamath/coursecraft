@@ -23,6 +23,14 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let layer: Option<String> = opt(C, p, "layer")?;
     let mut kind: ObjectKind = req(C, p, "kind")?;
+    if let ObjectKind::Web {
+        source: WebSource::Url { url },
+        ..
+    } = &mut kind
+        && let Some(clean) = coursecraft_course::normalize_web_url(url)
+    {
+        *url = clean;
+    }
     clamp_shape_adjust(&mut kind);
     refuse_spotlight_on_master(C, s, &sid, &kind)?;
     let linked_spotlight =
@@ -946,6 +954,7 @@ fn action_references_target(action: &Action, target_id: &str) -> bool {
         Action::ChangeState { object, .. }
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
         | Action::Emphasize { object, .. } => object == target_id,
@@ -2504,7 +2513,16 @@ pub(super) fn object_set_web_source(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let ids = object_or_objects_param(C, p)?;
     let single = p.get("objects").is_none();
-    let source: WebSource = req(C, p, "source")?;
+    let mut source: WebSource = req(C, p, "source")?;
+    if let WebSource::Url { url } = &mut source {
+        let Some(clean) = coursecraft_course::normalize_web_url(url) else {
+            return Err(bad(
+                C,
+                format!("web URL {url:?} must be an https:// address or iframe embed code"),
+            ));
+        };
+        *url = clean;
+    }
     let mut changed = 0;
     {
         let slide = slide_mut(s, &sid)?;
@@ -2513,6 +2531,7 @@ pub(super) fn object_set_web_source(s: &mut Session, p: &Json) -> Result<Json> {
             let ObjectKind::Web {
                 source: current,
                 trusted,
+                ..
             } = &mut object.kind
             else {
                 if single {
@@ -2555,7 +2574,10 @@ pub(super) fn object_set_web_trusted(s: &mut Session, p: &Json) -> Result<Json> 
         let slide = slide_mut(s, &sid)?;
         for id in &ids {
             let object = find_object_mut(slide, id)?;
-            let ObjectKind::Web { source, trusted } = &mut object.kind else {
+            let ObjectKind::Web {
+                source, trusted, ..
+            } = &mut object.kind
+            else {
                 if single {
                     return Err(bad(C, format!("object {id:?} is not a web object")));
                 }

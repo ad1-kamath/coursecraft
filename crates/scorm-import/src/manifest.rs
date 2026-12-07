@@ -64,7 +64,13 @@ pub(crate) fn read(pkg: &Package, limits: &Limits) -> Result<Manifest, ScormImpo
     let bytes = pkg
         .get(crate::MANIFEST)
         .ok_or(ScormImportError::NoManifest)?;
+    let xml_limits = craft_xml::Limits {
+        max_input: limits.max_xml_bytes,
+        max_nodes: limits.max_xml_nodes,
+        ..craft_xml::Limits::DEFAULT
+    };
     let root = Options {
+        limits: xml_limits,
         names: Names::Local,
         ns_decls: true,
         ..Options::default()
@@ -94,7 +100,7 @@ pub(crate) fn read(pkg: &Package, limits: &Limits) -> Result<Manifest, ScormImpo
         ..Manifest::default()
     };
     let base = root.attr("base").unwrap_or("");
-    read_resources(&root, base, &mut manifest);
+    read_resources(&root, base, limits, &mut manifest)?;
     for (i, r) in manifest.resources.iter().enumerate() {
         manifest.index.entry(r.id.clone()).or_insert(i);
     }
@@ -163,10 +169,18 @@ fn join_base(parts: &[&str], href: &str) -> String {
     out
 }
 
-fn read_resources(root: &El, manifest_base: &str, manifest: &mut Manifest) {
+fn read_resources(
+    root: &El,
+    manifest_base: &str,
+    limits: &Limits,
+    manifest: &mut Manifest,
+) -> Result<(), ScormImportError> {
     for resources in root.children(Local("resources")) {
         let rs_base = resources.attr("base").unwrap_or("");
         for res in resources.children(Local("resource")) {
+            if manifest.resources.len() >= limits.max_resources {
+                return Err(ScormImportError::Limit("manifest resource count"));
+            }
             let res_base = res.attr("base").unwrap_or("");
             let bases = [manifest_base, rs_base, res_base];
             let id = res.attr("identifier").unwrap_or("").to_string();
@@ -185,11 +199,19 @@ fn read_resources(root: &El, manifest_base: &str, manifest: &mut Manifest) {
                 let suffix = h.find(['?', '#']).map_or("", |i| h.get(i..).unwrap_or(""));
                 resolve_ref("the address", h).map(|p| format!("{p}{suffix}"))
             });
-            let files = res
-                .children(Local("file"))
-                .filter_map(|f| f.attr("href").filter(|h| !h.is_empty()))
-                .filter_map(|h| resolve_ref("the file", h))
-                .collect();
+            let mut files = Vec::new();
+            let mut file_count = 0usize;
+            for f in res.children(Local("file")) {
+                file_count += 1;
+                if file_count > limits.max_files_per_resource {
+                    return Err(ScormImportError::Limit("resource file count"));
+                }
+                if let Some(h) = f.attr("href").filter(|h| !h.is_empty())
+                    && let Some(path) = resolve_ref("the file", h)
+                {
+                    files.push(path);
+                }
+            }
             let dependencies = res
                 .children(Local("dependency"))
                 .filter_map(|d| d.attr("identifierref"))
@@ -212,6 +234,7 @@ fn read_resources(root: &El, manifest_base: &str, manifest: &mut Manifest) {
             });
         }
     }
+    Ok(())
 }
 
 /// Read the default organization (else the first) into `manifest.items`.
@@ -359,7 +382,7 @@ mod tests {
 
     #[test]
     fn resources_are_found_by_an_index() {
-        let n = 50_000;
+        let n = 9_999;
         let mut resources = String::new();
         for i in 0..n {
             resources.push_str(&format!(
@@ -597,5 +620,62 @@ mod tests {
         );
         let ok = s.replacen("<item identifier=\"i\"><title>t</title></item>", "", 1);
         assert_eq!(read_text(&ok).unwrap().items.len(), 5_000);
+    }
+
+    /// M79-4: an oversized manifest or one exceeding the XML node limit is refused cleanly.
+    #[test]
+    fn m79_oversized_manifest_is_refused_cleanly() {
+        let small = "<manifest><resources/></manifest>";
+        let pkg = package(small);
+        let tight_bytes = Limits {
+            max_xml_bytes: 10,
+            ..Limits::default()
+        };
+        assert_eq!(
+            read(&pkg, &tight_bytes).map(|_| ()),
+            Err(ScormImportError::Limit("manifest size"))
+        );
+
+        let tight_nodes = Limits {
+            max_xml_nodes: 3,
+            ..Limits::default()
+        };
+        let nodes = "<manifest><resources><resource identifier=\"r\" href=\"a.html\"><file href=\"a.html\"/></resource></resources></manifest>";
+        assert_eq!(
+            read(&package(nodes), &tight_nodes).map(|_| ()),
+            Err(ScormImportError::Limit("manifest size"))
+        );
+
+        let pad = " ".repeat(16 * 1024 * 1024);
+        let huge = format!("<manifest>{pad}<resources/></manifest>");
+        assert_eq!(
+            read_text(&huge).map(|_| ()),
+            Err(ScormImportError::Limit("manifest size"))
+        );
+    }
+
+    /// M79-4: manifests with more than 10,000 resources or 10,000 files in one resource are refused.
+    #[test]
+    fn m79_too_many_resources_and_files_are_refused() {
+        let mut resources = String::new();
+        for i in 0..10_001 {
+            resources.push_str(&format!(r#"<resource identifier="r{i}" href="p.html"/>"#));
+        }
+        assert_eq!(
+            read_text(&format!(
+                "<manifest><resources>{resources}</resources></manifest>"
+            ))
+            .map(|_| ()),
+            Err(ScormImportError::Limit("manifest resource count"))
+        );
+
+        let files = r#"<file href="a.html"/>"#.repeat(10_001);
+        let one_res = format!(
+            r#"<manifest><resources><resource identifier="r1" href="a.html">{files}</resource></resources></manifest>"#
+        );
+        assert_eq!(
+            read_text(&one_res).map(|_| ()),
+            Err(ScormImportError::Limit("resource file count"))
+        );
     }
 }

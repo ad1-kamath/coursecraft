@@ -324,7 +324,7 @@ fn variables_keep_their_types_and_skip_generated_and_player_names() {
 
 #[test]
 fn the_pass_mark_comes_from_the_quiz() {
-    // The pass mark needs a question (M78 Task 7).
+    // The pass mark needs a question (M83 Task 7).
     let mut r = rec("a1", "T");
     r["interactions"] = json!([{ "kind": "interaction", "id": "i1", "type": "multiplechoice",
         "choices": [{ "kind": "choice", "id": "choice_x", "lmstext": "X" },

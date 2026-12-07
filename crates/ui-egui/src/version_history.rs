@@ -104,9 +104,16 @@ pub fn show_version_history_window(
                             ui.label(&row.when);
                             ui.label(&row.size);
                             match row.slides {
-                                Some(1) => ui.label("1 slide"),
-                                Some(n) => ui.label(format!("{n} slides")),
-                                None => ui.colored_label(ui.visuals().error_fg_color, "Damaged"),
+                                Some(n) => ui.label(crate::i18n::I18N.trn(
+                                    crate::i18n::current(),
+                                    u64::try_from(n).unwrap_or(u64::MAX),
+                                    "1 slide",
+                                    "{n} slides",
+                                )),
+                                None => ui.colored_label(
+                                    ui.visuals().error_fg_color,
+                                    crate::tl!("Damaged"),
+                                ),
                             };
                             ui.horizontal(|ui| {
                                 if row.slides.is_some()

@@ -503,6 +503,291 @@ fn t9_8_web_insert_dialog_validation_disabled_tooltip_and_escape() {
 }
 
 #[test]
+fn m76_s1_web_dialog_choose_html_file_emits_request() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.idle_frame();
+
+    let btn = h
+        .find_text("Choose HTML file…")
+        .expect("Choose HTML file button");
+    let requests = h.click_at_requests(btn);
+    h.idle_frame();
+
+    assert!(
+        requests.contains(&crate::EditorRequest::PickWebFile),
+        "expected PickWebFile request, got {requests:?}"
+    );
+    assert!(
+        !h.editor.ui.show_web_window,
+        "choosing HTML file should close the dialog"
+    );
+}
+
+#[test]
+fn m76_s1_web_dialog_shows_published_only_note() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.idle_frame();
+
+    assert!(
+        h.find_text_containing("only in the published course")
+            .is_some(),
+        "Insert web object dialog must state that web objects play only in the published course"
+    );
+}
+
+#[test]
+fn m76_s1_web_dialog_entry_picker_lists_and_inserts_chosen_html() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.open_web_entry_picker(crate::PendingWebFolder {
+        path: "web/demo".to_owned(),
+        entries: vec!["alpha.html".to_owned(), "beta.htm".to_owned()],
+        files: vec![
+            ("web/demo/alpha.html".to_owned(), b"<h1>Alpha</h1>".to_vec()),
+            ("web/demo/beta.htm".to_owned(), b"<h1>Beta</h1>".to_vec()),
+        ],
+    });
+    h.idle_frame();
+
+    assert!(h.find_text("alpha.html").is_some(), "alpha.html listed");
+    let beta_pos = h.find_text("beta.htm").expect("beta.htm listed");
+    h.click_at(beta_pos);
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let web = slide.objects.iter().find(|o| {
+        matches!(
+            &o.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Folder { path, entry },
+                ..
+            } if path == "web/demo" && entry == "beta.htm"
+        )
+    });
+    assert!(
+        web.is_some(),
+        "expected Web object with Folder {{ path: \"web/demo\", entry: \"beta.htm\" }}"
+    );
+    assert!(h.editor.media_get("web/demo/alpha.html").is_some());
+    assert!(h.editor.media_get("web/demo/beta.htm").is_some());
+    assert!(h.editor.ui.web_pending_folder.is_none());
+    assert!(!h.editor.ui.show_web_window);
+}
+
+#[test]
+fn m76_s1_web_dialog_entry_picker_cancel_clears_pending_without_inserting() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    let before_objects = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide")
+        .objects
+        .len();
+    h.editor.open_web_entry_picker(crate::PendingWebFolder {
+        path: "web/demo".to_owned(),
+        entries: vec!["alpha.html".to_owned(), "beta.htm".to_owned()],
+        files: vec![
+            ("web/demo/alpha.html".to_owned(), b"<h1>Alpha</h1>".to_vec()),
+            ("web/demo/beta.htm".to_owned(), b"<h1>Beta</h1>".to_vec()),
+        ],
+    });
+    h.idle_frame();
+
+    let cancel_pos = h.find_text("Cancel").expect("Cancel button");
+    h.click_at(cancel_pos);
+    h.idle_frame();
+
+    assert!(h.editor.ui.web_pending_folder.is_none());
+    assert!(h.editor.media_get("web/demo/alpha.html").is_none());
+    let after_objects = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide")
+        .objects
+        .len();
+    assert_eq!(before_objects, after_objects);
+}
+
+#[test]
+fn m76_s1_web_dialog_entry_picker_failed_insert_keeps_media_clean() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.open_web_entry_picker(crate::PendingWebFolder {
+        path: "web/demo".to_owned(),
+        entries: vec!["../escape.html".to_owned(), "ok.html".to_owned()],
+        files: vec![("web/demo/ok.html".to_owned(), b"<h1>OK</h1>".to_vec())],
+    });
+    h.idle_frame();
+
+    let bad_pos = h.find_text("../escape.html").expect("bad entry listed");
+    h.click_at(bad_pos);
+    h.idle_frame();
+
+    assert!(
+        h.editor.media_get("web/demo/ok.html").is_none(),
+        "failed entry insert must not leak media files into the project"
+    );
+    assert!(
+        h.editor.ui.web_pending_folder.is_some(),
+        "failed entry insert should keep the entry picker open"
+    );
+    assert!(
+        h.find_text_containing("Couldn't insert the web object.")
+            .is_some(),
+        "entry picker should display the error when insertion fails"
+    );
+}
+
+#[test]
+fn m76_s2_web_dialog_accepts_iframe_embed_code_and_inserts_clean_url() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.editor.ui.web_url =
+        r#"<iframe width="560" height="315" src="https://www.youtube.com/watch?v=abc123&amp;t=30"></iframe>"#
+            .to_owned();
+    h.idle_frame();
+    assert!(
+        h.find_text_containing("https://www.youtube-nocookie.com/embed/abc123?start=30")
+            .is_some(),
+        "expected dialog to preview normalized embed URL"
+    );
+
+    let insert_pos = h
+        .find_text("Insert address")
+        .expect("Insert address button");
+    h.click_at(insert_pos);
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let web = slide.objects.iter().find(|o| {
+        matches!(
+            &o.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Url { url },
+                ..
+            } if url == "https://www.youtube-nocookie.com/embed/abc123?start=30"
+        )
+    });
+    assert!(
+        web.is_some(),
+        "expected Web object with normalized YouTube embed URL"
+    );
+    assert!(!h.editor.ui.show_web_window);
+}
+
+#[test]
+fn m76_s2_web_inspector_accepts_embed_code_and_normalizes() {
+    let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
+    let id = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": h.editor.selection.slide,
+                "kind": {
+                    "type": "web",
+                    "source": { "type": "url", "url": "https://example.com" }
+                },
+                "frame": { "x": 40.0, "y": 40.0, "w": 400.0, "h": 240.0 }
+            }),
+        )
+        .expect("add web object")["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    h.editor.selection.set_many([id.as_str()]);
+    h.idle_frame();
+
+    let panel_rect = h.right_panel_rect();
+    let url_pos = h
+        .find_text_in("https://example.com", panel_rect)
+        .expect("URL field in inspector");
+    h.click_at(url_pos);
+    h.idle_frame();
+
+    h.editor.ui.properties.web_url =
+        r#"<iframe src="https://vimeo.com/123456789"></iframe>"#.to_owned();
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Must start with https://", panel_rect)
+            .is_none(),
+        "valid iframe embed code must not show URL validation error"
+    );
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let obj = slide
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .expect("web object");
+    assert!(
+        matches!(
+            &obj.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Url { url },
+                ..
+            } if url == "https://player.vimeo.com/video/123456789"
+        ),
+        "expected Vimeo embed URL, got {:?}",
+        obj.kind
+    );
+    assert_eq!(
+        h.editor.ui.properties.web_url,
+        "https://player.vimeo.com/video/123456789"
+    );
+
+    // Flushing pending edits without pressing Enter also normalizes pasted embed code.
+    h.editor.ui.properties.web_url =
+        r#"<iframe src="https://youtu.be/abc123?t=15"></iframe>"#.to_owned();
+    h.editor.selection.clear_objects();
+    h.idle_frame();
+
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let obj = slide
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .expect("web object");
+    assert!(
+        matches!(
+            &obj.kind,
+            coursecraft_course::ObjectKind::Web {
+                source: coursecraft_course::WebSource::Url { url },
+                ..
+            } if url == "https://www.youtube-nocookie.com/embed/abc123?start=15"
+        ),
+        "expected flushed YouTube embed URL, got {:?}",
+        obj.kind
+    );
+}
+
+#[test]
 fn m76_media_library_delete_unused_keeps_open_font_licence() {
     let mut course = base_course();
     course.fonts = vec![

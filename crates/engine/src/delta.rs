@@ -3430,6 +3430,8 @@ mod tests {
                 prompt: "2 + 2?".to_owned(),
                 choices: vec![Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "a".to_owned(),
                     text: "4".to_owned(),
                     correct: true,
@@ -3458,6 +3460,7 @@ mod tests {
                 correct_when: None,
                 frame: None,
                 prompt_object: None,
+                prompt_frame: None,
             });
         });
         // 10. draw

@@ -379,8 +379,8 @@ Plan by Gemini 4 Neon: `docs/testing/m37-plan.md`; report: `docs/testing/m37-rep
 PR #6 by LucaFontanot, updated and cleaned up for clean-room by Gemini 4 Neon (`docs/testing/pr6-update-report.md`). Released as 0.5.0; the work below continues.
 
 CourseCraft's tabbed ribbon and dockable panel workspace. Plan and full inventory:
-`docs/ui/` (start at `docs/ui/README.md`). Feature-level status: `docs/ui/feature-parity.md`
-(2026-11-24: 110 built, 38 partly, 59 not yet, 12 not planned). Layout and look follow
+`docs/ui/` (start at `docs/ui/README.md`). Feature-level status and its current counts:
+`docs/ui/feature-parity.md` (summary table). Layout and look follow
 `DESIGN.md`. Hand checks: `docs/release-checklist.md` § 9.
 
 0. **Foundation** (owner decision 2026-11-23): the new UI is built on `craft-ui` and localized
@@ -588,7 +588,21 @@ Design: `docs/superpowers/specs/2026-12-03-m69-feedback-fixes-design.md`; plan:
 - Hand check still due: the floating timeline window's shortcuts on a second screen (not
   reachable from the test harness).
 
-## M75 Import SCORM packages ✅ built
+## M75 Spotlight ✅
+
+Design: `docs/superpowers/specs/2026-12-03-spotlight-design.md`. A veil over the slide with holes
+cut where chosen objects or groups are, to draw the learner's eye. Example: `examples/spotlight/`.
+
+- **Built (2026-12-04)**: the `spotlight` object kind (`targets`, `hole`, `shape`, `adjust`, `veil`,
+  `opacity`, `padding`; `docs/spec/course-model.md`) with its validation; the entrance and exit
+  effects Appear, Fade, Grow and Shrink (`SPOTLIGHT_EFFECTS`); one rest sampler in
+  `coursecraft-logic`; veil rendering in `coursecraft-render`; the engine commands; the Insert
+  button and canvas handling; the Spotlight Tools contextual tab.
+- Follow-ups, open: loop preview on the canvas when hovering a gallery tile; a None tile in the
+  gallery; a flipped shape hole inside a rotating group turns the wrong way; soft edges; click
+  blocking under the veil; PowerPoint and `.story` import.
+
+## M80 Import SCORM packages ✅ built
 
 Design: `docs/superpowers/specs/2026-12-05-m75-scorm-import-design.md`; plan:
 `docs/superpowers/plans/2026-12-05-m75-scorm-import.md`.
@@ -624,7 +638,7 @@ written for our model and our layers, and their code (MIT) is reused only with i
 - Left: a hand check with a real third-party package (open it in the desktop app and preview it
   in the browser build).
 
-## M76 Interactive slide masters ✅
+## M81 Interactive slide masters ✅
 
 Design: `docs/superpowers/specs/2026-12-05-interactive-masters-design.md`; plan:
 `docs/superpowers/plans/2026-12-05-interactive-masters.md`.
@@ -648,7 +662,7 @@ Design: `docs/superpowers/specs/2026-12-05-interactive-masters-design.md`; plan:
 - Hand check (2026-12-05): a sample course with 10 scenes imports 243 slides, validates with
   0 errors and simulates (the player accepts the resolved course).
 
-## M77 .story quick gaps and open fonts ✅ built
+## M82 .story quick gaps and open fonts ✅ built
 
 Design: `docs/superpowers/specs/2026-12-05-m77-story-gaps-open-fonts-design.md`; plan:
 `docs/superpowers/plans/2026-12-05-m77-story-gaps-open-fonts.md`.
@@ -690,7 +704,7 @@ model and runtime features they need, and open-licence fonts for imported course
   importer (curves, gradient backgrounds), SRT caption import, and the open fonts. Contracts:
   `docs/spec/triggers.md`, `docs/spec/course-model.md`, `docs/formats/story/importer.md`.
 - Checked 2026-12-05: `cargo xtask story-import --compare` on the 33-project private corpus
-  against the pre-M77 baseline: 23 projects differ, 549 changed JSON paths, all in the areas this
+  against the pre-M82 baseline: 23 projects differ, 549 changed JSON paths, all in the areas this
   milestone set out to change (fill styles and fills, crops, motion paths and their path triggers,
   restart actions, hotspot objects, caption links and the media they add, report notes).
 - Left: `arcPath`, other `shapePath` shapes, rotated paths, lightbox actions and YouTube or Vimeo
@@ -699,14 +713,14 @@ model and runtime features they need, and open-licence fonts for imported course
   and no path presets (M59); no confirmation option on restart course; no Open Sans or Roboto (an
   OFL static source is needed); hand check of the open fonts in a built desktop release.
 
-## M78 Rebuild slides from published Storyline packages ✅ built
+## M83 Rebuild slides from published Storyline packages ✅ built
 
-Design: `docs/superpowers/specs/2026-12-07-m78-storyline-published-import-design.md`; plan:
-`docs/superpowers/plans/2026-12-07-m78-storyline-published-import.md`.
+Design: `docs/superpowers/specs/2026-12-07-m83-storyline-published-import-design.md`; plan:
+`docs/superpowers/plans/2026-12-07-m83-storyline-published-import.md`.
 
 A SCORM package published from Storyline is often the only copy of a course once the
 `.story` project is lost ("lo scorm import serve se qualcuno ha perso il sorgente", owner,
-2026-12-07). Since M75 the SCORM importer only kept such a package's media. The package keeps the
+2026-12-07). Since M80 the SCORM importer only kept such a package's media. The package keeps the
 whole course as structured data, so the importer now rebuilds the slides from it. SCORMCraft lists
 the same rebuild as an idea without a release.
 
@@ -715,7 +729,7 @@ the same rebuild as an idea without a release.
   marks, and a generated census (`cargo xtask published-schema`).
 - **Decoder and detection**: the data files are decoded under size and nesting limits; the
   rebuild runs inside `import_scorm` when the package is Storyline output and its data decodes,
-  and falls back to the M75 behaviour (with a note saying why) otherwise.
+  and falls back to the M80 behaviour (with a note saying why) otherwise.
 - **Course skeleton**: scenes, slides, titles, size, layers, transitions, backgrounds, variables
   and the pass mark.
 - **Objects and media**: plain vector shapes as `path` objects, other drawings as sanitized SVG
@@ -731,7 +745,7 @@ the same rebuild as an idea without a release.
 - Built: module `published` of `coursecraft-scorm-import`, the census in `xtask`, the corpus test
   `crates/scorm-import/tests/published_corpus.rs` (ignored; `COURSECRAFT_PUBLISHED_SAMPLES`).
   Contract: `docs/formats/scorm/importer.md` › Packages published from Storyline.
-- Checked 2026-12-07 (`docs/testing/m78-report.md`): both owner packages rebuild (not the
+- Checked 2026-12-07 (`docs/testing/m83-report.md`): both owner packages rebuild (not the
   fallback) and validate with 0 errors; slide, scene, layer and question counts equal the `.story`
   import of the matching source (for one package, an older version of the source). The check
   found and fixed three text defects (embedded-face font names, variable references, doubled
@@ -757,22 +771,6 @@ Seen in SCORMCraft and worth a decision by the owner before they get a milestone
   slides (or a spot on one) and sends back as a small file that the editor puts on the right
   slides. Today "review/comment workflow" is under "Not planned for now".
 - **Local text to speech** (no cloud key), with captions timed from the speech.
-
-## M78 Spotlight ✅
-
-Merged from upstream, where it is numbered M75 (written in parallel with M75–M77 above).
-
-Design: `docs/superpowers/specs/2026-12-03-spotlight-design.md`. A veil over the slide with holes
-cut where chosen objects or groups are, to draw the learner's eye. Example: `examples/spotlight/`.
-
-- **Built (2026-12-04)**: the `spotlight` object kind (`targets`, `hole`, `shape`, `adjust`, `veil`,
-  `opacity`, `padding`; `docs/spec/course-model.md`) with its validation; the entrance and exit
-  effects Appear, Fade, Grow and Shrink (`SPOTLIGHT_EFFECTS`); one rest sampler in
-  `coursecraft-logic`; veil rendering in `coursecraft-render`; the engine commands; the Insert
-  button and canvas handling; the Spotlight Tools contextual tab.
-- Follow-ups, open: loop preview on the canvas when hovering a gallery tile; a None tile in the
-  gallery; a flipped shape hole inside a rotating group turns the wrong way; soft edges; click
-  blocking under the veil; PowerPoint and `.story` import.
 
 ## `.story` import parity (M56–M65, planned)
 
@@ -803,11 +801,11 @@ names, look and wording. Each `.story` gap needs a sample from the backlog in
 Map what CourseCraft already has; each row comes out of the import report.
 
 - Objects: `@opac` → `opacity`; every gradient stop and angle (linear) instead of the
-  first stop (done in M77; radial stays); glow (`bG/glow`) → `glow`; picture crop → `crop` (done in M77); line arrow ends; standalone radio
+  first stop (done in M82; radial stays); glow (`bG/glow`) → `glow`; picture crop → `crop` (done in M82); line arrow ends; standalone radio
   buttons (✅ as label, circle and button-set triggers, like check boxes); web objects → `web`; scrolling panels, markers, timers and progress
-  meters once a sample shows them; gradient slide backgrounds (done in M77; a picture background was already
+  meters once a sample shows them; gradient slide backgrounds (done in M82; a picture background was already
   imported as a rectangle); oval hotspots (`clkAreaOval`) → a clear `ellipse` shape that still
-  takes clicks (done in M77); a pasted YouTube or Vimeo
+  takes clicks (done in M82); a pasted YouTube or Vimeo
   video → `web` with a `url` source (its embed `https://` address).
 - Triggers: `OnDrop` → `dropped_on` (with the drag item's targets, snap and return on miss),
   `OnIntersect` → `objects_intersect` (and its "stop intersecting" form), `keyPress` →
@@ -816,7 +814,7 @@ Map what CourseCraft already has; each row comes out of the import report.
 - Layers: `@top` → `hide_other_layers`, `@seek` → `allow_seek`, `@resetMode` → `revisit` on slides
   and layers, `@stop` (see M62 for the media rule if the meaning differs).
 - Timeline: cue points (`markers/marker`) → `cue_points`; media trim from `sndTmCtx`/`vidTmCtx`;
-  captions linked to their audio or video → `captions` (done in M77); by-paragraph builds (`@lvl`) →
+  captions linked to their audio or video → `captions` (done in M82); by-paragraph builds (`@lvl`) →
   `Animation.sequence` instead of starting the whole object with its first paragraph.
 - Animations and transitions: map the rest of the effect registry (25 entrance and exit effects,
   12 emphasis effects, 15 transitions) instead of playing unknown ones as Fade.
@@ -845,7 +843,7 @@ the trigger language so it covers what other tools do and more.
   the existing variable change); **player button pressed** (Next, Previous, Submit, Menu) so an
   author can replace the player's own action on one slide (see M58).
 - New actions: **seek timeline** to a time, a cue point or the end, on the base or a layer
-  timeline; **restart course** (built in M77: clears progress, variables, question results and
+  timeline; **restart course** (built in M82: clears progress, variables, question results and
   suspend data; the confirmation option stays here); **open file** (a course resource) and window options for Open URL
   (same window, new tab, popup with a size; browser controls on or off); **set focus** to an
   object (accessibility); **stop all media**; **pause / resume background audio**; **reset
@@ -898,16 +896,16 @@ the whole player and navigation model so it can hold what those settings say, an
 Only straight two-point paths import; arcs, turns, circles, shapes and freeforms are reported.
 M42 holds path options and timeline tools; this milestone widens the path model itself.
 
-- **Curved paths**: Bézier segments in `MotionPath` are built (M77); what stays here are the
+- **Curved paths**: Bézier segments in `MotionPath` are built (M82); what stays here are the
   handles on the canvas; presets for arc, turn, circle, square, triangle, star, figure eight, wave,
   spiral; freeform drawing that simplifies to curves.
 - **Path options**: orient the object to the path, relative or absolute start, reverse and
-  auto-reverse are built (M77); what stays here is loop n times, speed by duration or by px/s, easing per path, and
+  auto-reverse are built (M82); what stays here is loop n times, speed by duration or by px/s, easing per path, and
   "move again from where it stopped".
 - **Timeline**: objects that show until the end or always (`@untilEnd`, `@alwysShw`) checked
   against the model; zoom region / camera (`panRect`, `panTime`, M42's camera zoom) as a real
   timeline track with pan and zoom keys; media timing with an offset into the file.
-- Import: `turnPath`, `customPath` and the circle `shapePath` are built (M77); `arcPath` and the
+- Import: `turnPath`, `customPath` and the circle `shapePath` are built (M82); `arcPath` and the
   other `shapePath` shapes (and `circlePath`, `loopPath` once a sample shows them) → curved paths
   stay here, as does `panRect` → camera. A `customPath` keeps its points in
   `pts`, each from 0 to 1 across the path's `loc` box; `orientShape` is "orient to the path",
@@ -951,14 +949,14 @@ and several kinds and quiz options have no place in the model yet.
 - Audio: fade in and out, loop, start offset, ducking under narration, volume per slide.
 - Video: player controls under the video (show, hide, on hover), loop, start offset, poster
   frame, playback rate, video from a web address (embed), "show in a new window" (M40).
-- Captions: SRT files read next to WebVTT (built in M77). Several caption tracks per media (one
+- Captions: SRT files read next to WebVTT (built in M82). Several caption tracks per media (one
   per language), caption style, captions edited
   in the editor (add, export, delete, from M40), and burned-in captions for MP4 export.
 - Text to speech: a `tts` object keeps its text and voice so narration can be regenerated (with
   a local or an AI voice, M9) instead of only keeping the rendered audio.
 - Layers: the "stop media on other layers" rule spelled out in `triggers.md` (`@stop`).
 - Import: every `sndProps` / `vidProps` option, VTT tracks, `tts` text and voice. Caption files
-  read as WebVTT or SRT, built in M77 (byte-order mark and CR line ends tolerated, cue settings ignored,
+  read as WebVTT or SRT, built in M82 (byte-order mark and CR line ends tolerated, cue settings ignored,
   overlapping cues trimmed to start when the one before ends, times cut at the media's end).
 
 ### M63 Text and languages
@@ -970,7 +968,7 @@ and several kinds and quiz options have no place in the model yet.
 - **Several languages in one course** (`localizedText`, `langText`, `languages`): one course
   with translated text, media and captions per language, a language picker in the player, and
   XLIFF per language; publish one package per language or one with all.
-- **Open fonts for imports**: built in M77 (`coursecraft-open-fonts`; a set of OFL families in
+- **Open fonts for imports**: built in M82 (`coursecraft-open-fonts`; a set of OFL families in
   the desktop app and the CLI, stand-ins under the author's names, report lines, licences in
   `ATTRIBUTION.md`). What stays here: more families, and Open Sans and Roboto once an OFL static
   source is approved.

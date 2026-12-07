@@ -1,4 +1,4 @@
-# M78 Storyline published-package rebuild: implementation plan
+# M83 Storyline published-package rebuild: implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -14,7 +14,7 @@ A census module and an xtask command produce the format docs.
 
 **Tech Stack:** Rust; `serde_json` and `craft-zip`, both already dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-12-07-m78-storyline-published-import-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-07-m83-storyline-published-import-design.md`
 
 ## Global Constraints
 
@@ -38,7 +38,7 @@ A census module and an xtask command produce the format docs.
   itself carries.
 - **Subagents:** run only focused tests (`cargo test -p coursecraft-scorm-import`, plus xtask
   where touched). The controller runs `cargo xtask ci` once at the end. Commit per task, with
-  messages starting `M78:`.
+  messages starting `M83:`.
 
 ## Review Focus
 
@@ -227,10 +227,10 @@ Record the final names in the report.
 
 **Files:**
 - Create: `crates/scorm-import/tests/published_corpus.rs` (`#[ignore]`, env
-  `COURSECRAFT_PUBLISHED_SAMPLES`), `docs/testing/m78-report.md`
+  `COURSECRAFT_PUBLISHED_SAMPLES`), `docs/testing/m83-report.md`
 - Modify:
   - `docs/formats/scorm/importer.md` (a new section, and the Storyline row);
-  - `docs/roadmap.md` (an `## M78 Rebuild slides from published Storyline packages ✅ built`
+  - `docs/roadmap.md` (an `## M83 Rebuild slides from published Storyline packages ✅ built`
     section after M77);
   - `CHANGELOG.md`;
   - `docs/ui/feature-parity.md`, only if a row covers SCORM import (update its text, keeping the

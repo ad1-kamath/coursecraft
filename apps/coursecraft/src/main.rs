@@ -13,6 +13,14 @@
 )]
 
 pub mod ai;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kokoro_download;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kokoro_runtime;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kokoro_speech;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod system_speech;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
@@ -31,6 +39,8 @@ pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod graphics;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod paste_image;
 pub mod player_bundle;
 #[cfg(not(target_arch = "wasm32"))]
@@ -42,6 +52,8 @@ pub mod publish;
 pub mod recent_previews;
 #[cfg(not(target_arch = "wasm32"))]
 mod save_job;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod system_info;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod template_library;
 #[cfg(not(target_arch = "wasm32"))]
@@ -126,6 +138,12 @@ pub(crate) fn initial_course_and_media(blank: bool) -> coursecraft_ui_egui::Load
         .unwrap_or_else(|_| blank_course())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) enum ScormImportJobError {
+    Read(String),
+    Import(coursecraft_scorm_import::ScormImportError),
+}
+
 pub(crate) struct EditorApp {
     pub(crate) editor: Editor,
     /// One background AI call at a time, on both desktop and web.
@@ -186,6 +204,11 @@ pub(crate) struct EditorApp {
     /// A background PDF or Word review export while one is running.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) export_review_rx: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    /// A background SCORM package import while one is running.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) scorm_import_job_rx: Option<
+        std::sync::mpsc::Receiver<Result<coursecraft_scorm_import::Imported, ScormImportJobError>>,
+    >,
     /// A background scan of the computer's installed fonts, while one is running.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_fonts_rx: Option<
@@ -193,6 +216,13 @@ pub(crate) struct EditorApp {
             std::sync::Arc<coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex>,
         >,
     >,
+    /// A background listing of the computer's installed voices, while one is running.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) system_voices_rx:
+        Option<std::sync::mpsc::Receiver<Result<Vec<coursecraft_ui_egui::SystemVoice>, String>>>,
+    /// The optional Kokoro voice: where its files live and its download.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) kokoro: kokoro_runtime::Runtime,
     /// The cached installed font index found by the background scan.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_font_index: Option<
@@ -301,7 +331,8 @@ const CONFLICT_FILES_SHOWN: usize = 8;
 /// that changed outside the app.
 #[cfg(any(not(target_arch = "wasm32"), test))]
 pub(crate) fn changed_files_message(name: &str, files: &[String]) -> String {
-    let mut shown: Vec<&str> = files
+    use coursecraft_ui_egui::i18n::{ltr, translate_with};
+    let shown: Vec<&str> = files
         .iter()
         .take(CONFLICT_FILES_SHOWN)
         .map(String::as_str)
@@ -309,11 +340,15 @@ pub(crate) fn changed_files_message(name: &str, files: &[String]) -> String {
     let more = files.len().saturating_sub(shown.len());
     let mut list = shown.join(", ");
     if more > 0 {
-        list.push_str(&format!(" and {more} more"));
+        list.push_str(&coursecraft_ui_egui::i18n::trn_count(
+            more,
+            " and 1 more",
+            " and {n} more",
+        ));
     }
-    shown.clear();
-    format!(
-        "These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy."
+    translate_with(
+        "These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.",
+        &[("name", &ltr(name)), ("list", &list)],
     )
 }
 
@@ -645,10 +680,15 @@ impl EditorApp {
                 // Not saved yet: closing prompts, and Save asks where to write the .ccraft.
                 self.project.saved_revision = u64::MAX;
                 self.reset_autosaver();
+                let summary = imported.report.summary_text().replace(
+                    coursecraft_story::EXPERIMENTAL_QUESTION_NOTE,
+                    coursecraft_ui_egui::tl!(
+                        "Check the correct answer: this question type is experimental."
+                    ),
+                );
                 self.editor.set_import_report(format!(
-                    "{}\n\n{}",
+                    "{}\n\n{summary}",
                     coursecraft_story::EXPERIMENTAL_NOTE,
-                    imported.report.summary_text()
                 ));
             }
             Err(e) => {
@@ -659,22 +699,8 @@ impl EditorApp {
         }
     }
 
-    /// Import SCORM package bytes as a new, unsaved course and show the report.
-    fn finish_import_scorm(&mut self, bytes: &[u8], title: &str) {
-        // The browser build has far less memory: the inflated package and the media kept are
-        // each held to 512 MiB, one file to 256 MiB.
-        #[cfg(target_arch = "wasm32")]
-        let imported = coursecraft_scorm_import::import_scorm_with_limits(
-            bytes,
-            title,
-            coursecraft_scorm_import::Limits {
-                max_total_bytes: 512 * 1024 * 1024,
-                max_part_bytes: 256 * 1024 * 1024,
-                ..coursecraft_scorm_import::Limits::default()
-            },
-        );
-        #[cfg(not(target_arch = "wasm32"))]
-        let imported = coursecraft_scorm_import::import_scorm(bytes, title);
+    /// Apply the outcome of a SCORM package import on the UI thread.
+    fn apply_import_scorm(&mut self, imported: Result<coursecraft_scorm_import::Imported, String>) {
         match imported {
             Ok(imported) => {
                 self.editor.replace_course(imported.course);
@@ -685,21 +711,42 @@ impl EditorApp {
                     // Not saved yet: closing prompts, and Save asks where to write the .ccraft.
                     self.project.saved_revision = u64::MAX;
                     self.reset_autosaver();
+                    self.editor
+                        .set_status(coursecraft_ui_egui::tl!("SCORM package imported."));
                 }
                 #[cfg(target_arch = "wasm32")]
                 self.web_unsaved.mark_dirty_after_import();
                 self.editor
                     .set_import_report(imported.report.summary_text());
             }
-            Err(e) => {
-                let msg = coursecraft_ui_egui::i18n::translate_with(
-                    "Failed to import SCORM package: {error}",
-                    &[("error", &e.to_string())],
-                );
+            Err(msg) => {
                 self.editor.ui.last_error = Some((msg.clone(), self.editor.ui.current_time));
                 self.editor.ui.error_history.push(msg);
             }
         }
+    }
+
+    /// Import SCORM package bytes as a new, unsaved course and show the report.
+    #[cfg(target_arch = "wasm32")]
+    fn finish_import_scorm(&mut self, bytes: &[u8], title: &str) {
+        // The browser build has far less memory: the inflated package and the media kept are
+        // each held to 512 MiB, one file to 256 MiB.
+        let imported = coursecraft_scorm_import::import_scorm_with_limits(
+            bytes,
+            title,
+            coursecraft_scorm_import::Limits {
+                max_total_bytes: 512 * 1024 * 1024,
+                max_part_bytes: 256 * 1024 * 1024,
+                ..coursecraft_scorm_import::Limits::default()
+            },
+        )
+        .map_err(|e| {
+            coursecraft_ui_egui::i18n::translate_with(
+                "Failed to import SCORM package: {error}",
+                &[("error", &e.to_string())],
+            )
+        });
+        self.apply_import_scorm(imported);
     }
 
     fn finish_import_pptx(&mut self, bytes: &[u8], title: &str) {
@@ -807,7 +854,11 @@ impl EditorApp {
             self.poll_publish(ui.ctx());
             self.poll_export(ui.ctx());
             self.poll_export_review(ui.ctx());
+            self.poll_scorm_import(ui.ctx());
             self.poll_system_fonts(ui.ctx());
+            self.poll_system_voices();
+            #[cfg(not(target_arch = "wasm32"))]
+            self.poll_kokoro();
             self.updates.tick(ui.ctx());
 
             // 3. System theme synchronization
@@ -922,7 +973,7 @@ impl EditorApp {
                         painter.text(
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "Drop to import",
+                            coursecraft_ui_egui::tl!("Drop to import"),
                             egui::FontId::proportional(20.0),
                             egui::Color32::WHITE,
                         );
@@ -938,27 +989,37 @@ impl EditorApp {
                     .show(ui.ctx(), |ui| {
                         ui.set_max_width(480.0);
                         let name = self.project.file_name_display();
-                        ui.heading(format!("Save changes to {name}?"));
+                        ui.heading(coursecraft_ui_egui::i18n::translate_with(
+                            "Save changes to {name}?",
+                            &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
+                        ));
                         ui.add_space(8.0);
                         ui.add(
-                            egui::Label::new("Your changes will be lost if you don't save them.")
-                                .wrap(),
+                            egui::Label::new(coursecraft_ui_egui::tl!(
+                                "Your changes will be lost if you don't save them."
+                            ))
+                            .wrap(),
                         );
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(ui, "Save").clicked() {
+                            if coursecraft_ui_egui::primary_button(
+                                ui,
+                                coursecraft_ui_egui::tl!("Save"),
+                            )
+                            .clicked()
+                            {
                                 // The action resumes when the save has finished.
                                 let then = self.pending_action.clone();
                                 if self.begin_save(then) {
                                     self.pending_action = None;
                                 }
                             }
-                            if ui.button("Don't Save").clicked()
+                            if ui.button(coursecraft_ui_egui::tl!("Don't Save")).clicked()
                                 && let Some(action) = self.pending_action.take()
                             {
                                 self.execute_pending_action(action, ui.ctx());
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(coursecraft_ui_egui::tl!("Cancel")).clicked() {
                                 self.pending_action = None;
                             }
                         });
@@ -979,16 +1040,17 @@ impl EditorApp {
                         ui.set_max_width(480.0);
                         let name = self.project.file_name_display();
                         if prompt.files.is_empty() {
-                            ui.heading("This file changed since you opened it");
+                            ui.heading(coursecraft_ui_egui::tl!("This file changed since you opened it"));
                             ui.add_space(8.0);
                             ui.add(
-                                egui::Label::new(format!(
-                                    "{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy."
+                                egui::Label::new(coursecraft_ui_egui::i18n::translate_with(
+                                    "{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.",
+                                    &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
                                 ))
                                 .wrap(),
                             );
                         } else {
-                            ui.heading("This folder changed since you opened it");
+                            ui.heading(coursecraft_ui_egui::tl!("This folder changed since you opened it"));
                             ui.add_space(8.0);
                             ui.add(
                                 egui::Label::new(changed_files_message(&name, &prompt.files))
@@ -997,11 +1059,11 @@ impl EditorApp {
                         }
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(ui, "Overwrite").clicked() {
+                            if coursecraft_ui_egui::primary_button(ui, coursecraft_ui_egui::tl!("Overwrite")).clicked() {
                                 self.start_save(true, prompt.then.clone(), None);
                                 done = true;
                             }
-                            if ui.button("Save a copy").clicked() {
+                            if ui.button(coursecraft_ui_egui::tl!("Save a copy")).clicked() {
                                 if self.project.is_folder() {
                                     self.begin_save_as_folder(prompt.then.clone());
                                 } else {
@@ -1009,7 +1071,7 @@ impl EditorApp {
                                 }
                                 done = true;
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(coursecraft_ui_egui::tl!("Cancel")).clicked() {
                                 done = true;
                             }
                         });
@@ -1027,23 +1089,28 @@ impl EditorApp {
                     .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
                     .show(ui.ctx(), |ui| {
                         ui.set_max_width(480.0);
-                        ui.heading("Restore unsaved changes?");
+                        ui.heading(coursecraft_ui_egui::tl!("Restore unsaved changes?"));
                         ui.add_space(8.0);
                         ui.add(
-                            egui::Label::new(format!(
-                                "Restore unsaved changes from {}?",
-                                prompt.time_str
+                            egui::Label::new(coursecraft_ui_egui::i18n::translate_with(
+                                "Restore unsaved changes from {time}?",
+                                &[("time", &coursecraft_ui_egui::i18n::ltr(&prompt.time_str))],
                             ))
                             .wrap(),
                         );
                         ui.add_space(12.0);
                         let mut dismiss = false;
                         ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(ui, "Restore").clicked() {
+                            if coursecraft_ui_egui::primary_button(
+                                ui,
+                                coursecraft_ui_egui::tl!("Restore"),
+                            )
+                            .clicked()
+                            {
                                 self.restore_autosave(&prompt);
                                 dismiss = true;
                             }
-                            if ui.button("Discard").clicked() {
+                            if ui.button(coursecraft_ui_egui::tl!("Discard")).clicked() {
                                 self.bump_save_epoch();
                                 autosave::delete_untitled_autosave(&prompt.autosave_path);
                                 autosave::delete_autosave(&prompt.autosave_path);
@@ -1076,24 +1143,29 @@ impl EditorApp {
                     .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
                     .show(ui.ctx(), |ui| {
                         ui.set_max_width(480.0);
-                        ui.heading("Error");
+                        ui.heading(coursecraft_ui_egui::tl!("Error"));
                         ui.add_space(8.0);
                         ui.add(egui::Label::new(msg).wrap());
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
                             if let Some(version) = self.open_latest_offer.clone()
                                 && ui
-                                    .button("Open latest version")
-                                    .on_hover_text(
-                                        "Open the newest kept version of this file as a copy",
-                                    )
+                                    .button(coursecraft_ui_egui::tl!("Open latest version"))
+                                    .on_hover_text(coursecraft_ui_egui::tl!(
+                                        "Open the newest kept version of this file as a copy"
+                                    ))
                                     .clicked()
                             {
                                 self.error_modal = None;
                                 self.open_latest_offer = None;
                                 self.open_version_copy(&version);
                             }
-                            if coursecraft_ui_egui::primary_button(ui, "OK").clicked() {
+                            if coursecraft_ui_egui::primary_button(
+                                ui,
+                                coursecraft_ui_egui::tl!("OK"),
+                            )
+                            .clicked()
+                            {
                                 self.error_modal = None;
                                 self.open_latest_offer = None;
                             }
@@ -1423,6 +1495,33 @@ impl EditorApp {
                     EditorRequest::ElevenLabsSpeech { purpose, text } => {
                         self.start_elevenlabs_speech(purpose, text, ui.ctx());
                     }
+                    // The browser cannot save system speech to a file, and the
+                    // window does not offer the source there.
+                    EditorRequest::ListSystemVoices => {
+                        self.editor.set_system_voices_result(Err(
+                            "Not available in the web editor.".to_string(),
+                        ));
+                    }
+                    EditorRequest::SpeakWithSystemVoice { purpose, .. } => {
+                        self.editor.set_audio_result(
+                            purpose,
+                            Err("Not available in the web editor.".to_string()),
+                        );
+                    }
+                    EditorRequest::SaveSystemVoice(_) => {}
+                    // The Kokoro voice is a desktop download; the window does not
+                    // offer it in the browser.
+                    EditorRequest::KokoroCheck
+                    | EditorRequest::KokoroDownload
+                    | EditorRequest::KokoroCancelDownload
+                    | EditorRequest::KokoroRemove
+                    | EditorRequest::SaveKokoroSettings { .. } => {}
+                    EditorRequest::SpeakWithKokoro { purpose, .. } => {
+                        self.editor.set_audio_result(
+                            purpose,
+                            Err("Not available in the web editor.".to_string()),
+                        );
+                    }
                     EditorRequest::ElevenLabsVoices {
                         purpose,
                         page_token,
@@ -1462,7 +1561,9 @@ impl EditorApp {
                         }
                     }
                     EditorRequest::SaveImage { .. } => {
-                        self.editor.set_status("Saving works in the desktop app.");
+                        self.editor.set_status(coursecraft_ui_egui::tl!(
+                            "Saving works in the desktop app."
+                        ));
                     }
                     EditorRequest::ExportMedia { src } => self.web_export_media(&src),
                     EditorRequest::SaveText { text, file_name } => {
@@ -1507,26 +1608,35 @@ impl EditorApp {
                     .show(ui.ctx(), |ui| {
                         ui.set_max_width(480.0);
                         let name = self.web_unsaved.file_name_display().to_owned();
-                        ui.heading(format!("Save changes to {name}?"));
+                        ui.heading(coursecraft_ui_egui::i18n::translate_with(
+                            "Save changes to {name}?",
+                            &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
+                        ));
                         ui.add_space(8.0);
                         ui.add(
-                            egui::Label::new("Your changes will be lost if you don't save them.")
-                                .wrap(),
+                            egui::Label::new(coursecraft_ui_egui::tl!(
+                                "Your changes will be lost if you don't save them."
+                            ))
+                            .wrap(),
                         );
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(ui, "Save").clicked()
+                            if coursecraft_ui_egui::primary_button(
+                                ui,
+                                coursecraft_ui_egui::tl!("Save"),
+                            )
+                            .clicked()
                                 && self.perform_web_save()
                                 && let Some(action) = self.web_unsaved.take_pending()
                             {
                                 self.execute_web_pending_action(action, ui.ctx());
                             }
-                            if ui.button("Don't Save").clicked()
+                            if ui.button(coursecraft_ui_egui::tl!("Don't Save")).clicked()
                                 && let Some(action) = self.web_unsaved.take_pending()
                             {
                                 self.execute_web_pending_action(action, ui.ctx());
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(coursecraft_ui_egui::tl!("Cancel")).clicked() {
                                 self.web_unsaved.cancel();
                             }
                         });

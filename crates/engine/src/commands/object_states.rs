@@ -856,6 +856,14 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
             drag.targets.retain(|target| target != &oid);
         }
     }
+    // An answer no longer takes its text from the deleted object.
+    if let Some(question) = slide.question.as_mut() {
+        for choice in &mut question.choices {
+            if choice.object.as_deref() == Some(oid.as_str()) {
+                choice.object = None;
+            }
+        }
+    }
     // Deleting a panel releases every child in the same undo step.
     if is_panel {
         for object in &mut slide.objects {

@@ -116,7 +116,7 @@ reused. A QTI file over 8 MiB is skipped with a note; all QTI files together are
 
 A SCORM package published from Storyline is often the only copy of a course whose `.story`
 project was lost. The package keeps the whole course as data, so the importer rebuilds the slides
-from it (M78). Design: `docs/superpowers/specs/2026-12-07-m78-storyline-published-import-design.md`.
+from it (M83). Design: `docs/superpowers/specs/2026-12-07-m83-storyline-published-import-design.md`.
 The field catalog, with what each field means and what the importer does with it:
 [`../storyline-published/fields.md`](../storyline-published/fields.md).
 
@@ -127,7 +127,7 @@ caption files) and the media, never the player. The report says "Converted", and
 
 **The fallback.** When the data is missing or cannot be read, when there is nothing to rebuild,
 or when the rebuilt course does not validate, the importer keeps the package's media and makes one
-slide that says to import the `.story` project, as before M78. A note says why.
+slide that says to import the `.story` project, as before M83. A note says why.
 
 What the author gets:
 
@@ -138,7 +138,7 @@ What the author gets:
 | Layers | The base layer and feedback layers ("Layer n": the package keeps no layer names), with modal, pause-the-base and revisit settings |
 | Shapes | `path` objects for plain vector shapes (fill, outline, holes); other drawings (gradients, clips, several groups) as an `.svg` picture with their text on top. Drop shadows are kept |
 | Pictures, SVG pictures, video, audio | `image`, `video` and `audio` objects; audio gets captions (as WebVTT) when the package has a captions file |
-| Text | Text objects or shape text with paragraphs, alignment, line spacing, bullets and numbering, and runs (font, size, bold, italic, underline, strike, colour). Sizes are read as points. Font names lose the publisher's suffixes, and M77's open-font stand-ins apply. Variable references become CourseCraft references |
+| Text | Text objects or shape text with paragraphs, alignment, line spacing, bullets and numbering, and runs (font, size, bold, italic, underline, strike, colour). Sizes are read as points. Font names lose the publisher's suffixes, and M82's open-font stand-ins apply. Variable references become CourseCraft references |
 | Groups, state groups, scrolling areas | Groups, interactive groups and scrolling panels |
 | Timeline ticks and animations | Start and end times; entrance and exit effects read from what the animation changes (fade, fly, grow, spin, wipe and so on). Objects that only triggers show start hidden |
 | States | Built-in states (hover, down, selected, visited, disabled) and custom states, with their own text, picture and fill |
@@ -200,10 +200,11 @@ inside the limit and notes the rest, or is refused with a message that says why.
 | Limit | Value |
 |---|---|
 | Package entries | 20 000 |
-| One entry inflated | 512 MiB (256 MiB in the web build) |
-| Whole package inflated | 2 GiB (512 MiB in the web build), and at most 200 x the zip's own size (never below 1 MiB) |
-| Media kept | Media and interactive-page copies together at most the whole-package limit (2 GiB; 512 MiB in the web build), so an import holds about twice the package at most; past it, the rest is left out with one note |
+| One entry inflated | 256 MiB (256 MiB in the web build) |
+| Whole package inflated | 1 GiB (512 MiB in the web build), and at most 100 x the zip's own size (never below 1 MiB) |
+| Media kept | Media and interactive-page copies together at most the whole-package limit (1 GiB; 512 MiB in the web build), so an import holds about the package size at most; past it, the rest is left out with one note |
 | Manifest items | 5 000; nesting 32 (iterative walk, no recursion on input depth) |
+| Manifest & QTI XML | 16 MiB input, 200 000 nodes; 10 000 resources per manifest, 10 000 files per resource |
 | Titles | item and organization titles cut to 200 characters |
 | Slides produced | 1 000; scenes 100 |
 | HTML converted | 64 MiB across the import, counted once per page; every reading of a static page (one read again after it left the cache of the last 4 too) counts against 4 x that; pages past either keep their title only, with one note. An interactive page is read once per import |
@@ -216,9 +217,7 @@ inside the limit and notes the rest, or is refused with a message that says why.
 A reference that names no entry exactly is looked up again case-insensitively (packages made on
 Windows mix `Index.HTML` and `index.html`); query and fragment are ignored for the lookup.
 
-Every reference in the package (`href`, `src`, `xml:base`) is resolved against its file's folder and
-must stay inside the package: `..` above the root, absolute paths, `\`, `:` and control characters
-are refused. Media is checked by its bytes (`craft-sniff`), not its name: a picture, sound or
+Every reference in the package (`href`, `src`, `xml:base`) is resolved against its file's folder, percent-decoded per path segment (refusing `%2f`, `%5c`, `%00`, and invalid UTF-8), and must stay inside the package: `..` above the root, absolute paths, `\`, `:` and control characters are refused. Media is checked by its bytes (`craft-sniff`), not its name: a picture, sound or
 video that a static page uses is left out with a note when its bytes are another kind of file
 (bytes `craft-sniff` cannot name, such as SVG, are kept). Media keys replace `\`, `:`, `"`, `?`,
 `#` and control characters with `_`, and never start with `web/` in any case. The built course is

@@ -511,6 +511,14 @@ fn scale_slide(slide: &mut Slide, m: Map) {
         if let Some(frame) = question.frame.as_mut() {
             *frame = m.project_frame(*frame);
         }
+        if let Some(frame) = question.prompt_frame.as_mut() {
+            *frame = m.project_frame(*frame);
+        }
+        for choice in &mut question.choices {
+            if let Some(frame) = choice.frame.as_mut() {
+                *frame = m.project_frame(*frame);
+            }
+        }
         for region in &mut question.regions {
             let r = m.project_frame(Rect {
                 x: region.x,

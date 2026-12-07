@@ -97,4 +97,4 @@ unique inside the package, not across packages.
 The decoder and the reader bound size, depth and counts before they allocate: a decoded course file,
 a slide file and the shapes file each have a byte limit, JSON nesting is capped, and the number of
 slides, objects, triggers and shape paths is capped. Past a limit, the rest is left out with one
-note. The values are in the [M78 design](../../superpowers/specs/2026-12-07-m78-storyline-published-import-design.md#limits).
+note. The values are in the [M83 design](../../superpowers/specs/2026-12-07-m83-storyline-published-import-design.md#limits).

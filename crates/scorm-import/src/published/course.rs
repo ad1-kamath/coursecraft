@@ -1,4 +1,4 @@
-//! The course skeleton of a published Storyline package (M78): scenes in play order, slide ids,
+//! The course skeleton of a published Storyline package (M83): scenes in play order, slide ids,
 //! the slide size, course variables and the pass mark.
 //!
 //! [`Build`] is the context every mapping step shares. Slides and layers are made in
@@ -29,7 +29,7 @@ const MAX_TEXT_VALUE_CHARS: usize = 10_000;
 const MAX_SLIDE_SIDE: f64 = 8192.0;
 
 /// The rebuild of a Storyline package from its data files. `Err` carries the notes the
-/// fallback (the M75 notice slide) starts with: `carried`, what reading the data found, and why
+/// fallback (the M80 notice slide) starts with: `carried`, what reading the data found, and why
 /// the rebuild did not happen, when it was tried.
 pub(crate) fn import(
     pkg: &Package,

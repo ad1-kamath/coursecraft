@@ -7,7 +7,10 @@ use crate::autosave::{
     write_autosave,
 };
 use crate::export::{ExportMp4Outcome, ExportUpdate};
-use crate::files::{Project, import_web_folder, open_from, save_to};
+use crate::files::{
+    Project, WebFolderOutcome, import_web_file, import_web_folder, import_web_folder_or_choose,
+    import_web_pdf, open_from, save_to,
+};
 use crate::prefs::{AiPrefs, ElevenLabsPrefs, Prefs, SpeechSourcePref, load_prefs, save_prefs};
 use crate::publish::{PublishJob, package_files, run_publish_job};
 use crate::{EditorApp, initial_course};
@@ -2400,4 +2403,437 @@ fn pick_player_image_and_resource_file_record_read_errors() {
     );
     assert_eq!(app.editor.ui.error_history.len(), 2);
     assert_eq!(app.editor.ui.error_history[1], last_res);
+}
+
+#[test]
+fn m76_s1_import_web_file_with_any_name_copies_folder_and_sets_entry() {
+    let dir = scratch_dir("m76_s1_import_web_file_any_name");
+    let folder = dir.join("phasor");
+    std::fs::create_dir_all(&folder).unwrap();
+    let html_path = folder.join("shm_clockwise_phasor.html");
+    std::fs::write(
+        &html_path,
+        b"<html><script src=\"helper.js\"></script></html>",
+    )
+    .unwrap();
+    std::fs::write(folder.join("helper.js"), b"console.log(1);").unwrap();
+
+    let import = import_web_file(&html_path, &[]).expect("import single html file");
+    assert_eq!(import.path, "web/shm_clockwise_phasor");
+    assert_eq!(import.entry, "shm_clockwise_phasor.html");
+    let names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "web/shm_clockwise_phasor/helper.js",
+            "web/shm_clockwise_phasor/shm_clockwise_phasor.html",
+        ]
+    );
+}
+
+#[test]
+fn m76_s1_import_web_file_over_cap_copies_only_html_and_local_refs() {
+    let dir = scratch_dir("m76_s1_import_web_file_over_cap");
+    let folder = dir.join("downloads");
+    std::fs::create_dir_all(folder.join("css")).unwrap();
+    for i in 0..coursecraft_course::WEB_MAX_FILES {
+        std::fs::write(folder.join(format!("filler-{i}.txt")), b"x").unwrap();
+    }
+
+    let html = concat!(
+        "<!doctype html><html><head>",
+        "<link rel=\"stylesheet\" href=\"css/style.css?v=2#top\">",
+        "<script src=\"https://cdn.example.com/three.js\"></script>",
+        "<script src=\"//cdn.example.com/a.js\"></script>",
+        "<script src=\"../outside.js\"></script>",
+        "<script src=\"/abs.js\"></script>",
+        "<img src=\"data:image/png;base64,AA==\" data-src=\"ignored.png\">",
+        "<img src=icon.png/>",
+        "<script src=app.js></script>",
+        "</head><body></body></html>",
+    );
+    let html_path = folder.join("sim.html");
+    std::fs::write(&html_path, html.as_bytes()).unwrap();
+    std::fs::write(dir.join("outside.js"), b"parent secret").unwrap();
+    std::fs::write(folder.join("app.js"), b"run()").unwrap();
+    std::fs::write(folder.join("icon.png"), b"icon").unwrap();
+    std::fs::write(folder.join("css/style.css"), b"body{}").unwrap();
+    std::fs::write(folder.join("ignored.png"), b"png").unwrap();
+
+    #[cfg(unix)]
+    {
+        let outside = dir.join("outside-secret.js");
+        std::fs::write(&outside, b"secret").unwrap();
+        std::os::unix::fs::symlink(&outside, folder.join("sym.js")).unwrap();
+        let html_with_sym = format!("{html}<script src=\"sym.js\"></script>");
+        std::fs::write(&html_path, html_with_sym.as_bytes()).unwrap();
+    }
+
+    let import = import_web_file(&html_path, &[]).expect("fallback copy succeeds");
+    assert_eq!(import.path, "web/sim");
+    assert_eq!(import.entry, "sim.html");
+    let mut names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        vec![
+            "web/sim/app.js",
+            "web/sim/css/style.css",
+            "web/sim/icon.png",
+            "web/sim/sim.html",
+        ]
+    );
+}
+
+#[test]
+fn m76_s1_import_web_folder_single_non_index_html_uses_it() {
+    let dir = scratch_dir("m76_s1_folder_single_htm");
+    let folder = dir.join("lab");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("demo.htm"), b"<html></html>").unwrap();
+    std::fs::write(folder.join("style.css"), b"body{}").unwrap();
+
+    let outcome = import_web_folder_or_choose(&folder, &[]).expect("single htm auto-selected");
+    match outcome {
+        WebFolderOutcome::Ready(import) => {
+            assert_eq!(import.path, "web/lab");
+            assert_eq!(import.entry, "demo.htm");
+        }
+        other => panic!("expected Ready, got {other:?}"),
+    }
+}
+
+#[test]
+fn m76_s1_import_web_folder_multiple_html_returns_choices() {
+    let dir = scratch_dir("m76_s1_folder_multiple_html");
+    let folder = dir.join("multi");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("b.htm"), b"<html>b</html>").unwrap();
+    std::fs::write(folder.join("a.html"), b"<html>a</html>").unwrap();
+
+    let outcome = import_web_folder_or_choose(&folder, &[]).expect("multiple htmls");
+    match outcome {
+        WebFolderOutcome::ChooseEntry { path, entries, .. } => {
+            assert_eq!(path, "web/multi");
+            assert_eq!(entries, vec!["a.html", "b.htm"]);
+        }
+        other => panic!("expected ChooseEntry, got {other:?}"),
+    }
+
+    let mut app = test_app(None);
+    app.test_picked_media_file = Some(folder);
+    let ctx = egui::Context::default();
+    app.handle_request(EditorRequest::PickWebFolder, &ctx);
+
+    let pending = app
+        .editor
+        .ui
+        .web_pending_folder
+        .as_ref()
+        .expect("picker opened for multiple HTML files");
+    assert_eq!(pending.path, "web/multi");
+    assert_eq!(pending.entries, vec!["a.html", "b.htm"]);
+    assert!(app.editor.ui.show_web_window);
+}
+
+#[test]
+fn m76_s1_import_web_folder_no_html_returns_plain_error() {
+    let dir = scratch_dir("m76_s1_folder_no_html");
+    let folder = dir.join("assets");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("style.css"), b"body{}").unwrap();
+
+    let err = import_web_folder_or_choose(&folder, &[]).expect_err("no html must fail");
+    assert!(err.contains("no HTML file"), "{err}");
+}
+
+#[test]
+fn m76_s1_import_web_file_rejects_hostile_name_and_oversized_file() {
+    let dir = scratch_dir("m76_s1_hostile_and_oversized");
+    let big_path = dir.join("huge.html");
+    let f = std::fs::File::create(&big_path).unwrap();
+    f.set_len(coursecraft_course::WEB_MAX_BYTES + 1).unwrap();
+    let err = import_web_file(&big_path, &[]).expect_err("oversized file must fail");
+    assert!(err.contains("larger than"), "{err}");
+
+    #[cfg(unix)]
+    {
+        let bad_path = dir.join("bad:name.html");
+        std::fs::write(&bad_path, b"<html></html>").unwrap();
+        let err = import_web_file(&bad_path, &[]).expect_err("unsafe name must fail");
+        assert!(err.contains("can't be used"), "{err}");
+    }
+}
+
+#[test]
+fn m76_s1_pick_web_file_request_inserts_web_object() {
+    let dir = scratch_dir("m76_s1_pick_web_file_request");
+    let folder = dir.join("sim_dir");
+    std::fs::create_dir_all(&folder).unwrap();
+    let html_path = folder.join("wave.html");
+    std::fs::write(&html_path, b"<html>wave</html>").unwrap();
+
+    let mut app = test_app(None);
+    app.test_picked_media_file = Some(html_path);
+    let ctx = egui::Context::default();
+    app.handle_request(EditorRequest::PickWebFile, &ctx);
+
+    let slide = app.editor.session.course.slides().next().unwrap();
+    let web_obj = slide.objects.iter().find_map(|obj| match &obj.kind {
+        coursecraft_course::ObjectKind::Web { source, .. } => Some(source),
+        _ => None,
+    });
+    assert_eq!(
+        web_obj,
+        Some(&coursecraft_course::WebSource::Folder {
+            path: "web/wave".to_owned(),
+            entry: "wave.html".to_owned(),
+        })
+    );
+    assert!(
+        app.editor
+            .media()
+            .iter()
+            .any(|(name, _)| name == "web/wave/wave.html"),
+        "html file was added to media"
+    );
+}
+
+#[test]
+fn m76_s1_pick_web_file_and_folder_failed_insert_keep_media_clean() {
+    let dir = scratch_dir("m76_s1_pick_failed_insert_clean");
+    let folder = dir.join("sim_dir");
+    std::fs::create_dir_all(&folder).unwrap();
+    let html_path = folder.join("wave.html");
+    std::fs::write(&html_path, b"<html>wave</html>").unwrap();
+
+    let mut app = test_app(None);
+    app.editor.ui.master_view = true;
+    let ctx = egui::Context::default();
+
+    app.test_picked_media_file = Some(html_path);
+    app.handle_request(EditorRequest::PickWebFile, &ctx);
+    assert!(
+        app.editor.media().is_empty(),
+        "failed PickWebFile must not leak media"
+    );
+
+    app.test_picked_media_file = Some(folder);
+    app.handle_request(EditorRequest::PickWebFolder, &ctx);
+    assert!(
+        app.editor.media().is_empty(),
+        "failed PickWebFolder must not leak media"
+    );
+}
+
+#[test]
+fn m76_s1_import_web_file_fallback_respects_depth_cap() {
+    let dir = scratch_dir("m76_s1_fallback_depth_cap");
+    let folder = dir.join("deep");
+    let mut deep_dir = folder.clone();
+    let mut rel_parts = Vec::new();
+    for i in 0..34 {
+        let seg = format!("d{i}");
+        deep_dir.push(&seg);
+        rel_parts.push(seg);
+    }
+    std::fs::create_dir_all(&deep_dir).unwrap();
+    std::fs::write(deep_dir.join("deep.js"), b"deep()").unwrap();
+    let deep_rel = format!("{}/deep.js", rel_parts.join("/"));
+    let html_path = folder.join("sim.html");
+    std::fs::write(
+        &html_path,
+        format!("<html><script src=\"{deep_rel}\"></script></html>").as_bytes(),
+    )
+    .unwrap();
+
+    let import = import_web_file(&html_path, &[]).expect("fallback copy succeeds");
+    let names: Vec<&str> = import.files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, vec!["web/sim/sim.html"]);
+}
+
+#[test]
+fn m76_s3_import_web_pdf_creates_single_file_folder_and_avoids_collisions() {
+    let dir = scratch_dir("m76_s3_import_pdf_collisions");
+    let pdf_path = dir.join("handout.pdf");
+    std::fs::write(&pdf_path, b"%PDF-1.4\n%test\n").unwrap();
+
+    let first = import_web_pdf(&pdf_path, &[]).expect("first pdf import");
+    assert_eq!(first.path, "web/handout");
+    assert_eq!(first.entry, "handout.pdf");
+    assert_eq!(first.files.len(), 1);
+    assert_eq!(first.files[0].0, "web/handout/handout.pdf");
+    assert_eq!(first.files[0].1, b"%PDF-1.4\n%test\n");
+
+    let existing = vec![first.files[0].0.clone()];
+    let second = import_web_pdf(&pdf_path, &existing).expect("second pdf import");
+    assert_eq!(second.path, "web/handout-2");
+    assert_eq!(second.entry, "handout.pdf");
+    assert_eq!(second.files.len(), 1);
+    assert_eq!(second.files[0].0, "web/handout-2/handout.pdf");
+}
+
+#[test]
+fn m76_s3_import_web_pdf_rejects_non_pdf_and_hostile_name() {
+    let dir = scratch_dir("m76_s3_import_pdf_reject");
+    let txt_path = dir.join("notes.txt");
+    std::fs::write(&txt_path, b"not a pdf").unwrap();
+    let err = import_web_pdf(&txt_path, &[]).expect_err("non-pdf must fail");
+    assert!(err.contains(".pdf"), "{err}");
+
+    #[cfg(unix)]
+    {
+        let bad_path = dir.join("bad:doc.pdf");
+        std::fs::write(&bad_path, b"%PDF-1.4\n").unwrap();
+        let err = import_web_pdf(&bad_path, &[]).expect_err("unsafe name must fail");
+        assert!(err.contains("can't be used"), "{err}");
+    }
+}
+
+#[test]
+fn m76_s3_pick_web_pdf_request_inserts_web_object() {
+    let dir = scratch_dir("m76_s3_pick_web_pdf_request");
+    let pdf_path = dir.join("guide.pdf");
+    std::fs::write(&pdf_path, b"%PDF-1.4\n%guide\n").unwrap();
+
+    let mut app = test_app(None);
+    app.test_picked_media_file = Some(pdf_path);
+    let ctx = egui::Context::default();
+    app.handle_request(EditorRequest::PickWebPdf, &ctx);
+
+    let slide = app.editor.session.course.slides().next().unwrap();
+    let web_obj = slide.objects.iter().find_map(|obj| match &obj.kind {
+        coursecraft_course::ObjectKind::Web { source, .. } => Some(source),
+        _ => None,
+    });
+    assert_eq!(
+        web_obj,
+        Some(&coursecraft_course::WebSource::Folder {
+            path: "web/guide".to_owned(),
+            entry: "guide.pdf".to_owned(),
+        })
+    );
+    assert!(
+        app.editor
+            .media()
+            .iter()
+            .any(|(name, _)| name == "web/guide/guide.pdf"),
+        "pdf file was added to media"
+    );
+}
+
+#[test]
+fn parse_launch_args_skips_the_renderer_value() {
+    assert_eq!(
+        crate::parse_launch_args(["coursecraft", "--renderer", "gl", "/tmp/a.ccraft"]),
+        (false, Some(PathBuf::from("/tmp/a.ccraft")))
+    );
+    assert_eq!(
+        crate::parse_launch_args(["coursecraft", "--renderer=gl"]),
+        (false, None)
+    );
+    assert_eq!(
+        crate::parse_launch_args(["coursecraft", "--renderer", "gl"]),
+        (false, None)
+    );
+}
+
+#[test]
+fn renderer_pref_defaults_to_automatic_and_round_trips() {
+    use coursecraft_ui_egui::renderer::RendererPref;
+    let dir = scratch_dir("test-renderer-pref");
+    assert_eq!(
+        crate::prefs::load_prefs(&dir).renderer,
+        RendererPref::Automatic
+    );
+    let prefs = crate::prefs::Prefs {
+        renderer: RendererPref::OpenGl,
+        ..Default::default()
+    };
+    crate::prefs::save_prefs(&dir, &prefs).unwrap();
+    assert_eq!(
+        crate::prefs::load_prefs(&dir).renderer,
+        RendererPref::OpenGl
+    );
+}
+
+#[test]
+fn set_renderer_request_is_saved() {
+    use coursecraft_ui_egui::renderer::RendererPref;
+    let dir = scratch_dir("test-renderer-request");
+    let mut app = test_app(Some(dir.clone()));
+    app.handle_request(
+        coursecraft_ui_egui::EditorRequest::SetRenderer(RendererPref::OpenGl),
+        &egui::Context::default(),
+    );
+    assert_eq!(
+        crate::prefs::load_prefs(&dir).renderer,
+        RendererPref::OpenGl
+    );
+}
+
+/// M79-3: Desktop SCORM zip reader checks file size against the cap before reading bytes.
+#[test]
+fn m79_read_scorm_zip_refuses_file_over_cap_before_read() {
+    let dir = scratch_dir("m79-read-scorm-cap");
+    let path = dir.join("oversized.zip");
+    std::fs::write(&path, vec![b'x'; 64]).expect("write oversized dummy zip");
+    assert_eq!(
+        crate::desktop_app::read_scorm_zip_with_cap(&path, 32),
+        crate::desktop_app::ScormZipRead::TooLarge(64)
+    );
+}
+
+/// M79-2: Desktop SCORM import runs on a background worker thread and updates editor state on poll.
+#[test]
+fn m79_desktop_scorm_import_runs_on_worker_thread_and_finishes() {
+    use std::io::Write as _;
+
+    let mut writer = coursecraft_pptx::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = coursecraft_pptx::zip::write::SimpleFileOptions::default();
+    for (name, data) in [
+        (
+            "imsmanifest.xml",
+            "<manifest><schemaversion>1.2</schemaversion></manifest>",
+        ),
+        ("course.json", HELLO_JSON),
+    ] {
+        writer.start_file(name, options).expect("start file");
+        writer.write_all(data.as_bytes()).expect("write file");
+    }
+    let bytes = writer.finish().expect("finish zip").into_inner();
+
+    let mut app = test_app(None);
+    app.start_import_scorm_bytes(bytes, "Worker Test".to_string());
+    assert!(
+        app.scorm_import_job_rx.is_some(),
+        "background SCORM import receiver should be active"
+    );
+    assert_eq!(
+        app.editor
+            .ui
+            .status_message
+            .as_ref()
+            .map(|(msg, _)| msg.as_str()),
+        Some("Importing SCORM package…")
+    );
+
+    let ctx = egui::Context::default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.scorm_import_job_rx.is_some() && std::time::Instant::now() < deadline {
+        app.poll_scorm_import(&ctx);
+        if app.scorm_import_job_rx.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    assert!(
+        app.scorm_import_job_rx.is_none(),
+        "worker thread should finish within timeout"
+    );
+    assert!(
+        app.editor.ui.pptx_import_report.is_some(),
+        "import report should be set after worker finishes"
+    );
+    assert!(!app.editor.session.course.scenes.is_empty());
 }

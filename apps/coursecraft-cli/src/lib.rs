@@ -2260,6 +2260,28 @@ fn import_story_to(project: &Path, out: &Path, is_installed: &dyn Fn(&str) -> bo
 
 /// Import a SCORM package into `out`; returns the report text for the author.
 fn import_scorm_to(package: &Path, out: &Path) -> Res<String> {
+    import_scorm_to_with_cap(
+        package,
+        out,
+        coursecraft_scorm_import::Limits::default().max_total_bytes,
+    )
+}
+
+fn import_scorm_to_with_cap(package: &Path, out: &Path, max_bytes: u64) -> Res<String> {
+    let meta = std::fs::metadata(package).map_err(|e| format!("{}: {e}", package.display()))?;
+    if meta.len() > max_bytes {
+        let mib = max_bytes / (1024 * 1024);
+        let limit_desc = if mib > 0 {
+            format!("{mib} MiB")
+        } else {
+            format!("{max_bytes} bytes")
+        };
+        return Err(format!(
+            "{}: file is too large to import ({} bytes, limit {limit_desc}).",
+            package.display(),
+            meta.len(),
+        ));
+    }
     let bytes = std::fs::read(package).map_err(|e| format!("{}: {e}", package.display()))?;
     let title = package
         .file_stem()

@@ -37,6 +37,7 @@ pub fn insert_web_object(editor: &mut Editor, source: WebSource) -> Option<Strin
     let kind = serde_json::to_value(ObjectKind::Web {
         source,
         trusted: false,
+        single_file: false,
     })
     .ok()?;
     let result = editor.run(
@@ -57,81 +58,162 @@ pub fn insert_web_object(editor: &mut Editor, source: WebSource) -> Option<Strin
 pub fn show_web_insert_window(
     editor: &mut Editor,
     ctx: &egui::Context,
-    _requests: &mut Vec<EditorRequest>,
+    requests: &mut Vec<EditorRequest>,
 ) {
     if !editor.ui.show_web_window {
         return;
     }
     let mut open = true;
     let mut close = false;
-    Dialog::new("Insert web object")
+    let mut chosen_entry: Option<String> = None;
+    let mut cancel_pending = false;
+
+    Dialog::new(crate::tl!("Insert web object"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Insert web object")))
         .open(&mut open)
         .show(ctx, |ui| {
-            ui.heading("Web address");
-            ui.label("A page shown in the published course. It must use https://.");
+            if let Some(pending) = editor.ui.web_pending_folder.as_ref() {
+                ui.heading(crate::tl!("Choose start page"));
+                ui.label(crate::tl!(
+                    "This folder has no index.html. Choose which HTML file to open:"
+                ));
+                ui.add_space(4.0);
+                for entry in &pending.entries {
+                    if ui.button(entry).clicked() {
+                        chosen_entry = Some(entry.clone());
+                    }
+                }
+                if let Some(error) = &editor.ui.web_error {
+                    ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error);
+                }
+                ui.add_space(6.0);
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    cancel_pending = true;
+                }
+                return;
+            }
+
+            ui.heading(crate::tl!("Web address"));
+            ui.label(crate::tl!(
+                "Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code."
+            ));
             let width = ui.available_width().max(260.0);
             let response = ui.add_sized(
                 [width, coursecraft_render::CONTROL_COMPACT],
                 TextEdit::singleline(&mut editor.ui.web_url)
                     .id_salt("web_insert_url")
-                    .hint_text("https://example.com"),
+                    .hint_text(crate::tl!("https://… or paste <iframe> embed code")),
             );
             let is_empty = editor.ui.web_url.trim().is_empty();
-            let url_valid = coursecraft_course::is_valid_web_url(editor.ui.web_url.trim());
+            let normalized = coursecraft_course::normalize_web_url(&editor.ui.web_url);
+            let url_valid = normalized.is_some();
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 close = try_insert_url(editor);
+            }
+            if !close
+                && let Some(clean) = &normalized
+                && clean != editor.ui.web_url.trim()
+            {
+                ui.small(crate::i18n::translate_with(
+                    "Embed URL: {url}",
+                    &[("url", &craft_i18n::ltr(clean))],
+                ));
             }
             if !is_empty && !url_valid {
                 ui.colored_label(
                     coursecraft_render::palette(ui.ctx()).danger,
-                    "Enter an https:// address with a host, or choose a folder below.",
+                    crate::tl!(
+                        "Enter an https:// address, link, or <iframe> embed code, or choose a file or folder below."
+                    ),
                 );
             } else if let Some(error) = &editor.ui.web_error {
                 ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error);
             }
             if ui
-                .add_enabled(url_valid, egui::Button::new("Insert address"))
-                .on_disabled_hover_text(
-                    "Enter a valid https:// address (for example, https://example.com)",
-                )
+                .add_enabled(url_valid, egui::Button::new(crate::tl!("Insert address")))
+                .on_disabled_hover_text(crate::tl!(
+                    "Enter a valid https:// address, link, or <iframe> embed code"
+                ))
                 .clicked()
             {
                 close = try_insert_url(editor);
             }
 
             ui.separator();
-            ui.heading("Folder");
+            ui.heading(crate::tl!("Local HTML, folder, or PDF"));
             #[cfg(not(target_arch = "wasm32"))]
             {
-                ui.label("Copy HTML, CSS, JavaScript and media from a folder into this project.");
-                if ui.button("Choose folder…").clicked() {
-                    _requests.push(EditorRequest::PickWebFolder);
-                    close = true;
-                }
+                ui.label(crate::tl!(
+                    "Copy a local HTML file, folder, or PDF file into this project. Plays only in the published course."
+                ));
+                ui.horizontal(|ui| {
+                    if ui.button(crate::tl!("Choose HTML file…")).clicked() {
+                        requests.push(EditorRequest::PickWebFile);
+                        close = true;
+                    }
+                    if ui.button(crate::tl!("Choose folder…")).clicked() {
+                        requests.push(EditorRequest::PickWebFolder);
+                        close = true;
+                    }
+                    if ui.button(crate::tl!("Choose PDF file…")).clicked() {
+                        requests.push(EditorRequest::PickWebPdf);
+                        close = true;
+                    }
+                });
             }
             #[cfg(target_arch = "wasm32")]
             {
-                ui.label("Folders can be added in the desktop editor.");
+                let _ = requests;
+                ui.label(crate::tl!(
+                    "HTML files, PDFs, and folders can be added in the desktop editor."
+                ));
             }
         });
+
+    if cancel_pending {
+        editor.ui.web_pending_folder = None;
+        editor.ui.web_error = None;
+    } else if let Some(entry) = chosen_entry
+        && let Some(pending) = editor.ui.web_pending_folder.take()
+    {
+        if insert_web_object(
+            editor,
+            WebSource::Folder {
+                path: pending.path.clone(),
+                entry,
+            },
+        )
+        .is_some()
+        {
+            for (name, bytes) in pending.files {
+                editor.add_raw_media(name, bytes.into());
+            }
+            editor.ui.web_error = None;
+            close = true;
+        } else {
+            editor.ui.web_pending_folder = Some(pending);
+            editor.ui.web_error = Some(crate::tl!("Couldn't insert the web object.").to_owned());
+        }
+    }
+
     if close || !open {
         editor.ui.show_web_window = false;
         editor.ui.web_error = None;
+        editor.ui.web_pending_folder = None;
     }
 }
 
 fn try_insert_url(editor: &mut Editor) -> bool {
-    let url = editor.ui.web_url.trim().to_owned();
-    if !coursecraft_course::is_valid_web_url(&url) {
-        editor.ui.web_error = Some("Enter an https:// address with a host.".to_owned());
+    let Some(url) = coursecraft_course::normalize_web_url(&editor.ui.web_url) else {
+        editor.ui.web_error = Some(crate::tl!("Enter an https:// address with a host.").to_owned());
         return false;
-    }
+    };
     if insert_web_object(editor, WebSource::Url { url }).is_some() {
         editor.ui.web_url.clear();
         editor.ui.web_error = None;
         true
     } else {
-        editor.ui.web_error = Some("Couldn't insert the web object.".to_owned());
+        editor.ui.web_error = Some(crate::tl!("Couldn't insert the web object.").to_owned());
         false
     }
 }

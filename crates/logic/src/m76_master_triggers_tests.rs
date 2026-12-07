@@ -184,3 +184,105 @@ fn m76_suspend_resume_keeps_master_object_state() {
     assert_eq!(slide_id(&q), "s1");
     assert_eq!(icon_state(&q), "done");
 }
+
+/// M79-6: colliding master object plays under its renamed id (`_m`) and saves it in progress.
+#[test]
+fn m79_master_collision_plays_and_saves_renamed_id_in_progress() {
+    let mut c = course("auto");
+    let slide_icon = serde_json::from_value(serde_json::json!({
+        "id": "icon",
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#993333" },
+        "frame": { "x": 100.0, "y": 20.0, "w": 40.0, "h": 40.0 },
+        "states": [{ "name": "done" }]
+    }))
+    .expect("slide icon");
+    c.scenes[0].slides[0].objects.push(slide_icon);
+
+    let play = c.for_play();
+    let mut p = Player::new(&play).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&click("icon_m"));
+
+    assert_eq!(p.object_state("icon_m"), Some("done"));
+    assert_eq!(p.object_state("icon"), Some("normal"));
+    assert_eq!(
+        p.state()
+            .object_states
+            .get("s1")
+            .and_then(|s| s.get("icon_m"))
+            .map(String::as_str),
+        Some("done")
+    );
+}
+
+/// M79-6: master self-targeting lightbox does nothing on the target slide and opens on other slides.
+#[test]
+fn m79_master_self_lightbox_does_nothing_on_target_slide_and_opens_on_other_slide() {
+    let mut c = course("auto");
+    let help_btn = serde_json::from_value(serde_json::json!({
+        "id": "help_btn",
+        "kind": { "type": "button", "label": "Help" },
+        "frame": { "x": 900.0, "y": 640.0, "w": 120.0, "h": 50.0 }
+    }))
+    .expect("help button");
+    c.masters[0].objects.push(help_btn);
+    c.masters[0].triggers.push(
+        serde_json::from_value(serde_json::json!({
+            "when": { "event": "click", "object": "help_btn" },
+            "action": { "action": "lightbox_slide", "slide": "s1" }
+        }))
+        .expect("lightbox trigger"),
+    );
+
+    let play = c.for_play();
+    let mut p = Player::new(&play).expect("player");
+    p.handle(&Input::Start);
+    assert_eq!(slide_id(&p), "s1");
+
+    // On s1, self-targeting lightbox is omitted and does not open.
+    let fx_s1 = p.handle(&click("help_btn"));
+    assert!(
+        !fx_s1
+            .iter()
+            .any(|e| matches!(e, Effect::LightboxOpened { .. })),
+        "self-lightbox must not open on s1, got {fx_s1:?}"
+    );
+    assert!(p.state().lightbox.is_none());
+
+    // On s2, clicking the master button opens lightbox s1.
+    assert!(entered(&p.handle(&click("next_btn")), "s2"));
+    let fx_s2 = p.handle(&click("help_btn"));
+    assert!(
+        fx_s2
+            .iter()
+            .any(|e| matches!(e, Effect::LightboxOpened { slide } if slide == "s1")),
+        "expected LightboxOpened(s1) on s2, got {fx_s2:?}"
+    );
+    assert_eq!(p.state().lightbox.as_ref().map(|lb| lb.slide), Some(0));
+    assert_eq!(slide_id(&p), "s1");
+}
+
+/// M79-6: resume ignores unknown object ids in saved `object_states` without failing.
+#[test]
+fn m79_resume_ignores_unknown_object_ids_in_saved_progress() {
+    let c = course("auto");
+    let play = c.for_play();
+    let mut p = Player::new(&play).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&click("icon"));
+    assert_eq!(icon_state(&p), "done");
+
+    let mut state = p.state().clone();
+    state
+        .object_states
+        .entry("s1".into())
+        .or_default()
+        .insert("deleted_master_obj".into(), "done".into());
+
+    let mut q = Player::resume(&play, state).expect("resume with unknown object id");
+    assert_eq!(slide_id(&q), "s1");
+    assert_eq!(icon_state(&q), "done");
+
+    let _ = q.handle(&Input::Tick { ms: 100 });
+    assert!(entered(&q.handle(&click("next_btn")), "s2"));
+}

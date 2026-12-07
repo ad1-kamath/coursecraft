@@ -126,9 +126,11 @@ fn add_web_folders(
     web_entries: &HashMap<String, String>,
     files: &mut Vec<PackageFile>,
     web_folder: &WebFolderFiles<'_>,
-) -> Result<(), PublishError> {
+) -> Result<Vec<String>, PublishError> {
     let mut folders: Vec<String> = web_folders.into_iter().collect();
     folders.sort();
+    // Folders whose only file is a PDF entry: the player shows those unsandboxed.
+    let mut single_pdf: Vec<String> = Vec::new();
     for folder in folders {
         if !is_safe_relative_path(&folder) || !folder.starts_with("web/") {
             return Err(PublishError::UnsafePath {
@@ -143,6 +145,16 @@ fn add_web_folders(
         })?;
         let prefix = format!("{folder}/");
         let mut found_entry = entry.is_none();
+        if folder_files.len() == 1
+            && entry.as_deref().is_some_and(|e| {
+                folder_files.iter().any(|(relative, _)| relative == e)
+                    && e.rsplit('.')
+                        .next()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+            })
+        {
+            single_pdf.push(folder.clone());
+        }
         for (relative, bytes) in folder_files {
             if !is_safe_relative_path(&relative) || !relative.starts_with(&prefix) {
                 return Err(PublishError::UnsafePath {
@@ -165,7 +177,51 @@ fn add_web_folders(
             });
         }
     }
-    Ok(())
+    Ok(single_pdf)
+}
+
+/// Mark every web object that shows a lone PDF from one of `folders`
+/// (`single_file: true`), so the player can drop its iframe sandbox, and clear
+/// the flag on every other web object (a hand-edited `course.json` must not drop
+/// the sandbox for a folder with other files). Returns `course_json` unchanged
+/// when it cannot be read.
+fn mark_single_file_web_objects(course_json: &str, folders: &[String]) -> String {
+    fn walk(value: &mut serde_json::Value, folders: &[String]) {
+        match value {
+            serde_json::Value::Object(map) => {
+                let is_lone = map.get("type").and_then(|t| t.as_str()) == Some("web")
+                    && map.get("source").is_some_and(|source| {
+                        source.get("type").and_then(|t| t.as_str()) == Some("folder")
+                            && source
+                                .get("path")
+                                .and_then(|p| p.as_str())
+                                .is_some_and(|path| folders.iter().any(|f| f == path))
+                    });
+                if is_lone {
+                    map.insert("single_file".to_owned(), serde_json::Value::Bool(true));
+                } else if map.get("type").and_then(|t| t.as_str()) == Some("web") {
+                    map.remove("single_file");
+                }
+                for child in map.values_mut() {
+                    walk(child, folders);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for child in items {
+                    walk(child, folders);
+                }
+            }
+            _ => {}
+        }
+    }
+    if !course_json.contains("single_file") && folders.is_empty() {
+        return course_json.to_owned();
+    }
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(course_json) else {
+        return course_json.to_owned();
+    };
+    walk(&mut value, folders);
+    serde_json::to_string(&value).unwrap_or_else(|_| course_json.to_owned())
 }
 
 /// Build the full SCORM 1.2 file set in memory.
@@ -623,7 +679,16 @@ fn build_package_entries(
 
     // 3b. Web object folders: every file ships under media/<path>/ and keeps
     // its relative path, so the iframe can load `media/web/<name>/<entry>`.
-    add_web_folders(web_folders, &web_entries, &mut files, web_folder)?;
+    let single_pdf = add_web_folders(web_folders, &web_entries, &mut files, web_folder)?;
+    if let Some(file) = files.iter_mut().find(|f| f.path == "course.json") {
+        let marked = mark_single_file_web_objects(
+            std::str::from_utf8(&file.bytes).unwrap_or_default(),
+            &single_pdf,
+        );
+        if !marked.is_empty() {
+            file.bytes = Arc::from(marked.into_bytes());
+        }
+    }
 
     // 4. State the standard for the player. SCORM 1.2 stays marker-free so its
     // packages are unchanged; a missing file means 1.2.

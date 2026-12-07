@@ -80,7 +80,7 @@ Project commands (below the start actions once a course is open):
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
 | Course Info… | `course.info` | 🟡 | Course settings |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
-| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels) |
+| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start |
 | Close | `ui:file.close` | ⛔ | today New replaces the course; add a real Close (drawn disabled) |
 | Save Slide as Template | `template.save` | ✅ | Project › Save as Template |
 | Fonts ▸ Add Font…, Manage Fonts… | `ui:fonts.*` | ✅ | File › Add font…, Manage fonts… |
@@ -116,10 +116,10 @@ Shown when the Course Map view tab is active.
 | | Cut | S | `ui:edit.cut` | ✅ | |
 | | Copy | S | `ui:edit.copy` | ✅ | |
 | Scenes | New Scene | L | `scene.add` | ✅ | `toolbar::add_new_scene` |
-| | Start Section | T | `course.update` `{start_scene}` (new field) | ⛔ | the course model has no start-section field yet; the course starts at the first slide. Needs the field, a flag in the map and a runtime rule in `triggers.md` |
-| | Question Banks | LS | `bank.create`, `ui:banks.manage` | ✅ | ▾ New Question Bank, Manage Banks…, Import Questions from CSV… |
+| | Start Section | T | `course.update` `{start_slide}` | ⛔ | drawn disabled ("a start section other than the first"). The model has `start_slide` (`course.update` sets or clears it, the player starts there); what is missing is a scene-level start, a flag in the map and the ribbon control. |
+| | Question Banks | LS | `bank.create`, `ui:banks.manage` | ⛔ | drawn disabled: ribbon wiring (use Question banks in the slides panel). ▾ New Question Bank, Manage Banks…, Import Questions from CSV… are in the panel |
 | Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `template.add_slide` | 🟡 | ▾ menu below |
-| | Apply Layout | SS | `slide.set_master` | ✅ | hovering a layout previews it live on the slide |
+| | Apply Layout | SS | `slide.set_master` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |
 | | Reset | S | `slide.set_master` (reapply) | ⛔ | reset placeholders to the layout |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
@@ -151,7 +151,7 @@ Shown when the Course Map view tab is active.
 | | Format Painter | S | `ui:formatPainter` | ✅ | double-click keeps it on |
 | | Select All | S | `ui:edit.selectAll` | ✅ | from Edit › Select All |
 | Slide | New Slide | LS | as Course Map | ✅ | |
-| | Apply Layout | SS | `slide.set_master` | ✅ | hovering a layout previews it live on the slide |
+| | Apply Layout | SS | `slide.set_master` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |
 | | Focus Order | S | `ui:focusOrder` | ✅ | Focus Order window (`focus_order.rs`): grouped by layer (base first, each layer a section; reorder inside a section only), drag, reset; OK sets `focus_order` 1..n in one undo step; closes when the slide or course changes under it. Lists only keyboard-focusable objects: the player reads text and pictures to a screen reader in drawing order, so a reading-order list for them is a feature gap |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | Font ↘ | Text Styles | LS | `text_style.apply`, `text_style.create` | ✅ | ▾ the built-in styles (Normal Text, Heading 1–4) then the course styles (hovering previews on selected text objects), New Style from Selection, Manage Styles… (built-ins can be reset, not renamed or deleted) |
@@ -179,7 +179,7 @@ Shown when the Course Map view tab is active.
 | | Find / Replace | SS | `course.find`, `course.replace` | ✅ | `find.rs` |
 | | ↘ Paragraph | — | `UiAction::PanelAt(Text, Paragraph)` | ✅ | opens the Text settings panel at Paragraph |
 | Drawing ↘ | Arrange | LS | `object.reorder`, `object.align`, `object.distribute`, `object.group`, `group.set_interactive` | ✅ | ▾ Order, Group, Ungroup, Make button from group / Remove button behaviour, Align, Rotate (as Edit › Order/Align) |
-| | Quick Styles | LS | `object.apply_style` | ✅ | |
+| | Quick Styles | LS | `object.apply_style` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens the Shape Style panel at Outline |
 | | Shape Effect | SS | `object.set_shadow`, `object.set_glow` | 🟡 | opens the Shape Style panel; Shadow ✅, Glow ✅, Reflection ⛔, Soft Edges ⛔ |
@@ -212,7 +212,7 @@ Shown when the Course Map view tab is active.
 | | Slide Number | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
 | | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`, 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
 | | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
-| | Hyperlink | S | `text.set_link` | ✅ | |
+| | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | Interactive Objects | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles |
 | | Slider | LS | `object.add` `{slider}` | ✅ | `input_insert.rs` |
 | | Dial | LS | `object.add` `{dial}` | ✅ | |
@@ -235,7 +235,7 @@ Shown when the Course Map view tab is active.
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
 | Questions | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds) |
-| | Question Banks | LS | `bank.*` | ✅ (drawn disabled: ribbon wiring) |
+| | Question Banks | LS | `bank.*` | ⛔ drawn disabled: ribbon wiring (use Question banks in the slides panel) |
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |
 | Masters | Slide Master | L | `ui:view.master` | ✅ |
@@ -278,7 +278,7 @@ Shown when the Course Map view tab is active.
 | | Duration / Effect Options / Delete | | `object.set_emphasis`, `object.remove_emphasis` | ✅ | in the Emphasis card: Start, Duration, Repeat, ▶ and Remove per emphasis |
 | Motion Paths | Add Motion Path | LS | `object.add_motion_path` | ✅ | |
 | | Duration, Name | N, C | `object.update_motion_path` | ⛔ | edited in the Animate panel; no ribbon control yet |
-| | Path Options | LS | `object.update_motion_path` | ⛔ | no ribbon control yet; Relative, Orient to path, Reverse and Play back to start are edited in the Animate panel's motion path cards (M77) |
+| | Path Options | LS | `object.update_motion_path` | ⛔ | no ribbon control yet; Relative, Orient to path, Reverse and Play back to start are edited in the Animate panel's motion path cards (M82) |
 | Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(SizePosition, Size)` | ✅ | the button and ↘ open the Size and Position settings panel (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
 | Publish | Preview | LS | | ✅ | |
 
@@ -297,7 +297,8 @@ Shown when the Course Map view tab is active.
 | | Guides | K | `view.set` `{guides}` | ✅ |
 | | Snap to Grid / Snap to Guides | K | `view.set` | ✅ |
 | | ↘ Show | — | `UiAction::PanelAt(GridGuides, Grid)` | ✅ (opens the Grid and Guides settings panel: grid spacing, snapping, the guide list, rulers; [panels.md](panels.md)) |
-| Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some) |
+| Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some, and its More panels ▾ lists every panel by family with a check on the open ones) |
+| | More panels ▾ | S | `UiAction::MorePanels` (menu `UiMenu::Panels`) | ✅ (every panel, grouped Workspace, Inspectors, Settings; ticking one opens or closes it; docked panels are disabled while Docked Panels is off) |
 | | Reset Panels | S | `ui:panel.reset` | ✅ |
 | Theme | Light / Dark | T | `ui:theme` | ✅ (Light, Dark, Match System) |
 | Publish | Preview | LS | | ✅ |
@@ -312,7 +313,7 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | | Edit Text | L | — | ⛔ | rewrite selected text |
 | | Summary | L | `ui:ai.summary` (new) | ⛔ | |
 | Media | Insert Image | L | — | ⛔ | |
-| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`), Sound Effect ⛔, Music ⛔ |
+| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔, Music ⛔ |
 | Assess | Quiz | L | `ui:ai.quiz` (new) | ⛔ | draft a quiz from the course text through the user's agent |
 | | Question | L | `ui:ai.question` (new) | ⛔ | |
 | | Suggest Alt Text | L | `ui:alt.suggest` | ✅ | drawn in the Write group in the ribbon (`ai.alt_text`); from Project › Suggest Alt Text… (`alt_text.rs`) |
@@ -327,7 +328,8 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | | Welcome Screen | `ui:welcome` | ✅ |
 | Community | CourseCraft on GitHub, Report a Problem…, Suggest a Feature… | `ui:help.*` | ✅ |
 | Updates | Check for Updates | `ui:updates` | ✅ |
-| About | About CourseCraft | `ui:about` | ⛔ (no About window yet; drawn disabled) |
+| About | Copy System Info | `ui:help.system_info` | ✅ (desktop: copies version, OS, GPU and backend to the clipboard; drawn disabled on the web) |
+| | About CourseCraft | `ui:about` | ⛔ (no About window yet; drawn disabled) |
 
 ### Where the menu bar went
 

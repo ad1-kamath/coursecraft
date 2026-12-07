@@ -40,6 +40,10 @@ pub const IMPORT_UNAVAILABLE: &str = "Opening Storyline (.story) projects isn't 
 /// The first line of every `.story` import report: the import is partial.
 pub const EXPERIMENTAL_NOTE: &str = "Experimental: Storyline import is partial, so some things won't come across or may look different. Check the list below and your slides before you publish.";
 
+/// Added to the import report for every experimental form question kind imported from a `.story` file.
+pub const EXPERIMENTAL_QUESTION_NOTE: &str =
+    "Check the correct answer: this question type is experimental.";
+
 pub mod census;
 mod hash;
 mod import;
@@ -130,6 +134,8 @@ pub enum NoteKind {
     Animation,
     /// Something the validator refused and the importer removed.
     Repaired,
+    /// A converted question whose kind is experimental and should be checked by the author.
+    Experimental,
 }
 
 impl NoteKind {
@@ -144,6 +150,7 @@ impl NoteKind {
             Self::MotionPath => "motion paths not imported",
             Self::Animation => "animations approximated",
             Self::Repaired => "items removed after validation",
+            Self::Experimental => "experimental questions to check",
         }
     }
 }

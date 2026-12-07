@@ -1,4 +1,4 @@
-//! Questions, question banks and random draws of a published package (M78 Task 7).
+//! Questions, question banks and random draws of a published package (M83 Task 7).
 //!
 //! A slide record's `interactions[]` becomes the slide's question. Storyline draws a question's
 //! choices as objects on the slide, and Task 4 already rebuilt them, so the question links to

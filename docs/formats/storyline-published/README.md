@@ -5,11 +5,11 @@ They are written so CourseCraft can **rebuild the slides** when the `.story` pro
 package is often the only copy left. They come from our own look at packages made for this purpose, in
 our own words.
 
-Status: **notes written; the rebuild is built (M78)** in `coursecraft-scorm-import`, module
+Status: **notes written; the rebuild is built (M83)** in `coursecraft-scorm-import`, module
 `published`. It runs inside `import_scorm` when the package is Storyline output and its data file
-decodes; otherwise the importer keeps the M75 behaviour. What the author gets, and what is left
+decodes; otherwise the importer keeps the M80 behaviour. What the author gets, and what is left
 out: [the SCORM importer](../scorm/importer.md#packages-published-from-storyline). Design:
-[M78 design](../../superpowers/specs/2026-12-07-m78-storyline-published-import-design.md).
+[M83 design](../../superpowers/specs/2026-12-07-m83-storyline-published-import-design.md).
 Packages from other tools, and the player itself, are out of scope.
 
 | Read | What it covers |

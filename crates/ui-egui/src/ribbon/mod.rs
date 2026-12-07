@@ -321,6 +321,15 @@ fn slide_dialog_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Help › Copy System Info needs the desktop host, which reads the graphics adapter.
+fn system_info_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.automation_available && !cfg!(target_arch = "wasm32") {
+        Ok(())
+    } else {
+        Err("Copy System Info is desktop-only")
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -496,6 +505,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::SuggestFeature
         | UiAction::CheckUpdates
         | UiAction::AiSettings => Ok(()),
+        UiAction::CopySystemInfo => system_info_available(editor),
         UiAction::ConnectAgent => {
             if editor.automation_available {
                 Ok(())
@@ -526,6 +536,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         {
             Ok(())
         }
+        UiAction::MorePanels => Ok(()),
         UiAction::Panel(_) | UiAction::ResetPanels => {
             if editor.ui.dock.enabled {
                 Ok(())
@@ -638,7 +649,7 @@ fn run_ui(
             crate::dock::request_inspector_tab(editor, InspectorTab::Format)
         }
         // Its menu opens on click.
-        UiAction::Arrange => {}
+        UiAction::Arrange | UiAction::MorePanels => {}
         UiAction::Player => {
             editor.ui.course_settings.open_resources = false;
             editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
@@ -665,6 +676,7 @@ fn run_ui(
         UiAction::RecordNarration => editor.open_record_narration(),
         UiAction::WebObject => {
             editor.ui.web_error = None;
+            editor.ui.web_pending_folder = None;
             editor.ui.show_web_window = true;
         }
         UiAction::Lottie => crate::toolbar::insert_lottie(editor, requests),
@@ -772,6 +784,7 @@ fn run_ui(
         UiAction::CheckUpdates => {
             crate::report::open_link(ctx, &crate::project_links::releases_url());
         }
+        UiAction::CopySystemInfo => requests.push(EditorRequest::CopySystemInfo),
         UiAction::ConnectAgent => editor.open_agent_settings(),
         UiAction::AiSettings => editor.open_ai_settings(),
         UiAction::Automation => {
@@ -1721,6 +1734,7 @@ fn control(
         item.action,
         Action::Ui(
             UiAction::Arrange
+                | UiAction::MorePanels
                 | UiAction::Shape
                 | UiAction::Caption
                 | UiAction::Question
@@ -2299,11 +2313,38 @@ fn menu(
             contextual::spotlight_easing_menu(editor, ui, motion);
         }
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
+        Menu::Ui(UiMenu::Panels) => more_panels_menu(editor, ui),
         Menu::Ui(UiMenu::Arrange) => {
             let mut action = None;
             crate::menu::arrange_menu_items(editor, ui, &mut action, requests);
             if let Some((id, params)) = action {
                 editor.run(id, params);
+            }
+        }
+    }
+}
+
+/// More panels ▾: every panel under its family heading, a check mark on the open ones.
+/// Docked panels need Docked Panels; settings panels float when docking is off.
+fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
+    let docked = editor.ui.dock.enabled;
+    for family in crate::panels::Family::ALL {
+        ui.label(egui::RichText::new(tl!(family.label())).weak().small());
+        for panel in crate::dock::Panel::ALL {
+            if panel == crate::dock::Panel::Canvas || crate::panels::family(panel) != family {
+                continue;
+            }
+            let mut open = crate::panels::is_shown(editor, panel);
+            let usable = docked || family == crate::panels::Family::Settings;
+            let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
+            let resp = if usable {
+                resp
+            } else {
+                resp.on_disabled_hover_text(tl!("Turn on Docked Panels first"))
+            };
+            if resp.changed() {
+                toggle_panel(editor, panel);
+                ui.close();
             }
         }
     }

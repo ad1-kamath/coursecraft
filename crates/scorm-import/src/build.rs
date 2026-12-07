@@ -32,11 +32,18 @@ pub(crate) enum Launch {
     Other,
 }
 
+/// Stored bytes for an output media or web file: either still in `Package` (moved out on
+/// finalisation) or already owned (API-injected HTML or generated launch pages).
+enum MediaBytes {
+    Package(String),
+    Owned(Vec<u8>),
+}
+
 /// The media the course refers to, keyed as the course names it (relative to `media/`).
 /// Everything kept, media and web folder files alike, is charged to one output budget
-/// (`Limits::max_total_bytes`), so an import holds at most about twice the package in memory.
+/// (`Limits::max_total_bytes`).
 pub(crate) struct MediaSink {
-    files: Vec<(String, Vec<u8>)>,
+    files: Vec<(String, MediaBytes)>,
     by_package_path: HashMap<String, String>,
     used: HashSet<String>,
     /// Bytes kept so far.
@@ -64,14 +71,13 @@ impl MediaSink {
         self.budget.saturating_sub(self.bytes)
     }
 
-    /// Keep `bytes` as media and return the course `src` for it. The key follows the package
-    /// path, made safe and unique; adding the same package path twice gives the same `src`.
-    /// `None` when the file does not fit in the output budget.
-    pub(crate) fn add(&mut self, package_path: &str, bytes: &[u8]) -> Option<String> {
+    /// Keep `package_path` as media and return the course `src` for it. The key follows the
+    /// package path, made safe and unique; adding the same package path twice gives the same
+    /// `src`. `None` when the file does not fit in the output budget.
+    pub(crate) fn add(&mut self, package_path: &str, size: u64) -> Option<String> {
         if let Some(key) = self.by_package_path.get(package_path) {
             return Some(key.clone());
         }
-        let size = bytes.len() as u64;
         if size > self.room() {
             return None;
         }
@@ -79,7 +85,8 @@ impl MediaSink {
         let key = self.unique_key(package_path);
         self.by_package_path
             .insert(package_path.to_owned(), key.clone());
-        self.files.push((key.clone(), bytes.to_vec()));
+        self.files
+            .push((key.clone(), MediaBytes::Package(package_path.to_owned())));
         Some(key)
     }
 
@@ -89,12 +96,51 @@ impl MediaSink {
         let key = format!("web/{folder}/{path}");
         if self.used.insert(key.clone()) {
             self.bytes = self.bytes.saturating_add(bytes.len() as u64);
-            self.files.push((key, bytes));
+            self.files.push((key, MediaBytes::Owned(bytes)));
         }
     }
 
-    pub(crate) fn into_files(self) -> Vec<(String, Vec<u8>)> {
-        self.files
+    /// Keep a package file of an interactive page under `web/<folder>/<path>` without copying.
+    pub(crate) fn add_web_package_file(&mut self, folder: &str, path: &str, size: u64) {
+        let key = format!("web/{folder}/{path}");
+        if self.used.insert(key.clone()) {
+            self.bytes = self.bytes.saturating_add(size);
+            self.files.push((key, MediaBytes::Package(path.to_owned())));
+        }
+    }
+
+    /// Finalise all kept files, moving single-use package entries out of `pkg` without copying.
+    pub(crate) fn into_files(self, pkg: &mut Package) -> Vec<(String, Vec<u8>)> {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for (_, item) in &self.files {
+            if let MediaBytes::Package(p) = item {
+                *counts.entry(p.clone()).or_insert(0) += 1;
+            }
+        }
+        let mut out = Vec::with_capacity(self.files.len());
+        for (key, item) in self.files {
+            let bytes = match item {
+                MediaBytes::Owned(b) => Some(b),
+                MediaBytes::Package(p) => {
+                    let last = match counts.get_mut(&p) {
+                        Some(n) => {
+                            *n = n.saturating_sub(1);
+                            *n == 0
+                        }
+                        None => true,
+                    };
+                    if last {
+                        pkg.take(&p)
+                    } else {
+                        pkg.get(&p).map(<[u8]>::to_vec)
+                    }
+                }
+            };
+            if let Some(b) = bytes {
+                out.push((key, b));
+            }
+        }
+        out
     }
 
     fn unique_key(&mut self, package_path: &str) -> String {
@@ -192,7 +238,11 @@ impl<'a> Ctx<'a> {
             web: crate::web::WebState::default(),
             slides_made: 0,
             has_questions: false,
-            qti: qti::QtiState::new(limits.max_html_bytes),
+            qti: qti::QtiState::with_xml_limits(
+                limits.max_html_bytes,
+                limits.max_xml_bytes,
+                limits.max_xml_nodes,
+            ),
             storyline: None,
             storyline_done: false,
         }
@@ -206,7 +256,7 @@ impl Ctx<'_> {
 
     /// Keep `bytes` as media; when the output budget is spent, note it once and give `None`.
     pub(crate) fn keep_media(&mut self, package_path: &str, bytes: &[u8]) -> Option<String> {
-        let key = self.media.add(package_path, bytes);
+        let key = self.media.add(package_path, bytes.len() as u64);
         if key.is_none() && !self.media.over_noted {
             self.media.over_noted = true;
             let mib = self.limits.max_total_bytes / (1024 * 1024);
@@ -459,7 +509,7 @@ fn node(item: &Item) -> Node {
 
 /// Convert the package into a course.
 pub(crate) fn build(
-    pkg: &Package,
+    pkg: &mut Package,
     manifest: &Manifest,
     limits: &Limits,
     fallback_title: &str,
@@ -600,14 +650,15 @@ pub(crate) fn finish(
     if !problems.is_empty() {
         return Err(ScormImportError::Invalid(problems));
     }
-    let media = ctx.media.into_files();
+    let Ctx { media, notes, .. } = ctx;
+    let media = media.into_files(pkg);
     let report = ImportReport {
         kind: ImportKind::Converted,
         scorm_version: version,
         slides: course.slides().count(),
         scenes: course.scenes.len(),
         media: media.len(),
-        notes: ctx.notes,
+        notes,
     };
     Ok(Imported {
         course,

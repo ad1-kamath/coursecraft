@@ -170,6 +170,7 @@ fn make_empty_question(kind: QuestionKind, prompt: &str) -> Question {
         correct_when: None,
         frame: None,
         prompt_object: None,
+        prompt_frame: None,
     }
 }
 
@@ -337,6 +338,8 @@ fn fixture_session() -> Session {
     bq.choices = vec![
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "t".into(),
             text: "True".into(),
             correct: true,
@@ -344,6 +347,8 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "f".into(),
             text: "False".into(),
             correct: false,
@@ -551,6 +556,7 @@ fn fixture_session() -> Session {
                 url: "https://example.com".into(),
             },
             trusted: false,
+            single_file: false,
         },
         Rect {
             x: 520.0,
@@ -568,6 +574,7 @@ fn fixture_session() -> Session {
                 entry: "index.html".into(),
             },
             trusted: false,
+            single_file: false,
         },
         Rect {
             x: 520.0,
@@ -819,6 +826,8 @@ fn fixture_session() -> Session {
     q_mc.choices = vec![
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "c1".into(),
             text: "A".into(),
             correct: true,
@@ -826,12 +835,22 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "c2".into(),
             text: "B".into(),
             correct: false,
             points: 0,
         },
     ];
+    // One answer already placed, and a text box to give another, so the layout commands change something.
+    q_mc.choices[1].frame = Some(Rect {
+        x: 50.0,
+        y: 400.0,
+        w: 200.0,
+        h: 40.0,
+    });
+    slide_q_mc.objects = vec![make_text_obj("mc_text", "A", 400.0, 400.0)];
     slide_q_mc.question = Some(q_mc);
 
     let mut slide_q_fib = make_empty_slide("slide_q_fib", "Fill In Blank");
@@ -865,6 +884,8 @@ fn fixture_session() -> Session {
     q_seq.choices = vec![
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "sq1".into(),
             text: "First".into(),
             correct: true,
@@ -872,6 +893,8 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "sq2".into(),
             text: "Second".into(),
             correct: true,
@@ -879,6 +902,8 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: "sq3".into(),
             text: "Third".into(),
             correct: true,
@@ -1698,6 +1723,19 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             "question.set_kind",
             json!({ "slide": "slide_q_mc", "kind": "multiple_response" }),
         ),
+        (
+            "question.set_choice_frame",
+            json!({ "slide": "slide_q_mc", "choice": "c1", "frame": { "x": 100.0, "y": 200.0, "w": 300.0, "h": 60.0 } }),
+        ),
+        (
+            "question.set_prompt_frame",
+            json!({ "slide": "slide_q_mc", "frame": { "x": 100.0, "y": 40.0, "w": 600.0, "h": 80.0 } }),
+        ),
+        (
+            "question.set_choice_object",
+            json!({ "slide": "slide_q_mc", "choice": "c1", "object": "mc_text" }),
+        ),
+        ("question.reset_layout", json!({ "slide": "slide_q_mc" })),
         (
             "question.add_accepted",
             json!({ "slide": "slide_q_fib", "text": "RUST" }),

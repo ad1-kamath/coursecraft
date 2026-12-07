@@ -34,6 +34,8 @@ pub struct TestHarness {
     pub screen_rect: Rect,
     pub time: f64,
     pub(crate) last_widgets: Vec<WidgetNode>,
+    pub last_viewport_commands: Vec<egui::ViewportCommand>,
+    pub viewport_fullscreen: Option<bool>,
 }
 
 #[allow(dead_code)]
@@ -97,6 +99,8 @@ impl TestHarness {
             screen_rect,
             time: 0.0,
             last_widgets: Vec::new(),
+            last_viewport_commands: Vec::new(),
+            viewport_fullscreen: None,
         }
     }
 
@@ -107,12 +111,20 @@ impl TestHarness {
         }
         let time = self.time;
         self.time += 1.0 / 60.0;
-        RawInput {
+        let mut raw_input = RawInput {
             screen_rect: Some(self.screen_rect),
             time: Some(time),
             events,
             ..Default::default()
+        };
+        if self.viewport_fullscreen.is_some() {
+            raw_input
+                .viewports
+                .entry(self.ctx.viewport_id())
+                .or_default()
+                .fullscreen = self.viewport_fullscreen;
         }
+        raw_input
     }
 
     /// Advance the virtual clock monotonically by `secs` seconds.
@@ -127,6 +139,11 @@ impl TestHarness {
             requests = self.editor.show(ui);
         });
         self.last_widgets = extract_widget_nodes(output.platform_output.accesskit_update.as_ref());
+        self.last_viewport_commands = output
+            .viewport_output
+            .get(&self.ctx.viewport_id())
+            .map(|vp| vp.commands.clone())
+            .unwrap_or_default();
         output.drop_without_applying_deltas();
         requests
     }
@@ -156,6 +173,11 @@ impl TestHarness {
             requests = self.editor.show(ui);
         });
         self.last_widgets = extract_widget_nodes(output.platform_output.accesskit_update.as_ref());
+        self.last_viewport_commands = output
+            .viewport_output
+            .get(&self.ctx.viewport_id())
+            .map(|vp| vp.commands.clone())
+            .unwrap_or_default();
         output.drop_without_applying_deltas();
         requests
     }
@@ -639,6 +661,11 @@ impl TestHarness {
             ));
         }
         self.last_widgets = extract_widget_nodes(output.platform_output.accesskit_update.as_ref());
+        self.last_viewport_commands = output
+            .viewport_output
+            .get(&self.ctx.viewport_id())
+            .map(|vp| vp.commands.clone())
+            .unwrap_or_default();
         output.drop_without_applying_deltas();
         report
     }
@@ -695,6 +722,11 @@ impl TestHarness {
             ));
         }
         self.last_widgets = extract_widget_nodes(output.platform_output.accesskit_update.as_ref());
+        self.last_viewport_commands = output
+            .viewport_output
+            .get(&self.ctx.viewport_id())
+            .map(|vp| vp.commands.clone())
+            .unwrap_or_default();
         output.drop_without_applying_deltas();
 
         let palette = coursecraft_render::Palette::for_mode(mode);
@@ -839,6 +871,11 @@ impl TestHarness {
             layers = capture_layers(ui.ctx());
         });
         self.last_widgets = extract_widget_nodes(output.platform_output.accesskit_update.as_ref());
+        self.last_viewport_commands = output
+            .viewport_output
+            .get(&self.ctx.viewport_id())
+            .map(|vp| vp.commands.clone())
+            .unwrap_or_default();
         output.drop_without_applying_deltas();
         layers
     }

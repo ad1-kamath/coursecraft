@@ -109,6 +109,10 @@ pub enum EditorRequest {
     PickLottie,
     /// Choose a folder of HTML, CSS, JavaScript and media for a web object.
     PickWebFolder,
+    /// Choose a single HTML file for a web object.
+    PickWebFile,
+    /// Choose a local PDF file to embed as a web object.
+    PickWebPdf,
     PickCaptions,
     /// Choose one or more `.ttf`/`.otf` font files to add to the course.
     PickFonts,
@@ -266,6 +270,47 @@ pub enum EditorRequest {
         /// What to say.
         text: String,
     },
+    /// List the voices installed on this computer (desktop only).
+    ListSystemVoices,
+    /// Make audio from text with a voice installed on this computer. The app
+    /// answers like any speech request (`AiReply::Speech` holding a WAV file).
+    SpeakWithSystemVoice {
+        /// Always `AiPurpose::Speech`, so Cancel and the course guard work as for the others.
+        purpose: AiPurpose,
+        /// The words to speak.
+        text: String,
+        /// The voice id from the list.
+        voice: String,
+    },
+    /// Remember the chosen "This computer" voice.
+    SaveSystemVoice(String),
+    /// Ask whether the Kokoro voice files are on this computer (desktop only).
+    KokoroCheck,
+    /// Download the Kokoro voice files. Sent only by the author's click.
+    KokoroDownload,
+    /// Stop the Kokoro download. Partial files stay so the next click resumes.
+    KokoroCancelDownload,
+    /// Delete the Kokoro voice files.
+    KokoroRemove,
+    /// Make audio from text with the Kokoro voice. The app answers like any
+    /// speech request (`AiReply::Speech` holding a WAV file).
+    SpeakWithKokoro {
+        /// Always `AiPurpose::Speech`, so Cancel and the course guard work as for the others.
+        purpose: AiPurpose,
+        /// The words to speak.
+        text: String,
+        /// The voice id.
+        voice: String,
+        /// Speed, 1.0 is normal.
+        speed: f32,
+    },
+    /// Remember the chosen Kokoro voice and speed.
+    SaveKokoroSettings {
+        /// The voice id.
+        voice: String,
+        /// Speed, 1.0 is normal.
+        speed: f32,
+    },
     /// Fetch one page of ElevenLabs voices.
     ElevenLabsVoices {
         /// Which page is being fetched.
@@ -314,6 +359,10 @@ pub enum EditorRequest {
     SetPreviewOnHover(bool),
     /// Persist the unit font sizes are shown in.
     SetTextUnit(crate::text_units::TextUnit),
+    /// Persist the graphics renderer used the next time the desktop app starts.
+    SetRenderer(crate::renderer::RendererPref),
+    /// Ask the desktop host to copy the system information (Help › Copy system info).
+    CopySystemInfo,
     /// Persist recently used Command Search action IDs (MRU order).
     SetRecentCommands(Vec<String>),
 }

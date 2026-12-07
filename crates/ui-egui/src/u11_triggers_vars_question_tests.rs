@@ -640,21 +640,16 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
         correct_when: None,
         frame: None,
         prompt_object: None,
+        prompt_frame: None,
     });
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
     h.editor.ui.bottom_tab = crate::BottomTab::Question;
     h.idle_frame();
-    if h.find_text_containing("Long_Drag_Or_Drop_").is_none() {
-        let scroll_pos = h.editor.ui.question.scroll_inner_rect.center();
-        h.scroll_over(scroll_pos, -240.0);
-        h.idle_frame();
-    }
-
+    // Scroll until the first row's target combo is well inside the window.
     // Open the first drag target combo and verify popup height >= 240 pt for 12+ items.
-    let target_pos = h
-        .find_text_containing("Long_Drag_Or_Drop_Object_Name_01")
-        .expect("target combo");
+    let target_pos =
+        crate::tests::scroll_question_to_text(&mut h, "Long_Drag_Or_Drop_Object_Name_01");
     let audit = h.audit_popup(|h| {
         h.click_at(target_pos);
     });

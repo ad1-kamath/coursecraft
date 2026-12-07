@@ -62,19 +62,31 @@ pub struct Limits {
     pub max_scenes: usize,
     /// Largest HTML page read.
     pub max_html_bytes: u64,
+    /// Largest XML document parsed (manifest or QTI), in bytes.
+    pub max_xml_bytes: usize,
+    /// Most XML nodes allowed in one parsed document.
+    pub max_xml_nodes: usize,
+    /// Most `<resource>` elements allowed in `imsmanifest.xml`.
+    pub max_resources: usize,
+    /// Most `<file>` elements allowed in one `<resource>`.
+    pub max_files_per_resource: usize,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         Self {
             max_entries: 20_000,
-            max_part_bytes: 512 * 1024 * 1024,
-            max_total_bytes: 2 * 1024 * 1024 * 1024,
+            max_part_bytes: 256 * 1024 * 1024,
+            max_total_bytes: 1024 * 1024 * 1024,
             max_items: 5_000,
             max_item_depth: 32,
             max_slides: 1_000,
             max_scenes: 100,
             max_html_bytes: 64 * 1024 * 1024,
+            max_xml_bytes: 16 * 1024 * 1024,
+            max_xml_nodes: 200_000,
+            max_resources: 10_000,
+            max_files_per_resource: 10_000,
         }
     }
 }
@@ -137,7 +149,7 @@ pub fn import_scorm_with_limits(
     fallback_title: &str,
     limits: Limits,
 ) -> Result<Imported, ScormImportError> {
-    let package = Package::open(bytes, &limits)?;
+    let mut package = Package::open(bytes, &limits)?;
     let Some(manifest) = package.get(MANIFEST) else {
         return Err(ScormImportError::NoManifest);
     };
@@ -145,7 +157,7 @@ pub fn import_scorm_with_limits(
     // read; the conversion path prefers what the full manifest read finds.
     let version = scorm_version(manifest);
     let mut carried = Vec::new();
-    match restore(&package, &limits) {
+    match restore(&mut package, &limits) {
         Restore::Course(mut imported) => {
             imported.report.scorm_version = version;
             report::cap_notes(&mut imported.report.notes);
@@ -160,7 +172,7 @@ pub fn import_scorm_with_limits(
     let manifest = manifest::read(&package, &limits)?;
     let version = manifest.version.or(version);
     let mut imported = build::build(
-        &package,
+        &mut package,
         &manifest,
         &limits,
         fallback_title,

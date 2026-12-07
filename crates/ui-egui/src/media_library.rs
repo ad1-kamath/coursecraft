@@ -485,13 +485,16 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         .map(|(_, bytes)| u64::try_from(bytes.len()).unwrap_or(u64::MAX))
         .fold(0u64, u64::saturating_add);
     ui.horizontal(|ui| {
-        ui.label(format!(
-            "{} {}",
+        ui.label(crate::i18n::trn_count(
             editor.media.len(),
-            plural(editor.media.len(), "file", "files")
+            "1 file",
+            "{n} files",
         ));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(format!("Total {}", format_size_usize(total)));
+            ui.label(crate::i18n::translate_with(
+                "Total {size}",
+                &[("size", &format_size_usize(total))],
+            ));
         });
     });
     ui.label(
@@ -560,9 +563,11 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
         .open(&mut open)
         .width(340.0)
         .show(ctx, |ui| {
-            ui.label(format!(
-                "Delete {count} {}? This cannot be undone.",
-                plural(count, "file", "files")
+            ui.label(crate::i18n::I18N.trn(
+                crate::i18n::current(),
+                u64::try_from(count).unwrap_or(u64::MAX),
+                "Delete 1 file? This cannot be undone.",
+                "Delete {n} files? This cannot be undone.",
             ));
             ui.horizontal(|ui| {
                 if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
@@ -855,8 +860,4 @@ fn format_size_usize(bytes: u64) -> String {
     } else {
         format!("{:.1} MB", bytes / MB)
     }
-}
-
-fn plural<'a>(count: usize, one: &'a str, many: &'a str) -> &'a str {
-    if count == 1 { one } else { many }
 }

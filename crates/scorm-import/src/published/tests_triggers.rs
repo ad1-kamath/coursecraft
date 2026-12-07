@@ -1,4 +1,4 @@
-//! Triggers of published slides (M78 Task 6): events, actions, action groups, conditions, the
+//! Triggers of published slides (M83 Task 6): events, actions, action groups, conditions, the
 //! machinery left out and the limits. Every package is built by the test code; nothing comes
 //! from a sample.
 

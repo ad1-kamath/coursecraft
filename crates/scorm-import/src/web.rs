@@ -467,12 +467,13 @@ pub(crate) fn web_slide(cx: &mut Ctx<'_>, title: &str, res: &Resource) -> Option
             });
             continue;
         }
-        let data = if is_html(name) {
-            inject_api_bytes(bytes)
+        if is_html(name) {
+            let data = inject_api_bytes(bytes);
+            cx.media.add_web_file(&folder, name, data);
         } else {
-            bytes.to_vec()
-        };
-        cx.media.add_web_file(&folder, name, data);
+            cx.media
+                .add_web_package_file(&folder, name, bytes.len() as u64);
+        }
     }
     if let Some(page_name) = &launch_page {
         let page = format!(

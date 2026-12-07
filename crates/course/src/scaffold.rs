@@ -28,6 +28,8 @@ pub fn default_multiple_choice_question() -> Question {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "a".to_owned(),
                 text: "Choice 1".to_owned(),
                 correct: true,
@@ -35,6 +37,8 @@ pub fn default_multiple_choice_question() -> Question {
             },
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "b".to_owned(),
                 text: "Choice 2".to_owned(),
                 correct: false,
@@ -64,7 +68,38 @@ pub fn default_multiple_choice_question() -> Question {
         correct_when: None,
         frame: None,
         prompt_object: None,
+        prompt_frame: None,
     }
+}
+
+/// Ids of base-layer objects that must never become a drag item or a drop
+/// target: anything that has a click trigger (on the slide or on a layer, so the
+/// submit button is always in), and the question's prompt object. A drag item's
+/// press starts a drag, so a clickable object would stop working.
+#[must_use]
+pub fn drag_excluded(slide: &Slide) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for trigger in slide
+        .triggers
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+    {
+        if let Event::Click { object } = &trigger.when {
+            out.insert(object.clone());
+        }
+    }
+    if let Some(prompt) = slide
+        .question
+        .as_ref()
+        .and_then(|q| q.prompt_object.as_ref())
+    {
+        out.insert(prompt.clone());
+    }
+    // An object that draws an answer's text is clicked to pick that answer.
+    if let Some(question) = slide.question.as_ref() {
+        out.extend(question.choices.iter().filter_map(|c| c.object.clone()));
+    }
+    out
 }
 
 /// Add the placeholder objects a hotspot or drag-and-drop question needs so the
@@ -119,8 +154,15 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
             }
         }
         QuestionKind::DragDrop => {
-            let has_named =
-                |slide: &Slide, name: &str| slide.objects.iter().any(|object| object.name == name);
+            // A same-named object that is the submit control (or has any click
+            // trigger) cannot serve as the drag item or target, so it does not count.
+            let has_named = |slide: &Slide, name: &str| {
+                let excluded = drag_excluded(slide);
+                slide
+                    .objects
+                    .iter()
+                    .any(|object| object.name == name && !excluded.contains(&object.id))
+            };
             if !has_named(slide, "Drag me") {
                 let id = fresh_id("button", slide.local_ids());
                 slide.objects.push(Object {
@@ -190,7 +232,8 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     emphasis: Vec::new(),
                     focus_order: None,
                     decorative: false,
-                    description: None,
+                    // A drop target is a control, so it needs an accessible name.
+                    description: Some("Drop target".to_owned()),
                     group: None,
                     panel: None,
                     rotation: 0.0,
@@ -471,6 +514,8 @@ fn push_choice(choices: &mut Vec<Choice>, label: &str, correct: bool) {
     let id = fresh_choice_id(choices);
     choices.push(Choice {
         feedback_layer: None,
+        frame: None,
+        object: None,
         id,
         text: format!("{label} {n}"),
         correct,
@@ -491,6 +536,7 @@ fn clear_kind_payload(q: &mut Question) {
     q.snap_to_center = true;
     q.return_if_wrong = false;
     q.one_per_target = true;
+    q.drop_states_on_submit = false;
     q.correct_when = None;
 }
 
@@ -519,6 +565,7 @@ fn keep_some_correct(choices: &mut [Choice]) {
 
 pub fn apply_question_kind(
     base_objects: &[Object],
+    excluded: &std::collections::BTreeSet<String>,
     q: &mut Question,
     kind: QuestionKind,
 ) -> Result<(), String> {
@@ -530,6 +577,8 @@ pub fn apply_question_kind(
             q.choices = vec![
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "true".into(),
                     text: "True".into(),
                     correct: true,
@@ -537,6 +586,8 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "false".into(),
                     text: "False".into(),
                     correct: false,
@@ -627,23 +678,29 @@ pub fn apply_question_kind(
             q.shuffle = false;
         }
         QuestionKind::DragDrop => {
-            if base_objects.len() < 2 {
+            let suitable: Vec<&Object> = base_objects
+                .iter()
+                .filter(|o| !excluded.contains(&o.id))
+                .collect();
+            if suitable.len() < 2 {
                 return Err(
-                    "drag_drop requires at least two base-layer objects on the slide".to_owned(),
+                    "drag_drop requires at least two base-layer objects on the slide that are not clickable"
+                        .to_owned(),
                 );
             }
             let by_name = |name: &str| {
-                base_objects
+                suitable
                     .iter()
                     .find(|o| o.name == name)
                     .map(|o| o.id.clone())
             };
             let item_id = by_name("Drag me")
-                .or_else(|| base_objects.first().map(|o| o.id.clone()))
+                .or_else(|| suitable.first().map(|o| o.id.clone()))
                 .ok_or_else(|| "drag_drop requires a drag item".to_owned())?;
             let target_id = by_name("Drop target")
+                .filter(|id| id != &item_id)
                 .or_else(|| {
-                    base_objects
+                    suitable
                         .iter()
                         .map(|o| o.id.clone())
                         .find(|id| id != &item_id)
@@ -665,6 +722,8 @@ pub fn apply_question_kind(
             q.choices = vec![
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "1".into(),
                     text: "Strongly disagree".into(),
                     correct: false,
@@ -672,6 +731,8 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "2".into(),
                     text: "Disagree".into(),
                     correct: false,
@@ -679,6 +740,8 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "3".into(),
                     text: "Neutral".into(),
                     correct: false,
@@ -686,6 +749,8 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "4".into(),
                     text: "Agree".into(),
                     correct: false,
@@ -693,6 +758,8 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "5".into(),
                     text: "Strongly agree".into(),
                     correct: false,
@@ -785,7 +852,8 @@ pub fn question_slide(
     };
     ensure_question_support(&mut slide, kind, theme);
     let mut question = default_multiple_choice_question();
-    apply_question_kind(&slide.objects, &mut question, kind)?;
+    let excluded = drag_excluded(&slide);
+    apply_question_kind(&slide.objects, &excluded, &mut question, kind)?;
     customise(&mut question);
     slide.question = Some(question);
     add_feedback_layers(&mut slide, theme, slide_size);

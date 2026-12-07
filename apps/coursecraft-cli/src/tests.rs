@@ -2570,6 +2570,7 @@ fn m53_b45_manifest_lists_media_and_omits_mastery_for_slides_viewed() {
             entry: "index.html".into(),
         },
         trusted: false,
+        single_file: false,
     })
     .expect("web kind");
     course_json["scenes"][0]["slides"][0]["objects"]
@@ -3201,5 +3202,23 @@ fn cli_report_writes_markdown_and_json_and_exits_on_fix_items() {
         String::from_utf8(stdout)
             .unwrap()
             .contains("Test course: not run")
+    );
+}
+
+/// M79-3: CLI SCORM import checks file metadata size against the cap before reading.
+#[test]
+fn m79_import_scorm_refuses_file_over_size_cap_before_read() {
+    let dir = scratch_dir("m79-import-scorm-cap");
+    let pkg = dir.join("oversized.zip");
+    std::fs::write(&pkg, vec![b'x'; 64]).expect("write oversized dummy file");
+    let out = dir.join("out.ccraft");
+    let err = crate::import_scorm_to_with_cap(&pkg, &out, 32).expect_err("over cap should fail");
+    assert!(
+        err.contains("too large"),
+        "expected size-cap error before zip parsing, got: {err}"
+    );
+    assert!(
+        !err.contains("not a readable zip"),
+        "file should not be read/parsed as zip when over cap: {err}"
     );
 }

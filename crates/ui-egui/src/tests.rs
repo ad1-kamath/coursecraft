@@ -158,6 +158,8 @@ fn piece_1d_to_question_carries_per_answer_scoring_and_choice_points() {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "a".to_owned(),
                 text: "x".to_owned(),
                 correct: true,
@@ -165,6 +167,8 @@ fn piece_1d_to_question_carries_per_answer_scoring_and_choice_points() {
             },
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "b".to_owned(),
                 text: "y".to_owned(),
                 correct: false,
@@ -3431,6 +3435,8 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "a".to_owned(),
                 text: "Walk around it".to_owned(),
                 correct: false,
@@ -3438,6 +3444,8 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
             },
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "b".to_owned(),
                 text: "Clean it or mark it, then report it".to_owned(),
                 correct: true,
@@ -3445,6 +3453,8 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
             },
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "c".to_owned(),
                 text: "Email facilities tomorrow".to_owned(),
                 correct: false,
@@ -4018,6 +4028,8 @@ fn question_tab_scrolls_with_mouse_wheel_in_small_window() {
             .choices
             .push(coursecraft_course::Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: String::new(),
                 text: "extra".into(),
                 correct: false,
@@ -4584,6 +4596,23 @@ fn quiz_question_harness(w: f32, h: f32, ppp: f32) -> TestHarness {
         harness.idle_frame();
     }
     harness
+}
+
+/// Scroll the Question tab until the painted text `label` is inside its scroll
+/// area, and return where it is.
+pub(crate) fn scroll_question_to_text(harness: &mut TestHarness, label: &str) -> egui::Pos2 {
+    for _ in 0..12 {
+        let inner = harness.editor.ui.question.scroll_inner_rect;
+        if let Some(pos) = harness.find_text_containing(label)
+            && inner.shrink(12.0).contains(pos)
+        {
+            return pos;
+        }
+        harness.scroll_over(inner.center(), -60.0);
+    }
+    harness
+        .find_text_containing(label)
+        .unwrap_or_else(|| panic!("text {label:?} not found"))
 }
 
 /// True when "Correct layer" is painted inside the panel and not clipped away.
@@ -7397,7 +7426,7 @@ fn canvas_hotspot_region_dragging_updates_position_and_undo() {
 #[test]
 fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
     use coursecraft_course::QuestionKind;
-    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
 
     // Add two objects to s-quiz (named Target A and Target B)
     harness.editor.run(
@@ -7418,6 +7447,15 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
             "frame": { "x": 300.0, "y": 100.0, "w": 100.0, "h": 100.0 }
         }),
     );
+    harness.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-quiz",
+            "name": "Target C",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#778899" },
+            "frame": { "x": 500.0, "y": 100.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
     harness.idle_frame();
 
     // Switch to Drag and drop
@@ -7431,39 +7469,148 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
     assert!(harness.find_text("Return if wrong").is_some());
     assert!(harness.find_text("One per target").is_some());
 
-    // Initially the drag item's target is Target A
-    let first_target = q.drag_items[0].target.clone();
-    let target_a_obj = harness
-        .editor
-        .session
-        .course
-        .slide("s-quiz")
-        .and_then(|s| s.object(&first_target))
-        .map(|(obj, _)| obj.clone())
-        .expect("target a obj");
-    assert_eq!(target_a_obj.name, "Target A");
+    // The Submit button is never the drag item: the item is Target A and it
+    // lands on Target B.
+    let name_of = |harness: &TestHarness, id: &str| {
+        harness
+            .editor
+            .session
+            .course
+            .slide("s-quiz")
+            .and_then(|s| s.object(id))
+            .map(|(obj, _)| obj.name.clone())
+            .expect("object")
+    };
+    assert_eq!(name_of(&harness, &q.drag_items[0].item), "Target A");
+    assert_eq!(name_of(&harness, &q.drag_items[0].target), "Target B");
 
-    // Open the target combo for this drag item and pick Target B
-    let combo_pos = harness.find_text("Target A").expect("target A combo");
+    // Open the target combo for this drag item and pick Target C
+    let combo_pos = scroll_question_to_text(&mut harness, "Target B");
     harness.click_at(combo_pos);
     harness.idle_frame();
     let item_pos = harness
-        .find_text_last("Target B")
-        .expect("target B in popup");
+        .find_text_last("Target C")
+        .expect("target C in popup");
     harness.click_at(item_pos);
     harness.idle_frame();
 
     let q = quiz_question(&harness);
-    let new_target = q.drag_items[0].target.clone();
-    let target_b_obj = harness
+    assert_eq!(name_of(&harness, &q.drag_items[0].target), "Target C");
+}
+
+#[test]
+fn drag_drop_item_combo_changes_the_dragged_object() {
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
+    for (name, x) in [("Target A", 100.0), ("Target B", 300.0), ("Spare", 500.0)] {
+        harness.editor.run(
+            "object.add",
+            serde_json::json!({
+                "slide": "s-quiz",
+                "name": name,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": x, "y": 100.0, "w": 100.0, "h": 100.0 }
+            }),
+        );
+    }
+    harness.idle_frame();
+    harness.pick_combo("Multiple choice", "Drag and drop");
+    harness.idle_frame();
+    let before = quiz_question(&harness);
+    let combo_pos = scroll_question_to_text(&mut harness, "Target A");
+    harness.click_at(combo_pos);
+    harness.idle_frame();
+    let spare_pos = harness.find_text_last("Spare").expect("Spare in popup");
+    harness.click_at(spare_pos);
+    harness.idle_frame();
+    let after = quiz_question(&harness);
+    assert_ne!(after.drag_items[0].item, before.drag_items[0].item);
+    assert_eq!(after.drag_items[0].target, before.drag_items[0].target);
+    let slide = harness
         .editor
         .session
         .course
         .slide("s-quiz")
-        .and_then(|s| s.object(&new_target))
-        .map(|(obj, _)| obj.clone())
-        .expect("target b obj");
-    assert_eq!(target_b_obj.name, "Target B");
+        .expect("slide");
+    assert_eq!(
+        slide
+            .object(&after.drag_items[0].item)
+            .map(|(o, _)| o.name.as_str()),
+        Some("Spare")
+    );
+}
+
+#[test]
+fn drag_drop_panel_warns_when_two_items_share_a_target() {
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
+    for (name, x) in [("Card 1", 100.0), ("Card 2", 300.0), ("Box", 500.0)] {
+        harness.editor.run(
+            "object.add",
+            serde_json::json!({
+                "slide": "s-quiz",
+                "name": name,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": x, "y": 100.0, "w": 100.0, "h": 100.0 }
+            }),
+        );
+    }
+    harness.idle_frame();
+    harness.pick_combo("Multiple choice", "Drag and drop");
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.drag_items.len(), 1);
+    let target = q.drag_items[0].target.clone();
+    let second = {
+        let slide = harness
+            .editor
+            .session
+            .course
+            .slide("s-quiz")
+            .expect("slide");
+        let blocked = crate::question::drag_blocked_ids(slide);
+        slide
+            .objects
+            .iter()
+            .find(|o| {
+                !blocked.contains(&o.id)
+                    && o.id != q.drag_items[0].item
+                    && o.id != target
+                    && !q.drop_targets.contains(&o.id)
+            })
+            .map(|o| o.id.clone())
+            .expect("a free object")
+    };
+    harness.editor.run(
+        "question.add_drag_item",
+        serde_json::json!({ "slide": "s-quiz", "item": second, "target": target }),
+    );
+    harness.idle_frame();
+    scroll_question_to_text(&mut harness, "only one item can stay on a target");
+}
+
+#[test]
+fn is_question_object_matches_only_the_questions_own_objects() {
+    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    harness.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-quiz",
+            "name": "Bystander",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 100.0, "y": 100.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
+    let course = &harness.editor.session.course;
+    let slide = course.slide("s-quiz").expect("slide");
+    let bystander = slide
+        .objects
+        .iter()
+        .find(|o| o.name == "Bystander")
+        .expect("bystander")
+        .id
+        .clone();
+    assert!(!crate::question::is_question_object(slide, &bystander));
+    assert!(crate::question::is_question_object(slide, "btn-submit"));
+    assert!(crate::question::drag_blocked_ids(slide).contains("btn-submit"));
 }
 
 #[test]
@@ -15682,6 +15829,41 @@ fn timeline_cue_marker_drags_with_snapping_and_shift_unsnaps() {
 }
 
 #[test]
+fn inspector_pause_point_button_adds_a_pausing_cue_and_add_cue_does_not() {
+    let mut harness = TestHarness::new(cue_ui_course());
+    harness.editor.selection.slide = "s1".into();
+    harness.editor.selection.set_many(["vid"]);
+    harness.editor.ui.timeline.playhead_ms = 2000;
+    harness.idle_frame();
+    let before: std::collections::HashSet<String> = {
+        let slide = harness.editor.session.course.slide("s1").expect("slide");
+        let ObjectKind::Video { cues, .. } = &slide.object("vid").expect("video").0.kind else {
+            panic!("video");
+        };
+        cues.iter().map(|c| c.id.clone()).collect()
+    };
+    let pause = harness
+        .find_text("Add pause point")
+        .expect("add pause point button");
+    harness.click_at(pause);
+    harness.idle_frame();
+    harness.editor.ui.timeline.playhead_ms = 2500;
+    harness.idle_frame();
+    let plain = harness.find_text("Add cue").expect("add cue button");
+    harness.click_at(plain);
+    harness.idle_frame();
+    let slide = harness.editor.session.course.slide("s1").expect("slide");
+    let ObjectKind::Video { cues, .. } = &slide.object("vid").expect("video").0.kind else {
+        panic!("video");
+    };
+    let added: Vec<_> = cues.iter().filter(|c| !before.contains(&c.id)).collect();
+    assert_eq!(added.len(), 2);
+    let at = |ms: f64| added.iter().find(|c| (c.at_ms - ms).abs() < 0.1);
+    assert!(at(2000.0).expect("pause point cue").pause);
+    assert!(!at(2500.0).expect("plain cue").pause);
+}
+
+#[test]
 fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     let mut harness = TestHarness::new(cue_ui_course());
     harness.editor.selection.slide = "s1".into();
@@ -15689,9 +15871,7 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     harness.editor.ui.timeline.playhead_ms = 2000;
     harness.idle_frame();
     assert!(harness.find_text("Cues").is_some());
-    let add = harness
-        .find_text("Add cue at playhead")
-        .expect("add cue button");
+    let add = harness.find_text("Add cue").expect("add cue button");
     harness.click_at(add);
     harness.idle_frame();
     let slide = harness.editor.session.course.slide("s1").expect("slide");
@@ -16089,9 +16269,7 @@ fn timeline_cue_at_playhead_reads_the_playhead_the_author_sees() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 3000;
     harness.idle_frame();
-    let add = harness
-        .find_text("Add cue at playhead")
-        .expect("add cue button");
+    let add = harness.find_text("Add cue").expect("add cue button");
     harness.click_at(add);
     harness.idle_frame();
     let slide = harness.editor.session.course.slide("s1").expect("slide");
@@ -22448,6 +22626,233 @@ fn media_file_name_rejects_traversal_and_control_chars() {
     assert_eq!(crate::media_file_name("foo\\bar.png"), "bar.png");
     assert_eq!(crate::media_file_name("a\x00b\n.png"), "ab.png");
     assert_eq!(crate::media_file_name(""), "media");
+}
+
+#[test]
+fn m76_s3_web_dialog_choose_pdf_emits_request() {
+    let course = Course::from_json(COURSE_JSON).expect("valid course");
+    let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
+    h.editor.ui.show_web_window = true;
+    h.idle_frame();
+
+    let btn = h
+        .find_text("Choose PDF file…")
+        .expect("Choose PDF file button");
+    let requests = h.click_at_requests(btn);
+    h.idle_frame();
+
+    assert!(
+        requests.contains(&EditorRequest::PickWebPdf),
+        "expected PickWebPdf request, got {requests:?}"
+    );
+    assert!(
+        !h.editor.ui.show_web_window,
+        "choosing PDF file should close the dialog"
+    );
+}
+
+#[test]
+fn m76_s3_publish_note_skips_pdf_web_object() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let make_folder_web = |id: &str, name: &str, path: &str, entry: &str| -> Object {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": name,
+            "kind": { "type": "web", "source": { "type": "folder", "path": path, "entry": entry } },
+            "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 150.0 },
+        }))
+        .expect("web object")
+    };
+    course.scenes[0].slides[0].objects.push(make_folder_web(
+        "web-pdf",
+        "Handout PDF",
+        "web/handout",
+        "Handout.PDF",
+    ));
+    course.scenes[0].slides[0].objects.push(make_folder_web(
+        "web-html",
+        "Sim Widget",
+        "web/sim",
+        "index.html",
+    ));
+
+    let listed = crate::publish::untrusted_folder_web_objects(&course);
+    assert_eq!(
+        listed,
+        vec![("Welcome".to_owned(), "Sim Widget".to_owned())],
+        "local PDF web objects omit sandbox and must not be flagged as locked down"
+    );
+}
+
+#[test]
+fn m76_s4_trigger_form_toggle_media_round_trip_and_summary() {
+    use coursecraft_course::{Action, Event as CourseEvent};
+
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let vid: Object = serde_json::from_value(serde_json::json!({
+        "id": "vid-1",
+        "name": "Intro Video",
+        "kind": { "type": "video", "src": "v.mp4", "autoplay": false },
+        "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+    }))
+    .expect("video object");
+    course
+        .slide_mut("s-tabs")
+        .expect("s-tabs")
+        .objects
+        .push(vid);
+
+    let mut harness = TestHarness::new(course);
+    open_trigger_form(&mut harness, false);
+
+    // Pick "Play/pause media" via the Action combo and verify the media picker renders.
+    let combo = harness.find_text("Jump to slide").expect("action combo");
+    harness.click_at(combo);
+    harness.idle_frame();
+    let item = harness
+        .find_text("Play/pause media")
+        .expect("Play/pause media entry visible in action combo");
+    harness.click_at(item);
+    harness.idle_frame();
+    assert!(
+        harness.find_text("Media object").is_some(),
+        "ToggleMedia must render the Media object picker"
+    );
+
+    let mut form = harness.editor.ui.trigger_form.take().expect("form");
+    assert_eq!(form.action_tag, ActionTag::ToggleMedia);
+    assert_eq!(form.media_object, "vid-1");
+    form.event_tag = EventKindTag::Click;
+    form.event_object = "btn-next".to_owned();
+    assert!(form.commit_ok(&mut harness.editor));
+
+    let slide = harness
+        .editor
+        .session
+        .course
+        .slide("s-tabs")
+        .expect("s-tabs");
+    let trigger = slide
+        .triggers
+        .iter()
+        .find(|t| {
+            t.action
+                == Action::ToggleMedia {
+                    object: "vid-1".to_owned(),
+                }
+        })
+        .expect("ToggleMedia trigger added");
+    assert_eq!(
+        trigger.when,
+        CourseEvent::Click {
+            object: "btn-next".to_owned()
+        }
+    );
+
+    let round_trip =
+        TriggerFormState::from_existing(0, trigger, slide, None, &harness.editor.session.course);
+    assert_eq!(round_trip.action_tag, ActionTag::ToggleMedia);
+    assert_eq!(round_trip.media_object, "vid-1");
+    assert_eq!(
+        round_trip
+            .build_trigger(&harness.editor.session.course)
+            .expect("build trigger")
+            .action,
+        trigger.action
+    );
+
+    let summary = crate::triggers::describe_action(&trigger.action, slide);
+    assert!(
+        summary.starts_with("Play/pause media"),
+        "unexpected summary: {summary}"
+    );
+}
+
+#[test]
+fn m76_s4_trigger_editor_shows_note_for_click_on_video_only() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let vid: Object = serde_json::from_value(serde_json::json!({
+        "id": "vid-1",
+        "name": "Intro Video",
+        "kind": { "type": "video", "src": "v.mp4", "autoplay": false },
+        "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+    }))
+    .expect("video object");
+    course
+        .slide_mut("s-tabs")
+        .expect("s-tabs")
+        .objects
+        .push(vid);
+
+    let mut harness = TestHarness::new(course);
+    open_trigger_form(&mut harness, false);
+
+    let note = "A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it.";
+
+    // Click on video -> note is visible.
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_tag = EventKindTag::Click;
+        form.event_object = "vid-1".to_owned();
+    }
+    harness.idle_frame();
+    assert!(
+        harness.find_text(note).is_some(),
+        "expected video click note when Click targets a video"
+    );
+
+    // Switch event to HoverStart -> note disappears.
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_tag = EventKindTag::HoverStart;
+    }
+    harness.idle_frame();
+    assert!(
+        harness.find_text(note).is_none(),
+        "note must not appear for HoverStart"
+    );
+
+    // Switch back to Click, target button -> note stays hidden.
+    {
+        let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_tag = EventKindTag::Click;
+        form.event_object = "btn-next".to_owned();
+    }
+    harness.idle_frame();
+    assert!(
+        harness.find_text(note).is_none(),
+        "note must not appear when Click targets a non-video"
+    );
+}
+
+#[test]
+fn m78a_publish_note_lists_a_pdf_whose_folder_has_other_files() {
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let make_pdf = |id: &str, name: &str, folder: &str| -> Object {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": name,
+            "kind": { "type": "web", "source": { "type": "folder", "path": folder, "entry": "Guide.pdf" } },
+            "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 150.0 },
+        }))
+        .expect("web object")
+    };
+    let slide = course.slide_mut("s-intro").expect("s-intro");
+    slide.title = "Intro".to_owned();
+    slide
+        .objects
+        .push(make_pdf("pdf-alone", "Lone", "web/alone"));
+    slide
+        .objects
+        .push(make_pdf("pdf-shared", "Shared", "web/shared"));
+    let media = [
+        "web/alone/Guide.pdf",
+        "web/shared/Guide.pdf",
+        "web/shared/notes.txt",
+        "hero.png",
+    ];
+    let listed = crate::publish::pdf_folders_with_other_files(&course, media.iter().copied());
+    assert_eq!(listed, vec![("Intro".to_owned(), "Shared".to_owned())]);
 }
 
 /// M76: an open font's `OFL.txt` is saved with its faces, though nothing names it.

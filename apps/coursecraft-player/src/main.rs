@@ -33,18 +33,61 @@ pub(crate) fn web_object_key(slide_id: &str, object_id: &str) -> (String, String
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_object_is_pdf(source: &coursecraft_course::WebSource) -> bool {
+    matches!(
+        source,
+        coursecraft_course::WebSource::Folder { entry, .. }
+            if std::path::Path::new(entry)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    )
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_object_pdf_link_pos(
+    [x, y, _w, h]: [f32; 4],
+    viewport_height: Option<f32>,
+) -> (f32, f32) {
+    let left = x.max(0.0);
+    let raw_top = (y + h + 4.0).max(0.0);
+    let top = match viewport_height {
+        Some(vh) if vh.is_finite() => raw_top.min((vh - 28.0).max(0.0)),
+        _ => raw_top,
+    };
+    (left, top)
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_object_sandbox(
     source: &coursecraft_course::WebSource,
     trusted: bool,
-) -> &'static str {
+    single_file: bool,
+) -> Option<&'static str> {
+    // The sandbox blocks the browser's PDF viewer, so a PDF is shown without it
+    // only when its folder holds nothing else (publish sets `single_file`).
+    if web_object_is_pdf(source) && single_file {
+        return None;
+    }
     match source {
         coursecraft_course::WebSource::Folder { .. } if !trusted => {
-            "allow-scripts allow-forms allow-popups"
+            Some("allow-scripts allow-forms allow-popups")
         }
         coursecraft_course::WebSource::Folder { .. }
         | coursecraft_course::WebSource::Url { .. } => {
-            "allow-scripts allow-same-origin allow-forms allow-popups"
+            Some("allow-scripts allow-same-origin allow-forms allow-popups")
         }
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) const WEB_URL_IFRAME_ALLOW: &str =
+    "fullscreen; autoplay; encrypted-media; picture-in-picture";
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_object_allow(source: &coursecraft_course::WebSource) -> Option<&'static str> {
+    match source {
+        coursecraft_course::WebSource::Url { .. } => Some(WEB_URL_IFRAME_ALLOW),
+        coursecraft_course::WebSource::Folder { .. } => None,
     }
 }
 

@@ -189,6 +189,10 @@ fn a10_4_selecting_every_kind_of_question_object_shows_question_section() {
         choice_obj.id = "mc-choice-1".into();
         choice_obj.name = "Choice 1".into();
         quiz.objects.push(choice_obj);
+        // The prompt object is part of the question; unrelated objects are not.
+        if let Some(q) = quiz.question.as_mut() {
+            q.prompt_object = Some("mc-choice-1".into());
+        }
     }
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-quiz".into();

@@ -671,7 +671,7 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         .frame(false)
                         .min_size(vec2(caret_w, coursecraft_render::CONTROL_COMPACT)),
                     )
-                    .on_hover_text("More slide options");
+                    .on_hover_text(crate::tl!("More slide options"));
                 caret.widget_info(|| {
                     let mut info = egui::WidgetInfo::new(egui::Role::Button);
                     info.label = Some("More slide options".to_owned());
@@ -789,7 +789,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
             ui.painter().text(
                 pos2(thumb_x, y),
                 Align2::LEFT_TOP,
-                "Masters",
+                crate::tl!("Masters"),
                 FontId::new(
                     coursecraft_render::SIZE_CAPTION,
                     egui::FontFamily::Name("inter-bold".into()),
@@ -805,7 +805,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 ui.painter().text(
                     pos2(thumb_x, y),
                     Align2::LEFT_TOP,
-                    "No masters yet.",
+                    crate::tl!("No masters yet."),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
                         egui::FontFamily::Name("inter".into()),
@@ -832,7 +832,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 ui.painter().text(
                     new_rect.center(),
                     Align2::CENTER_CENTER,
-                    "+ New master",
+                    crate::tl!("+ New master"),
                     FontId::new(
                         coursecraft_render::SIZE_BODY,
                         egui::FontFamily::Name("inter-bold".into()),
@@ -968,7 +968,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     );
                     let more = ui
                         .interact(more_btn_rect, more_id, Sense::click())
-                        .on_hover_text("Master options");
+                        .on_hover_text(crate::tl!("Master options"));
                     more.widget_info(|| {
                         egui::WidgetInfo::labeled(
                             egui::Role::Button,
@@ -999,7 +999,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                         icon_color,
                     );
                     egui::Popup::menu(&more).show(|ui| {
-                        if ui.button("Rename").clicked() {
+                        if ui.button(crate::tl!("Rename")).clicked() {
                             rename = Some(master_id.clone());
                             ui.close();
                         }
@@ -1239,7 +1239,7 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     let mut delete = false;
     let mut open = true;
-    Dialog::new("Delete master")
+    Dialog::new(crate::tl!("Delete master"))
         .open(&mut open)
         .show(ctx, |ui| {
             ui.label(format!(
@@ -1289,7 +1289,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
         .or_else(|| editor.session.course.scenes.first().map(|s| s.id.clone()));
 
     let mut add: Option<(&'static str, Json)> = None;
-    ui.label(coursecraft_render::small("Layouts").strong());
+    ui.label(coursecraft_render::small(crate::tl!("Layouts")).strong());
     for (label, layout) in [
         ("Blank", "blank"),
         ("Title", "title"),
@@ -1317,7 +1317,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
 
     if !editor.session.course.templates.is_empty() {
         ui.separator();
-        ui.label(coursecraft_render::small("Your templates").strong());
+        ui.label(coursecraft_render::small(crate::tl!("Your templates")).strong());
         let templates = editor.session.course.templates.clone();
         egui::ScrollArea::vertical()
             .max_height(160.0)
@@ -1368,7 +1368,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
 
     if library_available {
         ui.separator();
-        ui.label(coursecraft_render::small("My library").strong());
+        ui.label(coursecraft_render::small(crate::tl!("My library")).strong());
         if editor.library_templates.is_empty() {
             ui.label(coursecraft_render::design::caption(
                 "No saved templates yet.",
@@ -1558,8 +1558,8 @@ fn show_slide_menu_items(
 
     let can_up = multi_move.map_or(slide_idx > 0, |(up, _)| up);
     if ui
-        .add_enabled(can_up, egui::Button::new("Move up"))
-        .on_disabled_hover_text("Slide is already at the top of this scene")
+        .add_enabled(can_up, egui::Button::new(crate::tl!("Move up")))
+        .on_disabled_hover_text(crate::tl!("Slide is already at the top of this scene"))
         .clicked()
     {
         if multi_move.is_some() {
@@ -1578,8 +1578,8 @@ fn show_slide_menu_items(
     }
     let can_down = multi_move.map_or(slide_idx + 1 < total_in_scene, |(_, down)| down);
     if ui
-        .add_enabled(can_down, egui::Button::new("Move down"))
-        .on_disabled_hover_text("Slide is already at the bottom of this scene")
+        .add_enabled(can_down, egui::Button::new(crate::tl!("Move down")))
+        .on_disabled_hover_text(crate::tl!("Slide is already at the bottom of this scene"))
         .clicked()
     {
         if multi_move.is_some() {
@@ -1598,13 +1598,13 @@ fn show_slide_menu_items(
     }
     ui.separator();
 
-    if ui.button("Save as template").clicked() {
+    if ui.button(crate::tl!("Save as template")).clicked() {
         *action_to_run = Some(("template.save", serde_json::json!({ "slide": slide_id })));
         ui.close();
     }
     // Only a question slide can move into a bank.
     if has_question && !banks.is_empty() {
-        ui.menu_button("Move to bank ▸", |ui| {
+        ui.menu_button(crate::tl!("Move to bank ▸"), |ui| {
             for (bank_id, title) in banks {
                 if ui.button(title).clicked() {
                     *action_to_run = Some((
@@ -1621,9 +1621,9 @@ fn show_slide_menu_items(
     if ui
         .add_enabled(
             multi_selected && selected_count >= 2,
-            egui::Button::new("Preview selected slides"),
+            egui::Button::new(crate::tl!("Preview selected slides")),
         )
-        .on_disabled_hover_text("Select two or more slides to preview them")
+        .on_disabled_hover_text(crate::tl!("Select two or more slides to preview them"))
         .clicked()
     {
         *slide_action = Some(SlideMenuAction::PreviewSelected);
@@ -1760,7 +1760,7 @@ fn show_scene_header_menu(
     scene_to_rename: &mut Option<String>,
     scene_to_delete: &mut Option<String>,
 ) {
-    if ui.button("Rename").clicked() {
+    if ui.button(crate::tl!("Rename")).clicked() {
         *scene_to_rename = Some(scene_id.to_owned());
         ui.close();
     }
@@ -1814,7 +1814,7 @@ fn show_slides_empty_area(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect, co
 }
 
 fn show_slides_empty_menu(editor: &mut Editor, ui: &mut Ui) {
-    if ui.button("New slide").clicked() {
+    if ui.button(crate::tl!("New slide")).clicked() {
         crate::toolbar::add_new_slide(editor);
         ui.close();
     }
@@ -2242,7 +2242,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
 
                 let more_resp = ui
                     .interact(more_btn_rect, more_id, Sense::click())
-                    .on_hover_text("Slide options");
+                    .on_hover_text(crate::tl!("Slide options"));
                 more_resp.widget_info(|| {
                     let mut info = egui::WidgetInfo::new(egui::Role::Button);
                     info.label = Some("Slide options".to_owned());
@@ -2395,7 +2395,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
         ui.painter_at(banks_header_rect).text(
             banks_header_rect.left_center(),
             Align2::LEFT_CENTER,
-            "Question banks",
+            crate::tl!("Question banks"),
             FontId::new(
                 coursecraft_render::SIZE_CAPTION,
                 egui::FontFamily::Name("inter-bold".into()),
@@ -2815,11 +2815,11 @@ fn show_bank_header_menu(
     draw_params: Json,
     action_to_run: &mut Option<(&'static str, Json)>,
 ) {
-    if ui.button("Add question").clicked() {
+    if ui.button(crate::tl!("Add question")).clicked() {
         *action_to_run = Some(("bank.add_question", serde_json::json!({ "bank": bank_id })));
         ui.close();
     }
-    if ui.button("Draw from this bank").clicked() {
+    if ui.button(crate::tl!("Draw from this bank")).clicked() {
         *action_to_run = Some(("draw.insert", draw_params));
         ui.close();
     }
@@ -3013,24 +3013,26 @@ pub fn show_scene_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     let mut delete = false;
     let mut open = true;
-    Dialog::new("Delete scene").open(&mut open).show(ctx, |ui| {
-        if slide_count == 0 {
-            ui.label(format!("Delete the scene \"{title}\"?"));
-        } else {
-            ui.label(format!(
-                "Delete the scene \"{title}\"? {slide_count} slide(s) will be deleted."
-            ));
-        }
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if crate::destructive_action_button(ui, crate::tl!("Delete scene")).clicked() {
-                delete = true;
+    Dialog::new(crate::tl!("Delete scene"))
+        .open(&mut open)
+        .show(ctx, |ui| {
+            if slide_count == 0 {
+                ui.label(format!("Delete the scene \"{title}\"?"));
+            } else {
+                ui.label(format!(
+                    "Delete the scene \"{title}\"? {slide_count} slide(s) will be deleted."
+                ));
             }
-            if ui.button(crate::tl!("Cancel")).clicked() {
-                close = true;
-            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if crate::destructive_action_button(ui, crate::tl!("Delete scene")).clicked() {
+                    delete = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
+            });
         });
-    });
     if !open {
         close = true;
     }

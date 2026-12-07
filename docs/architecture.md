@@ -26,6 +26,7 @@ A crate may depend only on lower layers. `cargo xtask layers` enforces this.
 | L4 | `coursecraft-export` | MP4, PDF and Word export |
 | L5 | `coursecraft-engine` | Session, undo, command registry |
 | L6 | `coursecraft-ui-egui`, `coursecraft-control` | Editor UI; control channel (JSON-RPC protocol, TCP server, client) |
+| L6 | `coursecraft-kokoro` | **Standalone**, desktop only, never built for wasm: the optional Kokoro-82M offline voice (text cleaning and chunking, `loqui-g2p` phonemes, the vendored `voice-kokoro` network on candle, WAV writer). It loads a model folder it is given; the download and its SHA-256 checks live in the `coursecraft` app, the only place with network access |
 | apps | `coursecraft-cli`, `coursecraft-mcp`, `coursecraft-player`, `coursecraft` | Binaries (exempt) |
 
 The editor UI in L6 is specified in `docs/ui/`: a tabbed ribbon drawn from one declarative spec,

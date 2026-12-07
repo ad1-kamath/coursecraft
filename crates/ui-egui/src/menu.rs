@@ -2512,6 +2512,7 @@ fn render_extra_category_items(
             .clicked()
         {
             editor.ui.web_error = None;
+            editor.ui.web_pending_folder = None;
             editor.ui.show_web_window = true;
             ui.close();
         }

@@ -1,4 +1,4 @@
-//! Questions, question banks and random draws of published slides (M78 Task 7). Every package
+//! Questions, question banks and random draws of published slides (M83 Task 7). Every package
 //! is built by the test code; nothing comes from a sample.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -374,7 +374,7 @@ fn matching_on_objects_becomes_drag_and_drop() {
     );
     // The drop triggers fire for question items, so no note about waiting drops.
     assert!(!has_note(&i, "drop triggers"));
-    assert!(!has_note(&i, "M78 T7"));
+    assert!(!has_note(&i, "M83 T7"));
 }
 
 #[test]

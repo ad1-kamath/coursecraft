@@ -790,6 +790,8 @@ pub struct Lightbox {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_media_clocks: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_media_pending_seek: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_running_paths: BTreeMap<String, RunningPath>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_object_offsets: BTreeMap<String, (f32, f32)>,
@@ -946,6 +948,11 @@ pub struct PlayerState {
     /// milliseconds. Audio and video positions live in their backend.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub media_clocks: BTreeMap<String, u64>,
+    /// Runtime-only: where audio or video that started while held (by the
+    /// learner's pause or the timeline pause) must begin once released, in
+    /// milliseconds of file time. Never in suspend data.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub media_pending_seek: BTreeMap<String, u64>,
     /// Runtime-only: cue progress for each video object. Never in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cue_progress: BTreeMap<String, CueProgress>,
@@ -2224,6 +2231,7 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn seek_allowed(&self) -> bool {
         self.current_slide().is_some()
+            && !self.is_reviewing()
             && !self.seekbar_locked()
             && match self.seek_target() {
                 SeekTarget::Base => !self.base_held_by_layer(),
@@ -2244,7 +2252,8 @@ impl<'c> Player<'c> {
                 seek_allowed: false,
             };
         };
-        let unlocked = !self.seekbar_locked();
+        // Review shows frozen slides: the clocks do not move, so neither can a seek.
+        let unlocked = !self.seekbar_locked() && !self.is_reviewing();
         match self.seek_target() {
             SeekTarget::Layer(id) => {
                 let elapsed_ms = self.st.layer_clocks.get(&id).map_or(0, |c| c.ms);
@@ -3035,6 +3044,8 @@ mod m76_master_triggers_tests;
 mod m76_path_tests;
 #[cfg(test)]
 mod m76_restart_tests;
+#[cfg(test)]
+mod m78a_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

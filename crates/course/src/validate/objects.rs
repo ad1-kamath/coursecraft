@@ -1206,8 +1206,11 @@ fn check_cues(cx: &mut Ctx<'_>, cues: &[crate::Cue], timeline_ms: u32) {
         cx.with_field("cues", |cx| {
             for (i, cue) in cues.iter().enumerate() {
                 cx.with_index(i, |cx| {
-                    if cue.id.is_empty() {
-                        cx.err_at("id", "cue id is empty");
+                    if !valid_name(&cue.id) {
+                        cx.err_at(
+                            "id",
+                            format!("cue id {:?} must be 1-128 chars of [A-Za-z0-9_-]", cue.id),
+                        );
                     } else if !seen.insert(cue.id.as_str()) {
                         cx.err_at("id", format!("duplicate cue id {:?}", cue.id));
                     }
@@ -1652,6 +1655,12 @@ fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
         cx.with_field("states", |cx| {
             for (i, s) in o.states.iter().enumerate() {
                 cx.with_index(i, |cx| {
+                    if s.name.trim() != s.name && !s.name.trim().is_empty() {
+                        cx.warn(format!(
+                            "state name {:?} has leading or trailing space; names are compared exactly, so trigger targets will miss it. Rename the state.",
+                            s.name
+                        ));
+                    }
                     if s.name == "normal" {
                         cx.err("`normal` is the object's own appearance; don't redefine it");
                     } else if !cx.skip_warnings {

@@ -23,7 +23,7 @@ pub(crate) enum Restore {
 
 const COURSE_JSON: &str = "course.json";
 
-pub(crate) fn restore(pkg: &Package, limits: &Limits) -> Restore {
+pub(crate) fn restore(pkg: &mut Package, limits: &Limits) -> Restore {
     let Some(bytes) = pkg.get(COURSE_JSON) else {
         return Restore::Absent;
     };
@@ -103,25 +103,29 @@ pub(crate) fn restore(pkg: &Package, limits: &Limits) -> Restore {
             if !is_safe_media_path(&name) {
                 continue;
             }
-            let Some(data) = pkg.get(&entry) else {
-                continue;
-            };
-            found = true;
-            if !copied.insert(entry.clone()) {
+            if copied.contains(&entry) {
+                found = true;
                 notes.push(note(format!(
                     "{}: {} is the same package file as an earlier media path, so it was not copied again.",
                     r.place, r.src
                 )));
                 continue;
             }
-            bytes_total = bytes_total.saturating_add(data.len() as u64);
+            let Some(len) = pkg.get(&entry).map(|d| d.len() as u64) else {
+                continue;
+            };
+            found = true;
+            bytes_total = bytes_total.saturating_add(len);
             if bytes_total > limits.max_total_bytes {
                 notes.push(note(
                     "The media is too large; the rest were not restored.".into(),
                 ));
                 break 'refs;
             }
-            media.push((name, data.to_vec()));
+            copied.insert(entry.clone());
+            if let Some(data) = pkg.take(&entry) {
+                media.push((name, data));
+            }
         }
         if !found {
             notes.push(missing(&r.src, &r.place));

@@ -246,6 +246,7 @@ fn action_refs_only_copied(action: &Action, copied: &BTreeSet<String>) -> bool {
         Action::ChangeState { object, .. }
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }

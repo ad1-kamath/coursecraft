@@ -13,19 +13,19 @@
 
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
-| Project and file | 9 | 3 | 1 | 2 |
-| Structure: scenes, slides, masters | 12 | 1 | 6 | 0 |
+| Project and file | 10 | 2 | 1 | 2 |
+| Structure: scenes, slides, masters | 10 | 4 | 5 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 18 | 4 | 8 | 0 |
 | Media | 11 | 3 | 4 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 23 | 1 | 5 | 0 |
-| Questions and quizzes | 10 | 3 | 3 | 0 |
+| Animation, transitions, timeline | 23 | 2 | 4 | 0 |
+| Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 20 | 4 | 5 | 2 |
-| Editor shell and panels | 14 | 9 | 2 | 0 |
+| Editor shell and panels | 15 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **154** | **35** | **42** | **12** |
+| **Total** | **159** | **38** | **41** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -34,12 +34,12 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | New, Open, Save, Save As | File menu | ✅ | — |
-| Recent projects | File › Open Recent (names) | 🟡 thumbnails missing | M38 |
+| Recent projects | File › Open Recent, first-slide thumbnails on the File page (`recent_previews.rs`) | ✅ | — |
 | Start screen / File page with start actions and Recent | File page from the File tab and on launch (`file_page.rs`, its Start section is the welcome screen), Recent with first-slide thumbnails; news to come | 🟡 news | M38 |
 | Import PowerPoint | File › Import; fonts the deck uses that are not installed get open-licence stand-ins (desktop and CLI) | ✅ | — |
-| Import a SCORM package | File › Import › SCORM Package…, File › Open or drag and drop of a SCORM `.zip` (new unsaved project with an import report); `coursecraft-cli import-scorm`. Restores a CourseCraft package exactly, rebuilds the slides of a package published from Storyline, converts other SCORM 1.2 / 2004 packages (`docs/formats/scorm/importer.md`) | ✅ | M75, M78 |
+| Import a SCORM package | File › Import › SCORM Package…, File › Open or drag and drop of a SCORM `.zip` (new unsaved project with an import report); `coursecraft-cli import-scorm`. Restores a CourseCraft package exactly, rebuilds the slides of a package published from Storyline, converts other SCORM 1.2 / 2004 packages (`docs/formats/scorm/importer.md`) | ✅ | M80, M83 |
 | Open a Storyline project (`.story`) | File › Open (and drag and drop) imports it as a new unsaved project; `coursecraft-cli import-story`. Experimental since 0.8.0: the import report starts with a partial-support note (`coursecraft_story::EXPERIMENTAL_NOTE`) | 🟡 experimental; gaps in `docs/formats/story/importer.md` and `knowledge-roadmap.md` | M56–M65 |
-| Open-licence stand-ins for missing fonts on import | `.story` and PowerPoint import on desktop and in the CLI add OFL faces (`coursecraft-open-fonts`: Carlito for Calibri, Liberation for Arial / Times / Courier, Montserrat for Century Gothic, …) under the file's font names, with their `OFL.txt`, published beside the faces; the import report lists what stood in and what has none. The browser build adds none and says so | ✅ | M77 |
+| Open-licence stand-ins for missing fonts on import | `.story` and PowerPoint import on desktop and in the CLI add OFL faces (`coursecraft-open-fonts`: Carlito for Calibri, Liberation for Arial / Times / Courier, Montserrat for Century Gothic, …) under the file's font names, with their `OFL.txt`, published beside the faces; the import report lists what stood in and what has none. The browser build adds none and says so | ✅ | M82 |
 | Import questions (CSV / spreadsheet) | File › Import | ✅ | — |
 | Translation export / import (XLIFF) | File › Translation | ✅ | — |
 | Version history, autosave and recovery | `version_history.rs` | ✅ | — |
@@ -54,14 +54,14 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | Scenes; new scene; rename | `scene.*` | ✅ | — |
-| Start section (start flag) | — | ⛔ needs model field + runtime rule | M41 |
-| Course Map: cards, zoom, fit | `course_map.rs` | ✅ | — |
+| Start section (start flag) | `course.update {start_slide}` sets the start slide and the player honours it; no scene-level start, map flag or ribbon control | 🟡 | M41 |
+| Course Map: cards, zoom, fit | `course_map.rs`: cards in a scrolling area; no zoom or fit control | 🟡 zoom and fit ⛔ | M42 |
 | Course Map: collapse scene cards, branch lines between scenes | — | ⛔ | M42 |
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
 | Apply layout; reset slide to layout | `slide.set_master` | 🟡 reset ⛔ | M41 |
-| Slide masters and layouts (insert, rename, delete) | `master.*` | ✅ | — |
+| Slide masters and layouts (insert, rename, delete) | `master.*`: masters only; masters have no layouts yet | 🟡 layouts ⛔ | M41 |
 | Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | — | ⛔ | M41 |
 | Hide background graphics | — | ⛔ | M41 |
@@ -144,12 +144,12 @@ Counted from the tables below; recount when a row changes.
 |---|---|---|---|
 | Audio from file | `object.add` | ✅ | — |
 | Record microphone | `record_narration.rs` | ✅ | — |
-| Text-to-speech narration | `audio_ai.rs` | ✅ | — |
+| Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only) |
 | Background audio | `course.set_background_audio` | ✅ | — |
 | Video from file, from website | `object.add`, `web_insert.rs` | ✅ | — |
 | Video play options, controls, volume | `object.set_media` | ✅ | — |
 | Video cue points and in-video questions | `video.*` | ✅ | — |
-| Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` | ✅ | — |
+| Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF) | ✅ | — |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | trim only | 🟡 | M40 |
@@ -200,12 +200,12 @@ Counted from the tables below; recount when a row changes.
 | Show until end / show always | `timeline.rs` | ✅ | — |
 | Cue points, snapping | `slide.add_cue` | ✅ | — |
 | Slide duration | `slide.set_duration` | ✅ | — |
-| Play / stop / zoom in timeline | `timeline_playback.rs` | ✅ | — |
+| Play / stop / zoom in timeline | `timeline_playback.rs`: Play/Pause and pinch or wheel zoom; no Stop button | 🟡 | M42 |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips) | ✅ | — |
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
 | Timeline bars show the object's kind and text | `timeline_bars.rs`: kind icon and first line of the text (text, shape text, button label, media file name) at the start of each bar's visible part | ✅ | — |
 | Timeline horizontal scrollbar | `timeline_bars.rs`: always under the track; drag the thumb to pan a zoomed timeline, click the trough to page | ✅ | — |
-| Full entrance gallery (16 effects) | Animations › Entrance / Exit galleries (`ribbon/gallery.rs`): 26 effects from the registry, each also as an exit | ✅ | M46 |
+| Full entrance gallery (26 effects) | Animations › Entrance / Exit galleries (`ribbon/gallery.rs`): 26 effects from the registry, each also as an exit | ✅ | M46 |
 | Effect icons and Effect Options menu | Each gallery tile draws its effect with the effect's own sample function (entrance green, exit red, plays on hover); Effect Options ▾ has one section per option of the effect, with icons (`ribbon/effect_art.rs`) | ✅ | M46 |
 | Transition effect options | Transitions › Effect Options ▾ and the Slide inspector: direction (eight), orientation, in/out, shape, spokes | ✅ | M46 |
 | Transitions pack (15 transitions) | `TransitionEffect`: Fade, Fade through black, Push, Cover, Uncover, Reveal, Wipe, Split, Zoom, Shape, Clock, Dissolve, Random bars, Blinds, Checkerboard, with drawn gallery icons | ✅ | M46 |
@@ -218,7 +218,7 @@ Counted from the tables below; recount when a row changes.
 | Timeline: fit to longest, reset, align to playhead/cue | — | ⛔ | M42 |
 | Timing dialog | — | ⛔ | M42 |
 | Camera zoom | — | ⛔ | M42 |
-| C key adds a cue point while playing | | ⛔ verify | M42 |
+| C key adds a cue point while playing | `shortcuts.rs`: with the timeline focused, `C` runs `slide.add_cue` at the playhead | ✅ | — |
 | Timeline row context menu complete | | ⛔ | M42 |
 
 ## Questions and quizzes
@@ -236,6 +236,7 @@ Counted from the tables below; recount when a row changes.
 | Certificate slide | `certificate.insert` | ✅ (CourseCraft extra) | — |
 | Feedback by choice | `question.set` with `Choice.feedback_layer`: the question form's Feedback list (By question / By choice) shows a layer picker per choice; played and imported from `.story` | ✅ | M41 |
 | Practice question (not scored) | `question.set` with `practice`: question form checkbox; left out of score and results; imported from `.story` | ✅ | — |
+| Place question text and choices freely | `question.set_prompt_frame`, `question.set_choice_frame`, `question.set_choice_object`, `question.reset_layout`: on the canvas the question text and each answer row are picked, dragged and resized (one undo step per drag); the Question panel has Reset layout and a "Use text box…" picker per answer that makes a text or button object draw the answer's text; played, read and hit at the placed positions | ✅ | M77 |
 | Scoring by choice | | 🟡 | M41 |
 | Insert Question dialog with filters and preview | new-slide popup | 🟡 | M38 |
 | Question form view (grid editor) | inspector | ⛔ | M41 |
@@ -287,23 +288,25 @@ Counted from the tables below; recount when a row changes.
 | Live hover previews on the slide | `hover_preview.rs` (Themes, Theme fonts, Text styles, Slide layouts, Transitions; toggled in Preferences) | ✅ | — |
 | Keyboard shortcuts sheet | `shortcuts.rs` | ✅ | — |
 | Light / dark editor | View › Theme | ✅ | — |
-| Scenes panel with scene combo | `slides.rs` | ✅ | — |
+| Scenes panel with scene combo | `slides.rs`: scenes are headers in the slide list; no scene combo box | 🟡 | M38 |
 | Triggers panel | `triggers.rs` | ✅ | — |
 | Slide layers panel | `layers.rs`; docked, a panel of its own to the right of the Timeline's group | ✅ | — |
 | Timeline, States, Notes tabs | `timeline.rs`, `states.rs`; docked, Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, tabbed together by default (`dock.rs`); with the Notes panel open the Slide inspector leaves the notes to it | ✅ | — |
 | Canvas zoom and fit | | ✅ | — |
 | Tooltips with name, shortcut and help | | 🟡 | M38 |
 | Status bar: slide n of m, size, theme, zoom | `status.rs` | 🟡 | M38 |
-| Scene combo: mouse wheel switches scenes | | 🟡 | M38 |
+| Scene combo: mouse wheel switches scenes | no scene combo yet | ⛔ | M38 |
 | Right-click menus complete (canvas, timeline, scenes) | | 🟡 | M38 |
 | Collapse panels | | 🟡 | M38 |
 | Slide Properties in the Course Map | | 🟡 | M38 |
-| **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
-| Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text; the other categories to come | 🟡 | M38–M43 |
+| **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
+| Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text, Grid and Guides, Size and Position and Shape Style; the other categories to come | 🟡 | M38–M43 |
 | Quick access toolbar | Save, Undo, Redo, Undo History left of the tab strip; Customize to come | 🟡 | M38 |
 | Collapse ribbon | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | — |
 | View tabs for open slides | `doc_tabs.rs`: a Course Map tab, then a tab per opened slide (× closes it), under the ribbon | ✅ | — |
-| Undock / float / redock panels | docked by default (`dock.rs`, craft-ui docking): move, tab, float, close and reopen (View › Panels), the four inspectors included; a floating panel can leave the app window as its own OS window (desktop, not Wayland); a panel dropped on the window's outer edge takes the whole width (bottom, top) or height (left, right); the arrangement is saved in the preferences; Preferences › Interface turns it off | ✅ | — |
+| Undock / float / redock panels | docked by default (`dock.rs`, craft-ui docking): move, tab, float, close and reopen (View › Panels, or More panels ▾ in the ribbon's View tab), the four inspectors included; a floating panel can leave the app window as its own OS window (desktop, not Wayland); a panel dropped on the window's outer edge takes the whole width (bottom, top) or height (left, right); the arrangement is saved in the preferences; Preferences › Interface turns it off | ✅ | — |
+| Copy system info for bug reports | Help › Copy System Info (`system_info.rs`): version, OS, build architecture, Windows x64-on-Arm hints, GPU, backend and driver; desktop only | ✅ | — |
+| Graphics renderer choice | Preferences › Graphics (Automatic, DirectX 12, Vulkan, Metal, OpenGL; only those the OS has), `--renderer <auto\|dx12\|vulkan\|metal\|gl>`, `COURSECRAFT_RENDERER`; flag beats variable beats preference; takes effect on the next start, falls back to Automatic if the chosen one cannot start; desktop only | ✅ | — |
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
 | Slide-flow arrows in the Scenes panel | — | ⛔ | M38 |
 | Comments tab | — | ⛔ needs review workflow | — |
@@ -312,7 +315,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
-| Narration from text | `audio_ai.rs` | ✅ | — |
+| Narration from text | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | Third source "This computer" (macOS `say`, Windows System.Speech, Linux `espeak-ng`) and fourth source "Kokoro (offline)" (a download of about 330 MB the author starts, with progress, Cancel, resume and Remove; natural-sounding, Apache 2.0, commercial use allowed); neither is offered in the web editor; each source shows a "Commercial use" line |
 | Alt text suggestions | `alt_text.rs` | ✅ | — |
 | Translate course | `translate_ai.rs` | ✅ | — |
 | Course from document | File › Import | 🟡 outline, not a quiz | M43 |

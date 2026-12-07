@@ -228,3 +228,52 @@ fn n37e_links_follow_insets_and_wrap() {
     );
     assert!(at(inset, 110.0));
 }
+
+#[test]
+fn m76_s1_web_placeholder_says_published_only() {
+    let course = course_with(serde_json::json!({
+        "id": "w1",
+        "kind": {
+            "type": "web",
+            "source": { "type": "url", "url": "https://example.com" },
+            "trusted": false
+        },
+        "frame": { "x": 100, "y": 100, "w": 640, "h": 360 }
+    }));
+    let items = vec![item_of(&course, "w1")];
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    let t = crate::layout::SlideTransform::fit(
+        egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0)),
+        course.slide_size,
+    )
+    .expect("transform");
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::paint::paint_items(
+            ui.painter(),
+            &t,
+            &items,
+            crate::paint::Highlight::default(),
+            None,
+            None,
+            None,
+            (0.0, 0.0),
+        );
+    });
+    let texts: Vec<String> = output
+        .shapes
+        .iter()
+        .filter_map(|cs| match &cs.shape {
+            egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect();
+    output.textures_delta.clear();
+    output.drop_without_applying_deltas();
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("Plays only in the published course")),
+        "expected web placeholder to say 'Plays only in the published course', got: {texts:?}"
+    );
+}

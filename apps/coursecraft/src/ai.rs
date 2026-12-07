@@ -127,6 +127,9 @@ enum PendingReply {
     Http(Receiver<FetchOutcome>),
     #[cfg(not(target_arch = "wasm32"))]
     Agent(Receiver<Result<coursecraft_ai::ChatReply, String>>),
+    /// A speech program on this computer (the "This computer" voice source).
+    #[cfg(not(target_arch = "wasm32"))]
+    Local(Receiver<Result<AiReply, String>>),
 }
 
 struct Pending {
@@ -144,6 +147,8 @@ struct Pending {
 pub struct AiClient {
     transport: Box<dyn AiTransport>,
     pending: Option<Pending>,
+    /// Chunks done and chunks in all of a running Kokoro narration.
+    kokoro_progress: Arc<[std::sync::atomic::AtomicUsize; 2]>,
 }
 
 impl Default for AiClient {
@@ -165,6 +170,10 @@ impl AiClient {
         Self {
             transport,
             pending: None,
+            kokoro_progress: Arc::new([
+                std::sync::atomic::AtomicUsize::new(0),
+                std::sync::atomic::AtomicUsize::new(0),
+            ]),
         }
     }
 
@@ -416,6 +425,115 @@ impl AiClient {
         });
     }
 
+    /// Make speech with a voice installed on this computer, on a worker thread.
+    ///
+    /// The answer is `AiReply::Speech` holding a WAV file, through the same
+    /// poll path as every other speech call. Cancelling or timing out kills
+    /// the speech program.
+    ///
+    /// # Errors
+    /// Returns a plain sentence when another call is already in flight.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn begin_system_speech(
+        &mut self,
+        purpose: AiPurpose,
+        text: String,
+        voice: String,
+        now: f64,
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        self.ensure_idle()?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let thread_cancel = Arc::clone(&cancel);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = crate::system_speech::synthesize(
+                crate::system_speech::Backend::current(),
+                &text,
+                &voice,
+                thread_cancel.as_ref(),
+            )
+            .map(AiReply::Speech);
+            let _ = tx.send(result);
+            repaint();
+        });
+        self.pending = Some(Pending {
+            purpose,
+            kind: CallKind::Speech,
+            api_key: String::new(),
+            started: now,
+            // The worker stops itself after `system_speech::SPEECH_TIMEOUT`
+            // and says so; this is only the backstop.
+            timeout: crate::system_speech::SPEECH_TIMEOUT.as_secs_f64() + 20.0,
+            reply: PendingReply::Local(rx),
+            cancel: Some(cancel),
+        });
+        Ok(())
+    }
+
+    /// Make narration audio with the downloaded Kokoro voice, on a worker
+    /// thread. The answer is a WAV file like any other speech result.
+    ///
+    /// # Errors
+    /// Returns a plain sentence when another call is already in flight.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn begin_kokoro_speech(
+        &mut self,
+        purpose: AiPurpose,
+        model_dir: std::path::PathBuf,
+        text: String,
+        voice: String,
+        speed: f32,
+        now: f64,
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        self.ensure_idle()?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let thread_cancel = Arc::clone(&cancel);
+        let progress = Arc::clone(&self.kokoro_progress);
+        progress[0].store(0, Ordering::Relaxed);
+        progress[1].store(0, Ordering::Relaxed);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = crate::kokoro_speech::synthesize_wav(
+                &model_dir,
+                &text,
+                &voice,
+                speed,
+                thread_cancel.as_ref(),
+                &mut |done, total| {
+                    progress[0].store(done, Ordering::Relaxed);
+                    progress[1].store(total, Ordering::Relaxed);
+                    repaint();
+                },
+            )
+            .map(AiReply::Speech);
+            let _ = tx.send(result);
+        });
+        self.pending = Some(Pending {
+            purpose,
+            kind: CallKind::Speech,
+            api_key: String::new(),
+            started: now,
+            // Cancel works at any time; this is only the backstop for a
+            // narration much slower than real time.
+            timeout: 2.0 * 3600.0,
+            reply: PendingReply::Local(rx),
+            cancel: Some(cancel),
+        });
+        Ok(())
+    }
+
+    /// Chunks done and in all of the running Kokoro narration, when one runs.
+    #[must_use]
+    pub fn kokoro_progress(&self) -> Option<(usize, usize)> {
+        self.pending.as_ref()?;
+        let relaxed = std::sync::atomic::Ordering::Relaxed;
+        let total = self.kokoro_progress[1].load(relaxed);
+        (total > 0).then(|| (self.kokoro_progress[0].load(relaxed), total))
+    }
+
     /// Start one chat request through an installed Claude Code or Codex.
     ///
     /// The answer uses the same poll path as an HTTP call, so every chat
@@ -490,6 +608,8 @@ impl AiClient {
                 .map(|outcome| outcome_to_result(outcome, pending.kind, &pending.api_key)),
             #[cfg(not(target_arch = "wasm32"))]
             PendingReply::Agent(rx) => rx.try_recv().map(|result| result.map(AiReply::Chat)),
+            #[cfg(not(target_arch = "wasm32"))]
+            PendingReply::Local(rx) => rx.try_recv(),
         };
         match outcome {
             Ok(result) => Some((pending.purpose, result)),

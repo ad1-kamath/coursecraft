@@ -1391,7 +1391,9 @@ fn has_pause_or_stop(slide: &Slide, id: &str) -> bool {
     all_triggers(slide).any(|trigger| {
         matches!(
             &trigger.action,
-            crate::Action::PauseMedia { object } | crate::Action::StopMedia { object }
+            crate::Action::PauseMedia { object }
+            | crate::Action::ToggleMedia { object }
+            | crate::Action::StopMedia { object }
                 if object.as_str() == id
         )
     })

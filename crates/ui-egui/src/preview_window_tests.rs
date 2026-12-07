@@ -1495,3 +1495,289 @@ fn m74_s2_editor_timeline_scrubbed_slide_switch_resets_and_repaints_immediately(
     h.idle_frame();
     assert_eq!(h.editor.ui.timeline.playhead_ms, 0);
 }
+
+#[test]
+fn m76_s5_preview_fullscreen_toggle_emits_viewport_command() {
+    let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
+    open_preview(&mut harness);
+
+    // Enter full screen via F11.
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(true)),
+        "F11 must emit ViewportCommand::Fullscreen(true)"
+    );
+    assert!(
+        harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+
+    // Exit full screen via Escape.
+    harness.frame(vec![egui::Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(false)),
+        "Escape from fullscreen must emit ViewportCommand::Fullscreen(false)"
+    );
+    assert!(
+        !harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+    harness.frame(vec![egui::Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+
+    // Toggle full screen via the player strip button.
+    let fs_rect = harness
+        .editor
+        .preview
+        .as_ref()
+        .expect("preview")
+        .frame
+        .chrome_rect(&coursecraft_render::ChromeButton::Fullscreen)
+        .expect("player strip fullscreen button");
+    harness.click_at(fs_rect.center());
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(true)),
+        "player strip fullscreen button must emit ViewportCommand::Fullscreen(true)"
+    );
+    assert!(
+        harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+    harness.idle_frame();
+
+    let fs_rect2 = harness
+        .editor
+        .preview
+        .as_ref()
+        .expect("preview")
+        .frame
+        .chrome_rect(&coursecraft_render::ChromeButton::Fullscreen)
+        .expect("player strip fullscreen button");
+    harness.click_at(fs_rect2.center());
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(false)),
+        "player strip fullscreen button again must emit ViewportCommand::Fullscreen(false)"
+    );
+    assert!(
+        !harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+}
+
+#[test]
+fn m76_s5_closing_fullscreen_preview_restores_window_state() {
+    let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
+    open_preview(&mut harness);
+
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(true))
+    );
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+
+    let close_btn = harness
+        .find_icon(coursecraft_render::Icon::X)
+        .expect("Close preview button");
+    harness.click_at(close_btn);
+    assert!(harness.editor.preview.is_none());
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(false)),
+        "closing fullscreen preview must emit ViewportCommand::Fullscreen(false)"
+    );
+}
+
+#[test]
+fn m76_s5_preview_keeps_already_fullscreen_window_on_close() {
+    let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
+    harness.viewport_fullscreen = Some(true);
+    open_preview(&mut harness);
+
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        !harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(true))
+            && !harness
+                .last_viewport_commands
+                .contains(&egui::ViewportCommand::Fullscreen(false))
+    );
+    assert!(
+        harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+
+    harness.frame(vec![egui::Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        !harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(false))
+    );
+    assert!(
+        !harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+    harness.frame(vec![egui::Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+
+    // Re-enter fullscreen and close directly while still fullscreen so the !open restore path is exercised.
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.fullscreen)
+    );
+
+    let close_btn = harness
+        .find_icon(coursecraft_render::Icon::X)
+        .expect("Close preview button");
+    harness.click_at(close_btn);
+    assert!(harness.editor.preview.is_none());
+    assert!(
+        !harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(false)),
+        "closing preview must never emit Fullscreen(false) when window was already fullscreen"
+    );
+}
+
+#[test]
+fn m76_s5_dropping_fullscreen_preview_restores_window_state() {
+    let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
+    open_preview(&mut harness);
+
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(true))
+    );
+    harness.frame(vec![egui::Event::Key {
+        key: Key::F11,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+
+    // Simulate external preview teardown (e.g. replace_course dropping Preview).
+    harness.editor.replace_course(test_course());
+    assert!(harness.editor.preview.is_none());
+    harness.idle_frame();
+    assert!(
+        harness
+            .last_viewport_commands
+            .contains(&egui::ViewportCommand::Fullscreen(false)),
+        "dropping a fullscreen preview externally must restore OS window fullscreen"
+    );
+}

@@ -928,26 +928,65 @@ impl WebSource {
         Some(format!("{path}/{entry}"))
     }
 
-    /// The short label shown on the placeholder card: the URL host or the
-    /// folder's last segment.
+    /// The short label shown on the placeholder card: the site name for URLs,
+    /// the entry filename for non-index folders, or the folder's last segment.
     #[must_use]
     pub fn label(&self) -> String {
         match self {
             Self::Url { url } => {
-                let rest = url.strip_prefix("https://").unwrap_or(url.as_str());
+                let rest = url
+                    .get(..8)
+                    .filter(|p| p.eq_ignore_ascii_case("https://"))
+                    .map_or(url.as_str(), |_| &url[8..]);
                 let host = rest.split(['/', '?', '#']).next().unwrap_or(rest).trim();
                 if host.is_empty() {
-                    url.clone()
-                } else {
-                    host.to_owned()
+                    return url.clone();
+                }
+                let path = rest.strip_prefix(host).unwrap_or("");
+                let host_lower = host.to_ascii_lowercase();
+                match host_lower.as_str() {
+                    "youtube.com"
+                    | "www.youtube.com"
+                    | "m.youtube.com"
+                    | "youtu.be"
+                    | "www.youtu.be"
+                    | "youtube-nocookie.com"
+                    | "www.youtube-nocookie.com" => "YouTube".to_owned(),
+                    "vimeo.com" | "www.vimeo.com" | "player.vimeo.com" => "Vimeo".to_owned(),
+                    "drive.google.com" => "Google Drive".to_owned(),
+                    "docs.google.com" => {
+                        if path.starts_with("/document/") {
+                            "Google Docs".to_owned()
+                        } else if path.starts_with("/spreadsheets/") {
+                            "Google Sheets".to_owned()
+                        } else if path.starts_with("/presentation/") {
+                            "Google Slides".to_owned()
+                        } else {
+                            "docs.google.com".to_owned()
+                        }
+                    }
+                    _ => host
+                        .get(..4)
+                        .filter(|p| p.eq_ignore_ascii_case("www.") && host.len() > 4)
+                        .map_or(host, |_| &host[4..])
+                        .to_owned(),
                 }
             }
-            Self::Folder { path, .. } => path
-                .rsplit('/')
-                .next()
-                .filter(|name| !name.is_empty())
-                .unwrap_or(path)
-                .to_owned(),
+            Self::Folder { path, entry } => {
+                if !entry.is_empty() && entry != WEB_DEFAULT_ENTRY {
+                    let file = entry
+                        .rsplit('/')
+                        .next()
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or(entry);
+                    return file.to_owned();
+                }
+                path.rsplit('/')
+                    .next()
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(path)
+                    .to_owned()
+            }
         }
     }
 }
@@ -1697,6 +1736,12 @@ pub enum ObjectKind {
         source: WebSource,
         #[serde(default, skip_serializing_if = "is_false")]
         trusted: bool,
+        /// Set by publish, never by the editor: the published folder holds only
+        /// the `entry` file. The player shows such a lone PDF without an iframe
+        /// sandbox (the sandbox blocks the browser's PDF viewer); a PDF with
+        /// other files beside it keeps the normal sandbox. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        single_file: bool,
     },
     /// A field the learner types text into. Writes a text variable on commit.
     TextEntry {
