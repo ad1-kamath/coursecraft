@@ -146,7 +146,7 @@ pub(crate) fn convert(
     shapes: &Item,
     base: &[Value],
 ) -> Option<Value> {
-    match intr.local() {
+    let result = match intr.local() {
         "whichWordIntr" => choice_list(cx, scx, intr, shapes, base, "multiple_choice"),
         "pickOneIntr" | "pickManyIntr" => choice_list(cx, scx, intr, shapes, base, "likert"),
         "matchDragDropIntr" | "matchDropDownIntr" => matching(cx, scx, intr, shapes, base),
@@ -160,7 +160,15 @@ pub(crate) fn convert(
         "hotSpotIntr" | "freeHotSpotIntr" => hotspot(cx, scx, intr, shapes, base),
         "likertIntr" => likert(cx, scx, intr, shapes, base),
         _ => None,
+    };
+    if result.is_some() {
+        cx.report.note(
+            Some(scx.slide_no),
+            NoteKind::Experimental,
+            crate::EXPERIMENTAL_QUESTION_NOTE,
+        );
     }
+    result
 }
 
 /// A choice list drawn by the player: radio buttons, check boxes or word-bank words

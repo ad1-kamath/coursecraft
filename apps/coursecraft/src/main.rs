@@ -656,10 +656,15 @@ impl EditorApp {
                 // Not saved yet: closing prompts, and Save asks where to write the .ccraft.
                 self.project.saved_revision = u64::MAX;
                 self.reset_autosaver();
+                let summary = imported.report.summary_text().replace(
+                    coursecraft_story::EXPERIMENTAL_QUESTION_NOTE,
+                    coursecraft_ui_egui::tl!(
+                        "Check the correct answer: this question type is experimental."
+                    ),
+                );
                 self.editor.set_import_report(format!(
-                    "{}\n\n{}",
+                    "{}\n\n{summary}",
                     coursecraft_story::EXPERIMENTAL_NOTE,
-                    imported.report.summary_text()
                 ));
             }
             Err(e) => {
