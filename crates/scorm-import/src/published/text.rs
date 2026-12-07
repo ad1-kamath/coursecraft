@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use craft_html::{Lexer, Token, unescape};
 use serde_json::{Map, Value, json};
 
+use super::conditions::{VarRef, variable};
 use super::course::Var;
 use super::shapes::color_with;
 
@@ -422,10 +423,13 @@ fn normalize_breaks(text: &str) -> String {
     text.replace("\r\n", "\n").replace(['\r', '\u{b}'], "\n")
 }
 
-/// `%_playerVars.<name>%` as the course reference `%<course name>%` when the variable was
-/// imported; anything else stays as written.
+/// Variable references between percent signs as course references, when they have one:
+/// `%_player.<name>%` (an author variable) as `%<course name>%`, `%_playerVars.<name>%` (a player
+/// variable) as its built-in (`sceneSlideNumber` gives `%Scene.SlideNumber%`) or else the author
+/// variable of that name, and a quiz's `%_player.<quiz>.$Score%`, `$PercentScore`, `$PassScore`
+/// and `$PassPercent` as the score built-ins. Anything else stays as written.
 fn with_variables(text: &str, vars: &HashMap<String, Var>) -> String {
-    const PREFIX: &str = "%_playerVars.";
+    const PREFIX: &str = "%_player";
     if !text.contains(PREFIX) {
         return text.to_owned();
     }
@@ -433,23 +437,55 @@ fn with_variables(text: &str, vars: &HashMap<String, Var>) -> String {
     let mut rest = text;
     while let Some(i) = rest.find(PREFIX) {
         out.push_str(&rest[..i]);
-        let after = &rest[i + PREFIX.len()..];
-        match after.find('%') {
-            Some(end) if vars.contains_key(&after[..end]) => {
-                let name = vars.get(&after[..end]).map_or("", |v| v.name.as_str());
+        // `after` starts at `_player`.
+        let after = &rest[i + 1..];
+        match after
+            .find('%')
+            .and_then(|end| Some((end, reference(&after[..end], vars)?)))
+        {
+            Some((end, name)) => {
                 out.push('%');
-                out.push_str(name);
+                out.push_str(&name);
                 out.push('%');
                 rest = &after[end + 1..];
             }
-            _ => {
-                out.push_str(PREFIX);
+            None => {
+                out.push('%');
                 rest = after;
             }
         }
     }
     out.push_str(rest);
     out
+}
+
+/// The course name a `_player…` reference stands for.
+fn reference(token: &str, vars: &HashMap<String, Var>) -> Option<String> {
+    if let Some(name) = token.strip_prefix("_playerVars.") {
+        if let VarRef::Builtin(b) = variable(token) {
+            return Some(b.to_owned());
+        }
+        return vars.get(name).map(|v| v.name.clone());
+    }
+    if let Some((_, property)) = token.rsplit_once(".$") {
+        let quiz = token
+            .strip_prefix("_player.")
+            .is_some_and(|q| q.contains(".$"));
+        return quiz
+            .then(|| match property {
+                "Score" => Some("Course.ScorePoints"),
+                "PercentScore" => Some("Course.ScorePercent"),
+                "PassScore" => Some("Quiz.PassingPoints"),
+                "PassPercent" => Some("Quiz.PassingPercent"),
+                _ => None,
+            })
+            .flatten()
+            .map(str::to_owned);
+    }
+    match variable(token) {
+        VarRef::Author(n) if token.starts_with("_player.") => vars.get(n).map(|v| v.name.clone()),
+        _ => None,
+    }
 }
 
 /// A family name from a `fontFamily` value. A quoted list such as
@@ -944,5 +980,30 @@ mod tests {
         );
         let t = rich(&entry, None, &vars).unwrap();
         assert_eq!(t.text, "You have %Score_Total% of %_playerVars.Missing%");
+    }
+
+    #[test]
+    fn author_player_and_quiz_references_become_course_references() {
+        let mut vars = HashMap::new();
+        vars.insert(
+            "Topic".to_owned(),
+            Var {
+                name: "Topic".to_owned(),
+                kind: ValueKind::Text,
+            },
+        );
+        let entry = doc(json!([{ "spans": [span(
+            "Part %_player.Topic% | %_playerVars.sceneSlideNumber% | %_player.#Topic% | \
+             %_player.quiz1.$PercentScore% of %_player.quiz1.$PassPercent% | \
+             %_player.Gone% %_player.$LastErrorFeature% %_playerVars.fullScreenMode% 100%",
+            json!({})
+        )] }]));
+        let t = rich(&entry, None, &vars).unwrap();
+        assert_eq!(
+            t.text,
+            "Part %Topic% | %Scene.SlideNumber% | %Topic% | \
+             %Course.ScorePercent% of %Quiz.PassingPercent% | \
+             %_player.Gone% %_player.$LastErrorFeature% %_playerVars.fullScreenMode% 100%"
+        );
     }
 }
