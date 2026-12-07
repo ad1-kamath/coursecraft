@@ -329,3 +329,44 @@ and `forms.rs`, and follow the same model).
   `table` objects, JavaScript triggers (`user.js` is not run and not imported; a note names its
   presence).
 - Packages from Rise, Captivate or other tools.
+
+## Amendments after the format notes (2026-12-07)
+
+The format notes (`docs/formats/storyline-published/fields.md`) found eight places where the data
+differs from the Mapping above. Where they conflict, these rules win.
+
+1. **`hiddentext` is not visible text.** It repeats the shape's `altText`, so it becomes the
+   object's accessible description. It never becomes a text object.
+2. **`richvartext` is structured.** Its `vartext` is the same block and span object as
+   `acctext`. Only text in message scenes is a markup string.
+3. **Starting hidden.** An object that no timeline tick shows:
+   - starts `hidden` when some trigger shows it;
+   - is left out when its width or height is 0 (a helper object), with no note;
+   - otherwise is visible from 0.
+4. **Animations have no effect name.** `animationId` is `Entrance`, `Exit` or a generated id, so
+   the effect is read from the properties the tweens change:
+   - alpha only: fade;
+   - position: fly in or out, from the direction of the motion;
+   - scale: grow or shrink;
+   - rotation: spin;
+   - anything else: fade, with a note.
+5. **Compound state names.** Names are built from parts such as `_default_Hover_Disabled`. A name
+   maps to our built-in state when it has exactly one built-in part after `_default`. Any other
+   compound becomes a custom state with the parts joined (`Hover Disabled`). The normal state
+   usually does not appear in `states[]`; it is the object's own data.
+6. **Kinds the Mapping missed:**
+   - `svgimage` becomes an `image` whose source is its SVG asset.
+   - `shufflegroup` becomes a group, with a note that its order is not shuffled.
+   - Question banks: `data.js` `slideBank.slides` become a CourseCraft question bank, and a
+     `slidedraw` becomes our random-draw slide (`docs/spec/course-model.md` › Question banks and
+     random draw). The corpus check counts scene slides and bank slides separately.
+7. **Smaller corrections:**
+   - Slide-level events are in the slide's own `events[]`, not the base layer's.
+   - A `linear` background with one colour stop is a solid colour. A background whose `type` is
+     `swf` is the picture background (`imagedata`).
+   - `variables[]` also holds per-slide and per-quiz variable families that Storyline generates.
+     Leave them out by the patterns the format notes record, not only by the `_`/`#` prefix.
+   - `gotoplay` can also target `_parent.<slide>`, which means a slide in the same scene.
+8. **Paths and transitions.** Path data in the samples uses only absolute `M`, `L`, `C` and `z`.
+   The parser still accepts the full command set the spec lists, but tests may stay small. Every
+   transition in the samples is `appear`; mapping other names stays best effort.
