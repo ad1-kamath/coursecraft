@@ -181,6 +181,8 @@ pub(crate) struct SlideCx {
     /// Group records (`Slide.groups` / `Layer.groups`) of the layer just built; the slide
     /// builder takes them after each layer.
     pub(crate) group_records: Vec<Value>,
+    /// What the trigger build of the slide knows and records ([`super::triggers`]).
+    pub(crate) trig: super::triggers::TriggerCx,
 }
 
 /// Most distinct unknown object kinds named per slide.
@@ -680,7 +682,7 @@ const GENERATED_ID_LEN: usize = 11;
 
 /// Whether `name` is one of the variable families Storyline generates (format notes,
 /// `fields.md` › Variables).
-fn is_generated(name: &str) -> bool {
+pub(crate) fn is_generated(name: &str) -> bool {
     let id = |s: &str| s.len() == GENERATED_ID_LEN && s.chars().all(|c| c.is_ascii_alphanumeric());
     name == "QuizAdvanceModeWarningShown"
         || name
@@ -697,7 +699,7 @@ fn is_generated(name: &str) -> bool {
         .any(|p| name.strip_prefix(p).is_some_and(id))
 }
 
-fn as_bool(v: &Value) -> bool {
+pub(crate) fn as_bool(v: &Value) -> bool {
     match v {
         Value::Bool(b) => *b,
         Value::String(s) => matches!(s.trim(), "true" | "True" | "TRUE" | "1"),
@@ -706,7 +708,7 @@ fn as_bool(v: &Value) -> bool {
     }
 }
 
-fn as_number(v: &Value) -> f64 {
+pub(crate) fn as_number(v: &Value) -> f64 {
     let n = match v {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => s.trim().parse::<f64>().ok(),
@@ -716,7 +718,7 @@ fn as_number(v: &Value) -> f64 {
     n.filter(|f| f.is_finite()).unwrap_or(0.0)
 }
 
-fn as_text(v: &Value) -> String {
+pub(crate) fn as_text(v: &Value) -> String {
     match v {
         Value::String(s) => s.chars().take(MAX_TEXT_VALUE_CHARS).collect(),
         Value::Number(n) => n.to_string(),

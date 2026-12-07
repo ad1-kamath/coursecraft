@@ -15,7 +15,6 @@ pub(crate) const MAX_OBJECTS_PER_SLIDE: usize = 4_000;
 /// Deepest expansion of action groups inside action groups.
 pub(crate) const MAX_ACTION_DEPTH: usize = 16;
 /// Most triggers read from one slide.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_TRIGGERS_PER_SLIDE: usize = 2_000;
 /// Most paths read from one shape.
 pub(crate) const MAX_SHAPE_PATHS: usize = 200;

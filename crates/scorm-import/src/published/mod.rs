@@ -13,6 +13,7 @@ use crate::package::Package;
 use crate::report::Note;
 
 pub mod census;
+mod conditions;
 mod course;
 pub(crate) mod decode;
 pub(crate) mod limits;
@@ -30,6 +31,8 @@ mod tests_decode;
 mod tests_objects;
 #[cfg(test)]
 mod tests_timeline;
+#[cfg(test)]
+mod tests_triggers;
 mod text;
 mod timeline;
 mod triggers;

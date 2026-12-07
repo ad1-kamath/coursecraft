@@ -91,8 +91,8 @@ out.
 | `id`, `width`, `height`, `title`, `lmsId`, … | Same as the record. The `id` equals the record's | ✅ | |
 | `slideLayers[]` | The layers. The first one has `isBaseLayer: true` in every sample 🟡 | 🟡 | [Layers](#layers-and-timeline) |
 | `background` | [Backgrounds](#backgrounds) | 🟡 | M78 T3 |
-| `events[]` | The slide's own events: `onslidestart`, `onbeforeslidein`, `ontransitionin`, `onnextslide`, `onprevslide`, `onsubmitslide`, `ontimelinecomplete`. The base layer has no `events` of its own 🟡 | 🟡 | M78 T6 |
-| `actionGroups` | A map of named action lists the slide's events and objects call. Each has `actions[]` | 🟡 | M78 T6: inlined |
+| `events[]` | The slide's own events: `onslidestart`, `onbeforeslidein`, `ontransitionin`, `onnextslide`, `onprevslide`, `onsubmitslide`, `ontimelinecomplete`. The base layer has no `events` of its own 🟡 | 🟡 | base-layer triggers ([Events](#events)) |
+| `actionGroups` | A map of named action lists the slide's events and objects call. Each has `actions[]` | 🟡 | inlined where called; generated lists left out ([Actions](#actions)) |
 | `presenterRef.id` | The presenter profile (player side) | 🟡 | left out |
 
 ### Question banks
@@ -104,7 +104,7 @@ A scene may hold `slidedraws[]`. A draw picks some slides at random from the ban
 | `slidedraw.kind`, `id`, `lmsId`, `slideNumberInScene`, `navindex`, `elapsedtimemode` | Identity and position of the draw | 🟡 | not read |
 | `shuffle`, `shufflecount` | Pick `shufflecount` slides in random order | 🟡 | a random-draw slide over the question bank (`course-model.md` › Question banks and random draw) |
 | `sliderefs[]` | The bank slides: `{id, shuffleinclude, linknext, linkprev, skipreview, showinmenu}` with the bare slide id | 🟡 | M78 T3: the bank's questions, in bank order |
-| `exitaction` | A `gotoplay` that runs when the draw ends | 🟡 | M78 T6: as a `jump_to_slide` after the draw |
+| `exitaction` | A `gotoplay` that runs when the draw ends | 🟡 | M78 T7 (with the draw) |
 
 The slide records of the bank are in `slideBank.slides[]` and have the same shape as scene slides.
 
@@ -135,7 +135,7 @@ The slide records of the bank are in `slideBank.slides[]` and have the same shap
 | Field | Meaning | Mark | Import |
 |---|---|---|---|
 | `timeline.duration` | Length of the layer's timeline in ms | 🟡 | slide or layer duration |
-| `timeline.events[]` | `ontimelinetick` events, `{kind, time, actions[]}` | 🟡 | `show`/`hide`: object `timing`; other actions: M78 T6 |
+| `timeline.events[]` | `ontimelinetick` events, `{kind, time, actions[]}` | 🟡 | `show`/`hide` and media: object `timing`; other actions: `timeline_starts` at 0, else `timeline_reaches {ms}` on the layer |
 | `ontimelinetick.time` | When the tick fires, in ms from the start of the timeline | 🟡 | start and end times; `timeline_reaches {ms}` |
 | `ontimelinetick.actions[]` | Almost always `show` (the object appears at that time), `hide` (it disappears), or media actions (`media_play`, `media_seek`, `set_volume`) | 🟡 | start time from `show`, end time from `hide` |
 
@@ -192,10 +192,10 @@ A layer's `objects[]` holds objects of these kinds. Groups hold more objects in 
 | `referenceName`, `morphReferenceName` | A reference name shared across slides for the same object | 🟡 | not read |
 | `altText` | Alternative text (on `objgroup`; on shapes it is inside `data`) | 🟡 | `alt` |
 | `animations[]` | The object's animations ([Animations](#animations)) | 🟡 | `entrance` / `exit`; a group's on its group record |
-| `events[]` | Click, hover and other events ([Events](#events)) | 🟡 | M78 T6 |
-| `actionGroups` | Named action lists private to the object (state changes on hover, press, …) | 🟡 | M78 T6 |
+| `events[]` | Click, hover and other events ([Events](#events)) | 🟡 | triggers on the object's layer ([Events](#events)) |
+| `actionGroups` | Named action lists private to the object (state changes on hover, press, …) | 🟡 | inlined where called; `ActGrp…` lists left out (states do their work) |
 | `states[]` | Extra states ([States](#states-and-object-variables)) | 🟡 | `StateDef`s: text, picture, fill, outline |
-| `variables[]` | The object's private variables (`_state`, `_hover`, `_checked`, …) | 🟡 | `_disabled` true: starts `disabled`; the rest M78 T6 |
+| `variables[]` | The object's private variables (`_state`, `_hover`, `_checked`, …) | 🟡 | `_disabled` true: starts `disabled`; conditions on `_checked`, `_visited`, `_disabled`, `_state`, `_review`, `_dropcorrect`, `_dropincorrect` read as states ([Conditions](#conditions-and-values)); changes to them left out (machinery) |
 
 ### `vectorshape`
 
@@ -461,21 +461,21 @@ Events sit in `events[]` on an object, a layer or the slide, and in `timeline.ev
 
 | Event `kind` | When it fires | Extra fields | Mark | Import |
 |---|---|---|---|---|
-| `onrelease` | The pointer is released over the object (a click) | | 🟡 | `click` |
+| `onrelease` | The pointer is released over the object (a click) | | 🟡 | `click` (on an interactive group: the group; on a plain group: each member) |
 | `onpress` | The pointer goes down on the object | | 🟡 | left out (state machinery) |
 | `onreleaseoutside` | The pointer is released away from the object | | 🟡 | left out (state machinery) |
 | `onrollover`, `onrollout` | The pointer enters or leaves | | 🟡 | `hover_start`, `hover_end` |
-| `onslidestart` | The slide (or layer) starts | | 🟡 | `timeline_starts` |
-| `ontransitionin`, `ontransitionincomplete`, `ontransitionout` | The slide or object is brought in, finished coming in, or goes out | | 🟡 | `timeline_starts` for the slide's; left out on objects (state setup) |
-| `onbeforeslidein` | Just before the slide shows | | 🟡 | left out |
-| `ontimelinecomplete` | The timeline ended | | 🟡 | `timeline_ends` |
-| `ontimelinetick` | A time on the timeline is reached | `time` | 🟡 | `show`/`hide` set times; others become `timeline_reaches {ms}` |
-| `onvarchanged` | A variable changed | `varname`, `priority` | 🟡 | `variable_changes` |
+| `onslidestart` | The slide (or layer) starts | | 🟡 | `timeline_starts` (with `layer` on a layer) |
+| `ontransitionin`, `ontransitionincomplete`, `ontransitionout` | The slide or object is brought in, finished coming in, or goes out | | 🟡 | `ontransitionin`: `timeline_starts` on the slide or a layer; on an object it is when the object comes on stage: `state_changes {to: normal}` when it starts hidden, else `timeline_starts` or `timeline_reaches` at its start. The other two: left out (only machinery in the samples) |
+| `onbeforeslidein` | Just before the slide shows | | 🟡 | left out (counted when it holds real actions) |
+| `ontimelinecomplete` | The timeline ended | | 🟡 | `timeline_ends` (with `layer` on a layer) |
+| `ontimelinetick` | A time on the timeline is reached | `time` | 🟡 | `show`/`hide` and media set times; others become `timeline_starts` at 0, else `timeline_reaches {ms}` |
+| `onvarchanged` | A variable changed | `varname`, `priority` | 🟡 | `variable_changes` for an author variable or a player variable with a built-in; `_checked` on the object itself: `state_changes` of the object |
 | `onpropchanged` | An object property changed | `objRef`, `propname` (`ObjectState`) | 🟡 | left out |
-| `onmediacomplete` | An audio or video ended | | 🟡 | `media_ends` |
-| `ondragstart`, `ondragover`, `ondragout`, `ondragend`, `ondragconnect` | Drag events | | 🟡 | `dropped_on` for `ondragconnect`; the rest left out |
-| `onnextslide`, `onprevslide` | The next or previous button was pressed | | 🟡 | left out (player buttons) |
-| `onsubmitslide` | The question was submitted | | 🟡 | `submit` |
+| `onmediacomplete` | An audio or video ended | | 🟡 | `media_ends` (on `audiolib` entries and video) |
+| `ondragstart`, `ondragover`, `ondragout`, `ondragend`, `ondragconnect` | Drag events | | 🟡 | `ondragconnect`: one `dropped_on {object, target}` per target its `$DropTargetId` tests name, those tests folded to true or false; a drop with no target, or of a group, is left out. The rest left out |
+| `onnextslide`, `onprevslide` | The next or previous button was pressed | | 🟡 | left out (player buttons), counted when it holds real actions |
+| `onsubmitslide` | The question was submitted | | 🟡 | `submit` (slide events only) |
 | `onobjectevent` | A course-level button event; `eventName` is `prev_pressed`, `next_pressed`, `finish_pressed`, `submit_pressed`, `submitall_pressed` | `eventName` | 🟡 | left out |
 
 An action in a slide-level event list may be real author work (`adjustvar`, `show_slidelayer`) or
@@ -488,34 +488,49 @@ An action is `{kind, …}`. The common targets use `objRef: {type: "string", val
 
 | Action `kind` | Fields | Meaning | Mark | Import |
 |---|---|---|---|---|
-| `show`, `hide` | `objRef`, `transition` (`appear` or `custom`), `animationId` (`Entrance` or `Exit`), `reverse` | Show or hide an object. On a timeline tick it sets the object's life; elsewhere it is an action | 🟡 | tick: start and end; elsewhere `change_state` `normal`/`hidden` |
-| `show_slidelayer`, `hide_slidelayer` | `objRef`, `transition` (`appear`), `hideOthers` | Show or hide a layer. `hideOthers` is `oncomplete` or `never`: our reading is when the other layers go away. `never` is on correct-answer feedback; no other value was seen, so the full range is ❓ | 🟡 | `show_layer`, `hide_layer` |
-| `gotoplay` | `objRef` (`_player.<scene>.<slide>` or `_parent.<slide>`), `window: "_current"`, `wndtype: "normal"` | Go to a slide | 🟡 | `jump_to_slide {id}` |
+| `show`, `hide` | `objRef`, `transition` (`appear` or `custom`), `animationId` (`Entrance` or `Exit`), `reverse` | Show or hide an object. On a timeline tick it sets the object's life; elsewhere it is an action | 🟡 | tick: start and end; elsewhere `change_state` `normal`/`hidden` (also on the object's separate text; a plain group: each member) |
+| `show_slidelayer`, `hide_slidelayer` | `objRef`, `transition` (`appear`), `hideOthers` | Show or hide a layer. `hideOthers` is `oncomplete` or `never`: our reading is when the other layers go away. `never` is on correct-answer feedback; no other value was seen, so the full range is ❓ | 🟡 | `show_layer`, `hide_layer`. `_parent` on `hide_slidelayer` is the layer the trigger is on (left out on the base layer). A layer only ever shown with `never` gets `hide_other_layers: false` |
+| `gotoplay` | `objRef` (`_player.<scene>.<slide>` or `_parent.<slide>`), `window: "_current"`, `wndtype: "normal"` | Go to a slide | 🟡 | `jump_to_slide {id}`; a slide that was not imported: left out |
 | `history_prev` | | Go to the previously viewed slide | 🟡 | `jump_to_slide previous` |
 | `nextviewedslide`, `playnextdrawslide` | `quizRef`, `completed_slide_ref`, `status_filter` | Go to the next slide in the viewed order, or the next slide in a draw | 🟡 | `jump_to_slide next` |
-| `setobjstate` | `objRef`, `stateRef {type: "string"\|"var", value}` | Put an object in a state | 🟡 | `change_state` |
-| `adjustvar` | `variable`, `operator` (`set`, `add`, `sub`, `toggle`), `value {type, value}` | Change a variable. `value.type` is `boolean`, `string`, `number`, `var`, `property` or `valueref`; a toggle has no value | 🟡 | `set_variable` with the matching op |
-| `set_enabled` | `objRef`, `enabled {type: "boolean", value}` | Enable or disable an object | 🟡 | `change_state` `disabled` / `normal` |
-| `media_play`, `media_pause`, `media_toggle`, `media_seek` | `objRef`, `position` (`0`) | Control an audio or video | 🟡 | `play`, `pause`, `stop_media` for a seek to 0 |
-| `pause_animations`, `resume_timeline` | `objRef` | Pause the animations of an object or layer; resume a timeline | 🟡 | `pause_timeline`, `resume_timeline` |
-| `exe_animation` | `id`, `objRef`, `reverse` | Run an animation of an object | 🟡 | left out with a note |
-| `exe_actiongroup` | `id`, `scopeRef` | Run a named action list. `scopeRef.value` is the object whose private list it is (`_this` for the caller) | 🟡 | the list's actions inlined (depth and cycle limits) |
-| `if_action` | `condition {statement}`, `thenActions[]`, `elseActions[]` | Conditional | 🟡 | a trigger with a `condition` per branch |
-| `open_url` | `url`, `window`, `windowsize`, and size and toolbar flags | Open an address | 🟡 | `open_url` (http, https, mailto) |
+| `setobjstate` | `objRef`, `stateRef {type: "string"\|"var", value}` | Put an object in a state | 🟡 | `change_state` with the [state name](#states-and-object-variables) (`_default` is `normal`); a state the object lacks, or a `var` state: left out |
+| `adjustvar` | `variable`, `operator` (`set`, `add`, `sub`, `toggle`), `value {type, value}` | Change a variable. `value.type` is `boolean`, `string`, `number`, `var`, `property` or `valueref`; a toggle has no value | 🟡 | `set_variable` (`set` assign, `add`, `sub` subtract, `toggle`; `mul`, `div` read too) on author variables: a literal takes the variable's type, `var` names another author or built-in variable. Private object variables (`_hover`, `<id>._checked`, …) and generated families are machinery; `property`/`valueref` values and type clashes: left out |
+| `set_enabled` | `objRef`, `enabled {type: "boolean", value}` | Enable or disable an object | 🟡 | `change_state` `disabled` / `normal`; the object gets an empty `disabled` state when it has none |
+| `media_play`, `media_pause`, `media_toggle`, `media_seek` | `objRef`, `position` (`0`) | Control an audio or video | 🟡 | `play_media`, `pause_media`, `stop_media` for a seek to 0; `media_toggle` and other seeks left out |
+| `pause_animations`, `resume_timeline` | `objRef` | Pause the animations of an object or layer; resume a timeline | 🟡 | `pause_timeline`, `resume_timeline`: `_this`/`_parent` is the trigger's own timeline, a layer id `{layer}`, the slide id `slide`; an object: left out |
+| `exe_animation` | `id`, `objRef`, `reverse` | Run an animation of an object | 🟡 | left out, counted |
+| `exe_actiongroup` | `id`, `scopeRef` | Run a named action list. `scopeRef.value` is the object whose private list it is (`_this` for the caller) | 🟡 | the list's actions inlined: the list is looked up on the named object (`_this` is the caller), then on the slide and its layers; inside it `_this` is the list's owner. 16 levels deep; a list already being expanded is cut. Generated lists are machinery (below) |
+| `if_action` | `condition {statement}`, `thenActions[]`, `elseActions[]` | Conditional | 🟡 | each action of `thenActions` under the condition, of `elseActions` under its opposite (`not`, or the comparison turned round); a branch whose condition cannot be read is left out |
+| `open_url` | `url`, `window`, `windowsize`, and size and toolbar flags | Open an address | 🟡 | `open_url` (http, https, mailto); other links left out |
 | `close_player` | | Close the course | 🟡 | `exit_course` |
-| `set_course_status` | `status` (bool) | Mark the course complete | 🟡 | `complete_course` |
+| `set_course_status` | `status` (bool) | Mark the course complete | 🟡 | `complete_course` `completed` (`incomplete` for false) |
 | `show_prompt` | `promptId`, `promptType` | A player message (used by quiz review) | 🟡 | left out |
 | `enable_frame_control`, `enable_window_control`, `set_frame_layout`, `set_window_control_layout`, `setfocus` | `name`, `enable`, `affectTabStop`, `showrect`, `value` | Player controls and keyboard focus | 🟡 | left out, counted |
 | `set_volume`, `setdrawreview`, `resetquiz`, `setquizcomplete` | `volume`, `drawid`, `review`, `objRef` | Media volume and quiz machinery | 🟡 | left out, counted |
-| `eval_interaction`, `eval_all_unanswered` | `id` / `objRef` | Run the question evaluation | 🟡 | left out (our questions replace it) |
+| `eval_interaction`, `eval_all_unanswered` | `id` / `objRef` | Run the question evaluation | 🟡 | machinery (our questions replace it); where it runs is recorded for M78 T7 |
 | `addchoiceresponse`, `addpairresponse` | `interactionId`, `value` / `valuea`, `valueb` | Record a choice or a matched pair as the user's answer | 🟡 | not read; the answer definition comes from `interactions[]` |
-| `foreach` | `iterables[]`, `actions[]` | Run actions for each item | 🟡 | left out |
-| `trigger_next_slide`, `trigger_prev_slide`, `trigger_slide_finish`, `trigger_submit_slide`, `trigger_submitall_slide`, `close_window`, `resume_player` | | Course-level player buttons | 🟡 | left out |
+| `foreach` | `iterables[]`, `actions[]` | Run actions for each item | 🟡 | left out, counted |
+| `trigger_next_slide`, `trigger_prev_slide`, `trigger_slide_finish`, `trigger_submit_slide`, `trigger_submitall_slide`, `close_window`, `resume_player` | | Course-level player buttons | 🟡 | left out, counted |
 | `setting` | `name`, `value` | A parameter of a mask tween | 🟡 | in [Animations](#animations) |
 
 Named action lists the tool generates 🟡: ids that start with `ActGrpSet…State`, `ActGrpClear…State`
 (per state), `_player._setstates`, `_show`, and, around questions, `ReviewInt_<id>`, `AnsweredInt_<id>`,
 `DisableChoices_<id>`, `…_CheckAnswered` and a per-interaction evaluation. They are machinery.
+
+Import rules 🟡 (M78 T6):
+
+- Every action becomes its own trigger, in list order, with the event's `when` and the conditions of
+  the `if_action`s around it.
+- Machinery is left out with one count note per slide: the generated lists above, lists named
+  `<object id>_<interaction id>` (a submit button's enable rule), `NavigationRestriction…` and
+  `SetLayout_…`, anything under `_player.` or `_children.`, player and frame actions, question and
+  quiz actions, and changes to private object variables.
+- A trigger is dropped and counted, one note per reason and slide, when it names an object, group or
+  layer that was left out, or has an event, action or condition with no match. An event with no match
+  counts only the real actions it holds.
+- At most 2,000 triggers per slide and 50,000 expanded actions per slide.
+- An object that starts hidden (a trigger shows it) but that no rebuilt trigger shows is counted in a
+  slide note; in the samples these are the question review marks.
 
 ## Conditions and values
 
@@ -523,9 +538,9 @@ A condition is `{statement}`; the statement is one of these.
 
 | Statement `kind` | Fields | Meaning | Mark | Import |
 |---|---|---|---|---|
-| `compare` | `typea`, `valuea`, `operator` (`eq`, `gte`, `lte`, `lt`), `typeb`, `valueb` | Compare two values. A `type` is `var` (a variable), `property` (see below), `boolean`, `string`, `number`, `valueref` | 🟡 | condition `compare` |
+| `compare` | `typea`, `valuea`, `operator` (`eq`, `noteq`, `gte`, `lte`, `lt`), `typeb`, `valueb` | Compare two values. A `type` is `var` (a variable), `property` (see below), `boolean`, `string`, `number`, `valueref` | 🟡 | author variable (`_player.#Name`): `compare`, a literal in the variable's type or `{variable}`; a player variable with a built-in (`sceneSlideNumber` → `Scene.SlideNumber`, `projectSceneNumber` → `Scene.Number`, `questionCorrect` → `Question.Correct`, …) and `ReviewMode_<id>` (`Quiz.Reviewing`) the same; object flags `object_state` (below); operands swapped when the literal comes first |
 | `and`, `or` | `statements[]` | Combine | 🟡 | `and`, `or` |
-| `varexists` | `value`, `type` | The variable exists | 🟡 | condition |
+| `varexists` | `value`, `type` | The variable exists | 🟡 | true for an author variable; otherwise not read |
 | `stateexists`, `actiongroupexists` | `objRef`, `stateRef` / `value` | A state or action list exists | 🟡 | left out |
 | `valueref`, `iterable`, `group` | | Reference helpers | 🟡 | left out |
 
@@ -533,6 +548,22 @@ Properties (`type: "property"`) are `$`-names, on an object (`<id>.$OnStage`), a
 (`<id>.$AttemptCount`, `<id>.$Status`, `<id>.$Answered`), the player (`$WindowId`, `$AbsoluteId`, `$Id`)
 or a quiz (`_player.<id>.$Passed`, `$QuizComplete`, `$Score`, `$PassScore`) 🟡. Others are
 `$DropTargetId`. The attempt count is compared with `10000` to mean "no limit" 🟡.
+
+Condition import 🟡 (M78 T6):
+
+| Test | Condition |
+|---|---|
+| `<id>.#_checked`, `#_selected` | `object_state` `selected` |
+| `#_visited`, `#_disabled` | `object_state` `visited`, `disabled` |
+| `#_state`, `#_stateName` `eq`/`noteq` a name | `object_state` of that [state](#states-and-object-variables) |
+| `#_review`, `#_dropcorrect`, `#_dropincorrect` | `object_state` `Review`, `Drop Correct`, `Drop Incorrect` |
+| `<id>.$OnStage` | `object_state` `hidden`, turned round |
+| `$DropTargetId` | true or false for the target of the `dropped_on` trigger being made |
+| `_player.<quiz>.$Passed`; `$Score` `gte`/`lt` `$PassScore` | `compare` `Quiz.Passed` |
+| `#_hover`, `#_down`, object custom variables, interaction and other player properties | not read: the branch is left out |
+
+`#…` alone is the trigger's own object; `<ref>.#…` the named object (an interactive group stands
+for its members). A state the object does not have is never true, so the test folds to a constant.
 
 ## Questions
 

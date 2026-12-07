@@ -76,7 +76,7 @@ impl<'a> Build<'a, '_> {
     fn fill(
         &mut self,
         slide: &mut Map<String, Value>,
-        scene: &Value,
+        _scene: &Value,
         record: &Value,
         file: &Value,
     ) {
@@ -115,27 +115,39 @@ impl<'a> Build<'a, '_> {
         }
         slide.insert("duration_ms".into(), json!(duration(base)));
         self.at.trigger_shown = timeline::trigger_shown(file);
-        let objects = base.map_or_else(Vec::new, |l| objects::layer_objects(self, l));
+        let mut objects = base.map_or_else(Vec::new, |l| objects::layer_objects(self, l));
         let base_groups = std::mem::take(&mut self.at.group_records);
         let mut built: Vec<(Map<String, Value>, Vec<Value>)> = Vec::new();
+        let mut layer_groups: Vec<Vec<Value>> = Vec::new();
         for (layer, id, n) in &others {
             let objects = objects::layer_objects(self, layer);
-            let mut json = layer_json(layer, id, *n);
-            put_list(
-                &mut json,
-                "groups",
-                std::mem::take(&mut self.at.group_records),
-            );
-            built.push((json, objects));
+            built.push((layer_json(layer, id, *n), objects));
+            layer_groups.push(std::mem::take(&mut self.at.group_records));
         }
-        let mut base_triggers = triggers::slide_triggers(self, scene, file);
-        if let Some(l) = base {
-            base_triggers.extend(triggers::layer_triggers(self, l));
+        // Triggers, once every object, group and layer of the slide is known.
+        let mut outs = vec![triggers::LayerOut {
+            id: None,
+            objects: &objects,
+            groups: &base_groups,
+        }];
+        for (((_, objs), (_, id, _)), groups) in built.iter().zip(&others).zip(&layer_groups) {
+            outs.push(triggers::LayerOut {
+                id: Some(id),
+                objects: objs,
+                groups,
+            });
         }
+        triggers::prepare(&mut self.at, &outs);
+        let sources: Vec<(&Value, String)> =
+            others.iter().map(|(l, id, _)| (*l, id.clone())).collect();
+        let (base_triggers, layer_triggers) = triggers::build(self, file, base, &sources);
+        triggers::finish(self, &mut objects, &mut built);
         let mut out_layers = Vec::new();
-        for ((mut layer, objects), (source, _, _)) in built.into_iter().zip(&others) {
-            let triggers = triggers::layer_triggers(self, source);
+        for (((mut layer, objects), triggers), groups) in
+            built.into_iter().zip(layer_triggers).zip(layer_groups)
+        {
             put_list(&mut layer, "objects", objects);
+            put_list(&mut layer, "groups", groups);
             put_list(&mut layer, "triggers", triggers);
             out_layers.push(Value::Object(layer));
         }
