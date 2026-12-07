@@ -77,6 +77,8 @@ fn rebuild(
     let size = first_size(&content, published).unwrap_or_default();
     cx.size = size;
     let mut b = Build::new(cx, published, size);
+    // Variables and the quiz first, so every slide hook sees `b.vars` and `b.quiz_slides`.
+    let (variables, quiz) = b.prepare(manifest_mastery(manifest));
     let plan = b.plan(&content);
     let mut scenes: Vec<Value> = Vec::new();
     for (number, scene, records) in plan {
@@ -101,8 +103,6 @@ fn rebuild(
                 .to_owned(),
         );
     }
-    let variables = b.variables();
-    let quiz = b.quiz(manifest_mastery(manifest));
     let banks = questions::banks(&mut b);
     b.course_notes();
     let built = b.built;
@@ -225,8 +225,11 @@ pub(crate) struct Build<'a, 'p> {
     assets: HashMap<String, usize>,
     /// Slides whose size differs from the course's.
     pub(crate) size_mismatches: usize,
-    /// Transition names with no CourseCraft equivalent, with how many slides use each.
+    /// Transition names with no CourseCraft equivalent (at most ten), with how many slides use
+    /// each.
     pub(crate) unknown_transitions: BTreeMap<String, usize>,
+    /// Slides with a transition CourseCraft does not have, all names counted.
+    pub(crate) unknown_transition_slides: usize,
 }
 
 impl<'a, 'p> Build<'a, 'p> {
@@ -251,7 +254,16 @@ impl<'a, 'p> Build<'a, 'p> {
             assets,
             size_mismatches: 0,
             unknown_transitions: BTreeMap::new(),
+            unknown_transition_slides: 0,
         }
+    }
+
+    /// Read the course variables and the quiz into [`Build::vars`] and [`Build::quiz_slides`],
+    /// before any slide is built. Gives the course `variables` and `quiz` values.
+    pub(crate) fn prepare(&mut self, mastery: Option<f64>) -> (Vec<Value>, Option<Value>) {
+        let variables = self.variables();
+        let quiz = self.quiz(mastery);
+        (variables, quiz)
     }
 
     /// A note about the slide being built.
@@ -473,7 +485,7 @@ impl<'a, 'p> Build<'a, 'p> {
             ));
         }
         if !self.unknown_transitions.is_empty() {
-            let n: usize = self.unknown_transitions.values().sum();
+            let n = self.unknown_transition_slides;
             let names: Vec<&str> = self
                 .unknown_transitions
                 .keys()
@@ -593,10 +605,13 @@ fn id_key(v: &Value) -> Option<String> {
     }
 }
 
+/// Length of the ids Storyline generates for slides, quizzes and modes.
+const GENERATED_ID_LEN: usize = 11;
+
 /// Whether `name` is one of the variable families Storyline generates (format notes,
 /// `fields.md` › Variables).
 fn is_generated(name: &str) -> bool {
-    let id = |s: &str| (6..=16).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric());
+    let id = |s: &str| s.len() == GENERATED_ID_LEN && s.chars().all(|c| c.is_ascii_alphanumeric());
     name == "QuizAdvanceModeWarningShown"
         || name
             .strip_suffix("_RetryModeInteractionIncompleteOnLoad")

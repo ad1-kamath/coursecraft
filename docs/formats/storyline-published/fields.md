@@ -126,7 +126,8 @@ The slide records of the bank are in `slideBank.slides[]` and have the same shap
 | `events[]` | `ontransitionin`, `ontransitionincomplete`, `ontransitionout`, `onslidestart` of the layer. The actions are focus and player-control machinery | 🟡 | left out unless they hold real actions |
 | `width`, `height`, `rotateXPos`, `rotateYPos`, `depth`, `tabIndex`, `labeledById`, `describedById`, `lmsId` | Size, pivot and accessibility links of a non-base layer | 🟡 | not read |
 | `startTime` | `-1` always | ❓ | not read |
-| `enableSeek`, `enableReplay`, `elapsedTimeMode`, `useHandCursor`, `resume` | Player behaviour of the layer | 🟡 | left out |
+| `enableSeek`, `enableReplay`, `elapsedTimeMode`, `useHandCursor` | Player behaviour of the layer | 🟡 | left out |
+| `resume` | What showing the layer again does: `true` resumes its saved state, `false` resets it | 🟡 | layer `revisit`: `resume` or `reset` |
 | `animations[]` | Animations of the layer itself (rare) | 🟡 | left out |
 
 ### Timeline

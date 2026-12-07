@@ -461,3 +461,92 @@ fn hostile_values_do_not_break_the_course() {
     assert_eq!(c["quiz"]["passing_percent"], 100);
     assert_eq!(c["scenes"][0]["slides"][0]["duration_ms"], 5000);
 }
+
+#[test]
+fn generated_variable_ids_must_be_eleven_characters() {
+    let mut d = data(vec![scene("s1", "Scene1", vec![rec("a1", "T")])]);
+    d["variables"] = json!([
+        { "name": "ReviewMode_Quiz1", "type": "boolean", "value": false },
+        { "name": "ReviewMode_6Abcdefghij", "type": "boolean", "value": false },
+        { "name": "TimelineCompleted_6Abcdefghijk", "type": "boolean", "value": false },
+    ]);
+    let c = course_json(&import(&d, &[file("a1")], &[]));
+    assert_eq!(
+        c["variables"],
+        json!([
+            { "name": "ReviewMode_Quiz1", "value": false },
+            { "name": "TimelineCompleted_6Abcdefghijk", "value": false },
+        ])
+    );
+}
+
+#[test]
+fn unknown_transitions_are_all_counted_past_the_named_ones() {
+    let records: Vec<Value> = (0..12)
+        .map(|i| {
+            let mut r = rec(&format!("a{i}"), "T");
+            r["transition"] = json!(format!("odd{i}"));
+            r
+        })
+        .collect();
+    let files: Vec<Value> = (0..12).map(|i| file(&format!("a{i}"))).collect();
+    let i = import(&data(vec![scene("s1", "Scene1", records)]), &files, &[]);
+    assert!(
+        notes(&i)
+            .iter()
+            .any(|n| n.starts_with("12 slides use a transition")),
+        "{:?}",
+        notes(&i)
+    );
+}
+
+#[test]
+fn layers_past_the_limit_are_left_out_with_a_note() {
+    let max = super::limits::MAX_LAYERS_PER_SLIDE;
+    let mut layers = vec![base_layer(5000)];
+    layers.extend((0..max + 3).map(|_| json!({ "kind": "slidelayer", "objects": [] })));
+    let mut f = file("a1");
+    f["slideLayers"] = Value::Array(layers);
+    let i = one(f);
+    let c = course_json(&i);
+    assert_eq!(
+        c["scenes"][0]["slides"][0]["layers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        max
+    );
+    assert!(
+        notes(&i)
+            .iter()
+            .any(|n| n.starts_with("Slide 1: Left out: 3 layers past the limit")),
+        "{:?}",
+        notes(&i)
+    );
+}
+
+#[test]
+fn variables_and_quiz_slides_are_ready_before_slides_are_built() {
+    use super::course::Build;
+    use crate::build::Ctx;
+    use crate::package::Package;
+
+    let mut d = data(vec![scene("s1", "Scene1", vec![rec("a1", "T")])]);
+    d["variables"] = json!([{ "name": "Done", "type": "boolean", "value": true }]);
+    d["quizzes"] = json!([{ "passPercent": 70,
+        "sliderefs": [{ "kind": "slideref", "id": "_player.s1.a1" }] }]);
+    let bytes = package(Some(encode("data", &d)), &[file("a1")], &[]);
+    let limits = Limits::default();
+    let pkg = Package::open(&bytes, &limits).unwrap();
+    let manifest = crate::manifest::read(&pkg, &limits).unwrap();
+    let mut notes = Vec::new();
+    let published = super::read(&pkg, &mut notes).unwrap();
+    let mut cx = Ctx::new(&pkg, &manifest, &limits, notes);
+    let mut b = Build::new(&mut cx, &published, coursecraft_course::Size::default());
+    assert!(b.vars.is_empty() && b.quiz_slides.is_empty());
+    let (variables, quiz) = b.prepare(None);
+    assert_eq!(variables.len(), 1);
+    assert_eq!(quiz.unwrap()["passing_percent"], 70);
+    assert_eq!(b.vars["Done"].name, "Done");
+    assert_eq!(b.quiz_slides, ["a1"]);
+}

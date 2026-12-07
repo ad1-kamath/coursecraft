@@ -6,6 +6,7 @@ use coursecraft_course::MAX_GRADIENT_STOPS;
 use serde_json::{Map, Value, json};
 
 use super::course::{Build, plain_title, size_of};
+use super::limits::MAX_LAYERS_PER_SLIDE;
 use super::{objects, questions, triggers};
 
 /// Longest timeline kept, in milliseconds (the course limit).
@@ -98,6 +99,13 @@ impl<'a> Build<'a, '_> {
             if i == base_at {
                 continue;
             }
+            if others.len() >= MAX_LAYERS_PER_SLIDE {
+                self.at.left_out(
+                    "layers past the limit of 500 per slide",
+                    layers.len() - 1 - others.len(),
+                );
+                break;
+            }
             let n = others.len() + 1;
             let id = self.at.claim(
                 layer.get("id").and_then(Value::as_str),
@@ -160,6 +168,7 @@ impl<'a> Build<'a, '_> {
             "checkerboard" | "checker" => "checker",
             "circle" | "shape" => "shape",
             _ => {
+                self.unknown_transition_slides += 1;
                 let shown: String = name.chars().take(MAX_NAME_CHARS).collect();
                 let known = self.unknown_transitions.contains_key(&shown);
                 if known || self.unknown_transitions.len() < MAX_UNKNOWN_TRANSITIONS {

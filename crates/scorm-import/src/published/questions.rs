@@ -26,7 +26,7 @@ pub(crate) fn scene_draws(b: &mut Build<'_, '_>, scene: &Value) -> Vec<Value> {
         .map_or(0, Vec::len);
     if draws > 0 {
         b.note(format!(
-            "{draws} random draws from a question bank were not rebuilt yet."
+            "{draws} random draws from a question bank were not rebuilt."
         ));
     }
     Vec::new()

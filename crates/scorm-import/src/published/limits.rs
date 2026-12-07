@@ -8,6 +8,8 @@ pub(crate) const MAX_SLIDE_BYTES: u64 = 32 * 1024 * 1024;
 /// Largest `paths.js` file, in bytes.
 pub(crate) const MAX_PATHS_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Most layers read from one slide, besides the base layer.
+pub(crate) const MAX_LAYERS_PER_SLIDE: usize = 500;
 /// Most objects read from one slide, nested groups included.
 #[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) const MAX_OBJECTS_PER_SLIDE: usize = 4_000;
