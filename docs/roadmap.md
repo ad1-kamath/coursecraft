@@ -642,8 +642,8 @@ Design: `docs/superpowers/specs/2026-12-05-interactive-masters-design.md`; plan:
 - Storyline import keeps master and layout triggers and interactive objects on the master; a
   scene-relative jump (next/previous scene) is converted per slide, with its button and the
   button's whole group, within a copy budget.
-- Hand check (2026-12-05): `Introduzione_IA_v1.story` imports 243 slides in 10 scenes,
-  validates with 0 errors and simulates (the player accepts the resolved course).
+- Hand check (2026-12-05): a sample course with 10 scenes imports 243 slides, validates with
+  0 errors and simulates (the player accepts the resolved course).
 
 ## M77 .story quick gaps and open fonts ✅ built
 
@@ -701,7 +701,7 @@ model and runtime features they need, and open-licence fonts for imported course
 Design: `docs/superpowers/specs/2026-12-07-m78-storyline-published-import-design.md`; plan:
 `docs/superpowers/plans/2026-12-07-m78-storyline-published-import.md`.
 
-A SCORM, xAPI or web package published from Storyline is often the only copy of a course once the
+A SCORM package published from Storyline is often the only copy of a course once the
 `.story` project is lost ("lo scorm import serve se qualcuno ha perso il sorgente", owner,
 2026-12-07). Since M75 the SCORM importer only kept such a package's media. The package keeps the
 whole course as structured data, so the importer now rebuilds the slides from it. SCORMCraft lists
@@ -730,8 +730,9 @@ the same rebuild as an idea without a release.
   Contract: `docs/formats/scorm/importer.md` › Packages published from Storyline.
 - Checked 2026-12-07 (`docs/testing/m78-report.md`): both owner packages rebuild (not the
   fallback) and validate with 0 errors; slide, scene, layer and question counts equal the `.story`
-  import of the matching source (for one package, an older version of the source). The check found and fixed three text defects (embedded-face font
-  names, variable references, doubled paragraph breaks).
+  import of the matching source (for one package, an older version of the source). The check
+  found and fixed three text defects (embedded-face font names, variable references, doubled
+  paragraph breaks).
 - Left out / follow-ups:
   - choices linked to objects in the model (`Choice.object`), so choice questions keep their kind
     and report the chosen answer to the LMS;

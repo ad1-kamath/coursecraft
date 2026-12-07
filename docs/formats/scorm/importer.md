@@ -142,8 +142,8 @@ What the author gets:
 | Groups, state groups, scrolling areas | Groups, interactive groups and scrolling panels |
 | Timeline ticks and animations | Start and end times; entrance and exit effects read from what the animation changes (fade, fly, grow, spin, wipe and so on). Objects that only triggers show start hidden |
 | States | Built-in states (hover, down, selected, visited, disabled) and custom states, with their own text, picture and fill |
-| Triggers | Triggers for clicks, hovers, timeline start and end, timeline moments, variable changes, media end, drops and submit, with show or hide layer, jump to slide, change state, set variable, media, pause and resume, open URL, exit and complete. Conditions on variables and object states map to our conditions; action groups are inlined |
-| Variables | Course variables. The player's own variables and the families Storyline generates are left out |
+| Triggers | Triggers for clicks, hovers, timeline start and end, timeline moments, variable changes, media end, drops and submit, with show or hide layer, jump to slide, change state, set variable, media, pause and resume, open URL, exit and complete. Conditions on variables and object states map to our conditions; action groups are inlined. When an if/else branch changes what its test reads, the answer is saved first in a generated true/false variable named `Import_If_<n>`, which shows in the variable list |
+| Variables | Course variables. The player's own variables and the families Storyline generates are left out. Text references to a quiz's score and pass mark map to the course-wide score built-ins (`Course.ScorePoints`, `Course.ScorePercent` and so on) |
 | Questions (`interactions`) | Questions on their slides. Choices drawn as objects on the slide give a `freeform` question graded by the objects' `selected` states (see below); choices that are not on the slide keep their kind. Matching on slide objects gives `drag_drop`; other matching gives `matching`. Points, partial scoring, attempts and the correct, try-again and incorrect layers come from the answers |
 | Question banks and random draws | Question banks and random-draw slides; bank slides join the quiz through their draw |
 | Quiz | The pass mark, and which questions count: when the quiz lists slides, questions on other slides are practice; surveys are practice |
@@ -177,17 +177,19 @@ Limits (anything past one is left out with one note):
 
 | Limit | Value |
 |---|---|
-| Decoded `data.js` | 64 MiB |
+| `data.js` file | 64 MiB |
 | One slide file | 32 MiB |
 | `paths.js` | 64 MiB |
+| Slide, vector picture and caption files read | only those `data.js` names (slide records within the slide limit, `assetLib` files), 256 MiB together per import |
 | Slides, scenes | the importer's limits (1 000 slides, 100 scenes) |
 | Layers per slide | 500 |
 | Objects per slide, nested groups included | 4 000 |
 | Triggers per slide | 2 000 |
 | Nested action groups | 16 deep, cycles cut |
-| Condition | 256 parts per trigger, 500 000 per slide |
+| Condition | 256 parts per trigger, 500 000 per slide, 5 000 000 per import |
+| Expanded trigger actions | 50 000 per slide, 500 000 per import |
 | Shape paths per shape; points per path | 200; 2 000 |
-| SVG drawings | a work budget of 256 MiB per import; SVG is written through an allow-list, so no script or style survives |
+| SVG drawings | a work budget of 256 MiB per import; SVG is written through an allow-list, so no script, outside reference or unsafe CSS survives |
 | Choices, answers | 64 choices and 100 answers per question; 20 choices per pick-one set get radio triggers |
 
 ## Hostile input
@@ -225,6 +227,6 @@ invalid course).
 
 ## Out of scope
 
-The Storyline player and anything listed as left out above, AICC, cmi5 and xAPI package import, IMS Common Cartridge,
-sequencing and navigation rules (`imsss` beyond the mastery value), SCORM tracking from inside an
-embedded SCO.
+The Storyline player and anything listed as left out above, AICC, cmi5 and xAPI package import,
+IMS Common Cartridge, sequencing and navigation rules (`imsss` beyond the mastery value), SCORM
+tracking from inside an embedded SCO.
