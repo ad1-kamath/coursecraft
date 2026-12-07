@@ -64,6 +64,31 @@ pub(super) fn default_multiple_choice_question() -> Question {
     }
 }
 
+/// Ids of base-layer objects that must never become a drag item or a drop
+/// target: anything that has a click trigger (on the slide or on a layer, so the
+/// submit button is always in), and the question's prompt object. A drag item's
+/// press starts a drag, so a clickable object would stop working.
+pub(super) fn drag_excluded(slide: &Slide) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for trigger in slide
+        .triggers
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+    {
+        if let Event::Click { object } = &trigger.when {
+            out.insert(object.clone());
+        }
+    }
+    if let Some(prompt) = slide
+        .question
+        .as_ref()
+        .and_then(|q| q.prompt_object.as_ref())
+    {
+        out.insert(prompt.clone());
+    }
+    out
+}
+
 /// Add the placeholder objects a hotspot or drag-and-drop question needs so the
 /// course stays valid before the author picks real content in the panel.
 pub(super) fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Theme) {
@@ -116,8 +141,15 @@ pub(super) fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, the
             }
         }
         QuestionKind::DragDrop => {
-            let has_named =
-                |slide: &Slide, name: &str| slide.objects.iter().any(|object| object.name == name);
+            // A same-named object that is the submit control (or has any click
+            // trigger) cannot serve as the drag item or target, so it does not count.
+            let has_named = |slide: &Slide, name: &str| {
+                let excluded = drag_excluded(slide);
+                slide
+                    .objects
+                    .iter()
+                    .any(|object| object.name == name && !excluded.contains(&object.id))
+            };
             if !has_named(slide, "Drag me") {
                 let id = fresh_id("button", slide.local_ids());
                 slide.objects.push(Object {
@@ -187,7 +219,8 @@ pub(super) fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, the
                     emphasis: Vec::new(),
                     focus_order: None,
                     decorative: false,
-                    description: None,
+                    // A drop target is a control, so it needs an accessible name.
+                    description: Some("Drop target".to_owned()),
                     group: None,
                     panel: None,
                     rotation: 0.0,
@@ -718,7 +751,8 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
     }
     ensure_question_support(slide, kind, &theme);
     let mut question = default_multiple_choice_question();
-    apply_question_kind(&slide.objects, &mut question, kind)?;
+    let excluded = drag_excluded(slide);
+    apply_question_kind(&slide.objects, &excluded, &mut question, kind)?;
     if kind == QuestionKind::Freeform {
         question.correct_when = Some(freeform_default);
     }
@@ -845,6 +879,7 @@ fn clear_kind_payload(q: &mut Question) {
     q.snap_to_center = true;
     q.return_if_wrong = false;
     q.one_per_target = true;
+    q.drop_states_on_submit = false;
     q.correct_when = None;
 }
 
@@ -873,6 +908,7 @@ fn keep_some_correct(choices: &mut [Choice]) {
 
 pub(super) fn apply_question_kind(
     base_objects: &[Object],
+    excluded: &BTreeSet<String>,
     q: &mut Question,
     kind: QuestionKind,
 ) -> Result<()> {
@@ -981,23 +1017,28 @@ pub(super) fn apply_question_kind(
             q.shuffle = false;
         }
         QuestionKind::DragDrop => {
-            if base_objects.len() < 2 {
+            let suitable: Vec<&Object> = base_objects
+                .iter()
+                .filter(|o| !excluded.contains(&o.id))
+                .collect();
+            if suitable.len() < 2 {
                 return Err(EngineError::Invalid(
-                    "drag_drop requires at least two base-layer objects on the slide".into(),
+                    "drag_drop requires at least two base-layer objects on the slide that are not clickable".into(),
                 ));
             }
             let by_name = |name: &str| {
-                base_objects
+                suitable
                     .iter()
                     .find(|o| o.name == name)
                     .map(|o| o.id.clone())
             };
             let item_id = by_name("Drag me")
-                .or_else(|| base_objects.first().map(|o| o.id.clone()))
+                .or_else(|| suitable.first().map(|o| o.id.clone()))
                 .ok_or_else(|| EngineError::Invalid("drag_drop requires a drag item".into()))?;
             let target_id = by_name("Drop target")
+                .filter(|id| id != &item_id)
                 .or_else(|| {
-                    base_objects
+                    suitable
                         .iter()
                         .map(|o| o.id.clone())
                         .find(|id| id != &item_id)
@@ -1117,12 +1158,31 @@ pub(super) fn question_set_kind(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let kind: QuestionKind = req(C, p, "kind")?;
     let freeform_default = freeform_default_condition(&s.course);
+    let theme = s.course.theme.clone();
     let slide = slide_mut(s, &sid)?;
+    let switching_to_drag = slide
+        .question
+        .as_ref()
+        .is_some_and(|q| q.kind != kind && kind == QuestionKind::DragDrop);
+    if switching_to_drag {
+        // Without two objects that can be dragged or dropped on, add the same
+        // placeholders a new drag-and-drop question starts with.
+        let excluded = drag_excluded(slide);
+        let free = slide
+            .objects
+            .iter()
+            .filter(|o| !excluded.contains(&o.id))
+            .count();
+        if free < 2 {
+            ensure_question_support(slide, kind, &theme);
+        }
+    }
+    let excluded = drag_excluded(slide);
     let q = slide
         .question
         .as_mut()
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} has no question")))?;
-    apply_question_kind(&slide.objects, q, kind)?;
+    apply_question_kind(&slide.objects, &excluded, q, kind)?;
     if kind == QuestionKind::Freeform {
         q.correct_when = Some(freeform_default);
     }
@@ -1562,7 +1622,10 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
     let sid: String = req(C, p, "slide")?;
     let item: String = req(C, p, "item")?;
     let target: String = req(C, p, "target")?;
-    if item == target {
+    // Optional: replace the dragged object with another one.
+    let new_item: Option<String> = opt(C, p, "new_item")?;
+    let final_item = new_item.clone().unwrap_or_else(|| item.clone());
+    if final_item == target {
         return Err(bad(C, "drag item cannot target itself"));
     }
     let slide = slide_mut(s, &sid)?;
@@ -1570,6 +1633,20 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
         return Err(bad(
             C,
             format!("target {target:?} is not a base-layer object"),
+        ));
+    }
+    if base_object(slide, &final_item).is_none() {
+        return Err(bad(
+            C,
+            format!("item {final_item:?} is not a base-layer object"),
+        ));
+    }
+    if final_item != item && drag_excluded(slide).contains(&final_item) {
+        return Err(bad(
+            C,
+            format!(
+                "object {final_item:?} is clickable (or the prompt), so it cannot be a drag item"
+            ),
         ));
     }
     let q = slide
@@ -1580,11 +1657,23 @@ pub(super) fn question_update_drag_item(s: &mut Session, p: &Json) -> Result<Jso
     if q.drag_items.iter().any(|d| d.item == target) {
         return Err(bad(C, format!("target {target:?} is a drag item")));
     }
+    if final_item != item {
+        if q.drag_items.iter().any(|d| d.item == final_item) {
+            return Err(bad(C, format!("drag item {final_item:?} already exists")));
+        }
+        if q.drop_targets.contains(&final_item) {
+            return Err(bad(
+                C,
+                format!("item {final_item:?} is already a drop target"),
+            ));
+        }
+    }
     let Some(drag) = q.drag_items.iter_mut().find(|d| d.item == item) else {
         return Err(EngineError::NotFound(format!(
             "drag item {item:?} does not exist"
         )));
     };
+    drag.item = final_item;
     drag.target = target.clone();
     if !q.drop_targets.contains(&target) {
         if q.drop_targets.len() >= 20 {

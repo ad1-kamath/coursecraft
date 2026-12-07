@@ -5,15 +5,21 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor**
-- Insert ▸ Web object now accepts a single HTML file (copying its folder, or just the file and its local relative assets when the folder exceeds the size or file-count caps) and folders whose start page is any `.html`/`.htm` file instead of requiring `index.html`, with a picker when a folder has several. The dialog and placeholder card also note that web objects play only in the published course. Thanks to AAPhysics.
-- Insert ▸ Web object and the Web object URL inspector now accept pasted `<iframe>` embed code and normal YouTube, Vimeo, and Google Drive/Docs/Sheets/Slides links, and web object placeholder cards show the site or entry filename. Thanks to yudark.
-- Insert ▸ Web object can now embed a local PDF file into the course so browsers render it with their built-in PDF viewer.
-- New **"Play/pause media"** (`toggle_media`) trigger action toggles a media object or background audio between playing and paused, and the trigger editor notes when a click trigger on a video replaces its built-in click-to-pause. Thanks to AAPhysics.
-- Preview's full-screen toggle now fills the screen on desktop and restores the window when leaving full screen or closing Preview. Thanks to AAPhysics.
+- Insert › Web object can use a single HTML file with any name. It copies the file's folder, or only the file and the local files it uses when the folder is too big. A folder no longer needs an `index.html`: one HTML file is used as the start page, and with several you pick one. The dialog and the placeholder card say the page plays only in the published course. Thanks to AAPhysics.
+- Web objects accept pasted `<iframe>` embed code and normal YouTube, Vimeo and Google Drive, Docs, Sheets and Slides links, and turn them into the embed address. The placeholder card shows the site or file name. Thanks to yudark.
+- Insert › Web object › Choose PDF file… puts a PDF on the slide, shown with the browser's own PDF viewer.
+- New trigger action Play/pause media (`toggle_media`): it pauses a playing video or audio and plays a paused one. The trigger editor now says when a click trigger on a video turns off its built-in click-to-pause. Thanks to AAPhysics.
+- Preview's full-screen button now fills the whole screen on the desktop, and the window goes back to normal when you leave full screen or close Preview. Thanks to AAPhysics.
+- Switching a question to Drag and drop no longer turns the Submit button (or any other clickable object) into the thing you drag, which stopped Submit from working. It now picks other objects, and adds a "Drag me" and a "Drop target" if the slide has no suitable pair. Thanks to PhilOB.
+- The Drag and drop form lets you choose which object each row drags, "+ Add item" lets you choose the object to add, and the last row can be switched to another object instead of being stuck. The disabled "+ Add item" button now says the real reason.
+- New option "Show right/wrong states only after Submit" on the Drag and drop form, and switching a question away from Drag and drop clears it.
+- A drag item you have dropped now stays on top of the question text and any open layer, so you can always pick it up again. A hidden or disabled drag item can no longer be dropped or reached with Tab.
+- The check now warns when two drag items share one target while "One per target" is on, and when a drop target is in an interactive group (drops on it were never counted). The Drag and drop form shows the same warnings.
+- A new Drag and drop question's drop target now has a name for screen readers, so the accessibility check no longer flags it.
 
 **Player**
-- URL web object iframes in the published web player now allow full-screen, autoplay, encrypted media, and picture-in-picture so embedded YouTube and Vimeo players can go full-screen. Thanks to yudark.
-- Embedded local PDF web objects in the published web player omit the iframe `sandbox` attribute so Chrome and Edge's built-in PDF viewer works, and show an `"Open PDF"` link under the frame to open the PDF in a new tab.
+- Embedded YouTube and Vimeo players can go full screen, autoplay and use picture-in-picture. Thanks to yudark.
+- An embedded PDF shows in Chrome, Edge, Firefox and Safari, with an "Open PDF" link under it (Safari on iPhone and iPad shows only the first page inside a course).
 
 ## 0.8.8
 

@@ -748,6 +748,10 @@ Each choice may carry `points` (integer, -1000..=1000, default 0). `scoring` is 
 | `essay` | `choices` must be empty. Several lines of free text. Not graded and worth no points |
 | `freeform` | Requires `correct_when`, a trigger-style condition checked against this slide's variables and object states (same rules and depth limit as a trigger condition). `choices`, `accepted`, `pairs`, `regions`, `drag_items`, and `drop_targets` must be empty. `scoring` must be `all_or_nothing`. Graded by the condition, worth `points` |
 
+Validation warns (not errors, so older courses still open) when two drag items share one target while `one_per_target` is true, and when a drop target is a member of an interactive group (a drop on it is read as a drop on the group and never reaches the target). The Question panel shows the same two warnings. A freshly inserted drag-and-drop question gives its default drop target the description "Drop target", so it has an accessible name.
+
+Authoring a drag-and-drop question (`question.insert`, `question.set_kind`) never picks an object that has a click trigger on the slide or a layer (the submit button included) or the prompt object as a drag item or drop target, because a drag item's press starts a drag instead of a click. When fewer than two other objects exist, the commands add the "Drag me" and "Drop target" placeholders. `question.update_drag_item` takes an optional `new_item` to swap the dragged object: it must be a base-layer object that is not already an item, not a drop target and not the item's own target. The last drag item still cannot be removed (validation needs at least one); the editor offers "change item" instead.
+
 Pair ids and hotspot region ids follow the id rule below (1–128 characters of `[A-Za-z0-9_-]`). Grading rules are in `triggers.md`.
 
 ## IDs

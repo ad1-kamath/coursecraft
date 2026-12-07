@@ -2298,7 +2298,7 @@ static REGISTRY: &[Command] = &[
         label: "Update drag item",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "item": string, "target": string}"#,
+        params: r#"{"slide": id, "item": string, "target": string, "new_item"?: string}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: false,

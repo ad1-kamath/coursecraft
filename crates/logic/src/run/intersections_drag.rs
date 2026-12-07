@@ -137,6 +137,14 @@ impl<'c> Player<'c> {
             warn(out, format!("drag item {item:?} has a non-finite frame"));
             return;
         }
+        if !self.object_is_live(item) {
+            warn(out, format!("drag item {item:?} is not on screen"));
+            return;
+        }
+        // A disabled item ignores the drop silently, like a click.
+        if self.object_state(item) == Some("disabled") {
+            return;
+        }
         let slide_w = self.course.slide_size.w as f32;
         let slide_h = self.course.slide_size.h as f32;
         let x = x.clamp(0.0, slide_w.max(0.0));

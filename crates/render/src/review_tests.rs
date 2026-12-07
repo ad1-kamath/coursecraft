@@ -578,3 +578,108 @@ fn the_access_tree_carries_marks_and_announces_the_banner() {
         "the review bar is a text node"
     );
 }
+
+#[test]
+fn a_dropped_drag_item_paints_and_hit_tests_above_the_prompt_rows() {
+    let slide = with_objects(
+        question_slide(
+            "q1",
+            json!({
+                "kind": "drag_drop",
+                "prompt": "Drop the items",
+                "choices": [],
+                "drag_items": [
+                    { "item": "item-a", "target": "target-1" },
+                    { "item": "item-b", "target": "target-1" }
+                ],
+                "drop_targets": ["target-1"],
+                "one_per_target": false
+            }),
+        ),
+        vec![
+            box_object("item-a", 100.0, 300.0, 100.0, 60.0),
+            box_object("item-b", 240.0, 300.0, 100.0, 60.0),
+            box_object("target-1", 100.0, 500.0, 160.0, 80.0),
+        ],
+    );
+    let mut player = review_player(vec![slide]);
+    let is_item_a = |item: &crate::DrawItem| matches!(&item.hit, Hit::Object(id) | Hit::DragItem(id) if id == "item-a");
+    // Before the drop the item sits below the prompt in the draw order.
+    let before = compose(&player);
+    let first_a = before.iter().position(is_item_a).expect("item-a");
+    assert!(
+        before.iter().skip(first_a).any(|i| !is_item_a(i)),
+        "something is drawn after an undropped item"
+    );
+    player.handle(&Input::DragDropped {
+        item: "item-a".to_owned(),
+        target: Some("target-1".to_owned()),
+        x: 0.0,
+        y: 0.0,
+    });
+    let items = compose(&player);
+    let first_a = items.iter().position(is_item_a).expect("item-a");
+    assert!(
+        items[first_a..].iter().all(is_item_a),
+        "a dropped item is the last thing drawn"
+    );
+    // It also wins the press where it overlaps the prompt area.
+    let rect = items[first_a].rect;
+    assert!(matches!(
+        crate::view::hit_test(&items, rect.center()),
+        Some(Hit::Object(id) | Hit::DragItem(id)) if id == "item-a"
+    ));
+}
+
+#[test]
+fn a_dropped_drag_item_stays_below_a_visible_layer() {
+    let mut slide = with_objects(
+        question_slide(
+            "q1",
+            json!({
+                "kind": "drag_drop",
+                "prompt": "Drop the item",
+                "choices": [],
+                "drag_items": [{ "item": "item-a", "target": "target-1" }],
+                "drop_targets": ["target-1"]
+            }),
+        ),
+        vec![
+            box_object("item-a", 100.0, 300.0, 100.0, 60.0),
+            box_object("target-1", 100.0, 500.0, 160.0, 80.0),
+        ],
+    );
+    slide["layers"] = json!([{
+        "id": "pop",
+        "name": "Popup",
+        "objects": [box_object("pop-obj", 100.0, 500.0, 160.0, 80.0)]
+    }]);
+    if let Some(triggers) = slide.get_mut("triggers").and_then(Value::as_array_mut) {
+        triggers.push(json!({
+            "action": { "action": "show_layer", "layer": "pop" },
+            "when": { "event": "timeline_starts" }
+        }));
+    }
+    let mut player = review_player(vec![slide]);
+    player.handle(&Input::DragDropped {
+        item: "item-a".to_owned(),
+        target: Some("target-1".to_owned()),
+        x: 0.0,
+        y: 0.0,
+    });
+    let items = compose(&player);
+    let pos = |name: &str| {
+        items
+            .iter()
+            .rposition(|i| matches!(&i.hit, Hit::Object(id) | Hit::DragItem(id) if id == name))
+    };
+    let item_at = pos("item-a").expect("item-a drawn");
+    let layer_at = pos("pop-obj").expect("the layer is visible");
+    assert!(item_at < layer_at, "the layer paints above a dropped item");
+    // The item snapped onto the target, where the layer object also sits.
+    let centre = items[item_at].rect.center();
+    assert!(matches!(
+        crate::view::hit_test(&items, centre),
+        Some(Hit::Object(id)) if id == "pop-obj"
+    ));
+}

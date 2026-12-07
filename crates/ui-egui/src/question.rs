@@ -386,11 +386,48 @@ fn show_prompt_overlap_warning(ui: &mut Ui, names: &[String]) {
     }
 }
 
-/// Whether `obj_id` is part of the slide's question (hotspot image, drag/drop
-/// item or target, or a trigger control that submits the question).
+/// Base-layer objects that must not become a drag item or drop target: anything
+/// with a click trigger (the submit button included) and the prompt object.
+pub(crate) fn drag_blocked_ids(slide: &Slide) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for t in slide
+        .triggers
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+    {
+        if let Event::Click { object } = &t.when {
+            out.insert(object.clone());
+        }
+    }
+    if let Some(prompt) = slide
+        .question
+        .as_ref()
+        .and_then(|q| q.prompt_object.as_ref())
+    {
+        out.insert(prompt.clone());
+    }
+    out
+}
+
+/// Whether `obj_id` is part of the slide's question: the hotspot image, a drag
+/// item or drop target, the prompt object, or the control that submits it.
 #[must_use]
-pub(crate) fn is_question_object(slide: &Slide, _obj_id: &str) -> bool {
-    slide.question.is_some()
+pub(crate) fn is_question_object(slide: &Slide, obj_id: &str) -> bool {
+    let Some(q) = &slide.question else {
+        return false;
+    };
+    q.hotspot_image.as_deref() == Some(obj_id)
+        || q.prompt_object.as_deref() == Some(obj_id)
+        || q.drag_items.iter().any(|d| d.item == obj_id)
+        || q.drop_targets.iter().any(|t| t == obj_id)
+        || slide
+            .triggers
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+            .any(|t| {
+                t.action == Action::SubmitQuestion
+                    && matches!(&t.when, Event::Click { object } if object == obj_id)
+            })
 }
 
 /// Whether the currently selected object is related to the slide's question.
@@ -657,13 +694,13 @@ fn show_question_editor_body(
                     ui.available_width().clamp(120.0, 200.0),
                 )
                 .truncate()
-                .selected_text(question_kind_name(editor.ui.question.kind))
+                .selected_text(crate::tl!(question_kind_name(editor.ui.question.kind)))
                 .show_ui(ui, |ui| {
                     for kind in ALL_QUESTION_KINDS {
                         ui.selectable_value(
                             &mut editor.ui.question.kind,
                             kind,
-                            question_kind_name(kind),
+                            crate::tl!(question_kind_name(kind)),
                         );
                     }
                 });
@@ -715,13 +752,13 @@ fn show_question_editor_body(
                     ui.available_width().clamp(120.0, 200.0),
                 )
                 .truncate()
-                .selected_text(question_kind_name(editor.ui.question.kind))
+                .selected_text(crate::tl!(question_kind_name(editor.ui.question.kind)))
                 .show_ui(ui, |ui| {
                     for kind in ALL_QUESTION_KINDS {
                         ui.selectable_value(
                             &mut editor.ui.question.kind,
                             kind,
-                            question_kind_name(kind),
+                            crate::tl!(question_kind_name(kind)),
                         );
                     }
                 });
@@ -2223,7 +2260,10 @@ fn show_drag_drop(
     // The three option checkboxes
     ui.horizontal_wrapped(|ui| {
         let mut snap = editor.ui.question.snap_to_center;
-        if ui.checkbox(&mut snap, "Snap to center").changed() {
+        if ui
+            .checkbox(&mut snap, crate::tl!("Snap to center"))
+            .changed()
+        {
             editor.ui.question.snap_to_center = snap;
             structural.push((
                 "question.set_drag_options",
@@ -2235,7 +2275,10 @@ fn show_drag_drop(
         }
 
         let mut ret = editor.ui.question.return_if_wrong;
-        if ui.checkbox(&mut ret, "Return if wrong").changed() {
+        if ui
+            .checkbox(&mut ret, crate::tl!("Return if wrong"))
+            .changed()
+        {
             editor.ui.question.return_if_wrong = ret;
             structural.push((
                 "question.set_drag_options",
@@ -2247,7 +2290,10 @@ fn show_drag_drop(
         }
 
         let mut one = editor.ui.question.one_per_target;
-        if ui.checkbox(&mut one, "One per target").changed() {
+        if ui
+            .checkbox(&mut one, crate::tl!("One per target"))
+            .changed()
+        {
             editor.ui.question.one_per_target = one;
             structural.push((
                 "question.set_drag_options",
@@ -2258,6 +2304,23 @@ fn show_drag_drop(
             ));
         }
     });
+    let mut after_submit = editor.ui.question.drop_states_on_submit;
+    if ui
+        .checkbox(
+            &mut after_submit,
+            crate::tl!("Show right/wrong states only after Submit"),
+        )
+        .changed()
+    {
+        editor.ui.question.drop_states_on_submit = after_submit;
+        structural.push((
+            "question.set_drag_options",
+            serde_json::json!({
+                "slide": sid,
+                "drop_states_on_submit": after_submit,
+            }),
+        ));
+    }
 
     ui.add_space(8.0);
 
@@ -2280,11 +2343,15 @@ fn show_drag_drop(
             .unwrap_or_else(|| id.to_owned())
     };
 
+    let blocked = drag_blocked_ids(slide);
+    // Objects that can still become a drag item: not already an item or a drop
+    // target, and not the submit control or anything else with a click trigger.
     let available_new_items: Vec<String> = slide
         .objects
         .iter()
         .filter(|o| {
-            !drag_items.iter().any(|d| d.item == o.id)
+            !blocked.contains(&o.id)
+                && !drag_items.iter().any(|d| d.item == o.id)
                 && !editor.ui.question.drop_targets.contains(&o.id)
         })
         .map(|o| o.id.clone())
@@ -2293,34 +2360,64 @@ fn show_drag_drop(
     let target_candidates: Vec<String> = slide
         .objects
         .iter()
-        .filter(|o| !drag_items.iter().any(|d| d.item == o.id))
+        .filter(|o| !blocked.contains(&o.id) && !drag_items.iter().any(|d| d.item == o.id))
         .map(|o| o.id.clone())
         .collect();
+
+    // Where a newly added item lands: the first existing drop target, or else
+    // another free object.
+    let default_target_for = |item: &str| -> Option<String> {
+        editor
+            .ui
+            .question
+            .drop_targets
+            .iter()
+            .find(|t| t.as_str() != item && !blocked.contains(t.as_str()))
+            .cloned()
+            .or_else(|| {
+                target_candidates
+                    .iter()
+                    .find(|t| t.as_str() != item)
+                    .cloned()
+            })
+    };
 
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(coursecraft_render::caption("Drag items & targets").color(p.text_secondary));
-        // A new pair needs an item and a different object for it to land on (`N102`).
-        let new_pair = new_drag_pair(&available_new_items, &target_candidates);
-        let can_add = n < 20 && new_pair.is_some();
-        if crate::quiet_button_enabled(
+        let can_add = n < 20 && !available_new_items.is_empty();
+        let reason = if n >= 20 {
+            crate::tl!("Drag and drop allows at most 20 items")
+        } else {
+            crate::tl!("Every object on the slide is already a drag item or a drop target")
+        };
+        let add_resp = crate::quiet_button_enabled(
             ui,
             crate::tl!("+ Add item"),
             crate::QuietTone::Accent,
             can_add,
-            crate::tl!("Add at least 2 objects on the slide to create drag items (max 20)"),
-        )
-        .clicked()
-        {
-            let (new_item, new_target) = new_pair.clone().unwrap_or_default();
-            structural.push((
-                "question.add_drag_item",
-                serde_json::json!({
-                    "slide": sid,
-                    "item": new_item,
-                    "target": new_target,
-                }),
-            ));
+            reason,
+        );
+        if can_add {
+            egui::Popup::menu(&add_resp).show(|ui| {
+                ui.label(RichText::new(crate::tl!("Choose the object to drag")).weak());
+                for item_id in &available_new_items {
+                    let Some(target) = default_target_for(item_id) else {
+                        continue;
+                    };
+                    if ui.button(obj_name(item_id)).clicked() {
+                        structural.push((
+                            "question.add_drag_item",
+                            serde_json::json!({
+                                "slide": sid,
+                                "item": item_id,
+                                "target": target,
+                            }),
+                        ));
+                        ui.close();
+                    }
+                }
+            });
         }
     });
 
@@ -2328,9 +2425,41 @@ fn show_drag_drop(
     for (idx, d) in drag_items.iter().enumerate() {
         let mut stack = false;
         let mut indent = 0.0_f32;
-        let mut draw_target_and_remove =
-            |ui: &mut Ui, max_combo: f32, remove_item: &mut Option<String>| {
+        let item_options: Vec<&String> = std::iter::once(&d.item)
+            .chain(available_new_items.iter())
+            .collect();
+        let draw_item =
+            |ui: &mut Ui, max_combo: f32, structural: &mut Vec<(&'static str, Json)>| {
+                let combo_w = ui.available_width().clamp(80.0, max_combo);
+                crate::widgets::styled_combo(ui, format!("item_combo_{}", d.item), combo_w)
+                    .truncate()
+                    .selected_text(obj_name(&d.item))
+                    .show_ui(ui, |ui| {
+                        for o_id in &item_options {
+                            let is_selected = **o_id == d.item;
+                            if ui.selectable_label(is_selected, obj_name(o_id)).clicked()
+                                && !is_selected
+                            {
+                                structural.push((
+                                    "question.update_drag_item",
+                                    serde_json::json!({
+                                        "slide": sid,
+                                        "item": d.item,
+                                        "target": d.target,
+                                        "new_item": o_id,
+                                    }),
+                                ));
+                            }
+                        }
+                    });
+            };
+        let draw_target_and_remove =
+            |ui: &mut Ui,
+             max_combo: f32,
+             remove_item: &mut Option<String>,
+             structural: &mut Vec<(&'static str, Json)>| {
                 let current_target_name = obj_name(&d.target);
+                ui.label("→");
                 let combo_w = (ui.available_width() - 34.0).clamp(90.0, max_combo);
                 crate::widgets::styled_combo(ui, format!("target_combo_{}", d.item), combo_w)
                     .truncate()
@@ -2359,8 +2488,10 @@ fn show_drag_drop(
                     ui,
                     Icon::Trash,
                     n > 1,
-                    "Remove item",
-                    "At least one drag item is required",
+                    crate::tl!("Remove item"),
+                    crate::tl!(
+                        "A drag-and-drop question needs at least one item; choose a different object for it instead"
+                    ),
                 )
                 .clicked()
                 {
@@ -2372,11 +2503,16 @@ fn show_drag_drop(
             let row_start_x = ui.cursor().min.x;
             ui.label(RichText::new(format!("{}.", idx + 1)).strong());
             indent = (ui.cursor().min.x - row_start_x).max(0.0);
-            ui.label(format!("{} →", obj_name(&d.item)));
-
-            stack = row_avail < 320.0 && ui.available_width() - 34.0 < 120.0;
-            if !stack {
-                draw_target_and_remove(ui, 160.0, &mut remove_item);
+            stack = row_avail < 380.0;
+            if stack {
+                draw_item(ui, 180.0, structural);
+            } else {
+                draw_item(
+                    ui,
+                    ((row_avail - 80.0) / 2.0).clamp(80.0, 150.0),
+                    structural,
+                );
+                draw_target_and_remove(ui, 150.0, &mut remove_item, structural);
             }
         });
         if stack {
@@ -2384,7 +2520,7 @@ fn show_drag_drop(
                 if indent > 0.0 {
                     ui.add_space(indent);
                 }
-                draw_target_and_remove(ui, 180.0, &mut remove_item);
+                draw_target_and_remove(ui, 180.0, &mut remove_item, structural);
             });
             ui.add_space(4.0);
         }
@@ -2400,15 +2536,54 @@ fn show_drag_drop(
         ));
     }
 
+    // The same two warnings the course check gives, shown where they are fixed.
+    let mut warnings: Vec<String> = Vec::new();
+    if editor.ui.question.one_per_target {
+        let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        let mut shared: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for d in &drag_items {
+            if !seen.insert(d.target.as_str()) {
+                shared.insert(d.target.as_str());
+            }
+        }
+        for target in shared {
+            warnings.push(craft_i18n::fmt(
+                crate::tl!(
+                    "Two or more items use {target}, but only one item can stay on a target. Turn off One per target or give each item its own target."
+                ),
+                &[("target", obj_name(target).as_str())],
+            ));
+        }
+    }
+    for id in &editor.ui.question.drop_targets {
+        if slide.interactive_group_of_object(id).is_some() {
+            warnings.push(craft_i18n::fmt(
+                crate::tl!(
+                    "{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off."
+                ),
+                &[("target", obj_name(id).as_str())],
+            ));
+        }
+    }
+    if !warnings.is_empty() {
+        let warn_color = coursecraft_render::palette(ui.ctx()).warning;
+        for w in &warnings {
+            ui.label(RichText::new(w).color(warn_color));
+        }
+    }
+
     ui.add_space(8.0);
 
     // Drop-target checklist
-    ui.label(RichText::new("Drop targets").strong());
+    ui.label(RichText::new(crate::tl!("Drop targets")).strong());
     let mut updated_targets = editor.ui.question.drop_targets.clone();
     let mut targets_changed = false;
 
     for o in &slide.objects {
         if drag_items.iter().any(|d| d.item == o.id) {
+            continue;
+        }
+        if blocked.contains(&o.id) && !updated_targets.contains(&o.id) {
             continue;
         }
         let is_required = drag_items.iter().any(|d| d.target == o.id);
@@ -2417,7 +2592,9 @@ fn show_drag_drop(
 
         let cb = ui
             .add_enabled(!is_required, egui::Checkbox::new(&mut is_checked, name))
-            .on_disabled_hover_text("Required because a drag item targets this object");
+            .on_disabled_hover_text(crate::tl!(
+                "Required because a drag item targets this object"
+            ));
         if cb.changed() {
             if is_checked && !updated_targets.contains(&o.id) {
                 if updated_targets.len() < 20 {
@@ -2545,16 +2722,6 @@ fn attempts_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed
     {
         *committed = true;
     }
-}
-
-/// The next drag item and the object it lands on: two different objects (`N102`).
-pub(crate) fn new_drag_pair(items: &[String], targets: &[String]) -> Option<(String, String)> {
-    items.iter().find_map(|item| {
-        targets
-            .iter()
-            .find(|t| *t != item)
-            .map(|target| (item.clone(), target.clone()))
-    })
 }
 
 fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {

@@ -146,8 +146,27 @@ fn check_drag_drop(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
                 "object {id:?} is both a drag item and a drop target"
             ));
         }
+        if slide.interactive_group_of_object(id).is_some() {
+            cx.warn(format!(
+                "drop target {id:?} is in an interactive group, so a drop on it is read as a drop on the group and never reaches the target; ungroup it or make the group not interactive"
+            ));
+        }
         if cx.should_stop() {
             return;
+        }
+    }
+    if q.one_per_target {
+        let mut used = BTreeSet::new();
+        let mut shared = BTreeSet::new();
+        for drag in &q.drag_items {
+            if !used.insert(drag.target.as_str()) {
+                shared.insert(drag.target.as_str());
+            }
+        }
+        for target in shared {
+            cx.warn(format!(
+                "more than one drag item uses target {target:?}, but only one item can stay on a target; turn off One per target or give each item its own target"
+            ));
         }
     }
 }

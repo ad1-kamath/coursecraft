@@ -710,6 +710,9 @@ fn question_controls(player: &Player<'_>, slide: &Slide) -> Vec<FocusTarget> {
             .drag_items
             .iter()
             .filter(|d| !is_decorative(slide, &d.item))
+            // A hidden, finished-exit or disabled item cannot be dragged, so Tab skips it.
+            .filter(|d| player.object_is_live(&d.item))
+            .filter(|d| player.object_state(&d.item) != Some("disabled"))
             .map(|d| FocusTarget::DragItem(d.item.clone()))
             .collect(),
         QuestionKind::Freeform => Vec::new(),

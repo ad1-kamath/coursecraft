@@ -4584,6 +4584,23 @@ fn quiz_question_harness(w: f32, h: f32, ppp: f32) -> TestHarness {
     harness
 }
 
+/// Scroll the Question tab until the painted text `label` is inside its scroll
+/// area, and return where it is.
+pub(crate) fn scroll_question_to_text(harness: &mut TestHarness, label: &str) -> egui::Pos2 {
+    for _ in 0..12 {
+        let inner = harness.editor.ui.question.scroll_inner_rect;
+        if let Some(pos) = harness.find_text_containing(label)
+            && inner.shrink(12.0).contains(pos)
+        {
+            return pos;
+        }
+        harness.scroll_over(inner.center(), -60.0);
+    }
+    harness
+        .find_text_containing(label)
+        .unwrap_or_else(|| panic!("text {label:?} not found"))
+}
+
 /// True when "Correct layer" is painted inside the panel and not clipped away.
 fn correct_layer_visible(harness: &mut TestHarness) -> bool {
     let panel = harness.editor.ui.timeline.panel_rect.expect("panel rect");
@@ -7395,7 +7412,7 @@ fn canvas_hotspot_region_dragging_updates_position_and_undo() {
 #[test]
 fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
     use coursecraft_course::QuestionKind;
-    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
 
     // Add two objects to s-quiz (named Target A and Target B)
     harness.editor.run(
@@ -7416,6 +7433,15 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
             "frame": { "x": 300.0, "y": 100.0, "w": 100.0, "h": 100.0 }
         }),
     );
+    harness.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-quiz",
+            "name": "Target C",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#778899" },
+            "frame": { "x": 500.0, "y": 100.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
     harness.idle_frame();
 
     // Switch to Drag and drop
@@ -7429,39 +7455,148 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
     assert!(harness.find_text("Return if wrong").is_some());
     assert!(harness.find_text("One per target").is_some());
 
-    // Initially the drag item's target is Target A
-    let first_target = q.drag_items[0].target.clone();
-    let target_a_obj = harness
-        .editor
-        .session
-        .course
-        .slide("s-quiz")
-        .and_then(|s| s.object(&first_target))
-        .map(|(obj, _)| obj.clone())
-        .expect("target a obj");
-    assert_eq!(target_a_obj.name, "Target A");
+    // The Submit button is never the drag item: the item is Target A and it
+    // lands on Target B.
+    let name_of = |harness: &TestHarness, id: &str| {
+        harness
+            .editor
+            .session
+            .course
+            .slide("s-quiz")
+            .and_then(|s| s.object(id))
+            .map(|(obj, _)| obj.name.clone())
+            .expect("object")
+    };
+    assert_eq!(name_of(&harness, &q.drag_items[0].item), "Target A");
+    assert_eq!(name_of(&harness, &q.drag_items[0].target), "Target B");
 
-    // Open the target combo for this drag item and pick Target B
-    let combo_pos = harness.find_text("Target A").expect("target A combo");
+    // Open the target combo for this drag item and pick Target C
+    let combo_pos = scroll_question_to_text(&mut harness, "Target B");
     harness.click_at(combo_pos);
     harness.idle_frame();
     let item_pos = harness
-        .find_text_last("Target B")
-        .expect("target B in popup");
+        .find_text_last("Target C")
+        .expect("target C in popup");
     harness.click_at(item_pos);
     harness.idle_frame();
 
     let q = quiz_question(&harness);
-    let new_target = q.drag_items[0].target.clone();
-    let target_b_obj = harness
+    assert_eq!(name_of(&harness, &q.drag_items[0].target), "Target C");
+}
+
+#[test]
+fn drag_drop_item_combo_changes_the_dragged_object() {
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
+    for (name, x) in [("Target A", 100.0), ("Target B", 300.0), ("Spare", 500.0)] {
+        harness.editor.run(
+            "object.add",
+            serde_json::json!({
+                "slide": "s-quiz",
+                "name": name,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": x, "y": 100.0, "w": 100.0, "h": 100.0 }
+            }),
+        );
+    }
+    harness.idle_frame();
+    harness.pick_combo("Multiple choice", "Drag and drop");
+    harness.idle_frame();
+    let before = quiz_question(&harness);
+    let combo_pos = scroll_question_to_text(&mut harness, "Target A");
+    harness.click_at(combo_pos);
+    harness.idle_frame();
+    let spare_pos = harness.find_text_last("Spare").expect("Spare in popup");
+    harness.click_at(spare_pos);
+    harness.idle_frame();
+    let after = quiz_question(&harness);
+    assert_ne!(after.drag_items[0].item, before.drag_items[0].item);
+    assert_eq!(after.drag_items[0].target, before.drag_items[0].target);
+    let slide = harness
         .editor
         .session
         .course
         .slide("s-quiz")
-        .and_then(|s| s.object(&new_target))
-        .map(|(obj, _)| obj.clone())
-        .expect("target b obj");
-    assert_eq!(target_b_obj.name, "Target B");
+        .expect("slide");
+    assert_eq!(
+        slide
+            .object(&after.drag_items[0].item)
+            .map(|(o, _)| o.name.as_str()),
+        Some("Spare")
+    );
+}
+
+#[test]
+fn drag_drop_panel_warns_when_two_items_share_a_target() {
+    let mut harness = quiz_question_harness(1280.0, 1400.0, 1.0);
+    for (name, x) in [("Card 1", 100.0), ("Card 2", 300.0), ("Box", 500.0)] {
+        harness.editor.run(
+            "object.add",
+            serde_json::json!({
+                "slide": "s-quiz",
+                "name": name,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": x, "y": 100.0, "w": 100.0, "h": 100.0 }
+            }),
+        );
+    }
+    harness.idle_frame();
+    harness.pick_combo("Multiple choice", "Drag and drop");
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.drag_items.len(), 1);
+    let target = q.drag_items[0].target.clone();
+    let second = {
+        let slide = harness
+            .editor
+            .session
+            .course
+            .slide("s-quiz")
+            .expect("slide");
+        let blocked = crate::question::drag_blocked_ids(slide);
+        slide
+            .objects
+            .iter()
+            .find(|o| {
+                !blocked.contains(&o.id)
+                    && o.id != q.drag_items[0].item
+                    && o.id != target
+                    && !q.drop_targets.contains(&o.id)
+            })
+            .map(|o| o.id.clone())
+            .expect("a free object")
+    };
+    harness.editor.run(
+        "question.add_drag_item",
+        serde_json::json!({ "slide": "s-quiz", "item": second, "target": target }),
+    );
+    harness.idle_frame();
+    scroll_question_to_text(&mut harness, "only one item can stay on a target");
+}
+
+#[test]
+fn is_question_object_matches_only_the_questions_own_objects() {
+    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    harness.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-quiz",
+            "name": "Bystander",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 100.0, "y": 100.0, "w": 100.0, "h": 100.0 }
+        }),
+    );
+    let course = &harness.editor.session.course;
+    let slide = course.slide("s-quiz").expect("slide");
+    let bystander = slide
+        .objects
+        .iter()
+        .find(|o| o.name == "Bystander")
+        .expect("bystander")
+        .id
+        .clone();
+    assert!(!crate::question::is_question_object(slide, &bystander));
+    assert!(crate::question::is_question_object(slide, "btn-submit"));
+    assert!(crate::question::drag_blocked_ids(slide).contains("btn-submit"));
 }
 
 #[test]

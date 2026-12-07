@@ -1603,6 +1603,96 @@ fn drag_drop_rules_reject_shared_ids_and_missing_targets() {
     assert!(e.is_empty(), "{e:?}");
 }
 
+fn drag_drop_issues(
+    one_per_target: bool,
+    second_target: &str,
+    group_the_box: bool,
+) -> Vec<crate::Issue> {
+    let mut c = Course::from_json(HELLO).unwrap();
+    let slide = c.slide_mut("s-quiz").unwrap();
+    let mut objects: Vec<crate::Object> = serde_json::from_value(serde_json::json!([
+        { "id": "card1", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }, "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 } },
+        { "id": "card2", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }, "frame": { "x": 0.0, "y": 80.0, "w": 40.0, "h": 40.0 } },
+        { "id": "box", "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" }, "frame": { "x": 200.0, "y": 0.0, "w": 80.0, "h": 80.0 } },
+        { "id": "box2", "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" }, "frame": { "x": 400.0, "y": 0.0, "w": 80.0, "h": 80.0 } }
+    ]))
+    .unwrap();
+    if group_the_box {
+        for o in objects
+            .iter_mut()
+            .filter(|o| o.id == "box" || o.id == "box2")
+        {
+            o.group = Some("g1".into());
+        }
+        slide.groups.push(
+            serde_json::from_value(serde_json::json!({ "id": "g1", "interactive": true })).unwrap(),
+        );
+    }
+    slide.objects.extend(objects);
+    slide.question = Some(
+        serde_json::from_value(serde_json::json!({
+            "kind": "drag_drop",
+            "prompt": "Sort them.",
+            "choices": [],
+            "drag_items": [
+                { "item": "card1", "target": "box" },
+                { "item": "card2", "target": second_target }
+            ],
+            "drop_targets": ["box", "box2"],
+            "one_per_target": one_per_target
+        }))
+        .unwrap(),
+    );
+    c.validate()
+}
+
+#[test]
+fn drag_drop_warns_when_items_share_a_target_under_one_per_target() {
+    let issues = drag_drop_issues(true, "box", false);
+    assert!(
+        issues.iter().all(|i| i.severity != Severity::Error),
+        "{issues:?}"
+    );
+    assert!(
+        issues.iter().any(|i| i.severity == Severity::Warning
+            && i.message.contains("only one item can stay on a target")),
+        "{issues:?}"
+    );
+    for issues in [
+        drag_drop_issues(false, "box", false),
+        drag_drop_issues(true, "box2", false),
+    ] {
+        assert!(
+            !issues
+                .iter()
+                .any(|i| i.message.contains("only one item can stay")),
+            "{issues:?}"
+        );
+    }
+}
+
+#[test]
+fn drag_drop_warns_when_a_drop_target_is_in_an_interactive_group() {
+    let issues = drag_drop_issues(true, "box2", true);
+    assert!(
+        issues.iter().all(|i| i.severity != Severity::Error),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.severity == Severity::Warning && i.message.contains("interactive group")),
+        "{issues:?}"
+    );
+    let issues = drag_drop_issues(true, "box2", false);
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.message.contains("interactive group")),
+        "{issues:?}"
+    );
+}
+
 fn course_with_image_crop(crop: Option<crate::CropRect>) -> Course {
     course_with_media(crate::ObjectKind::Image {
         src: "media/pic.png".into(),

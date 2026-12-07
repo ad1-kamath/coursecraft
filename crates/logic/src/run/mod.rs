@@ -2525,7 +2525,8 @@ impl<'c> Player<'c> {
 
     /// Is the object (or interactive group) on a visible layer, inside its
     /// timing window, not hidden, and has not completed an exit animation?
-    pub(super) fn object_is_live(&self, id: &str) -> bool {
+    #[must_use]
+    pub fn object_is_live(&self, id: &str) -> bool {
         let Some(slide) = self.slide() else {
             return false;
         };
