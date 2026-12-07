@@ -13,18 +13,25 @@ use crate::package::Package;
 use crate::report::Note;
 
 pub mod census;
+mod course;
 pub(crate) mod decode;
 pub(crate) mod limits;
+mod objects;
+mod questions;
+mod slides;
+#[cfg(test)]
+mod tests_course;
 #[cfg(test)]
 mod tests_decode;
+mod triggers;
 
+pub(crate) use course::import;
 use limits::Caps;
 
 const DATA_DIR: &str = "html5/data/js/";
 const CONTENT_DIR: &str = "story_content/";
 
 /// What the data files of one published package hold.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Published {
     /// `html5/data/js/data.js`: an object with a `scenes` array.
@@ -42,13 +49,11 @@ pub(crate) struct Published {
 
 /// Read the data files of `pkg`. `None` unless `data.js` decodes to an object with a `scenes`
 /// array. Files that cannot be read are skipped and counted in `notes`.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) fn read(pkg: &Package, notes: &mut Vec<Note>) -> Option<Published> {
     read_with(pkg, notes, &Caps::default())
 }
 
 /// [`read`] under explicit byte caps.
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 pub(crate) fn read_with(pkg: &Package, notes: &mut Vec<Note>, caps: &Caps) -> Option<Published> {
     let data_path = pkg.find(&format!("{DATA_DIR}data.js"))?.to_string();
     let bytes = pkg.get(&data_path)?;
@@ -143,7 +148,6 @@ pub(crate) fn read_with(pkg: &Package, notes: &mut Vec<Note>, caps: &Caps) -> Op
     Some(out)
 }
 
-#[allow(dead_code)] // Used by the rebuild (later M78 tasks).
 fn note(detail: String) -> Note {
     Note {
         slide: None,

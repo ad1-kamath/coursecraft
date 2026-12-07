@@ -200,7 +200,7 @@ impl<'a> Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn note(&mut self, slide: Option<usize>, detail: String) {
+    pub(crate) fn note(&mut self, slide: Option<usize>, detail: String) {
         self.notes.push(Note { slide, detail });
     }
 
@@ -466,12 +466,14 @@ pub(crate) fn build(
     version: Option<ScormVersion>,
     carried: Vec<Note>,
 ) -> Result<Imported, ScormImportError> {
-    let title = manifest
-        .title
-        .clone()
-        .or_else(|| manifest.metadata_title.clone())
-        .or_else(|| Some(fallback_title.trim().to_owned()).filter(|t| !t.is_empty()))
-        .unwrap_or_else(|| "Untitled course".to_owned());
+    let title = course_title(manifest, fallback_title);
+    let mut carried = carried;
+    if crate::storyline::is_storyline_output(pkg) {
+        match crate::published::import(pkg, manifest, limits, &title, version, &carried) {
+            Ok(imported) => return Ok(imported),
+            Err(notes) => carried = notes,
+        }
+    }
     let size = Size::default();
     let mut ctx = Ctx::new(pkg, manifest, limits, carried);
     ctx.notes.extend(manifest.notes.iter().map(|n| Note {
@@ -539,12 +541,7 @@ pub(crate) fn build(
         "slide_size": { "w": size.w, "h": size.h },
         "scenes": scenes,
     });
-    if let Some(lang) = manifest
-        .language
-        .as_deref()
-        .map(str::trim)
-        .filter(|l| coursecraft_course::is_language_tag_valid(l))
-    {
+    if let Some(lang) = manifest_language(manifest) {
         doc["language"] = Value::from(lang);
     }
     match mastery {
@@ -559,7 +556,39 @@ pub(crate) fn build(
         ),
         None => {}
     }
+    finish(ctx, &doc, version)
+}
 
+/// The course title: the manifest's, else its metadata's, else `fallback_title`.
+fn course_title(manifest: &Manifest, fallback_title: &str) -> String {
+    manifest
+        .title
+        .clone()
+        .or_else(|| manifest.metadata_title.clone())
+        .or_else(|| Some(fallback_title.trim().to_owned()).filter(|t| !t.is_empty()))
+        .unwrap_or_else(|| "Untitled course".to_owned())
+}
+
+/// The manifest's language when it is a valid tag.
+pub(crate) fn manifest_language(manifest: &Manifest) -> Option<&str> {
+    manifest
+        .language
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| coursecraft_course::is_language_tag_valid(l))
+}
+
+/// The manifest's first pass mark, from the organization or an item.
+pub(crate) fn manifest_mastery(manifest: &Manifest) -> Option<f64> {
+    plan(manifest, "").1
+}
+
+/// Read `doc` as a course, check it, and hand it over with the media and notes of `ctx`.
+pub(crate) fn finish(
+    ctx: Ctx<'_>,
+    doc: &Value,
+    version: Option<ScormVersion>,
+) -> Result<Imported, ScormImportError> {
     let course = Course::from_json(&doc.to_string())
         .map_err(|e| ScormImportError::Invalid(vec![e.to_string()]))?;
     let problems: Vec<String> = course
