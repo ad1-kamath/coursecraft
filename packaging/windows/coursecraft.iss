@@ -10,6 +10,11 @@
 #ifndef OutputDir
   #define OutputDir RepoRoot + "\dist"
 #endif
+; Which Windows the installer is for: x64compatible (the default, also Windows on Arm
+; through its x64 emulation) or arm64 (the native Arm build; pass /DInstallArch=arm64).
+#ifndef InstallArch
+  #define InstallArch "x64compatible"
+#endif
 #ifndef SourceExe
   #define SourceExe RepoRoot + "\target\release\coursecraft.exe"
 #endif
@@ -33,8 +38,8 @@ UninstallDisplayName=CourseCraft
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#InstallArch}
+ArchitecturesInstallIn64BitMode={#InstallArch}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

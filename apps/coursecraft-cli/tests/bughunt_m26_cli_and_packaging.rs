@@ -136,8 +136,9 @@ fn a8_1_windows_iss_required_installer_directives() {
         "UninstallDisplayIcon={app}\\coursecraft.exe",
         "{autoprograms}\\CourseCraft",
         "{autodesktop}\\CourseCraft",
-        "ArchitecturesAllowed=x64compatible",
-        "ArchitecturesInstallIn64BitMode=x64compatible",
+        "ArchitecturesAllowed={#InstallArch}",
+        "ArchitecturesInstallIn64BitMode={#InstallArch}",
+        "#define InstallArch \"x64compatible\"",
         "nowait postinstall skipifsilent",
     ] {
         assert!(
@@ -524,4 +525,22 @@ fn release_workflow_builds_intel_macos_dmg_and_sizes_image() {
         .expect("README download notes");
     assert!(download_line.contains("Apple Silicon"));
     assert!(download_line.contains("Intel"));
+}
+
+#[test]
+fn release_workflow_builds_native_windows_arm64_files() {
+    let root = repo_root();
+    let yml =
+        std::fs::read_to_string(root.join(".github/workflows/release.yml")).expect("release.yml");
+    let iss = std::fs::read_to_string(root.join("packaging/windows/coursecraft.iss"))
+        .expect("coursecraft.iss");
+    assert!(yml.contains("windows-11-arm"));
+    assert!(yml.contains("aarch64-pc-windows-msvc"));
+    assert!(yml.contains("coursecraft-$ver-windows-arm64-setup"));
+    assert!(yml.contains("coursecraft-$ver-windows-arm64-portable"));
+    assert!(yml.contains("/DInstallArch=arm64"));
+    assert!(iss.contains("ArchitecturesAllowed={#InstallArch}"));
+    assert!(iss.contains("ArchitecturesInstallIn64BitMode={#InstallArch}"));
+    // The x64 installer keeps its architecture.
+    assert!(iss.contains("#define InstallArch \"x64compatible\""));
 }

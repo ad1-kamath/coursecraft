@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 23 | 1 | 5 | 0 |
 | Questions and quizzes | 10 | 3 | 3 | 0 |
 | Player, preview, publish | 19 | 4 | 5 | 2 |
-| Editor shell and panels | 14 | 9 | 2 | 0 |
+| Editor shell and panels | 16 | 9 | 2 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **154** | **35** | **42** | **12** |
+| **Total** | **156** | **35** | **42** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -300,6 +300,8 @@ Counted from the tables below; recount when a row changes.
 | Collapse ribbon | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | — |
 | View tabs for open slides | `doc_tabs.rs`: a Course Map tab, then a tab per opened slide (× closes it), under the ribbon | ✅ | — |
 | Undock / float / redock panels | docked by default (`dock.rs`, craft-ui docking): move, tab, float, close and reopen (View › Panels), the four inspectors included; a floating panel can leave the app window as its own OS window (desktop, not Wayland); a panel dropped on the window's outer edge takes the whole width (bottom, top) or height (left, right); the arrangement is saved in the preferences; Preferences › Interface turns it off | ✅ | — |
+| Copy system info for bug reports | Help › Copy System Info (`system_info.rs`): version, OS, build architecture, Windows x64-on-Arm hints, GPU, backend and driver; desktop only | ✅ | — |
+| Graphics renderer choice | Preferences › Graphics (Automatic, DirectX 12, Vulkan, Metal, OpenGL; only those the OS has), `--renderer <auto\|dx12\|vulkan\|metal\|gl>`, `COURSECRAFT_RENDERER`; flag beats variable beats preference; takes effect on the next start, falls back to Automatic if the chosen one cannot start; desktop only | ✅ | — |
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
 | Slide-flow arrows in the Scenes panel | — | ⛔ | M38 |
 | Comments tab | — | ⛔ needs review workflow | — |

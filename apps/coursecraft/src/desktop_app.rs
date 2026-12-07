@@ -169,6 +169,7 @@ impl EditorApp {
         editor.set_auto_check_updates(prefs.auto_check_updates);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
         editor.set_text_unit(prefs.text_unit);
+        editor.set_renderer(prefs.renderer);
         editor.set_agent_exe_path(
             std::env::current_exe()
                 .ok()
@@ -1501,6 +1502,14 @@ impl EditorApp {
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
             EditorRequest::SetTextUnit(unit) => self.set_text_unit(unit),
+            EditorRequest::SetRenderer(renderer) => {
+                self.prefs.renderer = renderer;
+                self.editor.set_renderer(renderer);
+                self.save_prefs();
+            }
+            EditorRequest::CopySystemInfo => {
+                self.copy_system_info(ctx);
+            }
         }
     }
 
@@ -2241,6 +2250,21 @@ impl EditorApp {
         self.save_prefs();
     }
 
+    /// Help › Copy System Info. The first click starts the one-time OS check; the text is
+    /// copied at once either way.
+    fn copy_system_info(&mut self, ctx: &egui::Context) {
+        crate::system_info::start_os_arch_probe();
+        let pending = crate::system_info::probe_pending();
+        ctx.copy_text(crate::system_info::collect_text());
+        self.editor.set_status(if pending {
+            coursecraft_ui_egui::tl!(
+                "Copied system info. The emulation check is still running: click again in a moment."
+            )
+        } else {
+            coursecraft_ui_egui::tl!("Copied system info")
+        });
+    }
+
     /// Persist the unit font sizes are shown in.
     fn set_text_unit(&mut self, unit: coursecraft_ui_egui::text_units::TextUnit) {
         self.prefs.text_unit = unit;
@@ -2403,13 +2427,20 @@ where
 {
     let mut blank = false;
     let mut initial_path = None;
+    let mut skip_value = false;
     for arg in args.into_iter().skip(1) {
         let os_arg: std::ffi::OsString = arg.into();
         if os_arg.is_empty() {
             continue;
         }
         let text = os_arg.to_string_lossy();
-        if text == "--blank" {
+        // `--renderer gl`: the word after the flag is its value, not a file.
+        if std::mem::take(&mut skip_value) {
+            continue;
+        }
+        if text == "--renderer" {
+            skip_value = true;
+        } else if text == "--blank" {
             blank = true;
         } else if !text.starts_with("--") && initial_path.is_none() {
             initial_path = Some(PathBuf::from(os_arg));
@@ -2419,7 +2450,8 @@ where
 }
 
 fn run_editor_window() -> eframe::Result {
-    let (blank, initial_path) = parse_launch_args(std::env::args_os());
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let (blank, initial_path) = parse_launch_args(args.iter().cloned());
 
     let prefs::ConfigLocation {
         dir: config_dir,
@@ -2427,17 +2459,67 @@ fn run_editor_window() -> eframe::Result {
     } = prefs::config_location();
     crash::install_panic_hook(config_dir.clone());
 
+    let saved = config_dir
+        .as_ref()
+        .map(|d| prefs::load_prefs(d).renderer)
+        .unwrap_or_default();
+    let flag = crate::graphics::renderer_flag(args.iter().cloned());
+    let env = std::env::var("COURSECRAFT_RENDERER").ok();
+    let (renderer, renderer_notice) =
+        coursecraft_ui_egui::renderer::resolve_renderer(flag.as_deref(), env.as_deref(), saved);
+    let mut notices: Vec<String> = config_notice.into_iter().chain(renderer_notice).collect();
+
+    let mut result = launch_editor(renderer, blank, &initial_path, &config_dir, &notices);
+    // A backend that cannot start must not leave the author without an editor: try
+    // Automatic once, and say so in the status bar.
+    if let Err(error) = &result
+        && renderer != coursecraft_ui_egui::renderer::RendererPref::Automatic
+    {
+        eprintln!(
+            "CourseCraft could not start with {}: {error}",
+            renderer.label()
+        );
+        notices.push(format!(
+            "{} could not start, so CourseCraft used the automatic renderer.",
+            renderer.label()
+        ));
+        result = launch_editor(
+            coursecraft_ui_egui::renderer::RendererPref::Automatic,
+            blank,
+            &initial_path,
+            &config_dir,
+            &notices,
+        );
+    }
+    result
+}
+
+fn launch_editor(
+    renderer: coursecraft_ui_egui::renderer::RendererPref,
+    blank: bool,
+    initial_path: &Option<PathBuf>,
+    config_dir: &Option<PathBuf>,
+    notices: &[String],
+) -> eframe::Result {
     let (course, media) = initial_course_and_media(blank);
+    crate::system_info::record_renderer(renderer.code());
 
     let viewport = editor_viewport_builder();
     let options = eframe::NativeOptions {
         viewport,
+        wgpu_options: crate::graphics::wgpu_options_for(renderer),
         ..Default::default()
     };
+    let initial_path = initial_path.clone();
+    let config_dir = config_dir.clone();
+    let notices = notices.to_vec();
     eframe::run_native(
         "CourseCraft",
         options,
         Box::new(move |cc| {
+            if let Some(state) = &cc.wgpu_render_state {
+                crate::system_info::record_gpu(&state.adapter.get_info());
+            }
             coursecraft_ui_egui::install_fonts(&cc.egui_ctx);
             let mut app = EditorApp::new_desktop(course, config_dir);
             app.editor.set_media(media);
@@ -2447,8 +2529,8 @@ fn run_editor_window() -> eframe::Result {
                 *slot = Some(cc.egui_ctx.clone());
             }
             app.startup(initial_path, blank);
-            if let Some(notice) = config_notice {
-                app.editor.set_status(notice);
+            if !notices.is_empty() {
+                app.editor.set_status(notices.join(" "));
             }
             Ok(Box::new(app))
         }),

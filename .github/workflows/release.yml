@@ -8,7 +8,8 @@ name: Release
 #
 # File names follow the Craft suite's convention, which the in-app update check
 # (craft-update) reads: coursecraft-<version>-<os>-<arch>.<ext>, the version
-# without the tag's "v". macOS ships a .dmg, Windows ships the Inno Setup
+# without the tag's "v". Windows ships for x64 and, built natively on a Windows on Arm
+# runner, for arm64 (-windows-arm64-setup.exe and -windows-arm64-portable.zip). macOS ships a .dmg, Windows ships the Inno Setup
 # -setup.exe installer and a -portable.zip (one folder with coursecraft.exe and
 # portable.txt, which turns on portable mode: settings stay in CourseCraftData beside the exe), and Linux
 # ships both an .AppImage and a .tar.gz archive holding one folder with
@@ -29,6 +30,7 @@ jobs:
         include:
           - { os: macos-15, name: macos }
           - { os: windows-2022, name: windows }
+          - { os: windows-11-arm, name: windows-arm64 }
           - { os: ubuntu-24.04, name: linux }
     runs-on: ${{ matrix.os }}
     steps:
@@ -40,13 +42,35 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libasound2-dev desktop-file-utils
       - uses: dtolnay/rust-toolchain@1.99
         with:
-          targets: ${{ matrix.name == 'macos' && 'wasm32-unknown-unknown, x86_64-apple-darwin' || 'wasm32-unknown-unknown' }}
+          targets: ${{ matrix.name == 'macos' && 'wasm32-unknown-unknown, x86_64-apple-darwin' || matrix.name == 'windows-arm64' && 'wasm32-unknown-unknown, aarch64-pc-windows-msvc' || 'wasm32-unknown-unknown' }}
       - uses: Swatinem/rust-cache@v2
       - name: Install trunk
         run: cargo install trunk --locked
       # The player has to exist before the desktop app builds, so it ends up inside it.
       - run: cargo xtask build-player
-      - run: cargo build --release -p coursecraft
+      - name: Build the desktop app
+        if: matrix.name != 'windows-arm64'
+        run: cargo build --release -p coursecraft
+      # Native Windows on Arm build. The target is named so the result does not depend on
+      # which host triple rustup picked on the Arm runner.
+      # `ring` compiles C and assembly for aarch64-pc-windows-msvc with clang, so make sure
+      # LLVM is on PATH (installed the same way as Inno Setup, through Chocolatey).
+      - name: Install LLVM (Windows on Arm)
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
+            if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
+              throw "clang is not installed and Chocolatey is not available to install it"
+            }
+            choco install llvm -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install llvm failed with exit code $LASTEXITCODE" }
+          }
+          $llvm = "${env:ProgramFiles}\LLVM\bin"
+          if (Test-Path $llvm) { $llvm | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
+      - name: Build for Windows on Arm
+        if: matrix.name == 'windows-arm64'
+        run: cargo build --release -p coursecraft --target aarch64-pc-windows-msvc
       - name: Build for macOS (Intel)
         if: matrix.name == 'macos'
         env:
@@ -91,6 +115,48 @@ jobs:
           $root = "stage\$name"
           New-Item -ItemType Directory -Force dist, $root | Out-Null
           Copy-Item target\release\coursecraft.exe "$root\coursecraft.exe"
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, ATTRIBUTION.md $root
+          Copy-Item packaging\windows\portable.txt "$root\portable.txt"
+          Compress-Archive -Path $root -DestinationPath "dist\$name.zip" -Force
+      # The Arm installer is built by Inno Setup's x64 compiler, which runs under emulation
+      # on the Arm runner; the program it packs is the native Arm one.
+      - name: Build Windows installer (Arm64)
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+          $iscc = if ($cmd) { $cmd.Source } else { $null }
+          $defaultIscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not $iscc -and (Test-Path $defaultIscc)) {
+            $iscc = $defaultIscc
+          }
+          if (-not $iscc) {
+            if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
+              throw "Inno Setup is not installed and Chocolatey is not available to install it"
+            }
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with exit code $LASTEXITCODE" }
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) {
+              $iscc = $cmd.Source
+            } elseif (Test-Path $defaultIscc) {
+              $iscc = $defaultIscc
+            }
+          }
+          if (-not $iscc) { throw "ISCC.exe not found after installation" }
+          $tag = $env:GITHUB_REF_NAME
+          $ver = $tag.TrimStart('v')
+          & $iscc "/DAppVersion=$ver" "/DOutputName=coursecraft-$ver-windows-arm64-setup" "/DOutputDir=$PWD\dist" "/DRepoRoot=$PWD" "/DInstallArch=arm64" "/DSourceExe=$PWD\target\aarch64-pc-windows-msvc\release\coursecraft.exe" "packaging/windows/coursecraft.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+      - name: Package for Windows on Arm (portable)
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+          $name = "coursecraft-$ver-windows-arm64-portable"
+          $root = "stage\$name"
+          New-Item -ItemType Directory -Force dist, $root | Out-Null
+          Copy-Item target\aarch64-pc-windows-msvc\release\coursecraft.exe "$root\coursecraft.exe"
           Copy-Item LICENSE-MIT, LICENSE-APACHE, ATTRIBUTION.md $root
           Copy-Item packaging\windows\portable.txt "$root\portable.txt"
           Compress-Archive -Path $root -DestinationPath "dist\$name.zip" -Force

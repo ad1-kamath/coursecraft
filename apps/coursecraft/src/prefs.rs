@@ -283,6 +283,9 @@ pub struct Prefs {
     /// The unit font sizes are shown in: points (default) or pixels.
     #[serde(default)]
     pub text_unit: coursecraft_ui_egui::text_units::TextUnit,
+    /// Graphics backend for the next start (`auto`, `dx12`, `vulkan`, `metal`, `gl`).
+    #[serde(default)]
+    pub renderer: coursecraft_ui_egui::renderer::RendererPref,
     /// Interface language: `"auto"` follows the system, else a language code.
     #[serde(default = "default_language")]
     pub language: String,
@@ -481,6 +484,7 @@ impl Default for Prefs {
             auto_check_updates: true,
             preview_choices_on_hover: true,
             text_unit: coursecraft_ui_egui::text_units::TextUnit::default(),
+            renderer: coursecraft_ui_egui::renderer::RendererPref::default(),
         }
     }
 }

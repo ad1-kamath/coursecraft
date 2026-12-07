@@ -321,6 +321,15 @@ fn slide_dialog_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Help › Copy System Info needs the desktop host, which reads the graphics adapter.
+fn system_info_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.automation_available && !cfg!(target_arch = "wasm32") {
+        Ok(())
+    } else {
+        Err("Copy System Info is desktop-only")
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -495,6 +504,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::SuggestFeature
         | UiAction::CheckUpdates
         | UiAction::AiSettings => Ok(()),
+        UiAction::CopySystemInfo => system_info_available(editor),
         UiAction::ConnectAgent => {
             if editor.automation_available {
                 Ok(())
@@ -771,6 +781,7 @@ fn run_ui(
         UiAction::CheckUpdates => {
             crate::report::open_link(ctx, &crate::project_links::releases_url());
         }
+        UiAction::CopySystemInfo => requests.push(EditorRequest::CopySystemInfo),
         UiAction::ConnectAgent => editor.open_agent_settings(),
         UiAction::AiSettings => editor.open_ai_settings(),
         UiAction::Automation => {

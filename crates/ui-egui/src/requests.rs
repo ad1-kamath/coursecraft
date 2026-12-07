@@ -310,6 +310,10 @@ pub enum EditorRequest {
     SetPreviewOnHover(bool),
     /// Persist the unit font sizes are shown in.
     SetTextUnit(crate::text_units::TextUnit),
+    /// Persist the graphics renderer used the next time the desktop app starts.
+    SetRenderer(crate::renderer::RendererPref),
+    /// Ask the desktop host to copy the system information (Help › Copy system info).
+    CopySystemInfo,
     /// Persist recently used Command Search action IDs (MRU order).
     SetRecentCommands(Vec<String>),
 }

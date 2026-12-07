@@ -317,6 +317,7 @@ pub enum UiAction {
     ReportProblem,
     SuggestFeature,
     CheckUpdates,
+    CopySystemInfo,
     ConnectAgent,
     AiSettings,
     Automation,
@@ -2455,13 +2456,22 @@ const HELP: &[Group] = &[
         id: "help.about",
         label: "About",
         launcher: None,
-        items: &[item(
-            "help.about",
-            "About CourseCraft",
-            Icon::Info,
-            Large,
-            NotYet("an About window"),
-        )],
+        items: &[
+            item(
+                "help.system_info",
+                "Copy System Info",
+                Icon::Info,
+                Large,
+                Ui(UiAction::CopySystemInfo),
+            ),
+            item(
+                "help.about",
+                "About CourseCraft",
+                Icon::Info,
+                Large,
+                NotYet("an About window"),
+            ),
+        ],
     },
 ];
 

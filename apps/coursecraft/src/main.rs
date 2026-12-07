@@ -31,6 +31,8 @@ pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod graphics;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod paste_image;
 pub mod player_bundle;
 #[cfg(not(target_arch = "wasm32"))]
@@ -42,6 +44,8 @@ pub mod publish;
 pub mod recent_previews;
 #[cfg(not(target_arch = "wasm32"))]
 mod save_job;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod system_info;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod template_library;
 #[cfg(not(target_arch = "wasm32"))]
