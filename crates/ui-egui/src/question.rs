@@ -104,6 +104,8 @@ pub struct QuestionState {
     pub frame: Option<coursecraft_course::Rect>,
     /// The object that shows the prompt, kept as authored; the panel does not edit it.
     pub prompt_object: Option<String>,
+    /// Where the drawn prompt was moved to, kept as authored; the canvas edits it.
+    pub prompt_frame: Option<coursecraft_course::Rect>,
     /// When the answer rows show; kept as loaded (no editor for it yet).
     pub timing: coursecraft_course::Timing,
     /// How the answer rows appear; kept as loaded (no editor for it yet).
@@ -157,6 +159,7 @@ impl Default for QuestionState {
             correct_when: None,
             frame: None,
             prompt_object: None,
+            prompt_frame: None,
             timing: coursecraft_course::Timing::default(),
             entrance: None,
             selected_region: None,
@@ -223,6 +226,7 @@ impl QuestionState {
             self.correct_when = q.correct_when.clone();
             self.frame = q.frame;
             self.prompt_object.clone_from(&q.prompt_object);
+            self.prompt_frame = q.prompt_frame;
             self.timing = q.timing;
             self.entrance.clone_from(&q.entrance);
             if let Some(ref r_id) = self.selected_region {
@@ -266,6 +270,7 @@ impl QuestionState {
             self.correct_when = None;
             self.frame = None;
             self.prompt_object = None;
+            self.prompt_frame = None;
             self.timing = coursecraft_course::Timing::default();
             self.entrance = None;
             self.selected_region = None;
@@ -304,6 +309,7 @@ impl QuestionState {
             correct_when: self.correct_when.clone(),
             frame: self.frame,
             prompt_object: self.prompt_object.clone(),
+            prompt_frame: self.prompt_frame,
             timing: self.timing,
             entrance: self.entrance.clone(),
         }
@@ -1020,6 +1026,8 @@ fn show_choice_rows(
             let is_first = editor.ui.question.choices.is_empty();
             editor.ui.question.choices.push(Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: next_id,
                 text: String::new(),
                 correct: marks && is_first,
@@ -1371,6 +1379,8 @@ fn show_sequence(
             let label = format!("Item {}", n.saturating_add(1));
             editor.ui.question.choices.push(Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: next_id,
                 text: label,
                 correct: false,

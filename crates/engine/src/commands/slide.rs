@@ -1580,6 +1580,8 @@ fn outline_question(q: &OutlineQuestion) -> Question {
         .enumerate()
         .map(|(i, c)| Choice {
             feedback_layer: None,
+            frame: None,
+            object: None,
             id: choice_id(i),
             text: c.text.clone(),
             correct: c.correct,
@@ -2321,6 +2323,7 @@ fn copy_slide(
                 question.hotspot_image = None;
             }
         }
+        remap_question_objects(question, &object_map);
         question.drag_items.retain_mut(|drag| {
             match (object_map.get(&drag.item), object_map.get(&drag.target)) {
                 (Some(item), Some(target)) => {
@@ -2349,6 +2352,22 @@ fn copy_slide(
     slide.title = format!("{} copy", slide.title);
 
     SlideCopy { slide, skipped }
+}
+
+/// Point the prompt object and the answers' text boxes at the copied objects.
+fn remap_question_objects(question: &mut Question, object_map: &BTreeMap<String, String>) {
+    let remap = |slot: &mut Option<String>| {
+        if let Some(id) = slot.as_mut() {
+            *id = object_map.get(id).cloned().unwrap_or_default();
+            if id.is_empty() {
+                *slot = None;
+            }
+        }
+    };
+    remap(&mut question.prompt_object);
+    for choice in &mut question.choices {
+        remap(&mut choice.object);
+    }
 }
 
 fn insert_slide_after(

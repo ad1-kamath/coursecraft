@@ -505,7 +505,10 @@ pub(crate) fn build_list_with_visibility(
     };
     for id in player.keyboard_objects() {
         let focus_order = if let Some((obj, _layer)) = slide.object(&id) {
-            if obj.decorative || is_control_object(player, slide, &id) {
+            if obj.decorative
+                || is_control_object(player, slide, &id)
+                || is_choice_object(slide, &id)
+            {
                 continue;
             }
             obj.focus_order
@@ -541,6 +544,7 @@ pub(crate) fn build_list_with_visibility(
         let focus_order = if let Some((obj, _)) = slide.object(id) {
             if obj.decorative
                 || is_control_object(player, slide, id)
+                || is_choice_object(slide, id)
                 || slide.interactive_group_of_object(id).is_some()
             {
                 continue;
@@ -621,6 +625,15 @@ pub(crate) fn build_list_with_notice(
 }
 
 /// Objects that the hotspot or drag-and-drop question turns into controls.
+/// Whether `id` draws one of the question's answer texts. A click on it picks the answer,
+/// and the answer is the one focus stop, so the object is never a stop of its own.
+fn is_choice_object(slide: &Slide, id: &str) -> bool {
+    slide
+        .question
+        .as_ref()
+        .is_some_and(|q| q.choices.iter().any(|c| c.object.as_deref() == Some(id)))
+}
+
 fn is_control_object(player: &Player<'_>, slide: &Slide, id: &str) -> bool {
     if player.question_locked() {
         return false;

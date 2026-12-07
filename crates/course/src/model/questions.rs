@@ -89,6 +89,11 @@ pub struct Question {
     /// Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_object: Option<String>,
+    /// Where the drawn prompt sits, when the author moved it off its automatic place.
+    /// Ignored when `prompt_object` shows the prompt. Only for the kinds with answer
+    /// choices. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_frame: Option<Rect>,
     /// When the answer rows show on the base timeline. Omitted when they show from
     /// the start of the slide to its end.
     #[serde(default, skip_serializing_if = "Timing::is_whole")]
@@ -198,7 +203,7 @@ impl Question {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
     pub id: String,
@@ -207,6 +212,17 @@ pub struct Choice {
     pub correct: bool,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub points: i32,
+    /// Where this answer sits on the slide, when the author moved it off its automatic
+    /// row. Multiple choice, multiple response, true/false and likert only. Omitted when
+    /// unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<Rect>,
+    /// Id of a base-layer text or button object that draws this answer's text in its
+    /// own style. The player draws only the radio or check mark, at the left inside the
+    /// object's frame, and a click on the object picks the answer. Same kinds as
+    /// `frame`; wins over `frame`. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object: Option<String>,
     /// Layer shown when this choice is submitted, in place of the question's
     /// correct or incorrect layer (feedback by choice). Multiple choice and
     /// true/false only. Omitted when unset.

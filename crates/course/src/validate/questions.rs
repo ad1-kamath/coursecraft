@@ -280,6 +280,10 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         if cx.should_stop() {
             return;
         }
+        check_question_layout(course, cx, slide, q);
+        if cx.should_stop() {
+            return;
+        }
         let correct = q.choices.iter().filter(|c| c.correct).count();
         match q.kind {
             QuestionKind::MultipleChoice | QuestionKind::MultipleResponse => {
@@ -370,6 +374,130 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
             check_question_submit(cx, slide);
         }
     });
+}
+
+/// Placed prompt, answer frames and answer objects (`docs/spec/course-model.md` › Question layout).
+fn check_question_layout(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
+    use crate::Rect;
+    use crate::question_layout::{kind_has_placeable_choices, question_layout};
+    let frame_ok = |f: &Rect| coord_ok(f.x) && coord_ok(f.y) && extent_ok(f.w) && extent_ok(f.h);
+    let placeable = kind_has_placeable_choices(q.kind);
+    let any_choice_layout = q
+        .choices
+        .iter()
+        .any(|c| c.frame.is_some() || c.object.is_some());
+    if !placeable {
+        if q.prompt_frame.is_some() || any_choice_layout {
+            cx.err(
+                "prompt_frame, choice frame and choice object only apply to multiple choice, multiple response, true/false and likert questions",
+            );
+        }
+        return;
+    }
+    if let Some(f) = &q.prompt_frame
+        && !frame_ok(f)
+    {
+        cx.err(
+            "prompt_frame must be finite, x and y within ±100000, and w and h greater than 0 and at most 100000",
+        );
+    }
+    let mut used = BTreeSet::new();
+    for choice in &q.choices {
+        if let Some(f) = &choice.frame
+            && !frame_ok(f)
+        {
+            cx.err(format!(
+                "choice {:?} frame must be finite, x and y within ±100000, and w and h greater than 0 and at most 100000",
+                choice.id
+            ));
+        }
+        let Some(id) = choice.object.as_deref() else {
+            continue;
+        };
+        match base_object(slide, id) {
+            None => cx.err(format!(
+                "choice {:?} object {id:?} must name a base-layer object on slide {:?}",
+                choice.id, slide.id
+            )),
+            Some(object) => {
+                if !matches!(
+                    object.kind,
+                    ObjectKind::Text { .. } | ObjectKind::Button { .. }
+                ) {
+                    cx.err(format!(
+                        "choice {:?} object {id:?} must be a text or button object",
+                        choice.id
+                    ));
+                }
+                if object.drag.is_some() {
+                    cx.err(format!(
+                        "choice {:?} object {id:?} cannot also be draggable",
+                        choice.id
+                    ));
+                }
+            }
+        }
+        if !used.insert(id) {
+            cx.err(format!(
+                "object {id:?} is used by more than one choice; each answer needs its own object"
+            ));
+        }
+        if q.prompt_object.as_deref() == Some(id) {
+            cx.err(format!(
+                "object {id:?} cannot be both the prompt object and a choice object"
+            ));
+        }
+        let clicked = slide
+            .triggers
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
+            .any(|t| matches!(&t.when, Event::Click { object } if object == id));
+        if clicked {
+            cx.err(format!(
+                "choice {:?} object {id:?} has its own click trigger; a click on it already picks the answer",
+                choice.id
+            ));
+        }
+        if cx.should_stop() {
+            return;
+        }
+    }
+    if cx.skip_warnings || cx.should_stop() || !(any_choice_layout || q.prompt_frame.is_some()) {
+        return;
+    }
+    let order: Vec<String> = q.choices.iter().map(|c| c.id.clone()).collect();
+    let Some(layout) = question_layout(
+        slide,
+        course.slide_size.w as f32,
+        course.slide_size.h as f32,
+        &order,
+    ) else {
+        return;
+    };
+    let (w, h) = (course.slide_size.w as f32, course.slide_size.h as f32);
+    for slot in layout.choices.iter().filter(|s| s.placed) {
+        let r = slot.rect;
+        if r.x < 0.0 || r.y < 0.0 || r.x + r.w > w || r.y + r.h > h {
+            cx.warn(format!(
+                "choice {:?} is not fully inside the slide",
+                slot.id
+            ));
+        }
+    }
+    if layout.choices.len() <= 200 {
+        for (i, a) in layout.choices.iter().enumerate() {
+            for b in &layout.choices[i + 1..] {
+                let (ra, rb) = (a.rect, b.rect);
+                if ra.x < rb.x + rb.w
+                    && rb.x < ra.x + ra.w
+                    && ra.y < rb.y + rb.h
+                    && rb.y < ra.y + ra.h
+                {
+                    cx.warn(format!("choices {:?} and {:?} overlap", a.id, b.id));
+                }
+            }
+        }
+    }
 }
 
 fn check_question_layers(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {

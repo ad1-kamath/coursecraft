@@ -209,6 +209,7 @@ fn question(kind: QuestionKind, prompt: &str, choices: Vec<Choice>) -> Question 
         correct_when: None,
         frame: None,
         prompt_object: None,
+        prompt_frame: None,
     }
 }
 
@@ -579,6 +580,8 @@ fn question_prompts_and_choices_use_theme_colours() {
         vec![
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "a".to_owned(),
                 text: "First".to_owned(),
                 correct: true,
@@ -586,6 +589,8 @@ fn question_prompts_and_choices_use_theme_colours() {
             },
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "b".to_owned(),
                 text: "Second".to_owned(),
                 correct: false,

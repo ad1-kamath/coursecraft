@@ -25,6 +25,8 @@ pub(super) fn default_multiple_choice_question() -> Question {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "a".to_owned(),
                 text: "Choice 1".to_owned(),
                 correct: true,
@@ -32,6 +34,8 @@ pub(super) fn default_multiple_choice_question() -> Question {
             },
             Choice {
                 feedback_layer: None,
+                frame: None,
+                object: None,
                 id: "b".to_owned(),
                 text: "Choice 2".to_owned(),
                 correct: false,
@@ -61,6 +65,7 @@ pub(super) fn default_multiple_choice_question() -> Question {
         correct_when: None,
         frame: None,
         prompt_object: None,
+        prompt_frame: None,
     }
 }
 
@@ -85,6 +90,10 @@ pub(super) fn drag_excluded(slide: &Slide) -> BTreeSet<String> {
         .and_then(|q| q.prompt_object.as_ref())
     {
         out.insert(prompt.clone());
+    }
+    // An object that draws an answer's text is clicked to pick that answer.
+    if let Some(question) = slide.question.as_ref() {
+        out.extend(question.choices.iter().filter_map(|c| c.object.clone()));
     }
     out
 }
@@ -852,6 +861,8 @@ fn push_choice(choices: &mut Vec<Choice>, label: &str, correct: bool) {
     let id = fresh_choice_id(choices);
     choices.push(Choice {
         feedback_layer: None,
+        frame: None,
+        object: None,
         id,
         text: format!("{label} {n}"),
         correct,
@@ -920,6 +931,8 @@ pub(super) fn apply_question_kind(
             q.choices = vec![
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "true".into(),
                     text: "True".into(),
                     correct: true,
@@ -927,6 +940,8 @@ pub(super) fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "false".into(),
                     text: "False".into(),
                     correct: false,
@@ -1060,6 +1075,8 @@ pub(super) fn apply_question_kind(
             q.choices = vec![
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "1".into(),
                     text: "Strongly disagree".into(),
                     correct: false,
@@ -1067,6 +1084,8 @@ pub(super) fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "2".into(),
                     text: "Disagree".into(),
                     correct: false,
@@ -1074,6 +1093,8 @@ pub(super) fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "3".into(),
                     text: "Neutral".into(),
                     correct: false,
@@ -1081,6 +1102,8 @@ pub(super) fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "4".into(),
                     text: "Agree".into(),
                     correct: false,
@@ -1088,6 +1111,8 @@ pub(super) fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    frame: None,
+                    object: None,
                     id: "5".into(),
                     text: "Strongly agree".into(),
                     correct: false,
@@ -1358,6 +1383,126 @@ pub(super) fn question_reorder_sequence(s: &mut Session, p: &Json) -> Result<Jso
             )));
         };
         move_to(&mut q.choices, from, to);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+/// A frame given to a layout command: finite, inside ±100000, with a positive size.
+fn layout_frame(cmd: &str, p: &Json, key: &str) -> Result<Option<Rect>> {
+    let Some(frame) = opt::<Rect>(cmd, p, key)? else {
+        return Ok(None);
+    };
+    let coord = |v: f32| v.is_finite() && (-100_000.0..=100_000.0).contains(&v);
+    let extent = |v: f32| v.is_finite() && v > 0.0 && v <= 100_000.0;
+    if !coord(frame.x) || !coord(frame.y) || !extent(frame.w) || !extent(frame.h) {
+        return Err(bad(
+            cmd,
+            format!("`{key}` must be finite, within ±100000, and have a width and height above 0"),
+        ));
+    }
+    Ok(Some(frame))
+}
+
+fn require_placeable(q: &Question, cmd: &str) -> Result<()> {
+    if coursecraft_course::question_layout::kind_has_placeable_choices(q.kind) {
+        Ok(())
+    } else {
+        Err(bad(
+            cmd,
+            format!(
+                "{cmd} only applies to multiple choice, multiple response, true/false and likert questions"
+            ),
+        ))
+    }
+}
+
+pub(super) fn question_set_choice_frame(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_choice_frame";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let id: String = req(C, p, "choice")?;
+    let frame = layout_frame(C, p, "frame")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_placeable(q, C)?;
+        let Some(choice) = q.choices.iter_mut().find(|c| c.id == id) else {
+            return Err(EngineError::NotFound(format!(
+                "choice {id:?} does not exist"
+            )));
+        };
+        choice.frame = frame;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_set_prompt_frame(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_prompt_frame";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let frame = layout_frame(C, p, "frame")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_placeable(q, C)?;
+        q.prompt_frame = frame;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_set_choice_object(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_choice_object";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let id: String = req(C, p, "choice")?;
+    let object: Option<String> = opt(C, p, "object")?;
+    {
+        let slide = slide_mut(s, &sid)?;
+        if let Some(object) = &object {
+            match slide.object(object) {
+                Some((o, None))
+                    if matches!(o.kind, ObjectKind::Text { .. } | ObjectKind::Button { .. }) => {}
+                Some(_) => {
+                    return Err(bad(
+                        C,
+                        format!("object {object:?} must be a base-layer text or button object"),
+                    ));
+                }
+                None => {
+                    return Err(EngineError::NotFound(format!(
+                        "object {object:?} is not on slide {sid:?}"
+                    )));
+                }
+            }
+        }
+        let q = slide
+            .question
+            .as_mut()
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} has no question")))?;
+        require_placeable(q, C)?;
+        let Some(choice) = q.choices.iter_mut().find(|c| c.id == id) else {
+            return Err(EngineError::NotFound(format!(
+                "choice {id:?} does not exist"
+            )));
+        };
+        choice.object = object;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_reset_layout(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.reset_layout";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    {
+        let q = question_of(s, &sid)?;
+        q.prompt_frame = None;
+        for choice in &mut q.choices {
+            choice.frame = None;
+            choice.object = None;
+        }
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
