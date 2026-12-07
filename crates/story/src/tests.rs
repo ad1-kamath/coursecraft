@@ -1703,6 +1703,36 @@ fn an_ai_voiceover_imports_as_audio_and_its_play_trigger_keeps_its_target() {
 }
 
 #[test]
+fn audio_started_by_a_trigger_plays_to_its_end_past_its_timeline_bar() {
+    // The bar of a trigger-started voiceover is as long as the clip. Kept as an
+    // `end_ms`, it would stop the audio when the slide clock reached it, so a click
+    // a few seconds into the slide cut the voiceover short.
+    let shapes = format!(
+        r#"<aisound g="voice" name="Voiceover" assetG="{ASSET}"><loc l="-38" t="1051" r="-8" b="1080" /><tmCtxLst><tmCtx start="0" dur="5840" untilEnd="false" /></tmCtxLst><sndProps volume="50" advMode="user" /></aisound>
+  <sound g="music" name="Music" assetG="{ASSET}"><loc l="-40" t="40" r="-10" b="70" /><tmCtxLst><tmCtx start="1000" dur="3000" untilEnd="false" /></tmCtxLst><sndProps volume="100" advMode="auto" /></sound>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let c = serde_json::to_value(&imported.course).unwrap();
+    let objects = c["scenes"][0]["slides"][0]["objects"].as_array().unwrap();
+    let by_name = |n: &str| {
+        objects
+            .iter()
+            .find(|o| o["name"] == n)
+            .unwrap_or_else(|| panic!("{n}: {objects:?}"))
+    };
+    let voice = by_name("Voiceover");
+    assert_eq!(voice["kind"]["autoplay"], false);
+    assert!(
+        voice
+            .get("timing")
+            .is_none_or(|t| t.get("end_ms").is_none()),
+        "no window end for trigger-started audio: {voice}"
+    );
+    // Audio that plays on its own keeps its bar.
+    assert_eq!(by_name("Music")["timing"]["end_ms"], 4000);
+}
+
+#[test]
 fn a_shape_paragraph_with_its_own_line_rule_or_style_ends_like_a_text_box() {
     let body = esc(
         r#"<Document><Content><Block><Style StyleKey="H2" /><Span Text="Title&#xA;"><Style FontSize="14" /></Span></Block><Block><Style LineSpacingRule="Multiple" LineSpacing="21" /><Span Text="Body&#xA;"><Style FontSize="10" /></Span></Block><Block><Span Text="End"><Style FontSize="10" /></Span></Block></Content></Document>"#,
