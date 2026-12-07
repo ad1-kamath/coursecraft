@@ -46,6 +46,7 @@ pub mod find;
 pub mod fonts;
 #[cfg(test)]
 mod import_resize_tests;
+pub mod kokoro_voice;
 pub mod system_voice;
 #[macro_use]
 pub mod i18n;
@@ -240,6 +241,8 @@ mod i18n_tests;
 mod idle_tests;
 #[cfg(test)]
 mod issue8_timeline_group_tests;
+#[cfg(test)]
+mod kokoro_voice_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
@@ -476,6 +479,7 @@ pub use interaction_gallery::{
     show_interaction_gallery_window,
 };
 pub use interaction_insert::{insert_marker, insert_scroll_panel};
+pub use kokoro_voice::{KokoroInstall, KokoroState, KokoroVoiceChoice};
 pub use layers::{
     LAYER_ROW_HEIGHT, LAYERS_PANEL_NARROW_BELOW, LAYERS_PANEL_NARROW_WIDTH, LAYERS_PANEL_WIDTH,
     LayerRename, LayerRowDrag, LayerSettingsState, LayerSettingsTarget, LayersState,

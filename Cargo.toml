@@ -37,6 +37,7 @@ coursecraft-spell = { path = "crates/spell" }
 coursecraft-strict-lms = { path = "crates/strict-lms" }
 coursecraft-icons = { path = "crates/icons" }
 coursecraft-codecs = { path = "crates/codecs" }
+coursecraft-kokoro = { path = "crates/kokoro" }
 
 # external
 serde = { version = "1", features = ["derive"] }
@@ -125,6 +126,11 @@ debug = false
 # Video frames are converted and scaled pixel by pixel in coursecraft-video: unoptimised,
 # a debug build plays 1080p video at a few frames per second.
 [profile.dev.package.coursecraft-video]
+opt-level = 3
+
+# The Kokoro voice runs the network and the iSTFT sample loops in our own crate;
+# unoptimised it is far too slow to use from a debug editor build.
+[profile.dev.package.coursecraft-kokoro]
 opt-level = 3
 
 [profile.release]

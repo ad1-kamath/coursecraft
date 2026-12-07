@@ -313,7 +313,7 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | | Edit Text | L | — | ⛔ | rewrite selected text |
 | | Summary | L | `ui:ai.summary` (new) | ⛔ | |
 | Media | Insert Image | L | — | ⛔ | |
-| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only)), Sound Effect ⛔, Music ⛔ |
+| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔, Music ⛔ |
 | Assess | Quiz | L | `ui:ai.quiz` (new) | ⛔ | draft a quiz from the course text through the user's agent |
 | | Question | L | `ui:ai.question` (new) | ⛔ | |
 | | Suggest Alt Text | L | `ui:alt.suggest` | ✅ | drawn in the Write group in the ribbon (`ai.alt_text`); from Project › Suggest Alt Text… (`alt_text.rs`) |

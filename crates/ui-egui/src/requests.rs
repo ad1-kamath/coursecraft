@@ -276,6 +276,33 @@ pub enum EditorRequest {
     },
     /// Remember the chosen "This computer" voice.
     SaveSystemVoice(String),
+    /// Ask whether the Kokoro voice files are on this computer (desktop only).
+    KokoroCheck,
+    /// Download the Kokoro voice files. Sent only by the author's click.
+    KokoroDownload,
+    /// Stop the Kokoro download. Partial files stay so the next click resumes.
+    KokoroCancelDownload,
+    /// Delete the Kokoro voice files.
+    KokoroRemove,
+    /// Make audio from text with the Kokoro voice. The app answers like any
+    /// speech request (`AiReply::Speech` holding a WAV file).
+    SpeakWithKokoro {
+        /// Always `AiPurpose::Speech`, so Cancel and the course guard work as for the others.
+        purpose: AiPurpose,
+        /// The words to speak.
+        text: String,
+        /// The voice id.
+        voice: String,
+        /// Speed, 1.0 is normal.
+        speed: f32,
+    },
+    /// Remember the chosen Kokoro voice and speed.
+    SaveKokoroSettings {
+        /// The voice id.
+        voice: String,
+        /// Speed, 1.0 is normal.
+        speed: f32,
+    },
     /// Fetch one page of ElevenLabs voices.
     ElevenLabsVoices {
         /// Which page is being fetched.

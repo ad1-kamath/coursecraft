@@ -85,7 +85,7 @@ fn the_web_editor_does_not_offer_this_computer() {
         offered_sources(true),
         vec![SpeechSource::AiProvider, SpeechSource::ElevenLabs]
     );
-    assert_eq!(offered_sources(false).len(), 3);
+    assert_eq!(offered_sources(false).len(), 4);
 }
 
 #[test]

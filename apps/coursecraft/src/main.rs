@@ -14,6 +14,12 @@
 
 pub mod ai;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod kokoro_download;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kokoro_runtime;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kokoro_speech;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod system_speech;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -203,6 +209,9 @@ pub(crate) struct EditorApp {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_voices_rx:
         Option<std::sync::mpsc::Receiver<Result<Vec<coursecraft_ui_egui::SystemVoice>, String>>>,
+    /// The optional Kokoro voice: where its files live and its download.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) kokoro: kokoro_runtime::Runtime,
     /// The cached installed font index found by the background scan.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) system_font_index: Option<
@@ -734,6 +743,8 @@ impl EditorApp {
             self.poll_export_review(ui.ctx());
             self.poll_system_fonts(ui.ctx());
             self.poll_system_voices();
+            #[cfg(not(target_arch = "wasm32"))]
+            self.poll_kokoro();
             self.updates.tick(ui.ctx());
 
             // 3. System theme synchronization
@@ -1357,6 +1368,19 @@ impl EditorApp {
                         );
                     }
                     EditorRequest::SaveSystemVoice(_) => {}
+                    // The Kokoro voice is a desktop download; the window does not
+                    // offer it in the browser.
+                    EditorRequest::KokoroCheck
+                    | EditorRequest::KokoroDownload
+                    | EditorRequest::KokoroCancelDownload
+                    | EditorRequest::KokoroRemove
+                    | EditorRequest::SaveKokoroSettings { .. } => {}
+                    EditorRequest::SpeakWithKokoro { purpose, .. } => {
+                        self.editor.set_audio_result(
+                            purpose,
+                            Err("Not available in the web editor.".to_string()),
+                        );
+                    }
                     EditorRequest::ElevenLabsVoices {
                         purpose,
                         page_token,

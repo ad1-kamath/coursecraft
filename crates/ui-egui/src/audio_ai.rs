@@ -649,6 +649,7 @@ pub fn show_speech_window(
     let mut voice_selected: Option<(String, String)> = None;
     let mut system_voice_selected: Option<String> = None;
     let mut refresh_system_voices = false;
+    let mut kokoro_actions = crate::kokoro_voice::KokoroActions::default();
     let source = editor.ui.speech_source;
 
     if let Some(player) = editor.ui.speech.player.as_mut()
@@ -724,6 +725,14 @@ pub fn show_speech_window(
                         }
                         return;
                     }
+                } else if source == SpeechSource::Kokoro {
+                    if !crate::kokoro_voice::show_settings(ui, editor, &mut kokoro_actions) {
+                        ui.add_space(8.0);
+                        if ui.button(crate::tl!("Close")).clicked() {
+                            close_clicked = true;
+                        }
+                        return;
+                    }
                 } else if source == SpeechSource::ThisComputer {
                     system_voice::show_settings(
                         ui,
@@ -746,7 +755,9 @@ pub fn show_speech_window(
                 let characters = editor.ui.speech.text.chars().count();
                 let limit = match source {
                     SpeechSource::ElevenLabs => editor.ui.elevenlabs.max_chars(),
-                    SpeechSource::AiProvider | SpeechSource::ThisComputer => MAX_SPEECH_CHARS,
+                    SpeechSource::AiProvider
+                    | SpeechSource::ThisComputer
+                    | SpeechSource::Kokoro => MAX_SPEECH_CHARS,
                 };
                 ui.add(
                     TextEdit::multiline(&mut editor.ui.speech.text)
@@ -782,7 +793,7 @@ pub fn show_speech_window(
                     )),
                     SpeechSource::AiProvider => Some(speech_consent_line(editor, characters)),
                     // Nothing leaves this computer.
-                    SpeechSource::ThisComputer => None,
+                    SpeechSource::ThisComputer | SpeechSource::Kokoro => None,
                 };
                 if let Some(consent) = consent {
                     ui.label(
@@ -806,12 +817,15 @@ pub fn show_speech_window(
                     SpeechSource::ThisComputer => {
                         system_voice::generate_problem(editor, characters)
                     }
+                    SpeechSource::Kokoro => {
+                        crate::kokoro_voice::generate_problem(editor, characters)
+                    }
                     SpeechSource::AiProvider => None,
                 };
                 let can_generate = match source {
-                    SpeechSource::ElevenLabs | SpeechSource::ThisComputer => {
-                        elevenlabs_problem.is_none()
-                    }
+                    SpeechSource::ElevenLabs
+                    | SpeechSource::ThisComputer
+                    | SpeechSource::Kokoro => elevenlabs_problem.is_none(),
                     SpeechSource::AiProvider => {
                         !editor.ui.speech.text.trim().is_empty() && characters <= MAX_SPEECH_CHARS
                     }
@@ -828,7 +842,7 @@ pub fn show_speech_window(
                     AudioPhase::Running => {
                         ui.horizontal(|ui| {
                             ui.add(egui::Spinner::new());
-                            ui.label("Making audio…");
+                            ui.label(crate::kokoro_voice::running_label(editor, source));
                             if ui.button("Cancel").clicked() {
                                 cancel = true;
                             }
@@ -925,6 +939,9 @@ pub fn show_speech_window(
     if let Some(id) = system_voice_selected {
         editor.ui.system_voices.selected = id.clone();
         requests.push(EditorRequest::SaveSystemVoice(id));
+    }
+    if source == SpeechSource::Kokoro {
+        crate::kokoro_voice::apply_actions(editor, kokoro_actions, requests);
     }
     if source == SpeechSource::ThisComputer {
         let state = &editor.ui.system_voices;
@@ -1163,6 +1180,10 @@ fn start_speech(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
         }
         SpeechSource::ThisComputer => {
             system_voice::start_speech(editor, requests);
+            return;
+        }
+        SpeechSource::Kokoro => {
+            crate::kokoro_voice::start_speech(editor, requests);
             return;
         }
         SpeechSource::AiProvider => {}
