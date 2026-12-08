@@ -1205,6 +1205,7 @@ pub(super) fn paint_picture_fill(
     opacity: f32,
     media: &mut Option<(&mut MediaCache, &dyn MediaSource)>,
     picture_adjust: Option<&crate::picture_adjust::PixelAdjust>,
+    fx: Option<&super::picture_fx::PictureFx>,
 ) -> bool {
     let Some(contours) = screen_contours(rect, kind, adjust) else {
         return false;
@@ -1223,6 +1224,7 @@ pub(super) fn paint_picture_fill(
         opacity,
         media,
         picture_adjust,
+        fx,
     )
 }
 
@@ -1283,6 +1285,7 @@ pub(super) fn paint_picture_contours(
     opacity: f32,
     media: &mut Option<(&mut MediaCache, &dyn MediaSource)>,
     picture_adjust: Option<&crate::picture_adjust::PixelAdjust>,
+    fx: Option<&super::picture_fx::PictureFx>,
 ) -> bool {
     let Some((cache, source)) = media.as_mut() else {
         return false;
@@ -1340,7 +1343,14 @@ pub(super) fn paint_picture_contours(
         let [r, g, b, _] = tint.to_srgba_unmultiplied();
         vertex.color = Color32::from_rgba_unmultiplied(r, g, b, alpha);
     }
-    painter.add(egui::Shape::mesh(mesh));
+    match fx {
+        Some(fx) if fx.is_active() => {
+            super::picture_fx::add_picture_mesh(painter, mesh, contours, rect.max.y, fx);
+        }
+        _ => {
+            painter.add(egui::Shape::mesh(mesh));
+        }
+    }
     true
 }
 
@@ -1602,6 +1612,7 @@ pub(super) fn paint_path(
                     dimmed,
                     opacity,
                     media,
+                    None,
                     None,
                 );
             }

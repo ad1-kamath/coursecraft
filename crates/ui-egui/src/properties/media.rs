@@ -57,6 +57,9 @@ pub(super) struct ImagePropTarget<'a> {
     pub(super) base_shape: Option<ShapeKind>,
     /// The picture's brightness, contrast and recolour, if set.
     pub(super) adjust: Option<&'a coursecraft_course::PictureAdjust>,
+    /// The picture's reflection and soft edge, if set.
+    pub(super) reflection: Option<&'a coursecraft_course::Reflection>,
+    pub(super) soft_edge: Option<f32>,
     pub(super) state_ctx: Option<&'a StateEditCtx<'a>>,
     pub(super) media_names: &'a [String],
 }
@@ -195,6 +198,14 @@ pub(super) fn show_image_properties(
             target.slide_id,
             target.obj_id,
             target.adjust,
+            actions,
+        );
+        crate::picture_style::effect_rows(
+            ui,
+            target.slide_id,
+            target.obj_id,
+            target.reflection,
+            target.soft_edge,
             actions,
         );
     }

@@ -242,7 +242,7 @@ fn m52_b01_image_alt_and_shape_preserve_crop_and_outline() {
         crop,
         outline,
         shape,
-        adjust: _,
+        ..
     } = &obj.kind
     else {
         panic!("expected Image");
@@ -368,7 +368,7 @@ fn m52_b01_replace_image_media_and_ai_alt_preserve_fields() {
         crop,
         outline,
         shape,
-        adjust: _,
+        ..
     } = &layer_obj.kind
     else {
         panic!("expected layer Image");

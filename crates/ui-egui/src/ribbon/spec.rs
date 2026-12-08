@@ -439,8 +439,10 @@ pub enum ContextOp {
     PictureShape,
     /// Picture Border ▾.
     PictureBorder,
-    /// Picture Effects ▾ (shadow and glow).
+    /// Picture Effects ▾ (shadow, glow, reflection and soft edges).
     PictureEffects,
+    /// Shape Format › Change Shape ▾ (the shape gallery; keeps the shape's format).
+    ChangeShape,
     /// Save the selected picture, video or audio file to disk.
     ExportMedia,
     ImportCaptions,
@@ -559,6 +561,8 @@ pub enum UiMenu {
     PictureBorder,
     /// Picture Tools › Picture Effects ▾.
     PictureEffects,
+    /// Shape Format › Change Shape ▾.
+    ChangeShape,
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
@@ -2644,12 +2648,16 @@ const DRAWING_FORMAT: &[Group] = &[
                 ),
                 "Draw a shape on the slide.",
             ),
-            item(
-                "drawing_fmt.change_shape",
-                "Change Shape",
-                Icon::Shapes,
-                SmallSplit,
-                NotYet("changing a shape's geometry and keeping its format"),
+            helped(
+                split(
+                    "drawing_fmt.change_shape",
+                    "Change Shape",
+                    Icon::Shapes,
+                    SmallSplit,
+                    ctx(ContextOp::ChangeShape),
+                    Menu::Ui(UiMenu::ChangeShape),
+                ),
+                "Give the selected shape another geometry; fill, outline, effects and text stay.",
             ),
             helped(
                 item(

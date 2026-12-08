@@ -123,11 +123,11 @@ Counted from the tables below; recount when a row changes.
 | States (built-in and custom, items inside states) | M29 | ✅ | — |
 | Recolour | `image.set_style` `{adjust.recolor}` for photos (greyscale, sepia, faded, duotone); `course.recolor` for SVG and icons | ✅ photos and vectors | — |
 | Reset picture | Picture Tools › Reset Picture clears the crop, the size and the adjustments | ✅ | — |
-| Picture effects | Picture Tools › Picture Effects: shadow and glow presets (`image.set_style`) | 🟡 reflection, soft edges | M83 A2 |
+| Picture effects | Picture Tools › Picture Effects: shadow, glow, reflection and soft edge presets (`image.set_style`) | ✅ | — |
 | Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, Effects open Shape Style; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; no button border yet | 🟡 | M40 |
 | On Click on a button | trigger editor with the click event and selected button pre-filled | ✅ | — |
-| Reflection, soft edges | — | ⛔ | M40 |
-| Change shape (keep format) | — | ⛔ | M40 |
+| Reflection, soft edges | Pictures: Picture Tools › Picture Effects and the Format inspector (`image.set_style` `{reflection, soft_edge}`); shapes: not yet | 🟡 shapes | M40 |
+| Change shape (keep format) | Shape Format › Change Shape (`shape.change_kind`) | ✅ | — |
 | Size and Position dialog | the Size and Position panel (`size_panel.rs`): width and height with an aspect lock, scale % (pictures from their original size), Reset to original size for pictures, rotation, flips, position from the top left or the centre, lock | ✅ | — |
 | Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
 | Picture styles (frames, bevels) | — | ⛔ | M40 |

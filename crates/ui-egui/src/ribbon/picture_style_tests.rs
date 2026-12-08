@@ -218,6 +218,8 @@ fn reset_picture_clears_the_adjustments_and_the_crop_in_one_step() {
         &slide.object("pic").expect("pic").0.kind,
         ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             crop: None,
             ..
         }
@@ -240,5 +242,106 @@ fn reset_picture_without_adjustments_still_clears_the_crop() {
     assert!(matches!(
         &slide.object("pic").expect("pic").0.kind,
         ObjectKind::Image { crop: None, .. }
+    ));
+}
+
+#[test]
+fn the_effects_menu_sets_a_reflection_and_soft_edge() {
+    let mut h = harness(None);
+    select(&mut h, "pic");
+    let button = h
+        .find_text("Picture Effects")
+        .expect("Picture Effects button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let reflection = h.find_text("Reflection").expect("Reflection entry");
+    h.click_at(reflection);
+    frames(&mut h, 2);
+    let preset = h.find_text("Short reflection").expect("preset");
+    h.click_at(preset);
+    frames(&mut h, 2);
+    let effects = |h: &TestHarness| {
+        let slide = h.editor.session.course.slide("sl1").expect("slide");
+        match &slide.object("pic").expect("pic").0.kind {
+            ObjectKind::Image {
+                reflection,
+                soft_edge,
+                ..
+            } => (reflection.clone(), *soft_edge),
+            _ => (None, None),
+        }
+    };
+    let (reflection, _) = effects(&h);
+    assert!((reflection.expect("reflection").size - 0.4).abs() < 1e-6);
+    // Soft edges: reopen the menu, as the first pick closed it.
+    let target = h.find_text("Picture Effects").expect("button");
+    h.click_at(target);
+    frames(&mut h, 2);
+    let target = h.find_text("Soft Edges").expect("Soft Edges entry");
+    h.click_at(target);
+    frames(&mut h, 2);
+    let target = h.find_text("Soft edge 20 px").expect("preset");
+    h.click_at(target);
+    frames(&mut h, 2);
+    assert_eq!(effects(&h).1, Some(20.0));
+    h.editor.run("edit.undo", serde_json::json!({}));
+    assert_eq!(effects(&h).1, None);
+    assert!(effects(&h).0.is_some());
+}
+
+#[test]
+fn reset_picture_also_clears_reflection_and_soft_edge() {
+    let mut h = harness(None);
+    h.editor.run(
+        "image.set_style",
+        serde_json::json!({ "slide": "sl1", "object": "pic",
+            "reflection": { "size": 0.5 }, "soft_edge": 9 }),
+    );
+    select(&mut h, "pic");
+    let before = h.editor.session.course.clone();
+    super::contextual::run(&mut h.editor, ContextOp::ResetPicture, &mut Vec::new());
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    assert!(matches!(
+        &slide.object("pic").expect("pic").0.kind,
+        ObjectKind::Image {
+            reflection: None,
+            soft_edge: None,
+            ..
+        }
+    ));
+    h.editor.run("edit.undo", serde_json::json!({}));
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn change_shape_is_wired_and_keeps_the_shape_format() {
+    let tab = CONTEXT_TABS
+        .iter()
+        .find(|t| t.context == Context::Drawing)
+        .expect("drawing tab");
+    let item = tab
+        .tab
+        .groups
+        .iter()
+        .flat_map(|g| g.items.iter())
+        .find(|i| i.id == "drawing_fmt.change_shape")
+        .expect("change shape control");
+    assert!(!matches!(
+        item.action,
+        Action::NotYet(_) | Action::NotPlanned(_)
+    ));
+    let mut h = harness(None);
+    select(&mut h, "pic");
+    assert!(super::contextual::available(&h.editor, ContextOp::ChangeShape).is_err());
+    select(&mut h, "box");
+    assert!(super::contextual::available(&h.editor, ContextOp::ChangeShape).is_ok());
+    h.editor.run(
+        "shape.change_kind",
+        serde_json::json!({ "slide": "sl1", "object": "box", "shape": "ellipse" }),
+    );
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    assert!(matches!(
+        &slide.object("box").expect("box").0.kind,
+        ObjectKind::Shape { shape: ShapeKind::Ellipse, fill, .. } if fill.0 == "#112233"
     ));
 }

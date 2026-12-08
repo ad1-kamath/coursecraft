@@ -5,7 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor and player**
-- Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Agents and the command line can use `image.set_style`.
+- Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Picture Effects now also has Reflection and Soft Edges (presets, and exact size, opacity, gap, blur and feather width in the Format panel), and Shape Format › Change Shape swaps a shape's geometry while keeping its fill, outline, effects and text. Agents and the command line can use `image.set_style`.
 
 ## 0.9.0
 

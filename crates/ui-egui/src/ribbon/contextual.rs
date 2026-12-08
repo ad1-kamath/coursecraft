@@ -149,6 +149,10 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             _ => Err("Select one freeform shape"),
         },
+        ContextOp::ChangeShape => need(
+            matches!(kind, Some(ObjectKind::Shape { .. })),
+            "Select one shape",
+        ),
         ContextOp::Crop
         | ContextOp::ResetPicture
         | ContextOp::PictureBrightness
@@ -712,6 +716,33 @@ pub fn spotlight_shapes_menu(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
+/// Change Shape ▾: the shape gallery. One `shape.change_kind` per pick.
+pub fn change_shape_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, object)) = one(editor) else {
+        return;
+    };
+    let ObjectKind::Shape { shape, .. } = &object.kind else {
+        return;
+    };
+    let (slide_id, id, current) = (slide.id.clone(), object.id.clone(), *shape);
+    let mut picked = None;
+    let output = crate::shape_gallery::show_shape_gallery_masks(
+        ui,
+        &mut editor.ui.shape_gallery_query,
+        Some(current),
+        &mut |pick| picked = Some(pick),
+    );
+    editor.ui.shape_gallery_rects = output.icons;
+    editor.ui.shape_gallery_search_rect = output.search_rect;
+    if let Some(crate::shape_gallery::GalleryPick::Shape(kind)) = picked {
+        editor.run(
+            "shape.change_kind",
+            json!({ "slide": slide_id, "object": id, "shape": kind }),
+        );
+        ui.close();
+    }
+}
+
 /// Easing of the Reveal or Hide.
 pub fn spotlight_easing_menu(editor: &mut Editor, ui: &mut Ui, motion: Motion) {
     let current = spotlight_animation(editor, motion).map(|a| a.easing);
@@ -971,7 +1002,8 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::PictureRecolor
         | ContextOp::PictureShape
         | ContextOp::PictureBorder
-        | ContextOp::PictureEffects => {}
+        | ContextOp::PictureEffects
+        | ContextOp::ChangeShape => {}
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
             if let Some(t) = table(editor) {
                 let (key, n) = if op == ContextOp::TableDistributeRows {
@@ -1085,10 +1117,17 @@ fn reset_picture(editor: &mut Editor) {
     let Some((slide, o)) = one(editor) else {
         return;
     };
-    let ObjectKind::Image { src, adjust, .. } = &o.kind else {
+    let ObjectKind::Image {
+        src,
+        adjust,
+        reflection,
+        soft_edge,
+        ..
+    } = &o.kind
+    else {
         return;
     };
-    let has_adjust = adjust.is_some();
+    let has_adjust = adjust.is_some() || reflection.is_some() || soft_edge.is_some();
     let (slide, id, frame, src) = (slide.id.clone(), o.id.clone(), o.frame, src.clone());
     let mut params = json!({ "slide": slide, "object": id, "crop": null });
     if let Some((w, h)) = editor.natural_image_size(&src)
@@ -1100,8 +1139,11 @@ fn reset_picture(editor: &mut Editor) {
         params["frame"] = json!(Rect { w, h, ..frame });
     }
     if has_adjust {
-        // Crop, size and adjustments go back together: one undo step.
-        let clear = json!({ "slide": slide, "object": id, "adjust": null });
+        // Crop, size, adjustments, reflection and soft edge go back together: one undo step.
+        let clear = json!({
+            "slide": slide, "object": id,
+            "adjust": null, "reflection": null, "soft_edge": null
+        });
         editor.run_batch(&[
             ("object.set_crop".to_owned(), params),
             ("image.set_style".to_owned(), clear),

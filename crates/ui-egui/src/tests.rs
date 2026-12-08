@@ -8980,6 +8980,8 @@ fn image_object(src: &str) -> Object {
         name: String::new(),
         kind: ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: src.to_owned(),
             alt: "Picture".to_owned(),
             crop: None,
@@ -9028,6 +9030,8 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
             name: String::new(),
             kind: ObjectKind::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 src: "photo.png".to_owned(),
                 alt: String::new(),
                 crop: None,
@@ -9438,6 +9442,8 @@ fn inspector_reset_clears_the_crop_and_restores_the_scale() {
     };
     object.kind = ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "photo.png".to_owned(),
         alt: "Picture".to_owned(),
         crop: Some(coursecraft_course::CropRect {

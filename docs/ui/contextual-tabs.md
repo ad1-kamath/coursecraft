@@ -50,7 +50,7 @@ Modes replace the tab strip:
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Insert Shapes | shape gallery | G | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
-| | Change Shape | SS | `object.update` `{shape}` | ⛔ | keep size and format, change geometry |
+| | Change Shape | SS | `shape.change_kind` | ✅ | the closed shapes of the shape gallery; keeps frame, fill, fill style, outline, effects and text; the shape's adjustment values go back to the new kind's defaults; refused when the shape holds text and the new kind is a line; one undo step |
 | | Edit Points | S | `ContextOp::EditPoints` | ✅ | a freeform (path) selected; not a `bezier` path (an imported vector graphic), which is moved and resized by its frame |
 | | Text Box | S | `object.add` `{text}` | ✅ | |
 | Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Shape Style panel, which sets fill, outline and effects |
@@ -93,12 +93,12 @@ already creates them (M29), check the set matches.
 | | Contrast | SS | `image.set_style` `{adjust}` | ✅ | as Brightness (`contrast` in code is the accessibility checker) |
 | | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from the Format inspector (`course.recolor`) |
 | | Replace Picture | SS | `object.update` `{src}` | ✅ | from a file (▾ From Media Library ⛔); a picture of another shape opens the Replace picture dialog (`replace_crop.rs`): Crop to fit (drag and size the kept area, `{crop}`) or Keep picture's shape (`object.set_frame`), one undo step |
-| | Reset Picture | SS | `object.set_crop` (clear) + reset size, `image.set_style` `{adjust: null}` | ✅ | clears the crop and the adjustments, back to the picture's own size; one undo step |
+| | Reset Picture | SS | `object.set_crop` (clear) + reset size, `image.set_style` `{adjust, reflection, soft_edge: null}` | ✅ | clears the crop, the adjustments, the reflection and the soft edge, back to the picture's own size; one undo step |
 | | Save as Picture | S | `ui:media.export` | ✅ | saves the picture file to disk (a download on the web) |
 | Picture Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | frames, bevels: needs picture style presets |
 | | Picture Shape | SS | `image.set_style` `{shape}` | ✅ | the closed shapes of the shape gallery as a mask; "Rectangle (no shape)" removes it |
 | | Picture Border | SS | `image.set_style` `{outline}` | ✅ | colours (course accent first), Weight, Dashes, No Border, Options… |
-| | Picture Effects | SS | `image.set_style` `{shadow, glow}` | 🟡 | Shadow and Glow presets and Options…; Reflection and Soft Edges arrive with M83 step A2 | |
+| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge}` | ✅ | Shadow, Glow, Reflection (five presets) and Soft Edges (five widths) and Options… (the Format inspector has the exact values) |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Zoom Picture | L | `object.update` `{zoom_on_click}` | ⛔ | learner clicks to enlarge |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |

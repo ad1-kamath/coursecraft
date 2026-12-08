@@ -3,6 +3,7 @@
 mod charts_tables;
 mod controls;
 mod effects;
+mod picture_fx;
 mod shapes;
 
 pub(crate) use charts_tables::{cell_text_rect, fraction_rect, table_owner_grid};
@@ -386,7 +387,14 @@ fn effect_margin(item: &DrawItem, scale: f32) -> f32 {
         .glow
         .as_ref()
         .map_or(0.0, |glow| glow.size.max(0.0) * scale);
-    shadow.max(glow).max(0.0)
+    let reflection = match &item.visual {
+        Visual::Image {
+            reflection: Some(r),
+            ..
+        } => (r.gap + r.size * item.rect.height()).max(0.0) * scale,
+        _ => 0.0,
+    };
+    shadow.max(glow).max(reflection).max(0.0)
 }
 
 /// Paint slide draw items through a [`SlideTransform`], optionally shifted by `offset`.
@@ -1259,6 +1267,7 @@ fn paint_single_item(
                             op,
                             &mut media,
                             None,
+                            None,
                         );
                     }
                     Some(style) => {
@@ -1462,6 +1471,7 @@ fn paint_single_item(
                             item.dimmed,
                             op,
                             &mut media,
+                            None,
                             None,
                         );
                     }
@@ -1729,8 +1739,11 @@ fn paint_single_item(
             outline,
             shape,
             adjust,
+            reflection,
+            soft_edge,
         } => {
             let shape_kind = shape.unwrap_or(ShapeKind::Rectangle);
+            let fx = picture_fx::fx_for(*soft_edge, reflection.as_ref(), scale, screen_rect.size());
             if let Some(shadow) = &item.shadow {
                 paint_shape_effect(
                     &item_painter,
@@ -1777,6 +1790,7 @@ fn paint_single_item(
                     op,
                     &mut media,
                     adjust.as_ref(),
+                    Some(&fx),
                 );
             } else if let Some((ref mut cache, source)) = media {
                 let target_px = image_target_px(screen_rect, painter.pixels_per_point());
@@ -1792,7 +1806,18 @@ fn paint_single_item(
                         if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, *crop) {
                             let window = crop.unwrap_or(FULL_UV);
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
-                            item_painter.image(texture.id(), dest_rect, window, tint);
+                            if fx.is_active() {
+                                picture_fx::paint_rect_picture(
+                                    &item_painter,
+                                    texture.id(),
+                                    dest_rect,
+                                    window,
+                                    tint,
+                                    &fx,
+                                );
+                            } else {
+                                item_painter.image(texture.id(), dest_rect, window, tint);
+                            }
                             drawn_texture = true;
                         }
                     }
