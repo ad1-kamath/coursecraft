@@ -918,6 +918,7 @@ mod m77_question_layout_tests;
 mod m78_validation_tests;
 #[cfg(test)]
 mod m83_picture_adjust_tests;
+#[cfg(test)]
 mod m83b_bullet_tests;
 #[cfg(test)]
 mod outline_tests;
