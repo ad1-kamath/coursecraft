@@ -25,6 +25,7 @@ mod fonts_used;
 pub mod issue_path;
 pub mod logic_guard;
 mod media;
+mod media_edit;
 mod model;
 mod named_styles;
 pub mod outline;
@@ -68,6 +69,10 @@ pub use media::{
     MediaOwner, MediaRef, MediaRole, MediaScope, SlideContainer, font_licence_keys, media_url,
     percent_encode_url_path, referenced_media_keys, visit_course_media, visit_object_media,
     visit_slide_media,
+};
+pub use media_edit::{
+    MAX_GAIN, MAX_MEDIA_EDIT_DURATION_MS, MAX_MEDIA_EDITS, MAX_SILENCE_MS, MediaEdit,
+    validate_media_edits,
 };
 pub use named_styles::{
     BUILTIN_TEXT_STYLES, StyleLink, all_text_styles, apply_named_style, builtin_text_style,
@@ -987,6 +992,8 @@ mod m83_picture_adjust_tests;
 mod m83b_bullet_tests;
 #[cfg(test)]
 mod m83c_tests;
+#[cfg(test)]
+mod m85_media_edit_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

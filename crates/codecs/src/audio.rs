@@ -192,7 +192,7 @@ fn encode(buf: &AudioBuffer, codec: AudioCodec, s: &AudioSettings) -> Result<Enc
     }
 }
 
-fn encode_file(
+pub(crate) fn encode_file(
     buf: &AudioBuffer,
     format: EncodeFormat,
     wanted: u32,
