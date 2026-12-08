@@ -168,7 +168,7 @@ Shown when the Course Map view tab is active.
 | | Font Colour | SS | `text.style_range` `{color}` | ✅ | a bar under the icon shows the last colour picked (the theme accent at first); the main part applies it, ▾ opens the inspector's colour picker (`properties::color_picker_body`): eyedropper, palette, theme and recent swatches, colour wheel (one change per drag) |
 | | Spelling | S | `ui:spellCheck` | ✅ | `spell_check.rs` |
 | | ↘ Font | — | `UiAction::PanelAt(Text, Font)` | ✅ | opens the Text settings panel at Font ([panels.md](panels.md)) |
-| Paragraph ↘ | Bullets | SS | `text.set_paragraphs` `{list, bullet, bullet_icon, bullet_scale, bullet_color}` | ✅ | split: the main part toggles; ▾ None, 12 ready styles drawn by the renderer, Recently used, and Bullets and Numbering… (window: styles, Symbol…, Icon…, size, colour, indents, live preview) |
+| Paragraph ↘ | Bullets | SS | `text.set_paragraphs` `{list, bullet, bullet_icon, bullet_scale, bullet_color}` | ✅ | split: the main part toggles; the Text panel's Paragraph row has a Bullet… button for the same window; ▾ None, 12 ready styles drawn by the renderer, Recently used, and Bullets and Numbering… (window: styles, Symbol…, Icon…, size, colour, indents, live preview) |
 | | Numbering | SS | `text.set_paragraphs` `{list, number_scheme, start_at}` | ✅ | split: the main part toggles; ▾ the 16 schemes with samples, Start at and Bullets and Numbering… |
 | | Decrease / Increase Indent | S | `text.set_paragraphs` `{level}` | ✅ | levels 0–4 |
 | | Line Spacing | SS | `text.set_paragraphs` `{line_spacing}`, `{line_height}` | ✅ | ▾ 1.0–3.0, then Exactly and At least with a height in px |
@@ -210,7 +210,7 @@ Shown when the Course Map view tab is active.
 | Text | Text Box | LS | `object.add` `{text}` | ✅ | |
 | | Table | LS | `object.add` `{table}` | ✅ | grid picker on ▾ |
 | | Slide Number | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
-| | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`, 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
+| | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
 | | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
 | | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | Interactive Objects | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles |

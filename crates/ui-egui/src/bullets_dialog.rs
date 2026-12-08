@@ -142,10 +142,15 @@ impl Draft {
     fn fields(&self) -> Json {
         let mut f = json!({
             "bullet_scale": self.scale(),
-            "bullet_color": self.color_value(),
             "margin_left": self.margin_left,
             "indent": self.indent,
         });
+        // Half-typed text in the Colour field leaves the colour alone.
+        if self.color.trim().is_empty() {
+            f["bullet_color"] = Json::Null;
+        } else if let Some(color) = self.color_value() {
+            f["bullet_color"] = json!(color);
+        }
         match self.tab {
             Tab::Bulleted => {
                 f["list"] = json!("bullet");
@@ -384,10 +389,19 @@ pub fn ready_choices() -> Vec<BulletChoice> {
         .collect()
 }
 
-fn unit_field(ui: &mut Ui, value: &mut Option<f32>, unit: crate::text_units::TextUnit) {
+fn unit_field(
+    ui: &mut Ui,
+    value: &mut Option<f32>,
+    unit: crate::text_units::TextUnit,
+    allow_negative: bool,
+) {
     let mut shown = unit.to_display(value.unwrap_or(0.0));
-    let range = unit.to_display(-coursecraft_course::PARAGRAPH_MARGIN_MAX)
-        ..=unit.to_display(coursecraft_course::PARAGRAPH_MARGIN_MAX);
+    let lowest = if allow_negative {
+        -coursecraft_course::PARAGRAPH_MARGIN_MAX
+    } else {
+        0.0
+    };
+    let range = unit.to_display(lowest)..=unit.to_display(coursecraft_course::PARAGRAPH_MARGIN_MAX);
     let response = ui.add(
         egui::DragValue::new(&mut shown)
             .range(range)
@@ -497,10 +511,10 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                         });
                         ui.end_row();
                         ui.label(tl!("Text starts at"));
-                        ui.horizontal(|ui| unit_field(ui, &mut draft.margin_left, unit));
+                        ui.horizontal(|ui| unit_field(ui, &mut draft.margin_left, unit, false));
                         ui.end_row();
                         ui.label(tl!("Marker position"));
-                        ui.horizontal(|ui| unit_field(ui, &mut draft.indent, unit));
+                        ui.horizontal(|ui| unit_field(ui, &mut draft.indent, unit, true));
                         ui.end_row();
                     });
                 ui.add_space(coursecraft_render::SPACE_SM);
@@ -530,17 +544,22 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
     if want_icon {
         crate::icon_ui::open_bullet_picker(editor);
     }
+    let mut applied = false;
     if apply {
         let draft = editor.ui.insert_text.bullets.draft.clone();
         let change = crate::text_format::Change::Bullets(draft.fields());
-        if crate::text_format::apply(editor, &change)
+        applied = crate::text_format::apply(editor, &change);
+        if applied
             && draft.tab == Tab::Bulleted
             && let Some(choice) = draft.bullet
         {
             editor.ui.insert_text.bullets.note_recent(choice);
+        } else if !applied {
+            // Keep the window open so the author's choices are not lost.
+            editor.set_status(tl!("Could not apply the bullets. Check the values."));
         }
     }
-    if apply || cancel || !open {
+    if applied || cancel || !open {
         close(editor);
     }
 }

@@ -248,6 +248,7 @@ pub fn insert_slide_number(editor: &mut crate::Editor, of_total: bool) -> bool {
 pub fn open_symbol_picker(editor: &mut crate::Editor) {
     editor.ui.insert_text.symbol_open = true;
     editor.ui.insert_text.symbol_for_bullet = false;
+    editor.ui.insert_text.symbol_group = 0;
 }
 
 /// Open the Symbol window to pick a bullet: it adds the symbol-font tabs and its button
@@ -266,6 +267,7 @@ pub(crate) fn close_bullet_pickers(editor: &mut crate::Editor) {
     if state.symbol_for_bullet {
         state.symbol_open = false;
         state.symbol_for_bullet = false;
+        state.symbol_group = 0;
         state.symbol_rect = None;
     }
     crate::icon_ui::close_bullet_picker(editor);
@@ -551,6 +553,7 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     }
     if close || !open {
         editor.ui.insert_text.symbol_for_bullet = false;
+        editor.ui.insert_text.symbol_group = 0;
         editor.ui.insert_text.symbol_open = false;
         editor.ui.insert_text.symbol_rect = None;
     }

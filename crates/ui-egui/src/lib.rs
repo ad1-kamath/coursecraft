@@ -4006,6 +4006,9 @@ impl Editor {
         let mut content = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         content.set_clip_rect(rect.intersect(ui.clip_rect()));
         properties::show_properties_panel(self, &mut content, docked);
+        if std::mem::take(&mut self.ui.properties.open_bullets) {
+            bullets_dialog::open(self);
+        }
         ui.allocate_rect(rect, egui::Sense::hover());
     }
 

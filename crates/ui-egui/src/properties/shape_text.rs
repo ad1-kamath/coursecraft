@@ -2572,6 +2572,13 @@ pub(super) fn show_paragraph_controls(
                 action_to_run = Some(("text.set_paragraphs", params));
             }
         }
+        if ui
+            .button(crate::tl!("Bullet…"))
+            .on_hover_text(crate::tl!("Bullets and Numbering…"))
+            .clicked()
+        {
+            props.open_bullets = true;
+        }
     });
 
     inspector_row(ui, "Indent", |ui| {

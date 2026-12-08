@@ -2705,6 +2705,7 @@ pub fn inline_edit_layout_job_with_wrap(
 /// editor's laid-out text at `galley_pos`; each marker sits on its paragraph's first row.
 /// Only left-aligned text gets markers (the editor indents the first line only).
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn inline_edit_markers(
     ctx: &Context,
     scale: f32,
