@@ -9534,6 +9534,7 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
             adjust: None,
             reflection: None,
             soft_edge: None,
+            frame: None,
             src: "media/a.png".to_owned(),
             alt: String::new(),
             crop: Some(crop),

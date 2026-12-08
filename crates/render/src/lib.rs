@@ -22,6 +22,7 @@ pub mod design;
 pub mod drawer;
 pub mod focus;
 pub mod font;
+pub mod frame_layout;
 pub mod icons;
 pub mod layout;
 pub mod lottie;
@@ -33,6 +34,7 @@ pub mod paint;
 pub mod path_geometry;
 pub mod picture_adjust;
 pub mod player_frame;
+pub mod sample_picture;
 pub mod sequence;
 pub mod shape_fill;
 pub mod shape_geometry;
@@ -69,6 +71,8 @@ mod m69_marker_tests;
 mod m76_master_click_tests;
 #[cfg(test)]
 mod m77_question_layout_tests;
+#[cfg(test)]
+mod m83_frames_render_tests;
 #[cfg(test)]
 mod m83_picture_adjust_render_tests;
 #[cfg(test)]
@@ -143,6 +147,10 @@ pub use font::{
     font_epoch, font_weights, install_course_fonts, install_fonts, set_system_font_provider,
     slide_font, slide_font_named, slide_font_styled, slide_font_weighted, system_face_family,
     system_weight_family, undrawable_chars,
+};
+pub use frame_layout::{
+    FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_overhang,
+    seed_for_id,
 };
 pub use icons::{Icon, icon, icon_fill, icon_text};
 pub use layout::SlideTransform;

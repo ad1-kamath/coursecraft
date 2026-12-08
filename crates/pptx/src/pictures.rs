@@ -382,6 +382,7 @@ pub(crate) fn process_picture(
             adjust: None,
             reflection: None,
             soft_edge: None,
+            frame: None,
             src: safe_src,
             alt,
             crop,

@@ -1,0 +1,376 @@
+//! Designer picture frames: layout rules, every kind paints, seeded shapes are stable,
+//! and a few pixel checks. `COURSECRAFT_FRAME_SHEET=<path>` also writes a contact sheet.
+
+use coursecraft_course::{Course, FrameKind};
+use egui::{Rect, pos2};
+use serde_json::{Value, json};
+
+use crate::frame_layout::{
+    MIN_CONTENT_FRACTION, blob_outline, frame_content_rect, frame_metrics, seed_for_id,
+    torn_paper_outline,
+};
+use crate::offscreen::{RenderMode, RenderOptions, RgbaImage, encode_png, render_slide_rgba};
+use crate::sample_picture::{SAMPLE_PICTURE_KEY, SampleMedia};
+
+fn object(id: &str, kind: FrameKind, x: f32, y: f32, w: f32, h: f32, extra: Value) -> Value {
+    let mut o = json!({
+        "id": id,
+        "frame": { "x": x, "y": y, "w": w, "h": h },
+        "kind": { "type": "image", "src": SAMPLE_PICTURE_KEY, "alt": "Sample",
+                  "frame": { "kind": kind.id() } }
+    });
+    if let Some(map) = extra.as_object() {
+        for (k, v) in map {
+            if k == "style" {
+                if let Some(style) = v.as_object() {
+                    for (sk, sv) in style {
+                        if sk == "frame" {
+                            for (fk, fv) in sv.as_object().into_iter().flatten() {
+                                o["kind"]["frame"][fk] = fv.clone();
+                            }
+                        } else {
+                            o["kind"][sk] = sv.clone();
+                        }
+                    }
+                }
+            } else {
+                o[k] = v.clone();
+            }
+        }
+    }
+    o
+}
+
+fn course(w: u32, h: u32, objects: Vec<Value>) -> Course {
+    course_on(w, h, "#FFFFFF", objects)
+}
+
+fn course_on(w: u32, h: u32, background: &str, objects: Vec<Value>) -> Course {
+    let json = json!({
+        "schema_version": 1, "id": "fr", "title": "Frames",
+        "slide_size": { "w": w, "h": h },
+        "scenes": [{ "id": "s1", "title": "Scene", "slides": [{
+            "id": "slide1", "title": "Slide", "background": background, "duration_ms": 3000,
+            "objects": objects
+        }] }]
+    });
+    Course::from_json(&json.to_string()).expect("valid course")
+}
+
+fn render(c: &Course, width: u32) -> RgbaImage {
+    let opts = RenderOptions {
+        width,
+        mode: RenderMode::Player,
+        layers: Vec::new(),
+        at_ms: Some(1000),
+    };
+    render_slide_rgba(c, "slide1", &opts, &SampleMedia).expect("render")
+}
+
+fn px(img: &RgbaImage, x: u32, y: u32) -> [u8; 3] {
+    let i = ((y * img.width + x) * 4) as usize;
+    [img.pixels[i], img.pixels[i + 1], img.pixels[i + 2]]
+}
+
+#[test]
+fn the_content_rect_is_never_below_forty_percent_on_either_axis() {
+    let sizes = [
+        (400.0, 300.0),
+        (1000.0, 40.0),
+        (40.0, 1000.0),
+        (30.0, 30.0),
+        (6.0, 4.0),
+        (3000.0, 20.0),
+        (0.5, 0.5),
+        (200.0, 200.0),
+    ];
+    for kind in FrameKind::ALL {
+        for (w, h) in sizes {
+            for thickness in [0.25, 1.0, 3.0, f32::NAN, 1.0e9] {
+                let outer = Rect::from_min_size(pos2(10.0, 20.0), egui::vec2(w, h));
+                let m = frame_metrics(kind, outer, thickness);
+                assert!(
+                    m.content.width() >= outer.width() * MIN_CONTENT_FRACTION - 1e-3,
+                    "{kind:?} {w}x{h} t{thickness}: {:?}",
+                    m.content
+                );
+                assert!(
+                    m.content.height() >= outer.height() * MIN_CONTENT_FRACTION - 1e-3,
+                    "{kind:?} {w}x{h} t{thickness}: {:?}",
+                    m.content
+                );
+                assert!(outer.contains_rect(m.content.expand(-1e-3).intersect(m.content)));
+                assert_eq!(m.content, frame_content_rect(kind, outer, thickness));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_content_rect_scales_with_the_frame() {
+    for kind in FrameKind::ALL {
+        let small = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(160.0, 120.0));
+        let big = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(480.0, 360.0));
+        let a = frame_content_rect(kind, small, 1.0);
+        let b = frame_content_rect(kind, big, 1.0);
+        assert!((b.width() - a.width() * 3.0).abs() < 0.05, "{kind:?}");
+        assert!((b.min.x - a.min.x * 3.0).abs() < 0.05, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_frame_keeps_the_picture_inside_and_gives_it_less_room_than_no_frame() {
+    let outer = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(400.0, 300.0));
+    for kind in FrameKind::ALL {
+        let c = frame_content_rect(kind, outer, 1.0);
+        assert!(outer.contains_rect(c), "{kind:?}");
+    }
+    let mat = frame_content_rect(FrameKind::GalleryMat, outer, 1.0);
+    assert!((mat.min.x - 33.0).abs() < 0.01, "{mat:?}");
+    let thick = frame_content_rect(FrameKind::GalleryMat, outer, 2.0);
+    assert!(thick.width() < mat.width());
+}
+
+#[test]
+fn a_degenerate_rect_comes_back_unchanged() {
+    for r in [
+        Rect::from_min_size(pos2(5.0, 5.0), egui::vec2(0.0, 10.0)),
+        Rect::from_min_size(pos2(f32::NAN, 5.0), egui::vec2(10.0, 10.0)),
+    ] {
+        let m = frame_metrics(FrameKind::Phone, r, 1.0);
+        assert_eq!(m.unit, 0.0);
+    }
+}
+
+#[test]
+fn seeded_shapes_are_stable_and_follow_the_seed() {
+    assert_eq!(seed_for_id("pic-1"), seed_for_id("pic-1"));
+    assert_ne!(seed_for_id("pic-1"), seed_for_id("pic-2"));
+    // A fixed value pins the hash across toolchains.
+    assert_eq!(seed_for_id("a"), 0xaf63_dc4c_8601_ec8c);
+    let r = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(300.0, 200.0));
+    let a = blob_outline(r, seed_for_id("x"));
+    assert_eq!(a, blob_outline(r, seed_for_id("x")));
+    assert_ne!(a, blob_outline(r, seed_for_id("y")));
+    for (x, y) in &a {
+        let (dx, dy) = ((x - 150.0) / 150.0, (y - 100.0) / 100.0);
+        assert!(dx * dx + dy * dy <= 1.0001, "inside the ellipse");
+        assert!(dx * dx + dy * dy >= 0.5, "never pinched");
+    }
+    let t = torn_paper_outline(r, 200.0, seed_for_id("x"));
+    assert_eq!(t, torn_paper_outline(r, 200.0, seed_for_id("x")));
+    assert_ne!(t, torn_paper_outline(r, 200.0, seed_for_id("y")));
+    assert!(t.len() >= 16 && t.len() <= 400);
+    for (x, y) in &t {
+        assert!((0.0..=300.0).contains(x) && (0.0..=200.0).contains(y));
+    }
+    // The same object id gives the same pixels in two renders.
+    let c = course(
+        400,
+        300,
+        vec![object(
+            "same",
+            FrameKind::TornPaper,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({}),
+        )],
+    );
+    assert_eq!(render(&c, 400).pixels, render(&c, 400).pixels);
+}
+
+#[test]
+fn every_frame_paints_with_turns_flips_dimming_and_hostile_sizes() {
+    for kind in FrameKind::ALL {
+        for (x, y, w, h, rot, flip) in [
+            (100.0, 100.0, 300.0, 200.0, 0.0, false),
+            (100.0, 100.0, 300.0, 200.0, 37.0, true),
+            (100.0, 100.0, 40.0, 30.0, 90.0, false),
+            (100.0, 100.0, 1.0, 1.0, 0.0, true),
+            (100.0, 100.0, 0.0, 0.0, 12.0, false),
+            (100.0, 100.0, 0.001, 700.0, 0.0, false),
+            (100.0, 100.0, 4000.0, 2.0, 0.0, false),
+            (-300.0, -300.0, 900.0, 900.0, 200.0, false),
+            (100.0, 100.0, 99999.0, 99999.0, 10.0, true),
+        ] {
+            let thicknesses: &[f32] = if w == 300.0 {
+                &[0.25, 1.0, 3.0]
+            } else {
+                &[1.0]
+            };
+            for &thickness in thicknesses {
+                let c = course(
+                    640,
+                    480,
+                    vec![object(
+                        "p",
+                        kind,
+                        x,
+                        y,
+                        w,
+                        h,
+                        json!({ "rotation": rot, "flip_h": flip, "flip_v": flip,
+                                "style": { "frame": { "thickness": thickness },
+                                           "soft_edge": 1.0e9,
+                                           "reflection": { "size": 1.0, "opacity": 1.0, "gap": 5 } } }),
+                    )],
+                );
+                let _ = render(&c, 320);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_frame_changes_the_pixels_and_the_picture_sits_in_the_content_rect() {
+    let plain = course(
+        400,
+        300,
+        vec![json!({
+            "id": "p", "frame": { "x": 50, "y": 50, "w": 300, "h": 200 },
+            "kind": { "type": "image", "src": SAMPLE_PICTURE_KEY, "alt": "Sample" }
+        })],
+    );
+    let framed = course(
+        400,
+        300,
+        vec![object(
+            "p",
+            FrameKind::GalleryMat,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({}),
+        )],
+    );
+    let (a, b) = (render(&plain, 400), render(&framed, 400));
+    assert_ne!(a.pixels, b.pixels);
+    // Gallery mat: moulding is dark at the very edge, the mat off-white just inside it,
+    // and the picture (blue sky) starts at the content rect, 22 px in.
+    let edge = px(&b, 52, 150);
+    assert!(edge[0] < 90, "dark moulding: {edge:?}");
+    let mat = px(&b, 50 + 14, 150);
+    assert!(mat[0] > 225 && mat[1] > 220, "mat: {mat:?}");
+    let sky = px(&b, 200, 50 + 25);
+    assert!(sky[2] > sky[0] + 40, "blue sky inside the mat: {sky:?}");
+    // Without a frame the sky starts at the object's top edge.
+    assert!(px(&a, 200, 52)[2] > px(&a, 200, 52)[0] + 40);
+}
+
+#[test]
+fn the_frame_colour_and_accent_change_what_is_drawn() {
+    let base = |style: Value| {
+        render(
+            &course(
+                400,
+                300,
+                vec![object(
+                    "p",
+                    FrameKind::OffsetBlock,
+                    40.0,
+                    40.0,
+                    300.0,
+                    200.0,
+                    json!({ "style": style }),
+                )],
+            ),
+            400,
+        )
+    };
+    let red = base(json!({ "frame": { "accent": "#D01010" } }));
+    let green = base(json!({ "frame": { "accent": "#10A030" } }));
+    // The block shows to the right of the picture (picture ends at x = 40 + 300 - 18).
+    let (r, g) = (px(&red, 335, 150), px(&green, 335, 150));
+    assert!(r[0] > 150 && r[1] < 80, "{r:?}");
+    assert!(g[1] > 120 && g[0] < 80, "{g:?}");
+}
+
+#[test]
+fn a_neon_frame_has_a_dark_plate_and_a_bright_line() {
+    let c = course(
+        400,
+        300,
+        vec![object(
+            "p",
+            FrameKind::Neon,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({ "style": { "frame": { "accent": "#00E0FF" } } }),
+        )],
+    );
+    let img = render(&c, 400);
+    assert!(px(&img, 53, 53)[0] < 60, "plate: {:?}", px(&img, 53, 53));
+    let line = (60..90)
+        .map(|x| px(&img, x, 150))
+        .max_by_key(|p| u32::from(p[1]) + u32::from(p[2]));
+    let line = line.expect("pixels");
+    assert!(line[2] > 200, "bright accent line: {line:?}");
+}
+
+#[test]
+fn the_contact_sheet_is_written_when_asked() {
+    let Ok(path) = std::env::var("COURSECRAFT_FRAME_SHEET") else {
+        return;
+    };
+    let (cw, ch, gap) = (240.0_f32, 170.0_f32, 40.0_f32);
+    let mut objects = Vec::new();
+    for (i, kind) in FrameKind::ALL.iter().enumerate() {
+        let (col, row) = ((i % 6) as f32, (i / 6) as f32);
+        objects.push(object(
+            &format!("f{i}"),
+            *kind,
+            gap + col * (cw + gap),
+            gap + row * (ch + gap),
+            cw,
+            ch,
+            json!({}),
+        ));
+    }
+    // Row 4: awkward cases.
+    let y = gap + 3.0 * (ch + gap);
+    let cases: [(FrameKind, f32, f32, f32, Value); 6] = [
+        (
+            FrameKind::InstantPhoto,
+            200.0,
+            170.0,
+            0.0,
+            json!({ "rotation": 10 }),
+        ),
+        (
+            FrameKind::Laptop,
+            240.0,
+            170.0,
+            0.0,
+            json!({ "flip_h": true }),
+        ),
+        (FrameKind::Stamp, 70.0, 50.0, 0.0, json!({})),
+        (FrameKind::Phone, 100.0, 190.0, 0.0, json!({})),
+        (FrameKind::FilmStrip, 240.0, 60.0, 0.0, json!({})),
+        (
+            FrameKind::SoftCard,
+            240.0,
+            170.0,
+            0.0,
+            json!({ "style": { "frame": { "thickness": 2.0 }, "soft_edge": 14 } }),
+        ),
+    ];
+    for (i, (kind, w, h, _, extra)) in cases.into_iter().enumerate() {
+        objects.push(object(
+            &format!("c{i}"),
+            kind,
+            gap + i as f32 * (cw + gap),
+            y,
+            w,
+            h,
+            extra,
+        ));
+    }
+    let c = course_on(1720, 1000, "#E4E9F0", objects);
+    let img = render(&c, 3440);
+    std::fs::write(path, encode_png(&img).expect("png")).expect("write");
+}

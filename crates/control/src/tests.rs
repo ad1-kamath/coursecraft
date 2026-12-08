@@ -684,6 +684,7 @@ fn m31_06_headless_open_path_course_json_with_sibling_media_saves_to_ccraft() {
         adjust: None,
         reflection: None,
         soft_edge: None,
+        frame: None,
         src: "hero.png".to_owned(),
         alt: "Hero".to_owned(),
         crop: None,

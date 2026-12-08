@@ -354,6 +354,20 @@ pub enum ReviewMark {
     MissedCorrect,
 }
 
+/// A designer picture frame with its colours parsed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedFrame {
+    pub kind: coursecraft_course::FrameKind,
+    /// The frame colour; `None` takes the kind's default.
+    pub color: Option<egui::Color32>,
+    /// The accent; `None` takes the theme's accent.
+    pub accent: Option<egui::Color32>,
+    /// Thickness multiplier, `0.25..=3`.
+    pub thickness: f32,
+    /// A stable number from the object's id, for the seeded shapes.
+    pub seed: u64,
+}
+
 /// Resolved presentation of a slide item.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Visual {
@@ -409,6 +423,8 @@ pub enum Visual {
         reflection: Option<coursecraft_course::Reflection>,
         /// Feather width at the picture's edge in slide pixels.
         soft_edge: Option<f32>,
+        /// Designer frame drawn around the picture.
+        frame: Option<ResolvedFrame>,
     },
     ImagePlaceholder {
         label: String,
@@ -2275,7 +2291,15 @@ fn compose_object_opts(
             adjust,
             reflection,
             soft_edge,
+            frame,
         } => Visual::Image {
+            frame: frame.as_ref().map(|f| ResolvedFrame {
+                kind: f.kind,
+                color: f.color.as_ref().and_then(crate::color::parse_color),
+                accent: f.accent.as_ref().and_then(crate::color::parse_color),
+                thickness: coursecraft_course::clamp_frame_thickness(f.thickness),
+                seed: crate::frame_layout::seed_for_id(&object.id),
+            }),
             reflection: reflection
                 .as_ref()
                 .map(coursecraft_course::Reflection::sanitised),
@@ -2723,6 +2747,7 @@ fn compose_state_extra(
             adjust: None,
             reflection: None,
             soft_edge: None,
+            frame: None,
         },
         coursecraft_course::StateExtraKind::Text {
             text,
