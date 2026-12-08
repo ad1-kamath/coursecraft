@@ -86,6 +86,15 @@ fn number_scheme_tag(scheme: NumberScheme) -> u8 {
         NumberScheme::AlphaUcPeriod => 4,
         NumberScheme::RomanLcPeriod => 5,
         NumberScheme::RomanUcPeriod => 6,
+        NumberScheme::ArabicPlain => 7,
+        NumberScheme::ArabicParenBoth => 8,
+        NumberScheme::AlphaLcParenBoth => 9,
+        NumberScheme::AlphaUcParenR => 10,
+        NumberScheme::AlphaUcParenBoth => 11,
+        NumberScheme::RomanLcParenR => 12,
+        NumberScheme::RomanLcParenBoth => 13,
+        NumberScheme::RomanUcParenR => 14,
+        NumberScheme::RomanUcParenBoth => 15,
     }
 }
 
@@ -242,6 +251,10 @@ struct ParagraphKey {
     bullet_size_bits: Option<u32>,
     number_scheme: Option<u8>,
     start_at: Option<u32>,
+    bullet_icon: Option<coursecraft_course::BulletIcon>,
+    bullet_scale_bits: Option<u32>,
+    margin_left_bits: Option<u32>,
+    indent_bits: Option<u32>,
 }
 
 impl ParagraphKey {
@@ -258,6 +271,10 @@ impl ParagraphKey {
             bullet_size_bits: p.bullet_size.map(f32_bits),
             number_scheme: p.number_scheme.map(number_scheme_tag),
             start_at: p.start_at,
+            bullet_icon: p.bullet_icon.clone(),
+            bullet_scale_bits: p.bullet_scale.map(f32_bits),
+            margin_left_bits: p.margin_left.map(f32_bits),
+            indent_bits: p.indent.map(f32_bits),
         }
     }
 
@@ -273,6 +290,10 @@ impl ParagraphKey {
             && self.bullet_size_bits == p.bullet_size.map(f32_bits)
             && self.number_scheme == p.number_scheme.map(number_scheme_tag)
             && self.start_at == p.start_at
+            && self.bullet_icon == p.bullet_icon
+            && self.bullet_scale_bits == p.bullet_scale.map(f32_bits)
+            && self.margin_left_bits == p.margin_left.map(f32_bits)
+            && self.indent_bits == p.indent.map(f32_bits)
     }
 }
 
@@ -403,6 +424,23 @@ impl BorrowedTextKey<'_> {
                 h.write_u32(start);
             } else {
                 h.write_u8(0);
+            }
+            if let Some(icon) = &p.bullet_icon {
+                h.write_u8(1);
+                h.write_str(&icon.name);
+                h.write_str(&icon.path);
+                h.write_u8(u8::from(icon.even_odd));
+                h.write_u8(icon.style as u8);
+            } else {
+                h.write_u8(0);
+            }
+            for value in [p.bullet_scale, p.margin_left, p.indent] {
+                if let Some(v) = value {
+                    h.write_u8(1);
+                    h.write_u32(f32_bits(v));
+                } else {
+                    h.write_u8(0);
+                }
             }
         }
         h.finish()
@@ -617,14 +655,7 @@ fn translate_laid_text(base: &LaidText, offset: egui::Vec2) -> LaidText {
         .map(|p| LaidParagraph {
             galley: Arc::clone(&p.galley),
             pos: p.pos + offset,
-            marker: p.marker.as_ref().map(|m| LaidMarker {
-                galley: Arc::clone(&m.galley),
-                pos: m.pos + offset,
-                vector: m.vector.map(|vb| VectorBullet {
-                    baseline_y: vb.baseline_y + offset.y,
-                    ..vb
-                }),
-            }),
+            marker: p.marker.as_ref().map(|m| m.translated(offset)),
             indent: p.indent,
             height: p.height,
             underlines: p.underlines.clone(),
@@ -680,6 +711,50 @@ pub struct LaidMarker {
     pub pos: Pos2,
     /// When `Some`, draw this vector symbol instead of `galley`.
     pub vector: Option<VectorBullet>,
+    /// When `Some`, draw this library icon instead of `galley`.
+    pub icon: Option<IconMarker>,
+}
+
+/// A bullet drawn from a library icon (`Paragraph::bullet_icon`).
+#[derive(Debug, Clone)]
+pub struct IconMarker {
+    pub icon: Arc<crate::compose::ResolvedIcon>,
+    /// Screen-space square the icon is fitted into.
+    pub rect: Rect,
+}
+
+impl LaidMarker {
+    /// The marker moved by `offset` (screen space).
+    #[must_use]
+    pub fn translated(&self, offset: egui::Vec2) -> LaidMarker {
+        LaidMarker {
+            galley: Arc::clone(&self.galley),
+            pos: self.pos + offset,
+            vector: self.vector.map(|vb| VectorBullet {
+                baseline_y: vb.baseline_y + offset.y,
+                ..vb
+            }),
+            icon: self.icon.as_ref().map(|i| IconMarker {
+                icon: Arc::clone(&i.icon),
+                rect: i.rect.translate(offset),
+            }),
+        }
+    }
+
+    /// The marker drawn in `color` (a vector bullet or an icon; text takes its colour at paint).
+    #[must_use]
+    pub fn tinted(&self, color: Color32) -> LaidMarker {
+        let mut out = self.clone();
+        if let Some(vb) = &mut out.vector {
+            vb.color = color;
+        }
+        if let Some(i) = &mut out.icon {
+            let mut icon = (*i.icon).clone();
+            icon.fill = color;
+            i.icon = Arc::new(icon);
+        }
+        out
+    }
 }
 
 /// One laid-out paragraph.
@@ -1062,8 +1137,11 @@ fn marker_for(
         ListKind::Bullet => {
             *levels = [LevelState::default(); 5];
             *previous_list = Some(ListKind::Bullet);
-            Some(if let Some(custom) = &style.bullet {
-                custom.clone()
+            Some(if style.bullet_icon.is_some() {
+                // The icon is drawn instead; the glyph only sizes and places the marker.
+                "•".to_owned()
+            } else if let Some(custom) = style.bullet.as_deref().filter(|b| !b.is_empty()) {
+                cap_bullet(custom).to_owned()
             } else {
                 match level_idx % 3 {
                     0 => "•",
@@ -1100,25 +1178,251 @@ fn marker_for(
     }
 }
 
+/// Where one paragraph sits, for placing its marker.
+struct MarkerContext {
+    rect: Rect,
+    scale: f32,
+    shrink: f32,
+    text_indent: f32,
+    top: f32,
+}
+
+/// Lay out the marker of one list paragraph: a text galley, a hand-drawn vector bullet or an
+/// icon, placed on the first line's baseline. `None` when the paragraph's text is invisible.
+fn build_marker(
+    ctx: &Context,
+    at: &MarkerContext,
+    style: &Paragraph,
+    marker_run: &ResolvedTextRun,
+    text: &str,
+    text_baseline: Option<f32>,
+) -> Option<LaidMarker> {
+    let MarkerContext {
+        rect,
+        scale,
+        shrink,
+        text_indent,
+        top,
+    } = *at;
+    if marker_run.color.a() == 0 {
+        return None;
+    }
+    let marker_color = style
+        .bullet_color
+        .as_ref()
+        .and_then(crate::color::parse_color)
+        .unwrap_or(marker_run.color);
+    let marker_size = marker_size_for(style, marker_run.size);
+    let (galley, width) = marker_text(
+        ctx,
+        text,
+        marker_run,
+        scale,
+        shrink,
+        marker_size,
+        marker_color,
+    )?;
+    let screen_marker_size = (marker_size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
+    let icon_side = if style.list == ListKind::Bullet && style.bullet_icon.is_some() {
+        Some(screen_marker_size)
+    } else {
+        None
+    };
+    let marker_width = icon_side.unwrap_or(width);
+    let right = match style.indent.filter(|i| i.is_finite()) {
+        // An explicit indent puts the marker's left edge there, relative to the text margin.
+        Some(i) => {
+            let i = i.clamp(
+                -coursecraft_course::PARAGRAPH_MARGIN_MAX,
+                coursecraft_course::PARAGRAPH_MARGIN_MAX,
+            );
+            rect.left() + text_indent + i * scale * shrink + marker_width
+        }
+        None => rect.left() + text_indent - (6.0 * scale * shrink).max(1.0),
+    };
+    // Sit the marker on the first line's baseline. Line spacing makes the
+    // paragraph's rows taller than the marker's, so equal tops would
+    // leave the marker floating above the text.
+    let shift = match (text_baseline, first_baseline(&galley)) {
+        (Some(text), Some(mark)) => text - mark,
+        _ => 0.0,
+    };
+    // A row with no glyphs has no text baseline: fall back to the marker's
+    // own baseline (the marker sits at the same top), then to 0.8 of the
+    // marker size, so the bullet never jumps above the line.
+    let baseline_y = text_baseline
+        .or_else(|| first_baseline(&galley))
+        .map_or_else(
+            || rect.top() + top + 0.8 * screen_marker_size,
+            |base| rect.top() + top + base,
+        );
+    let text_size = (marker_run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
+    let mut chars = text.chars();
+    let single = match (chars.next(), chars.next()) {
+        (Some(ch), None) => Some(ch),
+        _ => None,
+    };
+    let vector = match single {
+        Some(ch)
+            if style.list == ListKind::Bullet
+                && icon_side.is_none()
+                && marker_needs_vector(&galley, ch) =>
+        {
+            Some(VectorBullet {
+                ch,
+                size: screen_marker_size,
+                color: marker_color,
+                baseline_y,
+                text_size,
+            })
+        }
+        _ => None,
+    };
+    let icon = icon_side.and_then(|side| {
+        let bullet = style.bullet_icon.as_ref()?;
+        // The icon sits on the middle of the lower-case letters, like a vector bullet.
+        let centre = pos2(right - side * 0.5, baseline_y - 0.27 * text_size);
+        if !centre.x.is_finite() || !centre.y.is_finite() {
+            return None;
+        }
+        Some(IconMarker {
+            icon: Arc::new(crate::compose::ResolvedIcon {
+                path: bullet.path.clone(),
+                even_odd: bullet.even_odd,
+                fill: marker_color,
+                outline: None,
+                background: None,
+            }),
+            rect: Rect::from_center_size(centre, egui::vec2(side, side)),
+        })
+    });
+    // A symbol drawn from a font sits on its own baseline, which puts arrows and
+    // shapes too low or high: move its ink to the middle of the lower-case letters.
+    let ink_shift = match single {
+        Some(ch)
+            if style.list == ListKind::Bullet
+                && vector.is_none()
+                && icon.is_none()
+                && !ch.is_alphanumeric() =>
+        {
+            font_bullet_ink_shift(&galley, text_size)
+        }
+        _ => 0.0,
+    };
+    Some(LaidMarker {
+        galley,
+        pos: pos2(right, rect.top() + top + shift + ink_shift),
+        vector,
+        icon,
+    })
+}
+
+/// A paragraph's text indent and, for a paragraph without a marker, its first-line indent,
+/// in screen points. `unit` is the slide scale times the autofit shrink.
+fn paragraph_indents(style: &Paragraph, level: u8, unit: f32) -> (f32, f32) {
+    let step = INDENT_STEP * unit;
+    let level_indent = f32::from(level) * step;
+    let text_indent = match style.margin_left.filter(|m| m.is_finite()) {
+        // An explicit margin replaces the per-level indent.
+        Some(margin) => margin.clamp(0.0, coursecraft_course::PARAGRAPH_MARGIN_MAX) * unit,
+        None if style.list == ListKind::None => level_indent,
+        None => level_indent + step,
+    };
+    // A first-line indent on a paragraph without a marker moves its first line right.
+    let first_line = match style.indent.filter(|i| i.is_finite() && *i > 0.0) {
+        Some(i) if style.list == ListKind::None => {
+            i.min(coursecraft_course::PARAGRAPH_MARGIN_MAX) * unit
+        }
+        _ => 0.0,
+    };
+    (text_indent, first_line)
+}
+
+/// A marker's size in slide pixels: the relative size wins, then the absolute one, then the
+/// first run's size.
+fn marker_size_for(style: &Paragraph, run_size: f32) -> f32 {
+    if let Some(scale) = style.bullet_scale.filter(|s| s.is_finite()) {
+        return run_size
+            * scale.clamp(
+                coursecraft_course::BULLET_SCALE_MIN,
+                coursecraft_course::BULLET_SCALE_MAX,
+            );
+    }
+    style.bullet_size.unwrap_or(run_size)
+}
+
+/// How far to move a font-drawn bullet symbol down so the middle of its ink sits 0.27 of the
+/// text size above the baseline, like a vector bullet. `0` when the glyph has no ink.
+fn font_bullet_ink_shift(galley: &egui::Galley, text_size: f32) -> f32 {
+    let Some(glyph) = galley.rows.first().and_then(|row| row.glyphs.first()) else {
+        return 0.0;
+    };
+    if glyph.uv_rect.is_nothing() || glyph.uv_rect.size.y <= 0.0 {
+        return 0.0;
+    }
+    let ink_centre = glyph.uv_rect.offset.y + glyph.uv_rect.size.y * 0.5;
+    let shift = -0.27 * text_size - ink_centre;
+    if shift.is_finite() {
+        shift.clamp(-text_size, text_size)
+    } else {
+        0.0
+    }
+}
+
+/// A custom bullet cut to [`coursecraft_course::BULLET_MAX_BYTES`] at a character boundary.
+fn cap_bullet(bullet: &str) -> &str {
+    let mut end = bullet.len().min(coursecraft_course::BULLET_MAX_BYTES);
+    while !bullet.is_char_boundary(end) {
+        end -= 1;
+    }
+    &bullet[..end]
+}
+
 /// Largest number written as a Roman numeral.
 const ROMAN_MAX: u32 = 3999;
 
-fn format_number_scheme(number: u32, scheme: NumberScheme) -> String {
+pub(crate) fn format_number_scheme(number: u32, scheme: NumberScheme) -> String {
+    use NumberScheme as N;
     let value = number.max(1);
-    match scheme {
-        NumberScheme::ArabicPeriod => format!("{value}."),
-        NumberScheme::ArabicParenR => format!("{value})"),
-        NumberScheme::AlphaLcPeriod => format!("{}.", alpha(value)),
-        NumberScheme::AlphaLcParenR => format!("{})", alpha(value)),
-        NumberScheme::AlphaUcPeriod => format!("{}.", alpha(value).to_ascii_uppercase()),
+    // (counting system, text before, text after)
+    let (system, before, after) = match scheme {
+        N::ArabicPeriod => (Counting::Arabic, "", "."),
+        N::ArabicParenR => (Counting::Arabic, "", ")"),
+        N::ArabicParenBoth => (Counting::Arabic, "(", ")"),
+        N::ArabicPlain => (Counting::Arabic, "", ""),
+        N::AlphaLcPeriod => (Counting::AlphaLc, "", "."),
+        N::AlphaLcParenR => (Counting::AlphaLc, "", ")"),
+        N::AlphaLcParenBoth => (Counting::AlphaLc, "(", ")"),
+        N::AlphaUcPeriod => (Counting::AlphaUc, "", "."),
+        N::AlphaUcParenR => (Counting::AlphaUc, "", ")"),
+        N::AlphaUcParenBoth => (Counting::AlphaUc, "(", ")"),
+        N::RomanLcPeriod => (Counting::RomanLc, "", "."),
+        N::RomanLcParenR => (Counting::RomanLc, "", ")"),
+        N::RomanLcParenBoth => (Counting::RomanLc, "(", ")"),
+        N::RomanUcPeriod => (Counting::RomanUc, "", "."),
+        N::RomanUcParenR => (Counting::RomanUc, "", ")"),
+        N::RomanUcParenBoth => (Counting::RomanUc, "(", ")"),
+    };
+    let body = match system {
+        Counting::Arabic => value.to_string(),
+        Counting::AlphaLc => alpha(value),
+        Counting::AlphaUc => alpha(value).to_ascii_uppercase(),
         // Roman numerals stop at 3999; larger values fall back to digits so a
         // hostile `start_at` cannot build a megabyte of `m` (N77).
-        NumberScheme::RomanLcPeriod | NumberScheme::RomanUcPeriod if value > ROMAN_MAX => {
-            format!("{value}.")
-        }
-        NumberScheme::RomanLcPeriod => format!("{}.", roman(value)),
-        NumberScheme::RomanUcPeriod => format!("{}.", roman(value).to_ascii_uppercase()),
-    }
+        Counting::RomanLc | Counting::RomanUc if value > ROMAN_MAX => value.to_string(),
+        Counting::RomanLc => roman(value),
+        Counting::RomanUc => roman(value).to_ascii_uppercase(),
+    };
+    format!("{before}{body}{after}")
+}
+
+#[derive(Clone, Copy)]
+enum Counting {
+    Arabic,
+    AlphaLc,
+    AlphaUc,
+    RomanLc,
+    RomanUc,
 }
 
 fn alpha(mut value: u32) -> String {
@@ -1360,6 +1664,10 @@ pub fn vector_bullet_centre(marker: &LaidMarker) -> Option<Pos2> {
 /// Draw one bullet or number marker (vector symbol when the font lacks it,
 /// otherwise the laid-out galley). Shared across text boxes, shapes and tables.
 pub fn paint_marker(painter: &egui::Painter, marker: &LaidMarker, fallback_color: Color32) {
+    if let Some(icon) = &marker.icon {
+        crate::vector_icon::paint_icon(painter, icon.rect, 1.0, &icon.icon, |c| c);
+        return;
+    }
     if let Some(vb) = marker.vector {
         let r = (vb.size * 0.28).max(1.8);
         let Some(centre) = vector_bullet_centre(marker) else {
@@ -1556,13 +1864,7 @@ fn layout_at(
         } else {
             0.0
         };
-        let step = INDENT_STEP * scale * shrink;
-        let indent = f32::from(level) * step;
-        let text_indent = if style.list == ListKind::None {
-            indent
-        } else {
-            indent + step
-        };
+        let (text_indent, first_line) = paragraph_indents(&style, level, scale * shrink);
         let content_width = (rect.width() - text_indent).max(1.0);
         let marker = marker_for(&mut levels, &mut previous_list, &style, level);
 
@@ -1587,7 +1889,9 @@ fn layout_at(
             });
         let mut shadow_offset = 0.0f32;
         let mut char_count = 0usize;
-        for run in paragraph_runs {
+        for (run_index, run) in paragraph_runs.iter().enumerate() {
+            // Only the paragraph's first run starts with the first-line indent.
+            let leading = first_line * f32::from(u8::from(run_index == 0));
             let start = char_count;
             char_count = char_count.saturating_add(run.text.chars().count());
             let size = (run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
@@ -1633,7 +1937,7 @@ fn layout_at(
                 }
                 shadow_job.append(
                     &run.text,
-                    0.0,
+                    leading,
                     TextFormat {
                         font_id: font_id.clone(),
                         italics: slant,
@@ -1647,7 +1951,7 @@ fn layout_at(
             }
             job.append(
                 &run.text,
-                0.0,
+                leading,
                 TextFormat {
                     font_id,
                     italics: slant,
@@ -1706,63 +2010,20 @@ fn layout_at(
         let paragraph_pos = pos2(x, rect.top() + top);
         let paragraph_galley = galley.clone();
         let marker = marker.and_then(|text| {
-            let marker_run = paragraph_runs.first()?;
-            if marker_run.color.a() == 0 {
-                return None;
-            }
-            let marker_color = style
-                .bullet_color
-                .as_ref()
-                .and_then(crate::color::parse_color)
-                .unwrap_or(marker_run.color);
-            let marker_size = style.bullet_size.unwrap_or(marker_run.size);
-            let (galley, width) = marker_text(
+            build_marker(
                 ctx,
+                &MarkerContext {
+                    rect,
+                    scale,
+                    shrink,
+                    text_indent,
+                    top,
+                },
+                &style,
+                paragraph_runs.first()?,
                 &text,
-                marker_run,
-                scale,
-                shrink,
-                marker_size,
-                marker_color,
-            )?;
-            let right = rect.left() + text_indent - (6.0 * scale * shrink).max(1.0);
-            let _ = width;
-            // Sit the marker on the first line's baseline. Line spacing makes the
-            // paragraph's rows taller than the marker's, so equal tops would
-            // leave the marker floating above the text.
-            let shift = match (first_baseline(&paragraph_galley), first_baseline(&galley)) {
-                (Some(text), Some(mark)) => text - mark,
-                _ => 0.0,
-            };
-            // A row with no glyphs has no text baseline: fall back to the marker's
-            // own baseline (the marker sits at the same top), then to 0.8 of the
-            // marker size, so the bullet never jumps above the line.
-            let baseline_y = first_baseline(&paragraph_galley)
-                .or_else(|| first_baseline(&galley))
-                .map_or_else(
-                    || rect.top() + top + 0.8 * marker_size.clamp(1.0, 400.0) * scale * shrink,
-                    |base| rect.top() + top + base,
-                );
-            let mut chars = text.chars();
-            let vector = match (chars.next(), chars.next()) {
-                (Some(ch), None)
-                    if style.list == ListKind::Bullet && marker_needs_vector(&galley, ch) =>
-                {
-                    Some(VectorBullet {
-                        ch,
-                        size: (marker_size.clamp(1.0, 400.0) * scale * shrink).max(1.0),
-                        color: marker_color,
-                        baseline_y,
-                        text_size: (marker_run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0),
-                    })
-                }
-                _ => None,
-            };
-            Some(LaidMarker {
-                galley,
-                pos: pos2(right, rect.top() + top + shift),
-                vector,
-            })
+                first_baseline(&paragraph_galley),
+            )
         });
         laid.push(LaidParagraph {
             galley: galley.clone(),
@@ -1792,6 +2053,9 @@ fn layout_at(
                 marker.pos.y += y_offset;
                 if let Some(vb) = &mut marker.vector {
                     vb.baseline_y += y_offset;
+                }
+                if let Some(icon) = &mut marker.icon {
+                    icon.rect = icon.rect.translate(egui::vec2(0.0, y_offset));
                 }
             }
         }
@@ -2345,6 +2609,8 @@ pub fn inline_edit_layout_job_with_wrap(
         ..Default::default()
     };
     let mut paragraph_index = 0usize;
+    let mut paragraph_start = true;
+    let indent_unit = scale * shrink;
     for run in runs {
         let size = (run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
         let (size, valign) = match run.baseline {
@@ -2402,9 +2668,17 @@ pub fn inline_edit_layout_job_with_wrap(
         for piece in run.text.split_inclusive('\n') {
             let style = paragraphs.get(paragraph_index).cloned().unwrap_or_default();
             let line_height = paragraph_line_height(&style, row_height, size, scale * shrink);
+            let leading = if paragraph_start && matches!(align, Align::Left | Align::Justify) {
+                let (text_indent, first_line) =
+                    paragraph_indents(&style, style.level.min(4), indent_unit);
+                text_indent + first_line
+            } else {
+                0.0
+            };
+            paragraph_start = false;
             job.append(
                 piece,
-                0.0,
+                leading,
                 TextFormat {
                     font_id: font_id.clone(),
                     italics: slant,
@@ -2420,8 +2694,87 @@ pub fn inline_edit_layout_job_with_wrap(
             );
             if piece.ends_with('\n') {
                 paragraph_index = paragraph_index.saturating_add(1);
+                paragraph_start = true;
             }
         }
     }
     job
+}
+
+/// The list markers to draw over the in-place editor, one per list paragraph. `galley` is the
+/// editor's laid-out text at `galley_pos`; each marker sits on its paragraph's first row.
+/// Only left-aligned text gets markers (the editor indents the first line only).
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn inline_edit_markers(
+    ctx: &Context,
+    scale: f32,
+    shrink: f32,
+    runs: &[ResolvedTextRun],
+    paragraphs: &[Paragraph],
+    align: Align,
+    galley: &egui::Galley,
+    galley_pos: Pos2,
+) -> Vec<LaidMarker> {
+    if !matches!(align, Align::Left | Align::Justify) {
+        return Vec::new();
+    }
+    let shrink = if shrink.is_finite() {
+        shrink.clamp(AUTOFIT_MIN_SCALE, 1.0)
+    } else {
+        1.0
+    };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let split = split_paragraphs(runs);
+    // The row each paragraph starts on: the first, then the one after a row ending in a newline.
+    let mut starts = vec![0usize];
+    for (index, row) in galley.rows.iter().enumerate() {
+        if row.ends_with_newline {
+            starts.push(index.saturating_add(1));
+        }
+    }
+    let rect = Rect::from_min_size(galley_pos, egui::vec2(1.0, 1.0));
+    let mut levels = [LevelState::default(); 5];
+    let mut previous_list: Option<ListKind> = None;
+    let mut markers = Vec::new();
+    for (index, paragraph_runs) in split.iter().enumerate() {
+        let style = paragraphs.get(index).cloned().unwrap_or_default();
+        let level = style.level.min(4);
+        let Some(text) = marker_for(&mut levels, &mut previous_list, &style, level) else {
+            continue;
+        };
+        let (text_indent, _) = paragraph_indents(&style, level, scale * shrink);
+        let baseline = starts
+            .get(index)
+            .and_then(|row| galley.rows.get(*row))
+            .and_then(|row| {
+                let glyph = row.glyphs.first()?;
+                Some(row.pos.y + glyph.pos.y)
+            })
+            .filter(|y| y.is_finite());
+        let Some(first) = paragraph_runs.first() else {
+            continue;
+        };
+        if let Some(marker) = build_marker(
+            ctx,
+            &MarkerContext {
+                rect,
+                scale,
+                shrink,
+                text_indent,
+                top: 0.0,
+            },
+            &style,
+            first,
+            &text,
+            baseline,
+        ) {
+            markers.push(marker);
+        }
+    }
+    markers
 }

@@ -120,6 +120,12 @@ pub struct InsertTextState {
     pub symbol_group: usize,
     pub symbol_query: String,
     pub symbol_selected: Option<char>,
+    /// The Symbol window picks a bullet for the Bullets and Numbering window, not text.
+    pub symbol_for_bullet: bool,
+    /// The character code typed in bullet mode, in hex.
+    pub symbol_code: String,
+    /// The Bullets and Numbering window (`crate::bullets_dialog`).
+    pub bullets: crate::bullets_dialog::BulletsState,
     /// Symbols inserted this session, newest first.
     pub recent: Vec<char>,
     pub reference_open: bool,
@@ -137,7 +143,7 @@ impl InsertTextState {
     /// Whether one of the two windows is open.
     #[must_use]
     pub fn any_window_open(&self) -> bool {
-        self.symbol_open || self.reference_open || self.icon.open
+        self.symbol_open || self.reference_open || self.icon.open || self.bullets.open
     }
 
     /// Whether `pos` is over one of the open windows (as of the last frame they were drawn).
@@ -146,6 +152,7 @@ impl InsertTextState {
         (self.symbol_open && self.symbol_rect.is_some_and(|r| r.contains(pos)))
             || (self.reference_open && self.reference_rect.is_some_and(|r| r.contains(pos)))
             || self.icon.contains(pos)
+            || self.bullets.contains(pos)
     }
 
     /// Take the text waiting for the in-place editor.
@@ -162,6 +169,9 @@ impl InsertTextState {
         self.reference_rect = None;
         self.icon.open = false;
         self.icon.rect = None;
+        self.symbol_for_bullet = false;
+        self.bullets.open = false;
+        self.bullets.rect = None;
     }
 
     fn note_recent(&mut self, c: char) {
@@ -237,6 +247,42 @@ pub fn insert_slide_number(editor: &mut crate::Editor, of_total: bool) -> bool {
 /// Open the Symbol window.
 pub fn open_symbol_picker(editor: &mut crate::Editor) {
     editor.ui.insert_text.symbol_open = true;
+    editor.ui.insert_text.symbol_for_bullet = false;
+    editor.ui.insert_text.symbol_group = 0;
+}
+
+/// Open the Symbol window to pick a bullet: it adds the symbol-font tabs and its button
+/// hands the symbol to the Bullets and Numbering window.
+pub fn open_symbol_for_bullet(editor: &mut crate::Editor) {
+    let state = &mut editor.ui.insert_text;
+    state.symbol_open = true;
+    state.symbol_for_bullet = true;
+    state.symbol_group = 0;
+    state.symbol_selected = None;
+}
+
+/// Close the Symbol and icon windows when they were opened to pick a bullet.
+pub(crate) fn close_bullet_pickers(editor: &mut crate::Editor) {
+    let state = &mut editor.ui.insert_text;
+    if state.symbol_for_bullet {
+        state.symbol_open = false;
+        state.symbol_for_bullet = false;
+        state.symbol_group = 0;
+        state.symbol_rect = None;
+    }
+    crate::icon_ui::close_bullet_picker(editor);
+}
+
+/// The characters of the extra bullet-mode tab `tab` (0.. = the five symbol fonts, then every
+/// Unicode symbol), with the font they come from when it is one.
+fn bullet_tab_chars(tab: usize) -> (Vec<char>, Option<coursecraft_course::symbols::SymbolFont>) {
+    match coursecraft_course::symbols::SymbolFont::ALL.get(tab) {
+        Some(font) => (
+            font.entries().iter().map(|&(_, c)| c).collect(),
+            Some(*font),
+        ),
+        None => (coursecraft_course::symbols::unicode_symbol_chars(), None),
+    }
 }
 
 /// Open the Reference window.
@@ -380,10 +426,11 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut close = false;
     let mut insert: Option<char> = None;
-    let can_insert = available(editor).is_ok();
+    let for_bullet = editor.ui.insert_text.symbol_for_bullet;
+    let can_insert = for_bullet || available(editor).is_ok();
     let insert_reason = match available(editor) {
-        Err(reason) => tl!(reason),
-        Ok(()) => tl!("Select a symbol first"),
+        Err(reason) if !for_bullet => tl!(reason),
+        _ => tl!("Select a symbol first"),
     };
     let response = Dialog::new(tl!("Symbol"))
         .id(Id::unique("insert_symbol_window"))
@@ -396,6 +443,24 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                 ui.horizontal_wrapped(|ui| {
                     for (index, group) in SYMBOL_GROUPS.iter().enumerate() {
                         ui.selectable_value(&mut state.symbol_group, index, tl!(group.label));
+                    }
+                    if for_bullet {
+                        for (offset, font) in coursecraft_course::symbols::SymbolFont::ALL
+                            .iter()
+                            .enumerate()
+                        {
+                            ui.selectable_value(
+                                &mut state.symbol_group,
+                                SYMBOL_GROUPS.len() + offset,
+                                font.name(),
+                            );
+                        }
+                        ui.selectable_value(
+                            &mut state.symbol_group,
+                            SYMBOL_GROUPS.len()
+                                + coursecraft_course::symbols::SymbolFont::ALL.len(),
+                            tl!("Unicode symbols"),
+                        );
                     }
                 });
                 ui.add(
@@ -411,6 +476,28 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                     symbol_grid(ui, &recent, &mut state.symbol_selected, &mut insert);
                     ui.add_space(coursecraft_render::SPACE_SM);
                     ui.separator();
+                }
+                if for_bullet && state.symbol_group >= SYMBOL_GROUPS.len() {
+                    let (chars, font) =
+                        bullet_tab_chars(state.symbol_group.saturating_sub(SYMBOL_GROUPS.len()));
+                    if let Some(font) = font {
+                        ui.horizontal(|ui| {
+                            ui.label(tl!("Character code (hex)"));
+                            let resp = ui.add(
+                                egui::TextEdit::singleline(&mut state.symbol_code)
+                                    .desired_width(60.0),
+                            );
+                            if resp.changed()
+                                && let Ok(code) = u8::from_str_radix(state.symbol_code.trim(), 16)
+                                && let Some(c) =
+                                    coursecraft_course::symbols::symbol_font_to_unicode(font, code)
+                            {
+                                state.symbol_selected = Some(c);
+                            }
+                        });
+                    }
+                    symbol_grid(ui, &chars, &mut state.symbol_selected, &mut insert);
+                    return;
                 }
                 let shown = matching_symbols(&state.symbol_query, state.symbol_group);
                 if shown.is_empty() {
@@ -434,7 +521,11 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                     let selected = editor.ui.insert_text.symbol_selected;
                     let insert_button = ui.add_enabled(
                         selected.is_some() && can_insert,
-                        egui::Button::new(tl!("Insert")),
+                        egui::Button::new(if for_bullet {
+                            tl!("Use as bullet")
+                        } else {
+                            tl!("Insert")
+                        }),
                     );
                     let insert_button = insert_button.on_disabled_hover_text(insert_reason);
                     if insert_button.clicked() {
@@ -450,9 +541,19 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if let Some(c) = insert
         && can_insert
     {
-        insert_symbol(editor, c);
+        if for_bullet {
+            editor
+                .ui
+                .insert_text
+                .bullets
+                .use_bullet(crate::bullets_dialog::BulletChoice::Glyph(c.to_string()));
+        } else {
+            insert_symbol(editor, c);
+        }
     }
     if close || !open {
+        editor.ui.insert_text.symbol_for_bullet = false;
+        editor.ui.insert_text.symbol_group = 0;
         editor.ui.insert_text.symbol_open = false;
         editor.ui.insert_text.symbol_rect = None;
     }

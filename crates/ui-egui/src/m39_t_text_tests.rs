@@ -312,7 +312,7 @@ fn the_numbering_main_button_still_toggles_the_list() {
 }
 
 #[test]
-fn the_numbering_arrow_lists_the_seven_schemes_and_start_at() {
+fn the_numbering_arrow_lists_the_sixteen_schemes_and_start_at() {
     let mut h = harness();
     let at = h
         .find_icon_last(coursecraft_render::Icon::ListNumbers)
@@ -320,8 +320,9 @@ fn the_numbering_arrow_lists_the_seven_schemes_and_start_at() {
     // The ▾ strip is right of the icon.
     h.click_at(egui::pos2(at.x + 18.0, at.y));
     h.idle_frame();
-    for (_, sample) in crate::ribbon::NUMBER_SCHEMES {
-        assert!(h.find_text(sample).is_some(), "{sample} is listed");
+    for scheme in crate::ribbon::NUMBER_SCHEMES {
+        let sample = crate::ribbon::scheme_sample(scheme);
+        assert!(h.find_text(&sample).is_some(), "{sample} is listed");
     }
     assert!(h.find_text("Start at").is_some());
     let roman = h.find_text("I. II. III.").expect("roman upper");

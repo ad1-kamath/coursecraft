@@ -85,7 +85,7 @@ Counted from the tables below; recount when a row changes.
 | Character spacing | `letter_spacing` | ✅ | — |
 | Font colour with theme colours and eyedropper | `eyedropper.rs` | ✅ | — |
 | Text styles | `text_style.*` | ✅ | — |
-| Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Numbering ▾ with 7 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
+| Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Bullets ▾ gallery with ready styles, symbol-font and icon bullets, size and colour; Bullets and Numbering window with indents; bullets shown while editing; Numbering ▾ with 16 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
 | Find and replace | `course.find`, `course.replace` | ✅ | — |
 | Spelling | `spell_check.rs` (English dictionary; skips non-English course languages with a note) | ✅ | — |
 | Hyperlinks | `text.set_link` | ✅ | — |
@@ -100,7 +100,7 @@ Counted from the tables below; recount when a row changes.
 | Text direction (rotate, stacked) | Home › Paragraph › Text Direction ▾: Horizontal, Rotate 90°, Rotate 270° (`text.set_paragraph {direction}`) | 🟡 stacked text | Later |
 | Font and Paragraph settings | Text settings panel (`panels.rs`, from Font ↘ and Paragraph ↘): every text control, space before and after, shadow and highlight; caps, underline styles, tab stops and columns drawn disabled | 🟡 | Later |
 | Slide number field | Insert › Slide Number ▾ (number, or number of total): `%Course.SlideNumber%` at the text caret or in a new text box (`insert_text.rs`) | ✅ | — |
-| Symbol picker | Insert › Symbol window with search and groups (60 symbols across Common, Arrows, Shapes and check marks, Maths); inserts at the text caret or in a new text box | 🟡 symbols limited to the bundled fonts' glyphs | Later |
+| Symbol picker | Insert › Symbol window with search and groups (60 symbols across Common, Arrows, Shapes and check marks, Maths); inserts at the text caret or in a new text box; in bullet mode (from Bullets and Numbering) it adds tabs for the Wingdings, Wingdings 2, Wingdings 3, Webdings and Symbol character sets and every Unicode symbol the bundled symbol font draws, with a character code field | 🟡 symbols limited to the bundled fonts' glyphs | Later |
 | Insert variable reference | Insert › Reference window: built-in and course variables, or a typed name, inserted as `%Name%` | ✅ | — |
 
 ## Shapes, pictures and buttons

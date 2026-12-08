@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor and player**
 - Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Agents and the command line can use `image.set_style`.
+- Bullets and numbering: a Bullets ▾ gallery, a Bullets and Numbering window (size, colour, text and marker indents, live preview), symbol-font and icon bullets, 16 number formats, and bullets that stay visible while you edit text. PowerPoint bullet fonts, sizes and indents now import. Wingdings, Webdings and Symbol bullets map to Unicode characters drawn from a bundled open-licence symbol font. Files that use the new bullet fields do not open in older CourseCraft versions. On macOS, shortcut hints now show the command sign, because the new symbol font draws it.
 
 ## 0.9.0
 

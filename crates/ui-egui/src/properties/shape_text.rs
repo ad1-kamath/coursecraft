@@ -2573,6 +2573,15 @@ pub(super) fn show_paragraph_controls(
             }
         }
     });
+    inspector_row(ui, "Bullet style", |ui| {
+        if ui
+            .button(crate::tl!("Bullet…"))
+            .on_hover_text(crate::tl!("Bullets and Numbering…"))
+            .clicked()
+        {
+            props.open_bullets = true;
+        }
+    });
 
     inspector_row(ui, "Indent", |ui| {
         let level = current_paragraph.level.min(4);

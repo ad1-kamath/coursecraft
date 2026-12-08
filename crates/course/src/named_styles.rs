@@ -158,6 +158,10 @@ fn apply_paragraph_style(paragraph: &mut Paragraph, wanted: &Paragraph) {
         paragraph.bullet_size = wanted.bullet_size;
         paragraph.number_scheme = wanted.number_scheme;
         paragraph.start_at = wanted.start_at;
+        paragraph.bullet_icon.clone_from(&wanted.bullet_icon);
+        paragraph.bullet_scale = wanted.bullet_scale;
+        paragraph.margin_left = wanted.margin_left;
+        paragraph.indent = wanted.indent;
     } else {
         if wanted.bullet.is_some() {
             paragraph.bullet.clone_from(&wanted.bullet);
@@ -173,6 +177,18 @@ fn apply_paragraph_style(paragraph: &mut Paragraph, wanted: &Paragraph) {
         }
         if wanted.start_at.is_some() {
             paragraph.start_at = wanted.start_at;
+        }
+        if wanted.bullet_icon.is_some() {
+            paragraph.bullet_icon.clone_from(&wanted.bullet_icon);
+        }
+        if wanted.bullet_scale.is_some() {
+            paragraph.bullet_scale = wanted.bullet_scale;
+        }
+        if wanted.margin_left.is_some() {
+            paragraph.margin_left = wanted.margin_left;
+        }
+        if wanted.indent.is_some() {
+            paragraph.indent = wanted.indent;
         }
     }
     if wanted.level != 0 {
@@ -195,6 +211,11 @@ fn paragraph_matches_style(p: &Paragraph, wanted: &Paragraph) -> bool {
         && ((!list_active && wanted.number_scheme.is_none())
             || p.number_scheme == wanted.number_scheme)
         && ((!list_active && wanted.start_at.is_none()) || p.start_at == wanted.start_at)
+        && ((!list_active && wanted.bullet_icon.is_none()) || p.bullet_icon == wanted.bullet_icon)
+        && ((!list_active && wanted.bullet_scale.is_none())
+            || p.bullet_scale == wanted.bullet_scale)
+        && ((!list_active && wanted.margin_left.is_none()) || p.margin_left == wanted.margin_left)
+        && ((!list_active && wanted.indent.is_none()) || p.indent == wanted.indent)
 }
 
 // ------------------------------------------------------------ built-in styles

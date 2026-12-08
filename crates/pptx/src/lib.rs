@@ -66,6 +66,8 @@ mod m27_table_tests;
 #[cfg(test)]
 mod m39_t_tests;
 #[cfg(test)]
+mod m83b_bullet_tests;
+#[cfg(test)]
 mod tests;
 
 /// Maximum number of archive entries allowed when opening a presentation.
@@ -158,6 +160,8 @@ pub enum SkipKind {
     ShapeAdjustment,
     /// Scheme colors mapped to default light grey.
     SchemeColor,
+    /// A bullet in a symbol font that has no Unicode mapping, drawn as a plain bullet.
+    BulletSymbol,
 }
 
 impl std::fmt::Display for SkipKind {
@@ -182,6 +186,7 @@ impl std::fmt::Display for SkipKind {
             Self::RotationOrFlip => write!(f, "Rotation/flip"),
             Self::ShapeAdjustment => write!(f, "Shape adjustment"),
             Self::SchemeColor => write!(f, "Scheme colour"),
+            Self::BulletSymbol => write!(f, "Bullet symbol"),
         }
     }
 }
@@ -324,6 +329,7 @@ impl ImportReport {
                         "scheme colours"
                     }
                 }
+                SkipKind::BulletSymbol => "bullet symbol replaced",
             };
             let slide_list: Vec<String> = slides.into_iter().map(|s| s.to_string()).collect();
             let slide_word = if count == 1 { "slide" } else { "slides" };

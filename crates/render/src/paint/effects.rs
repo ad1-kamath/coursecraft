@@ -463,12 +463,7 @@ pub(super) fn paint_text_effect(
         for paragraph in &laid.paragraphs {
             painter.galley(paragraph.pos + shift, paragraph.galley.clone(), tint);
             if let Some(marker) = &paragraph.marker {
-                let mut shifted = marker.clone();
-                shifted.pos += shift;
-                if let Some(vb) = &mut shifted.vector {
-                    vb.baseline_y += shift.y;
-                    vb.color = tint;
-                }
+                let shifted = marker.translated(shift).tinted(tint);
                 crate::text_layout::paint_marker(painter, &shifted, tint);
             }
         }

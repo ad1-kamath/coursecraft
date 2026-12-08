@@ -34,6 +34,8 @@ pub mod recolor;
 pub mod scaffold;
 mod shapes;
 pub mod strings;
+mod symbol_table;
+pub mod symbols;
 pub mod table_style;
 pub mod text;
 mod uid;
@@ -83,25 +85,26 @@ pub use audit::{
 pub use logic_guard::{LogicFix, suggest_logic_fix};
 pub use model::{
     Action, Align, AnimEffect, Animation, Autofit, BACKGROUND_AUDIO_ID, BUILTIN_STATES,
-    BackgroundAudio, BankDraw, BaseSlideView, Baseline, CHROME_STRINGS, CellBorders, Choice,
-    ChromeMode, CmpOp, Color, CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue,
-    DEFAULT_MARKER_DOT_SIZE, DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec,
-    Easing, EditorSettings, Emphasis, EmphasisEffect, Event, FillStyle, FontFace, FontStyle,
-    GlossaryEntry, Glow, Glue, GradientStop, Group, Guide, HotspotRegion, HotspotShape,
-    ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground,
-    IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR,
-    LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd, LineHeight, LineJoin, Link, ListKind,
-    LmsStatus, MAX_CELL_MARGIN, MAX_CUES, MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT,
-    MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS,
-    MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH,
-    MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS, MAX_SCROLL_CONTENT_HEIGHT,
-    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS,
-    MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES, MAX_TIMELINE_DURATION_MS,
-    MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS,
-    MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MeterStyle, MotionPath, NamedTextStyle, NavMode,
-    NextRequirement, NumberScheme, Object, ObjectKind, Orientation, Outline, PATH_MAX_POINTS,
-    PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph, Path, PathPoint, PathStyle,
-    PathSubpath, PictureAdjust, PictureFillMode, PlayerLayout, PlayerSettings, PlayerTheme, Point,
+    BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN, BackgroundAudio, BankDraw, BaseSlideView,
+    Baseline, BulletIcon, CHROME_STRINGS, CellBorders, Choice, ChromeMode, CmpOp, Color,
+    CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE,
+    DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec, Easing, EditorSettings,
+    Emphasis, EmphasisEffect, Event, FillStyle, FontFace, FontStyle, GlossaryEntry, Glow, Glue,
+    GradientStop, Group, Guide, HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING,
+    ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind,
+    LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd,
+    LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES,
+    MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
+    MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING,
+    MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
+    MAX_RADIO_OPTIONS, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET,
+    MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS, MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES,
+    MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY,
+    MIN_LETTER_SPACING, MIN_RADIO_OPTIONS, MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MeterStyle,
+    MotionPath, NamedTextStyle, NavMode, NextRequirement, NumberScheme, Object, ObjectKind,
+    Orientation, Outline, PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS,
+    PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph, Path, PathPoint, PathStyle, PathSubpath,
+    PictureAdjust, PictureFillMode, PlayerLayout, PlayerSettings, PlayerTheme, Point,
     PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
     RANDOM_BOUND_LIMIT, RadioOption, RandomRange, Recolor, Rect, Resource, ResourceTarget,
     RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING,
@@ -915,6 +918,7 @@ mod m77_question_layout_tests;
 mod m78_validation_tests;
 #[cfg(test)]
 mod m83_picture_adjust_tests;
+mod m83b_bullet_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

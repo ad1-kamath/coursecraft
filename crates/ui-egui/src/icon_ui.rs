@@ -27,6 +27,8 @@ pub enum PickerMode {
     Insert,
     /// Swap the glyph of this icon (slide id, object id).
     Replace(String, String),
+    /// Pick a bullet for the Bullets and Numbering window.
+    Bullet,
 }
 
 /// The Insert ▸ Icons window.
@@ -111,6 +113,23 @@ pub fn open_picker(editor: &mut crate::Editor) {
     state.mode = PickerMode::Insert;
 }
 
+/// Open the picker to choose an icon bullet for the Bullets and Numbering window.
+pub fn open_bullet_picker(editor: &mut crate::Editor) {
+    let state = &mut editor.ui.insert_text.icon;
+    state.open = true;
+    state.mode = PickerMode::Bullet;
+}
+
+/// Close the picker when it was opened for a bullet.
+pub(crate) fn close_bullet_picker(editor: &mut crate::Editor) {
+    let state = &mut editor.ui.insert_text.icon;
+    if state.mode == PickerMode::Bullet {
+        state.open = false;
+        state.rect = None;
+        state.mode = PickerMode::Insert;
+    }
+}
+
 /// Open the picker to swap the glyph of the one selected icon.
 pub fn open_replace(editor: &mut crate::Editor, slide: &str, object: &Object) {
     let ObjectKind::Icon { name, style, .. } = &object.kind else {
@@ -184,14 +203,17 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut close = false;
     let mut pick: Option<&'static str> = None;
+    let bullet_mode = editor.ui.insert_text.icon.mode == PickerMode::Bullet;
     let replacing = matches!(editor.ui.insert_text.icon.mode, PickerMode::Replace(..));
-    let avail_err = if replacing {
+    let avail_err = if replacing || bullet_mode {
         None
     } else {
         available(editor).err()
     };
     let can_insert = avail_err.is_none();
-    let title = if replacing {
+    let title = if bullet_mode {
+        tl!("Icon Bullet")
+    } else if replacing {
         tl!("Change Icon")
     } else {
         tl!("Icons")
@@ -301,7 +323,9 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                     ui.label(RichText::new(coursecraft_icons::ATTRIBUTION).small().weak());
                 });
                 ui.horizontal(|ui| {
-                    let label = if replacing {
+                    let label = if bullet_mode {
+                        tl!("Use as bullet")
+                    } else if replacing {
                         tl!("Change")
                     } else {
                         tl!("Insert")
@@ -337,6 +361,12 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
             }
             PickerMode::Replace(slide, object) => {
                 replace_icon(editor, &slide, &object, name, style);
+                close = true;
+            }
+            PickerMode::Bullet => {
+                if let Some(choice) = crate::bullets_dialog::icon_choice(name, style) {
+                    editor.ui.insert_text.bullets.use_bullet(choice);
+                }
                 close = true;
             }
         }

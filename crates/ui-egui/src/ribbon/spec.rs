@@ -195,6 +195,7 @@ impl TextOp {
                 | TextOp::Highlight
                 | TextOp::Direction
                 | TextOp::Numbering
+                | TextOp::Bullets
         )
     }
 
@@ -202,7 +203,11 @@ impl TextOp {
     /// Font Color and Highlight apply their last colour there; their menus stay behind the ▾.
     #[must_use]
     pub fn main_opens(self) -> bool {
-        self.has_menu() && !matches!(self, TextOp::Numbering | TextOp::Color | TextOp::Highlight)
+        self.has_menu()
+            && !matches!(
+                self,
+                TextOp::Bullets | TextOp::Numbering | TextOp::Color | TextOp::Highlight
+            )
     }
 }
 
@@ -921,7 +926,7 @@ const HOME_SLIDE: &[Group] = &[
                 "paragraph.bullets",
                 "Bullets",
                 Icon::ListBullets,
-                Toggle,
+                ToggleSplit,
                 Text(TextOp::Bullets),
             ),
             item(

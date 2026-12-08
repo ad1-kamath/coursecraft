@@ -69,6 +69,7 @@ pub use ui_state::{
 };
 #[allow(unused_imports)]
 pub(crate) use ui_state::{CanvasComposeCache, InlineEditTargetRef, NudgeBurst};
+pub mod bullets_dialog;
 pub mod font_picker;
 pub mod format_painter;
 pub mod history;
@@ -81,6 +82,8 @@ pub mod insert_text;
 pub mod interaction_gallery;
 pub mod interaction_insert;
 pub mod layers;
+#[cfg(test)]
+mod m83b_bullet_ui_tests;
 pub mod media_library;
 mod media_store;
 pub use media_store::MediaStore;
@@ -4004,6 +4007,9 @@ impl Editor {
         let mut content = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         content.set_clip_rect(rect.intersect(ui.clip_rect()));
         properties::show_properties_panel(self, &mut content, docked);
+        if std::mem::take(&mut self.ui.properties.open_bullets) {
+            bullets_dialog::open(self);
+        }
         ui.allocate_rect(rect, egui::Sense::hover());
     }
 
@@ -4404,6 +4410,7 @@ impl Editor {
         insert_text::show_symbol_window(self, ui.ctx());
         insert_text::show_reference_window(self, ui.ctx());
         icon_ui::show_icon_window(self, ui.ctx());
+        bullets_dialog::show(self, ui.ctx());
 
         // Delete-scene confirmation
         slides::show_scene_delete_dialog(self, ui.ctx());

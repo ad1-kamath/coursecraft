@@ -2546,7 +2546,71 @@ pub enum NumberScheme {
     RomanLcPeriod,
     /// `I.`, `II.`, `III.`
     RomanUcPeriod,
+    /// `1`, `2`, `3`
+    ArabicPlain,
+    /// `(1)`, `(2)`, `(3)`
+    ArabicParenBoth,
+    /// `(a)`, `(b)`, `(c)`
+    AlphaLcParenBoth,
+    /// `A)`, `B)`, `C)`
+    AlphaUcParenR,
+    /// `(A)`, `(B)`, `(C)`
+    AlphaUcParenBoth,
+    /// `i)`, `ii)`, `iii)`
+    RomanLcParenR,
+    /// `(i)`, `(ii)`, `(iii)`
+    RomanLcParenBoth,
+    /// `I)`, `II)`, `III)`
+    RomanUcParenR,
+    /// `(I)`, `(II)`, `(III)`
+    RomanUcParenBoth,
 }
+
+impl NumberScheme {
+    /// Every scheme, in the order the Bullets and Numbering window lists them.
+    pub const ALL: [NumberScheme; 16] = [
+        Self::ArabicPeriod,
+        Self::ArabicParenR,
+        Self::ArabicParenBoth,
+        Self::ArabicPlain,
+        Self::AlphaLcPeriod,
+        Self::AlphaLcParenR,
+        Self::AlphaLcParenBoth,
+        Self::AlphaUcPeriod,
+        Self::AlphaUcParenR,
+        Self::AlphaUcParenBoth,
+        Self::RomanLcPeriod,
+        Self::RomanLcParenR,
+        Self::RomanLcParenBoth,
+        Self::RomanUcPeriod,
+        Self::RomanUcParenR,
+        Self::RomanUcParenBoth,
+    ];
+}
+
+/// A bullet drawn from a library icon: the same self-contained data as an icon object.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BulletIcon {
+    /// The library name (`arrow_forward`).
+    pub name: String,
+    /// The library style the path came from. Omitted when `filled`.
+    #[serde(default, skip_serializing_if = "IconStyle::is_default")]
+    pub style: IconStyle,
+    /// SVG path data in an [`ICON_VIEW_BOX`]-sized square.
+    pub path: String,
+    /// Fill the path with the even-odd rule. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub even_odd: bool,
+}
+
+/// Longest custom bullet glyph, in bytes (one character, with room for a variation selector).
+pub const BULLET_MAX_BYTES: usize = 8;
+/// Smallest and largest [`Paragraph::bullet_scale`].
+pub const BULLET_SCALE_MIN: f32 = 0.25;
+pub const BULLET_SCALE_MAX: f32 = 4.0;
+/// Largest absolute [`Paragraph::margin_left`] and [`Paragraph::indent`], in slide pixels.
+pub const PARAGRAPH_MARGIN_MAX: f32 = 2000.0;
 
 /// Paragraph formatting. Entry `i` of `text.paragraphs` styles the `i`-th
 /// `\n`-separated paragraph.
@@ -2587,6 +2651,20 @@ pub struct Paragraph {
     /// Starting number (`1..`) for [`ListKind::Number`]. `None` starts at `1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_at: Option<u32>,
+    /// A bullet drawn from a library icon, in place of `bullet`. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bullet_icon: Option<BulletIcon>,
+    /// Marker size as a multiple of the first run's size, `0.25..=4`. Wins over `bullet_size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bullet_scale: Option<f32>,
+    /// Where the text starts, in slide pixels from the box's left inset, `0..=2000`. `None`
+    /// uses 24 per level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin_left: Option<f32>,
+    /// Where the marker sits relative to `margin_left`, `-2000..=2000`; negative hangs the
+    /// marker to the left of the text. `None` places the marker as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indent: Option<f32>,
 }
 
 impl Default for Paragraph {
@@ -2603,6 +2681,10 @@ impl Default for Paragraph {
             bullet_size: None,
             number_scheme: None,
             start_at: None,
+            bullet_icon: None,
+            bullet_scale: None,
+            margin_left: None,
+            indent: None,
         }
     }
 }

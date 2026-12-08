@@ -83,6 +83,8 @@ pub struct TextState {
     pub number_scheme: Option<NumberScheme>,
     /// The first number when every covered paragraph has the same explicit one.
     pub start_at: Option<u32>,
+    /// The first covered paragraph, which the Bullets and Numbering window starts from.
+    pub first_paragraph: Option<Paragraph>,
 }
 
 /// One formatting change, as the ribbon and the shortcuts ask for it.
@@ -126,6 +128,9 @@ pub enum Change {
     StartAt(u32),
     /// Text direction of the whole box.
     Direction(TextDirection),
+    /// Bullet and numbering fields for `text.set_paragraphs` (`null` clears a field).
+    /// Setting a list kind in it turns the paragraphs into that list.
+    Bullets(Json),
 }
 
 /// The font sizes offered, and the steps of Grow Font and Shrink Font.
@@ -492,6 +497,7 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
             .first()
             .and_then(|p| p.start_at)
             .filter(|n| covered.iter().all(|p| p.start_at == Some(*n))),
+        first_paragraph: covered.first().map(|p| (*p).clone()),
     };
     // A style picked at the caret shows until text is typed with it.
     if let Scope::Caret(caret) = target.scope
@@ -605,6 +611,7 @@ pub fn state(editor: &Editor) -> Option<TextState> {
         direction: direction.flatten(),
         number_scheme: scheme.flatten(),
         start_at: start_at.flatten(),
+        first_paragraph: first.first_paragraph,
     })
 }
 
@@ -717,6 +724,7 @@ fn character_fields(change: &Change, now: &TextState, size: f32, unit: TextUnit)
         | Change::Case(_)
         | Change::NumberScheme(_)
         | Change::StartAt(_)
+        | Change::Bullets(_)
         | Change::Direction(_) => return None,
     })
 }
@@ -806,6 +814,7 @@ fn change_unsupported_on_button(change: &Change) -> bool {
             | Change::LineHeight(_)
             | Change::NumberScheme(_)
             | Change::StartAt(_)
+            | Change::Bullets(_)
     )
 }
 
@@ -917,7 +926,8 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
             | Change::LineSpacing(_)
             | Change::LineHeight(_)
             | Change::NumberScheme(_)
-            | Change::StartAt(_) => {
+            | Change::StartAt(_)
+            | Change::Bullets(_) => {
                 let (first, end) = paragraph_range(target.scope, parts.text);
                 if target.scope != Scope::Whole {
                     params["start"] = json!(first);
@@ -945,6 +955,13 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                     Change::StartAt(number) => {
                         params["list"] = json!("number");
                         params["start_at"] = json!(number);
+                    }
+                    Change::Bullets(fields) => {
+                        if let (Some(into), Some(from)) =
+                            (params.as_object_mut(), fields.as_object())
+                        {
+                            into.extend(from.iter().map(|(k, v)| (k.clone(), v.clone())));
+                        }
                     }
                     _ => {}
                 }

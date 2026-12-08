@@ -225,6 +225,8 @@ pub struct PropertiesState {
     /// Last custom line-spacing value entered.
     pub line_spacing_custom: f32,
     pub line_spacing_seen: f32,
+    /// The Text panel's Bullet… button asks the editor to open the Bullets and Numbering window.
+    pub open_bullets: bool,
     /// Whether the custom line-spacing DragValue inside the ComboBox popup was interacted with.
     pub line_spacing_editing: bool,
     /// Space before and after the paragraph (Text panel), as typed, and the
@@ -527,6 +529,7 @@ impl Default for PropertiesState {
             link_use_slide: false,
             line_spacing_custom: 1.0,
             line_spacing_seen: f32::NAN,
+            open_bullets: false,
             line_spacing_editing: false,
             space_before: 0.0,
             space_before_seen: f32::NAN,
