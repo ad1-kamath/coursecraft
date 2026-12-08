@@ -454,6 +454,8 @@ pub enum ContextOp {
     PictureZoom,
     /// Save the selected picture, video or audio file to disk.
     ExportMedia,
+    /// Open the Audio Editor window for the selected audio clip.
+    AudioEditor,
     ImportCaptions,
     TableHeaderRow,
     TableBandedRows,
@@ -3415,12 +3417,15 @@ const AUDIO_OPTIONS: &[Group] = &[
                 LargeSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "audio_opt.editor",
-                "Audio Editor",
-                Icon::Headphones,
-                Large,
-                NotYet(WIRING_MEDIA),
+            helped(
+                item(
+                    "audio_opt.editor",
+                    "Audio Editor",
+                    Icon::Headphones,
+                    Large,
+                    ctx(ContextOp::AudioEditor),
+                ),
+                "Trim, cut, fade, adjust volume or insert silence.",
             ),
             helped(
                 item(

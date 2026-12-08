@@ -88,6 +88,7 @@ mod m83b_bullet_ui_tests;
 pub mod media_library;
 mod media_store;
 pub use media_store::MediaStore;
+pub mod audio_editor;
 pub mod focus_order;
 pub mod menu;
 pub mod outline;
@@ -341,6 +342,8 @@ mod m76_master_panels_tests;
 mod m77_question_canvas_tests;
 #[cfg(test)]
 mod m78_more_panels_tests;
+#[cfg(test)]
+mod m85_audio_editor_tests;
 #[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
@@ -4490,6 +4493,9 @@ impl Editor {
 
         // Record narration from the microphone
         record_narration::show_record_narration_window(self, ui.ctx());
+
+        // Audio Editor modal window
+        audio_editor::show_audio_editor_window(self, ui.ctx());
 
         // Translate with AI
         translate_ai::show_translate_window(self, ui.ctx(), &mut requests);

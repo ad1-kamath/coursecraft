@@ -11,7 +11,7 @@ use crate::{
     DocumentDialogState, ElevenLabsState, ExportJobView, InspectorTab, LayerSettingsState,
     LayersState, PropertiesState, PublishState, QuestionState, ReviewFormat, ReviewOptionsView,
     SpeechSource, SpeechState, StatesState, ThemeDialogState, TimelineState, TranslateState,
-    TriggerFormState, TriggersState, VariablesState, anim_preview, canvas, clipboard,
+    TriggerFormState, TriggersState, VariablesState, anim_preview, audio_editor, canvas, clipboard,
     command_search, doc_tabs, dock, file_page, find, focus_order, format_painter, hover_preview,
     insert_text, media_library, panels, preferences, record_narration, report, ribbon, rulers,
     slide_size_dialog, slides, snap, spell_check, version_history,
@@ -567,6 +567,8 @@ pub struct CourseUiState {
     pub speech: SpeechState,
     /// Record Narration window.
     pub record_narration: record_narration::RecordNarrationState,
+    /// Audio Editor modal window.
+    pub audio_editor: audio_editor::AudioEditorState,
     /// Translate with AI window and its batch run.
     pub translate: TranslateState,
     /// Open the Text styles window on the next frame (it keeps its open flag in the context).
@@ -743,6 +745,7 @@ impl Default for CourseUiState {
             captions: CaptionsState::default(),
             speech: SpeechState::default(),
             record_narration: record_narration::RecordNarrationState::default(),
+            audio_editor: audio_editor::AudioEditorState::default(),
             translate: TranslateState::default(),
             open_text_styles_window: false,
             last_selected_object: None,

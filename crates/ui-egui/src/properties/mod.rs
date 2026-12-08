@@ -4695,6 +4695,7 @@ fn show_object_properties(
     let mut font_requests: Vec<crate::EditorRequest> = Vec::new();
     let mut replace_image_requested = false;
     let mut replace_audio_requested = false;
+    let mut edit_audio_requested = false;
     let mut replace_video_requested = false;
     let mut pick_captions_requested = false;
     let mut generate_captions_requested = false;
@@ -4733,6 +4734,10 @@ fn show_object_properties(
         ObjectKind::Image { src, .. } => is_loaded_image(&editor.media_cache, src),
         _ => false,
     };
+    let audio_source_ok = matches!(
+        &obj.kind,
+        ObjectKind::Audio { src, .. } if editor.media_contains(src)
+    );
     let caption_source_ok = match &obj.kind {
         ObjectKind::Audio { src, .. } | ObjectKind::Video { src, .. } => editor
             .media
@@ -5854,9 +5859,21 @@ fn show_object_properties(
             });
 
             inspector_row(ui, "", |ui| {
-                if ui.button(tl!("Replace audio…")).clicked() {
-                    replace_audio_requested = true;
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tl!("Replace audio…")).clicked() {
+                        replace_audio_requested = true;
+                    }
+                    let edit_resp =
+                        ui.add_enabled(audio_source_ok, egui::Button::new(tl!("Edit audio…")));
+                    if edit_resp.clicked() {
+                        edit_audio_requested = true;
+                    }
+                    if !audio_source_ok {
+                        edit_resp.on_disabled_hover_text(tl!(
+                            "Audio file not found in the media library"
+                        ));
+                    }
+                });
             });
         }
         ObjectKind::Video {
@@ -6723,6 +6740,9 @@ fn show_object_properties(
     );
     if generate_captions_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_captions_dialog(&editor.selection.slide.clone(), &object);
+    }
+    if edit_audio_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_audio_editor(&editor.selection.slide.clone(), &object);
     }
     match crop_action {
         CropAction::None => {}

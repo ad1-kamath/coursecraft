@@ -195,6 +195,12 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             "Select one video or audio",
         ),
+        ContextOp::AudioEditor => need(
+            one(editor).is_some_and(|(_, o)| {
+                matches!(&o.kind, ObjectKind::Audio { src, .. } if editor.media_contains(src))
+            }),
+            "Select one audio clip that has its file",
+        ),
         ContextOp::TableHeaderRow
         | ContextOp::TableBandedRows
         | ContextOp::TableShading
@@ -966,6 +972,12 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
             if let Some(src) = one(editor).and_then(|(_, o)| media_src(o)) {
                 let src = src.to_owned();
                 editor.request(EditorRequest::ExportMedia { src });
+            }
+        }
+        ContextOp::AudioEditor => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                editor.open_audio_editor(&sid, &oid);
             }
         }
         ContextOp::IconChange => {

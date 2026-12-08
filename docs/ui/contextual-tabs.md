@@ -130,7 +130,7 @@ Mirrors Audio Tools plus video specifics.
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
 | Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Audio Editor | L | `ui:audioEditor` | ⛔ drawn disabled: use the Format inspector's media rows (trim is there) |
+| | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |
 | | Compression | C | — | ⛔ |
