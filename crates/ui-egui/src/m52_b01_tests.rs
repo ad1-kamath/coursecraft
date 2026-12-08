@@ -114,11 +114,13 @@ fn m52_b01_video_autoplay_and_src_preserve_cues_captions_trim_volume_poster() {
         cues,
         poster,
         compression,
+        new_window,
     } = &obj.kind
     else {
         panic!("expected Video");
     };
     assert_eq!(*compression, None);
+    assert!(!*new_window);
     assert_eq!(src, "media/clip-v2.mp4");
     assert!(*autoplay);
     assert_eq!(captions.as_deref(), Some("media/clip.vtt"));
@@ -406,11 +408,13 @@ fn m52_b01_replace_image_media_and_ai_alt_preserve_fields() {
         cues,
         poster,
         compression,
+        new_window,
     } = &vid_obj.kind
     else {
         panic!("expected Video");
     };
     assert_eq!(*compression, None);
+    assert!(!*new_window);
     assert_eq!(src, &new_vid_src);
     assert!(*autoplay);
     assert_eq!(captions.as_deref(), Some("media/vid.vtt"));

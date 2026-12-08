@@ -1443,10 +1443,14 @@ impl<'c> Player<'c> {
                     q.clear();
                     return;
                 }
-                if self.st.background.playing || self.st.background.paused_by_author {
+                if self.st.background.playing
+                    || self.st.background.paused_by_author
+                    || self.st.video_window_paused_bg
+                {
                     self.st.background.playing = false;
                     self.st.background.paused_by_author = false;
                     self.st.background.started_pending = false;
+                    self.st.video_window_paused_bg = false;
                     out.push(Effect::Media {
                         object: BACKGROUND_AUDIO_ID.to_owned(),
                         op: MediaOp::Stop,
@@ -1963,6 +1967,15 @@ impl<'c> Player<'c> {
                     self.st
                         .media_playback
                         .insert(id, MediaPlaybackState::PausedByTimeline);
+                } else if self
+                    .st
+                    .video_window
+                    .as_deref()
+                    .is_some_and(|open| open != id)
+                {
+                    self.st
+                        .media_playback
+                        .insert(id, MediaPlaybackState::PausedByVideoWindow);
                 } else {
                     self.st
                         .media_playback
@@ -1993,6 +2006,15 @@ impl<'c> Player<'c> {
                     self.st
                         .media_playback
                         .insert(id, MediaPlaybackState::PausedByTimeline);
+                } else if self
+                    .st
+                    .video_window
+                    .as_deref()
+                    .is_some_and(|open| open != id)
+                {
+                    self.st
+                        .media_playback
+                        .insert(id, MediaPlaybackState::PausedByVideoWindow);
                 } else {
                     self.st
                         .media_playback
@@ -2234,6 +2256,9 @@ impl<'c> Player<'c> {
         if !was_paused && is_paused {
             let Some(slide) = self.slide() else { return };
             for obj in &slide.objects {
+                if self.st.video_window.as_deref() == Some(obj.id.as_str()) {
+                    continue;
+                }
                 if self.st.media_playback.get(&obj.id) == Some(&MediaPlaybackState::Playing) {
                     self.st
                         .media_playback
@@ -2256,6 +2281,15 @@ impl<'c> Player<'c> {
                         self.st
                             .media_playback
                             .insert(obj.id.clone(), MediaPlaybackState::PausedByPlayer);
+                    } else if self
+                        .st
+                        .video_window
+                        .as_deref()
+                        .is_some_and(|open| open != obj.id)
+                    {
+                        self.st
+                            .media_playback
+                            .insert(obj.id.clone(), MediaPlaybackState::PausedByVideoWindow);
                     } else {
                         self.st
                             .media_playback
@@ -4075,6 +4109,18 @@ impl<'c> Player<'c> {
             self.st
                 .media_playback
                 .insert(object.to_owned(), MediaPlaybackState::PausedByTimeline);
+            self.hold_start_position(object, elapsed_ms);
+            return;
+        }
+        if self
+            .st
+            .video_window
+            .as_deref()
+            .is_some_and(|open| open != object)
+        {
+            self.st
+                .media_playback
+                .insert(object.to_owned(), MediaPlaybackState::PausedByVideoWindow);
             self.hold_start_position(object, elapsed_ms);
             return;
         }

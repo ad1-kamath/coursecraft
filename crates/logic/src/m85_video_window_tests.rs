@@ -478,3 +478,283 @@ fn m85_s7_suspend_data_omits_video_window() {
     assert!(json_state.get("video_window").is_none());
     assert!(json_state.get("video_window_paused_bg").is_none());
 }
+
+#[test]
+fn m85_s7_video_window_holds_autoplay_and_player_resume_handovers() {
+    // 1. Autoplay crossing while a modal video window is open is held as PausedByVideoWindow
+    //    and starts (with its pending seek) only when the window closes.
+    let c_auto = course_with(
+        json!([
+            {
+                "id": "s1",
+                "title": "Autoplay",
+                "duration_ms": 10000,
+                "objects": [
+                    video_nw("vid", None),
+                    {
+                        "id": "aud_late",
+                        "timing": { "start_ms": 1000 },
+                        "kind": { "type": "audio", "src": "late.mp3", "autoplay": true },
+                        "frame": { "x": 0, "y": 0, "w": 32, "h": 32 }
+                    }
+                ]
+            }
+        ]),
+        false,
+    );
+    let mut p = started(&c_auto);
+    p.handle(&click("vid"));
+    assert_eq!(p.video_window_object(), Some("vid"));
+
+    let fx_tick = p.handle(&Input::Tick { ms: 1500 });
+    assert_eq!(
+        p.media_state("aud_late"),
+        Some(MediaPlaybackState::PausedByVideoWindow)
+    );
+    assert!(
+        !fx_tick.contains(&Effect::Media {
+            object: "aud_late".into(),
+            op: MediaOp::Play,
+        }),
+        "autoplay must not play over open video window: {fx_tick:?}"
+    );
+
+    let fx_close = p.handle(&Input::CloseVideoWindow);
+    assert_eq!(p.media_state("aud_late"), Some(MediaPlaybackState::Playing));
+    assert!(fx_close.contains(&Effect::Media {
+        object: "aud_late".into(),
+        op: MediaOp::Play,
+    }));
+    assert!(fx_close.contains(&Effect::MediaSeek {
+        object: "aud_late".into(),
+        ms: 500,
+    }));
+
+    // 2. PlayerPause -> open vid -> PlayerResume hands PausedByPlayer and PausedAtCue media
+    //    over to PausedByVideoWindow instead of playing over the open video window.
+    let c_player = course_with(
+        json!([
+            {
+                "id": "s1",
+                "title": "Player pause handover",
+                "duration_ms": 10000,
+                "objects": [
+                    {
+                        "id": "aud",
+                        "kind": { "type": "audio", "src": "a.mp3", "autoplay": true },
+                        "frame": { "x": 0, "y": 0, "w": 32, "h": 32 }
+                    },
+                    {
+                        "id": "v_cue",
+                        "kind": {
+                            "type": "video",
+                            "src": "c.mp4",
+                            "autoplay": true,
+                            "cues": [{ "id": "c1", "name": "C1", "at_ms": 500.0, "pause": true }]
+                        },
+                        "frame": { "x": 0, "y": 40, "w": 80, "h": 45 }
+                    },
+                    video_nw("vid", None)
+                ]
+            }
+        ]),
+        false,
+    );
+    let mut p = started(&c_player);
+    assert!(p.is_media_playing("aud"));
+    assert!(p.is_media_playing("v_cue"));
+    p.handle(&Input::MediaTime {
+        object: "v_cue".into(),
+        at_ms: 500.0,
+    });
+    assert_eq!(
+        p.media_state("v_cue"),
+        Some(MediaPlaybackState::PausedAtCue)
+    );
+    p.handle(&Input::PlayerPause);
+    assert_eq!(
+        p.media_state("aud"),
+        Some(MediaPlaybackState::PausedByPlayer)
+    );
+
+    p.handle(&click("vid"));
+    assert_eq!(p.video_window_object(), Some("vid"));
+    assert_eq!(p.media_state("vid"), Some(MediaPlaybackState::Playing));
+
+    let fx_resume = p.handle(&Input::PlayerResume);
+    assert_eq!(
+        p.media_state("aud"),
+        Some(MediaPlaybackState::PausedByVideoWindow)
+    );
+    assert_eq!(
+        p.media_state("v_cue"),
+        Some(MediaPlaybackState::PausedByVideoWindow)
+    );
+    assert!(
+        !fx_resume.contains(&Effect::Media {
+            object: "aud".into(),
+            op: MediaOp::Play,
+        }),
+        "PlayerResume must not play aud over open video window: {fx_resume:?}"
+    );
+    assert!(
+        !fx_resume.contains(&Effect::Media {
+            object: "v_cue".into(),
+            op: MediaOp::Play,
+        }),
+        "PlayerResume must not play PausedAtCue video over open video window: {fx_resume:?}"
+    );
+
+    let fx_close = p.handle(&Input::CloseVideoWindow);
+    assert!(fx_close.contains(&Effect::Media {
+        object: "aud".into(),
+        op: MediaOp::Play,
+    }));
+    assert!(fx_close.contains(&Effect::Media {
+        object: "v_cue".into(),
+        op: MediaOp::Play,
+    }));
+}
+
+#[test]
+fn m85_s7_video_window_base_timeline_pause_and_resume_handover() {
+    // Base-timeline PauseTimeline while base `vid` is open does not pause `vid`, and
+    // releasing a PausedByTimeline base audio while a layer `vid_lyr` is open hands it
+    // to PausedByVideoWindow instead of playing over `vid_lyr`.
+    let c_tl = course_with(
+        json!([
+            {
+                "id": "s1",
+                "title": "Timeline pause handover",
+                "duration_ms": 10000,
+                "objects": [
+                    video_nw("vid", None),
+                    {
+                        "id": "aud_base",
+                        "kind": { "type": "audio", "src": "base.mp3", "autoplay": true },
+                        "frame": { "x": 0, "y": 0, "w": 32, "h": 32 }
+                    },
+                    btn("show_lyr", 350)
+                ],
+                "triggers": [
+                    {
+                        "when": { "event": "timeline_reaches", "ms": 1000 },
+                        "action": { "action": "pause_timeline" }
+                    },
+                    {
+                        "when": { "event": "click", "object": "show_lyr" },
+                        "action": { "action": "show_layer", "layer": "lyr" }
+                    }
+                ],
+                "layers": [
+                    {
+                        "id": "lyr",
+                        "name": "Layer",
+                        "duration_ms": 5000,
+                        "objects": [video_nw("vid_lyr", None)],
+                        "triggers": [
+                            {
+                                "when": { "event": "timeline_reaches", "layer": "lyr", "ms": 1000 },
+                                "action": { "action": "resume_timeline", "timeline": "slide" }
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]),
+        false,
+    );
+    let mut p = started(&c_tl);
+    p.handle(&click("vid"));
+    let fx_pause_tl = p.handle(&Input::Tick { ms: 1000 });
+    assert_eq!(p.media_state("vid"), Some(MediaPlaybackState::Playing));
+    assert!(
+        !fx_pause_tl.contains(&Effect::Media {
+            object: "vid".into(),
+            op: MediaOp::Pause,
+        }),
+        "base-timeline pause must not pause open modal video: {fx_pause_tl:?}"
+    );
+
+    // Close base vid: aud_base was paused by video window and base timeline is now paused,
+    // so aud_base moves to PausedByTimeline.
+    p.handle(&Input::CloseVideoWindow);
+    assert_eq!(
+        p.media_state("aud_base"),
+        Some(MediaPlaybackState::PausedByTimeline)
+    );
+
+    // Show layer and open its video window; layer's timeline_reaches 1000 ms resumes base timeline.
+    p.handle(&click("show_lyr"));
+    p.handle(&click("vid_lyr"));
+    assert_eq!(p.video_window_object(), Some("vid_lyr"));
+
+    let fx_resume_tl = p.handle(&Input::Tick { ms: 1000 });
+    assert!(
+        fx_resume_tl.contains(&Effect::TimelineResumed { layer: None }),
+        "layer trigger should resume base timeline: {fx_resume_tl:?}"
+    );
+    assert_eq!(
+        p.media_state("aud_base"),
+        Some(MediaPlaybackState::PausedByVideoWindow)
+    );
+    assert!(
+        !fx_resume_tl.contains(&Effect::Media {
+            object: "aud_base".into(),
+            op: MediaOp::Play,
+        }),
+        "resuming base timeline must not play aud_base over open layer video window: {fx_resume_tl:?}"
+    );
+
+    let fx_close_lyr = p.handle(&Input::CloseVideoWindow);
+    assert!(fx_close_lyr.contains(&Effect::Media {
+        object: "aud_base".into(),
+        op: MediaOp::Play,
+    }));
+}
+
+#[test]
+fn m85_s7_exit_course_stops_background_audio_paused_by_video_window() {
+    let c = course_with(
+        json!([
+            {
+                "id": "s1",
+                "title": "Exit on media end",
+                "objects": [video_nw("vid", None)],
+                "triggers": [
+                    {
+                        "when": { "event": "media_ends", "object": "vid" },
+                        "action": { "action": "exit_course" }
+                    }
+                ]
+            }
+        ]),
+        true,
+    );
+    let mut p = started(&c);
+    assert!(p.is_media_playing(BACKGROUND_AUDIO_ID));
+
+    p.handle(&click("vid"));
+    assert_eq!(p.video_window_object(), Some("vid"));
+    assert!(!p.is_media_playing(BACKGROUND_AUDIO_ID));
+    assert!(p.state().video_window_paused_bg);
+
+    let fx = p.handle(&Input::MediaEnded {
+        object: "vid".into(),
+    });
+    let stop_pos = fx.iter().position(|e| {
+        matches!(
+            e,
+            Effect::Media {
+                object,
+                op: MediaOp::Stop
+            } if object == BACKGROUND_AUDIO_ID
+        )
+    });
+    let exit_pos = fx.iter().position(|e| matches!(e, Effect::Exit));
+    assert!(
+        matches!((stop_pos, exit_pos), (Some(s), Some(e)) if s < e),
+        "ExitCourse must stop background audio paused by video window before Exit: {fx:?}"
+    );
+    assert!(!p.state().video_window_paused_bg);
+}
