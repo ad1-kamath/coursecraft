@@ -2037,7 +2037,18 @@ pub const MAX_TRIM_MS: u64 = 86_400_000;
 ///
 /// `start_ms` is where playback begins; `end_ms` is where it ends, or `None`
 /// for the rest of the file. Stored on [`ObjectKind::Audio`] and
+/// [`ObjectKind::Video`] and omitted from JSON when unset, so existing courses
+/// stay byte-identical.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trim {
+    pub start_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<u64>,
+}
+
 /// Per-object publish compression override for [`ObjectKind::Audio`] and [`ObjectKind::Video`].
+///
 /// `None` follows the course's Output quality setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2059,16 +2070,6 @@ impl MediaCompression {
             Self::Light => coursecraft_codecs::Preset::Light,
         }
     }
-}
-
-/// [`ObjectKind::Video`] and omitted from JSON when unset, so existing courses
-/// stay byte-identical.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Trim {
-    pub start_ms: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_ms: Option<u64>,
 }
 
 fn full_volume() -> f32 {

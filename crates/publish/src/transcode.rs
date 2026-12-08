@@ -175,7 +175,7 @@ fn video_quality_rank(q: VideoQuality) -> u8 {
 }
 
 fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality) -> bool {
-    let course_preset_c = match course.preset {
+    let course_preset_c = match course.matched_preset() {
         Preset::Original => Some(MediaCompression::Original),
         Preset::High => Some(MediaCompression::High),
         Preset::Standard => Some(MediaCompression::Standard),
@@ -188,7 +188,7 @@ fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality
     let preset_q = OutputQuality::preset(c.to_preset());
     match kind {
         Kind::Audio => {
-            if course.audio.codec == AudioCodec::Original {
+            if !wants_work(Kind::Audio, course) {
                 false
             } else if c == MediaCompression::Original {
                 true
@@ -197,7 +197,7 @@ fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality
             }
         }
         Kind::Video => {
-            if course.video.codec == VideoCodec::Original {
+            if !wants_work(Kind::Video, course) {
                 false
             } else if c == MediaCompression::Original {
                 true

@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use coursecraft_codecs::{OutputQuality, Preset, VideoQuality};
+use coursecraft_codecs::{
+    AudioCodec, AudioSettings, Channels, OutputQuality, Preset, VideoQuality,
+};
 use coursecraft_course::{Course, MediaCompression, Object, ObjectKind, PublishSettings};
 
 use crate::tests::{fake_player, minimal_course};
@@ -281,4 +283,143 @@ fn m85_s5_estimate_package_reflects_object_compression() {
     let (orig2, est2) = estimate_package(&c2, &resolve, &OutputQuality::preset(Preset::Light));
     assert_eq!(orig2, len);
     assert_eq!(est2, orig2);
+}
+
+#[test]
+fn m85_s5_shared_audio_original_beats_custom_signal_and_stale_preset() {
+    let wav = tone_wav(1);
+    let m4a = coursecraft_codecs::reencode_audio(
+        &wav,
+        Some("wav"),
+        &OutputQuality::preset(Preset::High).audio,
+    )
+    .expect("encode high-quality m4a")
+    .bytes;
+    let media: HashMap<String, Arc<[u8]>> = [
+        ("shared.wav".into(), Arc::from(wav.clone())),
+        ("shared.m4a".into(), Arc::from(m4a.clone())),
+        ("course_only.wav".into(), Arc::from(wav.clone())),
+        ("course_only.m4a".into(), Arc::from(m4a.clone())),
+        ("stale_shared.wav".into(), Arc::from(wav.clone())),
+        ("stale_course.wav".into(), Arc::from(wav.clone())),
+    ]
+    .into();
+
+    // Case 1: Custom course setting with AudioCodec::Original + Mono + 32 kHz (as produced when
+    // starting from Light and changing Audio codec to Original). Shared audio where one object
+    // requests Original must ship untouched and not be transcoded.
+    let mut custom_q = OutputQuality::preset(Preset::Light);
+    custom_q.preset = Preset::Custom;
+    custom_q.audio = AudioSettings {
+        codec: AudioCodec::Original,
+        bitrate_kbps: 64,
+        channels: Channels::Mono,
+        sample_rate: Some(32_000),
+    };
+    let mut course_custom = minimal_course("Custom Original Codec");
+    course_custom.editor.last_publish = Some(PublishSettings {
+        output: Some(custom_q),
+        ..PublishSettings::default()
+    });
+    let objs = &mut course_custom.scenes[0].slides[0].objects;
+    objs.push(audio_obj("a1", "shared.wav", None));
+    objs.push(audio_obj(
+        "a2",
+        "shared.wav",
+        Some(MediaCompression::Original),
+    ));
+    objs.push(audio_obj("a3", "shared.m4a", None));
+    objs.push(audio_obj(
+        "a4",
+        "shared.m4a",
+        Some(MediaCompression::Original),
+    ));
+    objs.push(audio_obj("a5", "course_only.wav", None));
+    objs.push(audio_obj("a6", "course_only.m4a", None));
+
+    let recorder = RecordingTranscoder {
+        seen: Mutex::new(Vec::new()),
+    };
+    let files = build(&course_custom, &media, Some(&recorder));
+    let seen = recorder.seen.lock().unwrap();
+    assert!(
+        !seen
+            .iter()
+            .any(|(s, _)| s == "shared.wav" || s == "shared.m4a"),
+        "Original override must suppress transcode_role for shared audio"
+    );
+    assert!(
+        seen.iter().any(|(s, _)| s == "course_only.wav"),
+        "course-only audio with Mono/32kHz still runs through transcoder"
+    );
+    assert!(
+        seen.iter().any(|(s, _)| s == "course_only.m4a"),
+        "course-only m4a with Mono/32kHz still runs through transcoder"
+    );
+    let shared_wav = files
+        .iter()
+        .find(|f| f.path == "media/shared.wav")
+        .expect("media/shared.wav present");
+    assert_eq!(shared_wav.bytes.as_ref(), wav.as_slice());
+    let shared_m4a = files
+        .iter()
+        .find(|f| f.path == "media/shared.m4a")
+        .expect("media/shared.m4a present");
+    assert_eq!(shared_m4a.bytes.as_ref(), m4a.as_slice());
+    let course_only_m4a = files
+        .iter()
+        .find(|f| f.path == "media/course_only.m4a")
+        .expect("media/course_only.m4a present");
+    assert!(
+        course_only_m4a.bytes.len() < m4a.len(),
+        "course-only m4a should be downmixed/re-encoded to a smaller file"
+    );
+
+    // Case 2: Stale preset: Preset::Original paired with lossy Light audio fields must not stop
+    // a MediaCompression::Original override from beating the course setting.
+    for stale_q in [
+        OutputQuality {
+            preset: Preset::Original,
+            ..OutputQuality::preset(Preset::Light)
+        },
+        OutputQuality {
+            preset: Preset::Original,
+            audio: OutputQuality::preset(Preset::Light).audio,
+            ..OutputQuality::preset(Preset::Original)
+        },
+    ] {
+        let mut course_stale = minimal_course("Stale Preset");
+        course_stale.editor.last_publish = Some(PublishSettings {
+            output: Some(stale_q),
+            ..PublishSettings::default()
+        });
+        let objs = &mut course_stale.scenes[0].slides[0].objects;
+        objs.push(audio_obj("a1", "stale_shared.wav", None));
+        objs.push(audio_obj(
+            "a2",
+            "stale_shared.wav",
+            Some(MediaCompression::Original),
+        ));
+        objs.push(audio_obj("a3", "stale_course.wav", None));
+
+        let rec = RecordingTranscoder {
+            seen: Mutex::new(Vec::new()),
+        };
+        let files_stale = build(&course_stale, &media, Some(&rec));
+        let seen_stale = rec.seen.lock().unwrap();
+        assert!(
+            !seen_stale.iter().any(|(s, _)| s == "stale_shared.wav"),
+            "Original override must beat stale Preset::Original with lossy audio"
+        );
+        let stale_shared = files_stale
+            .iter()
+            .find(|f| f.path == "media/stale_shared.wav")
+            .expect("media/stale_shared.wav kept raw");
+        assert_eq!(stale_shared.bytes.as_ref(), wav.as_slice());
+        assert!(!has_file(&files_stale, "media/stale_shared.m4a"));
+        assert!(
+            has_file(&files_stale, "media/stale_course.m4a"),
+            "course-only audio under stale Preset::Original still re-encodes"
+        );
+    }
 }
