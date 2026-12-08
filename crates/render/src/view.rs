@@ -6,7 +6,7 @@ use egui::{Color32, CornerRadius, Event, PointerButton, Pos2, Rect, Stroke, Stro
 
 use crate::compose::{DrawItem, Hit, Visual, compose_with_pointer};
 use crate::layout::SlideTransform;
-use crate::media::{MediaCache, MediaSource};
+use crate::media::{MediaCache, MediaSource, MediaView};
 use crate::paint::{self, Highlight};
 
 /// The lightbox slide is scaled to this fraction of the slide rect.
@@ -93,6 +93,26 @@ pub fn zoom_layout(player: &Player<'_>, stage: Rect) -> Option<ZoomLayout> {
     let picture = zoom_picture_rect(stage, object.frame.w, object.frame.h)?;
     let close = lightbox_close_rect(picture)?;
     Some(ZoomLayout { picture, close })
+}
+
+/// Where a video opened in a new window and its close button sit, in screen coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoWindowLayout {
+    /// The video window, fitted to [`ZOOM_FIT`] of the stage and centred.
+    pub video: Rect,
+    /// The close button, at the video window's top-right corner.
+    pub close: Rect,
+}
+
+/// The layout of the open video overlay window over `stage` (the screen rect of the slide),
+/// from the video's frame. `None` when no video window is open.
+#[must_use]
+pub fn video_window_layout(player: &Player<'_>, stage: Rect) -> Option<VideoWindowLayout> {
+    let id = player.video_window_object()?;
+    let (object, _) = player.current_slide()?.object(id)?;
+    let video = zoom_picture_rect(stage, object.frame.w, object.frame.h)?;
+    let close = lightbox_close_rect(video)?;
+    Some(VideoWindowLayout { video, close })
 }
 
 /// Find the topmost hit target under `slide_pos` in slide coordinates.
@@ -1230,12 +1250,16 @@ impl SlideView {
         ));
         self.pointer.markers_open = player.marker_open().is_some();
         self.pointer.keyboard_hover = self.keyboard_hover.clone();
-        // An enlarged picture is modal: the slide under it takes no pointer events.
+        // An enlarged picture or video window is modal: the slide under it takes no pointer events.
         let zoom = player
             .zoomed_object()
             .map(str::to_owned)
             .zip(zoom_layout(player, t.slide_rect()));
-        let mut inputs = if zoom.is_some() {
+        let video_window = player
+            .video_window_object()
+            .map(str::to_owned)
+            .zip(video_window_layout(player, t.slide_rect()));
+        let mut inputs = if zoom.is_some() || video_window.is_some() {
             Vec::new()
         } else {
             self.pointer
@@ -1249,6 +1273,15 @@ impl SlideView {
             && !covered(pos)
         {
             inputs.push(Input::CloseZoom);
+        }
+        if let Some((_, layout)) = &video_window
+            && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && ui.input(|i| i.pointer.primary_clicked())
+            && rect.contains(pos)
+            && !layout.video.contains(pos)
+            && !covered(pos)
+        {
+            inputs.push(Input::CloseVideoWindow);
         }
         if self.pointer.value_drag.is_some() && !ui.input(|i| i.pointer.primary_down()) {
             self.pointer.value_drag = None;
@@ -1309,6 +1342,7 @@ impl SlideView {
         if self.pointer.drag.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         } else if zoom.is_none()
+            && video_window.is_none()
             && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
             && active_t.slide_rect().contains(pos)
             && !covered(pos)
@@ -1502,6 +1536,79 @@ impl SlideView {
             }
         }
 
+        // Video opened in a new window: dim backdrop over the slide, then a dark
+        // rounded window frame with the decoded frame (on desktop/preview), poster,
+        // or a subtle play/loading fallback. On web, `MediaDriver` positions the real
+        // HTML `<video>` over `layout.video`.
+        if let Some((vid_id, layout)) = &video_window {
+            painter.rect_filled(
+                t.slide_rect(),
+                CornerRadius::ZERO,
+                Color32::from_black_alpha((ZOOM_BACKDROP * 255.0).round().clamp(0.0, 255.0) as u8),
+            );
+            let rounding = CornerRadius::same(8);
+            painter.rect_filled(layout.video, rounding, Color32::from_rgb(0x14, 0x14, 0x18));
+            let mut drawn = false;
+            let poster = player
+                .current_slide()
+                .and_then(|slide| slide.object(vid_id))
+                .and_then(|(obj, _)| match &obj.kind {
+                    coursecraft_course::ObjectKind::Video { poster, .. } => poster.as_deref(),
+                    _ => None,
+                });
+            if let Some((cache, source)) = media.as_mut() {
+                if let Some(frame) = source.video_frame(vid_id)
+                    && let Some(MediaView::Ready { texture, size }) =
+                        cache.video_texture(ui.ctx(), vid_id, &frame)
+                {
+                    let tex_size = (size[0] as f32, size[1] as f32);
+                    if let Some(dest_rect) = paint::image_dest_rect(layout.video, tex_size, None) {
+                        painter.image(texture.id(), dest_rect, paint::FULL_UV, Color32::WHITE);
+                        drawn = true;
+                    }
+                }
+                if !drawn && let Some(poster_src) = poster {
+                    let target_px =
+                        paint::image_target_px(layout.video, ui.ctx().pixels_per_point());
+                    if let MediaView::Ready { texture, size } =
+                        cache.texture_for(ui.ctx(), poster_src, *source, target_px)
+                    {
+                        let tex_size = (size[0] as f32, size[1] as f32);
+                        if let Some(dest_rect) =
+                            paint::image_dest_rect(layout.video, tex_size, None)
+                        {
+                            painter.image(texture.id(), dest_rect, paint::FULL_UV, Color32::WHITE);
+                            drawn = true;
+                        }
+                    }
+                }
+            }
+            if !drawn {
+                let center = layout.video.center();
+                let r = (layout.video.height() * 0.08).clamp(16.0, 32.0);
+                painter.circle_filled(center, r, Color32::from_white_alpha(0x18));
+                painter.circle_stroke(center, r, Stroke::new(1.5, Color32::from_white_alpha(0x55)));
+                let tri = r * 0.45;
+                let pts = vec![
+                    egui::pos2(center.x - tri * 0.45, center.y - tri * 0.7),
+                    egui::pos2(center.x + tri * 0.85, center.y),
+                    egui::pos2(center.x - tri * 0.45, center.y + tri * 0.7),
+                ];
+                painter.add(egui::epaint::PathShape::convex_polygon(
+                    pts,
+                    Color32::from_white_alpha(0xCC),
+                    Stroke::NONE,
+                ));
+            }
+            let border = crate::design::palette(ui.ctx()).border;
+            painter.rect_stroke(
+                layout.video,
+                rounding,
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
+        }
+
         if let Some(rect) = drop_outline {
             let accent = theme
                 .and_then(|th| crate::color::parse_color(&th.accent))
@@ -1515,7 +1622,10 @@ impl SlideView {
             );
         }
 
-        if (self.active_transition.is_none() || lightbox_open) && zoom.is_none() {
+        if (self.active_transition.is_none() || lightbox_open)
+            && zoom.is_none()
+            && video_window.is_none()
+        {
             inputs.extend(show_question_widgets(ui, player, &active_t, &items, theme));
             inputs.extend(self.show_text_entry_widgets(ui, player, &active_t, &items, theme));
         }
@@ -1669,7 +1779,7 @@ fn hover_cursor_icon(
                 && player.zoom_target_ok(&id)
             {
                 Some(egui::CursorIcon::ZoomIn)
-            } else if is_object_clickable(player, &id) {
+            } else if player.video_window_target_ok(&id) || is_object_clickable(player, &id) {
                 Some(egui::CursorIcon::PointingHand)
             } else {
                 None

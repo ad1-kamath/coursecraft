@@ -188,6 +188,10 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             "Select one picture, video or audio",
         ),
+        ContextOp::VideoShowMode => need(
+            matches!(kind, Some(ObjectKind::Video { .. })),
+            "Select one video",
+        ),
         ContextOp::EditCaptions | ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
                 kind,
@@ -1126,6 +1130,7 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::PictureBorder
         | ContextOp::PictureEffects
         | ContextOp::ChangeShape
+        | ContextOp::VideoShowMode
         | ContextOp::MediaCompression => {}
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
             if let Some(t) = table(editor) {
@@ -1529,6 +1534,39 @@ pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
             editor.ui.table_pen.color = hex;
         }
     });
+}
+
+/// Video Tools › Show Video ▾.
+pub fn video_show_mode_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let ObjectKind::Video { new_window, .. } = &obj.kind else {
+        return;
+    };
+    let current = *new_window;
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    let choices: [(bool, &str); 2] = [(false, "On slide"), (true, "In new window")];
+    for (choice, label) in choices {
+        let selected = current == choice;
+        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        if selected {
+            button = button.shortcut_text("✓");
+        }
+        if ui.add(button).clicked() {
+            if !selected {
+                editor.run(
+                    "object.set_media",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "new_window": choice,
+                    }),
+                );
+            }
+            ui.close();
+        }
+    }
 }
 
 /// Video Tools › Compression ▾ / Audio Tools › Compression ▾.

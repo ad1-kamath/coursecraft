@@ -159,7 +159,7 @@ Counted from the tables below; recount when a row changes.
 | Audio options dialog | — | 🟡 | M40 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
 | Compression setting | Per-clip `compression` on audio and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40 |
-| Show video in a new window | — | ⛔ | M40 |
+| Show video in a new window | `object.set_media` `{new_window}` (Video Tools › Show Video, Format inspector); poster + play badge on the slide, modal overlay window in player and preview with focus trap and dialog announcement | ✅ | M40 |
 | Record webcam | — | ⛔ | M40 |
 | 360° images | — | 🚫 | — |
 

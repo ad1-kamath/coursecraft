@@ -8466,6 +8466,7 @@ fn video_frame_draws_as_texture_instead_of_poster() {
                 playing: false,
                 held: false,
                 show_placeholder: false,
+                new_window: false,
             },
             dimmed: false,
             opacity: 1.0,

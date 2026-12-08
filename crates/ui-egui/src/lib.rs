@@ -353,6 +353,8 @@ mod m85_compression_tests;
 #[cfg(test)]
 mod m85_video_editor_tests;
 #[cfg(test)]
+mod m85_video_window_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod motion_timeline_tests;

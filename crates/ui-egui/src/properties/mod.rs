@@ -5894,6 +5894,7 @@ fn show_object_properties(
             volume,
             trim,
             compression,
+            new_window,
             ..
         } => {
             let p = coursecraft_render::palette(ui.ctx());
@@ -5935,6 +5936,20 @@ fn show_object_properties(
                             "slide": slide.id,
                             "object": obj.id,
                             "kind": kind,
+                        }),
+                    ));
+                }
+            });
+
+            inspector_row(ui, "Show in new window", |ui| {
+                let mut show_new_window = *new_window;
+                if ui.checkbox(&mut show_new_window, "").changed() {
+                    action_to_run = Some((
+                        "object.set_media",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "new_window": show_new_window,
                         }),
                     ));
                 }

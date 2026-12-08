@@ -567,25 +567,56 @@ impl MediaDriver {
             }
             return;
         }
-        let current = player.current_slide().map(collect_video_ids);
-        let current = current.unwrap_or_default();
         let transform = if player.lightbox_open() {
             view.lightbox_transform()
         } else {
             view.last_transform()
         };
+        // HTML video sits above the canvas and can't follow a sliding slide, so it
+        // stays hidden until the transition ends.
+        let transitioning = view.transition_active();
+        if let Some(open_vid) = player.video_window_object() {
+            for vid in self.laid_out.drain() {
+                if vid != open_vid {
+                    self.backend.layout_video(&vid, None);
+                }
+            }
+            let rect = view
+                .last_transform()
+                .filter(|_| !transitioning)
+                .and_then(|t| crate::view::video_window_layout(player, t.slide_rect()))
+                .map(|l| {
+                    [
+                        l.video.min.x,
+                        l.video.min.y,
+                        l.video.width(),
+                        l.video.height(),
+                    ]
+                });
+            self.backend.layout_video(open_vid, rect);
+            self.laid_out.insert(open_vid.to_owned());
+            return;
+        }
+        let current = player.current_slide().map(collect_video_ids);
+        let current = current.unwrap_or_default();
         let items = view.last_items();
 
         for gone in self.laid_out.difference(&current.iter().cloned().collect()) {
             self.backend.layout_video(gone, None);
         }
-        // HTML video sits above the canvas and can't follow a sliding slide, so it
-        // stays hidden until the transition ends.
-        let transitioning = view.transition_active();
         for vid in &current {
             let rect = transform.filter(|_| !transitioning).and_then(|t| {
                 items.iter().find_map(|item| match &item.hit {
-                    Hit::Object(id) if id == vid && matches!(item.visual, Visual::Video { .. }) => {
+                    Hit::Object(id)
+                        if id == vid
+                            && matches!(
+                                item.visual,
+                                Visual::Video {
+                                    new_window: false,
+                                    ..
+                                }
+                            ) =>
+                    {
                         crate::compose::overlay_screen_rect(&t, item)
                     }
                     _ => None,
@@ -638,7 +669,13 @@ impl MediaDriver {
                 continue;
             }
             let rect = if kind == MediaKind::Video {
-                video_screen_rect(view, player.lightbox_open(), &object.id)
+                if player.video_window_object() == Some(object.id.as_str()) {
+                    view.last_transform()
+                        .and_then(|t| crate::view::video_window_layout(player, t.slide_rect()))
+                        .map(|l| l.video)
+                } else {
+                    video_screen_rect(view, player.lightbox_open(), &object.id)
+                }
             } else {
                 None
             };

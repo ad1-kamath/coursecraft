@@ -1768,6 +1768,7 @@ fn control(
                         | spec::ContextOp::PictureBorder
                         | spec::ContextOp::PictureEffects
                         | spec::ContextOp::ChangeShape
+                        | spec::ContextOp::VideoShowMode
                         | spec::ContextOp::MediaCompression
                         | spec::ContextOp::ExportCaptions
                 )
@@ -2414,6 +2415,7 @@ fn menu(
         Menu::Ui(UiMenu::PictureShape) => crate::picture_style::shape_menu(editor, ui),
         Menu::Ui(UiMenu::PictureBorder) => crate::picture_style::border_menu(editor, ui),
         Menu::Ui(UiMenu::ChangeShape) => contextual::change_shape_menu(editor, ui),
+        Menu::Ui(UiMenu::VideoShowMode) => contextual::video_show_mode_menu(editor, ui),
         Menu::Ui(UiMenu::MediaCompression) => contextual::media_compression_menu(editor, ui),
         Menu::Ui(UiMenu::ExportCaptions) => contextual::export_captions_menu(editor, ui),
         Menu::Ui(UiMenu::PictureEffects) => crate::picture_style::effects_menu(editor, ui),

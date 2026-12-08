@@ -458,6 +458,8 @@ pub enum ContextOp {
     AudioEditor,
     /// Open the Video Editor window for the selected video clip.
     VideoEditor,
+    /// Video Tools › Show Video ▾ (On slide / In new window).
+    VideoShowMode,
     /// Video Tools / Audio Tools › Compression ▾.
     MediaCompression,
     /// Open the Closed Captions editor for the selected audio or video clip.
@@ -592,6 +594,8 @@ pub enum UiMenu {
     PictureEffects,
     /// Shape Format › Change Shape ▾.
     ChangeShape,
+    /// Video Tools › Show Video ▾.
+    VideoShowMode,
     /// Video Tools / Audio Tools › Compression ▾.
     MediaCompression,
     /// Video Tools / Audio Tools › Export Captions ▾.
@@ -3361,12 +3365,16 @@ const VIDEO_OPTIONS: &[Group] = &[
                 ),
                 "Save the video file to your computer.",
             ),
-            item(
-                "video_opt.show",
-                "Show Video",
-                Icon::Monitor,
-                SmallSplit,
-                NotYet("playing video in a new window"),
+            helped(
+                split(
+                    "video_opt.show",
+                    "Show Video",
+                    Icon::Monitor,
+                    SmallSplit,
+                    ctx(ContextOp::VideoShowMode),
+                    Menu::Ui(UiMenu::VideoShowMode),
+                ),
+                "Play the video on the slide or in a larger overlay window.",
             ),
             item(
                 "video_opt.play_mode",

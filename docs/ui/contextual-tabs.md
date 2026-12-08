@@ -116,7 +116,7 @@ Mirrors Audio Tools plus video specifics.
 | | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
-| | Show Video: On Slide / In New Window | C | `object.set_media` | ⛔ |
+| | Show Video: On Slide / In New Window | SS | `object.set_media` `{new_window}` | ✅ wired (On slide / In new window) |
 | | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |

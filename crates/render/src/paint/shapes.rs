@@ -772,7 +772,7 @@ pub fn image_dest_rect(frame: Rect, tex_size: (f32, f32), crop: Option<Rect>) ->
 }
 
 /// Pixel size a picture occupies on screen, for vector rasterisation.
-pub(super) fn image_target_px(rect: Rect, pixels_per_point: f32) -> (u32, u32) {
+pub(crate) fn image_target_px(rect: Rect, pixels_per_point: f32) -> (u32, u32) {
     let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
         pixels_per_point
     } else {
