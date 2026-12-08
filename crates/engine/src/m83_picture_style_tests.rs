@@ -195,6 +195,16 @@ fn styles_several_pictures_at_once() {
 
 #[test]
 fn m84_s1_image_set_style_frame_and_zoomable_undo() {
+    let cmd = crate::registry()
+        .iter()
+        .find(|c| c.id == "image.set_style")
+        .expect("image.set_style in registry");
+    assert!(
+        cmd.params.contains("\"frame\"") && cmd.params.contains("\"zoomable\""),
+        "image.set_style REGISTRY params must document both frame and zoomable: {}",
+        cmd.params
+    );
+
     let mut s = with_image();
     ok(
         &mut s,

@@ -1275,7 +1275,7 @@ static REGISTRY: &[Command] = &[
         label: "Set picture style",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?: -1..1, contrast?: -1..1, recolor?: {"type": "none"|"greyscale"|"sepia"|"washout"|"duotone", "color"?: Color}}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?: 0.05..1, opacity?: 0..1, gap?: 0..200, blur?: 0..50}|null, "soft_edge"?: 0..200|null, "frame"?: {kind: FrameKind, color?: Color, accent?: Color, thickness?: 0.25..3}|null}"#,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?: -1..1, contrast?: -1..1, recolor?: {"type": "none"|"greyscale"|"sepia"|"washout"|"duotone", "color"?: Color}}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?: 0.05..1, opacity?: 0..1, gap?: 0..200, blur?: 0..50}|null, "soft_edge"?: 0..200|null, "frame"?: {kind: FrameKind, color?: Color, accent?: Color, thickness?: 0.25..3}|null, "zoomable"?: bool}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,
