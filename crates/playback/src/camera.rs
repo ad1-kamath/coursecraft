@@ -18,7 +18,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
+pub use coursecraft_video::mp4::AudioSettings;
+use coursecraft_video::mp4::{Mp4Settings, Mp4Writer};
 
 use crate::record::{Recording, downmix_to_mono};
 
@@ -112,16 +113,31 @@ impl std::error::Error for CameraError {}
 pub trait CameraBackend: Send {
     /// Newest preview frame for the UI texture, if one has arrived.
     fn latest_frame(&self) -> Option<CameraFrame>;
-    /// Begin recording frames into an MP4 take.
-    fn start_recording(&mut self) -> Result<(), CameraError>;
+    /// Begin recording frames into an MP4 take with an optional AAC audio track.
+    fn start_recording_with_audio(
+        &mut self,
+        audio: Option<AudioSettings>,
+    ) -> Result<(), CameraError>;
+    /// Begin recording video-only frames into an MP4 take.
+    fn start_recording(&mut self) -> Result<(), CameraError> {
+        self.start_recording_with_audio(None)
+    }
     /// Whether a recording is currently active.
     fn is_recording(&self) -> bool;
     /// Recorded duration so far in milliseconds.
     fn elapsed_ms(&self) -> u64;
     /// Whether the recording hit [`MAX_WEBCAM_MS`] and stopped accepting frames.
     fn truncated(&self) -> bool;
-    /// Stop recording and return the encoded MP4 bytes.
-    fn stop_recording(&mut self) -> Result<Vec<u8>, CameraError>;
+    /// Stop recording, muxing an optional microphone [`Recording`], and return
+    /// the encoded MP4 bytes.
+    fn stop_recording_with_audio(
+        &mut self,
+        audio: Option<&Recording>,
+    ) -> Result<Vec<u8>, CameraError>;
+    /// Stop recording and return the encoded MP4 bytes without microphone audio.
+    fn stop_recording(&mut self) -> Result<Vec<u8>, CameraError> {
+        self.stop_recording_with_audio(None)
+    }
     /// Stop camera preview and clean up the background thread and process.
     fn stop(self: Box<Self>);
 }
@@ -202,6 +218,12 @@ impl WebcamEncoder {
         self.truncated
     }
 
+    /// Configured AAC audio track settings, if any.
+    #[must_use]
+    pub fn audio_settings(&self) -> Option<AudioSettings> {
+        self.audio
+    }
+
     /// Encode one RGBA frame.
     ///
     /// Returns `Ok(false)` when `frame.pts_ms > MAX_WEBCAM_MS` (marking
@@ -267,7 +289,7 @@ impl WebcamEncoder {
                 "encoder was created without an audio track".to_owned(),
             ));
         };
-        if samples.is_empty() || pts_ms >= MAX_WEBCAM_MS || self.truncated {
+        if samples.is_empty() || pts_ms >= MAX_WEBCAM_MS {
             return Ok(());
         }
         let channels = usize::from(cfg.channels);
@@ -290,17 +312,14 @@ impl WebcamEncoder {
         let mut offset = 0usize;
         let mut cur_pts = pts_ms;
         while offset < capped_len {
-            let end = (offset + chunk_samples).min(capped_len);
+            let end = offset.saturating_add(chunk_samples).min(capped_len);
             let effective_pts = match self.last_audio_pts {
-                Some(last) if cur_pts <= last => {
-                    let next = last.saturating_add(1);
-                    if next >= MAX_WEBCAM_MS {
-                        break;
-                    }
-                    next
-                }
+                Some(last) if cur_pts <= last => last.saturating_add(1),
                 _ => cur_pts,
             };
+            if effective_pts >= MAX_WEBCAM_MS {
+                break;
+            }
             let writer = self
                 .writer
                 .as_mut()
@@ -318,10 +337,38 @@ impl WebcamEncoder {
         Ok(())
     }
 
+    /// Normalize a microphone [`Recording`] to match this encoder's configured
+    /// [`AudioSettings`] (channel layout and sample rate) and append it at
+    /// `pts_ms`, truncating past [`MAX_WEBCAM_MS`].
+    pub fn push_recording(
+        &mut self,
+        recording: &Recording,
+        pts_ms: u64,
+    ) -> Result<(), CameraError> {
+        let Some(cfg) = self.audio else {
+            return Err(CameraError::Encode(
+                "encoder was created without an audio track".to_owned(),
+            ));
+        };
+        let normalized = normalize_audio_for_settings(recording, cfg);
+        if normalized.is_empty() {
+            return Ok(());
+        }
+        self.push_audio(&normalized, pts_ms)
+    }
+
     /// Finalise the MP4 container and return its bytes.
     pub fn finish(mut self) -> Result<Vec<u8>, CameraError> {
         if self.frame_count == 0 {
             return Err(CameraError::Empty);
+        }
+        if let Some(cfg) = self.audio
+            && self.last_audio_pts.is_none()
+        {
+            // Keep the configured AAC track valid for all MP4 demuxers when no
+            // microphone samples arrived (e.g. muted or empty mic take).
+            let silence = vec![0i16; 1024 * usize::from(cfg.channels)];
+            self.push_audio(&silence, 0)?;
         }
         let writer = self
             .writer
@@ -391,6 +438,105 @@ fn prepare_recording_audio(audio: Option<&Recording>) -> Option<Recording> {
     } else {
         Some(normalized)
     }
+}
+
+/// Normalize a microphone [`Recording`] to match `target` channel count (1 or 2)
+/// and sample rate, truncating to whole frames and capping at [`MAX_WEBCAM_MS`].
+pub(crate) fn normalize_audio_for_settings(rec: &Recording, target: AudioSettings) -> Vec<i16> {
+    if rec.samples.is_empty()
+        || rec.sample_rate == 0
+        || rec.channels == 0
+        || target.sample_rate == 0
+        || !(1..=2).contains(&target.channels)
+    {
+        return Vec::new();
+    }
+    let src_ch = usize::from(rec.channels);
+    let dst_ch = usize::from(target.channels);
+    let max_src_frames =
+        usize::try_from(MAX_WEBCAM_MS.saturating_mul(u64::from(rec.sample_rate)) / 1000)
+            .unwrap_or(usize::MAX);
+    let src_frames = (rec.samples.len() / src_ch).min(max_src_frames);
+    if src_frames == 0 {
+        return Vec::new();
+    }
+    let channel_matched: Vec<i16> = match (src_ch, dst_ch) {
+        (s, d) if s == d => rec.samples[..src_frames * src_ch].to_vec(),
+        (_, 1) => {
+            let mut mono = downmix_to_mono(rec).samples;
+            mono.truncate(src_frames);
+            mono
+        }
+        (1, 2) => {
+            let mut stereo = Vec::with_capacity(src_frames.saturating_mul(2));
+            for &s in &rec.samples[..src_frames] {
+                stereo.push(s);
+                stereo.push(s);
+            }
+            stereo
+        }
+        (_, 2) => {
+            let mut mono = downmix_to_mono(rec).samples;
+            mono.truncate(src_frames);
+            let mut stereo = Vec::with_capacity(mono.len().saturating_mul(2));
+            for s in mono {
+                stereo.push(s);
+                stereo.push(s);
+            }
+            stereo
+        }
+        _ => return Vec::new(),
+    };
+    if rec.sample_rate == target.sample_rate {
+        return channel_matched;
+    }
+    resample_pcm(
+        &channel_matched,
+        dst_ch,
+        rec.sample_rate,
+        target.sample_rate,
+    )
+}
+
+fn resample_pcm(samples: &[i16], channels: usize, src_rate: u32, dst_rate: u32) -> Vec<i16> {
+    if samples.is_empty() || channels == 0 || src_rate == 0 || dst_rate == 0 {
+        return Vec::new();
+    }
+    let src_frames = samples.len() / channels;
+    if src_frames == 0 {
+        return Vec::new();
+    }
+    let max_dst_frames = usize::try_from(MAX_WEBCAM_MS.saturating_mul(u64::from(dst_rate)) / 1000)
+        .unwrap_or(usize::MAX);
+    let dst_frames_u128 =
+        (u128::from(src_frames as u64) * u128::from(dst_rate)) / u128::from(src_rate);
+    let dst_frames = usize::try_from(dst_frames_u128)
+        .unwrap_or(usize::MAX)
+        .min(max_dst_frames);
+    if dst_frames == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(dst_frames.saturating_mul(channels));
+    let last_src = src_frames.saturating_sub(1);
+    for i in 0..dst_frames {
+        let pos_num = u128::from(i as u64) * u128::from(src_rate);
+        let idx = usize::try_from(pos_num / u128::from(dst_rate))
+            .unwrap_or(last_src)
+            .min(last_src);
+        let next = idx.saturating_add(1).min(last_src);
+        let frac = (pos_num % u128::from(dst_rate)) as f64 / f64::from(dst_rate);
+        let base_a = idx.saturating_mul(channels);
+        let base_b = next.saturating_mul(channels);
+        for ch in 0..channels {
+            let a = f64::from(samples.get(base_a + ch).copied().unwrap_or(0));
+            let b = f64::from(samples.get(base_b + ch).copied().unwrap_or(0));
+            let val = (a + (b - a) * frac)
+                .round()
+                .clamp(f64::from(i16::MIN), f64::from(i16::MAX));
+            out.push(val as i16);
+        }
+    }
+    out
 }
 
 fn clamp_even(value: u32, min: u32, max: u32) -> u32 {
@@ -767,7 +913,7 @@ fn classify_ffmpeg_error(stderr: &str) -> CameraError {
     CameraError::Device(detail.chars().take(MAX_DEVICE_NAME_CHARS).collect())
 }
 
-fn validate_device_id(id: &str) -> Result<&str, CameraError> {
+pub(crate) fn validate_device_id(id: &str) -> Result<&str, CameraError> {
     let trimmed = id.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_DEVICE_ID_BYTES
@@ -779,7 +925,7 @@ fn validate_device_id(id: &str) -> Result<&str, CameraError> {
     Ok(trimmed)
 }
 
-fn build_capture_args(device_id: &str) -> Result<Vec<OsString>, CameraError> {
+pub(crate) fn build_capture_args(device_id: &str) -> Result<Vec<OsString>, CameraError> {
     let vf = format!(
         "fps={DEFAULT_WEBCAM_FPS},scale={CAPTURE_WIDTH}:{CAPTURE_HEIGHT}:force_original_aspect_ratio=decrease,pad={CAPTURE_WIDTH}:{CAPTURE_HEIGHT}:(ow-iw)/2:(oh-ih)/2"
     );
@@ -792,6 +938,8 @@ fn build_capture_args(device_id: &str) -> Result<Vec<OsString>, CameraError> {
         args.extend([
             OsString::from("-f"),
             OsString::from("avfoundation"),
+            OsString::from("-framerate"),
+            OsString::from(DEFAULT_WEBCAM_FPS.to_string()),
             OsString::from("-i"),
             OsString::from(format!("{device_id}:none")),
         ]);
@@ -887,7 +1035,10 @@ impl CameraBackend for FfmpegCamera {
             .and_then(|guard| guard.clone())
     }
 
-    fn start_recording(&mut self) -> Result<(), CameraError> {
+    fn start_recording_with_audio(
+        &mut self,
+        audio: Option<AudioSettings>,
+    ) -> Result<(), CameraError> {
         if let Ok(guard) = self.shared.stream_error.lock()
             && let Some(err) = guard.as_ref()
         {
@@ -898,7 +1049,7 @@ impl CameraBackend for FfmpegCamera {
                 "recording is already in progress".to_owned(),
             ));
         }
-        let encoder = WebcamEncoder::new(self.width, self.height, self.fps, None)?;
+        let encoder = WebcamEncoder::new(self.width, self.height, self.fps, audio)?;
         self.shared.elapsed_ms.store(0, Ordering::Relaxed);
         self.shared.truncated.store(false, Ordering::Relaxed);
         let session = RecordingSession {
@@ -930,7 +1081,10 @@ impl CameraBackend for FfmpegCamera {
         self.shared.truncated.load(Ordering::Relaxed)
     }
 
-    fn stop_recording(&mut self) -> Result<Vec<u8>, CameraError> {
+    fn stop_recording_with_audio(
+        &mut self,
+        audio: Option<&Recording>,
+    ) -> Result<Vec<u8>, CameraError> {
         self.shared.is_recording.store(false, Ordering::Relaxed);
         let session = self
             .shared
@@ -938,11 +1092,17 @@ impl CameraBackend for FfmpegCamera {
             .lock()
             .map_err(|_| CameraError::Stream("camera state poisoned".to_owned()))?
             .take();
-        let Some(session) = session else {
+        let Some(mut session) = session else {
             return Err(CameraError::Empty);
         };
         if let Some(err) = session.error {
             return Err(err);
+        }
+        if session.encoder.frame_count > 0
+            && let Some(rec) = audio
+            && session.encoder.audio_settings().is_some()
+        {
+            session.encoder.push_recording(rec, 0)?;
         }
         match session.encoder.finish() {
             Ok(bytes) => Ok(bytes),
