@@ -458,6 +458,8 @@ pub enum ContextOp {
     AudioEditor,
     /// Open the Video Editor window for the selected video clip.
     VideoEditor,
+    /// Video Tools / Audio Tools › Compression ▾.
+    MediaCompression,
     ImportCaptions,
     TableHeaderRow,
     TableBandedRows,
@@ -584,6 +586,8 @@ pub enum UiMenu {
     PictureEffects,
     /// Shape Format › Change Shape ▾.
     ChangeShape,
+    /// Video Tools / Audio Tools › Compression ▾.
+    MediaCompression,
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
@@ -3370,12 +3374,16 @@ const VIDEO_OPTIONS: &[Group] = &[
                 SmallSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "video_opt.compression",
-                "Compression",
-                Icon::ArrowsIn,
-                SmallSplit,
-                NotYet("media compression settings"),
+            helped(
+                split(
+                    "video_opt.compression",
+                    "Compression",
+                    Icon::ArrowsIn,
+                    SmallSplit,
+                    ctx(ContextOp::MediaCompression),
+                    Menu::Ui(UiMenu::MediaCompression),
+                ),
+                "Choose publish compression for this clip, or follow the course setting.",
             ),
         ],
     },
@@ -3452,12 +3460,16 @@ const AUDIO_OPTIONS: &[Group] = &[
                 ),
                 "Save the audio file to your computer.",
             ),
-            item(
-                "audio_opt.compression",
-                "Compression",
-                Icon::ArrowsIn,
-                SmallSplit,
-                NotYet("media compression settings"),
+            helped(
+                split(
+                    "audio_opt.compression",
+                    "Compression",
+                    Icon::ArrowsIn,
+                    SmallSplit,
+                    ctx(ContextOp::MediaCompression),
+                    Menu::Ui(UiMenu::MediaCompression),
+                ),
+                "Choose publish compression for this clip, or follow the course setting.",
             ),
         ],
     },

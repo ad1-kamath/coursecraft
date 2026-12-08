@@ -11,9 +11,11 @@ use std::sync::Arc;
 
 use coursecraft_codecs::{
     AudioCodec, Channels, Encoded, EstimateItem, MaxSide, MediaKind, OutputQuality, PictureCodec,
-    VideoCodec,
+    Preset, VideoCodec, VideoQuality,
 };
-use coursecraft_course::{Course, MediaOwner, MediaRole, MediaScope, visit_course_media};
+use coursecraft_course::{
+    Course, MediaCompression, MediaOwner, MediaRole, MediaScope, ObjectKind, visit_course_media,
+};
 use coursecraft_media::PictureTarget;
 
 use crate::PublishError;
@@ -142,6 +144,70 @@ pub(crate) struct Usage {
     pub(crate) resource: bool,
     /// Also a font, caption, Lottie or web folder: never re-encoded.
     pub(crate) pinned: bool,
+    /// Highest-quality per-object compression override seen across audio/video owners.
+    pub(crate) compression: Option<MediaCompression>,
+    /// Also referenced by a clip or background audio following the course setting.
+    pub(crate) has_course_default: bool,
+}
+
+fn compression_rank(c: MediaCompression) -> u8 {
+    match c {
+        MediaCompression::Light => 0,
+        MediaCompression::Standard => 1,
+        MediaCompression::High => 2,
+        MediaCompression::Original => 3,
+    }
+}
+
+fn higher_compression(a: Option<MediaCompression>, b: MediaCompression) -> MediaCompression {
+    match a {
+        Some(prev) if compression_rank(prev) >= compression_rank(b) => prev,
+        _ => b,
+    }
+}
+
+fn video_quality_rank(q: VideoQuality) -> u8 {
+    match q {
+        VideoQuality::Low => 0,
+        VideoQuality::Medium => 1,
+        VideoQuality::High => 2,
+    }
+}
+
+fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality) -> bool {
+    let course_preset_c = match course.preset {
+        Preset::Original => Some(MediaCompression::Original),
+        Preset::High => Some(MediaCompression::High),
+        Preset::Standard => Some(MediaCompression::Standard),
+        Preset::Light => Some(MediaCompression::Light),
+        Preset::Custom => None,
+    };
+    if let Some(course_c) = course_preset_c {
+        return compression_rank(c) > compression_rank(course_c);
+    }
+    let preset_q = OutputQuality::preset(c.to_preset());
+    match kind {
+        Kind::Audio => {
+            if course.audio.codec == AudioCodec::Original {
+                false
+            } else if c == MediaCompression::Original {
+                true
+            } else {
+                preset_q.audio.bitrate_kbps > course.audio.bitrate_kbps
+            }
+        }
+        Kind::Video => {
+            if course.video.codec == VideoCodec::Original {
+                false
+            } else if c == MediaCompression::Original {
+                true
+            } else {
+                video_quality_rank(preset_q.video.quality)
+                    > video_quality_rank(course.video.quality)
+            }
+        }
+        Kind::Picture => false,
+    }
 }
 
 impl Usage {
@@ -151,19 +217,63 @@ impl Usage {
             return;
         }
         match kind_of(role) {
-            Some(kind) => match self.role {
-                None => self.role = Some((role, kind)),
-                Some((_, k)) if k != kind => self.mixed = true,
-                Some(_) => {}
-            },
+            Some(kind) => {
+                match self.role {
+                    None => self.role = Some((role, kind)),
+                    Some((_, k)) if k != kind => self.mixed = true,
+                    Some(_) => {}
+                }
+                if matches!(role, MediaRole::Audio | MediaRole::Video) {
+                    if let MediaOwner::Object { object, .. } = owner {
+                        match &object.kind {
+                            ObjectKind::Audio { compression, .. }
+                            | ObjectKind::Video { compression, .. } => match compression {
+                                Some(c) => {
+                                    self.compression =
+                                        Some(higher_compression(self.compression, *c));
+                                }
+                                None => self.has_course_default = true,
+                            },
+                            _ => {}
+                        }
+                    }
+                } else if role == MediaRole::BackgroundAudio {
+                    self.has_course_default = true;
+                }
+            }
             None => self.pinned = true,
         }
     }
 
-    /// The role to re-encode as, when `q` asks for work on it.
-    pub(crate) fn transcode_role(&self, q: &OutputQuality) -> Option<MediaRole> {
+    /// The effective output quality for this asset given the course's `course` setting.
+    pub(crate) fn effective_quality(&self, course: &OutputQuality) -> OutputQuality {
+        let Some(override_c) = self.compression else {
+            return *course;
+        };
+        let Some((_, kind)) = self.role else {
+            return *course;
+        };
+        if self.has_course_default && !override_beats_course(kind, override_c, course) {
+            return *course;
+        }
+        let preset_q = OutputQuality::preset(override_c.to_preset());
+        let mut out = *course;
+        match kind {
+            Kind::Audio => out.audio = preset_q.audio,
+            Kind::Video => {
+                out.video = preset_q.video;
+                out.audio = preset_q.audio;
+            }
+            Kind::Picture => {}
+        }
+        out
+    }
+
+    /// The role to re-encode as, when `course` (or a per-object override) asks for work on it.
+    pub(crate) fn transcode_role(&self, course: &OutputQuality) -> Option<MediaRole> {
         let (role, kind) = self.role?;
-        (!self.mixed && !self.pinned && wants_work(kind, q)).then_some(role)
+        let effective = self.effective_quality(course);
+        (!self.mixed && !self.pinned && wants_work(kind, &effective)).then_some(role)
     }
 }
 
@@ -297,7 +407,9 @@ pub fn estimate_package(
         });
         entry.add(r.role, &r.owner);
     });
-    let mut items = Vec::with_capacity(order.len());
+    let long = course.slide_size.w.max(course.slide_size.h);
+    let mut orig_total = 0u64;
+    let mut est_total = 0u64;
     for src in order {
         let Some(bytes) = media(src) else {
             continue;
@@ -338,15 +450,20 @@ pub fn estimate_package(
         };
         // A file shared with a Resource ships twice: the download keeps its bytes.
         if u.resource && role.is_some() {
-            items.push(EstimateItem {
+            let resource_item = EstimateItem {
                 kind: MediaKind::Other,
                 ..item
-            });
+            };
+            let (o, e) = coursecraft_codecs::estimate_one(&resource_item, q, long);
+            orig_total = orig_total.saturating_add(o);
+            est_total = est_total.saturating_add(e);
         }
-        items.push(item);
+        let item_q = u.effective_quality(q);
+        let (o, e) = coursecraft_codecs::estimate_one(&item, &item_q, long);
+        orig_total = orig_total.saturating_add(o);
+        est_total = est_total.saturating_add(e);
     }
-    let long = course.slide_size.w.max(course.slide_size.h);
-    coursecraft_codecs::estimate(&items, q, long)
+    (orig_total, est_total)
 }
 
 fn audio_secs(bytes: &[u8], ext: Option<&str>) -> Option<f64> {

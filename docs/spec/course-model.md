@@ -80,7 +80,7 @@ Course
 | `text` | `text`, `style {font, size, color, bold, italic?, underline?, strikethrough?, baseline?, letter_spacing?, align?, valign?, wrap?, insets?, direction?}`, `runs? [{text, bold?, italic?, underline?, strikethrough?, baseline?, letter_spacing?, size?, color?, font?, link?, highlight?, shadow?}]`, `paragraphs? [Paragraph]`, `autofit?`, `outline? {color, width, dash?}`, `point_text?` |
 | `shape` | `shape` (see [Shapes](#shapes)), `fill`, `fill_style?`, `outline? {color, width, dash?}`, `text? {text, style, runs?, paragraphs?, autofit?}`, `adjust? [number]` |
 | `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments"), `reflection?`, `soft_edge?` (see "Reflection and soft edge"), `frame?` (see "Picture frames"), `zoomable?` (bool, omitted when false: the learner can enlarge the picture, see "Zoom picture" in `docs/spec/triggers.md`) |
-| `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
+| `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `compression?` (`original` \| `high` \| `standard` \| `light`), `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |
 | `text_entry` | `variable`, `placeholder?`, `multiline?`, `max_chars?` (default 0 = no limit, at most 10000) |
@@ -122,7 +122,7 @@ Audio and video objects may carry `volume` and `trim`; both are omitted from JSO
 - `volume` is a finite number in `0.0..=1.0`, default `1.0`. An absent value means full volume. A non-finite or out-of-range value is a validation error, not repaired.
 - `trim` has `start_ms` and an optional `end_ms`, both at most 86400000 (24 hours). `end_ms` is omitted for "to the end of the file"; when present it must be greater than `start_ms`.
 - Trim times are in file time. A trimmed object starts at `start_ms`; the host sees `media_seek { object, ms: start_ms }` after the runtime's `media { Play }`, and playback ends when the host reports `media_time` at or past `end_ms`. Cue points also stay in file time. See [triggers.md](triggers.md#media).
-- `object.set_media` takes `{slide, object, volume?, trim?}` and is one undo step. Absent fields keep their value and `trim: null` clears it. It refuses objects that are not audio or video.
+- `object.set_media` takes `{slide, object, volume?, trim?, compression?}` and is one undo step. Absent fields keep their value, `trim: null` clears trim, and `compression: null` or `"course"` resets compression to the course's output quality setting (`"original"`, `"high"`, `"standard"`, or `"light"` overrides it for this clip). It refuses objects that are not audio or video.
 
 ### Media edits
 

@@ -41,20 +41,28 @@ const KEPT_VIDEO_AUDIO_BPS: f64 = 128_000.0;
 /// Pixels of a 1080p frame, which the video bit rates below are given for.
 const FULL_HD_PIXELS: f64 = 1920.0 * 1080.0;
 
+/// `(original, estimated)` bytes of one `item` at `q`; `slide_long_side` is the slide's
+/// longest side in pixels, which [`MaxSide::SlideTimes`] multiplies.
+#[must_use]
+pub fn estimate_one(item: &EstimateItem, q: &OutputQuality, slide_long_side: u32) -> (u64, u64) {
+    let e = match item.kind {
+        MediaKind::Picture => picture_bytes(item, &q.pictures, slide_long_side),
+        MediaKind::Audio => audio_bytes(item, &q.audio),
+        MediaKind::Video => video_bytes(item, &q.video, &q.audio),
+        MediaKind::Other => None,
+    };
+    let e = e
+        .filter(|e| e.is_finite() && *e >= 0.0)
+        .map_or(item.bytes, |e| (e as u64).min(item.bytes));
+    (item.bytes, e)
+}
+
 /// `(original, estimated)` total bytes of `items` at `q`; `slide_long_side` is the slide's
 /// longest side in pixels, which [`MaxSide::SlideTimes`] multiplies.
 pub fn estimate(items: &[EstimateItem], q: &OutputQuality, slide_long_side: u32) -> (u64, u64) {
     items.iter().fold((0u64, 0u64), |(orig, est), item| {
-        let e = match item.kind {
-            MediaKind::Picture => picture_bytes(item, &q.pictures, slide_long_side),
-            MediaKind::Audio => audio_bytes(item, &q.audio),
-            MediaKind::Video => video_bytes(item, &q.video, &q.audio),
-            MediaKind::Other => None,
-        };
-        let e = e
-            .filter(|e| e.is_finite() && *e >= 0.0)
-            .map_or(item.bytes, |e| (e as u64).min(item.bytes));
-        (orig.saturating_add(item.bytes), est.saturating_add(e))
+        let (o, e) = estimate_one(item, q, slide_long_side);
+        (orig.saturating_add(o), est.saturating_add(e))
     })
 }
 

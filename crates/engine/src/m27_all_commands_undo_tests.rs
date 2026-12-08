@@ -512,6 +512,7 @@ fn fixture_session() -> Session {
                 pause: false,
             }],
             poster: None,
+            compression: None,
         },
         Rect {
             x: 200.0,

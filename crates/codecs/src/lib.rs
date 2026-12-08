@@ -24,7 +24,7 @@ pub use audio::{
     CodecError, Pcm, decode_pcm, decode_pcm_limited, header_duration_ms, reencode_audio,
 };
 pub use edit::{AudioEditOp, apply_audio_edits, edit_audio_bytes, encode_pcm_wav};
-pub use estimate::{EstimateItem, MediaKind, estimate};
+pub use estimate::{EstimateItem, MediaKind, estimate, estimate_one};
 
 pub use settings::{
     AudioCodec, AudioSettings, Channels, MaxSide, OutputQuality, PictureCodec, PictureSettings,

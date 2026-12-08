@@ -358,7 +358,7 @@ object.set_crop      -                        -          {"slide": id, "object":
 image.set_style      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?, contrast?, recolor?}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null, "frame"?: {kind: FrameKind, color?: Color, accent?: Color, thickness?: 0.25..3}|null, "zoomable"?: bool}
 shape.change_kind    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "shape": ShapeKind}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
-object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null}
+object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null}
 media.apply_edits    -                        -          {"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number}
 video.add_cue        -                        -          {"slide": id, "object": id, "at_ms"?: number, "name"?: string, "pause"?: bool, "id"?: id}
 video.set_cue        -                        -          {"slide": id, "object": id, "cue": id, "patch": {"at_ms"?: number, "name"?: string, "pause"?: bool}}

@@ -1,7 +1,7 @@
 //! The contextual tabs (docs/ui/contextual-tabs.md): which ones the selection
 //! shows, and the controls that act on the selected object.
 
-use coursecraft_course::{Object, ObjectKind, Rect, Slide};
+use coursecraft_course::{MediaCompression, Object, ObjectKind, Rect, Slide};
 use egui::{Response, Ui};
 use serde_json::json;
 
@@ -188,7 +188,7 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             "Select one picture, video or audio",
         ),
-        ContextOp::ImportCaptions => need(
+        ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
                 kind,
                 Some(ObjectKind::Video { .. } | ObjectKind::Audio { .. })
@@ -1078,7 +1078,8 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::PictureShape
         | ContextOp::PictureBorder
         | ContextOp::PictureEffects
-        | ContextOp::ChangeShape => {}
+        | ContextOp::ChangeShape
+        | ContextOp::MediaCompression => {}
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
             if let Some(t) = table(editor) {
                 let (key, n) = if op == ContextOp::TableDistributeRows {
@@ -1481,6 +1482,47 @@ pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
             editor.ui.table_pen.color = hex;
         }
     });
+}
+
+/// Video Tools › Compression ▾ / Audio Tools › Compression ▾.
+pub fn media_compression_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let current = match &obj.kind {
+        ObjectKind::Audio { compression, .. } | ObjectKind::Video { compression, .. } => {
+            *compression
+        }
+        _ => return,
+    };
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    let choices: [(Option<MediaCompression>, &str); 5] = [
+        (None, "Course setting (default)"),
+        (Some(MediaCompression::Original), "Original"),
+        (Some(MediaCompression::High), "High"),
+        (Some(MediaCompression::Standard), "Standard"),
+        (Some(MediaCompression::Light), "Light"),
+    ];
+    for (choice, label) in choices {
+        let selected = current == choice;
+        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        if selected {
+            button = button.shortcut_text("✓");
+        }
+        if ui.add(button).clicked() {
+            if !selected {
+                editor.run(
+                    "object.set_media",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "compression": crate::properties::media_compression_param(choice),
+                    }),
+                );
+            }
+            ui.close();
+        }
+    }
 }
 
 /// Cell Margins ▾: one preset on every side.

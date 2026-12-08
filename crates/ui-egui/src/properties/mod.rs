@@ -13,7 +13,8 @@ use self::inputs::{
 };
 use self::media::{
     CropAction, ImagePropTarget, commit_web_folder, handle_image_actions, is_loaded_image,
-    show_captions_row, show_image_properties, show_media_trim_row, show_media_volume_row,
+    show_captions_row, show_image_properties, show_media_compression_row, show_media_trim_row,
+    show_media_volume_row,
 };
 use self::shape_text::{
     TextControlsOptions, effects_hidden_reason, fill_style_json, outline_json, shape_fill_rows,
@@ -24,7 +25,7 @@ use self::shape_text::{
 use self::slide::{show_animate_tab, show_course_tab, show_slide_tab};
 use self::table_chart::show_table_controls;
 pub(crate) use inputs::input_patch;
-pub(crate) use media::{format_clip_time, parse_clip_time};
+pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
 pub use shape_text::{PendingCaretStyle, show_shape_style_panel, show_text_panel};
 pub(crate) use shape_text::{
     effects_tri_for_range, run_at_caret, style_at_cursor, style_for_range, style_tri_for_range,
@@ -5801,7 +5802,7 @@ fn show_object_properties(
             captions,
             volume,
             trim,
-            ..
+            compression,
         } => {
             let p = coursecraft_render::palette(ui.ctx());
             inspector_row(ui, "Src", |ui| {
@@ -5849,6 +5850,7 @@ fn show_object_properties(
 
             show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
             show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
+            show_media_compression_row(ui, &slide.id, &obj.id, *compression, &mut action_to_run);
 
             inspector_row(ui, "Captions", |ui| {
                 show_captions_row(
@@ -5889,6 +5891,7 @@ fn show_object_properties(
             cues,
             volume,
             trim,
+            compression,
             ..
         } => {
             let p = coursecraft_render::palette(ui.ctx());
@@ -5937,6 +5940,7 @@ fn show_object_properties(
 
             show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
             show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
+            show_media_compression_row(ui, &slide.id, &obj.id, *compression, &mut action_to_run);
 
             inspector_row(ui, "Captions", |ui| {
                 show_captions_row(

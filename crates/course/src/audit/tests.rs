@@ -166,6 +166,7 @@ fn video(id: &str, autoplay: bool, captions: Option<&str>) -> Object {
             trim: None,
             cues: Vec::new(),
             poster: None,
+            compression: None,
         },
         (0.0, 0.0, 400.0, 300.0),
     )
@@ -180,6 +181,7 @@ fn audio(id: &str, autoplay: bool, captions: Option<&str>) -> Object {
             captions: captions.map(str::to_owned),
             volume: 1.0,
             trim: None,
+            compression: None,
         },
         (0.0, 0.0, 400.0, 40.0),
     )

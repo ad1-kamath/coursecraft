@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group, MediaEdit,
-    Object, ObjectKind, Outline, PictureAdjust, PictureFrame, RadioOption, Rect, Reflection,
-    Shadow, ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, WebSource,
-    is_safe_media_path, shape_allows_text, validate_media_edits,
+    Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group,
+    MediaCompression, MediaEdit, Object, ObjectKind, Outline, PictureAdjust, PictureFrame,
+    RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger,
+    Trim, WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -3502,14 +3502,46 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
             Some(Some(trim))
         }
     };
+    let compression = match obj(C, p)?.get("compression") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(Json::String(val)) => match val.as_str() {
+            "course" => Some(None),
+            "original" => Some(Some(MediaCompression::Original)),
+            "high" => Some(Some(MediaCompression::High)),
+            "standard" => Some(Some(MediaCompression::Standard)),
+            "light" => Some(Some(MediaCompression::Light)),
+            _ => {
+                return Err(bad(
+                    C,
+                    "`compression` must be \"course\", \"original\", \"high\", \"standard\", \"light\", or null",
+                ));
+            }
+        },
+        Some(_) => {
+            return Err(bad(
+                C,
+                "`compression` must be \"course\", \"original\", \"high\", \"standard\", \"light\", or null",
+            ));
+        }
+    };
     let mut changed = 0;
     {
         let slide = slide_mut(s, &sid)?;
         let object = find_object_mut(slide, &oid)?;
-        let (current_volume, current_trim) = match &mut object.kind {
-            ObjectKind::Audio { volume, trim, .. } | ObjectKind::Video { volume, trim, .. } => {
-                (volume, trim)
+        let (current_volume, current_trim, current_compression) = match &mut object.kind {
+            ObjectKind::Audio {
+                volume,
+                trim,
+                compression,
+                ..
             }
+            | ObjectKind::Video {
+                volume,
+                trim,
+                compression,
+                ..
+            } => (volume, trim, compression),
             _ => {
                 return Err(EngineError::Invalid(format!(
                     "object {oid:?} is not audio or video"
@@ -3526,6 +3558,12 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
             && *current_trim != trim
         {
             *current_trim = trim;
+            changed += 1;
+        }
+        if let Some(compression) = compression
+            && *current_compression != compression
+        {
+            *current_compression = compression;
             changed += 1;
         }
     }

@@ -474,6 +474,7 @@ fn object_apply_style_fails_on_line_shape_target() {
             captions: None,
             volume: 1.0,
             trim: None,
+            compression: None,
         },
         ShapeKind::Rectangle,
     );

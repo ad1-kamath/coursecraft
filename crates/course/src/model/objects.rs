@@ -2037,6 +2037,30 @@ pub const MAX_TRIM_MS: u64 = 86_400_000;
 ///
 /// `start_ms` is where playback begins; `end_ms` is where it ends, or `None`
 /// for the rest of the file. Stored on [`ObjectKind::Audio`] and
+/// Per-object publish compression override for [`ObjectKind::Audio`] and [`ObjectKind::Video`].
+/// `None` follows the course's Output quality setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaCompression {
+    Original,
+    High,
+    Standard,
+    Light,
+}
+
+impl MediaCompression {
+    /// Converts this compression setting into the matching [`coursecraft_codecs::Preset`].
+    #[must_use]
+    pub fn to_preset(self) -> coursecraft_codecs::Preset {
+        match self {
+            Self::Original => coursecraft_codecs::Preset::Original,
+            Self::High => coursecraft_codecs::Preset::High,
+            Self::Standard => coursecraft_codecs::Preset::Standard,
+            Self::Light => coursecraft_codecs::Preset::Light,
+        }
+    }
+}
+
 /// [`ObjectKind::Video`] and omitted from JSON when unset, so existing courses
 /// stay byte-identical.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2153,6 +2177,9 @@ pub enum ObjectKind {
         /// The kept part of the clip, in file time. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trim: Option<Trim>,
+        /// Per-object publish compression override. Omitted when unset (uses course setting).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compression: Option<MediaCompression>,
     },
     Video {
         src: String,
@@ -2176,6 +2203,9 @@ pub enum ObjectKind {
         /// Optional poster image shown before playback starts. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         poster: Option<String>,
+        /// Per-object publish compression override. Omitted when unset (uses course setting).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compression: Option<MediaCompression>,
     },
     /// A web page shown as an iframe in the published course.
     Web {

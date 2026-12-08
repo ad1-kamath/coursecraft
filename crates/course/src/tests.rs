@@ -957,6 +957,7 @@ fn animation_and_transition_serialization_and_validation() {
             captions: None,
             volume: 1.0,
             trim: None,
+            compression: None,
         },
         frame: crate::Rect {
             x: 0.0,
@@ -1850,6 +1851,7 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             captions: Some("captions/sound.VTT".into()),
             volume: 1.0,
             trim: None,
+            compression: None,
         },
         crate::ObjectKind::Video {
             src: "clip.mp4".into(),
@@ -1859,6 +1861,7 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             trim: None,
             cues: Vec::new(),
             poster: None,
+            compression: None,
         },
     ] {
         let course = course_with_media(kind);
@@ -2094,6 +2097,7 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             captions: Some("../sound.vtt".into()),
             volume: 1.0,
             trim: None,
+            compression: None,
         },
         crate::ObjectKind::Video {
             src: "clip.mp4".into(),
@@ -2103,6 +2107,7 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             trim: None,
             cues: Vec::new(),
             poster: None,
+            compression: None,
         },
     ] {
         let course = course_with_media(kind);
@@ -2124,6 +2129,7 @@ fn caption_field_is_omitted_when_unset_and_round_trips_when_set() {
         trim: None,
         cues: Vec::new(),
         poster: None,
+        compression: None,
     });
     let json = course.to_json().unwrap();
     assert!(!json.contains("captions"));
@@ -2148,6 +2154,7 @@ fn default_media_volume_and_trim_serialize_exactly_as_before() {
         captions: Some("sound.vtt".into()),
         volume: 1.0,
         trim: None,
+        compression: None,
     });
     let object = course.scenes[0].slides[0].objects.last().unwrap();
     assert_eq!(
@@ -2181,6 +2188,7 @@ fn media_volume_and_trim_round_trip() {
         trim: None,
         cues: Vec::new(),
         poster: None,
+        compression: None,
     });
     if let crate::ObjectKind::Video { volume, trim, .. } =
         &mut course.scenes[0].slides[0].objects.last_mut().unwrap().kind
@@ -2208,6 +2216,7 @@ fn media_volume_and_trim_validation_rejects_hostile_values() {
             captions: None,
             volume,
             trim,
+            compression: None,
         })
     };
 
@@ -2624,6 +2633,7 @@ fn master_with_triggers_states_media_and_interactive_group_is_valid() {
         captions: None,
         volume: 1.0,
         trim: None,
+        compression: None,
     };
     let mut stateful = master_button("m-state");
     stateful.states = vec![crate::StateDef {
@@ -4815,6 +4825,7 @@ fn video_cue_validation_rejects_duplicates_empty_names_bad_times_and_too_many() 
             },
         ],
         poster: None,
+        compression: None,
     });
     let e = errors(&course);
     assert!(e.iter().any(|m| m.contains("duplicate cue id")), "{e:?}");
@@ -4858,6 +4869,7 @@ fn cue_reached_requires_a_video_with_that_cue() {
             pause: false,
         }],
         poster: None,
+        compression: None,
     });
     course.scenes[0].slides[0].triggers.push(Trigger {
         action: crate::Action::PauseMedia {
@@ -6194,6 +6206,7 @@ fn off_slide_object_warnings_cover_base_layer_master_and_exclusions() {
         captions: None,
         volume: 1.0,
         trim: None,
+        compression: None,
     };
     course.scenes[0].slides[0].objects.push(audio);
     // 6: ScrollPanel on slide + 7: ScrollPanel child completely outside (0 warnings)
@@ -7941,6 +7954,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 captions: None,
                 volume: 1.0,
                 trim: None,
+                compression: None,
             },
         ),
         (
@@ -7953,6 +7967,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 trim: None,
                 cues: Vec::new(),
                 poster: None,
+                compression: None,
             },
         ),
         (
@@ -9730,6 +9745,7 @@ fn m54_i03_validate_cue_past_timeline_names_slide_or_layer_timeline() {
             pause: false,
         }],
         poster: None,
+        compression: None,
     });
     course.scenes[0].slides[0].duration_ms = 5_000;
     let e = errors(&course);

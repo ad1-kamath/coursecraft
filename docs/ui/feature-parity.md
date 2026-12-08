@@ -158,7 +158,7 @@ Counted from the tables below; recount when a row changes.
 | AI audio (sound effects, music) | — | ⛔ | M43 |
 | Audio options dialog | — | 🟡 | M40 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
-| Compression setting | — | ⛔ | M40 |
+| Compression setting | Per-clip `compression` on audio and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40 |
 | Show video in a new window | — | ⛔ | M40 |
 | Record webcam | — | ⛔ | M40 |
 | 360° images | — | 🚫 | — |

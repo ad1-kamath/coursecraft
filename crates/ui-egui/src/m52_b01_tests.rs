@@ -113,10 +113,12 @@ fn m52_b01_video_autoplay_and_src_preserve_cues_captions_trim_volume_poster() {
         trim,
         cues,
         poster,
+        compression,
     } = &obj.kind
     else {
         panic!("expected Video");
     };
+    assert_eq!(*compression, None);
     assert_eq!(src, "media/clip-v2.mp4");
     assert!(*autoplay);
     assert_eq!(captions.as_deref(), Some("media/clip.vtt"));
@@ -182,10 +184,12 @@ fn m52_b01_audio_autoplay_and_src_preserve_captions_trim_volume() {
         captions,
         volume,
         trim,
+        compression,
     } = &obj.kind
     else {
         panic!("expected Audio");
     };
+    assert_eq!(*compression, None);
     assert_eq!(src, "media/narration-v2.mp3");
     assert!(*autoplay);
     assert_eq!(captions.as_deref(), Some("media/narration.vtt"));
@@ -401,10 +405,12 @@ fn m52_b01_replace_image_media_and_ai_alt_preserve_fields() {
         trim,
         cues,
         poster,
+        compression,
     } = &vid_obj.kind
     else {
         panic!("expected Video");
     };
+    assert_eq!(*compression, None);
     assert_eq!(src, &new_vid_src);
     assert!(*autoplay);
     assert_eq!(captions.as_deref(), Some("media/vid.vtt"));

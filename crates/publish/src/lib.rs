@@ -41,6 +41,8 @@ pub use transcode::{
 use progress::{Tracker, ZIP_WEIGHT};
 
 #[cfg(test)]
+mod m85_compression_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod transcode_tests;
@@ -613,11 +615,14 @@ fn build_package_entries(
             );
         };
         report(0.0);
+        let item_quality = usage
+            .get(entry.src)
+            .map_or(quality, |u| u.effective_quality(&quality));
         let job = TranscodeJob {
             src: entry.src,
             role,
             bytes: &entry.bytes,
-            quality: &quality,
+            quality: &item_quality,
             slide_long_side,
             progress: &report,
             cancel,

@@ -119,7 +119,7 @@ Mirrors Audio Tools plus video specifics.
 | | Show Video: On Slide / In New Window | C | `object.set_media` | ⛔ |
 | | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Compression | C | — | ⛔ |
+| | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add / Import / Export / Delete | | `object.set_captions` | 🟡 Import Captions ✅ wired (WebVTT or SRT; SRT is stored as WebVTT) |
 | Cue points | Add Cue / Question at time | | `video.add_cue`, `video.add_question_cue` | ⛔ (no ribbon control; cues are added in the timeline) |
 | Publish | Preview | LS | | ✅ |
@@ -133,7 +133,7 @@ Mirrors Audio Tools plus video specifics.
 | | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |
-| | Compression | C | — | ⛔ |
+| | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add Captions | L | `object.set_captions` | 🟡 |
 | | Import / Export / Delete | S | `object.set_captions` | 🟡 Import Captions ✅ wired |
 | Publish | Preview | LS | | ✅ |
