@@ -85,20 +85,21 @@ pub use audit::{
 pub use logic_guard::{LogicFix, suggest_logic_fix};
 pub use model::{
     Action, Align, AnimEffect, Animation, Autofit, BACKGROUND_AUDIO_ID, BUILTIN_STATES,
-    BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN, BackgroundAudio, BankDraw, BaseSlideView,
-    Baseline, BulletIcon, CHROME_STRINGS, CellBorders, Choice, ChromeMode, CmpOp, Color,
-    CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE,
-    DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec, Easing, EditorSettings,
-    Emphasis, EmphasisEffect, Event, FillStyle, FontFace, FontStyle, GlossaryEntry, Glow, Glue,
-    GradientStop, Group, Guide, HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING,
-    ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind,
-    LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd,
-    LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES,
-    MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
-    MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING,
-    MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
-    MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT,
-    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS,
+    BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN, BUTTON_SET_MAX_NAME, BackgroundAudio,
+    BankDraw, BaseSlideView, Baseline, BulletIcon, ButtonIcon, ButtonIconPosition, CHROME_STRINGS,
+    CellBorders, Choice, ChromeMode, CmpOp, Color, CompletionStatus, Condition, ConnectorStyle,
+    Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE, DEFAULT_TIMER_DURATION_MS, DashStyle,
+    Direction, DragItem, DragSpec, Easing, EditorSettings, Emphasis, EmphasisEffect, Event,
+    FillStyle, FontFace, FontStyle, GlossaryEntry, Glow, Glue, GradientStop, Group, Guide,
+    HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX,
+    IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR,
+    LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd, LineHeight, LineJoin,
+    Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES, MAX_EMPHASIS_PER_OBJECT,
+    MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_GLOW_SIZE, MAX_GRADIENT_STOPS,
+    MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_OBJECT_FRAME_SIZE,
+    MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS,
+    MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR,
+    MAX_SHADOW_OFFSET, MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS,
     MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES, MAX_TIMELINE_DURATION_MS,
     MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS,
     MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MeterStyle, MotionPath, NamedTextStyle, NavMode,
@@ -827,6 +828,67 @@ impl Slide {
                 .any(|member| member.states.iter().any(|s| s.name == state))
     }
 
+    /// The button set an interaction unit belongs to, with the layer that owns it
+    /// (`None` = base layer). `unit` is an object id or an interactive group id; a group
+    /// belongs to a set when one of its members names it. Empty names count as none.
+    #[must_use]
+    pub fn button_set_of(&self, unit: &str) -> Option<(String, Option<String>)> {
+        let named = |o: &Object| {
+            o.button_set
+                .as_deref()
+                .filter(|n| !n.trim().is_empty())
+                .map(str::to_owned)
+        };
+        if let Some((group, owner)) = self.interactive_group(unit) {
+            let name = self.group_members(&group.id).into_iter().find_map(&named)?;
+            return Some((name, owner.map(str::to_owned)));
+        }
+        let (obj, owner) = self.object(unit)?;
+        Some((named(obj)?, owner.map(str::to_owned)))
+    }
+
+    /// Every interaction unit (an object id, or the id of its interactive group) that
+    /// belongs to a button set, in authored order, with its set name and owning layer.
+    /// Each unit appears once.
+    #[must_use]
+    pub fn button_set_units(&self) -> Vec<(String, String, Option<String>)> {
+        let mut seen: Vec<String> = Vec::new();
+        let mut out = Vec::new();
+        let scopes = std::iter::once((None, self.objects.as_slice())).chain(
+            self.layers
+                .iter()
+                .map(|l| (Some(l.id.as_str()), l.objects.as_slice())),
+        );
+        for (owner, objects) in scopes {
+            for o in objects {
+                let unit = self
+                    .interactive_group_of_object(&o.id)
+                    .map_or_else(|| o.id.clone(), |(g, _)| g.id.clone());
+                if seen.contains(&unit) {
+                    continue;
+                }
+                if let Some((name, _)) = self.button_set_of(&unit) {
+                    seen.push(unit.clone());
+                    out.push((unit, name, owner.map(str::to_owned)));
+                }
+            }
+        }
+        out
+    }
+
+    /// The other units of `unit`'s button set on the same layer, in authored order.
+    #[must_use]
+    pub fn button_set_peers(&self, unit: &str) -> Vec<String> {
+        let Some((name, owner)) = self.button_set_of(unit) else {
+            return Vec::new();
+        };
+        self.button_set_units()
+            .into_iter()
+            .filter(|(u, n, o)| u != unit && *n == name && *o == owner)
+            .map(|(u, _, _)| u)
+            .collect()
+    }
+
     /// Every id used on this slide (objects, layers and group records share one
     /// namespace).
     pub fn local_ids(&self) -> impl Iterator<Item = &str> {
@@ -921,6 +983,8 @@ mod m78_validation_tests;
 mod m83_picture_adjust_tests;
 #[cfg(test)]
 mod m83b_bullet_tests;
+#[cfg(test)]
+mod m83c_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

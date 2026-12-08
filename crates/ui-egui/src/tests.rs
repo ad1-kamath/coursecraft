@@ -2756,9 +2756,11 @@ fn describe_covers_all_action_and_event_variants() {
         master: None,
         objects: vec![
             Object {
+                button_set: None,
                 id: "btn-start".to_owned(),
                 name: String::new(),
                 kind: ObjectKind::Button {
+                    icon: None,
                     label: "Start".to_owned(),
                     fill: coursecraft_course::Color("#2F6FEB".to_owned()),
                     fill_style: None,
@@ -2788,6 +2790,7 @@ fn describe_covers_all_action_and_event_variants() {
                 editor_hidden: false,
             },
             Object {
+                button_set: None,
                 id: "obj2".to_owned(),
                 name: "Custom Name".to_owned(),
                 kind: ObjectKind::Text {
@@ -8976,9 +8979,11 @@ fn m55b_b42_publish_note_lists_untrusted_folder_web_objects_and_clears_when_trus
 
 fn image_object(src: &str) -> Object {
     Object {
+        button_set: None,
         id: format!("image-{}", src.replace('.', "-")),
         name: String::new(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -9026,9 +9031,11 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
         .expect("s-intro")
         .objects
         .push(Object {
+            button_set: None,
             id: "audit-photo".to_owned(),
             name: String::new(),
             kind: ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 reflection: None,
                 soft_edge: None,
@@ -9441,6 +9448,7 @@ fn inspector_reset_clears_the_crop_and_restores_the_scale() {
         h: 120.0,
     };
     object.kind = ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,

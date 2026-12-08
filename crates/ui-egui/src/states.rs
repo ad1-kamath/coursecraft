@@ -530,6 +530,13 @@ pub fn show_compact_states_section(
             });
     });
 
+    // Button sets: radio behaviour for the built-in "selected" state.
+    let is_button = matches!(obj.kind, coursecraft_course::ObjectKind::Button { .. });
+    let has_selected = obj.states.iter().any(|s| s.name == "selected");
+    if is_button || has_selected || obj.button_set.is_some() {
+        show_button_set_row(ui, slide, obj, actions);
+    }
+
     let custom_count = obj.states.len();
     let open_label = if custom_count == 0 {
         crate::tl!("Open States tab").to_owned()
@@ -547,6 +554,78 @@ pub fn show_compact_states_section(
             crate::dock::request_bottom_tab(editor, crate::BottomTab::States);
         }
     });
+}
+
+/// The "Button set" inspector row: type a name, or pick one already used on the slide.
+/// An empty name leaves the set. Edits go through `object.update`.
+fn show_button_set_row(
+    ui: &mut Ui,
+    slide: &coursecraft_course::Slide,
+    obj: &coursecraft_course::Object,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let current = obj.button_set.clone().unwrap_or_default();
+    let mut names: Vec<String> = slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+        .filter_map(|o| o.button_set.clone())
+        .filter(|n| !n.trim().is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    let buffer_id = ui.make_persistent_id(("button_set_edit", obj.id.as_str()));
+    let mut commit: Option<String> = None;
+    crate::properties::inspector_row(ui, crate::tl!("Button set"), |ui| {
+        let mut text: String = ui
+            .data_mut(|d| d.get_temp::<String>(buffer_id))
+            .unwrap_or_else(|| current.clone());
+        let width = (ui.available_width() - 30.0).max(30.0);
+        let response = ui
+            .add(
+                egui::TextEdit::singleline(&mut text)
+                    .desired_width(width)
+                    .char_limit(coursecraft_course::BUTTON_SET_MAX_NAME)
+                    .hint_text(crate::tl!("None")),
+            )
+            .on_hover_text(crate::tl!(
+                "Buttons with the same set name act as radio buttons: choosing one deselects the others."
+            ));
+        if response.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(buffer_id));
+            if text.trim() != current {
+                commit = Some(text.trim().to_owned());
+            }
+        } else if response.has_focus() || response.changed() {
+            ui.data_mut(|d| d.insert_temp(buffer_id, text.clone()));
+        }
+        if !names.is_empty() {
+            ui.menu_button("\u{25be}", |ui| {
+                for name in &names {
+                    if ui.selectable_label(*name == current, name).clicked() {
+                        commit = Some(name.clone());
+                        ui.data_mut(|d| d.remove::<String>(buffer_id));
+                        ui.close();
+                    }
+                }
+                if !current.is_empty() && ui.button(crate::tl!("Remove from set")).clicked() {
+                    commit = Some(String::new());
+                    ui.data_mut(|d| d.remove::<String>(buffer_id));
+                    ui.close();
+                }
+            });
+        }
+    });
+    if let Some(name) = commit {
+        actions.push((
+            "object.update",
+            serde_json::json!({
+                "slide": slide.id,
+                "object": obj.id,
+                "button_set": if name.is_empty() { Json::Null } else { Json::String(name) },
+            }),
+        ));
+    }
 }
 
 fn paint_checkerboard(painter: &egui::Painter, rect: Rect, is_dark: bool) {

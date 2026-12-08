@@ -237,6 +237,8 @@ pub struct PlayerFrame {
     last_chrome: Vec<(crate::focus::ChromeButton, Rect)>,
     /// The lightbox close button's screen rect, when one was painted.
     last_lightbox_close: Option<Rect>,
+    /// The enlarged picture's close button screen rect, when one was painted.
+    last_zoom_close: Option<Rect>,
 }
 
 impl Default for PlayerFrame {
@@ -283,6 +285,7 @@ impl Default for PlayerFrame {
             focus: crate::focus::FocusManager::new(),
             last_chrome: Vec::new(),
             last_lightbox_close: None,
+            last_zoom_close: None,
         }
     }
 }
@@ -470,6 +473,12 @@ impl PlayerFrame {
         self.last_lightbox_close
     }
 
+    /// The enlarged picture's close button screen rect, when one was painted.
+    #[must_use]
+    pub fn zoom_close_rect(&self) -> Option<Rect> {
+        self.last_zoom_close
+    }
+
     /// Force the strip hidden until the next pointer or keyboard activity.
     ///
     /// Used by headless snapshots to reproduce the idle state exactly.
@@ -508,6 +517,7 @@ impl PlayerFrame {
         self.focus.set_dom_focus_owner(dom_owner);
         self.last_chrome.clear();
         self.last_lightbox_close = None;
+        self.last_zoom_close = None;
         self.seek_drag = None;
         self.seek_drag_slide = None;
         self.restart = false;
@@ -802,6 +812,10 @@ impl PlayerFrame {
             // The × is drawn above the canvas; keep its press off the box.
             covered.push(rect);
         }
+        let zoom_close = crate::view::zoom_layout(player, slide_rect).map(|layout| layout.close);
+        if let Some(rect) = zoom_close {
+            covered.push(rect);
+        }
         view.set_reduced_motion(self.reduced_motion);
         let slide_inputs = show_slide(ui, player, view, media, slide_rect, &covered);
         // The end card covers the slide, so nothing under it may act.
@@ -831,6 +845,15 @@ impl PlayerFrame {
                 .push((crate::focus::ChromeButton::CloseLightbox, rect));
         } else {
             self.last_lightbox_close = None;
+        }
+        // The enlarged picture's × sits above the picture.
+        self.last_zoom_close = zoom_close;
+        if let Some(rect) = zoom_close {
+            if draw_zoom_close(ui, player, rect, &self.focus) {
+                inputs.push(Input::CloseZoom);
+            }
+            self.last_chrome
+                .push((crate::focus::ChromeButton::CloseZoom, rect));
         }
         if !self.ended && !gated {
             self.focus
@@ -1153,6 +1176,17 @@ impl PlayerFrame {
                 can_captions && i.consume_key(egui::Modifiers::NONE, egui::Key::C),
             )
         });
+        // An enlarged picture is modal over everything, a lightbox included: Escape
+        // closes it first, and the arrow keys do nothing behind it.
+        if player.zoomed_object().is_some() {
+            if escape {
+                ui.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+                });
+                return vec![Input::CloseZoom];
+            }
+            return Vec::new();
+        }
         if player.lightbox_open() {
             if escape {
                 ui.input_mut(|i| {
@@ -2925,6 +2959,48 @@ fn draw_lightbox_close(
         ui,
         rect,
         &crate::focus::ChromeButton::CloseLightbox,
+        accent,
+        bar,
+    );
+    if resp.clicked() {
+        resp.request_focus();
+        true
+    } else {
+        false
+    }
+}
+
+fn draw_zoom_close(
+    ui: &Ui,
+    player: &Player<'_>,
+    rect: Rect,
+    focus: &crate::focus::FocusManager,
+) -> bool {
+    if !valid_rect(rect) {
+        return false;
+    }
+    let (bar, text, accent) = bar_colors(player);
+    let resp = ui
+        .interact(rect, strip_id("close-zoom"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(player.course().chrome_string("closeZoom"));
+    let painter = ui.painter();
+    let radius = rect.width().min(rect.height()) * 0.5;
+    let fill = if resp.hovered() { text } else { bar };
+    let icon_color = if resp.hovered() { bar } else { text };
+    painter.circle_filled(rect.center(), radius, fill);
+    painter.circle_stroke(rect.center(), radius, Stroke::new(1.0, text));
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        Icon::X.codepoint().to_string(),
+        FontId::new(ICON_TOOLBAR, FontFamily::Name("phosphor".into())),
+        icon_color,
+    );
+    focus.paint_chrome(
+        ui,
+        rect,
+        &crate::focus::ChromeButton::CloseZoom,
         accent,
         bar,
     );

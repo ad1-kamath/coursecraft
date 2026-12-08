@@ -647,6 +647,8 @@ pub(super) fn decode(
         }
     }
 
+    super::normalize_button_sets(&slides, &mut st);
+
     for (key, val) in saved.variables {
         let def = course
             .variables

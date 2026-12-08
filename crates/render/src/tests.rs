@@ -422,6 +422,7 @@ fn compose_state_fill_overrides_on_tabs() {
     assert_eq!(
         tab1_initial.visual,
         Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Slips".to_owned(),
@@ -449,6 +450,7 @@ fn compose_state_fill_overrides_on_tabs() {
     assert_eq!(
         tab1_visited.visual,
         Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Slips".to_owned(),
@@ -998,6 +1000,7 @@ fn compose_with_hover_down_states_and_disabled() {
     assert_eq!(
         btn_item.visual,
         Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Click me".to_owned(),
@@ -1216,6 +1219,7 @@ fn paint_button_hover_down_and_disabled_fills() {
         hit: Hit::Object("btn-1".to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 60.0)),
         visual: Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Test".to_owned(),
@@ -1248,6 +1252,7 @@ fn paint_button_hover_down_and_disabled_fills() {
         hit: Hit::Object("btn-dis".to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 200.0), vec2(200.0, 60.0)),
         visual: Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Disabled".to_owned(),
@@ -1740,6 +1745,7 @@ fn paint_smoke_dimmed_item_does_not_panic() {
         hit: Hit::Object("btn-dimmed".to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 60.0)),
         visual: Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Dimmed Button".to_owned(),
@@ -2955,6 +2961,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 70.0), egui::vec2(200.0, 50.0)),
             visual: Visual::Button {
+                icon: None,
                 runs: Vec::new(),
                 auto_ink: Vec::new(),
                 label: "Btn".to_owned(),
@@ -3738,6 +3745,7 @@ fn align_and_valign_positions_on_known_frame() {
 #[test]
 fn plain_text_renders_as_one_run() {
     let obj = coursecraft_course::Object {
+        button_set: None,
         id: "t1".into(),
         name: "".into(),
         kind: coursecraft_course::ObjectKind::Text {
@@ -6907,6 +6915,7 @@ fn a_diagonal_path_hits_its_line_not_its_bounding_box() {
     let mut course = Course::from_json(HELLO_JSON).expect("valid course");
     let slide = &mut course.scenes[0].slides[0];
     slide.objects.push(coursecraft_course::Object {
+        button_set: None,
         id: "diagonal".into(),
         name: "Diagonal".into(),
         kind: coursecraft_course::ObjectKind::Path {
@@ -6983,6 +6992,7 @@ fn a_diagonal_path_hits_its_line_not_its_bounding_box() {
 #[test]
 fn a_closed_filled_path_hits_inside_its_outline() {
     let object = coursecraft_course::Object {
+        button_set: None,
         id: "box".into(),
         name: "Box".into(),
         kind: coursecraft_course::ObjectKind::Path {
@@ -10989,6 +10999,7 @@ fn m47_s2_paint_button_label_contrasts_with_fill_and_states() {
         hit: Hit::Object(id.to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 60.0)),
         visual: Visual::Button {
+            icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
             label: "Click".to_owned(),

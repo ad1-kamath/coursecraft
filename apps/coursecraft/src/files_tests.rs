@@ -582,6 +582,7 @@ fn control_save_on_open_folder_without_extension_keeps_folder_record() {
     let mut img = initial.scenes[0].slides[0].objects[0].clone();
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,
@@ -689,6 +690,7 @@ fn m31_07_attach_editor_host_adapter_ccraft_round_trip_keeps_media() {
     let mut img = initial.scenes[0].slides[0].objects[0].clone();
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,
@@ -976,6 +978,7 @@ fn m52_b06_editor_host_adapter_save_to_normal_folder_keeps_media() {
     let mut img = initial.scenes[0].slides[0].objects[0].clone();
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,
@@ -1066,6 +1069,7 @@ fn m52_b06_editor_host_adapter_save_to_json_file_writes_sibling_media() {
     let mut img = initial.scenes[0].slides[0].objects[0].clone();
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,

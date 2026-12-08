@@ -31,6 +31,7 @@ const CSV_QUESTIONS: &str = include_str!("../../../examples/questions.csv");
 
 fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
     Object {
+        button_set: None,
         id: id.into(),
         name: id.into(),
         kind,
@@ -476,6 +477,7 @@ fn fixture_session() -> Session {
     let obj_pic = base_object(
         "obj_pic",
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -530,6 +532,23 @@ fn fixture_session() -> Session {
             y: 210.0,
             w: 100.0,
             h: 100.0,
+        },
+    );
+
+    let obj_icon_btn = base_object(
+        "obj_icon_btn",
+        ObjectKind::Button {
+            label: "Next".into(),
+            fill: coursecraft_course::Color("#2E6F9E".into()),
+            fill_style: None,
+            style: None,
+            icon: None,
+        },
+        Rect {
+            x: 1000.0,
+            y: 620.0,
+            w: 160.0,
+            h: 50.0,
         },
     );
 
@@ -747,6 +766,7 @@ fn fixture_session() -> Session {
         obj_ig1,
         obj_ig2,
         obj_icon,
+        obj_icon_btn,
     ];
     s1.groups = vec![Group {
         id: "grp_btn".into(),
@@ -920,6 +940,7 @@ fn fixture_session() -> Session {
         base_object(
             "hs_img",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 reflection: None,
                 soft_edge: None,
@@ -939,6 +960,7 @@ fn fixture_session() -> Session {
         base_object(
             "hs_img2",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 reflection: None,
                 soft_edge: None,
@@ -1356,6 +1378,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "icon.insert",
             json!({ "slide": "slide1", "name": "arrow_forward", "style": "round", "fill": "#FFFFFF" }),
+        ),
+        (
+            "button.set_icon",
+            json!({ "slide": "slide1", "object": "obj_icon_btn", "name": "arrow_forward", "position": "right", "color": "#FFFFFF" }),
         ),
         (
             "icon.set",

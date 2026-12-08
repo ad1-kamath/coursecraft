@@ -591,6 +591,7 @@ mod tests {
         };
         assert_eq!(bar_preview_text(&text).as_deref(), Some("Hello world"));
         let image = ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,

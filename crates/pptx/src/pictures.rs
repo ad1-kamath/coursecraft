@@ -321,6 +321,7 @@ pub(crate) fn process_picture(
                 name
             };
             cx.objects.push(Object {
+                button_set: None,
                 id: obj_id,
                 name: obj_name,
                 kind: ObjectKind::Video {
@@ -376,9 +377,11 @@ pub(crate) fn process_picture(
     };
 
     cx.objects.push(Object {
+        button_set: None,
         id: obj_id,
         name: obj_name,
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,

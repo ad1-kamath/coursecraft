@@ -310,7 +310,7 @@ layer.delete         Edit/Delete layer        -          {"slide": id, "layer": 
 layer.move           -                        -          {"slide": id, "layer": id, "to": usize}
 layer.duplicate      -                        -          {"slide": id, "layer": id}
 object.add           -                        -          {"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing}
-object.update        -                        -          {"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null}
+object.update        -                        -          {"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null, "button_set"?: string|null}
 object.reorder       Arrange/Bring forward    -          {"slide": id, "object": id, "index": usize}
 object.align         -                        -          {"slide": id, "objects": id[], "edge": "left"|"center"|"right"|"top"|"middle"|"bottom", "to"?: "selection"|"slide"}
 object.distribute    -                        -          {"slide": id, "objects": id[], "axis": "horizontal"|"vertical"}
@@ -342,6 +342,7 @@ course.set_slide_size  -                       -          {"w": number, "h": num
 object.set_drag      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "drag": DragSpec|null}
 object.set_lottie    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "loop"?: bool, "autoplay"?: bool, "speed"?: number}
 icon.insert          -                        -          {"slide": id, "layer"?: id, "name": string, "style"?: "filled"|"outlined"|"round"|"sharp", "fill"?: color, "frame"?: Rect, "id"?: id}
+button.set_icon      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "icon"?: null, "name"?: string, "style"?: "filled"|"outlined"|"round"|"sharp", "position"?: "left"|"right"|"top"|"only", "color"?: color|null}
 icon.set             -                        -          {"slide": id, "object"?: id, "objects"?: id[], "name"?: string, "style"?: "filled"|"outlined"|"round"|"sharp", "fill"?: color, "outline"?: Outline|null, "background"?: IconBackground|null}
 icon.search          -                        -          {"query"?: string, "category"?: string, "limit"?: number}
 object.set_web_source -                       -          {"slide": id, "object"?: id, "objects"?: id[], "source": WebSource}
@@ -354,7 +355,7 @@ object.set_timer     -                        -          {"slide": id, "object"?
 object.set_meter     -                        -          {"slide": id, "object"?: id, "objects"?: id[], "patch": {variable?, min?, max?, style?, show_value?}}
 object.set_path      -                        -          {"slide": id, "object": id, "points": Point[], "start_glue"?: Glue|null, "end_glue"?: Glue|null}
 object.set_crop      -                        -          {"slide": id, "object": id, "crop": {x,y,w,h}|null, "frame"?: Rect}
-image.set_style      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?, contrast?, recolor?}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null}
+image.set_style      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?, contrast?, recolor?}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null, "zoomable"?: bool}
 shape.change_kind    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "shape": ShapeKind}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
 object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null}

@@ -134,6 +134,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         ),
     };
     let o = Object {
+        button_set: None,
         id: id.clone(),
         name: text(C, name.unwrap_or_default(), "name")?,
         kind,
@@ -387,6 +388,28 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
                 if s.trim().is_empty() { None } else { Some(s) }
             }
             _ => return Err(bad(C, "`description`: expected string or null")),
+        };
+    }
+    if let Some(v) = map.get("button_set") {
+        obj.button_set = match v {
+            Json::Null => None,
+            Json::String(name) => {
+                let name = text(C, name.trim().to_owned(), "button_set")?;
+                if name.is_empty() {
+                    None
+                } else if name.len() > coursecraft_course::BUTTON_SET_MAX_NAME {
+                    return Err(bad(
+                        C,
+                        format!(
+                            "`button_set` is longer than {} bytes",
+                            coursecraft_course::BUTTON_SET_MAX_NAME
+                        ),
+                    ));
+                } else {
+                    Some(name)
+                }
+            }
+            _ => return Err(bad(C, "`button_set`: expected string or null")),
         };
     }
     if let Some((gid, owner, old_min)) = group_old_start
@@ -3252,7 +3275,8 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
 /// `adjust` is brightness, contrast and recolour; `shape`, `outline`, `shadow`
 /// and `glow` are the picture's mask, border and effects; `reflection` and `soft_edge`
 /// (slide pixels, `0` clears) are its mirrored copy and feathered edge. A neutral `adjust`
-/// (all values zero, no recolour) is stored as no adjustment.
+/// (all values zero, no recolour) is stored as no adjustment. `zoomable` turns Zoom
+/// Picture on or off (`null` is off).
 pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "image.set_style";
     let was_valid = s.is_playable();
@@ -3272,12 +3296,14 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     let soft_edge: Option<f32> = opt::<f32>(C, p, "soft_edge")?
         .map(coursecraft_course::clamp_soft_edge)
         .filter(|w| *w > 0.0);
-    let (set_adjust, set_shape, set_outline, set_shadow, set_glow) = (
+    let zoomable: Option<bool> = opt(C, p, "zoomable")?;
+    let (set_adjust, set_shape, set_outline, set_shadow, set_glow, set_zoomable) = (
         has("adjust"),
         has("shape"),
         has("outline"),
         has("shadow"),
         has("glow"),
+        has("zoomable"),
     );
     let (set_reflection, set_soft_edge) = (has("reflection"), has("soft_edge"));
     if !(set_adjust
@@ -3285,12 +3311,13 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
         || set_outline
         || set_shadow
         || set_glow
+        || set_zoomable
         || set_reflection
         || set_soft_edge)
     {
         return Err(bad(
             C,
-            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`",
+            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`, `zoomable`",
         ));
     }
     let mut changed = 0;
@@ -3312,9 +3339,13 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
                 outline: current_outline,
                 reflection: current_reflection,
                 soft_edge: current_soft_edge,
+                zoomable: current_zoomable,
                 ..
             } = &mut object.kind
             {
+                if set_zoomable {
+                    *current_zoomable = zoomable.unwrap_or(false);
+                }
                 if set_reflection {
                     *current_reflection = reflection.clone();
                 }

@@ -88,6 +88,11 @@ pub struct Object {
     /// set it. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub editor_hidden: bool,
+    /// Button set (radio behaviour): when one member becomes `selected` through the
+    /// built-in click rule, the other members of the same set on the same layer return to
+    /// `normal`. Not the authoring `group`. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_set: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1358,6 +1363,9 @@ pub const ICON_VIEW_BOX: f32 = 24.0;
 pub const ICON_MAX_PATH: usize = 64 * 1024;
 /// Upper bound on an icon's library name, in bytes.
 pub const ICON_MAX_NAME: usize = 64;
+
+/// Longest button set name in bytes.
+pub const BUTTON_SET_MAX_NAME: usize = 64;
 /// Upper bound on [`IconBackground::padding`].
 pub const ICON_MAX_PADDING: f32 = 0.4;
 
@@ -1365,6 +1373,56 @@ pub const ICON_MAX_PADDING: f32 = 0.4;
 #[must_use]
 pub fn icon_fill() -> Color {
     Color("#1F1F1F".into())
+}
+
+/// Where a [`ButtonIcon`] sits against the button's label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonIconPosition {
+    /// Before the label.
+    #[default]
+    Left,
+    /// After the label.
+    Right,
+    /// Above the label.
+    Top,
+    /// The icon alone; the label stays as the accessible name.
+    Only,
+}
+
+impl ButtonIconPosition {
+    /// Every position, in the order the ribbon lists them.
+    pub const ALL: [ButtonIconPosition; 4] = [Self::Left, Self::Right, Self::Top, Self::Only];
+
+    /// Whether this is the default (`Left`).
+    #[must_use]
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Left)
+    }
+}
+
+/// A library icon inside a button. The button keeps its own path data (like
+/// [`ObjectKind::Icon`]) so the player draws it without the icon library. The icon takes
+/// the label's colour unless `color` is set; button states do not restyle it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ButtonIcon {
+    /// The library name (`arrow_forward`).
+    pub name: String,
+    /// The library style the path came from. Omitted when `filled`.
+    #[serde(default, skip_serializing_if = "IconStyle::is_default")]
+    pub style: IconStyle,
+    /// SVG path data in an [`ICON_VIEW_BOX`]-sized square.
+    pub path: String,
+    /// Fill with the even-odd rule. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub even_odd: bool,
+    /// Where the icon sits. Omitted when `left`.
+    #[serde(default, skip_serializing_if = "ButtonIconPosition::is_default")]
+    pub position: ButtonIconPosition,
+    /// The icon's colour. Omitted when it follows the label's colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 /// The drawing style of a library icon.
@@ -1903,6 +1961,10 @@ pub enum ObjectKind {
             deserialize_with = "deserialize_soft_edge"
         )]
         soft_edge: Option<f32>,
+        /// A click, Enter or Space opens the picture enlarged over the slide
+        /// (see "Zoom picture" in `docs/spec/triggers.md`). Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        zoomable: bool,
     },
     Audio {
         src: String,
@@ -2090,6 +2152,9 @@ pub enum ObjectKind {
         fill_style: Option<FillStyle>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         style: Option<TextStyle>,
+        /// An icon drawn with the label, or alone. Omitted when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<ButtonIcon>,
     },
     Path {
         #[serde(flatten)]

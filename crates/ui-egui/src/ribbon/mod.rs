@@ -15,6 +15,8 @@ mod contextual_tests;
 #[cfg(test)]
 mod gallery_tests;
 #[cfg(test)]
+mod m83c_button_tests;
+#[cfg(test)]
 mod picture_style_tests;
 #[cfg(test)]
 mod spec_tests;

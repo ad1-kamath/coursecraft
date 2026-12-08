@@ -681,6 +681,7 @@ fn m31_06_headless_open_path_course_json_with_sibling_media_saves_to_ccraft() {
     let mut obj = course.scenes[0].slides[0].objects[0].clone();
     obj.id = "hero-img".to_owned();
     obj.kind = coursecraft_course::ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,

@@ -263,6 +263,7 @@ fn media_source_change_is_media() {
     let template = slide_mut(&mut a, "s-results").objects[0].clone();
     slide_mut(&mut a, "s-results").objects.push(Object {
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,

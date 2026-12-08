@@ -3718,6 +3718,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                 name: name.into(),
                 duration_ms: 5000,
                 objects: vec![Object {
+                    button_set: None,
                     id: format!("{id}-text"),
                     name: format!("{name} feedback"),
                     kind: ObjectKind::Text {
@@ -6299,6 +6300,7 @@ fn input_course(kind: coursecraft_course::ObjectKind) -> Course {
     });
     let slide = c.slide_mut("s-intro").expect("slide");
     slide.objects.push(Object {
+        button_set: None,
         id: "input".into(),
         name: "Input".into(),
         kind,
@@ -6982,9 +6984,11 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
         let slide = course.slide_mut("s-base").expect("base");
         // Keep the object a real button so the click reaches the trigger.
         slide.objects.push(coursecraft_course::Object {
+            button_set: None,
             id: "btn-self".into(),
             name: "Self".into(),
             kind: ObjectKind::Button {
+                icon: None,
                 label: "Self".into(),
                 fill: coursecraft_course::Color("#2F6FEB".into()),
                 fill_style: None,
@@ -10696,9 +10700,11 @@ fn hello_with_try_again() -> Course {
         name: "Try Again".into(),
         duration_ms: 5000,
         objects: vec![Object {
+            button_set: None,
             id: "btn-try-again-layer".into(),
             name: "Try Again".into(),
             kind: ObjectKind::Button {
+                icon: None,
                 label: "Try Again".into(),
                 fill: Color("#3B82F6".into()),
                 fill_style: None,
@@ -12531,6 +12537,7 @@ fn gb_03_course() -> Course {
     };
 
     let make_obj = |id: &str, group: Option<&str>, states: Vec<StateDef>| Object {
+        button_set: None,
         id: id.into(),
         name: id.into(),
         kind: ObjectKind::Shape {
@@ -12961,6 +12968,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     };
 
     let shape = |id: &str, group: Option<&str>, y: f32, panel: Option<&str>| Object {
+        button_set: None,
         id: id.into(),
         name: id.into(),
         kind: ObjectKind::Shape {
@@ -13005,6 +13013,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
 
     let mut btn_before = shape("btn-before", None, 20.0, None);
     btn_before.kind = ObjectKind::Button {
+        icon: None,
         label: "Before".into(),
         fill: Color("#2F6FEB".into()),
         fill_style: None,
@@ -13014,6 +13023,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     // Even a Button member inside an interactive group must be omitted individually.
     let mut member_btn = shape("m-btn", Some("g-btn"), 80.0, None);
     member_btn.kind = ObjectKind::Button {
+        icon: None,
         label: "Inside".into(),
         fill: Color("#2F6FEB".into()),
         fill_style: None,
@@ -13357,6 +13367,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
 
     // 2. Interactive group states (selected, visited, disabled, custom) round-trip cleanly.
     let make_obj = |id: &str, group: Option<&str>, states: Vec<StateDef>| Object {
+        button_set: None,
         id: id.into(),
         name: id.into(),
         kind: ObjectKind::Shape {

@@ -32,6 +32,7 @@ fn has(course: &Course, check: &str) -> bool {
 
 fn object(id: &str, kind: ObjectKind, (x, y, w, h): (f32, f32, f32, f32)) -> Object {
     Object {
+        button_set: None,
         id: id.to_owned(),
         name: String::new(),
         kind,
@@ -85,6 +86,7 @@ fn button(id: &str, label: &str, fill: &str) -> Object {
     object(
         id,
         ObjectKind::Button {
+            icon: None,
             label: label.to_owned(),
             fill: Color(fill.to_owned()),
             fill_style: None,
@@ -98,6 +100,7 @@ fn image(id: &str, alt: &str) -> Object {
     object(
         id,
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -469,6 +472,7 @@ fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
     slide(&mut course).objects.push(object(
         "img",
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -921,6 +925,7 @@ fn crowded_course() -> Course {
     objects.objects.push(object(
         "photo",
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -1174,6 +1179,7 @@ fn m47_s2_audit_yellow_button_passes_and_mid_grey_button_fails_contrast() {
         object(
             id,
             ObjectKind::Button {
+                icon: None,
                 label: "Continue".to_owned(),
                 fill: Color(fill.to_owned()),
                 fill_style: None,
@@ -1672,6 +1678,7 @@ fn m67_s2_audit_hotspot_alternative_none_only_correct_mixed_outside_overlap() {
         s.objects.push(object(
             "img1",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 reflection: None,
                 soft_edge: None,

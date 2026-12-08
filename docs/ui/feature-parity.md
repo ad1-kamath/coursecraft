@@ -132,8 +132,9 @@ Counted from the tables below; recount when a row changes.
 | Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
 | Picture styles (frames, bevels) | — | ⛔ | M40 |
 | Crop to shape | Picture Tools › Picture Shape (`image.set_style` `{shape}`) | ✅ | — |
-| Zoom picture (learner enlarges) | — | ⛔ | M40 |
-| Button icons (gallery, align, colour, remove) | — | ⛔ | M40 |
+| Zoom picture (learner enlarges) | Picture Tools › Format › Zoom Picture toggle (`image.set_style` `{zoomable}`): click, Enter or Space opens the picture at 90 % of the slide over a dimmed backdrop; × button, backdrop click or Escape closes; focus trap, dialog announcement | ✅ | M83 |
+| Button icons (gallery, align, colour, remove) | Button Tools › Button Icons: Icons (picker), Align Icon, Icon Colour, Remove Icon (`button.set_icon`); Format inspector › Icon section (`docs/spec/course-model.md` › Button icons) | ✅ | M83 |
+| Button sets (radio buttons) | Format inspector › Button set (`object.update` `{button_set}`); choosing one member deselects the others, the chosen one stays chosen (`docs/spec/triggers.md` › Built-in states after a click) | ✅ | M83 |
 | Selection groups | — | ⛔ | M40 |
 | Caption / callout shapes | Insert › Media › Caption (Callouts category in `shape_gallery.rs`) | ✅ | — |
 | Export picture | Picture Tools › Save as Picture, Media Library › Save to disk (`ExportMedia`) | ✅ | — |

@@ -947,6 +947,7 @@ fn animation_and_transition_serialization_and_validation() {
     });
     // Add audio object so PlayMedia is valid
     s.objects.push(crate::Object {
+        button_set: None,
         id: "audio-welcome".into(),
         name: "Audio Welcome".into(),
         kind: crate::ObjectKind::Audio {
@@ -1699,6 +1700,7 @@ fn drag_drop_warns_when_a_drop_target_is_in_an_interactive_group() {
 
 fn course_with_image_crop(crop: Option<crate::CropRect>) -> Course {
     course_with_media(crate::ObjectKind::Image {
+        zoomable: false,
         adjust: None,
         reflection: None,
         soft_edge: None,
@@ -1802,6 +1804,7 @@ fn course_with_media(kind: crate::ObjectKind) -> Course {
     let mut course = Course::from_json(HELLO).unwrap();
     let slide = &mut course.scenes[0].slides[0];
     slide.objects.push(crate::Object {
+        button_set: None,
         id: "media1".into(),
         name: "Media".into(),
         kind,
@@ -3112,6 +3115,7 @@ fn shape_with_outline_and_text() -> crate::ObjectKind {
 fn shape_outline_and_text_round_trip() {
     let mut c = Course::from_json(HELLO).unwrap();
     c.scenes[0].slides[0].objects.push(crate::Object {
+        button_set: None,
         id: "outlined".to_owned(),
         name: "Outlined".to_owned(),
         kind: shape_with_outline_and_text(),
@@ -3202,6 +3206,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
         outline.width = 51.0;
     }
     c.scenes[0].slides[0].objects.push(crate::Object {
+        button_set: None,
         id: "bad-outline".to_owned(),
         name: String::new(),
         kind,
@@ -4270,6 +4275,7 @@ fn panel_membership_and_nesting_are_validated() {
         slide.objects.clear();
         slide.triggers.clear();
         slide.objects.push(crate::Object {
+            button_set: None,
             id: "panel".into(),
             name: String::new(),
             kind: ObjectKind::ScrollPanel {
@@ -8037,6 +8043,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         slide.objects.push(make_obj(
             "hs-img",
             crate::ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 reflection: None,
                 soft_edge: None,
@@ -8268,6 +8275,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let image_obj = make_obj(
         "btn-icon",
         crate::ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -8313,6 +8321,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let button_obj = make_obj(
         "btn-sub",
         crate::ObjectKind::Button {
+            icon: None,
             label: "Go".into(),
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,

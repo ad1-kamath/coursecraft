@@ -374,6 +374,7 @@ fn push_path_object(
     };
     let frame = clamp_object_frame(frame, cx.tracker);
     cx.objects.push(Object {
+        button_set: None,
         id: id.clone(),
         name,
         kind: ObjectKind::Path { path },
@@ -1090,6 +1091,7 @@ pub(crate) fn process_shape(
             };
             let frame = clamp_object_frame(frame, cx.tracker);
             cx.objects.push(Object {
+                button_set: None,
                 id: text_id,
                 name: text_name,
                 kind: ObjectKind::Text {
@@ -1152,6 +1154,7 @@ pub(crate) fn process_shape(
 
             let frame = clamp_object_frame(frame, cx.tracker);
             cx.objects.push(Object {
+                button_set: None,
                 id: shape_id,
                 name: shape_name,
                 kind: ObjectKind::Shape {
@@ -1200,6 +1203,7 @@ pub(crate) fn process_shape(
 
                 let frame = clamp_object_frame(frame, cx.tracker);
                 cx.objects.push(Object {
+                    button_set: None,
                     id: text_id,
                     name: text_name,
                     kind: ObjectKind::Text {
@@ -1260,6 +1264,7 @@ pub(crate) fn process_shape(
 
                 let frame = clamp_object_frame(frame, cx.tracker);
                 cx.objects.push(Object {
+                    button_set: None,
                     id: shape_id,
                     name: shape_name,
                     kind: ObjectKind::Shape {
@@ -1308,6 +1313,7 @@ pub(crate) fn process_shape(
 
                 let frame = clamp_object_frame(frame, cx.tracker);
                 cx.objects.push(Object {
+                    button_set: None,
                     id: text_id,
                     name: text_name,
                     kind: ObjectKind::Text {

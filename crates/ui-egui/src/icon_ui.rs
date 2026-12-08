@@ -29,6 +29,8 @@ pub enum PickerMode {
     Replace(String, String),
     /// Pick a bullet for the Bullets and Numbering window.
     Bullet,
+    /// Put the icon in this button, or swap the one it has (slide id, object id).
+    Button(String, String),
 }
 
 /// The Insert ▸ Icons window.
@@ -142,6 +144,20 @@ pub fn open_replace(editor: &mut crate::Editor, slide: &str, object: &Object) {
     state.selected = coursecraft_icons::get(name).map(|icon| icon.name);
 }
 
+/// Open the picker to give the selected button an icon, or swap the one it has.
+pub fn open_button_picker(editor: &mut crate::Editor, slide: &str, object: &Object) {
+    let ObjectKind::Button { icon, .. } = &object.kind else {
+        return;
+    };
+    let state = &mut editor.ui.insert_text.icon;
+    state.open = true;
+    state.mode = PickerMode::Button(slide.to_owned(), object.id.clone());
+    if let Some(icon) = icon {
+        state.style = icon.style;
+        state.selected = coursecraft_icons::get(&icon.name).map(|i| i.name);
+    }
+}
+
 /// Put the icon `name` on the current slide in `style`, selected. One undo step.
 pub fn insert_icon(editor: &mut crate::Editor, name: &str, style: IconStyle) -> bool {
     if let Err(reason) = available(editor) {
@@ -204,7 +220,10 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     let mut close = false;
     let mut pick: Option<&'static str> = None;
     let bullet_mode = editor.ui.insert_text.icon.mode == PickerMode::Bullet;
-    let replacing = matches!(editor.ui.insert_text.icon.mode, PickerMode::Replace(..));
+    let replacing = matches!(
+        editor.ui.insert_text.icon.mode,
+        PickerMode::Replace(..) | PickerMode::Button(..)
+    );
     let avail_err = if replacing || bullet_mode {
         None
     } else {
@@ -369,6 +388,16 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                 }
                 close = true;
             }
+            PickerMode::Button(slide, object) => {
+                let mut params = json!({ "slide": slide, "object": object, "name": name });
+                if coursecraft_icons::get(name)
+                    .is_some_and(|i| i.glyph(library_style(style)).is_some())
+                {
+                    params["style"] = json!(style);
+                }
+                editor.run("button.set_icon", params);
+                close = true;
+            }
         }
     }
     if close || !open {
@@ -403,6 +432,85 @@ fn color_row(
     });
     ui.data_mut(|d| d.insert_temp(id, (source, draft)));
     out
+}
+
+/// English label of a button icon position.
+#[must_use]
+pub fn button_position_label(position: coursecraft_course::ButtonIconPosition) -> &'static str {
+    use coursecraft_course::ButtonIconPosition as Pos;
+    match position {
+        Pos::Left => "Left of label",
+        Pos::Right => "Right of label",
+        Pos::Top => "Above label",
+        Pos::Only => "Icon only",
+    }
+}
+
+/// The icon rows of a button in the Format inspector: the icon's name, where it sits,
+/// its colour (empty follows the label) and remove. Returns the `button.set_icon` to run.
+pub fn button_icon_section(
+    ui: &mut Ui,
+    slide: &str,
+    object: &Object,
+) -> Option<(&'static str, Json)> {
+    let ObjectKind::Button { icon, .. } = &object.kind else {
+        return None;
+    };
+    crate::properties::inspector_section_header(ui, "Icon");
+    let Some(icon) = icon else {
+        ui.label(RichText::new(tl!("No icon. Use Button Tools > Icons to add one.")).weak());
+        return None;
+    };
+    let set = |patch: Json| -> (&'static str, Json) {
+        let mut params = json!({ "slide": slide, "object": object.id });
+        if let (Some(params), Some(patch)) = (params.as_object_mut(), patch.as_object()) {
+            for (key, value) in patch {
+                params.insert(key.clone(), value.clone());
+            }
+        }
+        ("button.set_icon", params)
+    };
+    let mut action = None;
+    crate::properties::inspector_row(ui, tl!("Icon"), |ui| {
+        ui.label(icon.name.replace('_', " "));
+    });
+    crate::properties::inspector_row(ui, tl!("Position"), |ui| {
+        egui::ComboBox::from_id_salt(("button_icon_position", &object.id))
+            .selected_text(tl!(button_position_label(icon.position)))
+            .show_ui(ui, |ui| {
+                for option in coursecraft_course::ButtonIconPosition::ALL {
+                    if ui
+                        .add(egui::Button::selectable(
+                            icon.position == option,
+                            tl!(button_position_label(option)),
+                        ))
+                        .clicked()
+                        && icon.position != option
+                    {
+                        action = Some(set(json!({ "position": option })));
+                    }
+                }
+            });
+    });
+    let current = icon.color.as_ref().map_or("", |c| c.0.as_str());
+    if let Some(color) = color_row(
+        ui,
+        tl!("Icon colour"),
+        current,
+        "button_icon_color",
+        &object.id,
+    ) {
+        action = Some(set(json!({ "color": color })));
+    }
+    ui.horizontal(|ui| {
+        if icon.color.is_some() && ui.button(tl!("Follow label colour")).clicked() {
+            action = Some(set(json!({ "color": null })));
+        }
+        if ui.button(tl!("Remove icon")).clicked() {
+            action = Some(set(json!({ "icon": null })));
+        }
+    });
+    action
 }
 
 fn outline_json(outline: &Outline) -> Json {

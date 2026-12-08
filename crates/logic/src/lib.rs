@@ -465,6 +465,9 @@ pub enum Input {
     /// Close the open lightbox, if there is one. The close button and Escape
     /// both send this.
     CloseLightbox,
+    /// Close the enlarged picture, if one is open. The close button, a click on
+    /// the backdrop and Escape send this.
+    CloseZoom,
     /// Scroll a scrolling panel. `offset` is in slide pixels and is clamped to
     /// the panel's content.
     PanelScrolled {
@@ -633,6 +636,14 @@ pub enum Effect {
     /// The lightbox closed and the base slide resumed.
     LightboxClosed {
         slide: String,
+    },
+    /// A zoomable picture opened enlarged over the slide.
+    ZoomOpened {
+        object: String,
+    },
+    /// The enlarged picture closed.
+    ZoomClosed {
+        object: String,
     },
     QuestionAnswered {
         slide: String,
@@ -1014,6 +1025,11 @@ pub struct PlayerState {
     /// Reset on slide entry and never in suspend data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marker_open: Option<String>,
+    /// Runtime-only: the zoomable picture shown enlarged over the slide, if any.
+    /// Cleared on slide entry, lightbox open or close, restart and when the
+    /// picture stops being live. Never in suspend data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<String>,
     /// Runtime-only: scrolling panel id → scroll offset in slide pixels.
     /// Reset on slide entry and never in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1690,6 +1706,13 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn marker_open(&self) -> Option<&str> {
         self.st.marker_open.as_deref()
+    }
+
+    /// The id of the zoomable picture shown enlarged, if one is open and still live.
+    #[must_use]
+    pub fn zoomed_object(&self) -> Option<&str> {
+        let id = self.st.zoom.as_deref()?;
+        self.zoom_target_ok(id).then_some(id)
     }
 
     /// The current scroll offset of a scrolling panel, in slide pixels.
@@ -3046,6 +3069,8 @@ mod m76_path_tests;
 mod m76_restart_tests;
 #[cfg(test)]
 mod m78a_tests;
+#[cfg(test)]
+mod m83c_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

@@ -69,7 +69,9 @@ Course
 
 ## Objects
 
-`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?}`
+`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?}`
+
+`button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`.
 
 `editor_hidden` (omitted when false) is the timeline eye: the object is left off the authoring canvas and starts `hidden` for the learner (preview and published player), whatever its `initial_state`. The eye never changes `initial_state`, so opening it gives back the author's start state. An interactive group starts `hidden` when every member has `editor_hidden`; with only some members hidden it keeps its own `initial_state`. Courses saved before 0.8.5 with a closed eye now start those objects hidden for learners.
 
@@ -77,7 +79,7 @@ Course
 |---|---|
 | `text` | `text`, `style {font, size, color, bold, italic?, underline?, strikethrough?, baseline?, letter_spacing?, align?, valign?, wrap?, insets?, direction?}`, `runs? [{text, bold?, italic?, underline?, strikethrough?, baseline?, letter_spacing?, size?, color?, font?, link?, highlight?, shadow?}]`, `paragraphs? [Paragraph]`, `autofit?`, `outline? {color, width, dash?}`, `point_text?` |
 | `shape` | `shape` (see [Shapes](#shapes)), `fill`, `fill_style?`, `outline? {color, width, dash?}`, `text? {text, style, runs?, paragraphs?, autofit?}`, `adjust? [number]` |
-| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments"), `reflection?`, `soft_edge?` (see "Reflection and soft edge") |
+| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments"), `reflection?`, `soft_edge?` (see "Reflection and soft edge"), `zoomable?` (bool, omitted when false: the learner can enlarge the picture, see "Zoom picture" in `docs/spec/triggers.md`) |
 | `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |
@@ -90,7 +92,7 @@ Course
 | `scroll_panel` | `content_height` (slide px), `bar?` (`visible` default, `hidden`) |
 | `timer` | `duration_ms` (1..=86400000, default 60000), `format?` (`mm_ss` default, `seconds`, `hidden`), `autostart?` (default true), `style` (text box style) |
 | `progress_meter` | `variable`, `min`, `max`, `style?` (`bar` default, `ring`), `show_value?` (default false) |
-| `button` | `label`, `fill`, `fill_style?`, `style?` |
+| `button` | `label`, `fill`, `fill_style?`, `style?`, `icon?` |
 | `path` | `points [{x,y}]`, `style?`, `closed?`, `fill?`, `outline {color, width, dash?}`, `start_end?`, `end_end?`, `connector?` |
 | `icon` | `name`, `style?` (`filled` default, `outlined`, `round`, `sharp`), `path`, `even_odd?`, `fill?` (default `#1F1F1F`), `outline? {color, width, dash?}`, `background? {shape?, fill, outline?, padding?}` (see [Icons](#icons)) |
 | `table` | `columns [number]`, `rows [{height, cells [{text, style?, runs?, paragraphs?, fill?, row_span?, col_span?, valign?, borders?, margins?}]}]`, `borders?`, `header_row?`, `banded_rows?`, `style?` |
@@ -159,6 +161,20 @@ An `icon` object is a vector glyph from CourseCraft's bundled icon library: Goog
 - `background` draws a shape behind the glyph: `shape` is `circle` (default; a circle of the frame's shorter side, centred), `square` (the frame) or `rounded` (the frame with corners of 20% of the shorter side). `fill` is required, `outline` is optional, and `padding` (default 0.2, `0..=0.4`) insets the glyph by that fraction of the shorter side.
 - The 24×24 box is fitted into the frame (inset by the background padding) preserving its aspect ratio and centred. Rotation, flips, opacity, shadow, glow, states, animations and triggers apply as to any visual object. An icon may be an interactive group member.
 - Commands: `icon.insert {slide, layer?, name, style?, fill?, frame?, id?}` looks the icon up in the library and adds it (96×96 at the slide centre when `frame` is omitted), selecting the requested style or, when the icon lacks it, the first style it has; `icon.set {slide, object|objects, name?, style?, fill?, outline?: Outline|null, background?: IconBackground|null}` changes glyph, style and colours in one undo step (a name or style the library lacks is an error); `icon.search {query?, category?, limit?}` lists matching library icons and their styles without changing the course. Size, rotation, flips and opacity use `object.set_frame`, `object.set_rotation`, `object.flip` and `object.set_opacity`.
+
+### Button icons
+
+A `button` may carry `icon` (omitted when unset, so existing courses save unchanged): a library icon drawn with the label or alone.
+
+```json
+{ "type": "button", "label": "Next", "icon": { "name": "arrow_forward", "path": "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z", "position": "right", "color": "#FFFFFF" } }
+```
+
+- `name`, `style?` (omitted when `filled`), `path` and `even_odd?` are the same as an `icon` object and are capped the same way: `name` is 1..=64 characters of `a-z`, `0-9` and `_`, `path` is at most 64 KiB of SVG path commands and numbers. The button keeps its own path data, so the player draws it without the icon library.
+- `position` is `left` (default, omitted), `right`, `top` or `only`. Left and right put the icon in a slot at that edge and centre the label in the rest; top puts it above the label; `only` draws the icon alone, centred, at 60% of the button's shorter side. A button whose label is empty also draws just the icon. The label stays the button's accessible name in every position, so validation warns when an icon-only button has an empty label.
+- `color` is the icon's colour, omitted when it follows the label: the first label run's colour, else the button style's colour, else the automatic contrast ink over the fill. Invalid colours are errors.
+- Button states (hover, down, disabled, custom) restyle the label and fill but never the icon: it keeps its position and colour in every state, and a disabled button dims it with the rest of the button. Flips move the icon and never mirror it, like the label.
+- Command: `button.set_icon {slide, object | objects, icon?: null, name?, style?, position?, color?: color|null}`. A name is needed to add a first icon; `icon: null` removes it; a repeat that changes nothing leaves no undo step.
 
 ### Interactive video cues
 

@@ -50,6 +50,51 @@ pub fn lightbox_close_rect(box_rect: Rect) -> Option<Rect> {
     ))
 }
 
+/// An enlarged picture is fitted inside this fraction of the stage.
+pub const ZOOM_FIT: f32 = 0.9;
+/// Opacity of the black backdrop behind an enlarged picture.
+pub const ZOOM_BACKDROP: f32 = 0.72;
+
+/// Where an enlarged picture and its close button sit, in screen coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ZoomLayout {
+    /// The picture, fitted to [`ZOOM_FIT`] of the stage and centred.
+    pub picture: Rect,
+    /// The close button, at the picture's top-right corner.
+    pub close: Rect,
+}
+
+/// The largest rect with the aspect of `w` by `h` that fits [`ZOOM_FIT`] of `stage`,
+/// centred in it. `None` for an empty stage or a frame with no area.
+#[must_use]
+pub fn zoom_picture_rect(stage: Rect, w: f32, h: f32) -> Option<Rect> {
+    if !stage.is_positive() || !stage.is_finite() {
+        return None;
+    }
+    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let scale = (stage.width() * ZOOM_FIT / w).min(stage.height() * ZOOM_FIT / h);
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    Some(Rect::from_center_size(
+        stage.center(),
+        egui::vec2(w * scale, h * scale),
+    ))
+}
+
+/// The layout of the open enlarged picture over `stage` (the screen rect of the slide),
+/// from the picture's frame. `None` when no picture is enlarged.
+#[must_use]
+pub fn zoom_layout(player: &Player<'_>, stage: Rect) -> Option<ZoomLayout> {
+    let id = player.zoomed_object()?;
+    let (object, _) = player.current_slide()?.object(id)?;
+    let picture = zoom_picture_rect(stage, object.frame.w, object.frame.h)?;
+    let close = lightbox_close_rect(picture)?;
+    Some(ZoomLayout { picture, close })
+}
+
 /// Find the topmost hit target under `slide_pos` in slide coordinates.
 ///
 /// Returns `None` if `slide_pos` contains non-finite numbers, or if no item
@@ -1185,9 +1230,26 @@ impl SlideView {
         ));
         self.pointer.markers_open = player.marker_open().is_some();
         self.pointer.keyboard_hover = self.keyboard_hover.clone();
-        let mut inputs = self
-            .pointer
-            .handle_events(&events, &active_t, &items, &covered);
+        // An enlarged picture is modal: the slide under it takes no pointer events.
+        let zoom = player
+            .zoomed_object()
+            .map(str::to_owned)
+            .zip(zoom_layout(player, t.slide_rect()));
+        let mut inputs = if zoom.is_some() {
+            Vec::new()
+        } else {
+            self.pointer
+                .handle_events(&events, &active_t, &items, &covered)
+        };
+        if let Some((_, layout)) = &zoom
+            && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && ui.input(|i| i.pointer.primary_clicked())
+            && rect.contains(pos)
+            && !layout.picture.contains(pos)
+            && !covered(pos)
+        {
+            inputs.push(Input::CloseZoom);
+        }
         if self.pointer.value_drag.is_some() && !ui.input(|i| i.pointer.primary_down()) {
             self.pointer.value_drag = None;
         }
@@ -1246,7 +1308,8 @@ impl SlideView {
         };
         if self.pointer.drag.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+        } else if zoom.is_none()
+            && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
             && active_t.slide_rect().contains(pos)
             && !covered(pos)
         {
@@ -1313,7 +1376,7 @@ impl SlideView {
                 slide_bg,
                 display,
                 self.pointer.highlight(),
-                media,
+                media.as_mut().map(|(c, s)| (&mut **c, *s)),
             );
         } else if let Some(box_rect) = box_transform.as_ref().map(SlideTransform::slide_rect) {
             // Base slide, frozen, then the dim backdrop and the boxed slide.
@@ -1374,7 +1437,7 @@ impl SlideView {
                 &active_t,
                 &painted,
                 self.pointer.highlight(),
-                media,
+                media.as_mut().map(|(c, s)| (&mut **c, *s)),
                 theme,
                 slide_bg,
                 (0.0, 0.0),
@@ -1388,11 +1451,55 @@ impl SlideView {
                 &t,
                 &painted,
                 self.pointer.highlight(),
-                media,
+                media.as_mut().map(|(c, s)| (&mut **c, *s)),
                 theme,
                 slide_bg,
                 (0.0, 0.0),
             );
+        }
+
+        // An enlarged picture: a dim backdrop over the slide, then the picture's own
+        // composed item fitted to the stage. It reuses the picture's painter, so every
+        // style (adjustments, shape, border) shows exactly as on the slide.
+        if let Some((zoom_id, layout)) = &zoom {
+            painter.rect_filled(
+                t.slide_rect(),
+                CornerRadius::ZERO,
+                Color32::from_black_alpha((ZOOM_BACKDROP * 255.0).round().clamp(0.0, 255.0) as u8),
+            );
+            if let Some(source) = items.iter().find(|item| {
+                !item.is_state_extra && matches!(&item.hit, Hit::Object(id) if id == zoom_id)
+            }) {
+                let mut big = source.clone();
+                big.rect = Rect::from_min_max(
+                    active_t.to_slide_pos(layout.picture.min),
+                    active_t.to_slide_pos(layout.picture.max),
+                );
+                big.hit = Hit::None;
+                big.rotation = 0.0;
+                big.opacity = 1.0;
+                big.dimmed = false;
+                big.clip = None;
+                big.clip_rect = None;
+                big.shadow = None;
+                big.glow = None;
+                big.group_anim = None;
+                big.anim = crate::compose::AnimLook {
+                    scale: (1.0, 1.0),
+                    tint: None,
+                    mask: None,
+                };
+                paint::paint_items(
+                    &painter,
+                    &active_t,
+                    &[big],
+                    Highlight::default(),
+                    media.as_mut().map(|(c, s)| (&mut **c, *s)),
+                    theme,
+                    slide_bg,
+                    (0.0, 0.0),
+                );
+            }
         }
 
         if let Some(rect) = drop_outline {
@@ -1408,7 +1515,7 @@ impl SlideView {
             );
         }
 
-        if self.active_transition.is_none() || lightbox_open {
+        if (self.active_transition.is_none() || lightbox_open) && zoom.is_none() {
             inputs.extend(show_question_widgets(ui, player, &active_t, &items, theme));
             inputs.extend(self.show_text_entry_widgets(ui, player, &active_t, &items, theme));
         }
@@ -1443,6 +1550,14 @@ fn blocked_by_modal_layer(player: &Player<'_>, id: &str) -> bool {
         .visible_layers
         .iter()
         .any(|lid| slide.layer(lid).is_some_and(|l| l.prevent_base_clicks))
+}
+
+fn is_zoomable_picture(obj: &coursecraft_course::Object) -> bool {
+    !obj.decorative
+        && matches!(
+            obj.kind,
+            coursecraft_course::ObjectKind::Image { zoomable: true, .. }
+        )
 }
 
 fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
@@ -1500,6 +1615,7 @@ fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
             | coursecraft_course::ObjectKind::Marker { .. }
             | coursecraft_course::ObjectKind::Video { .. }
     ) || obj.kind.input_kind().is_some()
+        || is_zoomable_picture(obj)
     {
         return true;
     }
@@ -1546,7 +1662,14 @@ fn hover_cursor_icon(
             if draggable_specs.iter().any(|(obj_id, _)| obj_id == &id) {
                 return Some(egui::CursorIcon::Grab);
             }
-            if is_object_clickable(player, &id) {
+            if player
+                .current_slide()
+                .and_then(|slide| slide.object(&id))
+                .is_some_and(|(obj, _)| is_zoomable_picture(obj))
+                && player.zoom_target_ok(&id)
+            {
+                Some(egui::CursorIcon::ZoomIn)
+            } else if is_object_clickable(player, &id) {
                 Some(egui::CursorIcon::PointingHand)
             } else {
                 None

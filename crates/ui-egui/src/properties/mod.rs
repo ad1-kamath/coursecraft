@@ -5014,6 +5014,7 @@ fn show_object_properties(
             fill,
             fill_style,
             style,
+            ..
         } => {
             let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
             let state_label =
@@ -5242,6 +5243,13 @@ fn show_object_properties(
                 text_resp
                     .response
                     .on_disabled_hover_text(tl!("Button text style is shared by all states"));
+            }
+            // The icon is shared by every state too (M83 step C).
+            if state_ctx_ref.is_none() {
+                inspector_separator(ui);
+                if let Some(action) = crate::icon_ui::button_icon_section(ui, &slide.id, obj) {
+                    action_to_run = Some(action);
+                }
             }
         }
         ObjectKind::Shape {

@@ -9531,6 +9531,7 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
         id: "img1".to_owned(),
         name: "Image".to_owned(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             reflection: None,
             soft_edge: None,
@@ -11654,7 +11655,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 216, "unexpected registry command count");
+    assert_eq!(cmds.len(), 217, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13178,7 +13179,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 216);
+    assert_eq!(reg.len(), 217);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13318,6 +13319,7 @@ fn r5_01_registry_golden_lock() {
         ("object.set_drag", true, UndoScope::SingleSlide, true),
         ("object.set_lottie", true, UndoScope::SingleSlide, true),
         ("icon.insert", true, UndoScope::SingleSlide, true),
+        ("button.set_icon", true, UndoScope::SingleSlide, true),
         ("icon.set", true, UndoScope::SingleSlide, true),
         ("icon.search", false, UndoScope::FullCourse, false),
         ("object.set_web_source", true, UndoScope::SingleSlide, true),
@@ -13592,10 +13594,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 29_866, "registry golden table byte length");
+    assert_eq!(table.len(), 30_147, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        6_584_115_130_436_483_020,
+        14_909_473_901_150_639_895,
         "registry golden table FNV-1a hash"
     );
 }

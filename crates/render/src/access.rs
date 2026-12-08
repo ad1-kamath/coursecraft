@@ -596,6 +596,37 @@ pub fn build_access_tree(
         screen: false,
     });
 
+    // An enlarged picture is a modal dialog named by the picture's alt text. Only its
+    // close button follows; the slide behind it is not read.
+    if let Some(zoomed) = player.zoomed_object() {
+        nodes.push(AccessNode {
+            key: format!("dialog:zoom:{zoomed}"),
+            role: AccessRole::Dialog,
+            label: object_label(player, slide, zoomed)
+                .unwrap_or_else(|| player.course().chrome_string("zoomedPicture").to_owned()),
+            value: None,
+            options: Vec::new(),
+            checked: None,
+            pressed: None,
+            expanded: None,
+            hint: None,
+            parent: None,
+            labelled_by: None,
+            radio_group: None,
+            disabled: false,
+            current: false,
+            target: None,
+            rect: Rect::NOTHING,
+            screen: false,
+        });
+        push_chrome_nodes(player, frame, items, slide, &list, &mut nodes);
+        return AccessTree {
+            title,
+            nodes,
+            question_answer: question_answer_summary(player, slide),
+        };
+    }
+
     // The open outline drawer is modal: nothing behind it may be read or
     // reached, so only its own controls (the chrome, in focus order) follow.
     // Keep `question_answer` so closing the drawer on an already-answered
@@ -2772,6 +2803,17 @@ fn target_node(
                     None,
                     None,
                 ),
+                ChromeButton::CloseZoom => (
+                    course.chrome_string("closeZoom").to_owned(),
+                    frame
+                        .chrome_rect(button)
+                        .or_else(|| frame.zoom_close_rect())
+                        .unwrap_or(Rect::NOTHING),
+                    AccessRole::Button,
+                    None,
+                    None,
+                    None,
+                ),
                 ChromeButton::CloseLightbox => (
                     course.chrome_string("closeLightbox").to_owned(),
                     frame
@@ -2831,6 +2873,7 @@ fn chrome_key(button: &ChromeButton) -> String {
         ChromeButton::DrawerRow(id) => format!("drawer-row:{id}"),
         ChromeButton::StartOver => "start-over".to_owned(),
         ChromeButton::CloseLightbox => "close-lightbox".to_owned(),
+        ChromeButton::CloseZoom => "close-zoom".to_owned(),
     }
 }
 

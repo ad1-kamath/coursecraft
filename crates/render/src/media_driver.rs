@@ -561,7 +561,7 @@ impl MediaDriver {
     ) {
         // A start gate, open drawer, or ended card needs the UI above every
         // DOM element, so all video elements hide while active.
-        if hide_overlays {
+        if hide_overlays || player.zoomed_object().is_some() {
             for vid in self.laid_out.drain() {
                 self.backend.layout_video(&vid, None);
             }

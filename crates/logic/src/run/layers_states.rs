@@ -62,6 +62,31 @@ impl<'c> Player<'c> {
         }
     }
 
+    /// Whether `unit` (object or interactive group id) belongs to a button set.
+    pub(super) fn in_button_set(&self, unit: &str) -> bool {
+        self.slide()
+            .is_some_and(|slide| slide.button_set_of(unit).is_some())
+    }
+
+    /// After `unit` became `selected` through the built-in click rule, send the other
+    /// selected members of its button set (same layer) back to `normal`. Peers that are
+    /// hidden, disabled or visited are left alone. A group is one unit, so it changes
+    /// state once however many members name the set.
+    pub(super) fn deselect_button_peers(
+        &mut self,
+        unit: &str,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(slide) = self.slide() else { return };
+        let peers = slide.button_set_peers(unit);
+        for peer in peers {
+            if self.object_state(&peer) == Some("selected") {
+                self.set_state(&peer, "normal", q, out);
+            }
+        }
+    }
+
     pub(super) fn show_layer(&mut self, id: &str, q: &mut Queue, out: &mut Vec<Effect>) {
         let Some(layer) = self.layer(id) else {
             warn(out, format!("layer {id:?} is not on this slide"));
@@ -196,6 +221,11 @@ impl<'c> Player<'c> {
     /// Silently clear `marker_open` if the open marker is no longer live or is
     /// disabled, so Escape is never captured by an invisible or disabled marker.
     pub(super) fn clear_stale_marker(&mut self) {
+        if let Some(open) = self.st.zoom.clone()
+            && !self.zoom_target_ok(&open)
+        {
+            self.st.zoom = None;
+        }
         if let Some(open) = self.st.marker_open.clone()
             && (!self.object_is_live(&open) || self.object_state(&open) == Some("disabled"))
         {

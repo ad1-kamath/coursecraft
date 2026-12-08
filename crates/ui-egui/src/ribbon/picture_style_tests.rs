@@ -72,6 +72,7 @@ fn the_picture_controls_are_wired() {
         "picture_fmt.shape",
         "picture_fmt.border",
         "picture_fmt.effects",
+        "picture_fmt.zoom",
     ] {
         let item = tab
             .tab
@@ -344,4 +345,40 @@ fn change_shape_is_wired_and_keeps_the_shape_format() {
         &slide.object("box").expect("box").0.kind,
         ObjectKind::Shape { shape: ShapeKind::Ellipse, fill, .. } if fill.0 == "#112233"
     ));
+}
+
+#[test]
+fn zoom_picture_is_a_toggle_and_one_undo_step() {
+    let mut h = harness(None);
+    select(&mut h, "box");
+    assert!(super::contextual::available(&h.editor, ContextOp::PictureZoom).is_err());
+    select(&mut h, "pic");
+    assert!(super::contextual::available(&h.editor, ContextOp::PictureZoom).is_ok());
+    let zoomable = |h: &TestHarness| {
+        let slide = h.editor.session.course.slide("sl1").expect("slide");
+        matches!(
+            &slide.object("pic").expect("pic").0.kind,
+            ObjectKind::Image { zoomable: true, .. }
+        )
+    };
+    assert!(!zoomable(&h));
+    assert!(!super::contextual::selected(
+        &h.editor,
+        ContextOp::PictureZoom
+    ));
+    let steps = h.editor.session.undo_len();
+    super::contextual::run(&mut h.editor, ContextOp::PictureZoom, &mut Vec::new());
+    assert!(zoomable(&h));
+    assert!(super::contextual::selected(
+        &h.editor,
+        ContextOp::PictureZoom
+    ));
+    assert_eq!(h.editor.session.undo_len(), steps + 1);
+    super::contextual::run(&mut h.editor, ContextOp::PictureZoom, &mut Vec::new());
+    assert!(!zoomable(&h));
+    h.editor
+        .session
+        .execute("edit.undo", &serde_json::json!({}))
+        .expect("undo");
+    assert!(zoomable(&h));
 }

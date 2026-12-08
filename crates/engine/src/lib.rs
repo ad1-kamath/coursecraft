@@ -985,6 +985,8 @@ mod m83_picture_style_tests;
 #[cfg(test)]
 mod m83b_bullet_tests;
 #[cfg(test)]
+mod m83c_tests;
+#[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
 mod slide_uid_tests;

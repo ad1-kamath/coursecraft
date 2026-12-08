@@ -70,9 +70,11 @@ fn finish_button_frame(slide: &Slide, slide_size: Size) -> Rect {
 pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> String {
     let id = fresh_id("button", slide.local_ids());
     slide.objects.push(Object {
+        button_set: None,
         id: id.clone(),
         name: "Finish".to_owned(),
         kind: ObjectKind::Button {
+            icon: None,
             label: "Finish".to_owned(),
             fill: theme.accent.clone(),
             fill_style: None,
@@ -135,6 +137,7 @@ fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: Size) -> St
     let button_id = fresh_id("try_again_button", slide.local_ids());
     let objects = vec![
         Object {
+            button_set: None,
             id: text_id,
             name: "Try Again feedback".to_owned(),
             kind: ObjectKind::Text {
