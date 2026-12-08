@@ -112,8 +112,7 @@ pub fn to_srt(cues: &[Cue]) -> String {
 
 fn format_cue_lines(raw: &str) -> Option<String> {
     let text: Vec<String> = raw
-        .split('\n')
-        .map(|line| line.trim_end_matches('\r'))
+        .split(['\n', '\r'])
         .filter(|line| !line.trim().is_empty())
         .map(escape)
         .collect();

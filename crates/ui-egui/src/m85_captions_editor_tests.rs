@@ -91,7 +91,7 @@ fn m85_s6_time_helpers_and_validation() {
     // Empty text is rejected.
     assert!(st.build_cues().is_err());
 
-    st.cues[0].text = "First line".to_owned();
+    st.cues[0].text = "First\r\rline".to_owned();
     st.add_cue();
     assert_eq!(st.cues[1].start, "00:02.000");
     assert_eq!(st.cues[1].end, "00:04.000");
@@ -106,7 +106,7 @@ fn m85_s6_time_helpers_and_validation() {
         vec![Cue {
             start_ms: 0,
             end_ms: 2_000,
-            text: "First line".to_owned(),
+            text: "First\nline".to_owned(),
         }]
     );
 }
@@ -373,4 +373,44 @@ fn m85_s6_playback_preview_and_ribbon_menu_export() {
     h.idle_frame();
     assert!(h.editor.ui.captions_editor.open);
     assert!(h.find_text("Closed captions").is_some());
+}
+
+#[test]
+fn m85_s6_save_rejects_oversized_vtt_without_mutating_course() {
+    let initial_vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nExisting\n\n";
+    let (mut h, slide_id, obj_id) =
+        harness_with_audio("media/big.wav", Some(("existing.vtt", initial_vtt)));
+    h.editor.open_captions_editor(&slide_id, &obj_id);
+
+    // 120 cues x 4,000 '&' chars is ~480 KiB raw, but expands via '&amp;' to ~2.4 MiB (> 2 MiB).
+    let amp_line = "&".repeat(coursecraft_media::webvtt::MAX_CUE_CHARS);
+    h.editor.ui.captions_editor.cues = (0_u64..120)
+        .map(|i| CaptionRow {
+            start: format_cue_time(i * 1_000),
+            end: format_cue_time((i + 1) * 1_000),
+            text: amp_line.clone(),
+        })
+        .collect();
+    let built = h
+        .editor
+        .ui
+        .captions_editor
+        .build_cues()
+        .expect("valid cues");
+    assert!(
+        coursecraft_media::to_webvtt(&built).len() > coursecraft_media::webvtt::MAX_INPUT_BYTES
+    );
+
+    let rev_before = h.editor.session.revision;
+    let media_len_before = h.editor.media.len();
+
+    assert!(!save_captions_editor(&mut h.editor));
+    assert!(h.editor.ui.captions_editor.open);
+    assert!(h.editor.ui.captions_editor.error.is_some());
+    assert_eq!(h.editor.session.revision, rev_before);
+    assert_eq!(
+        captions_of(&h, &slide_id, &obj_id).as_deref(),
+        Some("existing.vtt")
+    );
+    assert_eq!(h.editor.media.len(), media_len_before);
 }

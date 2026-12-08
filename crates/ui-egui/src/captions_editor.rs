@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use coursecraft_course::ObjectKind;
-use coursecraft_media::webvtt::MAX_CUES;
+use coursecraft_media::webvtt::{MAX_CUES, MAX_INPUT_BYTES};
 use coursecraft_media::{Cue, parse_webvtt, tidy_cues, to_srt, to_webvtt};
 use coursecraft_playback::{MediaBackend, MediaKind};
 use coursecraft_render::palette;
@@ -182,8 +182,7 @@ impl CaptionsEditorState {
 
 fn clean_row_text(raw: &str) -> Option<String> {
     let lines: Vec<&str> = raw
-        .split('\n')
-        .map(|l| l.trim_end_matches('\r'))
+        .split(['\n', '\r'])
         .filter(|l| !l.trim().is_empty())
         .collect();
     if lines.is_empty() {
@@ -462,6 +461,11 @@ pub fn save_captions_editor(editor: &mut Editor) -> bool {
     }
 
     let vtt = to_webvtt(&cues);
+    if vtt.len() > MAX_INPUT_BYTES {
+        editor.ui.captions_editor.error =
+            Some(tl!("Captions exceed the 2 MiB size limit.").to_owned());
+        return false;
+    }
     let base_stem = existing_captions_src
         .as_deref()
         .or((!media_src.is_empty()).then_some(media_src.as_str()))

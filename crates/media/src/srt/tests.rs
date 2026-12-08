@@ -140,3 +140,28 @@ fn m85_s6_to_srt_roundtrip_and_skips_empty_cues() {
     );
     assert_eq!(parse_srt(to_srt(&tidy).as_bytes()), Ok(tidy));
 }
+
+#[test]
+fn m85_s6_bare_cr_does_not_split_cue_blocks() {
+    let cues = vec![
+        cue(500, 1_500, "  \r\r  "),
+        cue(1_000, 2_500, "first\r\rsecond"),
+        cue(3_000, 4_500, "one\rtwo\r\nthree"),
+    ];
+    let srt = to_srt(&cues);
+    let vtt = to_webvtt(&cues);
+    assert!(!srt.contains('\r'), "SRT must not contain raw CR: {srt:?}");
+    assert!(
+        !vtt.contains('\r'),
+        "WebVTT must not contain raw CR: {vtt:?}"
+    );
+    assert!(srt.contains("first\nsecond\n\n"), "{srt:?}");
+    assert!(vtt.contains("first\nsecond\n\n"), "{vtt:?}");
+
+    let expected = vec![
+        cue(1_000, 2_500, "first\nsecond"),
+        cue(3_000, 4_500, "one\ntwo\nthree"),
+    ];
+    assert_eq!(parse_srt(srt.as_bytes()), Ok(expected.clone()));
+    assert_eq!(parse_webvtt(vtt.as_bytes()), Ok(expected));
+}
