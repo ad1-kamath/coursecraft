@@ -69,7 +69,9 @@ Course
 
 ## Objects
 
-`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?}`
+`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?}`
+
+`button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`.
 
 `editor_hidden` (omitted when false) is the timeline eye: the object is left off the authoring canvas and starts `hidden` for the learner (preview and published player), whatever its `initial_state`. The eye never changes `initial_state`, so opening it gives back the author's start state. An interactive group starts `hidden` when every member has `editor_hidden`; with only some members hidden it keeps its own `initial_state`. Courses saved before 0.8.5 with a closed eye now start those objects hidden for learners.
 

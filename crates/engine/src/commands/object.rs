@@ -134,6 +134,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         ),
     };
     let o = Object {
+        button_set: None,
         id: id.clone(),
         name: text(C, name.unwrap_or_default(), "name")?,
         kind,
@@ -387,6 +388,28 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
                 if s.trim().is_empty() { None } else { Some(s) }
             }
             _ => return Err(bad(C, "`description`: expected string or null")),
+        };
+    }
+    if let Some(v) = map.get("button_set") {
+        obj.button_set = match v {
+            Json::Null => None,
+            Json::String(name) => {
+                let name = text(C, name.trim().to_owned(), "button_set")?;
+                if name.is_empty() {
+                    None
+                } else if name.len() > coursecraft_course::BUTTON_SET_MAX_NAME {
+                    return Err(bad(
+                        C,
+                        format!(
+                            "`button_set` is longer than {} bytes",
+                            coursecraft_course::BUTTON_SET_MAX_NAME
+                        ),
+                    ));
+                } else {
+                    Some(name)
+                }
+            }
+            _ => return Err(bad(C, "`button_set`: expected string or null")),
         };
     }
     if let Some((gid, owner, old_min)) = group_old_start

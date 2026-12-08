@@ -11,7 +11,7 @@ mod types;
 mod web_url;
 
 pub use objects::{
-    Align, AnimEffect, Animation, Autofit, CellBorders, ConnectorStyle, Cue,
+    Align, AnimEffect, Animation, Autofit, BUTTON_SET_MAX_NAME, CellBorders, ConnectorStyle, Cue,
     DEFAULT_MARKER_DOT_SIZE, DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragSpec, Easing,
     Emphasis, EmphasisEffect, FillStyle, Glow, Glue, GradientStop, ICON_MAX_NAME, ICON_MAX_PADDING,
     ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind,

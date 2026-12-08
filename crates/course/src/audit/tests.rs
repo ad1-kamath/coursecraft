@@ -32,6 +32,7 @@ fn has(course: &Course, check: &str) -> bool {
 
 fn object(id: &str, kind: ObjectKind, (x, y, w, h): (f32, f32, f32, f32)) -> Object {
     Object {
+        button_set: None,
         id: id.to_owned(),
         name: String::new(),
         kind,

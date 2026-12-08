@@ -31,6 +31,7 @@ const CSV_QUESTIONS: &str = include_str!("../../../examples/questions.csv");
 
 fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
     Object {
+        button_set: None,
         id: id.into(),
         name: id.into(),
         kind,

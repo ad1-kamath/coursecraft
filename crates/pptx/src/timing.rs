@@ -1247,6 +1247,7 @@ mod tests {
 
     fn dummy_object(id: &str, name: &str) -> Object {
         Object {
+            button_set: None,
             id: id.to_owned(),
             name: name.to_owned(),
             kind: ObjectKind::Shape {

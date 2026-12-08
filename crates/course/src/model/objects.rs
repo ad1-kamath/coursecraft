@@ -88,6 +88,11 @@ pub struct Object {
     /// set it. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub editor_hidden: bool,
+    /// Button set (radio behaviour): when one member becomes `selected` through the
+    /// built-in click rule, the other members of the same set on the same layer return to
+    /// `normal`. Not the authoring `group`. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_set: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1234,6 +1239,9 @@ pub const ICON_VIEW_BOX: f32 = 24.0;
 pub const ICON_MAX_PATH: usize = 64 * 1024;
 /// Upper bound on an icon's library name, in bytes.
 pub const ICON_MAX_NAME: usize = 64;
+
+/// Longest button set name in bytes.
+pub const BUTTON_SET_MAX_NAME: usize = 64;
 /// Upper bound on [`IconBackground::padding`].
 pub const ICON_MAX_PADDING: f32 = 0.4;
 

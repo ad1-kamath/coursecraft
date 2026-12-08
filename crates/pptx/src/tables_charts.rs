@@ -568,6 +568,7 @@ pub(crate) fn process_table(
     };
     let frame = clamp_object_frame(frame, cx.tracker);
     cx.objects.push(Object {
+        button_set: None,
         id,
         name,
         kind: ObjectKind::Table {

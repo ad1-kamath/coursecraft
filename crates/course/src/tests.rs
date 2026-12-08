@@ -947,6 +947,7 @@ fn animation_and_transition_serialization_and_validation() {
     });
     // Add audio object so PlayMedia is valid
     s.objects.push(crate::Object {
+        button_set: None,
         id: "audio-welcome".into(),
         name: "Audio Welcome".into(),
         kind: crate::ObjectKind::Audio {
@@ -1801,6 +1802,7 @@ fn course_with_media(kind: crate::ObjectKind) -> Course {
     let mut course = Course::from_json(HELLO).unwrap();
     let slide = &mut course.scenes[0].slides[0];
     slide.objects.push(crate::Object {
+        button_set: None,
         id: "media1".into(),
         name: "Media".into(),
         kind,
@@ -3111,6 +3113,7 @@ fn shape_with_outline_and_text() -> crate::ObjectKind {
 fn shape_outline_and_text_round_trip() {
     let mut c = Course::from_json(HELLO).unwrap();
     c.scenes[0].slides[0].objects.push(crate::Object {
+        button_set: None,
         id: "outlined".to_owned(),
         name: "Outlined".to_owned(),
         kind: shape_with_outline_and_text(),
@@ -3201,6 +3204,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
         outline.width = 51.0;
     }
     c.scenes[0].slides[0].objects.push(crate::Object {
+        button_set: None,
         id: "bad-outline".to_owned(),
         name: String::new(),
         kind,
@@ -4269,6 +4273,7 @@ fn panel_membership_and_nesting_are_validated() {
         slide.objects.clear();
         slide.triggers.clear();
         slide.objects.push(crate::Object {
+            button_set: None,
             id: "panel".into(),
             name: String::new(),
             kind: ObjectKind::ScrollPanel {

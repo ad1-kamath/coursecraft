@@ -461,6 +461,7 @@ mod tests {
 
     fn object(id: &str) -> Object {
         Object {
+            button_set: None,
             id: id.into(),
             name: id.into(),
             kind: coursecraft_course::ObjectKind::Button {

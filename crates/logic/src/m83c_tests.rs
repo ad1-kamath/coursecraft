@@ -263,3 +263,166 @@ fn the_zoom_is_not_saved_with_the_progress() {
     assert_eq!(p.zoomed_object(), Some("mug"));
     assert_eq!(crate::suspend::encode_suspend(&c, p.state()), plain);
 }
+
+// ----------------------------------------------------------------- button sets
+
+fn radio(id: &str, y: u32, set: Option<&str>) -> Json {
+    let mut o = json!({ "id": id, "kind": { "type": "button", "label": id },
+        "states": [{ "name": "selected" }],
+        "frame": { "x": 10, "y": y, "w": 80, "h": 30 } });
+    if let Some(set) = set {
+        o["button_set"] = json!(set);
+    }
+    o
+}
+
+fn set_course() -> Course {
+    course_of(json!([
+        { "id": "s1", "title": "One", "objects": [
+            radio("a", 10, Some("size")), radio("b", 50, Some("size")), radio("c", 90, Some("size")),
+            radio("free", 130, None), radio("other", 170, Some("colour")),
+            radio("g1", 210, Some("pick")), radio("g2", 250, None), radio("solo", 290, Some("pick")),
+            { "id": "dis", "initial_state": "disabled", "states": [{ "name": "selected" }, { "name": "disabled" }],
+              "button_set": "size", "kind": { "type": "button", "label": "dis" },
+              "frame": { "x": 300, "y": 10, "w": 80, "h": 30 } }
+        ] },
+    ]))
+}
+
+fn state_of(p: &Player<'_>, id: &str) -> String {
+    p.object_state(id).unwrap_or("?").to_owned()
+}
+
+#[test]
+fn choosing_a_set_member_deselects_the_others() {
+    let c = set_course();
+    let mut p = started(&c);
+    p.handle(&click("a"));
+    assert_eq!(state_of(&p, "a"), "selected");
+    let fx = p.handle(&click("b"));
+    assert_eq!(state_of(&p, "b"), "selected");
+    assert_eq!(state_of(&p, "a"), "normal");
+    assert!(
+        fx.contains(&Effect::StateChanged {
+            object: "a".into(),
+            state: "normal".into()
+        }),
+        "{fx:?}"
+    );
+}
+
+#[test]
+fn clicking_the_selected_member_keeps_it_selected() {
+    let c = set_course();
+    let mut p = started(&c);
+    p.handle(&click("a"));
+    let fx = p.handle(&click("a"));
+    assert_eq!(state_of(&p, "a"), "selected");
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::StateChanged { .. })),
+        "{fx:?}"
+    );
+}
+
+#[test]
+fn objects_outside_the_set_still_toggle() {
+    let c = set_course();
+    let mut p = started(&c);
+    p.handle(&click("a"));
+    p.handle(&click("free"));
+    assert_eq!(
+        state_of(&p, "a"),
+        "selected",
+        "an unset object leaves the set alone"
+    );
+    p.handle(&click("other"));
+    assert_eq!(state_of(&p, "a"), "selected", "another set leaves it alone");
+    p.handle(&click("free"));
+    assert_eq!(
+        state_of(&p, "free"),
+        "normal",
+        "no set: the click still toggles"
+    );
+}
+
+#[test]
+fn a_set_leaves_disabled_peers_alone() {
+    let c = set_course();
+    let mut p = started(&c);
+    p.handle(&click("a"));
+    assert_eq!(state_of(&p, "dis"), "disabled");
+}
+
+#[test]
+fn only_the_click_rule_deselects_peers() {
+    let c = course_of(json!([
+        { "id": "s1", "title": "One", "objects": [
+            radio("a", 10, Some("size")), radio("b", 50, Some("size")),
+            { "id": "setb", "kind": { "type": "button", "label": "x" },
+              "frame": { "x": 300, "y": 10, "w": 80, "h": 30 } }
+        ], "triggers": [
+            { "when": { "event": "click", "object": "setb" },
+              "action": { "action": "change_state", "object": "b", "state": "selected" } }
+        ] }
+    ]));
+    let mut p = started(&c);
+    p.handle(&click("a"));
+    p.handle(&click("setb"));
+    assert_eq!(state_of(&p, "b"), "selected");
+    assert_eq!(
+        state_of(&p, "a"),
+        "selected",
+        "a trigger does not apply the radio rule"
+    );
+}
+
+#[test]
+fn a_group_in_a_set_changes_once_for_all_its_members() {
+    let mut course = serde_json::to_value(set_course()).expect("json");
+    {
+        course["scenes"][0]["slides"][0]["groups"] = json!([{ "id": "grp", "interactive": true }]);
+        let objs = course["scenes"][0]["slides"][0]["objects"]
+            .as_array_mut()
+            .expect("objects");
+        for o in objs.iter_mut() {
+            if o["id"] == "g1" || o["id"] == "g2" {
+                o["group"] = json!("grp");
+            }
+        }
+    }
+    let c = Course::from_json(&course.to_string()).expect("course");
+    let mut p = started(&c);
+    p.handle(&click("g1"));
+    assert_eq!(state_of(&p, "grp"), "selected");
+    let fx = p.handle(&click("solo"));
+    assert_eq!(state_of(&p, "solo"), "selected");
+    assert_eq!(state_of(&p, "grp"), "normal");
+    let n = fx
+        .iter()
+        .filter(|e| matches!(e, Effect::StateChanged { object, .. } if object == "grp"))
+        .count();
+    assert_eq!(n, 1, "{fx:?}");
+}
+
+#[test]
+fn resume_keeps_one_selected_member_per_set() {
+    let mut course = serde_json::to_value(set_course()).expect("json");
+    {
+        let objs = course["scenes"][0]["slides"][0]["objects"]
+            .as_array_mut()
+            .expect("objects");
+        for o in objs.iter_mut() {
+            if o["id"] == "a" || o["id"] == "b" || o["id"] == "c" {
+                o["initial_state"] = json!("selected");
+            }
+        }
+    }
+    let c = Course::from_json(&course.to_string()).expect("course");
+    let p = started(&c);
+    let saved = crate::suspend::encode_suspend(&c, p.state());
+    let st = crate::suspend::decode_suspend(&c, &saved).expect("decode");
+    let r = Player::resume(&c, st).expect("resume");
+    assert_eq!(state_of(&r, "a"), "selected");
+    assert_eq!(state_of(&r, "b"), "normal");
+    assert_eq!(state_of(&r, "c"), "normal");
+}

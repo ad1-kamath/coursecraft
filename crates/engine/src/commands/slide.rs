@@ -1085,6 +1085,7 @@ fn layout_text(
     heading: bool,
 ) -> Object {
     Object {
+        button_set: None,
         id,
         name: name.to_owned(),
         kind: ObjectKind::Text {
@@ -1242,6 +1243,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
         .into_iter()
         .map(|p| match p.role {
             LayoutRole::Media => Object {
+                button_set: None,
                 id: next(p.prefix),
                 name: p.name.to_owned(),
                 kind: ObjectKind::Image {
@@ -2416,6 +2418,7 @@ fn insert_slide_after(
 /// A button with `label`, filled with the theme accent.
 pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) -> Object {
     Object {
+        button_set: None,
         id,
         name: label.to_owned(),
         kind: ObjectKind::Button {
@@ -2713,6 +2716,7 @@ fn certificate_text(
     theme: &Theme,
 ) -> Object {
     Object {
+        button_set: None,
         id,
         name: name.to_owned(),
         kind: ObjectKind::Text {
@@ -2793,6 +2797,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
 
     let border_id = fresh_id("border", slide.local_ids());
     slide.objects.push(Object {
+        button_set: None,
         id: border_id,
         name: "Border".to_owned(),
         kind: ObjectKind::Shape {

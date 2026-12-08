@@ -218,6 +218,7 @@ fn notched_right_arrow_cuts_its_tail_inward() {
 
 fn shape_object(id: &str, kind: ShapeKind, frame: ModelRect) -> Object {
     Object {
+        button_set: None,
         id: id.to_owned(),
         name: shape_label(kind).to_owned(),
         kind: ObjectKind::Shape {
@@ -270,6 +271,7 @@ fn shape_with_text(
     frame: ModelRect,
 ) -> Object {
     Object {
+        button_set: None,
         id: id.to_owned(),
         name: text.to_owned(),
         kind: ObjectKind::Shape {
@@ -461,6 +463,7 @@ fn adjust_slide(text_color: Color) -> Slide {
 
 fn label_object(id: &str, text: &str, frame: ModelRect, color: Color) -> Object {
     Object {
+        button_set: None,
         id: id.to_owned(),
         name: text.to_owned(),
         kind: ObjectKind::Text {
@@ -790,6 +793,7 @@ fn draw_slide(text_color: Color) -> Slide {
             h: 110.0,
         };
         objects.push(Object {
+            button_set: None,
             id: format!("draw{index}"),
             name: label.to_owned(),
             kind: ObjectKind::Path { path },
@@ -848,6 +852,7 @@ fn draw_slide(text_color: Color) -> Slide {
         ("connected-right", right_frame, "Connected B"),
     ] {
         objects.push(Object {
+            button_set: None,
             id: id.to_owned(),
             name: label.to_owned(),
             kind: ObjectKind::Shape {
@@ -902,6 +907,7 @@ fn draw_slide(text_color: Color) -> Slide {
     let (frame, points) =
         coursecraft_course::path_frame_and_points(&slide_points).expect("connector geometry");
     objects.push(Object {
+        button_set: None,
         id: "connected-connector".to_owned(),
         name: "Connected connector".to_owned(),
         kind: ObjectKind::Path {
@@ -1081,6 +1087,7 @@ fn hostile_outline_widths_draw_nothing() {
 #[test]
 fn no_fill_is_a_transparent_colour() {
     let object = Object {
+        button_set: None,
         id: "shape".to_owned(),
         name: String::new(),
         kind: ObjectKind::Shape {

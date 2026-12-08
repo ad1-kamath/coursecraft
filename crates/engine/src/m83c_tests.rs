@@ -88,3 +88,74 @@ fn zoomable_is_saved_and_omitted_when_false() {
     let back = coursecraft_course::Course::from_json(&on).expect("reload");
     assert_eq!(back, s.course);
 }
+
+fn with_buttons() -> Session {
+    let mut s = Session::blank("Sets");
+    for id in ["b1", "b2"] {
+        ok(
+            &mut s,
+            "object.add",
+            json!({
+                "slide": "slide1", "id": id,
+                "kind": { "type": "button", "label": id },
+                "frame": { "x": 10, "y": 20, "w": 100, "h": 30 }
+            }),
+        );
+    }
+    s
+}
+
+fn set_of(s: &Session, id: &str) -> Option<String> {
+    s.course
+        .slide("slide1")
+        .expect("slide")
+        .object(id)
+        .expect("object")
+        .0
+        .button_set
+        .clone()
+}
+
+#[test]
+fn button_set_is_set_cleared_and_undone_in_one_step() {
+    let mut s = with_buttons();
+    let steps = s.undo_len();
+    ok(
+        &mut s,
+        "object.update",
+        json!({ "slide": "slide1", "object": "b1", "button_set": "  size  " }),
+    );
+    assert_eq!(
+        set_of(&s, "b1").as_deref(),
+        Some("size"),
+        "names are trimmed"
+    );
+    assert_eq!(s.undo_len(), steps + 1);
+    ok(
+        &mut s,
+        "object.update",
+        json!({ "slide": "slide1", "object": "b1", "button_set": "" }),
+    );
+    assert_eq!(set_of(&s, "b1"), None, "an empty name leaves the set");
+    s.undo().expect("undo");
+    assert_eq!(set_of(&s, "b1").as_deref(), Some("size"));
+    s.undo().expect("undo");
+    assert_eq!(set_of(&s, "b1"), None);
+}
+
+#[test]
+fn button_set_refuses_a_long_name_and_a_wrong_type() {
+    let mut s = with_buttons();
+    let long = "x".repeat(coursecraft_course::BUTTON_SET_MAX_NAME + 1);
+    for bad in [json!(long), json!(5)] {
+        let before = s.course.clone();
+        assert!(
+            s.execute(
+                "object.update",
+                &json!({ "slide": "slide1", "object": "b2", "button_set": bad })
+            )
+            .is_err()
+        );
+        assert_eq!(s.course, before, "a refused command changes nothing");
+    }
+}

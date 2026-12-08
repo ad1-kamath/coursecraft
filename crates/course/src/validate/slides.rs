@@ -151,6 +151,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     }
     check_decorative_triggers(cx, slide);
     check_zoomable_pictures(cx, slide);
+    check_button_sets(cx, slide);
 }
 
 /// Warns when a zoomable picture cannot zoom: a decorative picture is out of the
@@ -174,6 +175,46 @@ fn check_zoomable_pictures(cx: &mut Ctx<'_>, slide: &Slide) {
                 "Picture {:?} is zoomable but belongs to an interactive group, so a click acts on the group and the picture does not zoom. Ungroup it or turn Zoom Picture off.",
                 object.id
             ));
+        }
+    }
+}
+
+/// Checks button set names and warns when two members of one set start `selected`.
+fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
+    for object in slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+    {
+        if let Some(name) = object.button_set.as_deref()
+            && name.len() > crate::BUTTON_SET_MAX_NAME
+        {
+            cx.err(format!(
+                "Object {:?}: button set name must be at most {} bytes",
+                object.id,
+                crate::BUTTON_SET_MAX_NAME
+            ));
+        }
+    }
+    let mut starting: Vec<(String, Option<String>, String)> = Vec::new();
+    for (unit, name, owner) in slide.button_set_units() {
+        let start = slide.group(&unit).map_or_else(
+            || {
+                slide
+                    .object(&unit)
+                    .map_or("normal", |(o, _)| o.start_state())
+            },
+            |(g, _)| slide.group_start_state(g),
+        );
+        if start != "selected" {
+            continue;
+        }
+        if let Some((_, _, first)) = starting.iter().find(|(n, o, _)| *n == name && *o == owner) {
+            cx.warn(format!(
+                "Button set {name:?}: {first:?} and {unit:?} both start selected. Only one member of a set can stay selected, so the later click rule will keep one."
+            ));
+        } else {
+            starting.push((name, owner, unit));
         }
     }
 }

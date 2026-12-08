@@ -88,3 +88,51 @@ fn a_zoomable_picture_that_cannot_zoom_is_warned_about() {
         warnings(&grouped)
     );
 }
+
+fn radio(id: &str, set: Value, initial: &str) -> Value {
+    json!({
+        "id": id, "frame": { "x": 0, "y": 0, "w": 80, "h": 30 },
+        "kind": { "type": "button", "label": id },
+        "states": [{ "name": "selected" }], "initial_state": initial, "button_set": set
+    })
+}
+
+#[test]
+fn button_set_round_trips_and_is_omitted_when_unset() {
+    let course = course_of(
+        json!([radio("a", json!("size"), "normal"), pic("p", json!({}))]),
+        json!([]),
+    );
+    let text = course.to_json().expect("json");
+    assert!(text.contains("\"button_set\": \"size\""), "{text}");
+    assert_eq!(text.matches("button_set").count(), 1, "omitted when unset");
+    let back = Course::from_json(&text).expect("reload");
+    assert_eq!(back, course);
+}
+
+#[test]
+fn two_members_starting_selected_warn_and_long_names_are_refused() {
+    let course = course_of(
+        json!([
+            radio("a", json!("size"), "selected"),
+            radio("b", json!("size"), "selected"),
+            radio("c", json!("other"), "selected"),
+        ]),
+        json!([]),
+    );
+    let w = warnings(&course);
+    assert!(w.iter().any(|m| m.contains("both start selected")), "{w:?}");
+    assert_eq!(
+        w.iter()
+            .filter(|m| m.contains("both start selected"))
+            .count(),
+        1
+    );
+    let long = "x".repeat(crate::BUTTON_SET_MAX_NAME + 1);
+    let bad = course_of(json!([radio("a", json!(long), "normal")]), json!([]));
+    assert!(
+        bad.validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("button set"))
+    );
+}

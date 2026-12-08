@@ -387,6 +387,27 @@ fn index_to_state(obj: &Object, idx: u64) -> Result<&str, SuspendError> {
         .ok_or(SuspendError::InvalidStateIndex)
 }
 
+/// A button set keeps one selected unit per layer: of several, the first in authored
+/// order stays and the rest go back to normal.
+pub(crate) fn normalize_button_sets(slides: &[&Slide], st: &mut PlayerState) {
+    for slide in slides.iter().copied() {
+        let Some(map) = st.object_states.get_mut(&slide.id) else {
+            continue;
+        };
+        let mut kept: Vec<(String, Option<String>)> = Vec::new();
+        for (unit, name, owner) in slide.button_set_units() {
+            if map.get(&unit).map(String::as_str) != Some("selected") {
+                continue;
+            }
+            if kept.iter().any(|(n, o)| *n == name && *o == owner) {
+                map.insert(unit, "normal".to_owned());
+            } else {
+                kept.push((name, owner));
+            }
+        }
+    }
+}
+
 fn rebuild_initial_states(slide: &Slide) -> BTreeMap<String, String> {
     slide_objects(slide)
         .map(|o| (o.id.clone(), o.start_state().to_owned()))
@@ -655,6 +676,8 @@ fn decode_v1(course: &Course, payload: &str) -> Result<PlayerState, SuspendError
             }
         }
     }
+
+    normalize_button_sets(&slides, &mut st);
 
     // 4. Variables
     let var_count = cursor.read_bounded_count()?;

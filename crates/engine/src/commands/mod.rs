@@ -780,7 +780,7 @@ static REGISTRY: &[Command] = &[
         label: "Object properties",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null}"#,
+        params: r#"{"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null, "button_set"?: string|null}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

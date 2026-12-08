@@ -3137,12 +3137,14 @@ impl<'c> Player<'c> {
                 }
                 let members = self.group_members(&group_id);
                 let has = |n: &str| members.iter().any(|m| m.states.iter().any(|s| s.name == n));
+                let in_set = self.in_button_set(&group_id);
                 let next = if has("selected") {
-                    Some(if before.as_deref() == Some("selected") {
-                        "normal"
+                    if before.as_deref() == Some("selected") {
+                        // A button set never toggles its selected member off.
+                        (!in_set).then_some("normal")
                     } else {
-                        "selected"
-                    })
+                        Some("selected")
+                    }
                 } else if has("visited") && before.as_deref() != Some("visited") {
                     Some("visited")
                 } else {
@@ -3150,6 +3152,9 @@ impl<'c> Player<'c> {
                 };
                 if let Some(state) = next {
                     self.set_state(&group_id, state, &mut q, out);
+                    if state == "selected" {
+                        self.deselect_button_peers(&group_id, &mut q, out);
+                    }
                     self.process(&mut q, out, trace.as_deref_mut());
                 }
                 self.check_intersections(&mut q);
@@ -3221,12 +3226,13 @@ impl<'c> Player<'c> {
             return;
         }
         let has = |n: &str| obj.states.iter().any(|s| s.name == n);
+        let in_set = self.in_button_set(id);
         let next = if has("selected") {
-            Some(if before.as_deref() == Some("selected") {
-                "normal"
+            if before.as_deref() == Some("selected") {
+                (!in_set).then_some("normal")
             } else {
-                "selected"
-            })
+                Some("selected")
+            }
         } else if has("visited") && before.as_deref() != Some("visited") {
             Some("visited")
         } else {
@@ -3234,6 +3240,9 @@ impl<'c> Player<'c> {
         };
         if let Some(state) = next {
             self.set_state(id, state, &mut q, out);
+            if state == "selected" {
+                self.deselect_button_peers(id, &mut q, out);
+            }
             self.process(&mut q, out, trace.as_deref_mut());
         }
         self.check_intersections(&mut q);

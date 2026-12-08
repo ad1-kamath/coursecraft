@@ -114,6 +114,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
             if !has_image {
                 let id = fresh_id("image", slide.local_ids());
                 slide.objects.push(Object {
+                    button_set: None,
                     id,
                     name: "Hotspot image".to_owned(),
                     kind: ObjectKind::Image {
@@ -168,6 +169,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
             if !has_named(slide, "Drag me") {
                 let id = fresh_id("button", slide.local_ids());
                 slide.objects.push(Object {
+                    button_set: None,
                     id,
                     name: "Drag me".to_owned(),
                     kind: ObjectKind::Button {
@@ -214,6 +216,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                 };
                 let id = fresh_id("shape", slide.local_ids());
                 slide.objects.push(Object {
+                    button_set: None,
                     id,
                     name: "Drop target".to_owned(),
                     kind: ObjectKind::Shape {
@@ -250,6 +253,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                 });
                 let label_id = fresh_id("text", slide.local_ids());
                 slide.objects.push(Object {
+                    button_set: None,
                     id: label_id,
                     name: "Drop target label".to_owned(),
                     kind: ObjectKind::Text {
@@ -330,6 +334,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
 
     let id = fresh_id("button", slide.local_ids());
     slide.objects.push(Object {
+        button_set: None,
         id: id.clone(),
         name: "Submit".to_owned(),
         kind: ObjectKind::Button {
@@ -439,6 +444,7 @@ pub fn add_feedback_layers(slide: &mut Slide, theme: &Theme, slide_size: Size) -
             name: name.to_owned(),
             duration_ms: 5000,
             objects: vec![Object {
+                button_set: None,
                 id: text_id,
                 name: format!("{name} feedback"),
                 kind: ObjectKind::Text {

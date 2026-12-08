@@ -111,6 +111,16 @@ These run **after** the click's triggers, and only if those triggers left the ob
 
 Built-in changes fire `state_changes` like any other state change.
 
+**Button sets (radio behaviour).** An object with `button_set: "<name>"` belongs to that set. The set is separate from the authoring `group`: `group` only moves objects together in the editor (or, for an interactive group, shares one state), and `expand_selection_groups` is an editor selection rule. A set is a runtime rule for the built-in `selected` toggle:
+
+1. The scope of a set is one slide and one owning layer. Members on the base layer form one set per name, and members on a slide layer form another, so two layers can reuse a name without touching each other. A name that is empty or only spaces counts as no set.
+2. When a member becomes `selected` through the built-in click rule above, every **other** member of the set that is currently `selected` goes back to `normal` in the same click (one `state_changes` per peer, after the clicked member's own). Peers in any other state (`hidden`, `disabled`, `visited`, custom) are left alone.
+3. Clicking the member that is already `selected` keeps it `selected`: a set never toggles its chosen member off, so at most one member is chosen once the learner has picked. A member that is not in a set still toggles `normal` ⇄ `selected` as before.
+4. Only the built-in click rule applies the radio rule. A trigger action (`change_state`, a slide reset, a layer show) sets states exactly as written and never deselects peers, so authors keep full control of scripted states.
+5. **Groups.** An interactive group is one unit with one state under `group.id`. A group belongs to a set when any of its members names it. Choosing a group deselects peer units through the same state change a click would use, so a group that is a peer changes once and fires one `state_changes`, however many of its members name the set. A non-interactive authoring group has no state of its own, so its members are separate set members.
+6. **Saved progress.** Suspend data keeps states exactly as before. On resume, if a set (per layer) has more than one `selected` member, the first in authored order stays `selected` and the others go back to `normal`, so a restored set is consistent. A set with a single selected member, or none, restores as saved.
+7. Validation warns when two members of one set start `selected` (`initial_state`).
+
 `hover` and `down` are presentational. The renderer applies them, and they are not stored in runtime state. When an object is hovered or pressed, the renderer resolves its look in two override layers on top of the base (`normal`) object:
 
 1. **Base (`normal`)**: the object's own properties.
