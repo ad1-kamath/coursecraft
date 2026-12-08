@@ -66,7 +66,7 @@ CourseCraft credits **SCORMCraft** (https://github.com/jasonsutter87/scormcraft,
 - importing SCORM packages (M80, `crates/scorm-import`);
 - the `.story` import gaps and the open-licence stand-in fonts (M82, `crates/open-fonts`);
 - rebuilding the slides of a package published from Storyline when the `.story` file is lost
-  (M83, `crates/scorm-import/src/published`), an idea SCORMCraft lists in its roadmap (its issue
+  (M84, `crates/scorm-import/src/published`), an idea SCORMCraft lists in its roadmap (its issue
   99).
 
 Other Rust crates are listed in `Cargo.lock`, under their own licenses.

@@ -16,7 +16,7 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
 | `docs/ui/localization.md` | Interface localization with craft-i18n: `tl!`, string rules, offered languages |
 | `docs/ui/feature-parity.md` | Authoring feature status, feature by feature, with the milestone that closes each gap |
 | `docs/formats/story/` | `.story` format notes, the importer (`coursecraft-story`) and the knowledge roadmap; read its rules first |
-| `docs/formats/storyline-published/` | Format notes for packages published from Storyline (data files, field catalog, schema census) and the M83 rebuild of slides from them; read its rules first |
+| `docs/formats/storyline-published/` | Format notes for packages published from Storyline (data files, field catalog, schema census) and the M84 rebuild of slides from them; read its rules first |
 | `docs/formats/scorm/importer.md` | SCORM package import (`coursecraft-scorm-import`): mapping, limits, what is left out |
 | `docs/cli.md` | CLI and MCP setup for agents, and every command |
 | `docs/contributing.md` | Gate, add-a-command checklist, clean-room rules |

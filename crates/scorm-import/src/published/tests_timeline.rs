@@ -1,4 +1,4 @@
-//! Timeline, states and animations of published slides (M83 Task 5). Every package is built by
+//! Timeline, states and animations of published slides (M84 Task 5). Every package is built by
 //! the test code; nothing comes from a sample.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]

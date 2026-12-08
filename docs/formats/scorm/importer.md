@@ -116,7 +116,7 @@ reused. A QTI file over 8 MiB is skipped with a note; all QTI files together are
 
 A SCORM package published from Storyline is often the only copy of a course whose `.story`
 project was lost. The package keeps the whole course as data, so the importer rebuilds the slides
-from it (M83). Design: `docs/superpowers/specs/2026-12-07-m83-storyline-published-import-design.md`.
+from it (M84). Design: `docs/superpowers/specs/2026-12-07-m84-storyline-published-import-design.md`.
 The field catalog, with what each field means and what the importer does with it:
 [`../storyline-published/fields.md`](../storyline-published/fields.md).
 
@@ -127,7 +127,7 @@ caption files) and the media, never the player. The report says "Converted", and
 
 **The fallback.** When the data is missing or cannot be read, when there is nothing to rebuild,
 or when the rebuilt course does not validate, the importer keeps the package's media and makes one
-slide that says to import the `.story` project, as before M83. A note says why.
+slide that says to import the `.story` project, as before M84. A note says why.
 
 What the author gets:
 

@@ -3,7 +3,7 @@
 This folder maps every kind of object, and every field on it, that the data files of a package
 published from Storyline use. It is the base for the field catalog (`../fields.md`) and for the
 rebuild in `coursecraft-scorm-import` (`crates/scorm-import/src/published/`). Read the clean-room
-rules in the [M83 design](../../../superpowers/specs/2026-12-07-m83-storyline-published-import-design.md)
+rules in the [M84 design](../../../superpowers/specs/2026-12-07-m84-storyline-published-import-design.md)
 first: only data files are read, never the player.
 
 | File | What it is |

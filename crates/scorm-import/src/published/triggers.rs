@@ -1,4 +1,4 @@
-//! Triggers of a published slide (M83 Task 6): events of the slide, its layers, timeline ticks
+//! Triggers of a published slide (M84 Task 6): events of the slide, its layers, timeline ticks
 //! and objects, with their actions, action groups and conditions, as CourseCraft triggers
 //! (`docs/spec/triggers.md`).
 //!

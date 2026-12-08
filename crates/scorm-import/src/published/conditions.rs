@@ -1,4 +1,4 @@
-//! Conditions of published triggers (M83 Task 6): the `condition.statement` of an `if_action`
+//! Conditions of published triggers (M84 Task 6): the `condition.statement` of an `if_action`
 //! read as a CourseCraft condition (`docs/spec/triggers.md` › Conditions).
 //!
 //! - `compare` on an author variable (`_player.#Name`) becomes `compare`; against a literal the

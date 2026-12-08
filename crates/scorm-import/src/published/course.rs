@@ -1,4 +1,4 @@
-//! The course skeleton of a published Storyline package (M83): scenes in play order, slide ids,
+//! The course skeleton of a published Storyline package (M84): scenes in play order, slide ids,
 //! the slide size, course variables and the pass mark.
 //!
 //! [`Build`] is the context every mapping step shares. Slides and layers are made in

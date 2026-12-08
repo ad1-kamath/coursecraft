@@ -1,4 +1,4 @@
-//! States of published objects (M83 Task 5): names, what each state changes (text, picture,
+//! States of published objects (M84 Task 5): names, what each state changes (text, picture,
 //! fill and outline), the start state, and the states of a `stategroup`.
 //!
 //! The normal state is the object's own data, so `states[]` entries add the others. Names are

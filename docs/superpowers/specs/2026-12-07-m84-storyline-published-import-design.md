@@ -1,4 +1,4 @@
-# M83 Rebuild slides from published Storyline packages: design
+# M84 Rebuild slides from published Storyline packages: design
 
 Status: approved by the owner on 2026-12-07 ("lo scorm import serve se qualcuno ha perso il
 sorgente"). Branch: `feat/scormcraft-features`.
@@ -317,7 +317,7 @@ and `forms.rs`, and follow the same model).
   - the import of the matching `.story` file, when the owner has one (slide count, titles, text,
     question count).
 
-  The results go in `docs/testing/m83-report.md`, without sample names or content.
+  The results go in `docs/testing/m84-pr31-report.md`, without sample names or content.
 
 ## Out of scope
 

@@ -713,10 +713,10 @@ model and runtime features they need, and open-licence fonts for imported course
   and no path presets (M59); no confirmation option on restart course; no Open Sans or Roboto (an
   OFL static source is needed); hand check of the open fonts in a built desktop release.
 
-## M83 Rebuild slides from published Storyline packages ✅ built
+## M84 Rebuild slides from published Storyline packages ✅ built
 
-Design: `docs/superpowers/specs/2026-12-07-m83-storyline-published-import-design.md`; plan:
-`docs/superpowers/plans/2026-12-07-m83-storyline-published-import.md`.
+Design: `docs/superpowers/specs/2026-12-07-m84-storyline-published-import-design.md`; plan:
+`docs/superpowers/plans/2026-12-07-m84-storyline-published-import.md`.
 
 A SCORM package published from Storyline is often the only copy of a course once the
 `.story` project is lost ("lo scorm import serve se qualcuno ha perso il sorgente", owner,
@@ -745,7 +745,7 @@ the same rebuild as an idea without a release.
 - Built: module `published` of `coursecraft-scorm-import`, the census in `xtask`, the corpus test
   `crates/scorm-import/tests/published_corpus.rs` (ignored; `COURSECRAFT_PUBLISHED_SAMPLES`).
   Contract: `docs/formats/scorm/importer.md` › Packages published from Storyline.
-- Checked 2026-12-07 (`docs/testing/m83-report.md`): both owner packages rebuild (not the
+- Checked 2026-12-07 (`docs/testing/m84-pr31-report.md`): both owner packages rebuild (not the
   fallback) and validate with 0 errors; slide, scene, layer and question counts equal the `.story`
   import of the matching source (for one package, an older version of the source). The check
   found and fixed three text defects (embedded-face font names, variable references, doubled
