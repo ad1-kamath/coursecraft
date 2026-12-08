@@ -386,10 +386,12 @@ pub struct VideoEditorState {
     pub error: Option<String>,
     strip_drag_anchor_ms: Option<u64>,
     crop_drag: Option<CropDrag>,
-    #[cfg(not(target_arch = "wasm32"))]
-    temp_video: Option<Arc<TempVideoPath>>,
+    /// Preview decoder; declared before `temp_video` so its open file handle
+    /// closes before `TempVideoPath::drop` removes the file (required on Windows).
     #[cfg(not(target_arch = "wasm32"))]
     preview_decoder: Option<coursecraft_video::VideoFile>,
+    #[cfg(not(target_arch = "wasm32"))]
+    temp_video: Option<Arc<TempVideoPath>>,
     #[cfg(not(target_arch = "wasm32"))]
     preview_source_ms: Option<u64>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -429,9 +431,9 @@ impl Default for VideoEditorState {
             strip_drag_anchor_ms: None,
             crop_drag: None,
             #[cfg(not(target_arch = "wasm32"))]
-            temp_video: None,
-            #[cfg(not(target_arch = "wasm32"))]
             preview_decoder: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            temp_video: None,
             #[cfg(not(target_arch = "wasm32"))]
             preview_source_ms: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -692,6 +694,16 @@ impl VideoEditorState {
             self.preview_source_ms = None;
         }
     }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn temp_video_path(&self) -> Option<PathBuf> {
+        self.temp_video.as_ref().map(|temp| temp.0.clone())
+    }
+
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn has_preview_decoder(&self) -> bool {
+        self.preview_decoder.is_some()
+    }
 }
 
 impl Editor {
@@ -774,6 +786,10 @@ fn init_native_video_state(state: &mut VideoEditorState, src: &str, bytes: &[u8]
         state.error = Some(tl!("Video has zero duration.").to_owned());
         return;
     }
+    if dur > coursecraft_course::MAX_MEDIA_EDIT_DURATION_MS {
+        state.error = Some(tl!("Video exceeds the maximum editable duration.").to_owned());
+        return;
+    }
 
     state.video_size = (file.width(), file.height());
     state.original_duration_ms = dur;
@@ -839,6 +855,7 @@ fn write_temp_video(ext: &str, bytes: &[u8]) -> Result<Arc<TempVideoPath>, Strin
             Ok(mut file) => {
                 let guard = Arc::new(TempVideoPath(path));
                 if let Err(err) = file.write_all(bytes).and_then(|()| file.flush()) {
+                    drop(file);
                     return Err(craft_i18n::fmt(
                         tl!("Could not prepare video: {reason}"),
                         &[("reason", &err.to_string())],
@@ -887,6 +904,9 @@ pub fn close_video_editor(editor: &mut Editor) {
         if let Some(job) = editor.ui.video_editor.save_job.as_ref() {
             job.cancel.store(true, Ordering::Relaxed);
         }
+        // Close the open file handle before dropping `temp_video` so Windows
+        // can remove the temporary file without a sharing violation.
+        editor.ui.video_editor.preview_decoder = None;
     }
     editor.ui.video_editor = VideoEditorState::default();
 }
@@ -1102,6 +1122,7 @@ fn sync_preview_frame(state: &mut VideoEditorState, ctx: &egui::Context) {
 #[derive(Default)]
 struct WindowActions {
     close_dialog: bool,
+    #[cfg(not(target_arch = "wasm32"))]
     save: bool,
     #[cfg(not(target_arch = "wasm32"))]
     cancel_save: bool,
@@ -1649,14 +1670,16 @@ fn paint_strip_ruler(ui: &Ui, rect: Rect, dur: u64, p: &coursecraft_render::Pale
     }
 }
 
-fn pick_strip_tick_ms(dur_ms: u64) -> u64 {
-    const STEPS: &[u64] = &[100, 200, 500, 1_000, 2_000, 5_000, 10_000, 30_000, 60_000];
+pub(crate) fn pick_strip_tick_ms(dur_ms: u64) -> u64 {
+    const STEPS: &[u64] = &[
+        100, 200, 500, 1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 120_000,
+    ];
     for &step in STEPS {
         if dur_ms / step <= 8 {
             return step;
         }
     }
-    120_000
+    dur_ms.div_ceil(8).max(120_000)
 }
 
 fn paint_strip_thumbs(
@@ -1896,15 +1919,23 @@ fn draw_footer(ui: &mut Ui, state: &VideoEditorState, actions: &mut WindowAction
         return;
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     let can_save = !state.edits.is_empty() && state.original_duration_ms > 0;
-    let disabled_reason = if state.original_duration_ms == 0 {
+    #[cfg(target_arch = "wasm32")]
+    let can_save = false;
+    let disabled_reason = if cfg!(target_arch = "wasm32") {
+        tl!("Video editing needs the desktop app")
+    } else if state.original_duration_ms == 0 {
         tl!("No video loaded")
     } else {
         tl!("Make an edit first")
     };
     ui.horizontal(|ui| {
         if crate::primary_button_enabled(ui, tl!("Save"), can_save, disabled_reason).clicked() {
-            actions.save = true;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                actions.save = true;
+            }
         }
         if ui.button(tl!("Cancel")).clicked() {
             actions.close_dialog = true;

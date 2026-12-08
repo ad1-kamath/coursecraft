@@ -2,17 +2,22 @@
 
 use std::sync::Arc;
 
-use coursecraft_course::{CropRect, MediaEdit, ObjectKind};
+#[cfg(not(target_arch = "wasm32"))]
+use coursecraft_course::ObjectKind;
+use coursecraft_course::{CropRect, MediaEdit};
 use coursecraft_engine::Session;
 use coursecraft_render::ThemeMode;
+#[cfg(not(target_arch = "wasm32"))]
 use egui::{Key, Modifiers};
 
 use crate::ribbon::contextual;
 use crate::ribbon::spec::ContextOp;
 use crate::test_harness::TestHarness;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::video_editor::close_video_editor;
 use crate::video_editor::{
-    AspectPreset, MIN_CROP_SIZE, VideoEditorState, close_video_editor, constrain_crop,
-    crop_from_drag, effective_duration_ms,
+    AspectPreset, MIN_CROP_SIZE, VideoEditorState, constrain_crop, crop_from_drag,
+    effective_duration_ms, pick_strip_tick_ms,
 };
 
 fn harness_with_video_size(
@@ -46,6 +51,7 @@ fn harness_with_video_size(
     (h, slide_id, obj_id)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn harness_with_video(
     src: &str,
     bytes: Option<Vec<u8>>,
@@ -370,7 +376,7 @@ fn wait_for_video_save(h: &mut TestHarness) -> bool {
     }
 }
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg(not(target_arch = "wasm32"))]
 fn video_src(h: &TestHarness, slide_id: &str, obj_id: &str) -> String {
     let slide = h.editor.session.course.slide(slide_id).expect("slide");
     let (obj, _) = slide.object(obj_id).expect("obj");
@@ -393,6 +399,14 @@ fn m85_s4_tiny_generated_video_end_to_end_save_and_undo() {
     assert_eq!(h.editor.ui.video_editor.video_size, (160, 120));
     assert!(h.editor.ui.video_editor.original_duration_ms >= 1500);
     assert!(h.editor.ui.video_editor.has_audio);
+    assert!(h.editor.ui.video_editor.has_preview_decoder());
+    let temp_path = h
+        .editor
+        .ui
+        .video_editor
+        .temp_video_path()
+        .expect("temp video path while editor is open");
+    assert!(temp_path.exists(), "temp video file must exist while open");
 
     h.editor.ui.video_editor.selection = Some((200, 1_200));
     h.editor
@@ -431,6 +445,16 @@ fn m85_s4_tiny_generated_video_end_to_end_save_and_undo() {
         h.editor.ui.video_editor.error
     );
     assert!(!h.editor.ui.video_editor.open);
+    assert!(!h.editor.ui.video_editor.has_preview_decoder());
+    assert!(h.editor.ui.video_editor.temp_video_path().is_none());
+    let cleanup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while temp_path.exists() && std::time::Instant::now() < cleanup_deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        !temp_path.exists(),
+        "temp video file {temp_path:?} must be removed after closing Video Editor"
+    );
     assert_eq!(
         h.editor.session.revision,
         rev_before + 1,
@@ -534,4 +558,135 @@ fn m85_s4_corrupt_video_and_cancel_save() {
         Some("Cancelled")
     );
     close_video_editor(&mut h.editor);
+}
+
+fn count_ruler_ticks(dur_ms: u64) -> usize {
+    let step = pick_strip_tick_ms(dur_ms);
+    let mut tick = 0_u64;
+    let mut count = 0_usize;
+    while tick <= dur_ms {
+        count += 1;
+        tick = match tick.checked_add(step) {
+            Some(next) if next > tick => next,
+            _ => break,
+        };
+        assert!(
+            count <= 32,
+            "ruler tick loop exceeded bound for {dur_ms} ms"
+        );
+    }
+    count
+}
+
+#[test]
+fn m85_s4_hostile_duration_ruler_ticks_bounded() {
+    for dur in [
+        100,
+        5_000,
+        coursecraft_course::MAX_MEDIA_EDIT_DURATION_MS,
+        10_000_000_000_000,
+        u64::MAX,
+    ] {
+        let ticks = count_ruler_ticks(dur);
+        assert!(
+            (1..=16).contains(&ticks),
+            "expected 1..=16 ticks for {dur} ms, got {ticks}"
+        );
+    }
+
+    // Rendering the Video Editor dialog with u64::MAX duration completes cleanly without hanging.
+    let (mut h, _, _) = harness_with_video_size("media/huge.mp4", None, false, (1280.0, 800.0));
+    h.editor.ui.video_editor.open = true;
+    h.editor.ui.video_editor.video_size = (1280, 720);
+    h.editor.ui.video_editor.original_duration_ms = u64::MAX;
+    h.idle_frame();
+    assert!(h.find_text("Video editor").is_some());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m85_s4_hostile_duration_rejected_and_close_removes_temp_file() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use coursecraft_video::mp4::{Mp4Settings, Mp4Writer};
+
+    // 1. Craft a tiny 2-frame MP4 whose duration exceeds MAX_MEDIA_EDIT_DURATION_MS.
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "coursecraft-m85-s4-overdur-{pid}-{nanos}-{seq}.mp4"
+    ));
+    let _guard = TempFileGuard(path.clone());
+
+    let settings = Mp4Settings {
+        width: 64,
+        height: 64,
+        fps: 25,
+        audio: None,
+        video_bitrate_bps: 500_000,
+    };
+    let mut writer = Mp4Writer::create(&path, settings).expect("create Mp4Writer");
+    let frame = vec![128_u8; 64 * 64 * 4];
+    writer.write_frame(&frame, 0).expect("write first frame");
+    writer
+        .write_frame(
+            &frame,
+            coursecraft_course::MAX_MEDIA_EDIT_DURATION_MS + 60_000,
+        )
+        .expect("write second frame past max duration");
+    writer.finish().expect("finish over-duration mp4");
+    let bytes = std::fs::read(&path).expect("read over-duration mp4");
+
+    let (mut h, slide_id, obj_id) = harness_with_video("media/too-long.mp4", Some(bytes), true);
+    h.editor.open_video_editor(&slide_id, &obj_id);
+    assert!(h.editor.ui.video_editor.open);
+    assert_eq!(
+        h.editor.ui.video_editor.original_duration_ms, 0,
+        "over-duration video must not be accepted for editing"
+    );
+    assert!(
+        h.editor
+            .ui
+            .video_editor
+            .error
+            .as_deref()
+            .is_some_and(|msg| msg.contains("maximum editable duration")),
+        "expected max duration error, got {:?}",
+        h.editor.ui.video_editor.error
+    );
+    assert!(!h.editor.ui.video_editor.has_preview_decoder());
+    assert!(h.editor.ui.video_editor.temp_video_path().is_none());
+    close_video_editor(&mut h.editor);
+
+    // 2. Explicit close_video_editor drops preview_decoder and removes the temp file.
+    let valid_bytes = build_synthetic_mp4_bytes(160, 120, 25, 1);
+    let (mut h2, slide2, obj2) =
+        harness_with_video("media/close-test.mp4", Some(valid_bytes), true);
+    h2.editor.open_video_editor(&slide2, &obj2);
+    assert!(h2.editor.ui.video_editor.has_preview_decoder());
+    let temp_path = h2
+        .editor
+        .ui
+        .video_editor
+        .temp_video_path()
+        .expect("temp video path");
+    assert!(temp_path.exists());
+
+    close_video_editor(&mut h2.editor);
+    assert!(!h2.editor.ui.video_editor.open);
+    assert!(!h2.editor.ui.video_editor.has_preview_decoder());
+    assert!(h2.editor.ui.video_editor.temp_video_path().is_none());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while temp_path.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        !temp_path.exists(),
+        "close_video_editor must remove temp file {temp_path:?}"
+    );
 }
