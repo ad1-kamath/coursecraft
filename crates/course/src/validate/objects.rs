@@ -2450,6 +2450,18 @@ fn check_object_motion_paths(cx: &mut Ctx<'_>, o: &Object) {
                 if path.duration_ms == 0 || path.duration_ms > 60000 {
                     cx.err_at("duration_ms", "motion path duration_ms must be 1..=60000");
                 }
+                if path
+                    .start_ms
+                    .is_some_and(|ms| ms > crate::MAX_TIMELINE_DURATION_MS)
+                {
+                    cx.err_at(
+                        "start_ms",
+                        format!(
+                            "motion path start_ms must be at most {}",
+                            crate::MAX_TIMELINE_DURATION_MS
+                        ),
+                    );
+                }
                 if path.points.len() < 2 || path.points.len() > 100 {
                     cx.err_at("points", "motion path must have 2..=100 points");
                 }

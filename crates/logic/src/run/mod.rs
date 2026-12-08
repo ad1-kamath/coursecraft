@@ -2100,18 +2100,69 @@ impl<'c> Player<'c> {
             );
             return;
         };
+        self.start_path(obj, path, 0);
+    }
+
+    /// Start `path` on `obj` from where it is now, `elapsed_ms` in, replacing a running one.
+    fn start_path(
+        &mut self,
+        obj: &coursecraft_course::Object,
+        path: coursecraft_course::MotionPath,
+        elapsed_ms: u32,
+    ) {
         let current = self.motion_pose(obj);
         // The rested rotation now travels with the path.
-        self.st.object_rotations.remove(object_id);
+        self.st.object_rotations.remove(&obj.id);
         self.st.running_paths.insert(
-            object_id.to_owned(),
+            obj.id.clone(),
             crate::RunningPath {
                 path,
-                elapsed_ms: 0,
+                elapsed_ms,
                 from: current.offset,
                 from_rotation: current.rotation_deg,
             },
         );
+    }
+
+    /// Start the motion paths whose `start_ms` the object's clock reached this tick
+    /// (`[before, after)` on the base clock or the layer's), in start order, each
+    /// `after - start_ms` along. Returns whether any started.
+    fn start_timeline_paths(
+        &mut self,
+        slide: &'c Slide,
+        (base_before, base_after): (u32, u32),
+        layer_deltas: &BTreeMap<String, (u32, u32)>,
+    ) -> bool {
+        let mut due: Vec<(
+            u32,
+            &'c coursecraft_course::Object,
+            &'c coursecraft_course::MotionPath,
+            u32,
+        )> = Vec::new();
+        let mut collect = |objects: &'c [coursecraft_course::Object], before: u32, after: u32| {
+            for o in objects {
+                for p in &o.motion_paths {
+                    if let Some(start) = p.start_ms
+                        && before <= start
+                        && start < after
+                    {
+                        due.push((start, o, p, after));
+                    }
+                }
+            }
+        };
+        collect(&slide.objects, base_before, base_after);
+        for layer in &slide.layers {
+            if let Some(&(before, after)) = layer_deltas.get(&layer.id) {
+                collect(&layer.objects, before, after);
+            }
+        }
+        due.sort_by_key(|(start, ..)| *start);
+        let any = !due.is_empty();
+        for (start, obj, path, after) in due {
+            self.start_path(obj, path.clone(), after.saturating_sub(start));
+        }
+        any
     }
 
     /// Start `emphasis` on `object` from rest, replacing one it is already playing.
@@ -3323,6 +3374,10 @@ impl<'c> Player<'c> {
         self.note_timeline_completed();
         self.advance_timers(slide, base_before, base_after, &layer_deltas, q, out);
         self.advance_running_paths(dt, q);
+        if self.start_timeline_paths(slide, (base_before, base_after), &layer_deltas) {
+            // A path that started this tick and already ran its course completes now.
+            self.advance_running_paths(0, q);
+        }
         self.advance_running_emphasis(dt);
         self.check_intersections(q);
         self.count_time_spent(dt);

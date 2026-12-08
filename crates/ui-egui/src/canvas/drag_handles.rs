@@ -1219,13 +1219,18 @@ pub(super) fn start_drag_if_pressed(
         && let Some(slide) = editor.session.course.slide(&editor.selection.slide)
         && let Some((obj, _)) = slide.object(sel_id)
     {
-        for path in &obj.motion_paths {
+        for (path_idx, path) in obj.motion_paths.iter().enumerate() {
+            // Where the path is drawn: from where the timeline paths before it leave the object.
+            let from =
+                coursecraft_logic::timeline_path_from(&obj.motion_paths, path_idx, obj.frame)
+                    .offset;
+            let origin = pos2(obj.frame.x + from.0, obj.frame.y + from.1);
             for (idx, pt) in path.points.iter().enumerate() {
                 if path.relative && idx == 0 {
                     continue;
                 }
                 let slide_pt = if path.relative {
-                    pos2(obj.frame.x + pt.x, obj.frame.y + pt.y)
+                    pos2(origin.x + pt.x, origin.y + pt.y)
                 } else {
                     pos2(pt.x, pt.y)
                 };
@@ -1244,7 +1249,7 @@ pub(super) fn start_drag_if_pressed(
                         idx,
                         path.points.clone(),
                         path.relative,
-                        pos2(obj.frame.x, obj.frame.y),
+                        origin,
                         press_offset,
                     ));
                     break;

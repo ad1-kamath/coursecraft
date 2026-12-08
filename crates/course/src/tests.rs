@@ -911,6 +911,7 @@ fn animation_and_transition_serialization_and_validation() {
         sequence: Default::default(),
     });
     obj.motion_paths = vec![MotionPath {
+        start_ms: None,
         id: "path1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 150.0, y: 50.0 }],
         duration_ms: 1200,
@@ -10452,6 +10453,7 @@ fn m76_s4_toggle_media_serde_and_validation() {
 
 fn m76_path(points: &[(f32, f32)]) -> crate::MotionPath {
     crate::MotionPath {
+        start_ms: None,
         id: "path1".into(),
         points: points.iter().map(|&(x, y)| crate::Point { x, y }).collect(),
         controls: Vec::new(),

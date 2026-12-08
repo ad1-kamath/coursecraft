@@ -4772,6 +4772,7 @@ fn object_paste_rewrites_every_object_reference() {
             ..Default::default()
         });
         object.motion_paths.push(coursecraft_course::MotionPath {
+            start_ms: None,
             id: "p1".into(),
             points: vec![
                 coursecraft_course::Point { x: 0.0, y: 0.0 },
@@ -13595,10 +13596,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 30_252, "registry golden table byte length");
+    assert_eq!(table.len(), 30_293, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        14_516_994_922_806_510_465,
+        10_123_718_627_359_961_548,
         "registry golden table FNV-1a hash"
     );
 }
@@ -18301,4 +18302,47 @@ fn set_background_fill_only() {
             .background_fill
             .is_none()
     );
+}
+
+#[test]
+fn motion_path_start_ms_is_set_on_add_changed_and_cleared_by_update() {
+    let mut s = Session::blank("Test");
+    let obj_id = s
+        .execute(
+            "object.add",
+            &json!({
+                "slide": "slide1",
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 50.0 }
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    s.execute(
+        "object.add_motion_path",
+        &json!({ "slide": "slide1", "object": obj_id, "start_ms": 1500 }),
+    )
+    .unwrap();
+    assert_eq!(m76_path(&s, &obj_id).start_ms, Some(1500));
+    let upd = |s: &mut Session, start: serde_json::Value| {
+        s.execute(
+            "object.update_motion_path",
+            &json!({ "slide": "slide1", "object": obj_id, "path": "path1", "start_ms": start }),
+        )
+    };
+    upd(&mut s, json!(250)).unwrap();
+    assert_eq!(m76_path(&s, &obj_id).start_ms, Some(250));
+    // Another field leaves it alone.
+    s.execute(
+        "object.update_motion_path",
+        &json!({ "slide": "slide1", "object": obj_id, "path": "path1", "duration_ms": 800 }),
+    )
+    .unwrap();
+    assert_eq!(m76_path(&s, &obj_id).start_ms, Some(250));
+    upd(&mut s, json!(null)).unwrap();
+    assert_eq!(m76_path(&s, &obj_id).start_ms, None);
+    assert!(upd(&mut s, json!(u64::from(u32::MAX))).is_err());
+    assert!(upd(&mut s, json!(-5)).is_err());
 }

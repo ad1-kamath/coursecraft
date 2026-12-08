@@ -620,6 +620,22 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
 }
 
 /// The common fields every object carries, around an already-built `kind`.
+/// Audio started by a trigger plays to its own end, as in Storyline. Its bar is only as
+/// long as the clip, and audio draws nothing, so an `end_ms` would only stop it when the
+/// slide clock got there: a click a few seconds into the slide cut the clip short.
+fn drop_triggered_audio_end(obj: &serde_json::Map<String, Value>, timing: &mut Option<Value>) {
+    let triggered_audio = obj.get("kind").is_some_and(|k| {
+        k.get("type").and_then(Value::as_str) == Some("audio")
+            && k.get("autoplay").and_then(Value::as_bool) == Some(false)
+    });
+    if triggered_audio && let Some(Value::Object(m)) = timing.as_mut() {
+        m.remove("end_ms");
+        if m.is_empty() {
+            *timing = None;
+        }
+    }
+}
+
 fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -> Value {
     apply_normal_state(scx, el, &mut kind);
     let id = scx.new_id("obj", guid(el, "g"));
@@ -661,6 +677,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
             }
         }
     }
+    drop_triggered_audio_end(&obj, &mut timing);
     if let Some(t) = timing {
         if let Some(start) = t.get("start_ms").and_then(Value::as_u64) {
             scx.starts

@@ -497,6 +497,7 @@ fn clicking_motion_path_point_without_moving_does_not_commit_undo_step() {
         .find(|o| o.id == "btn-start")
         .expect("btn-start");
     btn.motion_paths.push(MotionPath {
+        start_ms: None,
         id: "mp-1".into(),
         relative: true,
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 0.0 }],

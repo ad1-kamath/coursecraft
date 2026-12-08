@@ -497,6 +497,7 @@ fn schedule_main_sequence(
                         let obj = &mut objects[obj_idx];
                         let path_id = format!("pptx_path_{}", obj.motion_paths.len() + 1);
                         obj.motion_paths.push(MotionPath {
+                            start_ms: None,
                             id: path_id.clone(),
                             points,
                             duration_ms: eff.duration_ms,
@@ -581,6 +582,7 @@ fn schedule_interactive_sequence(
                         let obj = &mut objects[obj_idx];
                         let path_id = format!("pptx_path_{}", obj.motion_paths.len() + 1);
                         obj.motion_paths.push(MotionPath {
+                            start_ms: None,
                             id: path_id.clone(),
                             points,
                             duration_ms: eff.duration_ms,

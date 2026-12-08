@@ -1102,6 +1102,10 @@ pub struct MotionPath {
     /// pair is the cubic Bézier's two control points, in the same space as `points`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controls: Vec<Option<[Point; 2]>>,
+    /// When the path starts by itself on the object's timeline (slide or layer), in ms;
+    /// `None` when only a `move_on_path` trigger starts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<u32>,
     #[serde(default = "d1000")]
     pub duration_ms: u32,
     #[serde(default)]

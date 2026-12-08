@@ -10,7 +10,8 @@
 //! `target/mock-lms/scorm2004/` and `target/showcase-2004.zip`), `perf` (run
 //! the ignored timing tests in release and write `target/perf/report.md`) and
 //! `mock-ai` (a local OpenAI-compatible endpoint for trying AI features offline),
-//! `story-schema` (census of `.story` samples), `story-catalog` (sync or
+//! `story-schema` (census of `.story` samples), `published-schema` (census of packages
+//! published from Storyline), `story-catalog` (sync or
 //! `--check` the `.story` field catalog) and `story-model` (generate or `--check` the
 //! typed `.story` model, or `--verify` it against a sample folder) and `story-import`
 //! (snapshot the import of a sample folder, or compare it with a snapshot),
@@ -798,6 +799,83 @@ fn story_schema(mut args: impl Iterator<Item = String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Every `.zip` under `folder`, sorted.
+fn zip_files(folder: std::path::PathBuf) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut files = Vec::new();
+    let mut pending = vec![folder];
+    while let Some(dir) = pending.pop() {
+        let entries = std::fs::read_dir(&dir).map_err(|e| format!("cannot read folder: {e}"))?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+            {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    if files.is_empty() {
+        return Err("no .zip files in the folder".into());
+    }
+    Ok(files)
+}
+
+/// `cargo xtask published-schema <folder> [-o <dir>] [--min-files <n>]`: census every package
+/// published from Storyline under a local sample folder (zips without
+/// `html5/data/js/data.js` are skipped) and write `census.md` and `census.json` (default
+/// `docs/formats/storyline-published/schema/`). Sample names are never printed or written.
+fn published_schema(mut args: impl Iterator<Item = String>) -> Result<(), String> {
+    let mut folder: Option<std::path::PathBuf> = None;
+    let mut out = std::path::PathBuf::from("docs/formats/storyline-published/schema");
+    let mut min_files: usize = 1;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-o" | "--out" => out = args.next().ok_or("-o needs a folder")?.into(),
+            "--min-files" => {
+                min_files = args
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .filter(|n| *n >= 1)
+                    .ok_or("--min-files needs a number of at least 1")?;
+            }
+            _ if folder.is_none() => folder = Some(arg.into()),
+            other => return Err(format!("unexpected argument {other}")),
+        }
+    }
+    let folder = folder
+        .ok_or("usage: cargo xtask published-schema <folder> [-o <dir>] [--min-files <n>]")?;
+    let files = zip_files(folder)?;
+    let mut census = coursecraft_scorm_import::published_census::Census::new();
+    for (i, path) in files.iter().enumerate() {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                if let Err(e) = census.add_package(&bytes) {
+                    eprintln!("published-schema: zip {} not read: {e}", i + 1);
+                }
+            }
+            Err(e) => eprintln!("published-schema: zip {} unreadable: {e}", i + 1),
+        }
+        println!("published-schema: {}/{} zips", i + 1, files.len());
+    }
+    std::fs::create_dir_all(&out).map_err(|e| format!("cannot create output folder: {e}"))?;
+    std::fs::write(out.join("census.json"), census.to_json(min_files))
+        .map_err(|e| e.to_string())?;
+    std::fs::write(out.join("census.md"), census.to_markdown(min_files))
+        .map_err(|e| e.to_string())?;
+    println!(
+        "published-schema: {} object kinds from {} packages ({} zips skipped) written to {}",
+        census.node_count(),
+        census.files(),
+        census.skipped(),
+        out.display()
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let task = std::env::args().nth(1).unwrap_or_default();
     let layers = || match check_layers() {
@@ -824,6 +902,9 @@ fn main() -> ExitCode {
             .is_ok(),
         "story-schema" => story_schema(std::env::args().skip(2))
             .map_err(|e| eprintln!("story-schema: {e}"))
+            .is_ok(),
+        "published-schema" => published_schema(std::env::args().skip(2))
+            .map_err(|e| eprintln!("published-schema: {e}"))
             .is_ok(),
         "story-import" => story_import::run(std::env::args().skip(2))
             .map_err(|e| eprintln!("story-import: {e}"))
@@ -893,7 +974,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <layers|wasm|ci|icons|dep-src|build-player|package-example|perf|mock-lrs|mock-ai|story-schema|story-catalog|story-model|story-import>"
+                "usage: cargo xtask <layers|wasm|ci|icons|dep-src|build-player|package-example|perf|mock-lrs|mock-ai|story-schema|published-schema|story-catalog|story-model|story-import>"
             );
             false
         }

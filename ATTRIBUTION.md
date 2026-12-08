@@ -60,4 +60,13 @@ CourseCraft credits **Midline** (https://github.com/natestoker/midline, MPL-2.0)
 - the LMS conformance testing idea (`docs/testing/lms-conformance.md`),
 - the `.story` writing notes (`docs/formats/story/writing.md`).
 
+CourseCraft credits **SCORMCraft** (https://github.com/jasonsutter87/scormcraft, MIT, Copyright (c)
+2026 Jason Sutter and SCORMCraft contributors) for **ideas, no code copied**:
+
+- importing SCORM packages (M80, `crates/scorm-import`);
+- the `.story` import gaps and the open-licence stand-in fonts (M82, `crates/open-fonts`);
+- rebuilding the slides of a package published from Storyline when the `.story` file is lost
+  (M83, `crates/scorm-import/src/published`), an idea SCORMCraft lists in its roadmap (its issue
+  99).
+
 Other Rust crates are listed in `Cargo.lock`, under their own licenses.

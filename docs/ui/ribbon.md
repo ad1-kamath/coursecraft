@@ -276,7 +276,7 @@ Shown when the Course Map view tab is active.
 | Emphasis Animations | Add Emphasis Animation | G | `object.add_emphasis` | ✅ | `ribbon/gallery.rs`: the 12 emphasis effects as amber tiles drawn by their own sample functions; a pick adds one to every selected object or to the selected whole group at the playhead (or at its start when the playhead is outside its time on screen) and plays it once; hovering plays it in a loop on the canvas; disabled with "A spotlight has no emphasis effects" when the selection holds a spotlight |
 | | emphasis list | G | `object.set_emphasis` | ✅ | in the Animate inspector's Emphasis card (one row each), not in the ribbon |
 | | Duration / Effect Options / Delete | | `object.set_emphasis`, `object.remove_emphasis` | ✅ | in the Emphasis card: Start, Duration, Repeat, ▶ and Remove per emphasis |
-| Motion Paths | Add Motion Path | LS | `object.add_motion_path` | ✅ | |
+| Motion Paths | Add Motion Path | LS | `object.add_motion_path` | ✅ | the new path starts on the timeline at the playhead (at the object's start when the playhead is outside its time on screen) and shows as a violet strip on its bar |
 | | Duration, Name | N, C | `object.update_motion_path` | ⛔ | edited in the Animate panel; no ribbon control yet |
 | | Path Options | LS | `object.update_motion_path` | ⛔ | no ribbon control yet; Relative, Orient to path, Reverse and Play back to start are edited in the Animate panel's motion path cards (M82) |
 | Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(SizePosition, Size)` | ✅ | the button and ↘ open the Size and Position settings panel (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |

@@ -3262,6 +3262,7 @@ fn move_on_path_and_animation_completes_suite() {
     obj.timing.start_ms = 0;
     obj.motion_paths = vec![
         MotionPath {
+            start_ms: None,
             id: "p1".into(),
             points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }],
             duration_ms: 1000,
@@ -3273,6 +3274,7 @@ fn move_on_path_and_animation_completes_suite() {
             auto_reverse: false,
         },
         MotionPath {
+            start_ms: None,
             id: "p2".into(),
             points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 0.0, y: 100.0 }],
             duration_ms: 1000,
@@ -3373,6 +3375,7 @@ fn motion_path_pausing_and_timeline_end_and_reset() {
     let obj = s.objects.iter_mut().find(|o| o.id == "btn-start").unwrap();
     obj.timing.start_ms = 0;
     obj.motion_paths = vec![MotionPath {
+        start_ms: None,
         id: "p1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }],
         duration_ms: 1000,
@@ -3567,6 +3570,7 @@ fn entrance_trigger_ignores_path_and_exit_completions() {
         sequence: Default::default(),
     });
     obj.motion_paths.push(MotionPath {
+        start_ms: None,
         id: "path1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 0.0 }],
         duration_ms: 200,
@@ -3617,6 +3621,7 @@ fn motion_path_runtime_state_not_in_suspend_data() {
     let obj = s.objects.iter_mut().find(|o| o.id == "btn-start").unwrap();
     obj.timing.start_ms = 0;
     obj.motion_paths = vec![MotionPath {
+        start_ms: None,
         id: "p1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }],
         duration_ms: 1000,
@@ -12192,6 +12197,7 @@ fn w01_next_wake_ms_immediate_during_entrance_exit_and_motion_path() {
         .find(|o| o.id == "btn-move")
         .expect("btn-move");
     btn.motion_paths = vec![MotionPath {
+        start_ms: None,
         id: "p1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 120.0, y: 0.0 }],
         duration_ms: 600,

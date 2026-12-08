@@ -1280,7 +1280,8 @@ fn draw_bar_or_preview(
 }
 
 /// The object's animations as strips along the bottom of its bar (M46 phase 6): entrance
-/// green at the start, exit red at the end, each emphasis amber where it plays.
+/// green at the start, exit red at the end, each emphasis amber where it plays, and each
+/// motion path that starts on the timeline in violet where it runs.
 fn paint_animation_marks(
     editor: &Editor,
     painter: &egui::Painter,
@@ -1306,6 +1307,7 @@ fn paint_animation_marks(
         entrance.as_ref(),
         exit.as_ref(),
         &obj.emphasis,
+        &obj.motion_paths,
         start,
         end,
         bar_rect,
@@ -1319,6 +1321,7 @@ fn paint_anim_strips(
     entrance: Option<&coursecraft_course::Animation>,
     exit: Option<&coursecraft_course::Animation>,
     emphasis: &[coursecraft_course::Emphasis],
+    paths: &[coursecraft_course::MotionPath],
     start: u32,
     end: u32,
     bar_rect: Rect,
@@ -1329,14 +1332,14 @@ fn paint_anim_strips(
     let strip = |from: u32, to: u32, color: Color32| {
         let x0 = ms_to_x(from).max(bar_rect.min.x);
         let x1 = ms_to_x(to).min(bar_rect.max.x).max(x0 + 2.0);
-        painter.rect_filled(
-            Rect::from_min_max(
-                pos2(x0, bar_rect.max.y - 4.0),
-                pos2(x1, bar_rect.max.y - 1.0),
-            ),
-            CornerRadius::same(1),
-            color,
+        let r = Rect::from_min_max(
+            pos2(x0, bar_rect.max.y - 4.0),
+            pos2(x1, bar_rect.max.y - 1.0),
         );
+        // A thin backdrop in the panel colour keeps the strip readable on any bar fill
+        // (the accent of a selected bar included).
+        painter.rect_filled(r.expand(1.0), CornerRadius::same(2), p.panel);
+        painter.rect_filled(r, CornerRadius::same(1), color);
     };
     if let Some(a) = entrance {
         strip(
@@ -1350,6 +1353,25 @@ fn paint_anim_strips(
     }
     for e in emphasis {
         strip(e.start_ms.max(start), e.end_ms().min(end), p.warning);
+    }
+    for path in paths {
+        if let Some(from) = path.start_ms {
+            strip(
+                from,
+                from.saturating_add(path.run_ms()),
+                motion_path_color(&painter),
+            );
+        }
+    }
+}
+
+/// The motion path strip's colour: a violet apart from the entrance green, exit red,
+/// emphasis amber and the teal accent of a selected bar.
+fn motion_path_color(painter: &egui::Painter) -> Color32 {
+    if coursecraft_render::theme_mode(painter.ctx()) == coursecraft_render::ThemeMode::Dark {
+        Color32::from_rgb(0xB3, 0x9D, 0xFF)
+    } else {
+        Color32::from_rgb(0x6E, 0x40, 0xD8)
     }
 }
 
@@ -3017,6 +3039,7 @@ fn render_group_row(
             grp.entrance.as_ref(),
             grp.exit.as_ref(),
             &grp.emphasis,
+            &[],
             span_start,
             span_end,
             bar_rect,
@@ -4052,6 +4075,17 @@ pub(crate) fn show_timeline_content(
                     ui.allocate_space(vec2(ui.available_width(), content_height));
                 });
         });
+        // The playhead runs on down over every row, above the bars, so the current time
+        // reads on each layer.
+        if visible_track.x_range().contains(playhead_x) {
+            painter.line_segment(
+                [
+                    pos2(playhead_x, row_area.min.y),
+                    pos2(playhead_x, row_area.max.y),
+                ],
+                Stroke::new(1.0, accent),
+            );
+        }
     }
 }
 

@@ -19,13 +19,13 @@
 | Shapes, pictures and buttons | 18 | 4 | 8 | 0 |
 | Media | 11 | 3 | 4 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 23 | 2 | 4 | 0 |
+| Animation, transitions, timeline | 25 | 2 | 4 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 20 | 4 | 5 | 2 |
 | Editor shell and panels | 15 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **159** | **38** | **41** | **12** |
+| **Total** | **161** | **38** | **41** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -37,7 +37,7 @@ Counted from the tables below; recount when a row changes.
 | Recent projects | File › Open Recent, first-slide thumbnails on the File page (`recent_previews.rs`) | ✅ | — |
 | Start screen / File page with start actions and Recent | File page from the File tab and on launch (`file_page.rs`, its Start section is the welcome screen), Recent with first-slide thumbnails; news to come | 🟡 news | M38 |
 | Import PowerPoint | File › Import; fonts the deck uses that are not installed get open-licence stand-ins (desktop and CLI) | ✅ | — |
-| Import a SCORM package | File › Import › SCORM Package…, File › Open or drag and drop of a SCORM `.zip` (new unsaved project with an import report); `coursecraft-cli import-scorm`. Restores a CourseCraft package exactly, converts other SCORM 1.2 / 2004 packages (`docs/formats/scorm/importer.md`) | ✅ | M80 |
+| Import a SCORM package | File › Import › SCORM Package…, File › Open or drag and drop of a SCORM `.zip` (new unsaved project with an import report); `coursecraft-cli import-scorm`. Restores a CourseCraft package exactly, rebuilds the slides of a package published from Storyline, converts other SCORM 1.2 / 2004 packages (`docs/formats/scorm/importer.md`) | ✅ | M80, M83 |
 | Open a Storyline project (`.story`) | File › Open (and drag and drop) imports it as a new unsaved project; `coursecraft-cli import-story`. Experimental since 0.8.0: the import report starts with a partial-support note (`coursecraft_story::EXPERIMENTAL_NOTE`) | 🟡 experimental; gaps in `docs/formats/story/importer.md` and `knowledge-roadmap.md` | M56–M65 |
 | Open-licence stand-ins for missing fonts on import | `.story` and PowerPoint import on desktop and in the CLI add OFL faces (`coursecraft-open-fonts`: Carlito for Calibri, Liberation for Arial / Times / Courier, Montserrat for Century Gothic, …) under the file's font names, with their `OFL.txt`, published beside the faces; the import report lists what stood in and what has none. The browser build adds none and says so | ✅ | M82 |
 | Import questions (CSV / spreadsheet) | File › Import | ✅ | — |
@@ -194,8 +194,9 @@ Counted from the tables below; recount when a row changes.
 |---|---|---|---|
 | Entrance and exit animations | `object.set_animation` (on objects, whole groups, and slide masters) | ✅ | — |
 | Animation duration and effect options (8 directions, shape, in/out, spokes, orientation, distance, turn) | `object.set_animation`; the Animate inspector's Entrance and Exit cards (`anim_panel.rs`) show one row of icon buttons per option the effect takes (including on a selected group) | ✅ | — |
-| Preview an animation on the canvas | `anim_preview.rs`: plays the selected objects' or group's entrance, exit, or emphasis in place through the player's sampler, once on ▶ Preview or a pick, in a loop while an effect tile is hovered; Auto-preview turns the automatic ones off | ✅ | M46 |
+| Preview an animation on the canvas | `anim_preview.rs`: plays the selected objects' or group's entrance, exit, or emphasis in place through the player's sampler, once on ▶ Preview or a pick, in a loop while an effect tile is hovered (also while the paused playhead is past 0: the preview plays over the resting slide); Auto-preview turns the automatic ones off | ✅ | M46 |
 | Motion paths (add, duration, name, options) | `object.*motion_path` | ✅ | — |
+| Motion paths start on the timeline | `MotionPath.start_ms`: a new path (Add Motion Path or the Animate inspector) starts at the playhead when it is inside the object's time on screen, else at the object's start; each path card has **On timeline** and **Start** rows (`object.update_motion_path` `start_ms`, `null` for trigger only); the path shows as a violet strip on the object's timeline bar and the canvas moves the object along it when the playhead is scrubbed; a relative path that follows another on the timeline is drawn (dashed, with its handles) from where the one before leaves the object (`timeline_path_from`) | ✅ | — |
 | Slide transitions and duration | `slide.set_transition` | ✅ | — |
 | Timeline: bars, drag timing, rename, restack | `timeline.rs` (works on slides, layers, and slide masters) | ✅ | — |
 | Show until end / show always | `timeline.rs` | ✅ | — |
@@ -203,6 +204,7 @@ Counted from the tables below; recount when a row changes.
 | Slide duration | `slide.set_duration` | ✅ | — |
 | Play / stop / zoom in timeline | `timeline_playback.rs`: Play/Pause and pinch or wheel zoom; no Stop button | 🟡 | M42 |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips) | ✅ | — |
+| Playhead line across the layer rows | `timeline.rs`: a thin accent line runs from the ruler's playhead down over every row, above the bars | ✅ | — |
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
 | Timeline bars show the object's kind and text | `timeline_bars.rs`: kind icon and first line of the text (text, shape text, button label, media file name) at the start of each bar's visible part | ✅ | — |
 | Timeline horizontal scrollbar | `timeline_bars.rs`: always under the track; drag the thumb to pan a zoomed timeline, click the trough to page | ✅ | — |
