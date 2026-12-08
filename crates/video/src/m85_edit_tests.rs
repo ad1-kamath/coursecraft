@@ -219,3 +219,82 @@ fn m85_s1_video_edit_cancel_returns_cancelled() {
 
     assert!(err.is_cancelled(), "expected cancelled error, got {err}");
 }
+
+fn peak_abs_in_ms(pcm: &crate::Pcm, start_ms: u64, end_ms: u64) -> i32 {
+    let ch = usize::from(pcm.channels.max(1));
+    let total_frames = pcm.samples.len() / ch;
+    let start = ((u128::from(start_ms) * u128::from(pcm.sample_rate)) / 1000) as usize;
+    let end = ((u128::from(end_ms) * u128::from(pcm.sample_rate)) / 1000) as usize;
+    let start = start.min(total_frames);
+    let end = end.min(total_frames);
+    pcm.samples[start * ch..end * ch]
+        .iter()
+        .map(|&s| i32::from(s).abs())
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn m85_s1_video_edit_audio_ops_sequential_order() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = dir.path().join("input.mp4");
+    build_synthetic_mp4(&input, 64, 64, 25, 2).expect("build synthetic mp4");
+
+    // 1. Mute 0..500 ms, then keep 500..1500 ms: kept audio must NOT be muted.
+    let muted_prefix_kept_mid = apply_video_edits(
+        &input,
+        &[
+            VideoEditOp::Volume {
+                start_ms: Some(0),
+                end_ms: Some(500),
+                gain: 0.0,
+            },
+            VideoEditOp::KeepRange {
+                start_ms: 500,
+                end_ms: 1500,
+            },
+        ],
+        &|_| {},
+        &|| false,
+    )
+    .expect("mute prefix then keep middle");
+    let out1 = dir.path().join("out1.mp4");
+    std::fs::write(&out1, &muted_prefix_kept_mid).expect("write out1");
+    let pcm1 = VideoFile::decode_audio(&out1)
+        .expect("decode out1")
+        .expect("out1 audio");
+    let first_half_peak = peak_abs_in_ms(&pcm1, 100, 400);
+    assert!(
+        first_half_peak > 3000,
+        "kept audio after earlier muted prefix should not be muted (peak={first_half_peak})"
+    );
+
+    // 2. Fade out 1500..2000 ms, then cut 0..500 ms: fade-out shifts to 1000..1500 ms.
+    let faded_tail_cut_head = apply_video_edits(
+        &input,
+        &[
+            VideoEditOp::FadeOut {
+                start_ms: 1500,
+                end_ms: 2000,
+            },
+            VideoEditOp::CutRange {
+                start_ms: 0,
+                end_ms: 500,
+            },
+        ],
+        &|_| {},
+        &|| false,
+    )
+    .expect("fade out then cut head");
+    let out2 = dir.path().join("out2.mp4");
+    std::fs::write(&out2, &faded_tail_cut_head).expect("write out2");
+    let pcm2 = VideoFile::decode_audio(&out2)
+        .expect("decode out2")
+        .expect("out2 audio");
+    let mid_peak = peak_abs_in_ms(&pcm2, 500, 800);
+    let tail_peak = peak_abs_in_ms(&pcm2, 1350, 1480);
+    assert!(
+        mid_peak > 3000 && tail_peak * 2 < mid_peak,
+        "fade-out before cut should attenuate tail (mid_peak={mid_peak}, tail_peak={tail_peak})"
+    );
+}

@@ -228,37 +228,14 @@ fn apply_one_op(
             samples.drain(start * channels..end * channels);
         }
         AudioEditOp::InsertSilence { at_ms, duration_ms } => {
-            if duration_ms == 0 || duration_ms > MAX_SILENCE_MS {
-                return Err(CodecError::Unsupported(format!(
-                    "silence duration {duration_ms} ms outside 1..={MAX_SILENCE_MS}"
-                )));
-            }
-            let at = ms_to_frame(at_ms, sample_rate)?;
-            if at > total_frames {
-                return Err(CodecError::Unsupported(format!(
-                    "insert_silence at {at_ms} ms exceeds audio length"
-                )));
-            }
-            let dur = ms_to_frame(duration_ms, sample_rate)?;
-            if dur == 0 {
-                return Err(CodecError::Empty("silence duration contains no frames"));
-            }
-            let next_frames = total_frames
-                .checked_add(dur)
-                .ok_or_else(|| CodecError::Unsupported("audio frame count overflow".to_owned()))?;
-            if next_frames > max_frames {
-                return Err(CodecError::Unsupported(format!(
-                    "audio would exceed maximum of {MAX_DECODE_SECS} seconds"
-                )));
-            }
-            let silence_samples = dur.checked_mul(channels).ok_or_else(|| {
-                CodecError::Unsupported("silence sample count overflow".to_owned())
-            })?;
-            let at_idx = at * channels;
-            samples.splice(
-                at_idx..at_idx,
-                std::iter::repeat_n(0.0_f32, silence_samples),
-            );
+            apply_insert_silence(
+                samples,
+                sample_rate,
+                channels,
+                max_frames,
+                at_ms,
+                duration_ms,
+            )?;
         }
         AudioEditOp::FadeIn { start_ms, end_ms } => {
             let (start, end) = frame_range(start_ms, end_ms, sample_rate, total_frames)?;
@@ -294,6 +271,72 @@ fn apply_one_op(
         }
     }
     Ok(())
+}
+
+fn apply_insert_silence(
+    samples: &mut Vec<f32>,
+    sample_rate: u32,
+    channels: usize,
+    max_frames: usize,
+    at_ms: u64,
+    duration_ms: u64,
+) -> Result<(), CodecError> {
+    if duration_ms == 0 || duration_ms > MAX_SILENCE_MS {
+        return Err(CodecError::Unsupported(format!(
+            "silence duration {duration_ms} ms outside 1..={MAX_SILENCE_MS}"
+        )));
+    }
+    let total_frames = samples.len() / channels;
+    let at = ms_to_frame(at_ms, sample_rate)?;
+    if at > total_frames {
+        return Err(CodecError::Unsupported(format!(
+            "insert_silence at {at_ms} ms exceeds audio length"
+        )));
+    }
+    let dur = ms_to_frame(duration_ms, sample_rate)?;
+    if dur == 0 {
+        return Err(CodecError::Empty("silence duration contains no frames"));
+    }
+    let next_frames = total_frames
+        .checked_add(dur)
+        .ok_or_else(|| CodecError::Unsupported("audio frame count overflow".to_owned()))?;
+    if next_frames > max_frames {
+        return Err(CodecError::Unsupported(format!(
+            "audio would exceed maximum of {MAX_DECODE_SECS} seconds"
+        )));
+    }
+    check_sample_buffer_bytes(next_frames, channels, isize::MAX as usize)?;
+    let silence_samples = dur
+        .checked_mul(channels)
+        .ok_or_else(|| CodecError::Unsupported("silence sample count overflow".to_owned()))?;
+    samples.try_reserve(silence_samples).map_err(|_| {
+        CodecError::Unsupported("audio exceeds available buffer capacity".to_owned())
+    })?;
+    let at_idx = at * channels;
+    samples.splice(
+        at_idx..at_idx,
+        std::iter::repeat_n(0.0_f32, silence_samples),
+    );
+    Ok(())
+}
+
+pub(crate) fn check_sample_buffer_bytes(
+    frames: usize,
+    channels: usize,
+    max_bytes: usize,
+) -> Result<usize, CodecError> {
+    let total_samples = frames
+        .checked_mul(channels)
+        .ok_or_else(|| CodecError::Unsupported("audio sample count overflow".to_owned()))?;
+    let total_bytes = total_samples
+        .checked_mul(std::mem::size_of::<f32>())
+        .ok_or_else(|| CodecError::Unsupported("audio buffer size overflow".to_owned()))?;
+    if total_bytes > max_bytes {
+        return Err(CodecError::Unsupported(
+            "audio exceeds maximum buffer size".to_owned(),
+        ));
+    }
+    Ok(total_samples)
 }
 
 fn apply_fade(samples: &mut [f32], channels: usize, start: usize, end: usize, fade_in: bool) {

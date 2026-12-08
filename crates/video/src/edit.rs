@@ -89,7 +89,7 @@ pub fn apply_video_edits(
     }
 
     let edited_audio = if file.has_audio() {
-        prepare_audio(input, ops, &segments, cancel)?
+        prepare_audio(input, ops, cancel)?
     } else {
         None
     };
@@ -445,7 +445,6 @@ fn crop_rgba(
 fn prepare_audio(
     input: &Path,
     ops: &[VideoEditOp],
-    segments: &[(u64, u64)],
     cancel: &dyn Fn() -> bool,
 ) -> Result<Option<Pcm>, VideoError> {
     let Some(src) = VideoFile::decode_audio(input)? else {
@@ -459,21 +458,10 @@ fn prepare_audio(
     }
 
     let mut pcm = normalise_audio_for_aac(src);
-    let ch = usize::from(pcm.channels);
-    let src_frames = pcm.samples.len() / ch;
-    let mut sliced = Vec::new();
-    for &(seg_start_ms, seg_end_ms) in segments {
-        let f_start = ms_to_frame(seg_start_ms, pcm.sample_rate).min(src_frames);
-        let f_end = ms_to_frame(seg_end_ms, pcm.sample_rate).min(src_frames);
-        if f_start < f_end {
-            sliced.extend_from_slice(&pcm.samples[f_start * ch..f_end * ch]);
-        }
-    }
-    if sliced.is_empty() {
+    apply_audio_ops(&mut pcm, ops);
+    if pcm.samples.is_empty() {
         return Ok(None);
     }
-    pcm.samples = sliced;
-    apply_audio_ops(&mut pcm, ops);
     Ok(Some(pcm))
 }
 
@@ -534,48 +522,81 @@ fn resample_linear(pcm: &Pcm, target_rate: u32) -> Pcm {
 
 fn apply_audio_ops(pcm: &mut Pcm, ops: &[VideoEditOp]) {
     let ch = usize::from(pcm.channels);
-    let total_frames = pcm.samples.len() / ch;
-    if total_frames == 0 {
+    if ch == 0 {
+        pcm.samples.clear();
         return;
     }
+    pcm.samples.truncate((pcm.samples.len() / ch) * ch);
     for op in ops {
-        match *op {
-            VideoEditOp::Volume {
-                start_ms,
-                end_ms,
-                gain,
-            } => {
-                let (start, end) = match (start_ms, end_ms) {
-                    (None, None) => (0, total_frames),
-                    (Some(s), Some(e)) => (
-                        ms_to_frame(s, pcm.sample_rate).min(total_frames),
-                        ms_to_frame(e, pcm.sample_rate).min(total_frames),
-                    ),
-                    _ => continue,
-                };
-                if start >= end {
-                    continue;
-                }
-                for sample in &mut pcm.samples[start * ch..end * ch] {
-                    let scaled = (f32::from(*sample) * gain)
-                        .round()
-                        .clamp(f32::from(i16::MIN), f32::from(i16::MAX));
-                    *sample = scaled as i16;
-                }
-            }
-            VideoEditOp::FadeIn { start_ms, end_ms } => {
-                let start = ms_to_frame(start_ms, pcm.sample_rate).min(total_frames);
-                let end = ms_to_frame(end_ms, pcm.sample_rate).min(total_frames);
-                apply_pcm_fade(&mut pcm.samples, ch, start, end, true);
-            }
-            VideoEditOp::FadeOut { start_ms, end_ms } => {
-                let start = ms_to_frame(start_ms, pcm.sample_rate).min(total_frames);
-                let end = ms_to_frame(end_ms, pcm.sample_rate).min(total_frames);
-                apply_pcm_fade(&mut pcm.samples, ch, start, end, false);
-            }
-            VideoEditOp::KeepRange { .. } | VideoEditOp::CutRange { .. } | VideoEditOp::Crop(_) => {
+        if pcm.samples.is_empty() {
+            return;
+        }
+        apply_one_audio_op(pcm, ch, op);
+    }
+}
+
+fn apply_one_audio_op(pcm: &mut Pcm, ch: usize, op: &VideoEditOp) {
+    let total_frames = pcm.samples.len() / ch;
+    match *op {
+        VideoEditOp::KeepRange { start_ms, end_ms } => {
+            let start = ms_to_frame(start_ms, pcm.sample_rate).min(total_frames);
+            let end = ms_to_frame(end_ms, pcm.sample_rate).min(total_frames);
+            if start >= end {
+                pcm.samples.clear();
+            } else {
+                pcm.samples = pcm.samples[start * ch..end * ch].to_vec();
             }
         }
+        VideoEditOp::CutRange { start_ms, end_ms } => {
+            let start = ms_to_frame(start_ms, pcm.sample_rate).min(total_frames);
+            let end = ms_to_frame(end_ms, pcm.sample_rate).min(total_frames);
+            if start < end {
+                pcm.samples.drain(start * ch..end * ch);
+            }
+        }
+        VideoEditOp::Volume {
+            start_ms,
+            end_ms,
+            gain,
+        } => apply_pcm_volume(pcm, ch, start_ms, end_ms, gain),
+        VideoEditOp::FadeIn { start_ms, end_ms } => {
+            let start = ms_to_frame(start_ms, pcm.sample_rate).min(total_frames);
+            let end = ms_to_frame(end_ms, pcm.sample_rate).min(total_frames);
+            apply_pcm_fade(&mut pcm.samples, ch, start, end, true);
+        }
+        VideoEditOp::FadeOut { start_ms, end_ms } => {
+            let start = ms_to_frame(start_ms, pcm.sample_rate).min(total_frames);
+            let end = ms_to_frame(end_ms, pcm.sample_rate).min(total_frames);
+            apply_pcm_fade(&mut pcm.samples, ch, start, end, false);
+        }
+        VideoEditOp::Crop(_) => {}
+    }
+}
+
+fn apply_pcm_volume(
+    pcm: &mut Pcm,
+    ch: usize,
+    start_ms: Option<u64>,
+    end_ms: Option<u64>,
+    gain: f32,
+) {
+    let total_frames = pcm.samples.len() / ch;
+    let (start, end) = match (start_ms, end_ms) {
+        (None, None) => (0, total_frames),
+        (Some(s), Some(e)) => (
+            ms_to_frame(s, pcm.sample_rate).min(total_frames),
+            ms_to_frame(e, pcm.sample_rate).min(total_frames),
+        ),
+        _ => return,
+    };
+    if start >= end {
+        return;
+    }
+    for sample in &mut pcm.samples[start * ch..end * ch] {
+        let scaled = (f32::from(*sample) * gain)
+            .round()
+            .clamp(f32::from(i16::MIN), f32::from(i16::MAX));
+        *sample = scaled as i16;
     }
 }
 

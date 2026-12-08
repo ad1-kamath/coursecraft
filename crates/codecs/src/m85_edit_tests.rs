@@ -177,6 +177,58 @@ fn m85_s1_audio_hostile_ranges_and_bad_bytes_error() {
         )
         .is_err()
     );
+
+    // Hostile InsertSilence: overflow timestamp, zero duration, > 5 min duration.
+    assert!(
+        apply_audio_edits(
+            &pcm,
+            &[AudioEditOp::InsertSilence {
+                at_ms: u64::MAX,
+                duration_ms: 100,
+            }]
+        )
+        .is_err()
+    );
+    assert!(
+        apply_audio_edits(
+            &pcm,
+            &[AudioEditOp::InsertSilence {
+                at_ms: 0,
+                duration_ms: 0,
+            }]
+        )
+        .is_err()
+    );
+    assert!(
+        apply_audio_edits(
+            &pcm,
+            &[AudioEditOp::InsertSilence {
+                at_ms: 0,
+                duration_ms: 5 * 60 * 1000 + 1,
+            }]
+        )
+        .is_err()
+    );
+
+    // Repeated InsertSilence pushing past MAX_DECODE_SECS (60 min) fails cleanly.
+    let low_rate = mono_ramp_pcm(100, 1000, 0.25);
+    let thirteen_silences = vec![
+        AudioEditOp::InsertSilence {
+            at_ms: 0,
+            duration_ms: 5 * 60 * 1000,
+        };
+        13
+    ];
+    assert!(apply_audio_edits(&low_rate, &thirteen_silences).is_err());
+
+    // 32-bit wasm buffer-capacity guard: 5 min of 384 kHz 8-ch f32 exceeds i32::MAX bytes.
+    let wasm_max_bytes = i32::MAX as usize;
+    assert!(
+        crate::edit::check_sample_buffer_bytes(384_000 * 300, 8, wasm_max_bytes).is_err(),
+        "5 min @ 384 kHz 8-ch f32 must exceed 32-bit isize::MAX"
+    );
+    assert!(crate::edit::check_sample_buffer_bytes(usize::MAX, 2, wasm_max_bytes).is_err());
+    assert!(crate::edit::check_sample_buffer_bytes(48_000 * 60, 2, wasm_max_bytes).is_ok());
 }
 
 #[test]
