@@ -435,3 +435,189 @@ fn m85_s8_media_driver_hides_inline_new_window_video_and_lays_out_overlay_when_o
         "expected inline_vid restored after close: {close_calls:?}"
     );
 }
+
+struct MapSource(std::collections::HashMap<String, Vec<u8>>);
+
+impl crate::media::MediaSource for MapSource {
+    fn get(&self, src: &str) -> crate::media::MediaFetch {
+        match self.0.get(src) {
+            Some(bytes) => crate::media::MediaFetch::Ready(std::sync::Arc::from(bytes.as_slice())),
+            None => crate::media::MediaFetch::Missing,
+        }
+    }
+}
+
+#[test]
+fn m85_s8_video_window_captions_override_paused_slide_media() {
+    let text = json!({
+        "schema_version": 1, "id": "vw-captions", "title": "Video Window Captions",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+            "id": "s1", "title": "One", "objects": [
+                { "id": "inline_vid", "kind": { "type": "video", "src": "media/inline.mp4",
+                    "autoplay": true, "new_window": false, "captions": "media/inline.vtt" },
+                  "frame": { "x": 40, "y": 40, "w": 320, "h": 180 } },
+                { "id": "aud", "kind": { "type": "audio", "src": "media/aud.mp3",
+                    "autoplay": true, "captions": "media/aud.vtt" },
+                  "frame": { "x": 40, "y": 240, "w": 40, "h": 40 } },
+                { "id": "nw_vid", "kind": { "type": "video", "src": "media/nw.mp4",
+                    "new_window": true, "captions": "media/nw.vtt" },
+                  "frame": { "x": 400, "y": 40, "w": 400, "h": 200 } }
+            ] }] }]
+    })
+    .to_string();
+    let course = Course::from_json(&text).expect("valid course");
+    let mut files = std::collections::HashMap::new();
+    files.insert("media/inline.mp4".to_owned(), vec![1, 2, 3]);
+    files.insert("media/aud.mp3".to_owned(), vec![1, 2, 3]);
+    files.insert("media/nw.mp4".to_owned(), vec![1, 2, 3]);
+    files.insert(
+        "media/inline.vtt".to_owned(),
+        b"WEBVTT\n\n00:00.000 --> 00:05.000\nInline slide caption\n".to_vec(),
+    );
+    files.insert(
+        "media/aud.vtt".to_owned(),
+        b"WEBVTT\n\n00:00.000 --> 00:05.000\nAudio slide caption\n".to_vec(),
+    );
+    files.insert(
+        "media/nw.vtt".to_owned(),
+        b"WEBVTT\n\n00:00.000 --> 00:03.000\nModal window caption\n".to_vec(),
+    );
+    let source = MapSource(files);
+
+    let mut player = Player::new(&course).expect("player");
+    let start_fx = player.handle(&Input::Start);
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.apply(&player, &start_fx, Some(&source));
+
+    let mut h = Harness::new();
+    let _ = h.run(&player, Vec::new());
+
+    // Before opening the video window, inline_vid wins over audio.
+    backend.set_position_ms("inline_vid", 1000);
+    backend.set_position_ms("aud", 1000);
+    let before = driver
+        .caption_frame(&player, Some(&source), &h.view)
+        .expect("inline caption before open");
+    assert_eq!(before.object, "inline_vid");
+    assert_eq!(before.text, "Inline slide caption");
+
+    // Open nw_vid: inline_vid and aud pause in PausedByVideoWindow, nw_vid starts playing.
+    let open_fx = player.handle(&Input::Click {
+        object: "nw_vid".into(),
+    });
+    driver.apply(&player, &open_fx, Some(&source));
+    assert_eq!(player.video_window_object(), Some("nw_vid"));
+    assert!(player.is_media_paused("inline_vid"));
+    assert!(player.is_media_paused("aud"));
+    assert!(player.is_media_playing("nw_vid"));
+    let _ = h.run(&player, Vec::new());
+
+    // Modal video's active cue wins over paused earlier slide media and uses overlay rect.
+    backend.set_position_ms("nw_vid", 1000);
+    let overlay_layout = video_window_layout(
+        &player,
+        h.view.last_transform().expect("transform").slide_rect(),
+    )
+    .expect("overlay layout");
+    let modal = driver
+        .caption_frame(&player, Some(&source), &h.view)
+        .expect("modal video caption");
+    assert_eq!(modal.object, "nw_vid");
+    assert_eq!(modal.text, "Modal window caption");
+    assert_eq!(modal.rect, Some(overlay_layout.video));
+
+    // When the modal video has no active cue, paused slide media must NOT leak captions over it.
+    backend.set_position_ms("nw_vid", 4000);
+    assert!(
+        driver
+            .caption_frame(&player, Some(&source), &h.view)
+            .is_none(),
+        "paused slide media must not leak captions while video window is open"
+    );
+
+    // Closing the video window restores the resumed inline video's captions.
+    let close_fx = player.handle(&Input::CloseVideoWindow);
+    driver.apply(&player, &close_fx, Some(&source));
+    let after = driver
+        .caption_frame(&player, Some(&source), &h.view)
+        .expect("inline caption after close");
+    assert_eq!(after.object, "inline_vid");
+    assert_eq!(after.text, "Inline slide caption");
+}
+
+#[test]
+fn m85_s8_lightbox_close_hidden_and_inert_under_open_video_window() {
+    let text = json!({
+        "schema_version": 1, "id": "lb-vw", "title": "Lightbox Video Window",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [
+            {
+                "id": "s1", "title": "Base", "objects": [
+                    { "id": "open_lb", "kind": { "type": "button", "label": "Open lightbox" },
+                      "frame": { "x": 40, "y": 40, "w": 160, "h": 48 } }
+                ],
+                "triggers": [{
+                    "when": { "event": "click", "object": "open_lb" },
+                    "action": { "action": "lightbox_slide", "slide": "s2" }
+                }]
+            },
+            {
+                "id": "s2", "title": "Lightbox", "objects": [
+                    { "id": "box_vid", "kind": { "type": "video", "src": "media/box.mp4", "new_window": true },
+                      "frame": { "x": 100, "y": 100, "w": 400, "h": 200 } }
+                ]
+            }
+        ] }]
+    })
+    .to_string();
+    let course = Course::from_json(&text).expect("valid course");
+    let mut player = started(&course);
+    let mut h = Harness::new();
+
+    // Open the lightbox.
+    player.handle(&Input::Click {
+        object: "open_lb".into(),
+    });
+    assert!(player.lightbox_open());
+    let _ = h.run(&player, Vec::new());
+    let lb_close = h
+        .frame
+        .lightbox_close_rect()
+        .expect("lightbox close visible before video window opens");
+    assert_eq!(h.frame.video_window_close_rect(), None);
+
+    // Open the new-window video inside the lightbox.
+    player.handle(&Input::Click {
+        object: "box_vid".into(),
+    });
+    assert!(player.lightbox_open());
+    assert_eq!(player.video_window_object(), Some("box_vid"));
+    let _ = h.run(&player, Vec::new());
+    assert_eq!(
+        h.frame.lightbox_close_rect(),
+        None,
+        "lightbox close must be hidden while modal video window is open"
+    );
+    assert!(
+        h.frame.video_window_close_rect().is_some(),
+        "video window close must be visible"
+    );
+
+    // Clicking the lightbox's former close-button rect must not emit CloseLightbox.
+    let out = h.run(&player, click_at(lb_close.center()));
+    assert!(
+        !out.inputs.contains(&Input::CloseLightbox),
+        "clicking hidden lightbox close must not close lightbox: {:?}",
+        out.inputs
+    );
+
+    // Closing the video window restores the lightbox close button.
+    player.handle(&Input::CloseVideoWindow);
+    assert!(player.lightbox_open());
+    assert_eq!(player.video_window_object(), None);
+    let _ = h.run(&player, Vec::new());
+    assert!(h.frame.lightbox_close_rect().is_some());
+    assert_eq!(h.frame.video_window_close_rect(), None);
+}

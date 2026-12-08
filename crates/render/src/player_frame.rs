@@ -812,7 +812,10 @@ impl PlayerFrame {
             Rect::NOTHING
         };
         self.last_slide_rect = valid_rect(slide_rect).then_some(slide_rect);
-        let close_rect = if player.lightbox_open() {
+        let close_rect = if player.lightbox_open()
+            && player.zoomed_object().is_none()
+            && player.video_window_object().is_none()
+        {
             crate::view::lightbox_box_rect(slide_rect, player.course().slide_size)
                 .and_then(crate::view::lightbox_close_rect)
         } else {

@@ -630,8 +630,11 @@ impl MediaDriver {
     /// The caption to present for this frame, if any media object with captions
     /// is playing or paused and has active cue text.
     ///
-    /// Video wins over audio; otherwise the first object in slide order wins.
-    /// Video objects carry their screen rect so a DOM layer can place the text.
+    /// When a modal video window is open, only that video's captions are
+    /// eligible so paused slide media behind it cannot override or leak over
+    /// the overlay. Otherwise, video wins over audio and the first object in
+    /// slide order wins. Video objects carry their screen rect so a DOM layer
+    /// can place the text.
     pub fn caption_frame(
         &mut self,
         player: &Player<'_>,
@@ -639,12 +642,16 @@ impl MediaDriver {
         view: &SlideView,
     ) -> Option<CaptionFrame> {
         let slide = player.current_slide()?;
+        let video_window = player.video_window_object();
         let mut chosen: Option<CaptionFrame> = None;
         for object in slide
             .objects
             .iter()
             .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
         {
+            if video_window.is_some_and(|open| object.id != open) {
+                continue;
+            }
             let (path, kind) = match &object.kind {
                 ObjectKind::Audio {
                     captions: Some(path),
@@ -669,7 +676,7 @@ impl MediaDriver {
                 continue;
             }
             let rect = if kind == MediaKind::Video {
-                if player.video_window_object() == Some(object.id.as_str()) {
+                if video_window == Some(object.id.as_str()) {
                     view.last_transform()
                         .and_then(|t| crate::view::video_window_layout(player, t.slide_rect()))
                         .map(|l| l.video)
