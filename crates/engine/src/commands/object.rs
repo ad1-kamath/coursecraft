@@ -4,9 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group, Object,
-    ObjectKind, Outline, PictureAdjust, PictureFrame, RadioOption, Rect, Reflection, Shadow,
-    ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, WebSource, shape_allows_text,
+    Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group, MediaEdit,
+    Object, ObjectKind, Outline, PictureAdjust, PictureFrame, RadioOption, Rect, Reflection,
+    Shadow, ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, WebSource,
+    is_safe_media_path, shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -3533,6 +3534,41 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "changed": changed }))
+}
+
+pub(super) fn media_apply_edits(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "media.apply_edits";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let new_src: String = req(C, p, "src")?;
+    let new_src = text(C, new_src, "src")?;
+    if new_src.trim().is_empty() || !is_safe_media_path(&new_src) {
+        return Err(bad(C, "`src` must be a non-empty safe relative media path"));
+    }
+    let edits: Vec<MediaEdit> = req(C, p, "edits")?;
+    let duration_ms: Option<u64> = opt(C, p, "duration_ms")?;
+
+    let old_src = {
+        let slide = slide_mut(s, &sid)?;
+        let object = find_object_mut(slide, &oid)?;
+        let (is_video, cur_src, cur_trim) = match &mut object.kind {
+            ObjectKind::Audio { src, trim, .. } => (false, src, trim),
+            ObjectKind::Video { src, trim, .. } => (true, src, trim),
+            _ => {
+                return Err(EngineError::Invalid(format!(
+                    "object {oid:?} is not audio or video"
+                )));
+            }
+        };
+        validate_media_edits(&edits, duration_ms, is_video).map_err(EngineError::Invalid)?;
+        let old = std::mem::replace(cur_src, new_src.clone());
+        *cur_trim = None;
+        old
+    };
+
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "old_src": old_src, "src": new_src }))
 }
 
 #[cfg(test)]

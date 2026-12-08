@@ -1208,6 +1208,7 @@ dependencies = [
  "coursecraft-media",
  "coursecraft-scorm",
  "coursecraft-strict-lms",
+ "coursecraft-video",
  "coursecraft-xapi",
  "serde",
  "serde_json",

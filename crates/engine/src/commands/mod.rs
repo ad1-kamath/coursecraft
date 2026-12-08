@@ -1304,6 +1304,17 @@ static REGISTRY: &[Command] = &[
         run: object::object_set_media,
     },
     Command {
+        id: "media.apply_edits",
+        label: "Apply media edits",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::media_apply_edits,
+    },
+    Command {
         id: "video.add_cue",
         label: "Add cue point",
         menu: "",
