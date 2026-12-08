@@ -85,7 +85,7 @@ Counted from the tables below; recount when a row changes.
 | Character spacing | `letter_spacing` | ✅ | — |
 | Font colour with theme colours and eyedropper | `eyedropper.rs` | ✅ | — |
 | Text styles | `text_style.*` | ✅ | — |
-| Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Numbering ▾ with 7 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
+| Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Bullets ▾ gallery with ready styles, symbol-font and icon bullets, size and colour; Bullets and Numbering window with indents; bullets shown while editing; Numbering ▾ with 16 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
 | Find and replace | `course.find`, `course.replace` | ✅ | — |
 | Spelling | `spell_check.rs` (English dictionary; skips non-English course languages with a note) | ✅ | — |
 | Hyperlinks | `text.set_link` | ✅ | — |

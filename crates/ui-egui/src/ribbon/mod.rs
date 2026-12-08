@@ -2044,8 +2044,11 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
                 );
             }
         }
+        TextOp::Bullets => {
+            bullets_menu(editor, ui, &st, &mut picked);
+        }
         TextOp::Numbering => {
-            numbering_menu(ui, &st, &mut picked);
+            numbering_menu(editor, ui, &st, &mut picked);
         }
         TextOp::Color => {
             // The inspector's colour picker: eyedropper, palette, theme and
@@ -2135,37 +2138,99 @@ fn highlight_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_
     }
 }
 
-/// The numbering schemes with a sample of each.
-pub(crate) const NUMBER_SCHEMES: [(coursecraft_course::NumberScheme, &str); 7] = [
-    (coursecraft_course::NumberScheme::ArabicPeriod, "1. 2. 3."),
-    (coursecraft_course::NumberScheme::ArabicParenR, "1) 2) 3)"),
-    (coursecraft_course::NumberScheme::AlphaLcPeriod, "a. b. c."),
-    (coursecraft_course::NumberScheme::AlphaLcParenR, "a) b) c)"),
-    (coursecraft_course::NumberScheme::AlphaUcPeriod, "A. B. C."),
-    (
-        coursecraft_course::NumberScheme::RomanLcPeriod,
-        "i. ii. iii.",
-    ),
-    (
-        coursecraft_course::NumberScheme::RomanUcPeriod,
-        "I. II. III.",
-    ),
-];
+/// The numbering schemes, in the order the menu and the window list them.
+pub(crate) const NUMBER_SCHEMES: [coursecraft_course::NumberScheme; 16] =
+    coursecraft_course::NumberScheme::ALL;
+
+/// A scheme's sample text (`1. 2. 3.`), also its name in the window.
+pub(crate) fn scheme_sample(scheme: coursecraft_course::NumberScheme) -> String {
+    use coursecraft_course::NumberScheme as N;
+    match scheme {
+        N::ArabicPeriod => "1. 2. 3.",
+        N::ArabicParenR => "1) 2) 3)",
+        N::ArabicParenBoth => "(1) (2) (3)",
+        N::ArabicPlain => "1 2 3",
+        N::AlphaLcPeriod => "a. b. c.",
+        N::AlphaLcParenR => "a) b) c)",
+        N::AlphaLcParenBoth => "(a) (b) (c)",
+        N::AlphaUcPeriod => "A. B. C.",
+        N::AlphaUcParenR => "A) B) C)",
+        N::AlphaUcParenBoth => "(A) (B) (C)",
+        N::RomanLcPeriod => "i. ii. iii.",
+        N::RomanLcParenR => "i) ii) iii)",
+        N::RomanLcParenBoth => "(i) (ii) (iii)",
+        N::RomanUcPeriod => "I. II. III.",
+        N::RomanUcParenR => "I) II) III)",
+        N::RomanUcParenBoth => "(I) (II) (III)",
+    }
+    .to_owned()
+}
 
 /// The Start at change, only when the number was edited (`N100`).
 pub(crate) fn start_at_change(edited: bool, value: u32) -> Option<crate::text_format::Change> {
     edited.then_some(crate::text_format::Change::StartAt(value))
 }
 
-/// Numbering ▾: the seven schemes with samples, and Start at….
-fn numbering_menu(
+/// Bullets ▾: None, the ready bullet styles, recently used ones, and the window.
+fn bullets_menu(
+    editor: &mut crate::Editor,
     ui: &mut Ui,
     st: &crate::text_format::TextState,
     picked: &mut Option<crate::text_format::Change>,
 ) {
-    for (scheme, sample) in NUMBER_SCHEMES {
+    use crate::bullets_dialog::{BulletChoice, bullet_gallery, choice_fields, ready_choices};
+    let on = st.list == Some(coursecraft_course::ListKind::Bullet);
+    if ui
+        .add(egui::Button::selectable(
+            st.list == Some(coursecraft_course::ListKind::None),
+            tl!("None"),
+        ))
+        .clicked()
+    {
+        *picked = Some(crate::text_format::Change::Bullets(
+            serde_json::json!({ "list": "none" }),
+        ));
+    }
+    let current = st.first_paragraph.as_ref().filter(|_| on).and_then(|p| {
+        match (&p.bullet_icon, &p.bullet) {
+            (Some(icon), _) => Some(BulletChoice::Icon(icon.clone())),
+            (None, Some(glyph)) => Some(BulletChoice::Glyph(glyph.clone())),
+            (None, None) => None,
+        }
+    });
+    ui.add_space(coursecraft_render::SPACE_SM);
+    if let Some(choice) = bullet_gallery(ui, current.as_ref(), &ready_choices()) {
+        editor.ui.insert_text.bullets.note_recent(choice.clone());
+        *picked = Some(crate::text_format::Change::Bullets(choice_fields(&choice)));
+    }
+    let recent = editor.ui.insert_text.bullets.recent.clone();
+    if !recent.is_empty() {
+        ui.add_space(coursecraft_render::SPACE_SM);
+        ui.label(egui::RichText::new(tl!("Recently used")).small().weak());
+        if let Some(choice) = bullet_gallery(ui, current.as_ref(), &recent) {
+            *picked = Some(crate::text_format::Change::Bullets(choice_fields(&choice)));
+        }
+    }
+    ui.separator();
+    if ui.button(tl!("Bullets and Numbering…")).clicked() {
+        crate::bullets_dialog::open(editor);
+        ui.close();
+    }
+}
+
+/// Numbering ▾: the sixteen schemes with samples, Start at…, and the window.
+fn numbering_menu(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    st: &crate::text_format::TextState,
+    picked: &mut Option<crate::text_format::Change>,
+) {
+    for scheme in NUMBER_SCHEMES {
         let on = st.number_scheme == Some(scheme);
-        if ui.add(egui::Button::selectable(on, sample)).clicked() {
+        if ui
+            .add(egui::Button::selectable(on, scheme_sample(scheme)))
+            .clicked()
+        {
             *picked = Some(crate::text_format::Change::NumberScheme(scheme));
         }
     }
@@ -2193,6 +2258,11 @@ fn numbering_menu(
             }
         }
     });
+    ui.separator();
+    if ui.button(tl!("Bullets and Numbering…")).clicked() {
+        crate::bullets_dialog::open(editor);
+        ui.close();
+    }
 }
 
 /// Line Spacing ▾ below the multiples: Exactly… and At least…, a height in slide

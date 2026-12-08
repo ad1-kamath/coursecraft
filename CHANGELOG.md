@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+- Bullets and numbering: a Bullets ▾ gallery, a Bullets and Numbering window (size, colour, text and marker indents, live preview), symbol-font and icon bullets, 16 number formats, and bullets that stay visible while you edit text. PowerPoint bullet fonts, sizes and indents now import. Wingdings, Webdings and Symbol bullets map to Unicode characters drawn from a bundled open-licence symbol font. Files that use the new bullet fields do not open in older CourseCraft versions.
+
 ## 0.9.0
 
 Import SCORM packages, slide masters with working buttons, free placement of question text and answers, offline voices (your computer's own voices, or the Kokoro voice as an optional download), a native build for Windows on Arm, and many fixes. Thanks to Luca for SCORM import, interactive slide masters, the new Storyline question types and the open-licence stand-in fonts.

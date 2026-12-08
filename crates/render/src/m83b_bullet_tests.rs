@@ -297,3 +297,47 @@ fn the_layout_cache_tells_new_paragraph_fields_apart() {
     };
     assert_ne!(path(&e), path(&f));
 }
+
+#[test]
+fn the_in_place_editor_indents_list_text_and_gets_one_marker_per_list_paragraph() {
+    let ctx = context();
+    let runs = [run("One\nTwo\nThree")];
+    let paragraphs = vec![
+        Paragraph {
+            list: ListKind::Bullet,
+            ..Paragraph::default()
+        },
+        Paragraph::default(),
+        Paragraph {
+            list: ListKind::Number,
+            ..Paragraph::default()
+        },
+    ];
+    let job = crate::inline_edit_layout_job_with_wrap(
+        &ctx,
+        1.0,
+        1.0,
+        &runs,
+        &paragraphs,
+        Align::Left,
+        400.0,
+        true,
+        true,
+    );
+    let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    let x = |row: usize| galley.rows[row].glyphs[0].pos.x + galley.rows[row].pos.x;
+    assert!(x(0) > x(1) + 1.0, "a list paragraph starts indented");
+    assert!(x(2) > x(1) + 1.0);
+    let markers = crate::inline_edit_markers(
+        &ctx,
+        1.0,
+        1.0,
+        &runs,
+        &paragraphs,
+        Align::Left,
+        &galley,
+        pos2(10.0, 10.0),
+    );
+    assert_eq!(markers.len(), 2);
+    assert!(markers[0].pos.y < markers[1].pos.y);
+}
