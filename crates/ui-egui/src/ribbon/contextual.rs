@@ -1,7 +1,7 @@
 //! The contextual tabs (docs/ui/contextual-tabs.md): which ones the selection
 //! shows, and the controls that act on the selected object.
 
-use coursecraft_course::{Object, ObjectKind, Rect, Slide};
+use coursecraft_course::{MediaCompression, Object, ObjectKind, Rect, Slide};
 use egui::{Response, Ui};
 use serde_json::json;
 
@@ -188,13 +188,64 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             "Select one picture, video or audio",
         ),
-        ContextOp::ImportCaptions => need(
+        ContextOp::VideoShowMode => need(
+            matches!(kind, Some(ObjectKind::Video { .. })),
+            "Select one video",
+        ),
+        ContextOp::EditCaptions | ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
                 kind,
                 Some(ObjectKind::Video { .. } | ObjectKind::Audio { .. })
             ),
             "Select one video or audio",
         ),
+        ContextOp::ExportCaptions => need(
+            one(editor).is_some_and(|(_, o)| match &o.kind {
+                ObjectKind::Video {
+                    captions: Some(src),
+                    ..
+                }
+                | ObjectKind::Audio {
+                    captions: Some(src),
+                    ..
+                } => editor.media_contains(src),
+                _ => false,
+            }),
+            "Select one video or audio that has captions",
+        ),
+        ContextOp::DeleteCaptions => need(
+            one(editor).is_some_and(|(_, o)| {
+                matches!(
+                    &o.kind,
+                    ObjectKind::Video {
+                        captions: Some(_),
+                        ..
+                    } | ObjectKind::Audio {
+                        captions: Some(_),
+                        ..
+                    }
+                )
+            }),
+            "Select one video or audio that has captions",
+        ),
+        ContextOp::AudioEditor => need(
+            one(editor).is_some_and(|(_, o)| {
+                matches!(&o.kind, ObjectKind::Audio { src, .. } if editor.media_contains(src))
+            }),
+            "Select one audio clip that has its file",
+        ),
+        ContextOp::VideoEditor => {
+            if cfg!(target_arch = "wasm32") || !editor.file_ops_available {
+                Err("Video editing needs the desktop app")
+            } else {
+                need(
+                    one(editor).is_some_and(|(_, o)| {
+                        matches!(&o.kind, ObjectKind::Video { src, .. } if editor.media_contains(src))
+                    }),
+                    "Select one video that has its file",
+                )
+            }
+        }
         ContextOp::TableHeaderRow
         | ContextOp::TableBandedRows
         | ContextOp::TableShading
@@ -968,6 +1019,36 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
                 editor.request(EditorRequest::ExportMedia { src });
             }
         }
+        ContextOp::AudioEditor => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                editor.open_audio_editor(&sid, &oid);
+            }
+        }
+        ContextOp::VideoEditor => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                editor.open_video_editor(&sid, &oid);
+            }
+        }
+        ContextOp::EditCaptions => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                editor.open_captions_editor(&sid, &oid);
+            }
+        }
+        ContextOp::ExportCaptions => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                crate::captions_editor::export_captions(editor, &sid, &oid, false);
+            }
+        }
+        ContextOp::DeleteCaptions => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                crate::captions_editor::delete_captions(editor, &sid, &oid);
+            }
+        }
         ContextOp::IconChange => {
             if let Some((slide, o)) = one(editor) {
                 let (slide, o) = (slide.id.clone(), o.clone());
@@ -1048,7 +1129,9 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::PictureShape
         | ContextOp::PictureBorder
         | ContextOp::PictureEffects
-        | ContextOp::ChangeShape => {}
+        | ContextOp::ChangeShape
+        | ContextOp::VideoShowMode
+        | ContextOp::MediaCompression => {}
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
             if let Some(t) = table(editor) {
                 let (key, n) = if op == ContextOp::TableDistributeRows {
@@ -1451,6 +1534,96 @@ pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
             editor.ui.table_pen.color = hex;
         }
     });
+}
+
+/// Video Tools › Show Video ▾.
+pub fn video_show_mode_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let ObjectKind::Video { new_window, .. } = &obj.kind else {
+        return;
+    };
+    let current = *new_window;
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    let choices: [(bool, &str); 2] = [(false, "On slide"), (true, "In new window")];
+    for (choice, label) in choices {
+        let selected = current == choice;
+        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        if selected {
+            button = button.shortcut_text("✓");
+        }
+        if ui.add(button).clicked() {
+            if !selected {
+                editor.run(
+                    "object.set_media",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "new_window": choice,
+                    }),
+                );
+            }
+            ui.close();
+        }
+    }
+}
+
+/// Video Tools › Compression ▾ / Audio Tools › Compression ▾.
+pub fn media_compression_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let current = match &obj.kind {
+        ObjectKind::Audio { compression, .. } | ObjectKind::Video { compression, .. } => {
+            *compression
+        }
+        _ => return,
+    };
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    let choices: [(Option<MediaCompression>, &str); 5] = [
+        (None, "Course setting (default)"),
+        (Some(MediaCompression::Original), "Original"),
+        (Some(MediaCompression::High), "High"),
+        (Some(MediaCompression::Standard), "Standard"),
+        (Some(MediaCompression::Light), "Light"),
+    ];
+    for (choice, label) in choices {
+        let selected = current == choice;
+        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        if selected {
+            button = button.shortcut_text("✓");
+        }
+        if ui.add(button).clicked() {
+            if !selected {
+                editor.run(
+                    "object.set_media",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "compression": crate::properties::media_compression_param(choice),
+                    }),
+                );
+            }
+            ui.close();
+        }
+    }
+}
+
+/// Video Tools / Audio Tools › Export Captions ▾.
+pub fn export_captions_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    if ui.button(crate::tl!("Export as WebVTT (.vtt)")).clicked() {
+        crate::captions_editor::export_captions(editor, &slide_id, &obj_id, false);
+        ui.close();
+    }
+    if ui.button(crate::tl!("Export as SRT (.srt)")).clicked() {
+        crate::captions_editor::export_captions(editor, &slide_id, &obj_id, true);
+        ui.close();
+    }
 }
 
 /// Cell Margins ▾: one preset on every side.

@@ -512,6 +512,8 @@ fn fixture_session() -> Session {
                 pause: false,
             }],
             poster: None,
+            compression: None,
+            new_window: false,
         },
         Rect {
             x: 200.0,
@@ -1447,6 +1449,15 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.set_media",
             json!({ "slide": "slide1", "object": "obj_video", "volume": 0.6 }),
+        ),
+        (
+            "media.apply_edits",
+            json!({
+                "slide": "slide1",
+                "object": "obj_video",
+                "src": "media/clip-edit-1.mp4",
+                "edits": [{ "op": "keep_range", "start_ms": 0, "end_ms": 1000 }]
+            }),
         ),
         (
             "video.add_cue",

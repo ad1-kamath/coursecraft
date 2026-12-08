@@ -16,19 +16,23 @@
 #![forbid(unsafe_code)]
 
 pub mod audio;
+pub mod edit;
 pub mod estimate;
 pub mod settings;
 
 pub use audio::{
     CodecError, Pcm, decode_pcm, decode_pcm_limited, header_duration_ms, reencode_audio,
 };
-pub use estimate::{EstimateItem, MediaKind, estimate};
+pub use edit::{AudioEditOp, apply_audio_edits, edit_audio_bytes, encode_pcm_wav};
+pub use estimate::{EstimateItem, MediaKind, estimate, estimate_one};
 
 pub use settings::{
     AudioCodec, AudioSettings, Channels, MaxSide, OutputQuality, PictureCodec, PictureSettings,
     Preset, VideoCodec, VideoQuality, VideoSettings,
 };
 
+#[cfg(test)]
+mod m85_edit_tests;
 #[cfg(test)]
 mod tests;
 

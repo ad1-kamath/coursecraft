@@ -451,19 +451,21 @@ layer shows only itself; the eye adds other layers by hand). Plan:
 stacked text, caps, underline styles, tab stops, columns, a wider symbol set (needs a bundled
 symbol font).
 
-## M40 Pictures, buttons and media polish (partly built; pictures and buttons in M83)
+## M40 Pictures, buttons and media polish (partly built; pictures and buttons in M83; media in M85)
 
 Built in M83: brightness and contrast, picture styles (designer frames and Classic looks), crop to
 shape, zoom picture, recolour photos, reset picture (extended for adjustments, reflection, soft
 edges and frames), reflection and soft edges on pictures, change shape, button icons (gallery,
 align, colour, remove), and button sets.
 
+Built in M85: audio and video editor beyond trim, captions add/export/delete, compression, video in a
+new window, and webcam recording.
+
 Built earlier: callout shapes, export picture/audio/video, On Click pre-filled, and a bundled
 open-licence icon set (Insert › Icons, Material Design icons).
 
-Still open here: reflection and soft edges on shapes, 3D picture effects, button borders, selection
-groups, audio and video editor beyond trim, captions add/export/delete, compression, video in a new
-window, and webcam recording.
+Still open here: reflection and soft edges on shapes, 3D picture effects, button borders, and
+selection groups.
 
 ## M41 Structure, masters and questions (planned)
 

@@ -19,7 +19,8 @@ use egui::{
 use crate::menu::shortcut_label;
 use crate::{
     ActiveArea, BottomTab, Editor, EditorRequest, NudgeBurst, PublishPhase, ZoomLevel, alt_text,
-    clipboard, document, find, menu, outline, record_narration, slides, spell_check, translate_ai,
+    audio_editor, captions_editor, clipboard, document, find, menu, outline, record_narration,
+    record_webcam, slides, spell_check, translate_ai, video_editor,
 };
 use serde_json::Value as Json;
 
@@ -553,6 +554,10 @@ impl Editor {
             || ui.captions.open
             || ui.speech.open
             || ui.record_narration.open
+            || ui.record_webcam.open
+            || ui.audio_editor.open
+            || ui.video_editor.open
+            || ui.captions_editor.open
             || ui.translate.open
             || ui.document.open
             || ui.prefs.open
@@ -961,6 +966,14 @@ impl Editor {
         translate_ai::consume_escape(self, ui.ctx());
         // Escape closes Record Narration, stopping capture and playback.
         record_narration::consume_escape(self, ui.ctx());
+        // Escape closes Record Webcam, stopping preview, capture and playback.
+        record_webcam::consume_escape(self, ui.ctx());
+        // Escape closes Audio Editor, stopping playback.
+        audio_editor::consume_escape(self, ui.ctx());
+        // Escape closes Video Editor, cancelling any active background save.
+        video_editor::consume_escape(self, ui.ctx());
+        // Escape closes Closed Captions Editor, stopping playback.
+        captions_editor::consume_escape(self, ui.ctx());
 
         // Course map toggle comes before the registry shortcuts: egui
         // matches Ctrl+M logically (extra Shift ignored), so the

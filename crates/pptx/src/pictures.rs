@@ -412,6 +412,8 @@ pub(crate) fn process_picture(
                     trim: None,
                     cues: Vec::new(),
                     poster: poster_src,
+                    compression: None,
+                    new_window: false,
                 },
                 frame,
                 timing: Timing::default(),

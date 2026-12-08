@@ -151,6 +151,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     }
     check_decorative_triggers(cx, slide);
     check_zoomable_pictures(cx, slide);
+    check_video_new_window(cx, slide);
     check_button_sets(cx, slide);
 }
 
@@ -173,6 +174,37 @@ fn check_zoomable_pictures(cx: &mut Ctx<'_>, slide: &Slide) {
         } else if slide.interactive_group_of_object(&object.id).is_some() {
             cx.warn(format!(
                 "Picture {:?} is zoomable but belongs to an interactive group, so a click acts on the group and the picture does not zoom. Ungroup it or turn Zoom Picture off.",
+                object.id
+            ));
+        }
+    }
+}
+
+/// Warns when a video set to play in a new window cannot open: a decorative video
+/// is out of the keyboard order, and a video in an interactive group answers to the group.
+fn check_video_new_window(cx: &mut Ctx<'_>, slide: &Slide) {
+    for object in slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+    {
+        if !matches!(
+            object.kind,
+            ObjectKind::Video {
+                new_window: true,
+                ..
+            }
+        ) {
+            continue;
+        }
+        if object.decorative {
+            cx.warn(format!(
+                "Video {:?} is set to play in a new window but marked decorative, so it cannot open. Keyboard and screen-reader users cannot reach a decorative video; remove decorative or turn Show Video: In New Window off.",
+                object.id
+            ));
+        } else if slide.interactive_group_of_object(&object.id).is_some() {
+            cx.warn(format!(
+                "Video {:?} is set to play in a new window but belongs to an interactive group, so a click acts on the group and the video does not open. Ungroup it or turn Show Video: In New Window off.",
                 object.id
             ));
         }

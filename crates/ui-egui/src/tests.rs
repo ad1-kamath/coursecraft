@@ -15891,7 +15891,18 @@ fn inspector_lists_cues_and_adds_one_at_the_playhead() {
     harness.editor.ui.timeline.playhead_ms = 2000;
     harness.idle_frame();
     assert!(harness.find_text("Cues").is_some());
-    let add = harness.find_text("Add cue").expect("add cue button");
+    let panel = harness.right_panel_rect();
+    for _ in 0..8 {
+        if let Some(pos) = harness.find_text_in("Add cue", panel)
+            && pos.y + 12.0 < panel.max.y
+        {
+            break;
+        }
+        harness.scroll_over(panel.center(), -120.0);
+    }
+    let add = harness
+        .find_text_in("Add cue", panel)
+        .expect("add cue button");
     harness.click_at(add);
     harness.idle_frame();
     let slide = harness.editor.session.course.slide("s1").expect("slide");
@@ -15929,8 +15940,17 @@ fn add_question_here_creates_a_layer_and_trigger_form_lists_video_cues() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 2500;
     harness.idle_frame();
+    let panel = harness.right_panel_rect();
+    for _ in 0..8 {
+        if let Some(pos) = harness.find_text_in("Add question here", panel)
+            && pos.y + 12.0 < panel.max.y
+        {
+            break;
+        }
+        harness.scroll_over(panel.center(), -120.0);
+    }
     let add = harness
-        .find_text("Add question here")
+        .find_text_in("Add question here", panel)
         .expect("add question button");
     harness.click_at(add);
     harness.idle_frame();
@@ -16289,7 +16309,18 @@ fn timeline_cue_at_playhead_reads_the_playhead_the_author_sees() {
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 3000;
     harness.idle_frame();
-    let add = harness.find_text("Add cue").expect("add cue button");
+    let panel = harness.right_panel_rect();
+    for _ in 0..8 {
+        if let Some(pos) = harness.find_text_in("Add cue", panel)
+            && pos.y + 12.0 < panel.max.y
+        {
+            break;
+        }
+        harness.scroll_over(panel.center(), -120.0);
+    }
+    let add = harness
+        .find_text_in("Add cue", panel)
+        .expect("add cue button");
     harness.click_at(add);
     harness.idle_frame();
     let slide = harness.editor.session.course.slide("s1").expect("slide");

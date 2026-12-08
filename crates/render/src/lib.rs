@@ -85,6 +85,8 @@ mod m83c_button_icon_tests;
 #[cfg(test)]
 mod m83c_zoom_tests;
 #[cfg(test)]
+mod m85_video_window_tests;
+#[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
 mod outline_tests;
@@ -203,6 +205,6 @@ pub use text_layout::{
 pub use ticker::Ticker;
 pub use view::{
     LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideView, ValueDrag,
-    ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout, hit_test, lightbox_box_rect, lightbox_close_rect,
-    paint_transition, zoom_layout, zoom_picture_rect,
+    VideoWindowLayout, ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout, hit_test, lightbox_box_rect,
+    lightbox_close_rect, paint_transition, video_window_layout, zoom_layout, zoom_picture_rect,
 };

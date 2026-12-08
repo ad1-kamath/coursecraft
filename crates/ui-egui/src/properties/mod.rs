@@ -13,7 +13,8 @@ use self::inputs::{
 };
 use self::media::{
     CropAction, ImagePropTarget, commit_web_folder, handle_image_actions, is_loaded_image,
-    show_captions_row, show_image_properties, show_media_trim_row, show_media_volume_row,
+    show_captions_row, show_image_properties, show_media_compression_row, show_media_trim_row,
+    show_media_volume_row,
 };
 use self::shape_text::{
     TextControlsOptions, effects_hidden_reason, fill_style_json, outline_json, shape_fill_rows,
@@ -24,7 +25,7 @@ use self::shape_text::{
 use self::slide::{show_animate_tab, show_course_tab, show_slide_tab};
 use self::table_chart::show_table_controls;
 pub(crate) use inputs::input_patch;
-pub(crate) use media::{format_clip_time, parse_clip_time};
+pub(crate) use media::{format_clip_time, media_compression_param, parse_clip_time};
 pub use shape_text::{PendingCaretStyle, show_shape_style_panel, show_text_panel};
 pub(crate) use shape_text::{
     effects_tri_for_range, run_at_caret, style_at_cursor, style_for_range, style_tri_for_range,
@@ -4695,7 +4696,10 @@ fn show_object_properties(
     let mut font_requests: Vec<crate::EditorRequest> = Vec::new();
     let mut replace_image_requested = false;
     let mut replace_audio_requested = false;
+    let mut edit_audio_requested = false;
+    let mut edit_video_requested = false;
     let mut replace_video_requested = false;
+    let mut edit_captions_requested = false;
     let mut pick_captions_requested = false;
     let mut generate_captions_requested = false;
     let mut reset_natural_size_src: Option<String> = None;
@@ -4733,6 +4737,15 @@ fn show_object_properties(
         ObjectKind::Image { src, .. } => is_loaded_image(&editor.media_cache, src),
         _ => false,
     };
+    let audio_source_ok = matches!(
+        &obj.kind,
+        ObjectKind::Audio { src, .. } if editor.media_contains(src)
+    );
+    let video_source_ok = matches!(
+        &obj.kind,
+        ObjectKind::Video { src, .. } if editor.media_contains(src)
+    );
+    let desktop_video_edit = editor.file_ops_available && !cfg!(target_arch = "wasm32");
     let caption_source_ok = match &obj.kind {
         ObjectKind::Audio { src, .. } | ObjectKind::Video { src, .. } => editor
             .media
@@ -5790,7 +5803,7 @@ fn show_object_properties(
             captions,
             volume,
             trim,
-            ..
+            compression,
         } => {
             let p = coursecraft_render::palette(ui.ctx());
             inspector_row(ui, "Src", |ui| {
@@ -5838,6 +5851,7 @@ fn show_object_properties(
 
             show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
             show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
+            show_media_compression_row(ui, &slide.id, &obj.id, *compression, &mut action_to_run);
 
             inspector_row(ui, "Captions", |ui| {
                 show_captions_row(
@@ -5847,6 +5861,7 @@ fn show_object_properties(
                     &obj.id,
                     captions,
                     caption_source_ok,
+                    &mut edit_captions_requested,
                     &mut pick_captions_requested,
                     &mut generate_captions_requested,
                     &mut action_to_run,
@@ -5854,9 +5869,21 @@ fn show_object_properties(
             });
 
             inspector_row(ui, "", |ui| {
-                if ui.button(tl!("Replace audio…")).clicked() {
-                    replace_audio_requested = true;
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tl!("Replace audio…")).clicked() {
+                        replace_audio_requested = true;
+                    }
+                    let edit_resp =
+                        ui.add_enabled(audio_source_ok, egui::Button::new(tl!("Edit audio…")));
+                    if edit_resp.clicked() {
+                        edit_audio_requested = true;
+                    }
+                    if !audio_source_ok {
+                        edit_resp.on_disabled_hover_text(tl!(
+                            "Audio file not found in the media library"
+                        ));
+                    }
+                });
             });
         }
         ObjectKind::Video {
@@ -5866,6 +5893,8 @@ fn show_object_properties(
             cues,
             volume,
             trim,
+            compression,
+            new_window,
             ..
         } => {
             let p = coursecraft_render::palette(ui.ctx());
@@ -5912,8 +5941,23 @@ fn show_object_properties(
                 }
             });
 
+            inspector_row(ui, "Show in new window", |ui| {
+                let mut show_new_window = *new_window;
+                if ui.checkbox(&mut show_new_window, "").changed() {
+                    action_to_run = Some((
+                        "object.set_media",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "new_window": show_new_window,
+                        }),
+                    ));
+                }
+            });
+
             show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
             show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
+            show_media_compression_row(ui, &slide.id, &obj.id, *compression, &mut action_to_run);
 
             inspector_row(ui, "Captions", |ui| {
                 show_captions_row(
@@ -5923,6 +5967,7 @@ fn show_object_properties(
                     &obj.id,
                     captions,
                     caption_source_ok,
+                    &mut edit_captions_requested,
                     &mut pick_captions_requested,
                     &mut generate_captions_requested,
                     &mut action_to_run,
@@ -6036,9 +6081,24 @@ fn show_object_properties(
             ui.add_space(6.0);
 
             inspector_row(ui, "", |ui| {
-                if ui.button(tl!("Replace video…")).clicked() {
-                    replace_video_requested = true;
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tl!("Replace video…")).clicked() {
+                        replace_video_requested = true;
+                    }
+                    let can_edit = desktop_video_edit && video_source_ok;
+                    let edit_resp = ui.add_enabled(can_edit, egui::Button::new(tl!("Edit video…")));
+                    if edit_resp.clicked() {
+                        edit_video_requested = true;
+                    }
+                    if !desktop_video_edit {
+                        edit_resp
+                            .on_disabled_hover_text(tl!("Video editing needs the desktop app"));
+                    } else if !video_source_ok {
+                        edit_resp.on_disabled_hover_text(tl!(
+                            "Video file not found in the media library"
+                        ));
+                    }
+                });
             });
             if let Some(err) = video_preview_error {
                 ui.colored_label(p.danger, err);
@@ -6721,8 +6781,17 @@ fn show_object_properties(
         reset_natural_size_src,
         actions_to_run,
     );
+    if edit_captions_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_captions_editor(&editor.selection.slide.clone(), &object);
+    }
     if generate_captions_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_captions_dialog(&editor.selection.slide.clone(), &object);
+    }
+    if edit_audio_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_audio_editor(&editor.selection.slide.clone(), &object);
+    }
+    if edit_video_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_video_editor(&editor.selection.slide.clone(), &object);
     }
     match crop_action {
         CropAction::None => {}

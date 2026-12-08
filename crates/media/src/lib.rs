@@ -42,7 +42,7 @@ pub use picture::{
     MAX_REENCODE_PIXELS, MAX_SHRINK_PIXELS, PictureTarget, ReencodedPicture, ShrunkPicture,
     fit_to_limits, fit_within, reencode_picture, resize_rgba, shrink_to_limits,
 };
-pub use srt::{parse_srt, tidy_cues, to_webvtt};
+pub use srt::{parse_srt, tidy_cues, to_srt, to_webvtt};
 pub use svg::{MAX_SVG_BYTES, MAX_SVG_ELEMENTS, MAX_SVG_TEXT_CHARS, decode_svg, svg_natural_size};
 pub use webvtt::{CaptionError, Cue, cue_text_at, parse_webvtt};
 

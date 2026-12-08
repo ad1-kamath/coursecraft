@@ -19,12 +19,16 @@ mod commands;
 mod connectors;
 pub mod course_report;
 mod delta;
+pub mod media_edit;
 pub mod pretend_lms;
 pub mod slide_size;
 #[cfg(debug_assertions)]
 pub mod test_counts;
 
 pub use connectors::reroute_connectors;
+#[cfg(not(target_arch = "wasm32"))]
+pub use media_edit::render_video_edits;
+pub use media_edit::{edited_asset_name, render_audio_edits};
 
 use std::collections::VecDeque;
 
@@ -988,6 +992,12 @@ mod m83_picture_style_tests;
 mod m83b_bullet_tests;
 #[cfg(test)]
 mod m83c_tests;
+#[cfg(test)]
+mod m85_compression_tests;
+#[cfg(test)]
+mod m85_media_edit_tests;
+#[cfg(test)]
+mod m85_video_window_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

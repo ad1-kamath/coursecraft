@@ -62,6 +62,14 @@ pub trait RecorderBackend: Send {
     fn level(&self) -> f32;
     /// Recorded length in milliseconds.
     fn elapsed_ms(&self) -> u64;
+    /// Input stream sample rate in Hz.
+    fn sample_rate(&self) -> u32 {
+        48_000
+    }
+    /// Input stream channel count.
+    fn channels(&self) -> u16 {
+        1
+    }
     /// Stop capturing and return the take.
     fn stop(self: Box<Self>) -> Result<Recording, RecordError>;
 }
@@ -336,6 +344,14 @@ impl RecorderBackend for Recorder {
             .saturating_mul(1000)
             .checked_div(per_second)
             .unwrap_or(0)
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    fn channels(&self) -> u16 {
+        self.channels
     }
 
     fn stop(self: Box<Self>) -> Result<Recording, RecordError> {

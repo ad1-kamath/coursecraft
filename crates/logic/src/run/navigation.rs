@@ -100,6 +100,7 @@ impl<'c> Player<'c> {
             self.save_current_slide();
         }
         self.entered = true;
+        self.drop_video_window(false, out);
         // Slide exit: every playing or paused media object gets Media { Stop },
         // emitted before slide_entered of the next slide.
         let to_stop: Vec<String> = self.st.media_playback.keys().cloned().collect();
@@ -115,6 +116,7 @@ impl<'c> Player<'c> {
         self.st.cue_progress.clear();
         self.st.cue_held.clear();
         self.st.cue_layers.clear();
+        self.resume_background_paused_by_video_window(out);
 
         self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
@@ -294,6 +296,7 @@ impl<'c> Player<'c> {
                 warn(out, "cannot open a lightbox on the current slide");
                 return;
             }
+            self.drop_video_window(false, out);
             // Pause the base media but remember that it was playing, so closing
             // can resume exactly those objects.
             for (object, state) in &self.st.media_playback {
@@ -304,6 +307,8 @@ impl<'c> Player<'c> {
                     });
                 }
             }
+            self.resume_media_paused_by_video_window(false, out);
+            self.resume_background_paused_by_video_window(out);
             let lb = Lightbox {
                 slide: idx,
                 base_slide: self.st.slide,
@@ -342,6 +347,7 @@ impl<'c> Player<'c> {
                 warn(out, "cannot open a lightbox on the slide under the box");
                 return;
             }
+            self.drop_video_window(false, out);
             // Replacing: close the old box's media but keep the saved base.
             let old = self
                 .st
@@ -355,6 +361,7 @@ impl<'c> Player<'c> {
                     op: MediaOp::Stop,
                 });
             }
+            self.resume_background_paused_by_video_window(out);
             if let Some(old) = old {
                 out.push(Effect::LightboxClosed { slide: old });
             }
@@ -485,6 +492,7 @@ impl<'c> Player<'c> {
         let Some(lb) = self.st.lightbox.take() else {
             return;
         };
+        self.drop_video_window(false, out);
         // The slide inside the box exits: stop everything it was playing.
         for object in self.st.media_playback.keys().cloned().collect::<Vec<_>>() {
             out.push(Effect::Media {
@@ -528,6 +536,7 @@ impl<'c> Player<'c> {
         self.st.cue_layers = lb.base_cue_layers;
         self.check_intersections(&mut Queue::new());
         if resume_media {
+            self.resume_background_paused_by_video_window(out);
             let playing: Vec<String> = self
                 .st
                 .media_playback

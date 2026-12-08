@@ -250,6 +250,7 @@ pub enum UiAction {
     Video,
     Audio,
     RecordNarration,
+    RecordWebcam,
     WebObject,
     Lottie,
     /// Insert ▸ Icons: open the icon library picker.
@@ -454,7 +455,21 @@ pub enum ContextOp {
     PictureZoom,
     /// Save the selected picture, video or audio file to disk.
     ExportMedia,
+    /// Open the Audio Editor window for the selected audio clip.
+    AudioEditor,
+    /// Open the Video Editor window for the selected video clip.
+    VideoEditor,
+    /// Video Tools › Show Video ▾ (On slide / In new window).
+    VideoShowMode,
+    /// Video Tools / Audio Tools › Compression ▾.
+    MediaCompression,
+    /// Open the Closed Captions editor for the selected audio or video clip.
+    EditCaptions,
     ImportCaptions,
+    /// Export closed captions as WebVTT or SRT.
+    ExportCaptions,
+    /// Remove closed captions from the selected audio or video clip.
+    DeleteCaptions,
     TableHeaderRow,
     TableBandedRows,
     /// Shading: the last colour on the selected cell (or the whole table).
@@ -580,6 +595,12 @@ pub enum UiMenu {
     PictureEffects,
     /// Shape Format › Change Shape ▾.
     ChangeShape,
+    /// Video Tools › Show Video ▾.
+    VideoShowMode,
+    /// Video Tools / Audio Tools › Compression ▾.
+    MediaCompression,
+    /// Video Tools / Audio Tools › Export Captions ▾.
+    ExportCaptions,
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
@@ -1244,12 +1265,15 @@ const VIDEO_MENU: &[Item] = &[
         Small,
         Ui(UiAction::WebObject),
     ),
-    item(
-        "video.webcam",
-        "Record Webcam",
-        Icon::VideoCamera,
-        Small,
-        NotYet("webcam recording"),
+    helped(
+        item(
+            "video.webcam",
+            "Record Webcam…",
+            Icon::VideoCamera,
+            Small,
+            Ui(UiAction::RecordWebcam),
+        ),
+        "Record video from your camera onto this slide.",
     ),
     item(
         "video.library",
@@ -3315,12 +3339,15 @@ const VIDEO_OPTIONS: &[Group] = &[
                 LargeSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "video_opt.editor",
-                "Video Editor",
-                Icon::FilmStrip,
-                Large,
-                NotYet(WIRING_MEDIA),
+            helped(
+                item(
+                    "video_opt.editor",
+                    "Video Editor",
+                    Icon::FilmStrip,
+                    Large,
+                    ctx(ContextOp::VideoEditor),
+                ),
+                "Trim, cut, crop or adjust the video's audio.",
             ),
             helped(
                 item(
@@ -3342,12 +3369,16 @@ const VIDEO_OPTIONS: &[Group] = &[
                 ),
                 "Save the video file to your computer.",
             ),
-            item(
-                "video_opt.show",
-                "Show Video",
-                Icon::Monitor,
-                SmallSplit,
-                NotYet("playing video in a new window"),
+            helped(
+                split(
+                    "video_opt.show",
+                    "Show Video",
+                    Icon::Monitor,
+                    SmallSplit,
+                    ctx(ContextOp::VideoShowMode),
+                    Menu::Ui(UiMenu::VideoShowMode),
+                ),
+                "Play the video on the slide or in a larger overlay window.",
             ),
             item(
                 "video_opt.play_mode",
@@ -3363,12 +3394,16 @@ const VIDEO_OPTIONS: &[Group] = &[
                 SmallSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "video_opt.compression",
-                "Compression",
-                Icon::ArrowsIn,
-                SmallSplit,
-                NotYet("media compression settings"),
+            helped(
+                split(
+                    "video_opt.compression",
+                    "Compression",
+                    Icon::ArrowsIn,
+                    SmallSplit,
+                    ctx(ContextOp::MediaCompression),
+                    Menu::Ui(UiMenu::MediaCompression),
+                ),
+                "Choose publish compression for this clip, or follow the course setting.",
             ),
         ],
     },
@@ -3376,16 +3411,49 @@ const VIDEO_OPTIONS: &[Group] = &[
         id: "video_captions",
         label: "Closed Captions",
         launcher: None,
-        items: &[helped(
-            item(
-                "video_opt.captions",
-                "Import Captions",
-                Icon::Subtitles,
-                Large,
-                ctx(ContextOp::ImportCaptions),
+        items: &[
+            helped(
+                item(
+                    "video_opt.captions",
+                    "Add Captions",
+                    Icon::Subtitles,
+                    Large,
+                    ctx(ContextOp::EditCaptions),
+                ),
+                "Add or edit closed captions for this clip.",
             ),
-            "Add captions from a WebVTT or SRT file.",
-        )],
+            helped(
+                item(
+                    "video_opt.import_captions",
+                    "Import Captions",
+                    Icon::UploadSimple,
+                    Small,
+                    ctx(ContextOp::ImportCaptions),
+                ),
+                "Add captions from a WebVTT or SRT file.",
+            ),
+            helped(
+                split(
+                    "video_opt.export_captions",
+                    "Export Captions",
+                    Icon::Export,
+                    SmallSplit,
+                    ctx(ContextOp::ExportCaptions),
+                    Menu::Ui(UiMenu::ExportCaptions),
+                ),
+                "Save captions as a WebVTT or SRT file.",
+            ),
+            helped(
+                item(
+                    "video_opt.delete_captions",
+                    "Delete Captions",
+                    Icon::Trash,
+                    Small,
+                    ctx(ContextOp::DeleteCaptions),
+                ),
+                "Remove closed captions from this clip.",
+            ),
+        ],
     },
     PUBLISH,
 ];
@@ -3415,12 +3483,15 @@ const AUDIO_OPTIONS: &[Group] = &[
                 LargeSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "audio_opt.editor",
-                "Audio Editor",
-                Icon::Headphones,
-                Large,
-                NotYet(WIRING_MEDIA),
+            helped(
+                item(
+                    "audio_opt.editor",
+                    "Audio Editor",
+                    Icon::Headphones,
+                    Large,
+                    ctx(ContextOp::AudioEditor),
+                ),
+                "Trim, cut, fade, adjust volume or insert silence.",
             ),
             helped(
                 item(
@@ -3442,12 +3513,16 @@ const AUDIO_OPTIONS: &[Group] = &[
                 ),
                 "Save the audio file to your computer.",
             ),
-            item(
-                "audio_opt.compression",
-                "Compression",
-                Icon::ArrowsIn,
-                SmallSplit,
-                NotYet("media compression settings"),
+            helped(
+                split(
+                    "audio_opt.compression",
+                    "Compression",
+                    Icon::ArrowsIn,
+                    SmallSplit,
+                    ctx(ContextOp::MediaCompression),
+                    Menu::Ui(UiMenu::MediaCompression),
+                ),
+                "Choose publish compression for this clip, or follow the course setting.",
             ),
         ],
     },
@@ -3455,16 +3530,49 @@ const AUDIO_OPTIONS: &[Group] = &[
         id: "audio_captions",
         label: "Closed Captions",
         launcher: None,
-        items: &[helped(
-            item(
-                "audio_opt.captions",
-                "Import Captions",
-                Icon::Subtitles,
-                Large,
-                ctx(ContextOp::ImportCaptions),
+        items: &[
+            helped(
+                item(
+                    "audio_opt.captions",
+                    "Add Captions",
+                    Icon::Subtitles,
+                    Large,
+                    ctx(ContextOp::EditCaptions),
+                ),
+                "Add or edit closed captions for this clip.",
             ),
-            "Add captions from a WebVTT or SRT file.",
-        )],
+            helped(
+                item(
+                    "audio_opt.import_captions",
+                    "Import Captions",
+                    Icon::UploadSimple,
+                    Small,
+                    ctx(ContextOp::ImportCaptions),
+                ),
+                "Add captions from a WebVTT or SRT file.",
+            ),
+            helped(
+                split(
+                    "audio_opt.export_captions",
+                    "Export Captions",
+                    Icon::Export,
+                    SmallSplit,
+                    ctx(ContextOp::ExportCaptions),
+                    Menu::Ui(UiMenu::ExportCaptions),
+                ),
+                "Save captions as a WebVTT or SRT file.",
+            ),
+            helped(
+                item(
+                    "audio_opt.delete_captions",
+                    "Delete Captions",
+                    Icon::Trash,
+                    Small,
+                    ctx(ContextOp::DeleteCaptions),
+                ),
+                "Remove closed captions from this clip.",
+            ),
+        ],
     },
     PUBLISH,
 ];

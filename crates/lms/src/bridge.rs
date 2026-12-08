@@ -748,6 +748,8 @@ impl LmsBridge {
                 | Effect::MarkerClosed { .. }
                 | Effect::ZoomOpened { .. }
                 | Effect::ZoomClosed { .. }
+                | Effect::VideoWindowOpened { .. }
+                | Effect::VideoWindowClosed { .. }
                 | Effect::TimerStarted { .. }
                 | Effect::TimerPaused { .. }
                 | Effect::TimerEnded { .. }

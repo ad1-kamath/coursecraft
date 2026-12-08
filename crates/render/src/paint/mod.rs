@@ -37,9 +37,8 @@ use effects::{
     active_max_effect_layers, effect_copies, expand_clamped, paint_shape_effect,
     paint_shape_outline_effect, paint_text_effect,
 };
-use shapes::{
-    image_target_px, paint_gradient_fill, paint_path, paint_path_silhouette, paint_picture_fill,
-};
+pub(crate) use shapes::image_target_px;
+use shapes::{paint_gradient_fill, paint_path, paint_path_silhouette, paint_picture_fill};
 
 const DIM_FACTOR: f32 = 0.35;
 pub const DEFAULT_BACKGROUND_COLOR: egui::Color32 = egui::Color32::WHITE;
@@ -634,9 +633,12 @@ fn run_has_volatile_media(run: &[DrawItem], media_source: Option<&dyn MediaSourc
             matches!(src_provider.get(src), crate::media::MediaFetch::Pending)
         }
         Visual::Video {
-            poster, playing, ..
+            poster,
+            playing,
+            new_window,
+            ..
         } => {
-            *playing
+            (*playing && !*new_window)
                 || poster.as_deref().is_some_and(|p| {
                     matches!(src_provider.get(p), crate::media::MediaFetch::Pending)
                 })
@@ -1945,25 +1947,30 @@ fn paint_single_item(
             playing,
             held,
             show_placeholder,
+            new_window,
         } => {
-            // Desktop playback: draw the newest decoded frame as a texture
-            // when one exists, with the poster as the fallback.
+            // Desktop playback: for inline video, draw the newest decoded frame
+            // when one exists, with the poster as the fallback. When `new_window`
+            // is true, always show the poster (or dark rounded placeholder) with a
+            // centred play badge so the learner sees it opens on activation.
             let mut drawn_frame = false;
             if let Some((cache, source)) = media.as_mut() {
-                let object = match &item.hit {
-                    Hit::Object(id) => Some(id.clone()),
-                    _ => None,
-                };
-                if let Some(object) = object
-                    && let Some(frame) = source.video_frame(&object)
-                    && let Some(view) = cache.video_texture(painter.ctx(), &object, &frame)
-                    && let MediaView::Ready { texture, size } = view
-                {
-                    let tex_size = (size[0] as f32, size[1] as f32);
-                    if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
-                        let tint = apply_dim(Color32::WHITE, item.dimmed, op);
-                        item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
-                        drawn_frame = true;
+                if !*new_window {
+                    let object = match &item.hit {
+                        Hit::Object(id) => Some(id.clone()),
+                        _ => None,
+                    };
+                    if let Some(object) = object
+                        && let Some(frame) = source.video_frame(&object)
+                        && let Some(view) = cache.video_texture(painter.ctx(), &object, &frame)
+                        && let MediaView::Ready { texture, size } = view
+                    {
+                        let tex_size = (size[0] as f32, size[1] as f32);
+                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                            let tint = apply_dim(Color32::WHITE, item.dimmed, op);
+                            item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
+                            drawn_frame = true;
+                        }
                     }
                 }
                 if !drawn_frame && let Some(poster_src) = poster {
@@ -1982,19 +1989,24 @@ fn paint_single_item(
             }
             if !drawn_frame {
                 let bg = apply_dim(Color32::from_rgb(0x1A, 0x1A, 0x1A), item.dimmed, op);
-                item_painter.rect_filled(screen_rect, CornerRadius::ZERO, bg);
+                let rounding = if *new_window {
+                    CornerRadius::same((6.0 * scale).clamp(0.0, 255.0).round() as u8)
+                } else {
+                    CornerRadius::ZERO
+                };
+                item_painter.rect_filled(screen_rect, rounding, bg);
                 let border = apply_dim(Color32::from_rgb(0x33, 0x33, 0x33), item.dimmed, op);
                 let stroke_w = (1.0 * scale).max(1.0);
                 item_painter.rect_stroke(
                     screen_rect,
-                    CornerRadius::ZERO,
+                    rounding,
                     Stroke::new(stroke_w, border),
                     StrokeKind::Inside,
                 );
             }
 
             // Poster text (on editor canvas) or plain error message if preview decode failed.
-            let error_text = if drawn_frame {
+            let error_text = if drawn_frame || *new_window {
                 None
             } else {
                 media.as_ref().and_then(|(_, source)| {
@@ -2016,14 +2028,22 @@ fn paint_single_item(
             let center = screen_rect.center();
             let play_radius = (24.0 * scale).min(screen_rect.height() * 0.25).max(4.0);
             let icon_offset_y = if label.is_some() { 12.0 * scale } else { 0.0 };
-            if !*playing && !*held {
+            if *new_window || (!*playing && !*held) {
                 let icon_center = pos2(center.x, center.y - icon_offset_y);
                 let circle_color = apply_dim(
-                    Color32::from_rgba_unmultiplied(0, 0, 0, 140),
+                    Color32::from_rgba_unmultiplied(0, 0, 0, if *new_window { 170 } else { 140 }),
                     item.dimmed,
                     op,
                 );
                 item_painter.circle_filled(icon_center, play_radius, circle_color);
+                if *new_window {
+                    let ring_color = apply_dim(Color32::from_white_alpha(200), item.dimmed, op);
+                    item_painter.circle_stroke(
+                        icon_center,
+                        play_radius,
+                        Stroke::new((1.5 * scale).max(1.0), ring_color),
+                    );
+                }
 
                 let tri_size = play_radius * 0.5;
                 let tri_points = vec![

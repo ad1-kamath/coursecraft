@@ -80,7 +80,7 @@ Course
 | `text` | `text`, `style {font, size, color, bold, italic?, underline?, strikethrough?, baseline?, letter_spacing?, align?, valign?, wrap?, insets?, direction?}`, `runs? [{text, bold?, italic?, underline?, strikethrough?, baseline?, letter_spacing?, size?, color?, font?, link?, highlight?, shadow?}]`, `paragraphs? [Paragraph]`, `autofit?`, `outline? {color, width, dash?}`, `point_text?` |
 | `shape` | `shape` (see [Shapes](#shapes)), `fill`, `fill_style?`, `outline? {color, width, dash?}`, `text? {text, style, runs?, paragraphs?, autofit?}`, `adjust? [number]` |
 | `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments"), `reflection?`, `soft_edge?` (see "Reflection and soft edge"), `frame?` (see "Picture frames"), `zoomable?` (bool, omitted when false: the learner can enlarge the picture, see "Zoom picture" in `docs/spec/triggers.md`) |
-| `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
+| `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `compression?` (`original` \| `high` \| `standard` \| `light`), `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only), `new_window?` (video only, bool, omitted when false: plays in a modal overlay window instead of inline, see "Video in a new window" in `docs/spec/triggers.md`) |
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |
 | `text_entry` | `variable`, `placeholder?`, `multiline?`, `max_chars?` (default 0 = no limit, at most 10000) |
@@ -122,7 +122,20 @@ Audio and video objects may carry `volume` and `trim`; both are omitted from JSO
 - `volume` is a finite number in `0.0..=1.0`, default `1.0`. An absent value means full volume. A non-finite or out-of-range value is a validation error, not repaired.
 - `trim` has `start_ms` and an optional `end_ms`, both at most 86400000 (24 hours). `end_ms` is omitted for "to the end of the file"; when present it must be greater than `start_ms`.
 - Trim times are in file time. A trimmed object starts at `start_ms`; the host sees `media_seek { object, ms: start_ms }` after the runtime's `media { Play }`, and playback ends when the host reports `media_time` at or past `end_ms`. Cue points also stay in file time. See [triggers.md](triggers.md#media).
-- `object.set_media` takes `{slide, object, volume?, trim?}` and is one undo step. Absent fields keep their value and `trim: null` clears it. It refuses objects that are not audio or video.
+- `object.set_media` takes `{slide, object, volume?, trim?, compression?, new_window?}` and is one undo step. Absent fields keep their value, `trim: null` clears trim, `compression: null` or `"course"` resets compression to the course's output quality setting (`"original"`, `"high"`, `"standard"`, or `"light"` overrides it for this clip), and `new_window` (`bool`, video only; refused on audio) sets whether the video plays in a modal overlay window. It refuses objects that are not audio or video.
+
+### Media edits
+
+Destructive audio and video editing takes a list of `MediaEdit` operations (`op`-tagged JSON, unknown fields rejected) and writes a new asset while keeping the original in the store so undo restores it:
+
+- `{"op": "keep_range", "start_ms", "end_ms"}`: trim to `[start_ms, end_ms)`.
+- `{"op": "cut_range", "start_ms", "end_ms"}`: delete `[start_ms, end_ms)` and splice the remainder (cannot delete the whole clip).
+- `{"op": "insert_silence", "at_ms", "duration_ms"}`: insert silence at `at_ms` (audio only; `1..=300000` ms, up to 5 minutes per op).
+- `{"op": "fade_in", "start_ms", "end_ms"}` / `{"op": "fade_out", "start_ms", "end_ms"}`: linear gain ramp (`0.0 -> 1.0` or `1.0 -> 0.0`) across `[start_ms, end_ms)`.
+- `{"op": "volume", "start_ms"?, "end_ms"?, "gain"}`: multiply amplitude by finite linear `gain` (`0.0..=4.0`), either across the whole clip (both times omitted) or over `[start_ms, end_ms)`.
+- `{"op": "crop", "rect": {x, y, w, h}}`: normalised `0.0..=1.0` crop window (`w > 0`, `h > 0`, `x + w <= 1`, `y + h <= 1`; video only).
+
+Caps (`coursecraft-course`): at most 64 operations per request (`MAX_MEDIA_EDITS`), maximum clip duration 60 minutes (`MAX_MEDIA_EDIT_DURATION_MS = 3_600_000` ms), maximum inserted silence 5 minutes (`MAX_SILENCE_MS = 300_000` ms), and maximum gain `4.0` (`MAX_GAIN`). Sequential ranges are validated against the running clip duration as each `keep_range`, `cut_range`, and `insert_silence` transforms it.
 
 ### Background audio
 

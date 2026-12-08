@@ -73,6 +73,8 @@ pub enum ChromeButton {
     CloseLightbox,
     /// The × button on an enlarged picture.
     CloseZoom,
+    /// The × button on a video opened in a new window.
+    CloseVideoWindow,
 }
 
 /// A chrome preference change that the frame applies after the focus update.
@@ -481,6 +483,10 @@ pub(crate) fn build_list_with_visibility(
     if player.zoomed_object().is_some() {
         return vec![FocusTarget::Chrome(ChromeButton::CloseZoom)];
     }
+    // A video opened in a new window is modal: the close button is the only stop.
+    if player.video_window_object().is_some() {
+        return vec![FocusTarget::Chrome(ChromeButton::CloseVideoWindow)];
+    }
     if drawer_open && !player.lightbox_open() {
         return drawer_targets(player, drawer, visibility.can_restart);
     }
@@ -834,6 +840,10 @@ pub struct FocusManager {
     zoom_open: bool,
     /// The picture focus returns to when the enlarged view closes.
     zoom_return: Option<FocusTarget>,
+    /// Whether a video window was open on the last rebuild.
+    video_window_open: bool,
+    /// The video object focus returns to when the video window closes.
+    video_window_return: Option<FocusTarget>,
     /// One-shot announcement queued by keyboard activation (e.g. marker cap reached).
     pending_announcement: Option<String>,
 }
@@ -1433,6 +1443,9 @@ impl FocusManager {
         let zoomed = player.zoomed_object().map(str::to_owned);
         let zoom_opened = zoomed.is_some() && !self.zoom_open;
         let zoom_closed = zoomed.is_none() && self.zoom_open;
+        let video_window = player.video_window_object().map(str::to_owned);
+        let video_window_opened = video_window.is_some() && !self.video_window_open;
+        let video_window_closed = video_window.is_none() && self.video_window_open;
         let new_list = build_list_with_notice(
             player,
             show_nav,
@@ -1467,6 +1480,24 @@ impl FocusManager {
         } else if zoom_closed {
             let restored = self
                 .zoom_return
+                .take()
+                .filter(|target| new_list.contains(target))
+                .or_else(|| new_list.first().cloned());
+            self.focused = restored;
+            self.auto_first = false;
+            self.drag = None;
+            self.hotspot_cursor = None;
+            self.hovered = None;
+        } else if video_window_opened {
+            self.video_window_return = video_window.clone().map(FocusTarget::Object);
+            self.focused = new_list.first().cloned();
+            self.auto_first = false;
+            self.drag = None;
+            self.hotspot_cursor = None;
+            self.hovered = None;
+        } else if video_window_closed {
+            let restored = self
+                .video_window_return
                 .take()
                 .filter(|target| new_list.contains(target))
                 .or_else(|| new_list.first().cloned());
@@ -1560,6 +1591,7 @@ impl FocusManager {
         self.prev_drawer = drawer_open;
         self.lightbox_open = lightbox;
         self.zoom_open = zoomed.is_some();
+        self.video_window_open = video_window.is_some();
         slide_changed
     }
 
@@ -2356,6 +2388,9 @@ impl FocusManager {
             }
             Some(FocusTarget::Chrome(ChromeButton::CloseZoom)) => {
                 inputs.push(Input::CloseZoom);
+            }
+            Some(FocusTarget::Chrome(ChromeButton::CloseVideoWindow)) => {
+                inputs.push(Input::CloseVideoWindow);
             }
             Some(FocusTarget::FillIn)
             | Some(FocusTarget::MatchRow(_))

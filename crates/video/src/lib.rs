@@ -20,6 +20,8 @@
 )]
 
 mod decode;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod edit;
 pub mod mp4;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod transcode;
@@ -349,5 +351,7 @@ fn to_pcm(buffer: &craft_audio::AudioBuffer) -> Pcm {
     }
 }
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod m85_edit_tests;
 #[cfg(test)]
 mod tests;

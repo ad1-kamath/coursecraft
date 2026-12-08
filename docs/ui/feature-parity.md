@@ -17,7 +17,7 @@
 | Structure: scenes, slides, masters | 10 | 4 | 5 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
-| Media | 11 | 3 | 4 | 1 |
+| Media | 16 | 1 | 1 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
 | Animation, transitions, timeline | 25 | 2 | 4 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 15 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **171** | **36** | **34** | **12** |
+| **Total** | **176** | **34** | **31** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -153,14 +153,14 @@ Counted from the tables below; recount when a row changes.
 | Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF) | ✅ | — |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
-| Audio / video editor | trim only | 🟡 | M40 |
-| Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions` | 🟡 | M40 |
+| Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
+| Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
 | AI audio (sound effects, music) | — | ⛔ | M43 |
 | Audio options dialog | — | 🟡 | M40 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
-| Compression setting | — | ⛔ | M40 |
-| Show video in a new window | — | ⛔ | M40 |
-| Record webcam | — | ⛔ | M40 |
+| Compression setting | Per-clip `compression` on audio and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40 |
+| Show video in a new window | `object.set_media` `{new_window}` (Video Tools › Show Video, Format inspector); poster + play badge on the slide, modal overlay window in player and preview with focus trap and dialog announcement | ✅ | M40 |
+| Record webcam | Record Webcam (`record_webcam.rs`, desktop only; disabled on web) | ✅ | M40 |
 | 360° images | — | 🚫 | — |
 
 ## Interactivity

@@ -3,7 +3,7 @@ use super::{
     is_committed, patch_object_kind, patch_state_action,
 };
 use crate::Editor;
-use coursecraft_course::{ShapeKind, Trim};
+use coursecraft_course::{MediaCompression, ShapeKind, Trim};
 use egui::{RichText, TextEdit, Ui};
 use serde_json::Value as Json;
 
@@ -301,6 +301,7 @@ pub(super) fn show_captions_row(
     obj_id: &str,
     captions: &Option<String>,
     can_generate: bool,
+    edit_requested: &mut bool,
     pick_requested: &mut bool,
     generate_requested: &mut bool,
     action: &mut Option<(&'static str, Json)>,
@@ -313,6 +314,9 @@ pub(super) fn show_captions_row(
     // Wrapped, so a long file name can't push the buttons off the panel.
     ui.horizontal_wrapped(|ui| {
         ui.label(label);
+        if ui.button(tl!("Edit…")).clicked() {
+            *edit_requested = true;
+        }
         if ui.button(tl!("Choose…")).clicked() {
             *pick_requested = true;
         }
@@ -579,6 +583,68 @@ pub(super) fn show_media_trim_row(
         ));
     }
     ui.label(RichText::new(tl!("End empty = to the end of the file")).color(p.text_secondary));
+}
+
+fn media_compression_label(compression: Option<MediaCompression>) -> &'static str {
+    match compression {
+        None => tl!("Course setting"),
+        Some(MediaCompression::Original) => tl!("Original"),
+        Some(MediaCompression::High) => tl!("High"),
+        Some(MediaCompression::Standard) => tl!("Standard"),
+        Some(MediaCompression::Light) => tl!("Light"),
+    }
+}
+
+/// JSON value passed to `object.set_media`'s `"compression"` parameter.
+pub(crate) fn media_compression_param(compression: Option<MediaCompression>) -> Json {
+    match compression {
+        None => Json::Null,
+        Some(MediaCompression::Original) => serde_json::json!("original"),
+        Some(MediaCompression::High) => serde_json::json!("high"),
+        Some(MediaCompression::Standard) => serde_json::json!("standard"),
+        Some(MediaCompression::Light) => serde_json::json!("light"),
+    }
+}
+
+/// The inspector's Compression row for audio and video clips.
+pub(super) fn show_media_compression_row(
+    ui: &mut Ui,
+    slide_id: &str,
+    object_id: &str,
+    compression: Option<MediaCompression>,
+    action_to_run: &mut Option<(&'static str, Json)>,
+) {
+    inspector_row(ui, "Compression", |ui| {
+        let rem_w = ui.available_width().max(30.0);
+        crate::widgets::styled_combo(ui, "prop_media_compression", rem_w)
+            .selected_text(media_compression_label(compression))
+            .show_ui(ui, |ui| {
+                let choices: [Option<MediaCompression>; 5] = [
+                    None,
+                    Some(MediaCompression::Original),
+                    Some(MediaCompression::High),
+                    Some(MediaCompression::Standard),
+                    Some(MediaCompression::Light),
+                ];
+                for choice in choices {
+                    let selected = compression == choice;
+                    if ui
+                        .selectable_label(selected, media_compression_label(choice))
+                        .clicked()
+                        && !selected
+                    {
+                        *action_to_run = Some((
+                            "object.set_media",
+                            serde_json::json!({
+                                "slide": slide_id,
+                                "object": object_id,
+                                "compression": media_compression_param(choice),
+                            }),
+                        ));
+                    }
+                }
+            });
+    });
 }
 
 /// What the inspector's Crop row can ask the editor to do.

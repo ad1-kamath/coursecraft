@@ -25,6 +25,7 @@ mod fonts_used;
 pub mod issue_path;
 pub mod logic_guard;
 mod media;
+mod media_edit;
 mod model;
 mod named_styles;
 pub mod outline;
@@ -69,6 +70,10 @@ pub use media::{
     percent_encode_url_path, referenced_media_keys, visit_course_media, visit_object_media,
     visit_slide_media,
 };
+pub use media_edit::{
+    MAX_GAIN, MAX_MEDIA_EDIT_DURATION_MS, MAX_MEDIA_EDITS, MAX_SILENCE_MS, MediaEdit,
+    validate_media_edits,
+};
 pub use named_styles::{
     BUILTIN_TEXT_STYLES, StyleLink, all_text_styles, apply_named_style, builtin_text_style,
     clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
@@ -102,21 +107,22 @@ pub use model::{
     MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS,
     MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES, MAX_TIMELINE_DURATION_MS,
     MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS,
-    MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MeterStyle, MotionPath, NamedTextStyle, NavMode,
-    NextRequirement, NumberScheme, Object, ObjectKind, Orientation, Outline, PARAGRAPH_MARGIN_MAX,
-    PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph, Path,
-    PathPoint, PathStyle, PathSubpath, PictureAdjust, PictureFillMode, PictureFrame, PlayerLayout,
-    PlayerSettings, PlayerTheme, Point, PublishSettings, Question, QuestionBank, QuestionKind,
-    QuizSettings, QuizTracking, RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption,
-    RandomRange, Recolor, Rect, Reflection, Resource, ResourceTarget, RevealShape, RevisitMode,
-    SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING,
-    Scene, Scoring, ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText,
-    Size, Slide, SlideCue, SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole,
-    StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS,
-    TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection,
-    TextInsets, TextRun, TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings,
-    Transition, TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind,
-    ValueSource, VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
+    MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MediaCompression, MeterStyle, MotionPath,
+    NamedTextStyle, NavMode, NextRequirement, NumberScheme, Object, ObjectKind, Orientation,
+    Outline, PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT,
+    PaletteColor, Paragraph, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust,
+    PictureFillMode, PictureFrame, PlayerLayout, PlayerSettings, PlayerTheme, Point,
+    PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
+    RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection,
+    Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
+    SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode,
+    SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue,
+    SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef, StateExtra,
+    StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION,
+    TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection, TextInsets, TextRun,
+    TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition,
+    TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource,
+    VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
     clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed, clamp_opacity,
     clamp_panel_offset, clamp_soft_edge, d500, d1000, default_accent_color,
     default_background_color, default_bar_color, default_bar_text_color, default_theme_font,
@@ -987,6 +993,12 @@ mod m83_picture_adjust_tests;
 mod m83b_bullet_tests;
 #[cfg(test)]
 mod m83c_tests;
+#[cfg(test)]
+mod m85_compression_tests;
+#[cfg(test)]
+mod m85_media_edit_tests;
+#[cfg(test)]
+mod m85_video_window_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

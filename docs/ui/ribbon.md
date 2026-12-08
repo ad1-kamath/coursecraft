@@ -203,7 +203,7 @@ Shown when the Course Map view tab is active.
 | | 360° Image | LS | — | 🚫 | Not planned: 360° images |
 | | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
 | | Caption | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
-| | Video | LS | `object.add` `{video}` | 🟡 | ▾ Video from File… ✅, From Website (embed) ✅ (`web_insert.rs`), Record Webcam ⛔, Media Library… ✅ |
+| | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅, From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; drawn disabled on the web), Media Library… ✅ |
 | | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅, Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Settings, `course.set_background_audio`), Options… ⛔ |
 | | Web Object | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
 | | Animation (Lottie) | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |

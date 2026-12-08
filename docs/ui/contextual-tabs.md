@@ -113,14 +113,14 @@ Mirrors Audio Tools plus video specifics.
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
 | Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Video Editor (trim) | L | `object.set_media` `{trim}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
-| | Show Video: On Slide / In New Window | C | `object.set_media` | ⛔ |
+| | Show Video: On Slide / In New Window | SS | `object.set_media` `{new_window}` | ✅ wired (On slide / In new window) |
 | | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
 | | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Compression | C | — | ⛔ |
-| Closed Captions | Add / Import / Export / Delete | | `object.set_captions` | 🟡 Import Captions ✅ wired (WebVTT or SRT; SRT is stored as WebVTT) |
+| | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
+| Closed Captions | Add Captions (L), Import / Export ▾ / Delete (S) | | `object.set_captions` | ✅ wired (Captions Editor, WebVTT or SRT import & export, delete) |
 | Cue points | Add Cue / Question at time | | `video.add_cue`, `video.add_question_cue` | ⛔ (no ribbon control; cues are added in the timeline) |
 | Publish | Preview | LS | | ✅ |
 
@@ -130,12 +130,12 @@ Mirrors Audio Tools plus video specifics.
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
 | Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Audio Editor | L | `ui:audioEditor` | ⛔ drawn disabled: use the Format inspector's media rows (trim is there) |
+| | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |
-| | Compression | C | — | ⛔ |
-| Closed Captions | Add Captions | L | `object.set_captions` | 🟡 |
-| | Import / Export / Delete | S | `object.set_captions` | 🟡 Import Captions ✅ wired |
+| | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
+| Closed Captions | Add Captions | L | `object.set_captions` | ✅ wired (`captions_editor.rs`) |
+| | Import / Export ▾ / Delete | S, SS | `object.set_captions` | ✅ wired (WebVTT or SRT import & export, delete) |
 | Publish | Preview | LS | | ✅ |
 
 ## Table Tools › Design and Layout

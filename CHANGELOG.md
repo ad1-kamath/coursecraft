@@ -2,6 +2,16 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor and player**
+- Audio Editor: Audio Tools › Audio Editor (or Edit audio… in the Format panel) shows the waveform, lets you select a stretch and delete it, keep only it, insert silence, fade in or out and change the volume, with its own undo, and saves the result as a new clip in one undo step. The original clip stays in the project, so undo brings it back exactly.
+- Video Editor (desktop): Video Tools › Video Editor trims, cuts and crops a video (free, 16:9, 4:3 or 1:1), changes its volume and fades its sound, with a thumbnail strip to scrub and select, and exports in the background with progress and Cancel. Disabled on web.
+- Compression per clip: Audio Tools and Video Tools › Compression sets one audio or video clip to Original, High, Standard or Light quality at publish, overriding the course setting; the size estimate follows it.
+- Closed captions editor: Add Captions opens a cue table (start, end, text) with preview playback; Export Captions saves WebVTT or SRT, and Delete Captions removes them, each in one undo step.
+- Video in a new window: Video Tools › Show Video › In new window makes a video show as a poster with a play badge on the slide; clicking it opens the video in a window over a dimmed slide that pauses the slide's media and closes with its × button, Escape or a click outside. Works in preview and the published player, with keyboard focus kept inside the window and screen readers told it is a dialog.
+- Record Webcam (desktop): Insert › Video › Record Webcam… lets you pick a camera and microphone, preview live, record after a 3-2-1 countdown into an H.264 + AAC MP4, review the take, and insert it onto the current slide in one undo step. It uses ffmpeg installed on your computer to read the camera, and says so when ffmpeg is missing. Disabled on web.
+
 ## 0.9.1
 
 Picture styles with 18 designer frames, picture adjustments and effects, full bullets and numbering, zoomable pictures, button icons and button sets, PowerPoint picture import, and rebuilding slides from packages published from Storyline. Thanks to Luca for the published-package import and the animation fixes.

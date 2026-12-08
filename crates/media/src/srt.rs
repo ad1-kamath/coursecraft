@@ -74,37 +74,67 @@ pub fn tidy_cues(cues: &mut Vec<Cue>, media_end_ms: Option<u64>) {
 pub fn to_webvtt(cues: &[Cue]) -> String {
     let mut out = String::from("WEBVTT\n\n");
     for cue in cues {
-        let text: Vec<String> = cue
-            .text
-            .split('\n')
-            .filter(|line| !line.trim().is_empty())
-            .map(escape)
-            .collect();
-        if text.is_empty() {
+        let Some(text) = format_cue_lines(&cue.text) else {
             continue;
-        }
+        };
         out.push_str(&format!(
-            "{} --> {}\n{}\n\n",
-            timestamp(cue.start_ms),
-            timestamp(cue.end_ms),
-            text.join("\n")
+            "{} --> {}\n{text}\n\n",
+            timestamp(cue.start_ms, '.'),
+            timestamp(cue.end_ms, '.'),
         ));
     }
     out
 }
 
-/// Escape the characters WebVTT reads as markup, so decoded text survives a re-parse.
+/// Write cues as a 1-based SubRip (`.srt`) file.
+///
+/// Empty/blank cues and cues with `end_ms <= start_ms` are skipped.
+#[must_use]
+pub fn to_srt(cues: &[Cue]) -> String {
+    let mut out = String::new();
+    let mut index = 1_usize;
+    for cue in cues {
+        if cue.end_ms <= cue.start_ms {
+            continue;
+        }
+        let Some(text) = format_cue_lines(&cue.text) else {
+            continue;
+        };
+        out.push_str(&format!(
+            "{index}\n{} --> {}\n{text}\n\n",
+            timestamp(cue.start_ms, ','),
+            timestamp(cue.end_ms, ','),
+        ));
+        index += 1;
+    }
+    out
+}
+
+fn format_cue_lines(raw: &str) -> Option<String> {
+    let text: Vec<String> = raw
+        .split(['\n', '\r'])
+        .filter(|line| !line.trim().is_empty())
+        .map(escape)
+        .collect();
+    (!text.is_empty()).then(|| text.join("\n"))
+}
+
+/// Escape the characters WebVTT/SRT cue text parsing reads as markup, so
+/// decoded text survives a round-trip.
 fn escape(line: &str) -> String {
     line.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
 
-fn timestamp(ms: u64) -> String {
+fn timestamp(ms: u64, millis_sep: char) -> String {
     let hours = ms / 3_600_000;
     let minutes = ms / 60_000 % 60;
     let seconds = ms / 1_000 % 60;
-    format!("{hours:02}:{minutes:02}:{seconds:02}.{:03}", ms % 1_000)
+    format!(
+        "{hours:02}:{minutes:02}:{seconds:02}{millis_sep}{:03}",
+        ms % 1_000
+    )
 }
 
 fn parse_block(block: &[&str], cues: &mut Vec<Cue>) {

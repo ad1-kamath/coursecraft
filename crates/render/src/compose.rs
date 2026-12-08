@@ -439,6 +439,7 @@ pub enum Visual {
         /// a pausing cue): the picture stays without a play icon.
         held: bool,
         show_placeholder: bool,
+        new_window: bool,
     },
     /// A web object. Only the published player shows the page; every other host
     /// draws a placeholder card naming the source.
@@ -1956,6 +1957,7 @@ fn apply_runtime_media_state(item: &mut DrawItem, player: &Player<'_>, id: &str)
             Some(
                 MediaPlaybackState::PausedByTimeline
                     | MediaPlaybackState::PausedByPlayer
+                    | MediaPlaybackState::PausedByVideoWindow
                     | MediaPlaybackState::PausedAtCue
             )
         );
@@ -2393,12 +2395,18 @@ fn compose_object_opts(
                 NullableOverride::Inherit => *shape,
             },
         },
-        ObjectKind::Video { src, poster, .. } => Visual::Video {
+        ObjectKind::Video {
+            src,
+            poster,
+            new_window,
+            ..
+        } => Visual::Video {
             src: state_overrides.src.unwrap_or(src).to_string(),
             poster: poster.clone(),
             playing: false,
             held: false,
             show_placeholder: opts.authoring,
+            new_window: *new_window,
         },
         ObjectKind::Web { source, .. } => Visual::Web {
             label: source.label(),

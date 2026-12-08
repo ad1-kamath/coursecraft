@@ -15,6 +15,7 @@ impl Player<'_> {
         if self.st.lightbox.is_some() {
             self.close_lightbox(false, out);
         }
+        self.drop_video_window(false, out);
         if self.st.reviewing_from.take().is_some() {
             out.push(Effect::ReviewChanged { reviewing: false });
         }
@@ -25,7 +26,7 @@ impl Player<'_> {
                 op: MediaOp::Stop,
             });
         }
-        if !self.st.background.is_idle() {
+        if !self.st.background.is_idle() || self.st.video_window_paused_bg {
             out.push(Effect::Media {
                 object: BACKGROUND_AUDIO_ID.to_owned(),
                 op: MediaOp::Stop,

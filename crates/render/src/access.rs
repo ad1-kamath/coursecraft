@@ -627,6 +627,37 @@ pub fn build_access_tree(
         };
     }
 
+    // A video opened in a new window is a modal dialog named by the video's
+    // alt text or name. Only its close button follows; the slide behind it is not read.
+    if let Some(vid) = player.video_window_object() {
+        nodes.push(AccessNode {
+            key: format!("dialog:video:{vid}"),
+            role: AccessRole::Dialog,
+            label: object_label(player, slide, vid)
+                .unwrap_or_else(|| player.course().chrome_string("videoWindow").to_owned()),
+            value: None,
+            options: Vec::new(),
+            checked: None,
+            pressed: None,
+            expanded: None,
+            hint: None,
+            parent: None,
+            labelled_by: None,
+            radio_group: None,
+            disabled: false,
+            current: false,
+            target: None,
+            rect: Rect::NOTHING,
+            screen: false,
+        });
+        push_chrome_nodes(player, frame, items, slide, &list, &mut nodes);
+        return AccessTree {
+            title,
+            nodes,
+            question_answer: question_answer_summary(player, slide),
+        };
+    }
+
     // The open outline drawer is modal: nothing behind it may be read or
     // reached, so only its own controls (the chrome, in focus order) follow.
     // Keep `question_answer` so closing the drawer on an already-answered
@@ -2814,6 +2845,17 @@ fn target_node(
                     None,
                     None,
                 ),
+                ChromeButton::CloseVideoWindow => (
+                    course.chrome_string("closeVideoWindow").to_owned(),
+                    frame
+                        .chrome_rect(button)
+                        .or_else(|| frame.video_window_close_rect())
+                        .unwrap_or(Rect::NOTHING),
+                    AccessRole::Button,
+                    None,
+                    None,
+                    None,
+                ),
                 ChromeButton::CloseLightbox => (
                     course.chrome_string("closeLightbox").to_owned(),
                     frame
@@ -2874,6 +2916,7 @@ fn chrome_key(button: &ChromeButton) -> String {
         ChromeButton::StartOver => "start-over".to_owned(),
         ChromeButton::CloseLightbox => "close-lightbox".to_owned(),
         ChromeButton::CloseZoom => "close-zoom".to_owned(),
+        ChromeButton::CloseVideoWindow => "close-video-window".to_owned(),
     }
 }
 
