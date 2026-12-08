@@ -413,6 +413,7 @@ fn unit_field(
     }
     if ui
         .add_enabled(value.is_some(), egui::Button::new(tl!("Automatic")))
+        .on_disabled_hover_text(tl!("Already automatic"))
         .clicked()
     {
         *value = None;

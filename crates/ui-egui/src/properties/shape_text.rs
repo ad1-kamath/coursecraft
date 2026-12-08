@@ -2572,6 +2572,8 @@ pub(super) fn show_paragraph_controls(
                 action_to_run = Some(("text.set_paragraphs", params));
             }
         }
+    });
+    inspector_row(ui, "Bullet style", |ui| {
         if ui
             .button(crate::tl!("Bullet…"))
             .on_hover_text(crate::tl!("Bullets and Numbering…"))
