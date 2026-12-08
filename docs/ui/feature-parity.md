@@ -122,7 +122,7 @@ Counted from the tables below; recount when a row changes.
 | Picture border | `object.update` | ✅ | — |
 | States (built-in and custom, items inside states) | M29 | ✅ | — |
 | Recolour | `image.set_style` `{adjust.recolor}` for photos (greyscale, sepia, faded, duotone); `course.recolor` for SVG and icons | ✅ photos and vectors | — |
-| Reset picture | Picture Tools › Reset Picture clears the crop, the size and the adjustments | ✅ | — |
+| Reset picture | Picture Tools › Reset Picture clears the crop, the size, adjustments, reflection, soft edges and designer frames | ✅ | — |
 | Picture effects | Picture Tools › Picture Effects: shadow, glow, reflection and soft edge presets (`image.set_style`) | ✅ | — |
 | Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, Effects open Shape Style; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; no button border yet | 🟡 | M40 |
 | On Click on a button | trigger editor with the click event and selected button pre-filled | ✅ | — |

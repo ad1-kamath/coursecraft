@@ -41,7 +41,8 @@ Date: 2026-12-08. Plan: `docs/testing/m83-plan.md`. Picture styles design:
   announcement), and Picture Tools › Zoom Picture toggle.
 - **Button icons:** `Button.icon` (`ButtonIcon { name, style, path, even_odd, position, color }`),
   `button.set_icon` command, icon picker button mode, Button Tools › Button Icons ribbon group,
-  and state icon colour overrides.
+  and Format inspector › Icon section (the icon follows the label's colour unless `color` is set;
+  button states do not restyle it).
 - **Button sets:** `Object.button_set` radio behaviour in `coursecraft-logic` (selecting one
   member clears others in the same set on the slide/layer) and Format inspector › Button set
   field.
@@ -51,7 +52,9 @@ Date: 2026-12-08. Plan: `docs/testing/m83-plan.md`. Picture styles design:
   window, and record webcam.
 - **3D picture effects:** bevels and 3D rotation (`scene3d`/`sp3d` reported on PowerPoint import).
 - **`.story` bullet mapping:** waits for a sample.
-- **State overrides on picture style fields:** picture styles remain object-level.
+- **State overrides on new M83 picture style fields and button icons:** `adjust`, `reflection`,
+  `soft_edge`, `frame`, and `Button.icon` remain object-level (states already override
+  `image_shape`, `crop`, `outline`, `shadow`, and `glow`).
 
 ## Measured test counts
 

@@ -453,11 +453,13 @@ symbol font).
 
 ## M40 Pictures, buttons and media polish (partly built; pictures and buttons in M83)
 
-Pictures and buttons built in M83: brightness and contrast, picture styles (designer frames and
-Classic looks), crop to shape, zoom picture, recolour photos, reset picture, reflection and soft
-edges (pictures), change shape, button icons (gallery, align, colour, remove), button sets, callout
-shapes, export picture/audio/video, On Click pre-filled, and a bundled open-licence icon set
-(Insert › Icons, Material Design icons).
+Built in M83: brightness and contrast, picture styles (designer frames and Classic looks), crop to
+shape, zoom picture, recolour photos, reset picture (extended for adjustments, reflection, soft
+edges and frames), reflection and soft edges on pictures, change shape, button icons (gallery,
+align, colour, remove), and button sets.
+
+Built earlier: callout shapes, export picture/audio/video, On Click pre-filled, and a bundled
+open-licence icon set (Insert › Icons, Material Design icons).
 
 Still open here: reflection and soft edges on shapes, 3D picture effects, button borders, selection
 groups, audio and video editor beyond trim, captions add/export/delete, compression, video in a new
@@ -746,11 +748,12 @@ bullets and numbering design:
 - **Zoom picture, button icons, button sets (track C)**: `Image.zoomable` with player overlay
   (90 % of stage, dimmed backdrop, Escape/close button, focus trap, dialog announcement) and
   Picture Tools › Zoom Picture toggle; `Button.icon` (`button.set_icon`, icon picker button mode,
-  Button Tools › Button Icons, state icon colour override); `Object.button_set` radio behaviour in
-  `coursecraft-logic` and Format inspector.
+  Button Tools › Button Icons; icon follows label colour unless set, and states do not restyle it);
+  `Object.button_set` radio behaviour in `coursecraft-logic` and Format inspector.
 - **Left out on purpose**: M40 media items (audio/video editor beyond trim, compression, video in a
   new window, webcam), 3D picture effects, `.story` bullet mapping (waits for a sample), and
-  states overriding picture style fields.
+  state overrides on button icons or the new M83 picture style fields (`adjust`, `reflection`,
+  `soft_edge`, `frame`).
 
 ## M84 Rebuild slides from published Storyline packages ✅
 
