@@ -121,17 +121,17 @@ Counted from the tables below; recount when a row changes.
 | EMF and WMF clip art, kept as vectors | `coursecraft_media::metafile` converts to SVG on insert, media library import and PowerPoint import | ✅ | — |
 | Picture border | `object.update` | ✅ | — |
 | States (built-in and custom, items inside states) | M29 | ✅ | — |
-| Recolour | `course.recolor` | 🟡 SVG only | M40 |
-| Reset picture | | 🟡 | M40 |
-| Picture effects | | 🟡 as shape effects | M40 |
+| Recolour | `image.set_style` `{adjust.recolor}` for photos (greyscale, sepia, faded, duotone); `course.recolor` for SVG and icons | ✅ photos and vectors | — |
+| Reset picture | Picture Tools › Reset Picture clears the crop, the size and the adjustments | ✅ | — |
+| Picture effects | Picture Tools › Picture Effects: shadow and glow presets (`image.set_style`) | 🟡 reflection, soft edges | M83 A2 |
 | Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, Effects open Shape Style; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; no button border yet | 🟡 | M40 |
 | On Click on a button | trigger editor with the click event and selected button pre-filled | ✅ | — |
 | Reflection, soft edges | — | ⛔ | M40 |
 | Change shape (keep format) | — | ⛔ | M40 |
 | Size and Position dialog | the Size and Position panel (`size_panel.rs`): width and height with an aspect lock, scale % (pictures from their original size), Reset to original size for pictures, rotation, flips, position from the top left or the centre, lock | ✅ | — |
-| Brightness, contrast | — | ⛔ | M40 |
+| Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
 | Picture styles (frames, bevels) | — | ⛔ | M40 |
-| Crop to shape | — | ⛔ | M40 |
+| Crop to shape | Picture Tools › Picture Shape (`image.set_style` `{shape}`) | ✅ | — |
 | Zoom picture (learner enlarges) | — | ⛔ | M40 |
 | Button icons (gallery, align, colour, remove) | — | ⛔ | M40 |
 | Selection groups | — | ⛔ | M40 |

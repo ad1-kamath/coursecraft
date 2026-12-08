@@ -15,6 +15,8 @@ mod contextual_tests;
 #[cfg(test)]
 mod gallery_tests;
 #[cfg(test)]
+mod picture_style_tests;
+#[cfg(test)]
 mod spec_tests;
 
 use coursecraft_render::Icon;
@@ -1745,6 +1747,12 @@ fn control(
                         | spec::ContextOp::SpotlightVeil
                         | spec::ContextOp::SpotlightShape
                         | spec::ContextOp::SpotlightEasing(_)
+                        | spec::ContextOp::PictureBrightness
+                        | spec::ContextOp::PictureContrast
+                        | spec::ContextOp::PictureRecolor
+                        | spec::ContextOp::PictureShape
+                        | spec::ContextOp::PictureBorder
+                        | spec::ContextOp::PictureEffects
                 )
         )
     );
@@ -2312,6 +2320,12 @@ fn menu(
         Menu::Ui(UiMenu::SpotlightEasing(motion)) => {
             contextual::spotlight_easing_menu(editor, ui, motion);
         }
+        Menu::Ui(UiMenu::PictureBrightness) => crate::picture_style::brightness_menu(editor, ui),
+        Menu::Ui(UiMenu::PictureContrast) => crate::picture_style::contrast_menu(editor, ui),
+        Menu::Ui(UiMenu::PictureRecolor) => crate::picture_style::recolor_menu(editor, ui),
+        Menu::Ui(UiMenu::PictureShape) => crate::picture_style::shape_menu(editor, ui),
+        Menu::Ui(UiMenu::PictureBorder) => crate::picture_style::border_menu(editor, ui),
+        Menu::Ui(UiMenu::PictureEffects) => crate::picture_style::effects_menu(editor, ui),
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
         Menu::Ui(UiMenu::Panels) => more_panels_menu(editor, ui),
         Menu::Ui(UiMenu::Arrange) => {

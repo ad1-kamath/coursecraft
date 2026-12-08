@@ -56,6 +56,7 @@ pub mod dock;
 pub mod file_page;
 pub mod grid_panel;
 pub mod panels;
+pub mod picture_style;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;

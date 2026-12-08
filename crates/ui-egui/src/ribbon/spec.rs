@@ -427,8 +427,20 @@ pub enum ContextOp {
     Crop,
     /// Replace the selected picture, video or audio with another file.
     ReplaceMedia,
-    /// Clear the crop and go back to the picture's own size.
+    /// Clear the crop, the adjustments and go back to the picture's own size.
     ResetPicture,
+    /// Brightness ▾ (preset grid and Options…).
+    PictureBrightness,
+    /// Contrast ▾.
+    PictureContrast,
+    /// Recolour ▾.
+    PictureRecolor,
+    /// Picture Shape ▾ (the shape gallery as a mask).
+    PictureShape,
+    /// Picture Border ▾.
+    PictureBorder,
+    /// Picture Effects ▾ (shadow and glow).
+    PictureEffects,
     /// Save the selected picture, video or audio file to disk.
     ExportMedia,
     ImportCaptions,
@@ -535,6 +547,18 @@ pub enum UiMenu {
     SpotlightShapes,
     /// Spotlight Tools › Easing ▾ of the Reveal or Hide.
     SpotlightEasing(Motion),
+    /// Picture Tools › Brightness ▾.
+    PictureBrightness,
+    /// Picture Tools › Contrast ▾.
+    PictureContrast,
+    /// Picture Tools › Recolour ▾.
+    PictureRecolor,
+    /// Picture Tools › Picture Shape ▾.
+    PictureShape,
+    /// Picture Tools › Picture Border ▾.
+    PictureBorder,
+    /// Picture Tools › Picture Effects ▾.
+    PictureEffects,
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
@@ -3090,26 +3114,38 @@ const PICTURE_FORMAT: &[Group] = &[
         label: "Adjust",
         launcher: None,
         items: &[
-            item(
-                "picture_fmt.brightness",
-                "Brightness",
-                Icon::Sun,
-                SmallSplit,
-                NotYet("picture brightness"),
+            helped(
+                split(
+                    "picture_fmt.brightness",
+                    "Brightness",
+                    Icon::Sun,
+                    SmallSplit,
+                    ctx(ContextOp::PictureBrightness),
+                    Menu::Ui(UiMenu::PictureBrightness),
+                ),
+                "Make the picture lighter or darker; Options… has an exact value.",
             ),
-            item(
-                "picture_fmt.contrast",
-                "Contrast",
-                Icon::Drop,
-                SmallSplit,
-                NotYet("picture contrast"),
+            helped(
+                split(
+                    "picture_fmt.contrast",
+                    "Contrast",
+                    Icon::Drop,
+                    SmallSplit,
+                    ctx(ContextOp::PictureContrast),
+                    Menu::Ui(UiMenu::PictureContrast),
+                ),
+                "Make the light and dark parts of the picture more or less different.",
             ),
-            item(
-                "picture_fmt.recolor",
-                "Recolour",
-                Icon::Palette,
-                SmallSplit,
-                NotYet("recolouring photos"),
+            helped(
+                split(
+                    "picture_fmt.recolor",
+                    "Recolour",
+                    Icon::Palette,
+                    SmallSplit,
+                    ctx(ContextOp::PictureRecolor),
+                    Menu::Ui(UiMenu::PictureRecolor),
+                ),
+                "Greyscale, sepia, faded or a one-colour look.",
             ),
             helped(
                 item(
@@ -3129,7 +3165,7 @@ const PICTURE_FORMAT: &[Group] = &[
                     Small,
                     ctx(ContextOp::ResetPicture),
                 ),
-                "Remove the crop and go back to the picture's own size.",
+                "Remove the crop and the adjustments, and go back to the picture's own size.",
             ),
             helped(
                 item(
@@ -3155,26 +3191,38 @@ const PICTURE_FORMAT: &[Group] = &[
                 LargeSplit,
                 NotYet("picture style presets"),
             ),
-            item(
-                "picture_fmt.shape",
-                "Picture Shape",
-                Icon::Circle,
-                SmallSplit,
-                NotYet("cropping a picture to a shape"),
+            helped(
+                split(
+                    "picture_fmt.shape",
+                    "Picture Shape",
+                    Icon::Circle,
+                    SmallSplit,
+                    ctx(ContextOp::PictureShape),
+                    Menu::Ui(UiMenu::PictureShape),
+                ),
+                "Cut the picture to a shape.",
             ),
-            item(
-                "picture_fmt.border",
-                "Picture Border",
-                Icon::Square,
-                SmallSplit,
-                NotYet(WIRING_FORMAT),
+            helped(
+                split(
+                    "picture_fmt.border",
+                    "Picture Border",
+                    Icon::Square,
+                    SmallSplit,
+                    ctx(ContextOp::PictureBorder),
+                    Menu::Ui(UiMenu::PictureBorder),
+                ),
+                "Colour, weight and dashes of the line around the picture.",
             ),
-            item(
-                "picture_fmt.effects",
-                "Picture Effects",
-                Icon::Sparkle,
-                SmallSplit,
-                NotYet(WIRING_FORMAT),
+            helped(
+                split(
+                    "picture_fmt.effects",
+                    "Picture Effects",
+                    Icon::Sparkle,
+                    SmallSplit,
+                    ctx(ContextOp::PictureEffects),
+                    Menu::Ui(UiMenu::PictureEffects),
+                ),
+                "Shadow and glow around the picture.",
             ),
         ],
     },

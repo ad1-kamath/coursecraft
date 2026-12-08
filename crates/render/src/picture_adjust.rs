@@ -148,7 +148,8 @@ fn duotone_color(l: f32, rgb: [u8; 3]) -> [f32; 3] {
 /// buffer that is not a whole number of pixels leaves its last bytes as they are.
 pub fn apply(pixels: &mut [u8], adjust: &PixelAdjust) {
     let table = tone_table(adjust.brightness, adjust.contrast);
-    for px in pixels.chunks_exact_mut(4) {
+    let (chunks, _) = pixels.as_chunks_mut::<4>();
+    for px in chunks {
         let r = table[usize::from(px[0])];
         let g = table[usize::from(px[1])];
         let b = table[usize::from(px[2])];

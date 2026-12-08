@@ -55,6 +55,8 @@ pub(super) struct ImagePropTarget<'a> {
     /// The picture file is loaded, so crop mode can show it.
     pub(super) can_crop: bool,
     pub(super) base_shape: Option<ShapeKind>,
+    /// The picture's brightness, contrast and recolour, if set.
+    pub(super) adjust: Option<&'a coursecraft_course::PictureAdjust>,
     pub(super) state_ctx: Option<&'a StateEditCtx<'a>>,
     pub(super) media_names: &'a [String],
 }
@@ -186,6 +188,16 @@ pub(super) fn show_image_properties(
     })
     .response
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+
+    if state_ctx.is_none() {
+        crate::picture_style::adjust_rows(
+            ui,
+            target.slide_id,
+            target.obj_id,
+            target.adjust,
+            actions,
+        );
+    }
 
     *crop_action = show_crop_row(
         ui,
