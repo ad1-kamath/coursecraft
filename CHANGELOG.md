@@ -12,6 +12,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Video in a new window: Video Tools › Show Video › In new window makes a video show as a poster with a play badge on the slide; clicking it opens the video in a window over a dimmed slide that pauses the slide's media and closes with its × button, Escape or a click outside. Works in preview and the published player, with keyboard focus kept inside the window and screen readers told it is a dialog.
 - Record Webcam (desktop): Insert › Video › Record Webcam… lets you pick a camera and microphone, preview live, record after a 3-2-1 countdown into an H.264 + AAC MP4, review the take, and insert it onto the current slide in one undo step. It uses ffmpeg installed on your computer to read the camera, and says so when ffmpeg is missing. Disabled on web.
 
+**Import**
+- SCORM: a Storyline-published "toggle media" action now becomes Play/pause media (`toggle_media`) instead of being left out. Thanks to AAPhysics.
+
 ## 0.9.1
 
 Picture styles with 18 designer frames, picture adjustments and effects, full bullets and numbering, zoomable pictures, button icons and button sets, PowerPoint picture import, and rebuilding slides from packages published from Storyline. Thanks to Luca for the published-package import and the animation fixes.
