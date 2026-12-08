@@ -852,6 +852,29 @@ fn check_shadow(cx: &mut Ctx<'_>, shadow: &crate::Shadow) {
     }
 }
 
+fn check_picture_adjust(cx: &mut Ctx<'_>, adjust: &crate::PictureAdjust) {
+    let limit = crate::PICTURE_ADJUST_LIMIT;
+    for (name, value) in [
+        ("brightness", adjust.brightness),
+        ("contrast", adjust.contrast),
+    ] {
+        if !value.is_finite() || !(-limit..=limit).contains(&value) {
+            cx.err_at(
+                name,
+                format!("picture {name} must be a finite number in -1..=1"),
+            );
+        }
+    }
+    if let crate::Recolor::Duotone { color } = &adjust.recolor
+        && !color.is_valid()
+    {
+        cx.err_at(
+            "recolor/color",
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+        );
+    }
+}
+
 fn check_glow(cx: &mut Ctx<'_>, glow: &crate::Glow) {
     if !glow.color.is_valid() {
         cx.err_at(
@@ -1461,11 +1484,20 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             }
         }
         ObjectKind::Image {
-            src, crop, outline, ..
+            src,
+            crop,
+            outline,
+            adjust,
+            ..
         } => {
             if let Some(outline) = outline {
                 cx.with_field("kind", |cx| {
                     cx.with_field("outline", |cx| check_outline(cx, outline));
+                });
+            }
+            if let Some(adjust) = adjust {
+                cx.with_field("kind", |cx| {
+                    cx.with_field("adjust", |cx| check_picture_adjust(cx, adjust));
                 });
             }
             if let Some(crop) = crop

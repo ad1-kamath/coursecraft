@@ -149,7 +149,14 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             _ => Err("Select one freeform shape"),
         },
-        ContextOp::Crop | ContextOp::ResetPicture => need(
+        ContextOp::Crop
+        | ContextOp::ResetPicture
+        | ContextOp::PictureBrightness
+        | ContextOp::PictureContrast
+        | ContextOp::PictureRecolor
+        | ContextOp::PictureShape
+        | ContextOp::PictureBorder
+        | ContextOp::PictureEffects => need(
             matches!(kind, Some(ObjectKind::Image { .. })),
             "Select one picture",
         ),
@@ -958,6 +965,13 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         ContextOp::TableValign(v) => format_cells(editor, json!({ "valign": v })),
         // The field and the menu act on their own.
         ContextOp::TableMargins | ContextOp::TableRowHeight | ContextOp::TableColumnWidth => {}
+        // The menus act on their own.
+        ContextOp::PictureBrightness
+        | ContextOp::PictureContrast
+        | ContextOp::PictureRecolor
+        | ContextOp::PictureShape
+        | ContextOp::PictureBorder
+        | ContextOp::PictureEffects => {}
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
             if let Some(t) = table(editor) {
                 let (key, n) = if op == ContextOp::TableDistributeRows {
@@ -1071,9 +1085,10 @@ fn reset_picture(editor: &mut Editor) {
     let Some((slide, o)) = one(editor) else {
         return;
     };
-    let ObjectKind::Image { src, .. } = &o.kind else {
+    let ObjectKind::Image { src, adjust, .. } = &o.kind else {
         return;
     };
+    let has_adjust = adjust.is_some();
     let (slide, id, frame, src) = (slide.id.clone(), o.id.clone(), o.frame, src.clone());
     let mut params = json!({ "slide": slide, "object": id, "crop": null });
     if let Some((w, h)) = editor.natural_image_size(&src)
@@ -1084,7 +1099,16 @@ fn reset_picture(editor: &mut Editor) {
     {
         params["frame"] = json!(Rect { w, h, ..frame });
     }
-    editor.run("object.set_crop", params);
+    if has_adjust {
+        // Crop, size and adjustments go back together: one undo step.
+        let clear = json!({ "slide": slide, "object": id, "adjust": null });
+        editor.run_batch(&[
+            ("object.set_crop".to_owned(), params),
+            ("image.set_style".to_owned(), clear),
+        ]);
+    } else {
+        editor.run("object.set_crop", params);
+    }
 }
 
 /// Largest offset or size the ribbon's number fields offer, in slide pixels.

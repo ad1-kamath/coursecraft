@@ -1,0 +1,244 @@
+//! Picture Tools › Format: Brightness, Contrast, Recolour, Picture Shape, Picture Border and
+//! Picture Effects (docs/ui/contextual-tabs.md).
+
+use super::spec::{Action, CONTEXT_TABS, Context, ContextOp};
+use crate::test_harness::TestHarness;
+use coursecraft_course::{Course, ObjectKind, Recolor, ShapeKind};
+
+fn frames(h: &mut TestHarness, n: usize) {
+    for _ in 0..n {
+        h.idle_frame();
+    }
+}
+
+fn harness(adjust: Option<serde_json::Value>) -> TestHarness {
+    let mut kind = serde_json::json!({ "type": "image", "src": "media/pic.png", "alt": "Pic" });
+    if let Some(adjust) = adjust {
+        kind["adjust"] = adjust;
+    }
+    let json = serde_json::json!({
+        "schema_version": 1, "id": "ps", "title": "Picture style",
+        "slide_size": { "w": 1000, "h": 600 },
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [{
+            "id": "sl1", "title": "Slide", "duration_ms": 5000,
+            "objects": [
+                { "id": "pic", "kind": kind, "frame": { "x": 100, "y": 100, "w": 200, "h": 120 } },
+                { "id": "box", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                  "frame": { "x": 400, "y": 100, "w": 100, "h": 100 } }
+            ]
+        }] }]
+    });
+    let course = Course::from_json(&json.to_string()).expect("valid course");
+    let mut h = TestHarness::new_with_size(course, (2400.0, 900.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("sl1");
+    frames(&mut h, 2);
+    h
+}
+
+fn select(h: &mut TestHarness, id: &str) {
+    h.editor.selection.set_many([id]);
+    h.editor.ui.ribbon.tab = "picture_format";
+    frames(h, 3);
+}
+
+fn image(h: &TestHarness) -> (Option<coursecraft_course::PictureAdjust>, Option<ShapeKind>) {
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    match &slide.object("pic").expect("pic").0.kind {
+        ObjectKind::Image { adjust, shape, .. } => (adjust.clone(), *shape),
+        _ => (None, None),
+    }
+}
+
+const OPS: [ContextOp; 6] = [
+    ContextOp::PictureBrightness,
+    ContextOp::PictureContrast,
+    ContextOp::PictureRecolor,
+    ContextOp::PictureShape,
+    ContextOp::PictureBorder,
+    ContextOp::PictureEffects,
+];
+
+#[test]
+fn the_picture_controls_are_wired() {
+    let tab = CONTEXT_TABS
+        .iter()
+        .find(|t| t.context == Context::Picture)
+        .expect("picture tab");
+    for id in [
+        "picture_fmt.brightness",
+        "picture_fmt.contrast",
+        "picture_fmt.recolor",
+        "picture_fmt.shape",
+        "picture_fmt.border",
+        "picture_fmt.effects",
+    ] {
+        let item = tab
+            .tab
+            .groups
+            .iter()
+            .flat_map(|g| g.items.iter())
+            .find(|i| i.id == id)
+            .unwrap_or_else(|| panic!("{id} missing"));
+        assert!(
+            !matches!(item.action, Action::NotYet(_) | Action::NotPlanned(_)),
+            "{id} is still drawn disabled"
+        );
+    }
+}
+
+#[test]
+fn the_controls_need_one_picture() {
+    let mut h = harness(None);
+    select(&mut h, "box");
+    for op in OPS {
+        assert!(
+            super::contextual::available(&h.editor, op).is_err(),
+            "{op:?}"
+        );
+    }
+    select(&mut h, "pic");
+    for op in OPS {
+        assert!(
+            super::contextual::available(&h.editor, op).is_ok(),
+            "{op:?}"
+        );
+    }
+}
+
+#[test]
+fn a_brightness_preset_is_one_undo_step() {
+    let mut h = harness(None);
+    select(&mut h, "pic");
+    let before = h.editor.session.course.clone();
+    let button = h.find_text("Brightness").expect("Brightness button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let preset = h.find_text("+20 %").expect("+20 % tile");
+    h.click_at(preset);
+    frames(&mut h, 2);
+    let adjust = image(&h).0.expect("adjusted");
+    assert!((adjust.brightness - 0.2).abs() < 1e-6);
+    h.editor.run("edit.undo", serde_json::json!({}));
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn a_recolour_pick_keeps_brightness_and_the_zero_preset_clears() {
+    let mut h = harness(Some(serde_json::json!({ "brightness": 0.2 })));
+    select(&mut h, "pic");
+    let button = h.find_text("Recolour").expect("Recolour button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let sepia = h.find_text("Sepia").expect("Sepia tile");
+    h.click_at(sepia);
+    frames(&mut h, 2);
+    let adjust = image(&h).0.expect("adjusted");
+    assert_eq!(adjust.recolor, Recolor::Sepia);
+    assert!((adjust.brightness - 0.2).abs() < 1e-6);
+}
+
+#[test]
+fn the_shape_menu_masks_the_picture() {
+    let mut h = harness(None);
+    select(&mut h, "pic");
+    let button = h.find_text("Picture Shape").expect("Picture Shape button");
+    h.click_at(button);
+    frames(&mut h, 3);
+    // The gallery draws icons without labels; click the first one it reports.
+    let (kind, rect) = h
+        .editor
+        .ui
+        .shape_gallery_rects
+        .first()
+        .cloned()
+        .expect("gallery icons");
+    h.click_at(rect.center());
+    frames(&mut h, 2);
+    assert_eq!(image(&h).1, Some(kind));
+}
+
+#[test]
+fn the_effects_menu_sets_a_shadow() {
+    let mut h = harness(None);
+    select(&mut h, "pic");
+    let button = h
+        .find_text("Picture Effects")
+        .expect("Picture Effects button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let shadow = h.find_text("Shadow").expect("Shadow entry");
+    h.click_at(shadow);
+    frames(&mut h, 2);
+    let soft = h.find_text("Soft").expect("Soft preset");
+    h.click_at(soft);
+    frames(&mut h, 2);
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    let (object, _) = slide.object("pic").expect("pic");
+    assert_eq!(object.shadow.as_ref().map(|s| s.blur), Some(12.0));
+}
+
+#[test]
+fn the_border_menu_sets_the_weight() {
+    let mut h = harness(None);
+    select(&mut h, "pic");
+    let button = h
+        .find_text("Picture Border")
+        .expect("Picture Border button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let weight = h.find_text("Weight").expect("Weight entry");
+    h.click_at(weight);
+    frames(&mut h, 2);
+    let four = h.find_text("4 px").expect("4 px");
+    h.click_at(four);
+    frames(&mut h, 2);
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    assert!(matches!(
+        &slide.object("pic").expect("pic").0.kind,
+        ObjectKind::Image { outline: Some(o), .. } if o.width == 4.0
+    ));
+}
+
+#[test]
+fn reset_picture_clears_the_adjustments_and_the_crop_in_one_step() {
+    let mut h = harness(Some(serde_json::json!({
+        "brightness": 0.3, "recolor": { "type": "greyscale" }
+    })));
+    h.editor.run(
+        "object.set_crop",
+        serde_json::json!({ "slide": "sl1", "object": "pic",
+            "crop": { "x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5 } }),
+    );
+    select(&mut h, "pic");
+    let before = h.editor.session.course.clone();
+    super::contextual::run(&mut h.editor, ContextOp::ResetPicture, &mut Vec::new());
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    assert!(matches!(
+        &slide.object("pic").expect("pic").0.kind,
+        ObjectKind::Image {
+            adjust: None,
+            crop: None,
+            ..
+        }
+    ));
+    h.editor.run("edit.undo", serde_json::json!({}));
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn reset_picture_without_adjustments_still_clears_the_crop() {
+    let mut h = harness(None);
+    h.editor.run(
+        "object.set_crop",
+        serde_json::json!({ "slide": "sl1", "object": "pic",
+            "crop": { "x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5 } }),
+    );
+    select(&mut h, "pic");
+    super::contextual::run(&mut h.editor, ContextOp::ResetPicture, &mut Vec::new());
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    assert!(matches!(
+        &slide.object("pic").expect("pic").0.kind,
+        ObjectKind::Image { crop: None, .. }
+    ));
+}

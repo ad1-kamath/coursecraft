@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group, Object,
-    ObjectKind, Outline, RadioOption, Rect, Shadow, Slide, TextRun, TextStyle, Timing, Trigger,
-    Trim, WebSource, shape_allows_text,
+    ObjectKind, Outline, PictureAdjust, RadioOption, Rect, Shadow, ShapeKind, Slide, TextRun,
+    TextStyle, Timing, Trigger, Trim, WebSource, shape_allows_text,
 };
 use serde_json::{Value as Json, json};
 
@@ -3200,6 +3200,87 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+/// `image.set_style`: change the look of one or more pictures in one undo step.
+///
+/// Every field is optional: a missing field is left alone, `null` clears it.
+/// `adjust` is brightness, contrast and recolour; `shape`, `outline`, `shadow`
+/// and `glow` are the picture's mask, border and effects. A neutral `adjust`
+/// (all values zero, no recolour) is stored as no adjustment.
+pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "image.set_style";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    let params = obj(C, p)?;
+    let has = |key: &str| params.contains_key(key);
+    let adjust: Option<PictureAdjust> =
+        opt::<PictureAdjust>(C, p, "adjust")?.map(|a| a.sanitised());
+    let adjust = adjust.filter(|a| !a.is_identity());
+    let shape: Option<ShapeKind> = opt(C, p, "shape")?;
+    let outline: Option<Outline> = opt(C, p, "outline")?;
+    let shadow: Option<Shadow> = opt(C, p, "shadow")?;
+    let glow: Option<Glow> = opt(C, p, "glow")?;
+    let (set_adjust, set_shape, set_outline, set_shadow, set_glow) = (
+        has("adjust"),
+        has("shape"),
+        has("outline"),
+        has("shadow"),
+        has("glow"),
+    );
+    if !(set_adjust || set_shape || set_outline || set_shadow || set_glow) {
+        return Err(bad(
+            C,
+            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`",
+        ));
+    }
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        // Check every object first, so a refusal changes nothing.
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            if !matches!(object.kind, ObjectKind::Image { .. }) {
+                return Err(bad(C, format!("object {id:?} is not an image")));
+            }
+        }
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            let before = object.clone();
+            if let ObjectKind::Image {
+                adjust: current_adjust,
+                shape: current_shape,
+                outline: current_outline,
+                ..
+            } = &mut object.kind
+            {
+                if set_adjust {
+                    *current_adjust = adjust.clone();
+                }
+                if set_shape {
+                    *current_shape = shape;
+                }
+                if set_outline {
+                    *current_outline = outline.clone();
+                }
+            }
+            if set_shadow {
+                object.shadow = shadow.clone();
+            }
+            if set_glow {
+                object.glow = glow.clone();
+            }
+            if *object != before {
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "changed": changed }))
 }
 
 /// Reject a crop that is not a positive, finite window inside the source picture.

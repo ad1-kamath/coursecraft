@@ -1204,13 +1204,25 @@ pub(super) fn paint_picture_fill(
     dimmed: bool,
     opacity: f32,
     media: &mut Option<(&mut MediaCache, &dyn MediaSource)>,
+    picture_adjust: Option<&crate::picture_adjust::PixelAdjust>,
 ) -> bool {
     let Some(contours) = screen_contours(rect, kind, adjust) else {
         return false;
     };
     paint_picture_contours(
-        painter, rect, &contours, src, tile, cover, window, tile_scale, scale, dimmed, opacity,
+        painter,
+        rect,
+        &contours,
+        src,
+        tile,
+        cover,
+        window,
+        tile_scale,
+        scale,
+        dimmed,
+        opacity,
         media,
+        picture_adjust,
     )
 }
 
@@ -1270,6 +1282,7 @@ pub(super) fn paint_picture_contours(
     dimmed: bool,
     opacity: f32,
     media: &mut Option<(&mut MediaCache, &dyn MediaSource)>,
+    picture_adjust: Option<&crate::picture_adjust::PixelAdjust>,
 ) -> bool {
     let Some((cache, source)) = media.as_mut() else {
         return false;
@@ -1278,7 +1291,7 @@ pub(super) fn paint_picture_contours(
         cache.texture_tiled(painter.ctx(), src, *source)
     } else {
         let target_px = image_target_px(rect, painter.ctx().pixels_per_point());
-        cache.texture_for(painter.ctx(), src, *source, target_px)
+        cache.texture_for_adjusted(painter.ctx(), src, *source, target_px, picture_adjust)
     };
     let MediaView::Ready { texture, size } = view else {
         return false;
@@ -1589,6 +1602,7 @@ pub(super) fn paint_path(
                     dimmed,
                     opacity,
                     media,
+                    None,
                 );
             }
             Some(style) => {

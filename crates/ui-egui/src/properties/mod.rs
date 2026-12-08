@@ -5725,6 +5725,7 @@ fn show_object_properties(
             alt,
             crop,
             shape,
+            adjust,
             ..
         } => {
             let cropping = editor
@@ -5751,6 +5752,7 @@ fn show_object_properties(
                     cropping,
                     can_crop,
                     base_shape: *shape,
+                    adjust: adjust.as_ref(),
                     state_ctx: state_ctx_ref,
                     media_names: &lists.media_names,
                 },

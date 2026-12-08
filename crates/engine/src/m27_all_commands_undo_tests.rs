@@ -476,6 +476,7 @@ fn fixture_session() -> Session {
     let obj_pic = base_object(
         "obj_pic",
         ObjectKind::Image {
+            adjust: None,
             src: "media/pic.png".into(),
             alt: "Pic".into(),
             crop: None,
@@ -917,6 +918,7 @@ fn fixture_session() -> Session {
         base_object(
             "hs_img",
             ObjectKind::Image {
+                adjust: None,
                 src: "media/hotspot.png".into(),
                 alt: "Hotspot".into(),
                 crop: None,
@@ -933,6 +935,7 @@ fn fixture_session() -> Session {
         base_object(
             "hs_img2",
             ObjectKind::Image {
+                adjust: None,
                 src: "media/hotspot2.png".into(),
                 alt: "Hotspot 2".into(),
                 crop: None,
@@ -1392,6 +1395,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.set_crop",
             json!({ "slide": "slide1", "object": "obj_pic", "crop": { "x": 0.1, "y": 0.1, "w": 0.8, "h": 0.8 } }),
+        ),
+        (
+            "image.set_style",
+            json!({ "slide": "slide1", "object": "obj_pic", "adjust": { "brightness": 0.2, "recolor": { "type": "sepia" } } }),
         ),
         (
             "object.set_captions",

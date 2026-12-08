@@ -403,6 +403,8 @@ pub enum Visual {
         crop: Option<egui::Rect>,
         outline: Option<ResolvedOutline>,
         shape: Option<ShapeKind>,
+        /// Brightness, contrast and recolour, rounded to whole percents.
+        adjust: Option<crate::picture_adjust::PixelAdjust>,
     },
     ImagePlaceholder {
         label: String,
@@ -2266,8 +2268,12 @@ fn compose_object_opts(
             crop,
             outline,
             shape,
+            adjust,
         } => Visual::Image {
             src: state_overrides.src.unwrap_or(src).to_string(),
+            adjust: adjust
+                .as_ref()
+                .and_then(crate::picture_adjust::PixelAdjust::from_model),
             alt: alt.clone(),
             crop: match state_overrides.crop {
                 NullableOverride::Set(c) => valid_crop_rect(c),
@@ -2702,6 +2708,7 @@ fn compose_state_extra(
             crop: crop.as_ref().and_then(valid_crop_rect),
             outline: outline.as_ref().and_then(resolve_outline),
             shape: *shape,
+            adjust: None,
         },
         coursecraft_course::StateExtraKind::Text {
             text,

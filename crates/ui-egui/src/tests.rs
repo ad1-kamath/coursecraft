@@ -8979,6 +8979,7 @@ fn image_object(src: &str) -> Object {
         id: format!("image-{}", src.replace('.', "-")),
         name: String::new(),
         kind: ObjectKind::Image {
+            adjust: None,
             src: src.to_owned(),
             alt: "Picture".to_owned(),
             crop: None,
@@ -9026,6 +9027,7 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
             id: "audit-photo".to_owned(),
             name: String::new(),
             kind: ObjectKind::Image {
+                adjust: None,
                 src: "photo.png".to_owned(),
                 alt: String::new(),
                 crop: None,
@@ -9435,6 +9437,7 @@ fn inspector_reset_clears_the_crop_and_restores_the_scale() {
         h: 120.0,
     };
     object.kind = ObjectKind::Image {
+        adjust: None,
         src: "photo.png".to_owned(),
         alt: "Picture".to_owned(),
         crop: Some(coursecraft_course::CropRect {

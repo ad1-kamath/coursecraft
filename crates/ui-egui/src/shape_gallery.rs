@@ -51,6 +51,16 @@ pub fn show_shape_gallery_selected(
     show_shape_gallery_inner(ui, query, selected, true, None, true, on_pick)
 }
 
+/// Show the gallery for choosing a picture's shape: closed shapes only, no draw tools.
+pub fn show_shape_gallery_masks(
+    ui: &mut Ui,
+    query: &mut String,
+    selected: Option<ShapeKind>,
+    on_pick: &mut dyn FnMut(GalleryPick),
+) -> ShapeGalleryOutput {
+    show_shape_gallery_inner(ui, query, selected, false, None, false, on_pick)
+}
+
 /// Show the gallery filtered to a single shape category.
 pub fn show_shape_gallery_category(
     ui: &mut Ui,

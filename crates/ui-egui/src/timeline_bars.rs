@@ -591,6 +591,7 @@ mod tests {
         };
         assert_eq!(bar_preview_text(&text).as_deref(), Some("Hello world"));
         let image = ObjectKind::Image {
+            adjust: None,
             src: "media/5c15cb.png".into(),
             alt: String::new(),
             crop: None,

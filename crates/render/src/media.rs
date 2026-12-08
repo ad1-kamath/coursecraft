@@ -13,6 +13,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use velato::Composition;
 
 use crate::lottie::{self, LottieInfo};
+use crate::picture_adjust::{self, PixelAdjust};
 
 /// How much the drawn size may change before an SVG is rasterised again.
 pub const SVG_RERASTERISE_THRESHOLD: f32 = 0.25;
@@ -190,6 +191,18 @@ pub mod test_counts {
         static TEXT_LAYOUT_MISSES: Cell<u64> = const { Cell::new(0) };
         static SHAPE_MESH_MISSES: Cell<u64> = const { Cell::new(0) };
         static FULL_RES_THUMBNAIL_DECODES: Cell<u64> = const { Cell::new(0) };
+        static PICTURE_ADJUSTS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// Called after a brightness, contrast or recolour pass ran on decoded pixels.
+    pub fn note_picture_adjust() {
+        PICTURE_ADJUSTS.set(PICTURE_ADJUSTS.get().saturating_add(1));
+    }
+
+    /// Number of picture adjustment passes on this thread since the last reset.
+    #[must_use]
+    pub fn picture_adjust_count() -> u64 {
+        PICTURE_ADJUSTS.get()
     }
 
     /// Called only after `decode_image` actually produced a texture.
@@ -259,6 +272,7 @@ pub mod test_counts {
         TEXT_LAYOUT_MISSES.set(0);
         SHAPE_MESH_MISSES.set(0);
         FULL_RES_THUMBNAIL_DECODES.set(0);
+        PICTURE_ADJUSTS.set(0);
     }
 }
 
@@ -294,6 +308,8 @@ struct ContentKey {
     hash: u64,
     tier: DecodeTier,
     tiled: bool,
+    /// Digest of the picture adjustment baked into the pixels; 0 for none.
+    adjust: u64,
 }
 
 /// Fast, deterministic 64-bit word-at-a-time content hash for image byte deduplication.
@@ -977,6 +993,24 @@ impl MediaCache {
         source: &dyn MediaSource,
         target_px: (u32, u32),
     ) -> MediaView<'a> {
+        self.texture_for_adjusted(ctx, src, source, target_px, None)
+    }
+
+    /// Like [`Self::texture_for`], with a brightness, contrast and recolour pass
+    /// made once on the decoded pixels of a still raster picture.
+    ///
+    /// The adjusted pixels live in their own cache entry, keyed by the quantised
+    /// adjustment, so the plain picture and each variant are decoded once. Vector
+    /// (SVG) and animated pictures are drawn as they are: the pass only covers
+    /// still rasters.
+    pub fn texture_for_adjusted<'a>(
+        &'a mut self,
+        ctx: &Context,
+        src: &str,
+        source: &dyn MediaSource,
+        target_px: (u32, u32),
+        adjust: Option<&PixelAdjust>,
+    ) -> MediaView<'a> {
         if is_svg_src(src) {
             return self.svg_texture(ctx, src, source, target_px);
         }
@@ -993,7 +1027,53 @@ impl MediaCache {
             }
         }
         let tier = self.tier_for_target(target_px);
-        self.texture_with_key(ctx, src, src, source, TextureOptions::LINEAR, tier, false)
+        if let Some(adjust) = adjust.filter(|a| !a.is_identity()) {
+            let key = format!("{src}{}", adjust.key_suffix());
+            self.prune_stale_adjusted(src, &key);
+            return self.texture_with_key(
+                ctx,
+                &key,
+                src,
+                source,
+                TextureOptions::LINEAR,
+                tier,
+                false,
+                Some(adjust),
+            );
+        }
+        self.texture_with_key(
+            ctx,
+            src,
+            src,
+            source,
+            TextureOptions::LINEAR,
+            tier,
+            false,
+            None,
+        )
+    }
+
+    /// Drop adjusted variants of `src` that have not been drawn for a couple of
+    /// frames (a slider drag leaves one per step), except `keep`.
+    fn prune_stale_adjusted(&mut self, src: &str, keep: &str) {
+        let prefix = format!("{src}\u{1}adj");
+        let frame = self.frame;
+        let stale: Vec<String> = self
+            .entries
+            .keys()
+            .filter(|key| key.starts_with(&prefix) && key.as_str() != keep)
+            .filter(|key| {
+                self.picture_uses
+                    .get(key.as_str())
+                    .is_none_or(|used| used.frame.saturating_add(2) < frame)
+            })
+            .cloned()
+            .collect();
+        for key in stale {
+            self.release_entry_meta(&key);
+            self.entries.remove(&key);
+            self.picture_uses.remove(&key);
+        }
     }
 
     /// Retrieve or load the full-resolution texture for `src`, using `source` to fetch missing bytes.
@@ -1011,6 +1091,7 @@ impl MediaCache {
             TextureOptions::LINEAR,
             DecodeTier::Full,
             false,
+            None,
         )
     }
 
@@ -1029,7 +1110,16 @@ impl MediaCache {
             ..TextureOptions::LINEAR
         };
         let key = format!("{src}\u{1}tile");
-        self.texture_with_key(ctx, &key, src, source, options, DecodeTier::Full, true)
+        self.texture_with_key(
+            ctx,
+            &key,
+            src,
+            source,
+            options,
+            DecodeTier::Full,
+            true,
+            None,
+        )
     }
 
     /// Load and rasterise an SVG at (or close to) the drawn size.
@@ -1452,6 +1542,7 @@ impl MediaCache {
         options: TextureOptions,
         requested_tier: DecodeTier,
         tiled: bool,
+        adjust: Option<&PixelAdjust>,
     ) -> MediaView<'a> {
         let should_fetch = match self.entries.get(key) {
             None | Some(MediaEntry::Loading) => true,
@@ -1470,6 +1561,7 @@ impl MediaCache {
                         hash: self.content_hash(&bytes),
                         tier: requested_tier,
                         tiled,
+                        adjust: adjust.map_or(0, PixelAdjust::digest),
                     };
                     if let Some(shared) = self.shared_textures.get_mut(&content_key) {
                         shared.refcount = shared.refcount.saturating_add(1);
@@ -1488,9 +1580,14 @@ impl MediaCache {
                     } else {
                         let max_dim = self.tier_max_dim(requested_tier);
                         match decode_image_fitted(&bytes, max_dim, &self.limits) {
-                            Ok((img, natural_size)) => {
+                            Ok((mut img, natural_size)) => {
                                 #[cfg(debug_assertions)]
                                 test_counts::note_picture_decode();
+                                if let Some(adjust) = adjust {
+                                    picture_adjust::apply(&mut img.pixels, adjust);
+                                    #[cfg(debug_assertions)]
+                                    test_counts::note_picture_adjust();
+                                }
                                 #[cfg(debug_assertions)]
                                 if requested_tier == DecodeTier::Thumbnail
                                     && img.width.max(img.height) > self.max_thumb_dim

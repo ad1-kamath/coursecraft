@@ -77,7 +77,7 @@ Course
 |---|---|
 | `text` | `text`, `style {font, size, color, bold, italic?, underline?, strikethrough?, baseline?, letter_spacing?, align?, valign?, wrap?, insets?, direction?}`, `runs? [{text, bold?, italic?, underline?, strikethrough?, baseline?, letter_spacing?, size?, color?, font?, link?, highlight?, shadow?}]`, `paragraphs? [Paragraph]`, `autofit?`, `outline? {color, width, dash?}`, `point_text?` |
 | `shape` | `shape` (see [Shapes](#shapes)), `fill`, `fill_style?`, `outline? {color, width, dash?}`, `text? {text, style, runs?, paragraphs?, autofit?}`, `adjust? [number]` |
-| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`) |
+| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments") |
 | `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |
@@ -472,6 +472,14 @@ Drawing only changes for a real crop: an image with no crop is still drawn aspec
 Validation rejects a crop that is non-finite, outside `0..=1`, has `w` or `h` of zero or below, or runs past the source (`x + w > 1` or `y + h > 1`). Draw paths treat a hostile crop in a loaded file as no crop instead of panicking. `object.set_crop` refuses the same windows.
 
 The crop is only about drawing: an image still hit-tests by its frame, and a hotspot region is in slide coordinates, so cropping the hotspot image never moves its regions. `object.paste`, `object.duplicate`, `slide.duplicate`, templates and masters keep the crop. `simulate` output is unchanged.
+
+### Picture adjustments
+
+An `image` may set `adjust` to `{brightness?, contrast?, recolor?}`. `brightness` and `contrast` are numbers in `-1..=1` (default `0`; `0.4` is "+40 %"). `recolor` is `{"type": "none" | "greyscale" | "sepia" | "washout" | "duotone", "color"?}`; `color` (`#RRGGBB[AA]`) is only for `duotone`. The field is omitted when unset, `recolor` is omitted when `none`, and a neutral adjustment (no brightness, no contrast, no recolour) is stored as no `adjust`, so existing courses stay byte-identical.
+
+Numbers outside `-1..=1` (and non-finite ones) are capped to the range when the file is loaded; validation still reports a value set by code that is out of range, and a `duotone` colour that is not `#RRGGBB[AA]`.
+
+The pass is made once on the decoded pixels of a still raster picture (PNG, JPEG, WebP and the first frame of a GIF), so the editor, the web player and a published course show the same picture. Contrast turns each channel around middle grey (factor `1 + 3c` for more, `1 + c` for less), then brightness adds its fraction; `greyscale` keeps the luma, `sepia` uses a warm matrix, `washout` pales every channel towards light grey, and `duotone` ramps dark (15 % of the colour), the colour, then a light tint of it. Alpha is untouched. The result is cached per picture and adjustment rounded to whole percents. Not adjusted: vector (SVG) pictures, playing animated pictures, Lottie and video posters, and the picture of a state extra; they draw as they are. A state's `src` override is adjusted like the base picture, because the object's style stays. `image.set_style` changes the field, `Reset Picture` clears it.
 
 ### Accessibility fields
 

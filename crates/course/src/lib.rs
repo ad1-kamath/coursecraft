@@ -100,29 +100,29 @@ pub use model::{
     MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS,
     MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MeterStyle, MotionPath, NamedTextStyle, NavMode,
     NextRequirement, NumberScheme, Object, ObjectKind, Orientation, Outline, PATH_MAX_POINTS,
-    PATH_MIN_POINTS, PaletteColor, Paragraph, Path, PathPoint, PathStyle, PathSubpath,
-    PictureFillMode, PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishSettings, Question,
-    QuestionBank, QuestionKind, QuizSettings, QuizTracking, RANDOM_BOUND_LIMIT, RadioOption,
-    RandomRange, Rect, Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION,
-    SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring,
-    ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide,
-    SlideCue, SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef,
-    StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS,
-    TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection,
-    TextInsets, TextRun, TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings,
-    Transition, TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind,
-    ValueSource, VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
-    clamp_letter_spacing, clamp_lottie_speed, clamp_opacity, clamp_panel_offset, d500, d1000,
-    default_accent_color, default_background_color, default_bar_color, default_bar_text_color,
-    default_theme_font, default_theme_text_color, effective_weight, fill, format_timer_text,
-    icon_fill, icon_padding, is_image_src, is_language_tag_valid, is_safe_media_path,
-    is_timer_remaining_variable_on, is_valid_link_url, is_valid_trigger_key, is_valid_web_entry,
-    is_valid_web_folder_path, is_valid_web_url, nearest_weight, normalize_rotation,
-    normalize_table_fractions, normalize_web_url, normalize_weight, path_frame_and_points,
-    run_weight, safe_clamp, safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues,
-    table_cell_is_visible, table_cell_owners, table_fraction_offsets,
-    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable,
-    web_folder_within_caps,
+    PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph, Path, PathPoint, PathStyle,
+    PathSubpath, PictureAdjust, PictureFillMode, PlayerLayout, PlayerSettings, PlayerTheme, Point,
+    PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
+    RANDOM_BOUND_LIMIT, RadioOption, RandomRange, Recolor, Rect, Resource, ResourceTarget,
+    RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING,
+    SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow,
+    ShapeKind, ShapeText, Size, Slide, SlideCue, SlidePlayerOverrides, SlideTarget,
+    SlidesViewedTracking, SpotlightHole, StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN,
+    TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset,
+    TableRow, TableStyle, TextDirection, TextInsets, TextRun, TextStyle, Theme, TimelineTarget,
+    TimerFormat, Timing, TrackingSettings, Transition, TransitionEffect, Trigger, Trim,
+    VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource, VarOp, VariableDef,
+    WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource, clamp_letter_spacing,
+    clamp_lottie_speed, clamp_opacity, clamp_panel_offset, d500, d1000, default_accent_color,
+    default_background_color, default_bar_color, default_bar_text_color, default_theme_font,
+    default_theme_text_color, effective_weight, fill, format_timer_text, icon_fill, icon_padding,
+    is_image_src, is_language_tag_valid, is_safe_media_path, is_timer_remaining_variable_on,
+    is_valid_link_url, is_valid_trigger_key, is_valid_web_entry, is_valid_web_folder_path,
+    is_valid_web_url, nearest_weight, normalize_rotation, normalize_table_fractions,
+    normalize_web_url, normalize_weight, path_frame_and_points, run_weight, safe_clamp,
+    safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
+    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
+    timer_remaining_seconds, timer_remaining_variable, web_folder_within_caps,
 };
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,
@@ -913,6 +913,8 @@ mod m69_s8_decorative_tests;
 mod m77_question_layout_tests;
 #[cfg(test)]
 mod m78_validation_tests;
+#[cfg(test)]
+mod m83_picture_adjust_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

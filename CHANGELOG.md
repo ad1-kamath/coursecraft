@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor and player**
+- Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Agents and the command line can use `image.set_style`.
+
 ## 0.9.0
 
 Import SCORM packages, slide masters with working buttons, free placement of question text and answers, offline voices (your computer's own voices, or the Kokoro voice as an optional download), a native build for Windows on Arm, and many fixes. Thanks to Luca for SCORM import, interactive slide masters, the new Storyline question types and the open-licence stand-in fonts.
