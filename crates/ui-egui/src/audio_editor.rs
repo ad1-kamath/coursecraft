@@ -66,6 +66,7 @@ pub struct AudioEditorState {
     pub error: Option<String>,
     pub player: Option<Box<dyn MediaBackend>>,
     drag_anchor_ms: Option<u64>,
+    preview_seq: u64,
 }
 
 impl Default for AudioEditorState {
@@ -93,15 +94,22 @@ impl Default for AudioEditorState {
             error: None,
             player: None,
             drag_anchor_ms: None,
+            preview_seq: 0,
         }
     }
 }
 
 impl AudioEditorState {
-    /// Duration of the current preview PCM in milliseconds (`0` if none loaded).
+    /// Duration of the current preview PCM in milliseconds (`0` if none loaded),
+    /// capped to the running duration validated by `validate_media_edits` so
+    /// subsequent ops never target timestamps past the engine validation bound.
     #[must_use]
     pub fn duration_ms(&self) -> u64 {
-        self.preview_pcm.as_ref().map_or(0, pcm_duration_ms)
+        let preview_dur = self.preview_pcm.as_ref().map_or(0, pcm_duration_ms);
+        match original_duration_ms(self.original_pcm.as_ref()) {
+            Some(orig_dur) => preview_dur.min(running_duration_ms(orig_dur, &self.edits)),
+            None => preview_dur,
+        }
     }
 
     /// Apply one destructive edit operation onto the working edit stack.
@@ -368,10 +376,13 @@ impl Editor {
     }
 }
 
-/// Close the Audio Editor window and stop any active preview playback.
+/// Close the Audio Editor window, stop and drop preview playback, and release
+/// decoded audio buffers.
 pub fn close_audio_editor(editor: &mut Editor) {
-    editor.ui.audio_editor.stop_playback();
-    editor.ui.audio_editor.open = false;
+    if let Some(mut player) = editor.ui.audio_editor.player.take() {
+        player.stop_all();
+    }
+    editor.ui.audio_editor = AudioEditorState::default();
 }
 
 /// Escape closes the Audio Editor window before canvas shortcuts run.
@@ -663,12 +674,7 @@ pub fn save_audio_editor(editor: &mut Editor) -> bool {
     let object_id = editor.ui.audio_editor.object_id.clone();
     let original_src = editor.ui.audio_editor.original_src.clone();
     let edits = editor.ui.audio_editor.edits.clone();
-    let duration_ms = editor
-        .ui
-        .audio_editor
-        .original_pcm
-        .as_ref()
-        .map(pcm_duration_ms);
+    let duration_ms = original_duration_ms(editor.ui.audio_editor.original_pcm.as_ref());
 
     let Some(orig_bytes) = editor.media.get(&original_src).cloned() else {
         editor.ui.audio_editor.error = Some(tl!("Original audio file is missing.").to_owned());
@@ -735,10 +741,7 @@ pub fn compute_peaks(pcm: &Pcm, bins: usize) -> Vec<f32> {
     let num_peaks = frames.min(bins);
     let mut peaks = Vec::with_capacity(num_peaks);
     for i in 0..num_peaks {
-        let start = i.saturating_mul(frames) / num_peaks;
-        let end = ((i + 1).saturating_mul(frames) / num_peaks)
-            .max(start + 1)
-            .min(frames);
+        let (start, end) = peak_frame_range(i, frames, num_peaks);
         let bucket = pcm
             .samples
             .get(start.saturating_mul(channels)..end.saturating_mul(channels))
@@ -751,6 +754,26 @@ pub fn compute_peaks(pcm: &Pcm, bins: usize) -> Vec<f32> {
         peaks.push(peak);
     }
     peaks
+}
+
+/// Compute the `[start, end)` frame indices for peak bucket `bin` out of
+/// `num_peaks` over `frames` total frames using `u128` arithmetic so 32-bit
+/// (`wasm32`) targets never overflow `bin * frames`.
+#[must_use]
+pub(crate) fn peak_frame_range(bin: usize, frames: usize, num_peaks: usize) -> (usize, usize) {
+    if frames == 0 || num_peaks == 0 || bin >= num_peaks {
+        return (0, 0);
+    }
+    let frames_u = frames as u128;
+    let num_peaks_u = num_peaks as u128;
+    let bin_u = bin as u128;
+    let start = usize::try_from(bin_u.saturating_mul(frames_u) / num_peaks_u)
+        .unwrap_or(frames)
+        .min(frames);
+    let raw_end = usize::try_from(bin_u.saturating_add(1).saturating_mul(frames_u) / num_peaks_u)
+        .unwrap_or(frames);
+    let end = raw_end.max(start.saturating_add(1)).min(frames);
+    (start, end)
 }
 
 /// Duration in milliseconds of a decoded [`Pcm`] buffer.
@@ -837,7 +860,40 @@ fn visible_window(zoom: f32, scroll_frac: f32) -> (f32, f32) {
     (start_frac, vis_frac)
 }
 
+fn original_duration_ms(pcm: Option<&Pcm>) -> Option<u64> {
+    pcm.map(pcm_duration_ms).filter(|&d| d > 0)
+}
+
+fn running_duration_ms(orig_duration_ms: u64, edits: &[MediaEdit]) -> u64 {
+    let mut cur = orig_duration_ms;
+    for edit in edits {
+        match *edit {
+            MediaEdit::KeepRange { start_ms, end_ms } => {
+                cur = end_ms.saturating_sub(start_ms);
+            }
+            MediaEdit::CutRange { start_ms, end_ms } => {
+                cur = cur.saturating_sub(end_ms.saturating_sub(start_ms));
+            }
+            MediaEdit::InsertSilence { duration_ms, .. } => {
+                cur = cur.saturating_add(duration_ms);
+            }
+            MediaEdit::FadeIn { .. }
+            | MediaEdit::FadeOut { .. }
+            | MediaEdit::Volume { .. }
+            | MediaEdit::Crop { .. } => {}
+        }
+    }
+    cur
+}
+
 fn apply_all_edits(orig: &Pcm, edits: &[MediaEdit]) -> Result<Pcm, String> {
+    let orig_dur = original_duration_ms(Some(orig));
+    coursecraft_course::validate_media_edits(edits, orig_dur, false).map_err(|reason| {
+        craft_i18n::fmt(
+            tl!("Could not apply edit: {reason}"),
+            &[("reason", &reason)],
+        )
+    })?;
     let ops: Vec<AudioEditOp> = edits
         .iter()
         .map(media_edit_to_audio_op)
@@ -901,7 +957,7 @@ fn slice_pcm_range(pcm: &Pcm, start_ms: u64, end_ms: u64) -> Option<Pcm> {
     })
 }
 
-fn play_from_playhead(state: &mut AudioEditorState, now: f64) {
+pub(crate) fn play_from_playhead(state: &mut AudioEditorState, now: f64) {
     let dur = state.duration_ms();
     if dur == 0 {
         return;
@@ -940,13 +996,15 @@ fn start_range_playback(
         state.error = Some(tl!("Could not prepare preview audio.").to_owned());
         return;
     };
+    state.preview_seq = state.preview_seq.wrapping_add(1);
+    let preview_src = format!("audio-editor-preview-{}.wav", state.preview_seq);
     let player = state
         .player
         .get_or_insert_with(coursecraft_playback::create_default_backend);
     player.stop_all();
     player.play(
         PREVIEW_OBJECT,
-        "audio-editor-preview.wav",
+        &preview_src,
         MediaKind::Audio,
         Arc::from(wav),
     );

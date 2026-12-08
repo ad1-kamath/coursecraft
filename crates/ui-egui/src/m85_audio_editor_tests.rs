@@ -6,18 +6,18 @@ use coursecraft_codecs::Pcm;
 use coursecraft_codecs::edit::encode_pcm_wav;
 use coursecraft_course::ObjectKind;
 use coursecraft_engine::Session;
+use coursecraft_playback::NullBackend;
 use egui::{Rect, pos2, vec2};
 
 use crate::audio_editor::{
-    AudioEditorState, MAX_ZOOM, MIN_ZOOM, ms_to_x, normalised_selection, pcm_duration_ms,
-    save_audio_editor, x_to_ms,
+    AudioEditorState, MAX_ZOOM, MIN_ZOOM, close_audio_editor, ms_to_x, normalised_selection,
+    pcm_duration_ms, peak_frame_range, play_from_playhead, save_audio_editor, x_to_ms,
 };
 use crate::ribbon::contextual;
 use crate::ribbon::spec::ContextOp;
 use crate::test_harness::TestHarness;
 
-fn synthetic_wav(sample_rate: u32, duration_ms: u64, amplitude: f32) -> Vec<u8> {
-    let frames = (u128::from(sample_rate) * u128::from(duration_ms) / 1000) as usize;
+fn synthetic_wav_frames(sample_rate: u32, frames: usize, amplitude: f32) -> Vec<u8> {
     let mut samples = Vec::with_capacity(frames);
     for i in 0..frames {
         let phase = (i as f32 / sample_rate as f32) * 440.0 * std::f32::consts::TAU;
@@ -29,6 +29,11 @@ fn synthetic_wav(sample_rate: u32, duration_ms: u64, amplitude: f32) -> Vec<u8> 
         samples,
     };
     encode_pcm_wav(&pcm).expect("encode synthetic wav")
+}
+
+fn synthetic_wav(sample_rate: u32, duration_ms: u64, amplitude: f32) -> Vec<u8> {
+    let frames = (u128::from(sample_rate) * u128::from(duration_ms) / 1000) as usize;
+    synthetic_wav_frames(sample_rate, frames, amplitude)
 }
 
 fn harness_with_audio(src: &str, bytes: Option<Vec<u8>>) -> (TestHarness, String, String) {
@@ -301,4 +306,161 @@ fn m85_s3_ribbon_audio_editor_availability() {
     assert!(contextual::available(&h_missing.editor, ContextOp::AudioEditor).is_err());
 
     let _ = slide_id;
+}
+
+#[test]
+fn m85_s3_non_ms_aligned_validation_and_sub_ms_save() {
+    // 44,144 frames at 44,100 Hz is 1000.997 ms -> pcm_duration_ms == 1000.
+    let wav = synthetic_wav_frames(44_100, 44_144, 0.4);
+    let (mut h, slide_id, obj_id) = harness_with_audio("media/non_aligned.wav", Some(wav));
+
+    h.editor.open_audio_editor(&slide_id, &obj_id);
+    assert_eq!(h.editor.ui.audio_editor.duration_ms(), 1_000);
+
+    // Deleting [0, 1000] must be rejected immediately by validate_media_edits
+    // instead of passing apply_op and failing later at Save time.
+    h.editor.ui.audio_editor.selection = Some((0, 1_000));
+    assert!(h.editor.ui.audio_editor.delete_selection().is_err());
+    assert!(h.editor.ui.audio_editor.edits.is_empty());
+
+    // Deleting [0, 1] leaves 44,100 frames (1000 ms PCM), but running validated
+    // duration is 999 ms; fade_out with no selection must clamp to 999 ms so
+    // Save succeeds cleanly.
+    h.editor.ui.audio_editor.selection = Some((0, 1));
+    h.editor
+        .ui
+        .audio_editor
+        .delete_selection()
+        .expect("delete 1ms");
+    assert_eq!(h.editor.ui.audio_editor.duration_ms(), 999);
+    h.editor.ui.audio_editor.selection = None;
+    h.editor.ui.audio_editor.fade_out().expect("fade out");
+    assert!(save_audio_editor(&mut h.editor));
+    let updated_src = {
+        let slide = h.editor.session.course.slide(&slide_id).expect("slide");
+        let (obj, _) = slide.object(&obj_id).expect("obj");
+        match &obj.kind {
+            ObjectKind::Audio { src, .. } => src.clone(),
+            other => panic!("expected audio object, got {other:?}"),
+        }
+    };
+    assert_ne!(updated_src, "media/non_aligned.wav");
+
+    // Sub-millisecond WAV (20 frames at 44,100 Hz -> pcm_duration_ms == 0):
+    // inserting silence and saving must omit duration_ms (None) so engine
+    // validation accepts it.
+    let tiny_wav = synthetic_wav_frames(44_100, 20, 0.25);
+    let (mut h2, slide2, obj2) = harness_with_audio("media/tiny.wav", Some(tiny_wav));
+    h2.editor.open_audio_editor(&slide2, &obj2);
+    assert_eq!(h2.editor.ui.audio_editor.duration_ms(), 0);
+    h2.editor.ui.audio_editor.silence_secs = 1.0;
+    h2.editor
+        .ui
+        .audio_editor
+        .insert_silence()
+        .expect("insert silence on sub-ms clip");
+    assert_eq!(h2.editor.ui.audio_editor.duration_ms(), 1_000);
+    assert!(save_audio_editor(&mut h2.editor));
+    let tiny_updated = {
+        let slide = h2.editor.session.course.slide(&slide2).expect("slide");
+        let (obj, _) = slide.object(&obj2).expect("obj");
+        match &obj.kind {
+            ObjectKind::Audio { src, .. } => src.clone(),
+            other => panic!("expected audio object, got {other:?}"),
+        }
+    };
+    assert_ne!(tiny_updated, "media/tiny.wav");
+}
+
+#[test]
+fn m85_s3_preview_playback_uses_distinct_src_after_middle_edit() {
+    // 3 s at 44.1 kHz mono -> ~264 KiB WAV (> 128 KiB SoundKey head+tail window).
+    let wav = synthetic_wav(44_100, 3_000, 0.5);
+    let (mut h, slide_id, obj_id) = harness_with_audio("media/long.wav", Some(wav));
+
+    h.editor.open_audio_editor(&slide_id, &obj_id);
+    let backend = NullBackend::new();
+    h.editor.ui.audio_editor.player = Some(Box::new(backend.clone()));
+
+    play_from_playhead(&mut h.editor.ui.audio_editor, 1.0);
+
+    h.editor.ui.audio_editor.selection = Some((1_000, 2_000));
+    h.editor.ui.audio_editor.volume_percent = 50.0;
+    h.editor
+        .ui
+        .audio_editor
+        .apply_volume()
+        .expect("middle-range volume edit");
+    h.editor.ui.audio_editor.playhead_ms = 0;
+
+    play_from_playhead(&mut h.editor.ui.audio_editor, 2.0);
+
+    let play_calls: Vec<String> = backend
+        .recorded_calls()
+        .into_iter()
+        .filter(|c| c.starts_with("play:"))
+        .collect();
+    assert_eq!(play_calls.len(), 2);
+    assert_ne!(
+        play_calls[0], play_calls[1],
+        "preview plays must use distinct src keys to avoid SoundCache collisions"
+    );
+}
+
+#[test]
+fn m85_s3_peak_frame_range_no_32bit_overflow() {
+    let frames = 5_000_000_usize;
+    let bins = 1_024_usize;
+    let mut prev_end = 0_usize;
+    for bin in 0..bins {
+        let (start, end) = peak_frame_range(bin, frames, bins);
+        assert_eq!(
+            start, prev_end,
+            "bin {bin} should start where previous ended"
+        );
+        assert!(start < end, "bin {bin} must be non-empty");
+        prev_end = end;
+    }
+    assert_eq!(prev_end, frames);
+
+    let (last_start, last_end) = peak_frame_range(1_023, frames, bins);
+    assert_eq!(last_start, 4_995_117);
+    assert_eq!(last_end, frames);
+
+    // Also check at the u32::MAX boundary (would overflow u32 multiplication).
+    let max_u32_frames = u32::MAX as usize;
+    let (u32_start, u32_end) = peak_frame_range(1_023, max_u32_frames, bins);
+    assert!(u32_start < u32_end);
+    assert_eq!(u32_end, max_u32_frames);
+}
+
+#[test]
+fn m85_s3_close_releases_pcm_and_player() {
+    let wav = synthetic_wav(16_000, 1_500, 0.4);
+    let (mut h, slide_id, obj_id) = harness_with_audio("media/leak.wav", Some(wav));
+
+    h.editor.open_audio_editor(&slide_id, &obj_id);
+    let backend = NullBackend::new();
+    h.editor.ui.audio_editor.player = Some(Box::new(backend.clone()));
+    h.editor.ui.audio_editor.selection = Some((0, 500));
+    h.editor
+        .ui
+        .audio_editor
+        .delete_selection()
+        .expect("apply edit before close");
+
+    close_audio_editor(&mut h.editor);
+
+    let st = &h.editor.ui.audio_editor;
+    assert!(!st.open);
+    assert!(st.original_pcm.is_none());
+    assert!(st.preview_pcm.is_none());
+    assert!(st.waveform_peaks.is_empty());
+    assert!(st.edits.is_empty());
+    assert!(st.redo_edits.is_empty());
+    assert!(st.player.is_none());
+    assert!(
+        backend.recorded_calls().iter().any(|c| c == "stop_all"),
+        "closing must stop the active preview backend"
+    );
 }
