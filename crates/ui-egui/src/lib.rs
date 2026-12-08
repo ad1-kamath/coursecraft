@@ -104,6 +104,7 @@ pub mod record_narration;
 pub mod replace_crop;
 pub mod report;
 mod requests;
+pub mod video_editor;
 pub use requests::{AiPurpose, EditorRequest, PendingImagePick, PlayerImage};
 pub mod resources_ui;
 pub mod rulers;
@@ -344,6 +345,8 @@ mod m77_question_canvas_tests;
 mod m78_more_panels_tests;
 #[cfg(test)]
 mod m85_audio_editor_tests;
+#[cfg(test)]
+mod m85_video_editor_tests;
 #[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
@@ -4496,6 +4499,9 @@ impl Editor {
 
         // Audio Editor modal window
         audio_editor::show_audio_editor_window(self, ui.ctx());
+
+        // Video Editor modal window
+        video_editor::show_video_editor_window(self, ui.ctx());
 
         // Translate with AI
         translate_ai::show_translate_window(self, ui.ctx(), &mut requests);

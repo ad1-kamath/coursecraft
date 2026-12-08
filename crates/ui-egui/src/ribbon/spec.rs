@@ -456,6 +456,8 @@ pub enum ContextOp {
     ExportMedia,
     /// Open the Audio Editor window for the selected audio clip.
     AudioEditor,
+    /// Open the Video Editor window for the selected video clip.
+    VideoEditor,
     ImportCaptions,
     TableHeaderRow,
     TableBandedRows,
@@ -3317,12 +3319,15 @@ const VIDEO_OPTIONS: &[Group] = &[
                 LargeSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "video_opt.editor",
-                "Video Editor",
-                Icon::FilmStrip,
-                Large,
-                NotYet(WIRING_MEDIA),
+            helped(
+                item(
+                    "video_opt.editor",
+                    "Video Editor",
+                    Icon::FilmStrip,
+                    Large,
+                    ctx(ContextOp::VideoEditor),
+                ),
+                "Trim, cut, crop or adjust the video's audio.",
             ),
             helped(
                 item(

@@ -896,6 +896,7 @@ fn has_open_modal_or_preview(editor: &Editor) -> bool {
         || ui.speech.open
         || ui.record_narration.open
         || ui.audio_editor.open
+        || ui.video_editor.open
         || ui.translate.open
         || ui.document.open
         || ui.prefs.open

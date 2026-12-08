@@ -153,7 +153,7 @@ Counted from the tables below; recount when a row changes.
 | Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF) | ✅ | — |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
-| Audio / video editor | Audio Editor built (`audio_editor.rs`); video editor pending | 🟡 | M40 |
+| Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions` | 🟡 | M40 |
 | AI audio (sound effects, music) | — | ⛔ | M43 |
 | Audio options dialog | — | 🟡 | M40 |

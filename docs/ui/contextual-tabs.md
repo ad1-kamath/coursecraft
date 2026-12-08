@@ -113,7 +113,7 @@ Mirrors Audio Tools plus video specifics.
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
 | Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Video Editor (trim) | L | `object.set_media` `{trim}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
 | | Show Video: On Slide / In New Window | C | `object.set_media` | ⛔ |

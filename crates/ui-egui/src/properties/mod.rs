@@ -4696,6 +4696,7 @@ fn show_object_properties(
     let mut replace_image_requested = false;
     let mut replace_audio_requested = false;
     let mut edit_audio_requested = false;
+    let mut edit_video_requested = false;
     let mut replace_video_requested = false;
     let mut pick_captions_requested = false;
     let mut generate_captions_requested = false;
@@ -4738,6 +4739,11 @@ fn show_object_properties(
         &obj.kind,
         ObjectKind::Audio { src, .. } if editor.media_contains(src)
     );
+    let video_source_ok = matches!(
+        &obj.kind,
+        ObjectKind::Video { src, .. } if editor.media_contains(src)
+    );
+    let desktop_video_edit = editor.file_ops_available && !cfg!(target_arch = "wasm32");
     let caption_source_ok = match &obj.kind {
         ObjectKind::Audio { src, .. } | ObjectKind::Video { src, .. } => editor
             .media
@@ -6053,9 +6059,24 @@ fn show_object_properties(
             ui.add_space(6.0);
 
             inspector_row(ui, "", |ui| {
-                if ui.button(tl!("Replace video…")).clicked() {
-                    replace_video_requested = true;
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tl!("Replace video…")).clicked() {
+                        replace_video_requested = true;
+                    }
+                    let can_edit = desktop_video_edit && video_source_ok;
+                    let edit_resp = ui.add_enabled(can_edit, egui::Button::new(tl!("Edit video…")));
+                    if edit_resp.clicked() {
+                        edit_video_requested = true;
+                    }
+                    if !desktop_video_edit {
+                        edit_resp
+                            .on_disabled_hover_text(tl!("Video editing needs the desktop app"));
+                    } else if !video_source_ok {
+                        edit_resp.on_disabled_hover_text(tl!(
+                            "Video file not found in the media library"
+                        ));
+                    }
+                });
             });
             if let Some(err) = video_preview_error {
                 ui.colored_label(p.danger, err);
@@ -6743,6 +6764,9 @@ fn show_object_properties(
     }
     if edit_audio_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_audio_editor(&editor.selection.slide.clone(), &object);
+    }
+    if edit_video_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_video_editor(&editor.selection.slide.clone(), &object);
     }
     match crop_action {
         CropAction::None => {}

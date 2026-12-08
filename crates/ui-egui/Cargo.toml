@@ -36,6 +36,7 @@ kurbo.workspace = true
 # Floating dock panels open in their own OS windows on the desktop; the browser has none.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 craft-ui = { workspace = true, features = ["serde", "native-windows"] }
+coursecraft-video.workspace = true
 
 [lints]
 workspace = true

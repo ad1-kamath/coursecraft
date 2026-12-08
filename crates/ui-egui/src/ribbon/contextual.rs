@@ -201,6 +201,18 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             }),
             "Select one audio clip that has its file",
         ),
+        ContextOp::VideoEditor => {
+            if cfg!(target_arch = "wasm32") || !editor.file_ops_available {
+                Err("Video editing needs the desktop app")
+            } else {
+                need(
+                    one(editor).is_some_and(|(_, o)| {
+                        matches!(&o.kind, ObjectKind::Video { src, .. } if editor.media_contains(src))
+                    }),
+                    "Select one video that has its file",
+                )
+            }
+        }
         ContextOp::TableHeaderRow
         | ContextOp::TableBandedRows
         | ContextOp::TableShading
@@ -978,6 +990,12 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
             if let Some((slide, o)) = one(editor) {
                 let (sid, oid) = (slide.id.clone(), o.id.clone());
                 editor.open_audio_editor(&sid, &oid);
+            }
+        }
+        ContextOp::VideoEditor => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                editor.open_video_editor(&sid, &oid);
             }
         }
         ContextOp::IconChange => {
