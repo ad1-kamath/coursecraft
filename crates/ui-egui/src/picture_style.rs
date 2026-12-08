@@ -3,7 +3,9 @@
 //! it is one undo step. The preset tiles are drawn by the same pixel maths the picture gets
 //! (`coursecraft_render::picture_adjust`), so a tile shows what the pick will do.
 
-use coursecraft_course::{Glow, ObjectKind, Outline, PictureAdjust, Recolor, Shadow, ShapeKind};
+use coursecraft_course::{
+    Glow, ObjectKind, Outline, PictureAdjust, Recolor, Reflection, Shadow, ShapeKind,
+};
 use coursecraft_render::palette;
 use coursecraft_render::picture_adjust::{self, PixelAdjust};
 use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui, vec2};
@@ -55,6 +57,8 @@ struct Target {
     outline: Option<Outline>,
     shadow: Option<Shadow>,
     glow: Option<Glow>,
+    reflection: Option<Reflection>,
+    soft_edge: Option<f32>,
 }
 
 fn target(editor: &Editor) -> Option<Target> {
@@ -68,12 +72,16 @@ fn target(editor: &Editor) -> Option<Target> {
         adjust,
         shape,
         outline,
+        reflection,
+        soft_edge,
         ..
     } = &object.kind
     else {
         return None;
     };
     Some(Target {
+        reflection: reflection.clone(),
+        soft_edge: *soft_edge,
         slide: slide.id.clone(),
         id: object.id.clone(),
         adjust: adjust.clone().unwrap_or_default(),
@@ -402,7 +410,25 @@ const GLOWS: [(&str, f32); 3] = [
     ("Large glow", 24.0),
 ];
 
-/// Picture Effects ▾: shadow and glow presets (reflection and soft edges arrive with them).
+/// Reflection presets: name, size (fraction of the height), opacity, gap, blur.
+const REFLECTIONS: [(&str, f32, f32, f32, f32); 5] = [
+    ("Faint reflection", 0.3, 0.35, 0.0, 0.0),
+    ("Short reflection", 0.4, 0.55, 0.0, 0.0),
+    ("Half reflection", 0.5, 0.5, 0.0, 2.0),
+    ("Half reflection, apart", 0.5, 0.5, 10.0, 2.0),
+    ("Tall reflection", 1.0, 0.4, 0.0, 4.0),
+];
+
+/// Soft edge presets: name and feather width in slide pixels.
+const SOFT_EDGES: [(&str, f32); 5] = [
+    ("Soft edge 4 px", 4.0),
+    ("Soft edge 10 px", 10.0),
+    ("Soft edge 20 px", 20.0),
+    ("Soft edge 40 px", 40.0),
+    ("Soft edge 80 px", 80.0),
+];
+
+/// Picture Effects ▾: shadow, glow, reflection and soft edge presets.
 pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     let Some(t) = target(editor) else {
         return;
@@ -457,7 +483,164 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
             }
         }
     });
+    ui.menu_button(tl!("Reflection"), |ui| {
+        if ui
+            .radio(t.reflection.is_none(), tl!("No Reflection"))
+            .clicked()
+        {
+            set_style(editor, &t, json!({ "reflection": null }));
+            ui.close();
+        }
+        for (name, size, opacity, gap, blur) in REFLECTIONS {
+            let on = t.reflection.as_ref().is_some_and(|r| {
+                (r.size - size).abs() < 0.001
+                    && (r.opacity - opacity).abs() < 0.001
+                    && (r.gap - gap).abs() < 0.01
+                    && (r.blur - blur).abs() < 0.01
+            });
+            if ui.radio(on, tl!(name)).clicked() {
+                set_style(
+                    editor,
+                    &t,
+                    json!({ "reflection": { "size": size, "opacity": opacity, "gap": gap, "blur": blur } }),
+                );
+                ui.close();
+            }
+        }
+    });
+    ui.menu_button(tl!("Soft Edges"), |ui| {
+        if ui
+            .radio(t.soft_edge.is_none(), tl!("No Soft Edges"))
+            .clicked()
+        {
+            set_style(editor, &t, json!({ "soft_edge": null }));
+            ui.close();
+        }
+        for (name, width) in SOFT_EDGES {
+            let on = t.soft_edge.is_some_and(|w| (w - width).abs() < 0.01);
+            if ui.radio(on, tl!(name)).clicked() {
+                set_style(editor, &t, json!({ "soft_edge": width }));
+                ui.close();
+            }
+        }
+    });
     options_entry(editor, ui);
+}
+
+/// The Format inspector's reflection and soft edge rows. Each committed edit is one
+/// `image.set_style`; turning the reflection on starts from the "Half reflection" values.
+pub(crate) fn effect_rows(
+    ui: &mut Ui,
+    slide: &str,
+    object: &str,
+    reflection: Option<&Reflection>,
+    soft_edge: Option<f32>,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    use crate::properties::inspector_row;
+    let push = |patch: Json, actions: &mut Vec<(&'static str, Json)>| {
+        let mut params = json!({ "slide": slide, "object": object });
+        if let (Some(map), Some(extra)) = (params.as_object_mut(), patch.as_object()) {
+            for (key, value) in extra {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+        actions.push(("image.set_style", params));
+    };
+    inspector_row(ui, tl!("Soft edge"), |ui| {
+        let id = egui::Id::unique(("picture_soft_edge", object));
+        if let Some(width) = crate::grid_panel::committed_number(
+            ui,
+            id,
+            soft_edge.unwrap_or(0.0),
+            0.0..=coursecraft_course::MAX_SOFT_EDGE,
+            " px",
+        ) {
+            let value = if width > 0.0 {
+                json!(width)
+            } else {
+                Json::Null
+            };
+            push(json!({ "soft_edge": value }), actions);
+        }
+    });
+    inspector_row(ui, tl!("Reflection"), |ui| {
+        let mut on = reflection.is_some();
+        if ui.checkbox(&mut on, tl!("Show reflection")).changed() {
+            let next = if on {
+                json!({ "size": 0.5, "opacity": 0.5, "gap": 0.0, "blur": 2.0 })
+            } else {
+                Json::Null
+            };
+            push(json!({ "reflection": next }), actions);
+        }
+    });
+    let Some(current) = reflection else {
+        return;
+    };
+    let (min_size, _) = coursecraft_course::REFLECTION_SIZE_RANGE;
+    let rows: [(&str, &str, f32, f32, f32, &str, f32); 4] = [
+        (
+            "Reflection size",
+            "size",
+            current.size * 100.0,
+            min_size * 100.0,
+            100.0,
+            " %",
+            100.0,
+        ),
+        (
+            "Reflection opacity",
+            "opacity",
+            current.opacity * 100.0,
+            0.0,
+            100.0,
+            " %",
+            100.0,
+        ),
+        (
+            "Reflection gap",
+            "gap",
+            current.gap,
+            0.0,
+            coursecraft_course::MAX_REFLECTION_GAP,
+            " px",
+            1.0,
+        ),
+        (
+            "Reflection blur",
+            "blur",
+            current.blur,
+            0.0,
+            coursecraft_course::MAX_REFLECTION_BLUR,
+            " px",
+            1.0,
+        ),
+    ];
+    for (label, key, value, lo, hi, unit, divisor) in rows {
+        inspector_row(ui, tl!(label), |ui| {
+            let id = egui::Id::unique(("picture_reflection", object, key));
+            if let Some(entered) = crate::grid_panel::committed_number(ui, id, value, lo..=hi, unit)
+            {
+                let mut next = current.clone();
+                let amount = entered / divisor;
+                match key {
+                    "size" => next.size = amount,
+                    "opacity" => next.opacity = amount,
+                    "gap" => next.gap = amount,
+                    _ => next.blur = amount,
+                }
+                let next = next.sanitised();
+                push(
+                    json!({ "reflection": {
+                        "size": next.size, "opacity": next.opacity,
+                        "gap": next.gap, "blur": next.blur
+                    } }),
+                    actions,
+                );
+            }
+        });
+    }
 }
 
 /// The Format inspector's picture adjustments: Brightness and Contrast in percent, a Recolour

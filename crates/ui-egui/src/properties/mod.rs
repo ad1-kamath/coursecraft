@@ -5729,6 +5729,8 @@ fn show_object_properties(
             crop,
             shape,
             adjust,
+            reflection,
+            soft_edge,
             ..
         } => {
             let cropping = editor
@@ -5756,6 +5758,8 @@ fn show_object_properties(
                     can_crop,
                     base_shape: *shape,
                     adjust: adjust.as_ref(),
+                    reflection: reflection.as_ref(),
+                    soft_edge: *soft_edge,
                     state_ctx: state_ctx_ref,
                     media_names: &lists.media_names,
                 },

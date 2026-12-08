@@ -287,7 +287,7 @@ fn toolbar_carets_meet_hit_target_and_popups_clamp_and_close_on_escape() {
     for (needle, expected_item) in [
         ("More slide options", "New scene"),
         ("More preview options", "Preview this slide"),
-        ("Insert shape", "Rectangle"),
+        ("Insert shape", "Rectangles"),
         ("Insert media", "Video…"),
         ("Insert question", "Multiple choice"),
     ] {

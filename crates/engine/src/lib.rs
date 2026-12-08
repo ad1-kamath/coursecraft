@@ -979,6 +979,8 @@ mod m76_master_commands_tests;
 #[cfg(test)]
 mod m77_question_layout_tests;
 #[cfg(test)]
+mod m83_picture_effects_tests;
+#[cfg(test)]
 mod m83_picture_style_tests;
 #[cfg(test)]
 mod m83b_bullet_tests;

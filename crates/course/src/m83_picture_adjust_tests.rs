@@ -139,3 +139,85 @@ fn identity_detection() {
         .is_identity()
     );
 }
+
+fn effects_of(course: &Course) -> (Option<crate::Reflection>, Option<f32>) {
+    let slide = course.slide("s1").expect("slide");
+    match &slide.object("pic").expect("pic").0.kind {
+        ObjectKind::Image {
+            reflection,
+            soft_edge,
+            ..
+        } => (reflection.clone(), *soft_edge),
+        _ => (None, None),
+    }
+}
+
+fn course_with_effects(extra: serde_json::Value) -> String {
+    let mut text: serde_json::Value =
+        serde_json::from_str(&course_with_adjust(serde_json::Value::Null)).expect("json");
+    if let Some(map) = extra.as_object() {
+        for (k, v) in map {
+            text["scenes"][0]["slides"][0]["objects"][0]["kind"][k] = v.clone();
+        }
+    }
+    text.to_string()
+}
+
+#[test]
+fn reflection_and_soft_edge_round_trip_and_are_omitted_when_unset() {
+    let plain = Course::from_json(&course_with_effects(json!({}))).expect("loads");
+    let saved = plain.to_json().expect("saves");
+    assert!(!saved.contains("reflection") && !saved.contains("soft_edge"));
+    let styled = Course::from_json(&course_with_effects(json!({
+        "reflection": { "size": 0.4, "opacity": 0.7, "gap": 6, "blur": 2 },
+        "soft_edge": 15
+    })))
+    .expect("loads");
+    let saved = styled.to_json().expect("saves");
+    let reloaded = Course::from_json(&saved).expect("reloads");
+    assert_eq!(reloaded, styled);
+    let (reflection, soft) = effects_of(&reloaded);
+    assert_eq!(soft, Some(15.0));
+    assert!((reflection.expect("reflection").size - 0.4).abs() < 1e-6);
+}
+
+#[test]
+fn hostile_reflection_and_soft_edge_are_capped_when_loaded() {
+    let course = Course::from_json(&course_with_effects(json!({
+        "reflection": { "size": 9000.0, "opacity": -9.0, "gap": 1.0e30, "blur": 1.0e30 },
+        "soft_edge": 1.0e30
+    })))
+    .expect("loads");
+    let (reflection, soft) = effects_of(&course);
+    let r = reflection.expect("reflection");
+    assert_eq!((r.size, r.opacity, r.gap, r.blur), (1.0, 0.0, 200.0, 50.0));
+    assert_eq!(soft, Some(200.0));
+    let tiny = Course::from_json(&course_with_effects(json!({
+        "reflection": { "size": 0.0 }, "soft_edge": -5.0
+    })))
+    .expect("loads");
+    let (reflection, soft) = effects_of(&tiny);
+    assert!((reflection.expect("reflection").size - 0.05).abs() < 1e-6);
+    assert_eq!(soft, Some(0.0));
+    assert!(course.first_error().is_none() && tiny.first_error().is_none());
+}
+
+#[test]
+fn validation_rejects_values_set_outside_the_range_in_code() {
+    let mut course = Course::from_json(&course_with_effects(json!({}))).expect("loads");
+    if let Some(slide) = course.scenes.first_mut().and_then(|s| s.slides.first_mut())
+        && let Some(object) = slide.objects.first_mut()
+        && let ObjectKind::Image {
+            reflection,
+            soft_edge,
+            ..
+        } = &mut object.kind
+    {
+        *reflection = Some(crate::Reflection {
+            size: 5.0,
+            ..crate::Reflection::default()
+        });
+        *soft_edge = Some(f32::NAN);
+    }
+    assert!(course.first_error().is_some());
+}

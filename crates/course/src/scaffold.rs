@@ -118,6 +118,8 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     name: "Hotspot image".to_owned(),
                     kind: ObjectKind::Image {
                         adjust: None,
+                        reflection: None,
+                        soft_edge: None,
                         src: "placeholder.png".to_owned(),
                         alt: "Choose an image for the hotspot".to_owned(),
                         crop: None,

@@ -320,6 +320,8 @@ fn m52_b20_batch_keeps_sibling_media_for_renamed_json_files() {
     img.id = "pic".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "pic.png".to_owned(),
         alt: "Pic".to_owned(),
         crop: None,

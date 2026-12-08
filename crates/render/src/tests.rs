@@ -1867,6 +1867,8 @@ fn image_state_src_overrides_base_src_keeping_alt() {
         visual("visited"),
         Visual::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             crop: None,
             src: "b.png".into(),
             alt: "A photo".into(),
@@ -1879,6 +1881,8 @@ fn image_state_src_overrides_base_src_keeping_alt() {
             visual(state),
             Visual::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 crop: None,
                 src: "a.png".into(),
                 alt: "A photo".into(),
@@ -1934,6 +1938,8 @@ fn compose_produces_visual_image() {
         image_item.visual,
         Visual::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             crop: None,
             src: "picture.png".to_string(),
             alt: "A mountain view".to_string(),
@@ -2017,6 +2023,8 @@ fn a_full_crop_composes_exactly_like_no_crop() {
         full,
         Visual::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             crop: None,
             src: "picture.png".into(),
             alt: "A view".into(),
@@ -2068,6 +2076,8 @@ fn a_crop_passes_through_to_the_visual() {
         visual,
         Visual::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             crop: Some(Rect::from_min_max(
                 pos2(0.25, 0.1),
                 pos2(0.25 + 0.5, 0.1 + 0.8)
@@ -2137,6 +2147,8 @@ fn painting_registers_texture_caches_failure_and_retain_drops() {
             rect: Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 100.0)),
             visual: Visual::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 crop: None,
                 src: "photo.png".to_string(),
                 alt: "Good Image".to_string(),
@@ -2165,6 +2177,8 @@ fn painting_registers_texture_caches_failure_and_retain_drops() {
             rect: Rect::from_min_size(pos2(120.0, 10.0), vec2(100.0, 100.0)),
             visual: Visual::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 crop: None,
                 src: "missing.png".to_string(),
                 alt: "Missing Image".to_string(),

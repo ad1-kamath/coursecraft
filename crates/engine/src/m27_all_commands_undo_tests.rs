@@ -477,6 +477,8 @@ fn fixture_session() -> Session {
         "obj_pic",
         ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: "media/pic.png".into(),
             alt: "Pic".into(),
             crop: None,
@@ -919,6 +921,8 @@ fn fixture_session() -> Session {
             "hs_img",
             ObjectKind::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 src: "media/hotspot.png".into(),
                 alt: "Hotspot".into(),
                 crop: None,
@@ -936,6 +940,8 @@ fn fixture_session() -> Session {
             "hs_img2",
             ObjectKind::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 src: "media/hotspot2.png".into(),
                 alt: "Hotspot 2".into(),
                 crop: None,
@@ -1399,6 +1405,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "image.set_style",
             json!({ "slide": "slide1", "object": "obj_pic", "adjust": { "brightness": 0.2, "recolor": { "type": "sepia" } } }),
+        ),
+        (
+            "shape.change_kind",
+            json!({ "slide": "slide1", "object": "obj_shape", "shape": "ellipse" }),
         ),
         (
             "object.set_captions",

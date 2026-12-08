@@ -405,6 +405,10 @@ pub enum Visual {
         shape: Option<ShapeKind>,
         /// Brightness, contrast and recolour, rounded to whole percents.
         adjust: Option<crate::picture_adjust::PixelAdjust>,
+        /// Mirrored, fading copy below the picture (slide pixels, capped on load).
+        reflection: Option<coursecraft_course::Reflection>,
+        /// Feather width at the picture's edge in slide pixels.
+        soft_edge: Option<f32>,
     },
     ImagePlaceholder {
         label: String,
@@ -2269,7 +2273,15 @@ fn compose_object_opts(
             outline,
             shape,
             adjust,
+            reflection,
+            soft_edge,
         } => Visual::Image {
+            reflection: reflection
+                .as_ref()
+                .map(coursecraft_course::Reflection::sanitised),
+            soft_edge: soft_edge
+                .map(coursecraft_course::clamp_soft_edge)
+                .filter(|w| *w > 0.0),
             src: state_overrides.src.unwrap_or(src).to_string(),
             adjust: adjust
                 .as_ref()
@@ -2709,6 +2721,8 @@ fn compose_state_extra(
             outline: outline.as_ref().and_then(resolve_outline),
             shape: *shape,
             adjust: None,
+            reflection: None,
+            soft_edge: None,
         },
         coursecraft_course::StateExtraKind::Text {
             text,
