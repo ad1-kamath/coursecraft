@@ -451,13 +451,17 @@ layer shows only itself; the eye adds other layers by hand). Plan:
 stacked text, caps, underline styles, tab stops, columns, a wider symbol set (needs a bundled
 symbol font).
 
-## M40 Pictures, buttons and media polish (planned)
+## M40 Pictures, buttons and media polish (partly built; pictures and buttons in M83)
 
-Brightness and contrast, picture styles, crop to shape, zoom picture, recolor photos, reset
-picture, reflection and soft edges, change shape, button icons (gallery, align, colour, remove),
-selection groups, On Click pre-filled, callout shapes, export picture/audio/video, audio and
-video editor beyond trim, captions add/export/delete, compression, video in a new window, webcam
-recording, a bundled open-licence icon set (done: Insert › Icons, Material Design icons).
+Pictures and buttons built in M83: brightness and contrast, picture styles (designer frames and
+Classic looks), crop to shape, zoom picture, recolour photos, reset picture, reflection and soft
+edges (pictures), change shape, button icons (gallery, align, colour, remove), button sets, callout
+shapes, export picture/audio/video, On Click pre-filled, and a bundled open-licence icon set
+(Insert › Icons, Material Design icons).
+
+Still open here: reflection and soft edges on shapes, 3D picture effects, button borders, selection
+groups, audio and video editor beyond trim, captions add/export/delete, compression, video in a new
+window, and webcam recording.
 
 ## M41 Structure, masters and questions (planned)
 
@@ -569,7 +573,7 @@ Plan: `docs/testing/m69-plan.md`; report for S10–S12: `docs/testing/m69-report
 - Deferred: S13 (web IndexedDB autosave), S16 (picture decode off the UI thread), S17 (clipped
   web overlays), P9 (autosave clone) and item 45 (web player access-tree cache).
 
-## M70 Owner feedback, 2026-12-03 (fixes built; bullets and numbering designed)
+## M70 Owner feedback, 2026-12-03 (fixes built; bullets and numbering in M83)
 
 Merged from PR #24, whose commits and plan still say M69 (both were written before M69 above
 landed).
@@ -583,8 +587,7 @@ Design: `docs/superpowers/specs/2026-12-03-m69-feedback-fixes-design.md`; plan:
   path point X/Y fields commit; clicking the timeline during playback seeks; shortcuts work from
   the floating timeline window; Preferences ▸ Interface ▸ Text size unit (points by default,
   display only, the model stays in slide px).
-- Next: bullets and numbering (`docs/superpowers/specs/2026-12-03-bullets-and-numbering-design.md`),
-  waiting for the owner's approval.
+- Built later in M83: bullets and numbering (`docs/superpowers/specs/2026-12-03-bullets-and-numbering-design.md`).
 - Hand check still due: the floating timeline window's shortcuts on a second screen (not
   reachable from the test harness).
 
@@ -713,10 +716,51 @@ model and runtime features they need, and open-licence fonts for imported course
   and no path presets (M59); no confirmation option on restart course; no Open Sans or Roboto (an
   OFL static source is needed); hand check of the open fonts in a built desktop release.
 
-## M84 Rebuild slides from published Storyline packages ✅ built
+## M83 Pictures, buttons, and bullets and numbering ✅
 
-Design: `docs/superpowers/specs/2026-12-07-m84-storyline-published-import-design.md`; plan:
-`docs/superpowers/plans/2026-12-07-m84-storyline-published-import.md`.
+Plan: `docs/testing/m83-plan.md`; report: `docs/testing/m83-report.md`; picture styles design:
+`docs/superpowers/specs/2026-12-08-picture-styles-design.md`; bullets design:
+`docs/superpowers/specs/2026-12-03-bullets-and-numbering-design.md`.
+
+Built the M40 pictures and buttons items (except the media items and 3D effects) and the M70
+bullets and numbering design:
+
+- **Picture adjustments, effects, and shapes (tracks A1–A2)**: `Image.adjust` (brightness,
+  contrast, recolour: greyscale, sepia, faded, duotone) with cached CPU pixel pass; `Image.reflection`
+  and `Image.soft_edge` with feathered edge rendering; `image.set_style` command; Picture Tools ›
+  Brightness, Contrast, Recolour, Picture Shape, Picture Border, Picture Effects, Reset Picture,
+  and Format inspector sliders; Shape Format › Change Shape (`shape.change_kind`).
+- **Designer frames and Picture Styles gallery (track A3)**: `Image.frame` (`PictureFrame` with
+  18 `FrameKind`s) and `frame_content_rect()` used by rendering, crop mode, hit-testing, focus
+  ring, and alt-text placeholders; Picture Styles gallery with Designer and Classic rows, frame
+  colour, accent colour, thickness, and hover preview; soft-edge jaggies fix and six frame look
+  fixes.
+- **PowerPoint picture import (track A4)**: `a:blip` adjustments (`lum`, `grayscl`, `duotone`),
+  `a:effectLst` (`softEdge`, `reflection`, `glow`, `outerShdw`), picture `prstGeom` shapes, `ln`
+  outlines, and a single import report row for `scene3d`/`sp3d`.
+- **Bullets and numbering (track B)**: `Paragraph` model extensions (`bullet_scale`, symbol-font
+  and icon bullets, `margin_left`, `indent`, 16 `number_scheme`s, `start_at`); bundled Unicode
+  symbol font (Noto Sans Symbols 2, OFL) with symbol table and glyph test; `text.set_paragraphs`;
+  Bullets ▾ gallery, Bullets and Numbering dialog, symbol and icon bullet pickers, live bullets
+  while editing, and PowerPoint `buFont`/`buSzPct`/`marL`/`indent`/`buAutoNum` import.
+- **Zoom picture, button icons, button sets (track C)**: `Image.zoomable` with player overlay
+  (90 % of stage, dimmed backdrop, Escape/close button, focus trap, dialog announcement) and
+  Picture Tools › Zoom Picture toggle; `Button.icon` (`button.set_icon`, icon picker button mode,
+  Button Tools › Button Icons, state icon colour override); `Object.button_set` radio behaviour in
+  `coursecraft-logic` and Format inspector.
+- **Left out on purpose**: M40 media items (audio/video editor beyond trim, compression, video in a
+  new window, webcam), 3D picture effects, `.story` bullet mapping (waits for a sample), and
+  states overriding picture style fields.
+
+## M84 Rebuild slides from published Storyline packages ✅
+
+Plan: `docs/testing/m84-plan.md`; PR #31 design:
+`docs/superpowers/specs/2026-12-07-m84-storyline-published-import-design.md`; PR #31 plan:
+`docs/superpowers/plans/2026-12-07-m84-storyline-published-import.md`; check report:
+`docs/testing/m84-pr31-report.md`.
+
+Merged `m83a3` (designer frames and PowerPoint picture import) and PR #31 by Luca into `m84` for
+the 0.9.1 release (thanks to Luca):
 
 A SCORM package published from Storyline is often the only copy of a course once the
 `.story` project is lost ("lo scorm import serve se qualcuno ha perso il sorgente", owner,
@@ -742,6 +786,8 @@ the same rebuild as an idea without a release.
 - **Questions**: questions on their slides (choices drawn as objects become `freeform` graded by
   object states, with radio and Submit triggers), drag and drop, matching, feedback layers,
   attempts, points, question banks and random draws, practice and survey questions.
+- **Other PR #31 fixes**: timeline cursor scrubbing/playback fixes, motion path runtime fixes,
+  and `.story` audio import fix.
 - Built: module `published` of `coursecraft-scorm-import`, the census in `xtask`, the corpus test
   `crates/scorm-import/tests/published_corpus.rs` (ignored; `COURSECRAFT_PUBLISHED_SAMPLES`).
   Contract: `docs/formats/scorm/importer.md` › Packages published from Storyline.
