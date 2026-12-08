@@ -319,7 +319,11 @@ fn refresh_devices_and_open_preview(editor: &mut Editor) {
     if cameras.is_empty() {
         state.cameras.clear();
         state.selected_camera = None;
-        state.error = Some(tl!("No camera found. Connect a camera and try again.").to_owned());
+        state.error = Some(if camera::find_ffmpeg().is_none() {
+            tl!("Install ffmpeg to record from a webcam.").to_owned()
+        } else {
+            tl!("No camera found. Connect a camera and try again.").to_owned()
+        });
         return;
     }
     let first_id = cameras[0].id.clone();

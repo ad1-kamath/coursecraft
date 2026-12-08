@@ -111,8 +111,34 @@ pub fn video_window_layout(player: &Player<'_>, stage: Rect) -> Option<VideoWind
     let id = player.video_window_object()?;
     let (object, _) = player.current_slide()?.object(id)?;
     let video = zoom_picture_rect(stage, object.frame.w, object.frame.h)?;
-    let close = lightbox_close_rect(video)?;
+    let close = video_window_close_rect(stage, video)?;
     Some(VideoWindowLayout { video, close })
+}
+
+/// The close button of the video window. It sits just outside the video (above its top-right
+/// corner, or else to its right) so the web player's video element never covers it; only when
+/// neither fits on the stage does it fall back inside the video's top-right corner.
+fn video_window_close_rect(stage: Rect, video: Rect) -> Option<Rect> {
+    const BUTTON: f32 = 32.0;
+    const GAP: f32 = 4.0;
+    if !video.is_positive() || !video.is_finite() || !stage.is_finite() {
+        return None;
+    }
+    let above = Rect::from_min_size(
+        egui::pos2(video.right() - BUTTON, video.top() - GAP - BUTTON),
+        egui::vec2(BUTTON, BUTTON),
+    );
+    if stage.contains_rect(above) {
+        return Some(above);
+    }
+    let beside = Rect::from_min_size(
+        egui::pos2(video.right() + GAP, video.top()),
+        egui::vec2(BUTTON, BUTTON),
+    );
+    if stage.contains_rect(beside) {
+        return Some(beside);
+    }
+    lightbox_close_rect(video)
 }
 
 /// Find the topmost hit target under `slide_pos` in slide coordinates.

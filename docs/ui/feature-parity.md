@@ -17,7 +17,7 @@
 | Structure: scenes, slides, masters | 10 | 4 | 5 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
-| Media | 11 | 3 | 4 | 1 |
+| Media | 16 | 1 | 1 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
 | Animation, transitions, timeline | 25 | 2 | 4 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 15 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **171** | **36** | **34** | **12** |
+| **Total** | **176** | **34** | **31** | **12** |
 
 Counted from the tables below; recount when a row changes.
 

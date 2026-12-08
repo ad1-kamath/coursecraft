@@ -114,7 +114,7 @@ fn m85_s8_video_window_layout_fits_stage_and_rejects_empty() {
     // Closed -> None.
     assert_eq!(video_window_layout(&player, stage), None);
 
-    // Open -> fitted inside ZOOM_FIT of stage, centred, with close inside video rect.
+    // Open -> fitted inside ZOOM_FIT of stage, centred, with close on the stage outside the video.
     player.handle(&Input::Click {
         object: "vid".into(),
     });
@@ -122,7 +122,8 @@ fn m85_s8_video_window_layout_fits_stage_and_rejects_empty() {
 
     let layout = video_window_layout(&player, stage).expect("video window layout");
     assert!(stage.contains_rect(layout.video));
-    assert!(layout.video.contains_rect(layout.close));
+    assert!(stage.contains_rect(layout.close));
+    assert!(!layout.video.intersects(layout.close));
     assert!((layout.video.center() - stage.center()).length() < 0.01);
     assert!((layout.video.width() - 1000.0 * ZOOM_FIT).abs() < 0.01);
     assert!((layout.video.width() / layout.video.height() - 2.0).abs() < 1e-3);
