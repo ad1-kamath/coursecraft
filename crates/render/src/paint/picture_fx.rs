@@ -126,6 +126,158 @@ fn finite_vertex(v: &Vertex) -> bool {
     v.pos.x.is_finite() && v.pos.y.is_finite()
 }
 
+enum TriClass {
+    Drop,
+    Done([f32; 3]),
+    Split(PendingTri),
+}
+
+struct PendingTri {
+    tri: [Vertex; 3],
+    d: [f32; 3],
+    split_edge: usize,
+    priority: f32,
+}
+
+impl PartialEq for PendingTri {
+    fn eq(&self, other: &Self) -> bool {
+        self.priority.total_cmp(&other.priority) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for PendingTri {}
+
+impl PartialOrd for PendingTri {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for PendingTri {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.priority.total_cmp(&other.priority)
+    }
+}
+
+fn classify_tri(
+    tri: [Vertex; 3],
+    width: f32,
+    max_edge: f32,
+    distance: &impl Fn(Pos2) -> f32,
+) -> TriClass {
+    if tri.iter().all(|v| v.color.a() == 0) {
+        return TriClass::Drop;
+    }
+    let d = [
+        distance(tri[0].pos),
+        distance(tri[1].pos),
+        distance(tri[2].pos),
+    ];
+    if !d.iter().all(|v| v.is_finite()) {
+        return TriClass::Done(d);
+    }
+    let mids = [
+        tri[0].pos.lerp(tri[1].pos, 0.5),
+        tri[1].pos.lerp(tri[2].pos, 0.5),
+        tri[2].pos.lerp(tri[0].pos, 0.5),
+    ];
+    let dm = [distance(mids[0]), distance(mids[1]), distance(mids[2])];
+    let centroid = pos2(
+        (tri[0].pos.x + tri[1].pos.x + tri[2].pos.x) / 3.0,
+        (tri[0].pos.y + tri[1].pos.y + tri[2].pos.y) / 3.0,
+    );
+    let dc = distance(centroid);
+
+    let max_all_d = d[0]
+        .max(d[1])
+        .max(d[2])
+        .max(dm[0])
+        .max(dm[1])
+        .max(dm[2])
+        .max(dc);
+    if max_all_d <= 1e-2
+        || (tri.iter().any(|v| v.color.a() == 0)
+            && tri
+                .iter()
+                .zip(d)
+                .all(|(v, dist)| v.color.a() == 0 || dist <= 1e-2)
+            && max_all_d <= 2.0)
+    {
+        return TriClass::Drop;
+    }
+
+    let sides = [
+        (tri[0].pos - tri[1].pos).length(),
+        (tri[1].pos - tri[2].pos).length(),
+        (tri[2].pos - tri[0].pos).length(),
+    ];
+    let longest = sides[0].max(sides[1]).max(sides[2]);
+    let min_v_d = d[0].min(d[1]).min(d[2]);
+    let min_all_d = min_v_d.min(dm[0]).min(dm[1]).min(dm[2]).min(dc);
+
+    if min_all_d >= width && (min_v_d - longest * 0.6 >= width || longest <= width * 2.0) {
+        return TriClass::Done(d);
+    }
+    if longest <= max_edge {
+        return TriClass::Done(d);
+    }
+
+    let mut best: Option<(usize, f32)> = None;
+    for i in 0..3 {
+        let len = sides[i];
+        if len <= max_edge || !len.is_finite() {
+            continue;
+        }
+        let u = tri[i].pos;
+        let v = tri[(i + 1) % 3].pos;
+        let du = d[i];
+        let dv = d[(i + 1) % 3];
+        let fu = smooth(du / width);
+        let fv = smooth(dv / width);
+
+        let d25 = distance(u.lerp(v, 0.25));
+        let d50 = dm[i];
+        let d75 = distance(u.lerp(v, 0.75));
+
+        let dev25 = (smooth(d25 / width) - (fu + (fv - fu) * 0.25)).abs();
+        let dev50 = (smooth(d50 / width) - (fu + (fv - fu) * 0.50)).abs();
+        let dev75 = (smooth(d75 / width) - (fu + (fv - fu) * 0.75)).abs();
+        let max_dev = dev25.max(dev50).max(dev75);
+
+        let edge_d_min = du.min(dv).min(d25).min(d50).min(d75);
+        let edge_d_max = du.max(dv).max(d25).max(d50).max(d75);
+
+        if edge_d_max <= 1e-2 {
+            continue;
+        }
+        if edge_d_min >= width && (du.min(dv) - len * 0.5) >= width {
+            continue;
+        }
+
+        let needs_split = max_dev > 0.02
+            || (edge_d_min < width && edge_d_max > 1e-2 && len > width * 1.5)
+            || (len > width * 2.0 && (du.min(dv) - len * 0.5) < width);
+        if !needs_split {
+            continue;
+        }
+
+        let score = len * (1.0 + max_dev * 4.0);
+        if score.is_finite() && best.is_none_or(|(_, s)| score > s) {
+            best = Some((i, score));
+        }
+    }
+
+    match best {
+        Some((split_edge, priority)) => TriClass::Split(PendingTri {
+            tri,
+            d,
+            split_edge,
+            priority,
+        }),
+        None => TriClass::Done(d),
+    }
+}
+
 /// Fade a picture's mesh to nothing at its outline over `width` points.
 ///
 /// `contours` is the picture's outline in the same space as the mesh. A feather that is
@@ -156,48 +308,48 @@ pub(super) fn feather_mesh(mesh: &Mesh, contours: &[Vec<Pt>], width: f32) -> Mes
             .map(|(a, b)| distance_to_segment((p.x, p.y), *a, *b))
             .fold(f32::INFINITY, f32::min)
     };
-    let max_edge = (width / 3.0).max(1.0);
-    let mut queue: std::collections::VecDeque<[Vertex; 3]> = triangles(mesh)
+    let max_edge = (width * 0.65).max(1.0);
+    let mut heap: std::collections::BinaryHeap<PendingTri> = std::collections::BinaryHeap::new();
+    let mut done: Vec<([Vertex; 3], [f32; 3])> = Vec::new();
+    for tri in triangles(mesh)
         .into_iter()
         .filter(|t| t.iter().all(finite_vertex))
-        .collect();
-    let mut done: Vec<[Vertex; 3]> = Vec::new();
-    while let Some(tri) = queue.pop_front() {
-        let d = [
-            distance(tri[0].pos),
-            distance(tri[1].pos),
-            distance(tri[2].pos),
-        ];
-        let sides = [
-            (tri[0].pos - tri[1].pos).length(),
-            (tri[1].pos - tri[2].pos).length(),
-            (tri[2].pos - tri[0].pos).length(),
-        ];
-        let longest = sides.iter().copied().fold(0.0_f32, f32::max);
-        let deepest = d.iter().copied().fold(0.0_f32, f32::max);
-        let inside_plateau = deepest - longest >= width;
-        let room = (done.len() + queue.len() + 2) * 3 < MAX_SHADED_FILL_VERTICES;
-        if !inside_plateau && longest > max_edge && room {
-            let split = if sides[0] >= sides[1] && sides[0] >= sides[2] {
-                0
-            } else if sides[1] >= sides[2] {
-                1
-            } else {
-                2
-            };
-            let (a, b, c) = (tri[split], tri[(split + 1) % 3], tri[(split + 2) % 3]);
-            let m = lerp_vertex(&a, &b, 0.5);
-            queue.push_back([a, m, c]);
-            queue.push_back([m, b, c]);
-            continue;
+    {
+        match classify_tri(tri, width, max_edge, &distance) {
+            TriClass::Drop => {}
+            TriClass::Done(d) => done.push((tri, d)),
+            TriClass::Split(pending) => heap.push(pending),
         }
-        let mut out = tri;
-        for (vertex, dist) in out.iter_mut().zip(d) {
+    }
+
+    while let Some(item) = heap.pop() {
+        if (done.len() + heap.len() + 2) * 3 >= MAX_SHADED_FILL_VERTICES {
+            done.push((item.tri, item.d));
+            while let Some(rest) = heap.pop() {
+                done.push((rest.tri, rest.d));
+            }
+            break;
+        }
+        let s = item.split_edge;
+        let (a, b, c) = (item.tri[s], item.tri[(s + 1) % 3], item.tri[(s + 2) % 3]);
+        let m = lerp_vertex(&a, &b, 0.5);
+        for child in [[a, m, c], [m, b, c]] {
+            match classify_tri(child, width, max_edge, &distance) {
+                TriClass::Drop => {}
+                TriClass::Done(d) => done.push((child, d)),
+                TriClass::Split(pending) => heap.push(pending),
+            }
+        }
+    }
+
+    let mut out_tris: Vec<[Vertex; 3]> = Vec::with_capacity(done.len());
+    for (mut tri, d) in done {
+        for (vertex, dist) in tri.iter_mut().zip(d) {
             vertex.color = vertex.color.gamma_multiply(smooth(dist / width));
         }
-        done.push(out);
+        out_tris.push(tri);
     }
-    mesh_from(mesh.texture_id, &done)
+    mesh_from(mesh.texture_id, &out_tris)
 }
 
 /// Mirror a picture mesh below `axis_y`, `gap` points further down, and fade it from
@@ -361,12 +513,12 @@ pub(super) fn paint_rect_picture(
 }
 
 #[cfg(test)]
-mod debug_tests {
+mod tests {
     use super::*;
     use crate::shape_fill::fill_contours_uv;
 
     #[test]
-    fn debug_counts() {
+    fn feather_mesh_stays_well_under_vertex_cap_for_rounded_rectangles() {
         for (w, h, r, feather) in [(480.0_f32, 340.0, 24.0, 28.0), (240.0, 170.0, 12.0, 14.0)] {
             let rect = egui::Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(w, h));
             let contours = crate::shape_geometry::shape_contours_adjusted(
@@ -385,10 +537,9 @@ mod debug_tests {
                 .collect();
             let mesh = fill_contours_uv(&contours, 2.0, |_| (0.0, 0.0));
             let out = feather_mesh(&mesh, &contours, feather);
-            eprintln!(
-                "{w}x{h}: in {} tris, out {} tris, verts {}",
-                mesh.indices.len() / 3,
-                out.indices.len() / 3,
+            assert!(
+                out.vertices.len() < MAX_SHADED_FILL_VERTICES / 2,
+                "{w}x{h} feather_mesh used {} vertices (cap {MAX_SHADED_FILL_VERTICES})",
                 out.vertices.len()
             );
         }

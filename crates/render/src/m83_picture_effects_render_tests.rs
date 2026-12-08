@@ -198,3 +198,91 @@ fn a_rotated_picture_carries_its_reflection() {
     assert!(px(&img, 200, 95)[1] < 110, "{:?}", px(&img, 200, 95));
     assert_eq!(px(&img, 200, 205), [255, 255, 255]);
 }
+
+#[test]
+fn a_soft_edge_on_a_rounded_picture_is_smooth_on_every_edge() {
+    let cases = [
+        (
+            json!({ "shape": "rounded_rectangle", "soft_edge": 14 }),
+            0u32,
+        ),
+        (
+            json!({
+                "frame": { "kind": "soft_card", "thickness": 2.0 }, "soft_edge": 14
+            }),
+            4u32,
+        ),
+    ];
+    for (extra, inset) in cases {
+        let c = course(
+            extra.clone(),
+            json!({ "x": 100, "y": 100, "w": 240, "h": 170 }),
+            0.0,
+            false,
+        );
+        let opts = RenderOptions {
+            width: 2560,
+            mode: RenderMode::Player,
+            layers: Vec::new(),
+            at_ms: Some(1000),
+        };
+        let img = render_slide_rgba(&c, "slide1", &opts, &Red).expect("render");
+
+        // Left feather band (x = 214 is inside the 28px feather band at 2x scale),
+        // scanning vertically across the straight middle section.
+        let mut prev_g = px(&img, 214, 260)[1];
+        for y in 261..=480 {
+            let g = px(&img, 214, y)[1];
+            assert!(
+                g > 60 && g < 230,
+                "left edge pixel ({}, {y}) out of feather range: {g} for {extra}",
+                214
+            );
+            assert!(
+                g.abs_diff(prev_g) <= 6,
+                "left edge saw-tooth at y={y}: {prev_g} -> {g} for {extra}"
+            );
+            prev_g = g;
+        }
+
+        // Bottom feather band (y = 526 is inside the 28px feather band at 2x scale),
+        // scanning horizontally across the straight middle section.
+        let mut prev_g = px(&img, 260, 526)[1];
+        for x in 261..=620 {
+            let g = px(&img, x, 526)[1];
+            assert!(
+                g > 60 && g < 230,
+                "bottom edge pixel ({x}, 526) out of feather range: {g} for {extra}"
+            );
+            assert!(
+                g.abs_diff(prev_g) <= 6,
+                "bottom edge saw-tooth at x={x}: {prev_g} -> {g} for {extra}"
+            );
+            prev_g = g;
+        }
+
+        // Scan horizontally inward from the content's left edge across the middle row (y = 370).
+        let x_start = 200 + inset;
+        let mut prev_g = px(&img, x_start, 370)[1];
+        for x in (x_start + 1)..=240 {
+            let g = px(&img, x, 370)[1];
+            assert!(
+                g <= prev_g.saturating_add(2),
+                "left inward fade non-monotonic at x={x}: {prev_g} -> {g} for {extra}"
+            );
+            prev_g = g;
+        }
+
+        // Scan vertically upward from the content's bottom edge across the middle column (x = 440).
+        let y_end = 540 - inset;
+        let mut prev_g = px(&img, 440, y_end)[1];
+        for y in (500..y_end).rev() {
+            let g = px(&img, 440, y)[1];
+            assert!(
+                g <= prev_g.saturating_add(2),
+                "bottom upward fade non-monotonic at y={y}: {prev_g} -> {g} for {extra}"
+            );
+            prev_g = g;
+        }
+    }
+}
