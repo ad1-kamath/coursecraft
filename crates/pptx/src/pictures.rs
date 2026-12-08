@@ -2,11 +2,17 @@
 
 use std::sync::Arc;
 
-use coursecraft_course::{Object, ObjectKind, PictureFillMode, ShapeKind, Timing};
+use coursecraft_course::{
+    Object, ObjectKind, PictureAdjust, PictureFillMode, Recolor, Reflection, ShapeKind, Timing,
+    clamp_soft_edge,
+};
 
 use crate::archive::sanitize_media_name;
-use crate::master_layout::{GroupTransform, clamp_object_frame};
-use crate::shapes::{extract_outline, normalized_pptx_rotation, xfrm_flips, xfrm_rotation};
+use crate::master_layout::{GroupTransform, SlideLayout, clamp_object_frame};
+use crate::shapes::{
+    extract_effects, extract_outline, normalized_pptx_rotation, xfrm_flips, xfrm_rotation,
+};
+use crate::theme::{ThemePalette, resolve_first_color_child};
 use crate::xml_tree::{XmlNode, attr_f64, parse_emu, parse_emu_offset};
 use crate::{SkipKind, SlideContext, SlideTracker};
 
@@ -185,6 +191,78 @@ fn import_blip_picture(blip: &XmlNode, cx: &mut SlideContext<'_, '_>) -> Option<
     Some(store_archive_media(path, &converted_path, pic_bytes, cx))
 }
 
+/// Extract brightness, contrast and recolour from `a:blip`, returning `None`
+/// when every adjustment is neutral.
+fn extract_picture_adjust(blip: &XmlNode, theme: &ThemePalette) -> Option<PictureAdjust> {
+    let (brightness, contrast) = blip.child("lum").map_or((0.0, 0.0), |lum| {
+        let b = attr_f64(lum, "bright")
+            .map(|v| (v / 100_000.0).clamp(-1.0, 1.0) as f32)
+            .unwrap_or(0.0);
+        let c = attr_f64(lum, "contrast")
+            .map(|v| (v / 100_000.0).clamp(-1.0, 1.0) as f32)
+            .unwrap_or(0.0);
+        (b, c)
+    });
+
+    let recolor = if let Some(duotone) = blip.child("duotone")
+        && let Some(color) = resolve_first_color_child(duotone, theme)
+    {
+        Recolor::Duotone { color }
+    } else if blip.child("grayscl").is_some() {
+        Recolor::Greyscale
+    } else {
+        Recolor::None
+    };
+
+    let adj = PictureAdjust {
+        brightness,
+        contrast,
+        recolor,
+    }
+    .sanitised();
+    if adj.is_identity() { None } else { Some(adj) }
+}
+
+/// Extract soft-edge width and reflection from `p:spPr/a:effectLst`.
+fn extract_picture_effects(
+    sp_pr: &XmlNode,
+    layout: SlideLayout,
+) -> (Option<f32>, Option<Reflection>) {
+    let Some(effects) = sp_pr.child("effectLst") else {
+        return (None, None);
+    };
+
+    let soft_edge = effects
+        .child("softEdge")
+        .and_then(|node| attr_f64(node, "rad"))
+        .map(|rad| rad * layout.scale)
+        .filter(|px| px.is_finite() && *px > 0.0)
+        .map(|px| clamp_soft_edge(px as f32))
+        .filter(|&px| px > 0.0);
+
+    let reflection = effects.child("reflection").map(|node| {
+        let finite_f32 = |v: f64, default: f32| {
+            if v.is_finite() { v as f32 } else { default }
+        };
+        let size = finite_f32(
+            attr_f64(node, "endPos").unwrap_or(100_000.0) / 100_000.0,
+            0.5,
+        );
+        let opacity = finite_f32(attr_f64(node, "stA").unwrap_or(100_000.0) / 100_000.0, 0.5);
+        let gap = finite_f32(attr_f64(node, "dist").unwrap_or(0.0) * layout.scale, 0.0);
+        let blur = finite_f32(attr_f64(node, "blurRad").unwrap_or(0.0) * layout.scale, 0.0);
+        Reflection {
+            size,
+            opacity,
+            gap,
+            blur,
+        }
+        .sanitised()
+    });
+
+    (soft_edge, reflection)
+}
+
 /// Process a `<p:pic>` picture element (or video/audio media picture).
 pub(crate) fn process_picture(
     pic: &XmlNode,
@@ -246,6 +324,7 @@ pub(crate) fn process_picture(
 
     let mut poster_src: Option<String> = None;
     let mut crop: Option<coursecraft_course::CropRect> = None;
+    let mut adjust: Option<PictureAdjust> = None;
     if let Some(blip_fill) = pic.child("blipFill")
         && let Some(blip) = blip_fill.child("blip")
         && let Some(embed_id) = blip.attr("r:embed").or_else(|| blip.attr("embed"))
@@ -266,6 +345,7 @@ pub(crate) fn process_picture(
         } else if let Some(safe_src) = import_blip_picture(blip, cx) {
             poster_src = Some(safe_src);
             crop = src_rect_crop(blip_fill);
+            adjust = extract_picture_adjust(blip, cx.theme);
         } else if !has_video {
             cx.tracker.report_skip(
                 SkipKind::UndecodablePicture,
@@ -367,6 +447,14 @@ pub(crate) fn process_picture(
         return;
     };
 
+    if sp_pr.child("scene3d").is_some() || sp_pr.child("sp3d").is_some() {
+        cx.tracker
+            .report_skip(SkipKind::Picture3dEffect, "3D picture effect left out");
+    }
+
+    let (shadow, glow) = extract_effects(sp_pr, *cx.layout, cx.theme);
+    let (soft_edge, reflection) = extract_picture_effects(sp_pr, *cx.layout);
+
     cx.tracker.image_count = cx.tracker.image_count.saturating_add(1);
     let obj_id = format!("image{}", cx.tracker.image_count);
     let obj_name = if name.is_empty() {
@@ -379,9 +467,9 @@ pub(crate) fn process_picture(
         id: obj_id,
         name: obj_name,
         kind: ObjectKind::Image {
-            adjust: None,
-            reflection: None,
-            soft_edge: None,
+            adjust,
+            reflection,
+            soft_edge,
             frame: None,
             src: safe_src,
             alt,
@@ -406,8 +494,8 @@ pub(crate) fn process_picture(
         flip_h,
         flip_v,
         opacity: 1.0,
-        shadow: None,
-        glow: None,
+        shadow,
+        glow,
         drag: None,
         locked: false,
         editor_hidden: false,
