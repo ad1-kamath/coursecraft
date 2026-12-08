@@ -6,8 +6,8 @@ use egui::{Rect, pos2};
 use serde_json::{Value, json};
 
 use crate::frame_layout::{
-    MIN_CONTENT_FRACTION, blob_outline, frame_content_rect, frame_metrics, seed_for_id,
-    torn_paper_outline,
+    MIN_CONTENT_FRACTION, blob_outline, frame_content_rect, frame_metrics, frame_outer_for_content,
+    seed_for_id, torn_paper_outline,
 };
 use crate::offscreen::{RenderMode, RenderOptions, RgbaImage, encode_png, render_slide_rgba};
 use crate::sample_picture::{SAMPLE_PICTURE_KEY, SampleMedia};
@@ -360,46 +360,114 @@ fn gradient_ring_is_a_centred_circle_on_a_wide_frame() {
 }
 
 #[test]
+fn frame_outer_for_content_round_trips_and_never_diverges_for_gradient_ring() {
+    let square = Rect::from_min_size(pos2(80.0, 60.0), egui::vec2(160.0, 160.0));
+    for thickness in [0.25, 1.0, 3.0] {
+        let outer = frame_outer_for_content(FrameKind::GradientRing, square, thickness);
+        let recovered = frame_content_rect(FrameKind::GradientRing, outer, thickness);
+        assert!(
+            (recovered.min.x - square.min.x).abs() < 1e-2
+                && (recovered.min.y - square.min.y).abs() < 1e-2
+                && (recovered.max.x - square.max.x).abs() < 1e-2
+                && (recovered.max.y - square.max.y).abs() < 1e-2,
+            "thickness {thickness}: outer={outer:?}, recovered={recovered:?}, expected={square:?}"
+        );
+    }
+
+    for (w, h) in [(300.0_f32, 180.0_f32), (140.0, 200.0)] {
+        let content = Rect::from_min_size(pos2(50.0, 40.0), egui::vec2(w, h));
+        let outer = frame_outer_for_content(FrameKind::GradientRing, content, 1.0);
+        assert!(
+            (outer.width() - outer.height()).abs() < 1e-3,
+            "expected square outer for {w}x{h}: {outer:?}"
+        );
+        assert!(
+            outer.width() < 250.0,
+            "outer should not diverge for {w}x{h}: {outer:?}"
+        );
+        assert!(
+            (outer.center().x - content.center().x).abs() < 1e-3
+                && (outer.center().y - content.center().y).abs() < 1e-3,
+            "outer should stay centred on content for {w}x{h}: {outer:?}"
+        );
+        let recovered = frame_content_rect(FrameKind::GradientRing, outer, 1.0);
+        let min_side = w.min(h);
+        assert!(
+            (recovered.width() - min_side).abs() < 1e-2
+                && (recovered.height() - min_side).abs() < 1e-2,
+            "expected square content of side {min_side} for {w}x{h}: {recovered:?}"
+        );
+    }
+}
+
+#[test]
 fn tape_corners_draws_warm_translucent_tape_over_the_top_corners() {
+    let outer = Rect::from_min_size(pos2(50.0, 50.0), egui::vec2(300.0, 200.0));
     let c = course(
         400,
         300,
         vec![object(
             "p",
             FrameKind::TapeCorners,
-            50.0,
-            50.0,
-            300.0,
-            200.0,
+            outer.min.x,
+            outer.min.y,
+            outer.width(),
+            outer.height(),
             json!({ "style": { "frame": { "accent": "#0040FF" } } }),
         )],
     );
     let img = render(&c, 400);
-    // Tape centre at (54, 54): warm off-white tinted lightly with accent, not saturated blue.
-    let tape = px(&img, 54, 54);
-    assert!(
-        tape[0] > 130 && tape[1] > 130,
-        "tape should be warm translucent off-white: {tape:?}"
-    );
-    // Tape also covers the top-left corner of the photo at (60, 58).
+    // Tape centres at top-left (54, 54) and top-right (346, 54) sit over the white border:
+    // each must be visibly tinted away from pure white, warm off-white, and not saturated blue.
+    for (label, x, y) in [("top-left", 54, 54), ("top-right", 346, 54)] {
+        let tape = px(&img, x, y);
+        assert!(
+            tape[0] < 245 && tape[0] > 180 && tape[1] > 180 && tape[2].saturating_sub(tape[0]) < 40,
+            "{label} tape should be warm translucent off-white over paper: {tape:?}"
+        );
+    }
+    // Place an unframed photo at the exact content rect so UVs match identically.
+    let content = frame_content_rect(FrameKind::TapeCorners, outer, 1.0);
     let plain = course(
         400,
         300,
         vec![json!({
-            "id": "p", "frame": { "x": 50, "y": 50, "w": 300, "h": 200 },
+            "id": "p",
+            "frame": {
+                "x": content.min.x,
+                "y": content.min.y,
+                "w": content.width(),
+                "h": content.height()
+            },
             "kind": { "type": "image", "src": SAMPLE_PICTURE_KEY, "alt": "Sample" }
         })],
     );
     let plain_img = render(&plain, 400);
-    assert_ne!(px(&img, 60, 58), px(&plain_img, 60, 58));
+    for (label, x, y) in [("top-left", 60, 58), ("top-right", 340, 58)] {
+        let covered = px(&img, x, y);
+        let uncovered = px(&plain_img, x, y);
+        assert!(
+            covered[0].abs_diff(uncovered[0]) > 25,
+            "{label} corner of photo should be visibly altered by warm tape: covered={covered:?}, plain={uncovered:?}"
+        );
+    }
+    let mid = px(&img, 200, 58);
+    let mid_plain = px(&plain_img, 200, 58);
+    assert!(
+        mid[0].abs_diff(mid_plain[0]) <= 2
+            && mid[1].abs_diff(mid_plain[1]) <= 2
+            && mid[2].abs_diff(mid_plain[2]) <= 2,
+        "uncovered middle-top of photo should match plain photo: framed={mid:?}, plain={mid_plain:?}"
+    );
 }
 
 #[test]
 fn photo_stack_back_prints_peek_out_on_two_sides() {
+    // Dark background ensures the front card's dark drop shadow can never brighten pixels to paper.
     let c = course_on(
         400,
         300,
-        "#E4E9F0",
+        "#203050",
         vec![object(
             "p",
             FrameKind::PhotoStack,
@@ -411,12 +479,21 @@ fn photo_stack_back_prints_peek_out_on_two_sides() {
         )],
     );
     let img = render(&c, 400);
-    let bg = [228, 233, 240];
-    // Front card spans (66, 66)..(334, 234). Back cards should peek out on left/top and right/bottom.
-    assert_ne!(px(&img, 62, 150), bg, "left peek");
-    assert_ne!(px(&img, 150, 63), bg, "top peek");
-    assert_ne!(px(&img, 338, 150), bg, "right peek");
-    assert_ne!(px(&img, 200, 238), bg, "bottom peek");
+    // Front card spans (66, 66)..(334, 234). Sample points squarely on both rotated back prints:
+    // -4 deg back print peeks out on left (62, 150) and top (260, 61);
+    // +3 deg back print peeks out on right (338, 150) and bottom (280, 239).
+    for (label, x, y) in [
+        ("left peek (-4 deg)", 62, 150),
+        ("top peek (-4 deg)", 260, 61),
+        ("right peek (+3 deg)", 338, 150),
+        ("bottom peek (+3 deg)", 280, 239),
+    ] {
+        let p = px(&img, x, y);
+        assert!(
+            p[0] > 180 && p[1] > 180 && p[2] > 180,
+            "{label} at ({x}, {y}) should show bright paper over dark background: {p:?}"
+        );
+    }
 }
 
 #[test]

@@ -127,6 +127,17 @@ pub fn frame_outer_for_content(kind: FrameKind, content: Rect, thickness: f32) -
     if !usable(content) {
         return content;
     }
+    if kind == FrameKind::GradientRing {
+        let side = content.width().min(content.height());
+        let [l, _, r, _] = insets(kind, false);
+        let frac = ((l + r) * clamp_frame_thickness(thickness)).min(1.0 - MIN_CONTENT_FRACTION);
+        let outer_side = side / (1.0 - frac);
+        if !outer_side.is_finite() || outer_side <= 0.0 {
+            return content;
+        }
+        let outer = Rect::from_center_size(content.center(), egui::vec2(outer_side, outer_side));
+        return if usable(outer) { outer } else { content };
+    }
     let mut outer = content;
     for _ in 0..12 {
         let m = frame_metrics(kind, outer, thickness);
