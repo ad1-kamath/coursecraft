@@ -965,6 +965,26 @@ fn check_picture_effects(
     }
 }
 
+fn check_picture_frame(cx: &mut Ctx<'_>, frame: &crate::PictureFrame) {
+    for (name, color) in [("color", &frame.color), ("accent", &frame.accent)] {
+        if let Some(color) = color
+            && !color.is_valid()
+        {
+            cx.err_at(
+                name,
+                format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+            );
+        }
+    }
+    let (low, high) = crate::FRAME_THICKNESS_RANGE;
+    if !frame.thickness.is_finite() || !(low..=high).contains(&frame.thickness) {
+        cx.err_at(
+            "thickness",
+            format!("frame thickness must be a finite number in {low}..={high}"),
+        );
+    }
+}
+
 fn check_glow(cx: &mut Ctx<'_>, glow: &crate::Glow) {
     if !glow.color.is_valid() {
         cx.err_at(
@@ -1580,8 +1600,14 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             adjust,
             reflection,
             soft_edge,
+            frame,
             ..
         } => {
+            if let Some(frame) = frame {
+                cx.with_field("kind", |cx| {
+                    cx.with_field("frame", |cx| check_picture_frame(cx, frame));
+                });
+            }
             if let Some(outline) = outline {
                 cx.with_field("kind", |cx| {
                     cx.with_field("outline", |cx| check_outline(cx, outline));

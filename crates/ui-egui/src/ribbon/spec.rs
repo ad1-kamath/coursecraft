@@ -440,6 +440,8 @@ pub enum ContextOp {
     PictureContrast,
     /// Recolour ▾.
     PictureRecolor,
+    /// Picture Styles ▾ (designer frames and classic mixes).
+    PictureStyles,
     /// Picture Shape ▾ (the shape gallery as a mask).
     PictureShape,
     /// Picture Border ▾.
@@ -568,6 +570,8 @@ pub enum UiMenu {
     PictureContrast,
     /// Picture Tools › Recolour ▾.
     PictureRecolor,
+    /// Picture Tools › Picture Styles ▾.
+    PictureStyles,
     /// Picture Tools › Picture Shape ▾.
     PictureShape,
     /// Picture Tools › Picture Border ▾.
@@ -3205,12 +3209,16 @@ const PICTURE_FORMAT: &[Group] = &[
         label: "Picture Styles",
         launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
         items: &[
-            item(
-                "picture_fmt.styles",
-                "Picture Styles",
-                Icon::FrameCorners,
-                LargeSplit,
-                NotYet("picture style presets"),
+            helped(
+                split(
+                    "picture_fmt.styles",
+                    "Picture Styles",
+                    Icon::FrameCorners,
+                    LargeSplit,
+                    ctx(ContextOp::PictureStyles),
+                    Menu::Ui(UiMenu::PictureStyles),
+                ),
+                "Ready-made frames and looks for the picture.",
             ),
             helped(
                 split(

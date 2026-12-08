@@ -355,7 +355,7 @@ object.set_timer     -                        -          {"slide": id, "object"?
 object.set_meter     -                        -          {"slide": id, "object"?: id, "objects"?: id[], "patch": {variable?, min?, max?, style?, show_value?}}
 object.set_path      -                        -          {"slide": id, "object": id, "points": Point[], "start_glue"?: Glue|null, "end_glue"?: Glue|null}
 object.set_crop      -                        -          {"slide": id, "object": id, "crop": {x,y,w,h}|null, "frame"?: Rect}
-image.set_style      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?, contrast?, recolor?}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null, "zoomable"?: bool}
+image.set_style      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?, contrast?, recolor?}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null, "frame"?: {kind: FrameKind, color?: Color, accent?: Color, thickness?: 0.25..3}|null, "zoomable"?: bool}
 shape.change_kind    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "shape": ShapeKind}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
 object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null}

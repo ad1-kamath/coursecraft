@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group, Object,
-    ObjectKind, Outline, PictureAdjust, RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide,
-    TextRun, TextStyle, Timing, Trigger, Trim, WebSource, shape_allows_text,
+    ObjectKind, Outline, PictureAdjust, PictureFrame, RadioOption, Rect, Reflection, Shadow,
+    ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, WebSource, shape_allows_text,
 };
 use serde_json::{Value as Json, json};
 
@@ -3274,7 +3274,8 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
 /// Every field is optional: a missing field is left alone, `null` clears it.
 /// `adjust` is brightness, contrast and recolour; `shape`, `outline`, `shadow`
 /// and `glow` are the picture's mask, border and effects; `reflection` and `soft_edge`
-/// (slide pixels, `0` clears) are its mirrored copy and feathered edge. A neutral `adjust`
+/// (slide pixels, `0` clears) are its mirrored copy and feathered edge; `frame` is a
+/// designer frame (`{kind, color?, accent?, thickness?}`). A neutral `adjust`
 /// (all values zero, no recolour) is stored as no adjustment. `zoomable` turns Zoom
 /// Picture on or off (`null` is off).
 pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
@@ -3297,6 +3298,18 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
         .map(coursecraft_course::clamp_soft_edge)
         .filter(|w| *w > 0.0);
     let zoomable: Option<bool> = opt(C, p, "zoomable")?;
+    let frame: Option<PictureFrame> = opt::<PictureFrame>(C, p, "frame")?.map(|f| f.sanitised());
+    if let Some(frame) = &frame {
+        for color in [&frame.color, &frame.accent].into_iter().flatten() {
+            if !color.is_valid() {
+                return Err(bad(
+                    C,
+                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+                ));
+            }
+        }
+    }
+    let set_frame = has("frame");
     let (set_adjust, set_shape, set_outline, set_shadow, set_glow, set_zoomable) = (
         has("adjust"),
         has("shape"),
@@ -3313,11 +3326,12 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
         || set_glow
         || set_zoomable
         || set_reflection
-        || set_soft_edge)
+        || set_soft_edge
+        || set_frame)
     {
         return Err(bad(
             C,
-            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`, `zoomable`",
+            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`, `frame`, `zoomable`",
         ));
     }
     let mut changed = 0;
@@ -3340,11 +3354,15 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
                 reflection: current_reflection,
                 soft_edge: current_soft_edge,
                 zoomable: current_zoomable,
+                frame: current_frame,
                 ..
             } = &mut object.kind
             {
                 if set_zoomable {
                     *current_zoomable = zoomable.unwrap_or(false);
+                }
+                if set_frame {
+                    *current_frame = frame.clone();
                 }
                 if set_reflection {
                     *current_reflection = reflection.clone();

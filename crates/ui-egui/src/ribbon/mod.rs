@@ -1752,6 +1752,7 @@ fn control(
                         | spec::ContextOp::PictureBrightness
                         | spec::ContextOp::PictureContrast
                         | spec::ContextOp::PictureRecolor
+                        | spec::ContextOp::PictureStyles
                         | spec::ContextOp::PictureShape
                         | spec::ContextOp::PictureBorder
                         | spec::ContextOp::PictureEffects
@@ -2396,6 +2397,7 @@ fn menu(
         Menu::Ui(UiMenu::PictureBrightness) => crate::picture_style::brightness_menu(editor, ui),
         Menu::Ui(UiMenu::PictureContrast) => crate::picture_style::contrast_menu(editor, ui),
         Menu::Ui(UiMenu::PictureRecolor) => crate::picture_style::recolor_menu(editor, ui),
+        Menu::Ui(UiMenu::PictureStyles) => crate::picture_gallery::styles_menu(editor, ui),
         Menu::Ui(UiMenu::PictureShape) => crate::picture_style::shape_menu(editor, ui),
         Menu::Ui(UiMenu::PictureBorder) => crate::picture_style::border_menu(editor, ui),
         Menu::Ui(UiMenu::ChangeShape) => contextual::change_shape_menu(editor, ui),

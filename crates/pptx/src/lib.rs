@@ -66,6 +66,8 @@ mod m27_table_tests;
 #[cfg(test)]
 mod m39_t_tests;
 #[cfg(test)]
+mod m83a4_picture_tests;
+#[cfg(test)]
 mod m83b_bullet_tests;
 #[cfg(test)]
 mod tests;
@@ -162,6 +164,8 @@ pub enum SkipKind {
     SchemeColor,
     /// A bullet in a symbol font that has no Unicode mapping, drawn as a plain bullet.
     BulletSymbol,
+    /// 3D picture effects (scene3d, sp3d) left out.
+    Picture3dEffect,
 }
 
 impl std::fmt::Display for SkipKind {
@@ -187,6 +191,7 @@ impl std::fmt::Display for SkipKind {
             Self::ShapeAdjustment => write!(f, "Shape adjustment"),
             Self::SchemeColor => write!(f, "Scheme colour"),
             Self::BulletSymbol => write!(f, "Bullet symbol"),
+            Self::Picture3dEffect => write!(f, "3D picture effect"),
         }
     }
 }
@@ -330,6 +335,13 @@ impl ImportReport {
                     }
                 }
                 SkipKind::BulletSymbol => "bullet symbol replaced",
+                SkipKind::Picture3dEffect => {
+                    if count == 1 {
+                        "3D picture effect"
+                    } else {
+                        "3D picture effects"
+                    }
+                }
             };
             let slide_list: Vec<String> = slides.into_iter().map(|s| s.to_string()).collect();
             let slide_word = if count == 1 { "slide" } else { "slides" };

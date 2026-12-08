@@ -275,7 +275,7 @@ fn solid_fill(sp_pr: &XmlNode, theme: &ThemePalette) -> Option<Color> {
 }
 
 /// Read a colour node (`srgbClr`, `schemeClr`, etc.), falling back to `#D9D9D9`.
-fn node_color(node: &XmlNode, theme: &ThemePalette) -> Color {
+pub(crate) fn node_color(node: &XmlNode, theme: &ThemePalette) -> Color {
     resolve_first_color_child(node, theme).unwrap_or_else(|| Color("#D9D9D9".to_owned()))
 }
 
@@ -324,7 +324,7 @@ pub(crate) fn extract_gradient_fill(grad: &XmlNode, theme: &ThemePalette) -> Opt
 }
 
 /// `a:effectLst`'s outer shadow and glow, converted to slide pixels.
-fn extract_effects(
+pub(crate) fn extract_effects(
     sp_pr: &XmlNode,
     layout: SlideLayout,
     theme: &ThemePalette,

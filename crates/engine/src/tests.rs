@@ -9535,6 +9535,7 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
             adjust: None,
             reflection: None,
             soft_edge: None,
+            frame: None,
             src: "media/a.png".to_owned(),
             alt: String::new(),
             crop: Some(crop),
@@ -13594,10 +13595,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 30_147, "registry golden table byte length");
+    assert_eq!(table.len(), 30_233, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        14_909_473_901_150_639_895,
+        7_540_607_328_258_380_665,
         "registry golden table FNV-1a hash"
     );
 }

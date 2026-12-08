@@ -4,6 +4,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+**Import**
+- PowerPoint: picture import now preserves brightness and contrast (`a:lum`), greyscale and duotone recolour (`a:grayscl`, `a:duotone`), soft edges, reflections, shadows, glows, picture shapes and border outlines, and reports 3D picture effects (`a:scene3d`, `a:sp3d`) as left out.
+
 **Editor and player**
 - Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Picture Effects now also has Reflection and Soft Edges (presets, and exact size, opacity, gap, blur and feather width in the Format panel), and Shape Format › Change Shape swaps a shape's geometry while keeping its fill, outline, effects and text. Agents and the command line can use `image.set_style`.
 - Bullets and numbering: a Bullets ▾ gallery, a Bullets and Numbering window (size, colour, text and marker indents, live preview), symbol-font and icon bullets, 16 number formats, and bullets that stay visible while you edit text. PowerPoint bullet fonts, sizes and indents now import. Wingdings, Webdings and Symbol bullets map to Unicode characters drawn from a bundled open-licence symbol font. Files that use the new bullet fields do not open in older CourseCraft versions. On macOS, shortcut hints now show the command sign, because the new symbol font draws it.

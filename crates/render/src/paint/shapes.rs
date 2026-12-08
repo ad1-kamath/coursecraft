@@ -802,7 +802,7 @@ pub fn ellipse_segment_count(radius_px: f32) -> usize {
 }
 
 /// Screen-space contours for a shape, or `None` when it cannot draw.
-fn screen_contours(
+pub(super) fn screen_contours(
     rect: Rect,
     kind: ShapeKind,
     adjust: &[f32],

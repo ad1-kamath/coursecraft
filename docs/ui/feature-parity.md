@@ -130,7 +130,7 @@ Counted from the tables below; recount when a row changes.
 | Change shape (keep format) | Shape Format › Change Shape (`shape.change_kind`) | ✅ | — |
 | Size and Position dialog | the Size and Position panel (`size_panel.rs`): width and height with an aspect lock, scale % (pictures from their original size), Reset to original size for pictures, rotation, flips, position from the top left or the centre, lock | ✅ | — |
 | Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
-| Picture styles (frames, bevels) | — | ⛔ | M40 |
+| Picture styles (frames, bevels) | Picture Tools › Picture Styles gallery: 18 designer vector frames (with frame colour, accent colour and thickness) and 12 Classic looks (`image.set_style`) | ✅ | — |
 | Crop to shape | Picture Tools › Picture Shape (`image.set_style` `{shape}`) | ✅ | — |
 | Zoom picture (learner enlarges) | Picture Tools › Format › Zoom Picture toggle (`image.set_style` `{zoomable}`): click, Enter or Space opens the picture at 90 % of the slide over a dimmed backdrop; × button, backdrop click or Escape closes; focus trap, dialog announcement | ✅ | M83 |
 | Button icons (gallery, align, colour, remove) | Button Tools › Button Icons: Icons (picker), Align Icon, Icon Colour, Remove Icon (`button.set_icon`); Format inspector › Icon section (`docs/spec/course-model.md` › Button icons) | ✅ | M83 |

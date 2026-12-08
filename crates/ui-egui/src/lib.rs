@@ -56,6 +56,7 @@ pub mod dock;
 pub mod file_page;
 pub mod grid_panel;
 pub mod panels;
+pub mod picture_gallery;
 pub mod picture_style;
 pub mod ribbon;
 #[cfg(test)]
@@ -1642,14 +1643,19 @@ impl Editor {
             .slide(&slide_id)
             .and_then(|slide| slide.object(object_id))
             .and_then(|(object, _)| match &object.kind {
-                coursecraft_course::ObjectKind::Image { src, crop, .. } => Some((
-                    src.clone(),
-                    crop.map(crop::CropEdit::model_rect),
-                    egui::Rect::from_min_size(
+                coursecraft_course::ObjectKind::Image {
+                    src, crop, frame, ..
+                } => {
+                    let outer = egui::Rect::from_min_size(
                         egui::pos2(object.frame.x, object.frame.y),
                         egui::vec2(object.frame.w, object.frame.h),
-                    ),
-                )),
+                    );
+                    // A designer frame leaves the picture only its content rectangle.
+                    let area = frame.as_ref().map_or(outer, |f| {
+                        coursecraft_render::frame_content_rect(f.kind, outer, f.thickness)
+                    });
+                    Some((src.clone(), crop.map(crop::CropEdit::model_rect), area))
+                }
                 _ => None,
             });
         let Some((src, stored, object_frame)) = found else {
@@ -1741,6 +1747,14 @@ impl Editor {
         }
         // The window was edited upright; a turned or flipped picture goes back
         // to its place on the slide.
+        // With a designer frame the window is the picture's content rectangle; the
+        // object's frame is the one that has it as its content.
+        let frame = match &object.kind {
+            coursecraft_course::ObjectKind::Image { frame: Some(f), .. } => {
+                coursecraft_render::frame_outer_for_content(f.kind, frame, f.thickness)
+            }
+            _ => frame,
+        };
         let frame = canvas::CropXform {
             pivot: egui::pos2(
                 object.frame.x + object.frame.w * 0.5,

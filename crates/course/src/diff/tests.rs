@@ -267,6 +267,7 @@ fn media_source_change_is_media() {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            frame: None,
             src: "a.png".into(),
             alt: String::new(),
             crop: None,

@@ -487,6 +487,174 @@ impl Reflection {
     }
 }
 
+/// The kind of designer frame drawn around a picture. Each is drawn by the shared
+/// renderer as vectors, so the editor, the web player and a published course agree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameKind {
+    /// A white instant-print card with a deep bottom margin.
+    InstantPhoto,
+    /// A museum mat: thin dark moulding, wide off-white mat, fine inner line.
+    GalleryMat,
+    /// A print held on with two strips of translucent tape.
+    TapeCorners,
+    /// A small pile of prints.
+    PhotoStack,
+    /// A solid colour block offset behind the picture.
+    OffsetBlock,
+    /// A colour ring with a gap, following the picture's outline.
+    GradientRing,
+    /// A die-cut sticker: a thick white outline that follows the picture's shape.
+    Sticker,
+    /// A generic browser window with a title bar, for screenshots.
+    BrowserWindow,
+    /// A generic laptop.
+    Laptop,
+    /// A generic phone.
+    Phone,
+    /// A strip of 35 mm film.
+    FilmStrip,
+    /// A postage stamp with perforated edges.
+    Stamp,
+    /// Four L-shaped corner marks.
+    CornerBrackets,
+    /// A glowing double line on a dark plate.
+    Neon,
+    /// A scrap of torn paper.
+    TornPaper,
+    /// An organic blob with a colour blob behind it.
+    Blob,
+    /// A modern card with a hairline and a long soft shadow.
+    SoftCard,
+    /// An elegant thin double frame on a white mat.
+    DoubleLine,
+}
+
+impl FrameKind {
+    /// Every kind, in the order the gallery shows them.
+    pub const ALL: [FrameKind; 18] = [
+        FrameKind::InstantPhoto,
+        FrameKind::GalleryMat,
+        FrameKind::TapeCorners,
+        FrameKind::PhotoStack,
+        FrameKind::OffsetBlock,
+        FrameKind::GradientRing,
+        FrameKind::Sticker,
+        FrameKind::BrowserWindow,
+        FrameKind::Laptop,
+        FrameKind::Phone,
+        FrameKind::FilmStrip,
+        FrameKind::Stamp,
+        FrameKind::CornerBrackets,
+        FrameKind::Neon,
+        FrameKind::TornPaper,
+        FrameKind::Blob,
+        FrameKind::SoftCard,
+        FrameKind::DoubleLine,
+    ];
+
+    /// The name used in saved files and commands.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            FrameKind::InstantPhoto => "instant_photo",
+            FrameKind::GalleryMat => "gallery_mat",
+            FrameKind::TapeCorners => "tape_corners",
+            FrameKind::PhotoStack => "photo_stack",
+            FrameKind::OffsetBlock => "offset_block",
+            FrameKind::GradientRing => "gradient_ring",
+            FrameKind::Sticker => "sticker",
+            FrameKind::BrowserWindow => "browser_window",
+            FrameKind::Laptop => "laptop",
+            FrameKind::Phone => "phone",
+            FrameKind::FilmStrip => "film_strip",
+            FrameKind::Stamp => "stamp",
+            FrameKind::CornerBrackets => "corner_brackets",
+            FrameKind::Neon => "neon",
+            FrameKind::TornPaper => "torn_paper",
+            FrameKind::Blob => "blob",
+            FrameKind::SoftCard => "soft_card",
+            FrameKind::DoubleLine => "double_line",
+        }
+    }
+}
+
+/// Smallest and largest frame thickness (a multiplier of the frame's own proportions).
+pub const FRAME_THICKNESS_RANGE: (f32, f32) = (0.25, 3.0);
+
+fn default_frame_thickness() -> f32 {
+    1.0
+}
+
+fn is_default_frame_thickness(value: &f32) -> bool {
+    (*value - 1.0).abs() < 1e-6
+}
+
+/// Clamp a frame thickness into `0.25..=3` (non-finite becomes 1).
+#[must_use]
+pub fn clamp_frame_thickness(value: f32) -> f32 {
+    finite_clamp(
+        value,
+        FRAME_THICKNESS_RANGE.0,
+        FRAME_THICKNESS_RANGE.1,
+        default_frame_thickness(),
+    )
+}
+
+fn deserialize_frame_thickness<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(clamp_frame_thickness(value))
+}
+
+/// A designer frame around a picture.
+///
+/// The picture is drawn inside the frame's content area; the decoration stays
+/// inside the object's rectangle (apart from soft shadows and a little tape).
+/// States do not change it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PictureFrame {
+    pub kind: FrameKind,
+    /// The frame's main colour. Omitted means the kind's own default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
+    /// The accent colour. Omitted means the course theme's accent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<Color>,
+    /// How heavy the frame is, a multiplier clamped to `0.25..=3`. Omitted when 1.
+    #[serde(
+        default = "default_frame_thickness",
+        skip_serializing_if = "is_default_frame_thickness",
+        deserialize_with = "deserialize_frame_thickness"
+    )]
+    pub thickness: f32,
+}
+
+impl PictureFrame {
+    /// A frame of `kind` with the defaults.
+    #[must_use]
+    pub fn new(kind: FrameKind) -> Self {
+        Self {
+            kind,
+            color: None,
+            accent: None,
+            thickness: default_frame_thickness(),
+        }
+    }
+
+    /// A copy with the thickness clamped.
+    #[must_use]
+    pub fn sanitised(&self) -> Self {
+        Self {
+            thickness: clamp_frame_thickness(self.thickness),
+            ..self.clone()
+        }
+    }
+}
+
 /// Clamp a soft-edge width into `0..=200` (non-finite becomes 0).
 #[must_use]
 pub fn clamp_soft_edge(value: f32) -> f32 {
@@ -1965,6 +2133,9 @@ pub enum ObjectKind {
         /// (see "Zoom picture" in `docs/spec/triggers.md`). Omitted when false.
         #[serde(default, skip_serializing_if = "is_false")]
         zoomable: bool,
+        /// Optional designer frame around the picture. Omitted when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<PictureFrame>,
     },
     Audio {
         src: String,

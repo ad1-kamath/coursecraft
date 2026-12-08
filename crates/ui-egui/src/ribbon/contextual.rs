@@ -158,6 +158,7 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
         | ContextOp::PictureBrightness
         | ContextOp::PictureContrast
         | ContextOp::PictureRecolor
+        | ContextOp::PictureStyles
         | ContextOp::PictureShape
         | ContextOp::PictureBorder
         | ContextOp::PictureEffects
@@ -1043,6 +1044,7 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         ContextOp::PictureBrightness
         | ContextOp::PictureContrast
         | ContextOp::PictureRecolor
+        | ContextOp::PictureStyles
         | ContextOp::PictureShape
         | ContextOp::PictureBorder
         | ContextOp::PictureEffects
@@ -1165,12 +1167,14 @@ fn reset_picture(editor: &mut Editor) {
         adjust,
         reflection,
         soft_edge,
+        frame,
         ..
     } = &o.kind
     else {
         return;
     };
-    let has_adjust = adjust.is_some() || reflection.is_some() || soft_edge.is_some();
+    let has_adjust =
+        adjust.is_some() || reflection.is_some() || soft_edge.is_some() || frame.is_some();
     let (slide, id, frame, src) = (slide.id.clone(), o.id.clone(), o.frame, src.clone());
     let mut params = json!({ "slide": slide, "object": id, "crop": null });
     if let Some((w, h)) = editor.natural_image_size(&src)
@@ -1185,7 +1189,7 @@ fn reset_picture(editor: &mut Editor) {
         // Crop, size, adjustments, reflection and soft edge go back together: one undo step.
         let clear = json!({
             "slide": slide, "object": id,
-            "adjust": null, "reflection": null, "soft_edge": null
+            "adjust": null, "reflection": null, "soft_edge": null, "frame": null
         });
         editor.run_batch(&[
             ("object.set_crop".to_owned(), params),

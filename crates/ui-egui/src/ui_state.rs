@@ -518,6 +518,8 @@ pub struct CourseUiState {
     pub shape_gallery_query: String,
     /// Icon rects painted by the last open gallery (test hook).
     pub shape_gallery_rects: Vec<(ShapeKind, egui::Rect)>,
+    /// Tile rects painted by the last open Picture Styles gallery (test hook).
+    pub picture_gallery_rects: Vec<(String, egui::Rect)>,
     /// Draw-tool icon rects painted by the last open gallery (test hook).
     pub shape_gallery_draw_rects: Vec<(DrawTool, egui::Rect)>,
     /// Search field rect painted by the last open gallery (test hook).
@@ -710,6 +712,7 @@ impl Default for CourseUiState {
             draw: None,
             shape_gallery_query: String::new(),
             shape_gallery_rects: Vec::new(),
+            picture_gallery_rects: Vec::new(),
             shape_gallery_draw_rects: Vec::new(),
             shape_gallery_search_rect: None,
             show_shape_gallery_window: false,

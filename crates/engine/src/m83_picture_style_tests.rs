@@ -192,3 +192,51 @@ fn styles_several_pictures_at_once() {
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(picture(&s).0, None);
 }
+
+#[test]
+fn m84_s1_image_set_style_frame_and_zoomable_undo() {
+    let mut s = with_image();
+    ok(
+        &mut s,
+        "image.set_style",
+        json!({
+            "slide": "slide1",
+            "object": "pic",
+            "frame": { "kind": "gallery_mat", "color": "#112233", "thickness": 1.5 },
+            "zoomable": true
+        }),
+    );
+    let pic = &s
+        .course
+        .slide("slide1")
+        .unwrap()
+        .object("pic")
+        .unwrap()
+        .0
+        .kind;
+    assert!(matches!(
+        pic,
+        ObjectKind::Image {
+            zoomable: true,
+            frame: Some(f),
+            ..
+        } if f.kind == coursecraft_course::FrameKind::GalleryMat
+    ));
+    ok(&mut s, "edit.undo", json!({}));
+    let pic = &s
+        .course
+        .slide("slide1")
+        .unwrap()
+        .object("pic")
+        .unwrap()
+        .0
+        .kind;
+    assert!(matches!(
+        pic,
+        ObjectKind::Image {
+            zoomable: false,
+            frame: None,
+            ..
+        }
+    ));
+}

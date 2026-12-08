@@ -5,8 +5,8 @@
 //!
 //! - A soft edge multiplies every vertex's opacity by a smooth ramp of its distance to
 //!   the picture's outline (0 on the edge, 1 at the feather width). Triangles near the
-//!   edge are split until they are about a third of the feather wide; triangles that are
-//!   certainly inside the full-opacity area are left alone.
+//!   edge are split worst-first wherever the linear fade deviates from the smooth ramp;
+//!   triangles that are certainly inside the full-opacity area are left alone.
 //! - A reflection mirrors the (soft-edged) mesh below the picture's bottom edge, cuts it
 //!   where the fade reaches nothing, and fades each vertex from the start opacity to 0.
 //!   Blur is approximated: the mirrored copy is feathered by the blur width. The picture's
@@ -126,6 +126,519 @@ fn finite_vertex(v: &Vertex) -> bool {
     v.pos.x.is_finite() && v.pos.y.is_finite()
 }
 
+enum Cell {
+    Tri([Vertex; 3]),
+    Quad([Vertex; 4]),
+}
+
+enum DoneCell {
+    Tri([Vertex; 3], [f32; 3]),
+    Quad([Vertex; 4], [f32; 4]),
+}
+
+enum SplitKind {
+    /// Bisect triangle edge `i` (`v[i]..v[(i+1)%3]`), producing 2 triangles.
+    TriEdge(usize),
+    /// Cut the two triangle edges incident to `apex`, producing 1 triangle + 1 quad.
+    TriApex(usize),
+    /// Cut opposite quad edges `(0, 2)` (`v0..v1` and `v2..v3`), producing 2 quads.
+    QuadPair02,
+    /// Cut opposite quad edges `(1, 3)` (`v1..v2` and `v3..v0`), producing 2 quads.
+    QuadPair13,
+}
+
+enum CellClass {
+    Drop,
+    Done(DoneCell),
+    Split(PendingCell),
+}
+
+struct PendingCell {
+    cell: DoneCell,
+    split: SplitKind,
+    priority: f32,
+}
+
+impl PendingCell {
+    fn tri_count(&self) -> usize {
+        match &self.cell {
+            DoneCell::Tri(..) => 1,
+            DoneCell::Quad(..) => 2,
+        }
+    }
+}
+
+impl PartialEq for PendingCell {
+    fn eq(&self, other: &Self) -> bool {
+        self.priority.total_cmp(&other.priority) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for PendingCell {}
+
+impl PartialOrd for PendingCell {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for PendingCell {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.priority.total_cmp(&other.priority)
+    }
+}
+
+struct EdgeEval {
+    eligible: bool,
+    needs_split: bool,
+    score: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_edge(
+    u: Pos2,
+    v: Pos2,
+    du: f32,
+    dv: f32,
+    fu: f32,
+    fv: f32,
+    d50: f32,
+    len: f32,
+    width: f32,
+    min_edge: f32,
+    distance: &impl Fn(Pos2) -> f32,
+) -> EdgeEval {
+    if len <= min_edge || !len.is_finite() {
+        return EdgeEval {
+            eligible: false,
+            needs_split: false,
+            score: 0.0,
+        };
+    }
+    let d25 = distance(u.lerp(v, 0.25));
+    let d75 = distance(u.lerp(v, 0.75));
+
+    let dev25 = (smooth(d25 / width) - (fu + (fv - fu) * 0.25)).abs();
+    let dev50 = (smooth(d50 / width) - (fu + (fv - fu) * 0.50)).abs();
+    let dev75 = (smooth(d75 / width) - (fu + (fv - fu) * 0.75)).abs();
+    let max_dev = dev25.max(dev50).max(dev75);
+
+    let edge_d_min = du.min(dv).min(d25).min(d50).min(d75);
+    let edge_d_max = du.max(dv).max(d25).max(d50).max(d75);
+
+    if edge_d_max <= 1e-2 {
+        return EdgeEval {
+            eligible: false,
+            needs_split: false,
+            score: 0.0,
+        };
+    }
+    if edge_d_min >= width && (edge_d_min - len * 0.125) >= width {
+        return EdgeEval {
+            eligible: false,
+            needs_split: false,
+            score: 0.0,
+        };
+    }
+
+    let needs_split = max_dev > 0.008
+        || (edge_d_min < width && edge_d_max > 1e-2 && len > width * 1.5)
+        || (len > width * 2.0 && (edge_d_min - len * 0.125) < width);
+    let score = len * (0.01 + max_dev * 10.0);
+    EdgeEval {
+        eligible: true,
+        needs_split: needs_split && score.is_finite(),
+        score: if score.is_finite() { score } else { 0.0 },
+    }
+}
+
+fn classify_tri(
+    tri: [Vertex; 3],
+    width: f32,
+    min_edge: f32,
+    distance: &impl Fn(Pos2) -> f32,
+) -> CellClass {
+    if tri.iter().all(|v| v.color.a() == 0) {
+        return CellClass::Drop;
+    }
+    let d = [
+        distance(tri[0].pos),
+        distance(tri[1].pos),
+        distance(tri[2].pos),
+    ];
+    if !d.iter().all(|v| v.is_finite()) {
+        return CellClass::Done(DoneCell::Tri(tri, d));
+    }
+    let mids = [
+        tri[0].pos.lerp(tri[1].pos, 0.5),
+        tri[1].pos.lerp(tri[2].pos, 0.5),
+        tri[2].pos.lerp(tri[0].pos, 0.5),
+    ];
+    let dm = [distance(mids[0]), distance(mids[1]), distance(mids[2])];
+    let centroid = pos2(
+        (tri[0].pos.x + tri[1].pos.x + tri[2].pos.x) / 3.0,
+        (tri[0].pos.y + tri[1].pos.y + tri[2].pos.y) / 3.0,
+    );
+    let dc = distance(centroid);
+
+    let max_all_d = d[0]
+        .max(d[1])
+        .max(d[2])
+        .max(dm[0])
+        .max(dm[1])
+        .max(dm[2])
+        .max(dc);
+    if max_all_d <= 1e-2
+        || (tri.iter().any(|v| v.color.a() == 0)
+            && tri
+                .iter()
+                .zip(d)
+                .all(|(v, dist)| v.color.a() == 0 || dist <= 1e-2)
+            && max_all_d <= 2.0)
+    {
+        return CellClass::Drop;
+    }
+
+    let sides = [
+        (tri[0].pos - tri[1].pos).length(),
+        (tri[1].pos - tri[2].pos).length(),
+        (tri[2].pos - tri[0].pos).length(),
+    ];
+    let longest = sides[0].max(sides[1]).max(sides[2]);
+    let min_v_d = d[0].min(d[1]).min(d[2]);
+    let min_all_d = min_v_d.min(dm[0]).min(dm[1]).min(dm[2]).min(dc);
+
+    if min_all_d >= width && (min_all_d - longest * 0.3 >= width || longest <= width * 2.0) {
+        return CellClass::Done(DoneCell::Tri(tri, d));
+    }
+    if longest <= min_edge {
+        return CellClass::Done(DoneCell::Tri(tri, d));
+    }
+
+    let f = [
+        smooth(d[0] / width),
+        smooth(d[1] / width),
+        smooth(d[2] / width),
+    ];
+    let centroid_dev = (smooth(dc / width) - (f[0] + f[1] + f[2]) / 3.0).abs();
+
+    let evals = [
+        eval_edge(
+            tri[0].pos, tri[1].pos, d[0], d[1], f[0], f[1], dm[0], sides[0], width, min_edge,
+            distance,
+        ),
+        eval_edge(
+            tri[1].pos, tri[2].pos, d[1], d[2], f[1], f[2], dm[1], sides[1], width, min_edge,
+            distance,
+        ),
+        eval_edge(
+            tri[2].pos, tri[0].pos, d[2], d[0], f[2], f[0], dm[2], sides[2], width, min_edge,
+            distance,
+        ),
+    ];
+
+    let need_count = evals.iter().filter(|e| e.needs_split).count();
+    let decision = if need_count >= 2 {
+        // Cut the two edges meeting at the apex opposite the lowest-priority edge,
+        // turning thin slivers and boundary-aligned triangles into clean quads.
+        let mut opp = 0usize;
+        for i in 1..3 {
+            let better_opp = (!evals[i].needs_split && evals[opp].needs_split)
+                || (evals[i].needs_split == evals[opp].needs_split
+                    && evals[i].score < evals[opp].score);
+            if better_opp {
+                opp = i;
+            }
+        }
+        let apex = (opp + 2) % 3;
+        let e_a = apex;
+        let e_b = (apex + 2) % 3;
+        let prio = evals[e_a].score.max(evals[e_b].score);
+        if sides[e_a] > min_edge && sides[e_b] > min_edge && prio.is_finite() {
+            Some((SplitKind::TriApex(apex), prio))
+        } else {
+            let mut best: Option<(usize, f32)> = None;
+            for (i, e) in evals.iter().enumerate() {
+                if e.needs_split && best.is_none_or(|(_, s)| e.score > s) {
+                    best = Some((i, e.score));
+                }
+            }
+            best.map(|(i, s)| (SplitKind::TriEdge(i), s))
+        }
+    } else if need_count == 1 {
+        evals
+            .iter()
+            .enumerate()
+            .find(|(_, e)| e.needs_split)
+            .map(|(i, e)| (SplitKind::TriEdge(i), e.score))
+    } else if centroid_dev > 0.01 {
+        let mut longest_eligible: Option<(usize, f32)> = None;
+        for (i, e) in evals.iter().enumerate() {
+            if e.eligible && longest_eligible.is_none_or(|(_, l)| sides[i] > l) {
+                longest_eligible = Some((i, sides[i]));
+            }
+        }
+        longest_eligible.and_then(|(i, len)| {
+            let score = len * (0.01 + centroid_dev * 10.0);
+            score.is_finite().then_some((SplitKind::TriEdge(i), score))
+        })
+    } else {
+        None
+    };
+
+    match decision {
+        Some((split, priority)) => CellClass::Split(PendingCell {
+            cell: DoneCell::Tri(tri, d),
+            split,
+            priority,
+        }),
+        None => CellClass::Done(DoneCell::Tri(tri, d)),
+    }
+}
+
+fn classify_quad(
+    quad: [Vertex; 4],
+    width: f32,
+    min_edge: f32,
+    distance: &impl Fn(Pos2) -> f32,
+) -> CellClass {
+    if quad.iter().all(|v| v.color.a() == 0) {
+        return CellClass::Drop;
+    }
+    let d = [
+        distance(quad[0].pos),
+        distance(quad[1].pos),
+        distance(quad[2].pos),
+        distance(quad[3].pos),
+    ];
+    if !d.iter().all(|v| v.is_finite()) {
+        return CellClass::Done(DoneCell::Quad(quad, d));
+    }
+    let mids = [
+        quad[0].pos.lerp(quad[1].pos, 0.5),
+        quad[1].pos.lerp(quad[2].pos, 0.5),
+        quad[2].pos.lerp(quad[3].pos, 0.5),
+        quad[3].pos.lerp(quad[0].pos, 0.5),
+    ];
+    let dm = [
+        distance(mids[0]),
+        distance(mids[1]),
+        distance(mids[2]),
+        distance(mids[3]),
+    ];
+    let center = pos2(
+        (quad[0].pos.x + quad[1].pos.x + quad[2].pos.x + quad[3].pos.x) * 0.25,
+        (quad[0].pos.y + quad[1].pos.y + quad[2].pos.y + quad[3].pos.y) * 0.25,
+    );
+    let dc = distance(center);
+    let diag_mid = quad[0].pos.lerp(quad[2].pos, 0.5);
+    let dd = distance(diag_mid);
+
+    let max_all_d = d[0]
+        .max(d[1])
+        .max(d[2])
+        .max(d[3])
+        .max(dm[0])
+        .max(dm[1])
+        .max(dm[2])
+        .max(dm[3])
+        .max(dc)
+        .max(dd);
+    if max_all_d <= 1e-2
+        || (quad.iter().any(|v| v.color.a() == 0)
+            && quad
+                .iter()
+                .zip(d)
+                .all(|(v, dist)| v.color.a() == 0 || dist <= 1e-2)
+            && max_all_d <= 2.0)
+    {
+        return CellClass::Drop;
+    }
+
+    let sides = [
+        (quad[0].pos - quad[1].pos).length(),
+        (quad[1].pos - quad[2].pos).length(),
+        (quad[2].pos - quad[3].pos).length(),
+        (quad[3].pos - quad[0].pos).length(),
+    ];
+    let diag_len = (quad[0].pos - quad[2].pos)
+        .length()
+        .max((quad[1].pos - quad[3].pos).length());
+    let max_side = sides[0].max(sides[1]).max(sides[2]).max(sides[3]);
+    let longest = max_side.max(diag_len);
+    let min_v_d = d[0].min(d[1]).min(d[2]).min(d[3]);
+    let min_all_d = min_v_d
+        .min(dm[0])
+        .min(dm[1])
+        .min(dm[2])
+        .min(dm[3])
+        .min(dc)
+        .min(dd);
+
+    if min_all_d >= width && (min_all_d - longest * 0.35 >= width || longest <= width * 2.0) {
+        return CellClass::Done(DoneCell::Quad(quad, d));
+    }
+    if max_side <= min_edge {
+        return CellClass::Done(DoneCell::Quad(quad, d));
+    }
+
+    let f = [
+        smooth(d[0] / width),
+        smooth(d[1] / width),
+        smooth(d[2] / width),
+        smooth(d[3] / width),
+    ];
+    let center_dev = (smooth(dc / width) - (f[0] + f[1] + f[2] + f[3]) * 0.25).abs();
+    let diag_dev = (smooth(dd / width) - (f[0] + f[2]) * 0.5).abs();
+    let interior_dev = center_dev.max(diag_dev);
+
+    let evals = [
+        eval_edge(
+            quad[0].pos,
+            quad[1].pos,
+            d[0],
+            d[1],
+            f[0],
+            f[1],
+            dm[0],
+            sides[0],
+            width,
+            min_edge,
+            distance,
+        ),
+        eval_edge(
+            quad[1].pos,
+            quad[2].pos,
+            d[1],
+            d[2],
+            f[1],
+            f[2],
+            dm[1],
+            sides[1],
+            width,
+            min_edge,
+            distance,
+        ),
+        eval_edge(
+            quad[2].pos,
+            quad[3].pos,
+            d[2],
+            d[3],
+            f[2],
+            f[3],
+            dm[2],
+            sides[2],
+            width,
+            min_edge,
+            distance,
+        ),
+        eval_edge(
+            quad[3].pos,
+            quad[0].pos,
+            d[3],
+            d[0],
+            f[3],
+            f[0],
+            dm[3],
+            sides[3],
+            width,
+            min_edge,
+            distance,
+        ),
+    ];
+
+    let p02_needs = evals[0].needs_split || evals[2].needs_split;
+    let p13_needs = evals[1].needs_split || evals[3].needs_split;
+    let p02_score = evals[0].score.max(evals[2].score);
+    let p13_score = evals[1].score.max(evals[3].score);
+    let p02_len = sides[0].max(sides[2]);
+    let p13_len = sides[1].max(sides[3]);
+
+    let decision = if p02_needs || p13_needs {
+        let pick_02 = p02_needs && (!p13_needs || p02_score >= p13_score);
+        if pick_02 {
+            Some((SplitKind::QuadPair02, p02_score))
+        } else {
+            Some((SplitKind::QuadPair13, p13_score))
+        }
+    } else if interior_dev > 0.01 {
+        let p02_can = p02_len > min_edge && (evals[0].eligible || evals[2].eligible);
+        let p13_can = p13_len > min_edge && (evals[1].eligible || evals[3].eligible);
+        if p02_can || p13_can {
+            let pick_02 = p02_can && (!p13_can || p02_len >= p13_len);
+            let len = if pick_02 { p02_len } else { p13_len };
+            let score = len * (0.01 + interior_dev * 10.0);
+            score.is_finite().then_some((
+                if pick_02 {
+                    SplitKind::QuadPair02
+                } else {
+                    SplitKind::QuadPair13
+                },
+                score,
+            ))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    match decision {
+        Some((split, priority)) => CellClass::Split(PendingCell {
+            cell: DoneCell::Quad(quad, d),
+            split,
+            priority,
+        }),
+        None => CellClass::Done(DoneCell::Quad(quad, d)),
+    }
+}
+
+fn classify_cell(
+    cell: Cell,
+    width: f32,
+    min_edge: f32,
+    distance: &impl Fn(Pos2) -> f32,
+) -> CellClass {
+    match cell {
+        Cell::Tri(tri) => classify_tri(tri, width, min_edge, distance),
+        Cell::Quad(quad) => classify_quad(quad, width, min_edge, distance),
+    }
+}
+
+fn pos_key(p: Pos2) -> (u32, u32) {
+    let x = if p.x == 0.0 { 0.0_f32 } else { p.x };
+    let y = if p.y == 0.0 { 0.0_f32 } else { p.y };
+    (x.to_bits(), y.to_bits())
+}
+
+fn edge_key(a: Pos2, b: Pos2) -> ((u32, u32), (u32, u32)) {
+    let ka = pos_key(a);
+    let kb = pos_key(b);
+    if ka <= kb { (ka, kb) } else { (kb, ka) }
+}
+
+type SplitMap = std::collections::HashMap<((u32, u32), (u32, u32)), (Vertex, f32)>;
+
+fn midpoint(
+    a: &Vertex,
+    b: &Vertex,
+    split_map: &mut SplitMap,
+    distance: &impl Fn(Pos2) -> f32,
+) -> Vertex {
+    let key = edge_key(a.pos, b.pos);
+    split_map
+        .entry(key)
+        .or_insert_with(|| {
+            let m = if pos_key(a.pos) <= pos_key(b.pos) {
+                lerp_vertex(a, b, 0.5)
+            } else {
+                lerp_vertex(b, a, 0.5)
+            };
+            (m, distance(m.pos))
+        })
+        .0
+}
+
 /// Fade a picture's mesh to nothing at its outline over `width` points.
 ///
 /// `contours` is the picture's outline in the same space as the mesh. A feather that is
@@ -156,48 +669,135 @@ pub(super) fn feather_mesh(mesh: &Mesh, contours: &[Vec<Pt>], width: f32) -> Mes
             .map(|(a, b)| distance_to_segment((p.x, p.y), *a, *b))
             .fold(f32::INFINITY, f32::min)
     };
-    let max_edge = (width / 3.0).max(1.0);
-    let mut queue: std::collections::VecDeque<[Vertex; 3]> = triangles(mesh)
+    let min_edge = (width * 0.15).max(1.0);
+    // Reserve a slice of the vertex cap so the conforming pass can still close T-junctions
+    // even if a huge or hostile shape reaches the subdivision cap.
+    let split_vertex_cap = MAX_SHADED_FILL_VERTICES * 7 / 8;
+    let mut split_map: SplitMap = SplitMap::new();
+    let mut heap: std::collections::BinaryHeap<PendingCell> = std::collections::BinaryHeap::new();
+    let mut done: Vec<DoneCell> = Vec::new();
+    let mut done_tris: usize = 0;
+    let mut heap_tris: usize = 0;
+    for tri in triangles(mesh)
         .into_iter()
         .filter(|t| t.iter().all(finite_vertex))
-        .collect();
-    let mut done: Vec<[Vertex; 3]> = Vec::new();
-    while let Some(tri) = queue.pop_front() {
-        let d = [
-            distance(tri[0].pos),
-            distance(tri[1].pos),
-            distance(tri[2].pos),
-        ];
-        let sides = [
-            (tri[0].pos - tri[1].pos).length(),
-            (tri[1].pos - tri[2].pos).length(),
-            (tri[2].pos - tri[0].pos).length(),
-        ];
-        let longest = sides.iter().copied().fold(0.0_f32, f32::max);
-        let deepest = d.iter().copied().fold(0.0_f32, f32::max);
-        let inside_plateau = deepest - longest >= width;
-        let room = (done.len() + queue.len() + 2) * 3 < MAX_SHADED_FILL_VERTICES;
-        if !inside_plateau && longest > max_edge && room {
-            let split = if sides[0] >= sides[1] && sides[0] >= sides[2] {
-                0
-            } else if sides[1] >= sides[2] {
-                1
-            } else {
-                2
-            };
-            let (a, b, c) = (tri[split], tri[(split + 1) % 3], tri[(split + 2) % 3]);
-            let m = lerp_vertex(&a, &b, 0.5);
-            queue.push_back([a, m, c]);
-            queue.push_back([m, b, c]);
-            continue;
+    {
+        match classify_cell(Cell::Tri(tri), width, min_edge, &distance) {
+            CellClass::Drop => {}
+            CellClass::Done(cell) => {
+                done_tris += 1;
+                done.push(cell);
+            }
+            CellClass::Split(pending) => {
+                heap_tris += pending.tri_count();
+                heap.push(pending);
+            }
         }
-        let mut out = tri;
-        for (vertex, dist) in out.iter_mut().zip(d) {
+    }
+
+    while let Some(item) = heap.pop() {
+        if (done_tris + heap_tris + 2) * 3 > split_vertex_cap {
+            done_tris += item.tri_count();
+            done.push(item.cell);
+            while let Some(rest) = heap.pop() {
+                done_tris += rest.tri_count();
+                done.push(rest.cell);
+            }
+            break;
+        }
+        heap_tris = heap_tris.saturating_sub(item.tri_count());
+        let children: [Cell; 2] = match (item.cell, item.split) {
+            (DoneCell::Tri(tri, _), SplitKind::TriEdge(s)) => {
+                let (a, b, c) = (tri[s], tri[(s + 1) % 3], tri[(s + 2) % 3]);
+                let m = midpoint(&a, &b, &mut split_map, &distance);
+                [Cell::Tri([a, m, c]), Cell::Tri([m, b, c])]
+            }
+            (DoneCell::Tri(tri, _), SplitKind::TriApex(apex)) => {
+                let (a, b, c) = (tri[apex], tri[(apex + 1) % 3], tri[(apex + 2) % 3]);
+                let m_ab = midpoint(&a, &b, &mut split_map, &distance);
+                let m_ac = midpoint(&a, &c, &mut split_map, &distance);
+                [Cell::Tri([a, m_ab, m_ac]), Cell::Quad([m_ab, b, c, m_ac])]
+            }
+            (DoneCell::Quad(q, _), SplitKind::QuadPair02) => {
+                let m01 = midpoint(&q[0], &q[1], &mut split_map, &distance);
+                let m23 = midpoint(&q[2], &q[3], &mut split_map, &distance);
+                [
+                    Cell::Quad([q[0], m01, m23, q[3]]),
+                    Cell::Quad([m01, q[1], q[2], m23]),
+                ]
+            }
+            (DoneCell::Quad(q, _), SplitKind::QuadPair13) => {
+                let m12 = midpoint(&q[1], &q[2], &mut split_map, &distance);
+                let m30 = midpoint(&q[3], &q[0], &mut split_map, &distance);
+                [
+                    Cell::Quad([q[0], q[1], m12, m30]),
+                    Cell::Quad([m30, m12, q[2], q[3]]),
+                ]
+            }
+            (cell, _) => {
+                done_tris += match &cell {
+                    DoneCell::Tri(..) => 1,
+                    DoneCell::Quad(..) => 2,
+                };
+                done.push(cell);
+                continue;
+            }
+        };
+        for child in children {
+            match classify_cell(child, width, min_edge, &distance) {
+                CellClass::Drop => {}
+                CellClass::Done(cell) => {
+                    done_tris += match &cell {
+                        DoneCell::Tri(..) => 1,
+                        DoneCell::Quad(..) => 2,
+                    };
+                    done.push(cell);
+                }
+                CellClass::Split(pending) => {
+                    heap_tris += pending.tri_count();
+                    heap.push(pending);
+                }
+            }
+        }
+    }
+
+    // Conform any edge that a neighbour split so shared edges share exact vertices
+    // (no T-junction pinholes or double-blended overlaps).
+    let max_tris = MAX_SHADED_FILL_VERTICES / 3;
+    let mut stack: Vec<([Vertex; 3], [f32; 3], u8)> = Vec::with_capacity(done_tris);
+    for cell in done {
+        match cell {
+            DoneCell::Tri(tri, d) => stack.push((tri, d, 0)),
+            DoneCell::Quad(q, d) => {
+                stack.push(([q[0], q[1], q[2]], [d[0], d[1], d[2]], 0));
+                stack.push(([q[0], q[2], q[3]], [d[0], d[2], d[3]], 0));
+            }
+        }
+    }
+    let mut out_tris: Vec<[Vertex; 3]> = Vec::with_capacity(stack.len());
+    while let Some((mut tri, d, depth)) = stack.pop() {
+        if depth < 16 && out_tris.len() + stack.len() + 2 <= max_tris {
+            let found = (0..3).find_map(|i| {
+                let a = tri[i].pos;
+                let b = tri[(i + 1) % 3].pos;
+                let &(m, dm) = split_map.get(&edge_key(a, b))?;
+                let km = pos_key(m.pos);
+                (km != pos_key(a) && km != pos_key(b)).then_some((i, m, dm))
+            });
+            if let Some((i, m, dm)) = found {
+                let j = (i + 1) % 3;
+                let k = (i + 2) % 3;
+                stack.push(([m, tri[j], tri[k]], [dm, d[j], d[k]], depth + 1));
+                stack.push(([tri[i], m, tri[k]], [d[i], dm, d[k]], depth + 1));
+                continue;
+            }
+        }
+        for (vertex, dist) in tri.iter_mut().zip(d) {
             vertex.color = vertex.color.gamma_multiply(smooth(dist / width));
         }
-        done.push(out);
+        out_tris.push(tri);
     }
-    mesh_from(mesh.texture_id, &done)
+    mesh_from(mesh.texture_id, &out_tris)
 }
 
 /// Mirror a picture mesh below `axis_y`, `gap` points further down, and fade it from
@@ -358,4 +958,42 @@ pub(super) fn paint_rect_picture(
         (rect.min.x, rect.max.y),
     ];
     add_picture_mesh(painter, mesh, &[contour], rect.max.y, fx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shape_fill::fill_contours_uv;
+
+    #[test]
+    fn feather_mesh_stays_well_under_vertex_cap_for_rounded_rectangles() {
+        for (w, h, r, feather) in [
+            (480.0_f32, 340.0, 24.0, 28.0),
+            (480.0, 340.0, 40.8, 28.0),
+            (240.0, 170.0, 12.0, 14.0),
+        ] {
+            let rect = egui::Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(w, h));
+            let contours = crate::shape_geometry::shape_contours_adjusted(
+                coursecraft_course::ShapeKind::RoundedRectangle,
+                w,
+                h,
+                &[r / h.min(w)],
+            );
+            let contours: Vec<Vec<Pt>> = contours
+                .into_iter()
+                .map(|c| {
+                    c.into_iter()
+                        .map(|(x, y)| (x + rect.min.x, y + rect.min.y))
+                        .collect()
+                })
+                .collect();
+            let mesh = fill_contours_uv(&contours, 2.0, |_| (0.0, 0.0));
+            let out = feather_mesh(&mesh, &contours, feather);
+            assert!(
+                out.vertices.len() < MAX_SHADED_FILL_VERTICES / 2,
+                "{w}x{h} feather_mesh used {} vertices (cap {MAX_SHADED_FILL_VERTICES})",
+                out.vertices.len()
+            );
+        }
+    }
 }

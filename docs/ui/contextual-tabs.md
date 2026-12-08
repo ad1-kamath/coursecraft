@@ -93,9 +93,9 @@ already creates them (M29), check the set matches.
 | | Contrast | SS | `image.set_style` `{adjust}` | ✅ | as Brightness (`contrast` in code is the accessibility checker) |
 | | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from the Format inspector (`course.recolor`) |
 | | Replace Picture | SS | `object.update` `{src}` | ✅ | from a file (▾ From Media Library ⛔); a picture of another shape opens the Replace picture dialog (`replace_crop.rs`): Crop to fit (drag and size the kept area, `{crop}`) or Keep picture's shape (`object.set_frame`), one undo step |
-| | Reset Picture | SS | `object.set_crop` (clear) + reset size, `image.set_style` `{adjust, reflection, soft_edge: null}` | ✅ | clears the crop, the adjustments, the reflection and the soft edge, back to the picture's own size; one undo step |
+| | Reset Picture | SS | `object.set_crop` (clear) + reset size, `image.set_style` `{adjust, reflection, soft_edge, frame: null}` | ✅ | clears the crop, the adjustments, the reflection, the soft edge and any designer frame, back to the picture's own size; one undo step |
 | | Save as Picture | S | `ui:media.export` | ✅ | saves the picture file to disk (a download on the web) |
-| Picture Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | frames, bevels: needs picture style presets |
+| Picture Styles ↘ | style gallery | LS | `image.set_style` | ✅ | Designer row (18 vector frames) and Classic row (12 primitive combinations), plus Frame colour, Accent colour, Thickness and Remove style |
 | | Picture Shape | SS | `image.set_style` `{shape}` | ✅ | the closed shapes of the shape gallery as a mask; "Rectangle (no shape)" removes it |
 | | Picture Border | SS | `image.set_style` `{outline}` | ✅ | colours (course accent first), Weight, Dashes, No Border, Options… |
 | | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge}` | ✅ | Shadow, Glow, Reflection (five presets) and Soft Edges (five widths) and Options… (the Format inspector has the exact values) |

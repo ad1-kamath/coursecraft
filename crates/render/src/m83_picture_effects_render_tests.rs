@@ -198,3 +198,155 @@ fn a_rotated_picture_carries_its_reflection() {
     assert!(px(&img, 200, 95)[1] < 110, "{:?}", px(&img, 200, 95));
     assert_eq!(px(&img, 200, 205), [255, 255, 255]);
 }
+
+#[test]
+fn a_soft_edge_on_a_rounded_picture_is_smooth_on_every_edge() {
+    let cases = [
+        (
+            json!({ "shape": "rounded_rectangle", "soft_edge": 14 }),
+            0u32,
+        ),
+        (
+            json!({
+                "frame": { "kind": "soft_card", "thickness": 2.0 }, "soft_edge": 14
+            }),
+            4u32,
+        ),
+    ];
+    for (extra, inset) in cases {
+        let c = course(
+            extra.clone(),
+            json!({ "x": 100, "y": 100, "w": 240, "h": 170 }),
+            0.0,
+            false,
+        );
+        let opts = RenderOptions {
+            width: 2560,
+            mode: RenderMode::Player,
+            layers: Vec::new(),
+            at_ms: Some(1000),
+        };
+        let img = render_slide_rgba(&c, "slide1", &opts, &Red).expect("render");
+
+        // All four straight middle sections at multiple depths across the 28px feather band
+        // (including both high-curvature knees near d = 7 and d = 22, plus the midpoint d = 14).
+        // On a flat solid-red picture over white, every pixel along a straight slice at fixed
+        // depth `d` has the same ideal alpha, so both adjacent steps and total min-to-max
+        // spread must stay tight.
+        for d in [7u32, 14, 22] {
+            let slices: [(&str, Vec<u8>); 4] = [
+                (
+                    "left",
+                    (260..=480).map(|y| px(&img, 200 + d, y)[1]).collect(),
+                ),
+                (
+                    "right",
+                    (260..=480).map(|y| px(&img, 680 - d, y)[1]).collect(),
+                ),
+                (
+                    "top",
+                    (260..=620).map(|x| px(&img, x, 200 + d)[1]).collect(),
+                ),
+                (
+                    "bottom",
+                    (260..=620).map(|x| px(&img, x, 540 - d)[1]).collect(),
+                ),
+            ];
+            for (side, values) in slices {
+                let mut min_g = u8::MAX;
+                let mut max_g = 0u8;
+                let mut prev_g = values[0];
+                for (idx, &g) in values.iter().enumerate() {
+                    min_g = min_g.min(g);
+                    max_g = max_g.max(g);
+                    if d == 14 {
+                        assert!(
+                            g > 60 && g < 230,
+                            "{side} edge d={d} step={idx} out of feather range: {g} for {extra}"
+                        );
+                    }
+                    if idx > 0 {
+                        assert!(
+                            g.abs_diff(prev_g) <= 4,
+                            "{side} edge d={d} saw-tooth at step={idx}: {prev_g} -> {g} for {extra}"
+                        );
+                    }
+                    prev_g = g;
+                }
+                assert!(
+                    max_g - min_g <= 8,
+                    "{side} edge d={d} spread too wide: min={min_g}, max={max_g} (spread {}) for {extra}",
+                    max_g - min_g
+                );
+            }
+        }
+
+        // Horizontal monotonicity scans through the bottom-left rounded corner feather band
+        // (catches pixel-to-pixel vertical pin-striping from convex-fan slivers).
+        for (y, x_start_corner) in [(524u32, 213u32), (516, 208)] {
+            let mut prev_g = px(&img, x_start_corner, y)[1];
+            for x in (x_start_corner + 1)..=260 {
+                let g = px(&img, x, y)[1];
+                assert!(
+                    g <= prev_g.saturating_add(2),
+                    "bottom-left corner non-monotonic at ({x}, {y}): {prev_g} -> {g} for {extra}"
+                );
+                prev_g = g;
+            }
+            assert!(
+                px(&img, x_start_corner, y)[1] > 200 && px(&img, 260, y)[1] < 180,
+                "bottom-left corner row y={y} did not cross feather ramp: start={}, end={} for {extra}",
+                px(&img, x_start_corner, y)[1],
+                px(&img, 260, y)[1]
+            );
+        }
+
+        // No T-junction pinholes anywhere inside the full-opacity interior plateau.
+        for y in 232..=508 {
+            for x in 232..=648 {
+                let g = px(&img, x, y)[1];
+                assert!(g < 60, "interior pinhole at ({x}, {y}): g={g} for {extra}");
+            }
+        }
+
+        // Scan horizontally inward from the content's left edge across the middle row (y = 370).
+        let x_start = 200 + inset;
+        let mut prev_g = px(&img, x_start, 370)[1];
+        assert!(
+            prev_g > 200,
+            "left inward fade did not start pale: {prev_g} for {extra}"
+        );
+        for x in (x_start + 1)..=240 {
+            let g = px(&img, x, 370)[1];
+            assert!(
+                g <= prev_g.saturating_add(2),
+                "left inward fade non-monotonic at x={x}: {prev_g} -> {g} for {extra}"
+            );
+            prev_g = g;
+        }
+        assert!(
+            prev_g < 60,
+            "left inward fade did not reach solid red: {prev_g} for {extra}"
+        );
+
+        // Scan vertically upward from the content's bottom edge across the middle column (x = 440).
+        let y_end = 540 - inset;
+        let mut prev_g = px(&img, 440, y_end)[1];
+        assert!(
+            prev_g > 200,
+            "bottom upward fade did not start pale: {prev_g} for {extra}"
+        );
+        for y in (500..y_end).rev() {
+            let g = px(&img, 440, y)[1];
+            assert!(
+                g <= prev_g.saturating_add(2),
+                "bottom upward fade non-monotonic at y={y}: {prev_g} -> {g} for {extra}"
+            );
+            prev_g = g;
+        }
+        assert!(
+            prev_g < 60,
+            "bottom upward fade did not reach solid red: {prev_g} for {extra}"
+        );
+    }
+}

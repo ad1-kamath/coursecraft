@@ -2582,10 +2582,11 @@ impl FocusManager {
             _ => None,
         };
         if let Some(item) = focused_item {
-            let corners =
-                crate::compose::item_corners(item).map(|point| transform.to_screen_pos(point));
+            let corners = crate::compose::item_content_corners(item)
+                .map(|point| transform.to_screen_pos(point));
             draw_ring_corners(&painter, corners, accent, contrast, transform.scale());
-            self.last_ring = Some(transform.to_screen_rect(crate::compose::item_bounds(item)));
+            self.last_ring =
+                Some(transform.to_screen_rect(crate::compose::item_content_bounds(item)));
             return;
         }
         if let FocusTarget::Link { object, index, .. } = target
@@ -2771,7 +2772,9 @@ fn target_rect(player: &Player<'_>, target: &FocusTarget, items: &[DrawItem]) ->
             // The parent's own item, not a small state badge drawn after it.
             items.iter().rev().find_map(|item| match &item.hit {
                 _ if item.is_state_extra => None,
-                Hit::Object(hit) | Hit::DragItem(hit) if hit == id => Some(item.rect),
+                Hit::Object(hit) | Hit::DragItem(hit) if hit == id => {
+                    Some(crate::compose::item_content_rect(item))
+                }
                 Hit::HotspotImage
                     if player
                         .current_slide()
@@ -2779,7 +2782,7 @@ fn target_rect(player: &Player<'_>, target: &FocusTarget, items: &[DrawItem]) ->
                         .and_then(|q| q.hotspot_image.as_deref())
                         == Some(id.as_str()) =>
                 {
-                    Some(item.rect)
+                    Some(crate::compose::item_content_rect(item))
                 }
                 _ => None,
             })

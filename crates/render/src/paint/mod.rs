@@ -3,6 +3,7 @@
 mod charts_tables;
 mod controls;
 mod effects;
+mod frames;
 mod picture_fx;
 mod shapes;
 
@@ -394,7 +395,13 @@ fn effect_margin(item: &DrawItem, scale: f32) -> f32 {
         } => (r.gap + r.size * item.rect.height()).max(0.0) * scale,
         _ => 0.0,
     };
-    shadow.max(glow).max(reflection).max(0.0)
+    let frame = match &item.visual {
+        Visual::Image { frame: Some(f), .. } => {
+            crate::frame_layout::frame_overhang(item.rect, f.thickness) * scale
+        }
+        _ => 0.0,
+    };
+    shadow.max(glow).max(reflection).max(frame).max(0.0)
 }
 
 /// Paint slide draw items through a [`SlideTransform`], optionally shifted by `offset`.
@@ -1774,13 +1781,24 @@ fn paint_single_item(
             adjust,
             reflection,
             soft_edge,
-        } => {
-            let shape_kind = shape.unwrap_or(ShapeKind::Rectangle);
+            frame,
+        } => 'image: {
+            let (shape_kind, effect_rect) = match frame {
+                Some(f) if f.kind == coursecraft_course::FrameKind::GradientRing => {
+                    let m = screen_rect.width().min(screen_rect.height());
+                    (
+                        ShapeKind::Ellipse,
+                        Rect::from_center_size(screen_rect.center(), egui::vec2(m, m)),
+                    )
+                }
+                Some(_) => (ShapeKind::Rectangle, screen_rect),
+                None => (shape.unwrap_or(ShapeKind::Rectangle), screen_rect),
+            };
             let fx = picture_fx::fx_for(*soft_edge, reflection.as_ref(), scale, screen_rect.size());
             if let Some(shadow) = &item.shadow {
                 paint_shape_effect(
                     &item_painter,
-                    screen_rect,
+                    effect_rect,
                     shape_kind,
                     &[],
                     shadow.color,
@@ -1794,7 +1812,7 @@ fn paint_single_item(
             if let Some(glow) = &item.glow {
                 paint_shape_effect(
                     &item_painter,
-                    screen_rect,
+                    effect_rect,
                     shape_kind,
                     &[],
                     glow.color,
@@ -1804,6 +1822,29 @@ fn paint_single_item(
                     item.dimmed,
                     op,
                 );
+            }
+            if let Some(frame) = frame {
+                paint_framed_image(
+                    &item_painter,
+                    frame,
+                    screen_rect,
+                    &FramedImage {
+                        src,
+                        alt,
+                        crop: *crop,
+                        outline: outline.as_ref(),
+                        shape: *shape,
+                        adjust: adjust.as_ref(),
+                        reflection: reflection.as_ref(),
+                        soft_edge: *soft_edge,
+                        dimmed: item.dimmed,
+                        opacity: op,
+                        scale,
+                        accent: theme_accent_color,
+                    },
+                    &mut media,
+                );
+                break 'image;
             }
             let mut drawn_texture = false;
             let mut failure_msg = None;
@@ -2601,5 +2642,90 @@ mod marker_card_tests {
             "pattern tile cache grew to {count}, exceeding MAX_PATTERN_TILES ({MAX_PATTERN_TILES})"
         );
         assert_eq!(count, MAX_PATTERN_TILES);
+    }
+}
+
+/// The parts of a picture a frame needs to draw it.
+struct FramedImage<'a> {
+    src: &'a str,
+    alt: &'a str,
+    crop: Option<Rect>,
+    outline: Option<&'a ResolvedOutline>,
+    shape: Option<ShapeKind>,
+    adjust: Option<&'a crate::picture_adjust::PixelAdjust>,
+    reflection: Option<&'a coursecraft_course::Reflection>,
+    soft_edge: Option<f32>,
+    dimmed: bool,
+    opacity: f32,
+    scale: f32,
+    accent: Color32,
+}
+
+/// Paint a picture inside a designer frame: the frame behind, the picture (with its
+/// shape, adjustments, soft edge and reflection) in the content rectangle, the frame in front.
+fn paint_framed_image(
+    painter: &Painter,
+    frame: &crate::compose::ResolvedFrame,
+    screen_rect: Rect,
+    img: &FramedImage<'_>,
+    media: &mut Option<(&mut MediaCache, &dyn MediaSource)>,
+) {
+    let framer = frames::FramePainter::new(
+        painter,
+        frame,
+        screen_rect,
+        img.accent,
+        img.dimmed,
+        img.opacity,
+    );
+    let content = framer.content();
+    let user = img
+        .shape
+        .and_then(|kind| shapes::screen_contours(content, kind, &[]));
+    let mask = framer.mask(user);
+    framer.behind(&mask);
+    let fx = picture_fx::fx_for(img.soft_edge, img.reflection, img.scale, content.size());
+    let drawn = shapes::paint_picture_contours(
+        painter,
+        content,
+        &mask,
+        img.src,
+        false,
+        true,
+        img.crop.unwrap_or(FULL_UV),
+        [1.0, 1.0],
+        img.scale,
+        img.dimmed,
+        img.opacity,
+        media,
+        img.adjust,
+        Some(&fx),
+    );
+    if !drawn {
+        let label = if img.alt.is_empty() {
+            img.src.to_string()
+        } else {
+            img.alt.to_string()
+        };
+        draw_image_placeholder(painter, content, img.scale, &label, img.dimmed, img.opacity);
+    }
+    framer.front(&mask);
+    if let Some(outline) = img.outline {
+        let resolved = ResolvedOutline {
+            color: apply_dim(outline.color, img.dimmed, img.opacity),
+            width: outline.width,
+            dash: outline.dash,
+            dash_pattern: outline.dash_pattern.clone(),
+            join: outline.join,
+            miter_limit: outline.miter_limit,
+        };
+        paint_outline(
+            painter,
+            content,
+            img.shape.unwrap_or(ShapeKind::Rectangle),
+            &[],
+            &resolved,
+            img.scale,
+        );
     }
 }
