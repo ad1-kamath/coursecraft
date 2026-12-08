@@ -455,7 +455,9 @@ fn text_features_bullets_numbering_and_frame_clamping() {
     assert_eq!(runs[1].baseline, Some(Baseline::Subscript));
     assert_eq!(paragraphs[0].bullet.as_deref(), Some("★"));
     assert_eq!(paragraphs[0].bullet_color, Some(Color("#E67E22".into())));
-    assert!((paragraphs[0].bullet_size.unwrap() - 38.4).abs() < 0.2);
+    // `buSzPct` is a percentage of the text, kept relative.
+    assert!((paragraphs[0].bullet_scale.unwrap() - 1.2).abs() < 1e-4);
+    assert!(paragraphs[0].bullet_size.is_none());
     assert_eq!(paragraphs[1].list, ListKind::Number);
     assert_eq!(paragraphs[1].level, 2);
     assert_eq!(

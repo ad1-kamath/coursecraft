@@ -109,7 +109,7 @@ impl SystemFontProvider for IndexFontProvider {
 use coursecraft_media::text_metrics::{INTER_BOLD, INTER_BOLD_ITALIC, INTER_ITALIC, INTER_REGULAR};
 const INTER_MEDIUM: &[u8] = include_bytes!("../fonts/Inter-Medium.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
-use coursecraft_media::text_metrics::SYMBOLS_FALLBACK;
+use coursecraft_media::text_metrics::{SYMBOLS_FALLBACK, SYMBOLS_UNICODE};
 const PHOSPHOR_REGULAR: &[u8] = include_bytes!("../fonts/Phosphor.ttf");
 const PHOSPHOR_FILL: &[u8] = include_bytes!("../fonts/Phosphor-Fill.ttf");
 
@@ -196,6 +196,10 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
         Arc::new(FontData::from_static(SYMBOLS_FALLBACK)),
     );
     fonts.font_data.insert(
+        "symbols_unicode".to_owned(),
+        Arc::new(FontData::from_static(SYMBOLS_UNICODE)),
+    );
+    fonts.font_data.insert(
         "phosphor_regular".to_owned(),
         Arc::new(FontData::from_static(PHOSPHOR_REGULAR)),
     );
@@ -214,6 +218,9 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     // The symbol fallback sits before it: it covers marks such as the cross, check and star
     // that Inter lacks, and Phosphor only has private-use codepoints.
     default_proportional.push("symbols_fallback".to_owned());
+    // The Unicode symbol font draws bullet symbols (the dingbat, arrow and shape characters
+    // a bullet may be) the same everywhere.
+    default_proportional.push("symbols_unicode".to_owned());
     default_proportional.push("phosphor_regular".to_owned());
 
     let make_family = |primary: &str| -> Vec<String> {
@@ -1025,6 +1032,29 @@ mod tests {
         ] {
             assert!(coursecraft_media::text_metrics::bundled_fonts_can_draw(ch));
         }
+    }
+
+    /// Every character a symbol table maps is in the bundled Unicode symbol font, and the font
+    /// follows Inter in the proportional family, so a mapped bullet never draws as a box.
+    #[test]
+    fn every_mapped_symbol_is_in_the_bundled_font() {
+        use coursecraft_course::symbols::{SymbolFont, unicode_symbol_chars};
+        for font in SymbolFont::ALL {
+            for (code, ch) in font.entries() {
+                assert!(
+                    coursecraft_media::text_metrics::symbols_unicode_can_draw(*ch),
+                    "{} code {code:#04X} maps to {ch:?}, which the bundled font lacks",
+                    font.name()
+                );
+            }
+        }
+        assert!(!unicode_symbol_chars().is_empty());
+        let defs = base_definitions();
+        let list = defs
+            .families
+            .get(&FontFamily::Proportional)
+            .expect("proportional family");
+        assert!(list.iter().any(|n| n == "symbols_unicode"));
     }
 
     #[test]

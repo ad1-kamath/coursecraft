@@ -875,7 +875,14 @@ pub(crate) fn process_shape(
             paragraphs: Vec::new(),
             autofit: Autofit::None,
             has_text: false,
+            replaced_bullets: 0,
         });
+    if text_info.replaced_bullets > 0 {
+        cx.tracker.report_skip(
+            SkipKind::BulletSymbol,
+            "Bullet symbol replaced with a plain bullet",
+        );
+    }
 
     let shape_style = extract_shape_style(sp, cx.theme);
     apply_shape_font_style(&mut text_info, &shape_style);

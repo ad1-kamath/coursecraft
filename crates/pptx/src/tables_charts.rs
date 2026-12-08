@@ -483,6 +483,12 @@ pub(crate) fn process_table(
                     .map(|body| {
                         let mut info =
                             extract_text_runs(body, *cx.layout, Some(links), cx.theme, None);
+                        if info.replaced_bullets > 0 {
+                            cx.tracker.report_skip(
+                                SkipKind::BulletSymbol,
+                                "Bullet symbol replaced with a plain bullet",
+                            );
+                        }
                         if let Some(tc) = &part_text_color {
                             for run in &mut info.runs {
                                 if run.color.is_none() {

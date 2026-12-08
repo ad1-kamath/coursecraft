@@ -3,9 +3,9 @@
 use coursecraft_course::{
     Course, FillStyle, Glow, IconBackground, LineHeight, MAX_CELL_MARGIN, MAX_GLOW_SIZE,
     MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PARAGRAPH_SPACING, MAX_SCROLL_CONTENT_HEIGHT,
-    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_TEXT_SIZE, Object, ObjectKind, Outline, Paragraph,
-    Rect, Shadow, ShapeText, Size, Slide, StateDef, StateExtra, StateExtraKind, TextInsets,
-    TextRun, TextStyle, clamp_letter_spacing,
+    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_TEXT_SIZE, Object, ObjectKind, Outline,
+    PARAGRAPH_MARGIN_MAX, Paragraph, Rect, Shadow, ShapeText, Size, Slide, StateDef, StateExtra,
+    StateExtraKind, TextInsets, TextRun, TextStyle, clamp_letter_spacing,
 };
 
 /// Smallest and largest slide sides the command accepts, in pixels.
@@ -230,6 +230,16 @@ fn scale_paragraph(paragraph: &mut Paragraph, m: Map) {
     paragraph.space_after = clamp_len(m.len(paragraph.space_after), 0.0, MAX_PARAGRAPH_SPACING);
     if let Some(bullet_size) = paragraph.bullet_size {
         paragraph.bullet_size = Some(clamp_len(m.len(bullet_size), 1.0, MAX_TEXT_SIZE));
+    }
+    if let Some(margin) = paragraph.margin_left {
+        paragraph.margin_left = Some(clamp_len(m.len(margin), 0.0, PARAGRAPH_MARGIN_MAX));
+    }
+    if let Some(indent) = paragraph.indent {
+        paragraph.indent = Some(clamp_len(
+            m.len(indent),
+            -PARAGRAPH_MARGIN_MAX,
+            PARAGRAPH_MARGIN_MAX,
+        ));
     }
     paragraph.line_height = match paragraph.line_height {
         Some(LineHeight::Exactly(px)) => Some(LineHeight::Exactly(scale_line_height(px, m))),

@@ -1,10 +1,10 @@
 //! Rich text, paragraph, hyperlink, and autofit commands.
 
 use coursecraft_course::{
-    Align, Autofit, Baseline, CaseChange, Color, Link, ListKind, ObjectKind, Paragraph, Rect,
-    ShapeText, TextDirection, TextRun, TextRunPatch, TextStyle, VAlign, align_paragraphs,
-    apply_link_to_range, apply_style_to_range_with_base, apply_text_edit, is_valid_link_url,
-    paragraphs_for, parse_color, relative_luminance,
+    Align, Autofit, Baseline, CaseChange, Color, Link, ListKind, ObjectKind, PARAGRAPH_MARGIN_MAX,
+    Paragraph, Rect, ShapeText, TextDirection, TextRun, TextRunPatch, TextStyle, VAlign,
+    align_paragraphs, apply_link_to_range, apply_style_to_range_with_base, apply_text_edit,
+    is_valid_link_url, paragraphs_for, parse_color, relative_luminance,
 };
 use coursecraft_media::text_metrics::{
     MeasuredRun, POINT_TEXT_MAX_DIM, POINT_TEXT_MIN_W, ParagraphMetrics, TextBoxInsets,
@@ -80,10 +80,10 @@ fn build_paragraph_metrics(paragraphs: &[Paragraph]) -> Vec<ParagraphMetrics> {
         .iter()
         .map(|p| {
             let level = f32::from(p.level.min(4));
-            let list_indent = if p.list == ListKind::None {
-                level * LIST_INDENT_STEP
-            } else {
-                (level + 1.0) * LIST_INDENT_STEP
+            let list_indent = match p.margin_left {
+                Some(margin) if margin.is_finite() => margin.clamp(0.0, PARAGRAPH_MARGIN_MAX),
+                _ if p.list == ListKind::None => level * LIST_INDENT_STEP,
+                _ => (level + 1.0) * LIST_INDENT_STEP,
             };
             ParagraphMetrics {
                 line_spacing: p.line_spacing,
@@ -850,6 +850,109 @@ fn trim_paragraphs(paragraphs: &mut Vec<Paragraph>) {
     }
 }
 
+/// A parameter that may be set, cleared with `null`, or absent (left alone).
+fn nullable<T: serde::de::DeserializeOwned>(
+    cmd: &str,
+    p: &Json,
+    key: &str,
+) -> Result<Option<Option<T>>> {
+    match p.get(key) {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(value) => serde_json::from_value(value.clone())
+            .map(|v| Some(Some(v)))
+            .map_err(|e| bad(cmd, format!("`{key}`: {e}"))),
+    }
+}
+
+/// The bullet fields of `text.set_paragraphs`, checked with the same ranges as validation.
+struct BulletParams {
+    bullet: Option<Option<String>>,
+    bullet_icon: Option<Option<coursecraft_course::BulletIcon>>,
+    bullet_scale: Option<Option<f32>>,
+    bullet_color: Option<Option<Color>>,
+    margin_left: Option<Option<f32>>,
+    indent: Option<Option<f32>>,
+}
+
+fn bullet_params(c: &'static str, p: &Json) -> Result<BulletParams> {
+    let bullet: Option<Option<String>> = nullable(c, p, "bullet")?;
+    if let Some(Some(glyph)) = &bullet
+        && (glyph.is_empty()
+            || glyph.len() > coursecraft_course::BULLET_MAX_BYTES
+            || glyph.chars().any(char::is_control))
+    {
+        return Err(bad(
+            c,
+            format!(
+                "bullet must be one glyph of at most {} bytes",
+                coursecraft_course::BULLET_MAX_BYTES
+            ),
+        ));
+    }
+    let bullet_icon: Option<Option<coursecraft_course::BulletIcon>> =
+        nullable(c, p, "bullet_icon")?;
+    if let Some(Some(icon)) = &bullet_icon {
+        if bullet.as_ref().is_some_and(Option::is_some) {
+            return Err(bad(c, "give `bullet` or `bullet_icon`, not both"));
+        }
+        let name_ok = !icon.name.is_empty()
+            && icon.name.len() <= coursecraft_course::ICON_MAX_NAME
+            && icon
+                .name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if !name_ok {
+            return Err(bad(c, "bullet_icon name must be 1..=64 of a-z, 0-9 and _"));
+        }
+        if icon.path.trim().is_empty()
+            || icon.path.len() > coursecraft_course::ICON_MAX_PATH
+            || !icon
+                .path
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" \t\r\n,.-+".contains(&b))
+        {
+            return Err(bad(
+                c,
+                "bullet_icon path must be non-empty SVG path data of at most 64 KiB",
+            ));
+        }
+    }
+    let bullet_scale: Option<Option<f32>> = nullable(c, p, "bullet_scale")?;
+    if let Some(Some(scale)) = bullet_scale
+        && (!scale.is_finite()
+            || !(coursecraft_course::BULLET_SCALE_MIN..=coursecraft_course::BULLET_SCALE_MAX)
+                .contains(&scale))
+    {
+        return Err(bad(c, "bullet_scale must be finite and within 0.25..=4"));
+    }
+    let bullet_color: Option<Option<Color>> = nullable(c, p, "bullet_color")?;
+    if let Some(Some(color)) = &bullet_color {
+        validate_color(c, color)?;
+    }
+    let margin_left: Option<Option<f32>> = nullable(c, p, "margin_left")?;
+    if let Some(Some(margin)) = margin_left
+        && (!margin.is_finite() || !(0.0..=PARAGRAPH_MARGIN_MAX).contains(&margin))
+    {
+        return Err(bad(c, "margin_left must be finite and within 0..=2000"));
+    }
+    let indent: Option<Option<f32>> = nullable(c, p, "indent")?;
+    if let Some(Some(indent)) = indent
+        && (!indent.is_finite()
+            || !(-PARAGRAPH_MARGIN_MAX..=PARAGRAPH_MARGIN_MAX).contains(&indent))
+    {
+        return Err(bad(c, "indent must be finite and within -2000..=2000"));
+    }
+    Ok(BulletParams {
+        bullet,
+        bullet_icon,
+        bullet_scale,
+        bullet_color,
+        margin_left,
+        indent,
+    })
+}
+
 pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "text.set_paragraphs";
     let was_valid = s.is_playable();
@@ -901,6 +1004,7 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
         }
     };
 
+    let bullets = bullet_params(C, p)?;
     let list = match list_str.as_deref() {
         None => None,
         Some("none") => Some(ListKind::None),
@@ -967,6 +1071,33 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
         }
         if let Some(number) = start_at {
             paragraph.start_at = number;
+        }
+        // A glyph and an icon exclude each other: setting one clears the other.
+        if let Some(glyph) = &bullets.bullet {
+            paragraph.bullet.clone_from(glyph);
+            if glyph.is_some() {
+                paragraph.bullet_icon = None;
+            }
+        }
+        if let Some(icon) = &bullets.bullet_icon {
+            paragraph.bullet_icon.clone_from(icon);
+            if icon.is_some() {
+                paragraph.bullet = None;
+            }
+        }
+        // The relative size replaces the absolute one.
+        if let Some(scale) = bullets.bullet_scale {
+            paragraph.bullet_scale = scale;
+            paragraph.bullet_size = None;
+        }
+        if let Some(color) = &bullets.bullet_color {
+            paragraph.bullet_color.clone_from(color);
+        }
+        if let Some(margin) = bullets.margin_left {
+            paragraph.margin_left = margin;
+        }
+        if let Some(indent) = bullets.indent {
+            paragraph.indent = indent;
         }
     }
     trim_paragraphs(&mut paragraphs);

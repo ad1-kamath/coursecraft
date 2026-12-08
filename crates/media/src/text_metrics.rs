@@ -22,7 +22,21 @@ pub const INTER_BOLD_ITALIC: &[u8] = include_bytes!("../fonts/Inter-BoldItalic.t
 /// It draws the common UI symbols Inter lacks, such as the check, cross and star marks.
 pub const SYMBOLS_FALLBACK: &[u8] = include_bytes!("../fonts/SymbolsFallback.ttf");
 
-/// Return `true` when a bundled font (Inter Regular or the symbol fallback) has a glyph for `ch`.
+/// Bundled Unicode symbol font: a subset of Noto Sans Symbols 2 (SIL OFL 1.1) holding exactly
+/// the characters the bullet symbol tables map. It draws bullet symbols the same way in the
+/// editor, the desktop player and the web player.
+pub const SYMBOLS_UNICODE: &[u8] = include_bytes!("../fonts/SymbolsUnicode.ttf");
+
+/// True when the bundled Unicode symbol font has a glyph for `ch`.
+#[must_use]
+pub fn symbols_unicode_can_draw(ch: char) -> bool {
+    skrifa::FontRef::new(SYMBOLS_UNICODE)
+        .ok()
+        .and_then(|font| font.charmap().map(ch))
+        .is_some_and(|gid| gid != GlyphId::NOTDEF)
+}
+
+/// Return `true` when a bundled font (Inter Regular or a symbol font) has a glyph for `ch`.
 ///
 /// Whitespace and control characters count as drawable because they need no glyph.
 #[must_use]
@@ -30,12 +44,14 @@ pub fn bundled_fonts_can_draw(ch: char) -> bool {
     if ch.is_whitespace() || ch.is_control() {
         return true;
     }
-    [INTER_REGULAR, SYMBOLS_FALLBACK].iter().any(|bytes| {
-        skrifa::FontRef::new(bytes)
-            .ok()
-            .and_then(|font| font.charmap().map(ch))
-            .is_some_and(|gid| gid != GlyphId::NOTDEF)
-    })
+    [INTER_REGULAR, SYMBOLS_FALLBACK, SYMBOLS_UNICODE]
+        .iter()
+        .any(|bytes| {
+            skrifa::FontRef::new(bytes)
+                .ok()
+                .and_then(|font| font.charmap().map(ch))
+                .is_some_and(|gid| gid != GlyphId::NOTDEF)
+        })
 }
 
 /// Horizontal padding added on each side of a point-text box (8.0 px total).
@@ -55,7 +71,7 @@ const MAX_LINE_SPACING: f32 = 3.0;
 const MIN_LETTER_SPACING: f32 = -20.0;
 const MAX_LETTER_SPACING: f32 = 50.0;
 const MAX_PARAGRAPH_SPACE: f32 = 400.0;
-const MAX_LIST_INDENT: f32 = 200.0;
+const MAX_LIST_INDENT: f32 = 2000.0;
 const MIN_SCRIPT_SCALE: f32 = 0.1;
 const MAX_SCRIPT_SCALE: f32 = 2.0;
 const MAX_RUNS: usize = 2_000;

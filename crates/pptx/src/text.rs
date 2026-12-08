@@ -22,6 +22,8 @@ pub(crate) struct ExtractedText {
     pub(crate) paragraphs: Vec<Paragraph>,
     pub(crate) autofit: Autofit,
     pub(crate) has_text: bool,
+    /// Bullets whose symbol-font character had no mapping and became `•`.
+    pub(crate) replaced_bullets: usize,
 }
 
 /// What link resolution needs while reading one slide's text.
@@ -279,6 +281,7 @@ pub(crate) fn extract_text_runs(
     let mut first_paragraph = true;
     let mut runs: Vec<TextRun> = Vec::new();
     let mut paragraphs: Vec<Paragraph> = Vec::new();
+    let mut replaced_bullets = 0usize;
     let default_18pt_px = (18.0 * (4.0 / 3.0) * layout.font_scale()).clamp(1.0, 400.0) as f32;
 
     for p in tx_body.children_named("p") {
@@ -357,13 +360,12 @@ pub(crate) fn extract_text_runs(
             }
         }
 
-        let para_base_px = para_defaults.size.unwrap_or(default_18pt_px);
         paragraphs.push(paragraph_from(
             &p_pr_chain,
             raw_level.min(4),
             layout,
             theme,
-            para_base_px,
+            &mut replaced_bullets,
         ));
 
         for child in &p.children {
@@ -456,6 +458,7 @@ pub(crate) fn extract_text_runs(
         paragraphs,
         autofit,
         has_text,
+        replaced_bullets,
     }
 }
 
@@ -468,6 +471,15 @@ fn map_number_scheme(val: Option<&str>) -> Option<NumberScheme> {
         "alphaUcPeriod" => Some(NumberScheme::AlphaUcPeriod),
         "romanLcPeriod" => Some(NumberScheme::RomanLcPeriod),
         "romanUcPeriod" => Some(NumberScheme::RomanUcPeriod),
+        "arabicPlain" => Some(NumberScheme::ArabicPlain),
+        "arabicParenBoth" => Some(NumberScheme::ArabicParenBoth),
+        "alphaLcParenBoth" => Some(NumberScheme::AlphaLcParenBoth),
+        "alphaUcParenR" => Some(NumberScheme::AlphaUcParenR),
+        "alphaUcParenBoth" => Some(NumberScheme::AlphaUcParenBoth),
+        "romanLcParenR" => Some(NumberScheme::RomanLcParenR),
+        "romanLcParenBoth" => Some(NumberScheme::RomanLcParenBoth),
+        "romanUcParenR" => Some(NumberScheme::RomanUcParenR),
+        "romanUcParenBoth" => Some(NumberScheme::RomanUcParenBoth),
         _ => None,
     }
 }
@@ -478,7 +490,7 @@ fn paragraph_from(
     level: u8,
     layout: SlideLayout,
     theme: &ThemePalette,
-    para_base_px: f32,
+    replaced_bullets: &mut usize,
 ) -> Paragraph {
     if p_pr_chain.is_empty() {
         return Paragraph::default();
@@ -493,7 +505,13 @@ fn paragraph_from(
             break;
         } else if let Some(bu_char) = pr.child("buChar") {
             list = ListKind::Bullet;
-            bullet = bu_char.attr("char").map(str::to_owned);
+            let typeface = p_pr_chain
+                .iter()
+                .find_map(|p| p.child("buFont"))
+                .and_then(|f| f.attr("typeface"));
+            bullet = bu_char
+                .attr("char")
+                .map(|ch| bullet_glyph(ch, typeface, replaced_bullets));
             break;
         } else if let Some(bu_num) = pr.child("buAutoNum") {
             list = ListKind::Number;
@@ -511,27 +529,48 @@ fn paragraph_from(
         .find_map(|pr| pr.child("buClr"))
         .and_then(|clr| resolve_first_color_child(clr, theme));
 
-    let bullet_size = p_pr_chain.iter().find_map(|pr| {
-        if let Some(pct) = pr
-            .child("buSzPct")
+    // `buSzPct` is a percentage of the text (thousandths of a percent): a relative size.
+    let bullet_scale = p_pr_chain.iter().find_map(|pr| {
+        pr.child("buSzPct")
             .and_then(|n| n.attr("val"))
             .and_then(|v| v.trim().parse::<f64>().ok())
             .filter(|v| v.is_finite() && *v > 0.0)
-        {
-            let px = (f64::from(para_base_px) * (pct / 100_000.0)).clamp(1.0, 400.0);
-            Some(px as f32)
-        } else if let Some(pts) = pr
-            .child("buSzPts")
-            .and_then(|n| n.attr("val"))
-            .and_then(|v| v.trim().parse::<f64>().ok())
-            .filter(|v| v.is_finite() && *v > 0.0)
-        {
+            .map(|pct| {
+                (pct / 100_000.0).clamp(
+                    f64::from(coursecraft_course::BULLET_SCALE_MIN),
+                    f64::from(coursecraft_course::BULLET_SCALE_MAX),
+                ) as f32
+            })
+    });
+    let bullet_size = if bullet_scale.is_some() {
+        None
+    } else {
+        p_pr_chain.iter().find_map(|pr| {
+            let pts = pr
+                .child("buSzPts")
+                .and_then(|n| n.attr("val"))
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v > 0.0)?;
             let px = (pts / 100.0 * (4.0 / 3.0) * layout.font_scale()).clamp(1.0, 400.0);
             Some(px as f32)
-        } else {
-            None
-        }
-    });
+        })
+    };
+    // `marL` (text start) and `indent` (first line relative to it, negative hangs) are EMU.
+    let emu_px = |name: &str, min: f64| -> Option<f32> {
+        let emu = p_pr_chain
+            .iter()
+            .find_map(|pr| pr.attr(name))
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())?;
+        let px = emu * layout.scale;
+        let max = f64::from(coursecraft_course::PARAGRAPH_MARGIN_MAX);
+        px.is_finite().then(|| px.clamp(min, max) as f32)
+    };
+    let margin_left = emu_px("marL", 0.0);
+    let indent = emu_px(
+        "indent",
+        -f64::from(coursecraft_course::PARAGRAPH_MARGIN_MAX),
+    );
 
     // `spcPct` is a multiple; `spcPts` is PowerPoint's exact line height.
     enum Spacing {
@@ -590,6 +629,36 @@ fn paragraph_from(
         bullet_size,
         number_scheme,
         start_at,
+        bullet_icon: None,
+        bullet_scale,
+        margin_left,
+        indent,
+    }
+}
+
+/// The bullet glyph a `buChar` means. A symbol font's code becomes its Unicode character;
+/// a code with no mapping becomes `•` and is counted in `replaced`.
+fn bullet_glyph(raw: &str, typeface: Option<&str>, replaced: &mut usize) -> String {
+    let Some(ch) = raw.chars().next() else {
+        return "\u{2022}".to_owned();
+    };
+    if let Some(font) = typeface.and_then(coursecraft_course::symbols::SymbolFont::from_name) {
+        let value = u32::from(ch);
+        let is_code = value <= 0xFF || (0xF000..=0xF0FF).contains(&value);
+        if is_code {
+            return match coursecraft_course::symbols::symbol_char_to_unicode(font, ch) {
+                Some(mapped) => mapped.to_string(),
+                None => {
+                    *replaced += 1;
+                    "\u{2022}".to_owned()
+                }
+            };
+        }
+    }
+    if ch.is_control() {
+        "\u{2022}".to_owned()
+    } else {
+        ch.to_string()
     }
 }
 

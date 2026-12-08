@@ -154,6 +154,50 @@ pub(super) fn check_paragraphs(cx: &mut Ctx<'_>, paragraphs: &[crate::Paragraph]
                         "bullet_size must be finite and within 1..=400",
                     );
                 }
+                if paragraph.bullet.as_ref().is_some_and(|b| b.len() > crate::BULLET_MAX_BYTES) {
+                    cx.warn_at(
+                        "bullet",
+                        format!(
+                            "a bullet glyph longer than {} bytes is cut short when drawn",
+                            crate::BULLET_MAX_BYTES
+                        ),
+                    );
+                }
+                if let Some(scale) = paragraph.bullet_scale
+                    && (!scale.is_finite()
+                        || !(crate::BULLET_SCALE_MIN..=crate::BULLET_SCALE_MAX).contains(&scale))
+                {
+                    cx.err_at(
+                        "bullet_scale",
+                        "bullet_scale must be finite and within 0.25..=4",
+                    );
+                }
+                if let Some(margin) = paragraph.margin_left
+                    && (!margin.is_finite() || !(0.0..=crate::PARAGRAPH_MARGIN_MAX).contains(&margin))
+                {
+                    cx.err_at(
+                        "margin_left",
+                        "margin_left must be finite and within 0..=2000",
+                    );
+                }
+                if let Some(indent) = paragraph.indent
+                    && (!indent.is_finite()
+                        || !(-crate::PARAGRAPH_MARGIN_MAX..=crate::PARAGRAPH_MARGIN_MAX)
+                            .contains(&indent))
+                {
+                    cx.err_at("indent", "indent must be finite and within -2000..=2000");
+                }
+                if let Some(icon) = &paragraph.bullet_icon {
+                    cx.with_field("bullet_icon", |cx| {
+                        check_icon_name_and_path(cx, &icon.name, &icon.path);
+                    });
+                    if paragraph.bullet.is_some() {
+                        cx.warn_at(
+                            "bullet",
+                            "bullet and bullet_icon are both set; the icon is drawn",
+                        );
+                    }
+                }
                 if paragraph.start_at == Some(0) {
                     cx.err_at("start_at", "start_at must be at least 1");
                 }
@@ -277,15 +321,8 @@ fn check_gradient_stops(cx: &mut Ctx<'_>, stops: &[crate::GradientStop]) {
     });
 }
 
-/// An icon's name, path data, colours and background (see course-model.md › Icons).
-fn check_icon(
-    cx: &mut Ctx<'_>,
-    name: &str,
-    path: &str,
-    fill: &crate::Color,
-    outline: Option<&crate::Outline>,
-    background: Option<&crate::IconBackground>,
-) {
+/// An icon's library name and SVG path data (shared by icon objects and icon bullets).
+fn check_icon_name_and_path(cx: &mut Ctx<'_>, name: &str, path: &str) {
     if name.is_empty()
         || name.len() > crate::ICON_MAX_NAME
         || !name
@@ -317,6 +354,18 @@ fn check_icon(
             "icon path may only hold SVG path commands and numbers",
         );
     }
+}
+
+/// An icon's name, path data, colours and background (see course-model.md › Icons).
+fn check_icon(
+    cx: &mut Ctx<'_>,
+    name: &str,
+    path: &str,
+    fill: &crate::Color,
+    outline: Option<&crate::Outline>,
+    background: Option<&crate::IconBackground>,
+) {
+    check_icon_name_and_path(cx, name, path);
     if !fill.is_valid() {
         cx.err_at(
             "fill",
