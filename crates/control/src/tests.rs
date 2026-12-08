@@ -682,6 +682,8 @@ fn m31_06_headless_open_path_course_json_with_sibling_media_saves_to_ccraft() {
     obj.id = "hero-img".to_owned();
     obj.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "hero.png".to_owned(),
         alt: "Hero".to_owned(),
         crop: None,

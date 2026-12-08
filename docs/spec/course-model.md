@@ -77,7 +77,7 @@ Course
 |---|---|
 | `text` | `text`, `style {font, size, color, bold, italic?, underline?, strikethrough?, baseline?, letter_spacing?, align?, valign?, wrap?, insets?, direction?}`, `runs? [{text, bold?, italic?, underline?, strikethrough?, baseline?, letter_spacing?, size?, color?, font?, link?, highlight?, shadow?}]`, `paragraphs? [Paragraph]`, `autofit?`, `outline? {color, width, dash?}`, `point_text?` |
 | `shape` | `shape` (see [Shapes](#shapes)), `fill`, `fill_style?`, `outline? {color, width, dash?}`, `text? {text, style, runs?, paragraphs?, autofit?}`, `adjust? [number]` |
-| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments") |
+| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments"), `reflection?`, `soft_edge?` (see "Reflection and soft edge") |
 | `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |
@@ -480,6 +480,12 @@ An `image` may set `adjust` to `{brightness?, contrast?, recolor?}`. `brightness
 Numbers outside `-1..=1` (and non-finite ones) are capped to the range when the file is loaded; validation still reports a value set by code that is out of range, and a `duotone` colour that is not `#RRGGBB[AA]`.
 
 The pass is made once on the decoded pixels of a still raster picture (PNG, JPEG, WebP and the first frame of a GIF), so the editor, the web player and a published course show the same picture. Contrast turns each channel around middle grey (factor `1 + 3c` for more, `1 + c` for less), then brightness adds its fraction; `greyscale` keeps the luma, `sepia` uses a warm matrix, `washout` pales every channel towards light grey, and `duotone` ramps dark (15 % of the colour), the colour, then a light tint of it. Alpha is untouched. The result is cached per picture and adjustment rounded to whole percents. Not adjusted: vector (SVG) pictures, playing animated pictures, Lottie and video posters, and the picture of a state extra; they draw as they are. A state's `src` override is adjusted like the base picture, because the object's style stays. `image.set_style` changes the field, `Reset Picture` clears it.
+
+### Reflection and soft edge
+
+An `image` may set `reflection` to `{size?, opacity?, gap?, blur?}` and `soft_edge` to a number. `size` is the part of the picture's height that is mirrored (`0.05..=1`, default `0.5`), `opacity` the strength where the reflection meets the picture (`0..=1`, default `0.5`), `gap` the space between them and `blur` the softening of the reflection's edges, both in slide pixels (`0..=200` and `0..=50`, default `0`). `soft_edge` is the width of the feathered edge in slide pixels (`0..=200`); `0` is stored as unset. Both are omitted when unset, so existing courses stay byte-identical. Out-of-range and non-finite numbers are capped when the file is loaded; validation still reports a value set by code that is out of range.
+
+Drawing: the reflection is the picture mirrored below its bottom edge (the picture's drawn area, so a picture fitted inside its frame reflects its own bottom) after `gap`, fading from `opacity` to nothing across `size` of the height. It follows the crop, the shape mask, the adjustments, the object's rotation and flips, and the editor's dimming, and it is drawn behind the picture, over the shadow and glow. The soft edge fades the picture's opacity to nothing at its outline over the feather width, for plain and shaped pictures alike, capped at half the smaller side; the picture's outline border is drawn as set. `blur` is approximated: the mirrored copy is feathered by the blur width, the pixels inside are not blurred. States do not override either field. The editor, the web player and a published course draw the same mesh.
 
 ### Accessibility fields
 

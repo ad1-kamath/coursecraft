@@ -583,6 +583,8 @@ fn control_save_on_open_folder_without_extension_keeps_folder_record() {
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "logo.png".to_owned(),
         alt: "Logo".to_owned(),
         crop: None,
@@ -688,6 +690,8 @@ fn m31_07_attach_editor_host_adapter_ccraft_round_trip_keeps_media() {
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "logo.png".to_owned(),
         alt: "Logo".to_owned(),
         crop: None,
@@ -973,6 +977,8 @@ fn m52_b06_editor_host_adapter_save_to_normal_folder_keeps_media() {
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "logo.png".to_owned(),
         alt: "Logo".to_owned(),
         crop: None,
@@ -1061,6 +1067,8 @@ fn m52_b06_editor_host_adapter_save_to_json_file_writes_sibling_media() {
     img.id = "logo".to_owned();
     img.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: "logo.png".to_owned(),
         alt: "Logo".to_owned(),
         crop: None,

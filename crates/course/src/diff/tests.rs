@@ -264,6 +264,8 @@ fn media_source_change_is_media() {
     slide_mut(&mut a, "s-results").objects.push(Object {
         kind: ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: "a.png".into(),
             alt: String::new(),
             crop: None,

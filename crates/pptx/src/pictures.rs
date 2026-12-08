@@ -380,6 +380,8 @@ pub(crate) fn process_picture(
         name: obj_name,
         kind: ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: safe_src,
             alt,
             crop,

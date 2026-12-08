@@ -355,6 +355,8 @@ fn course_with_image(title: &str, src: &str) -> Course {
     obj.id = "pic-1".to_owned();
     obj.kind = coursecraft_course::ObjectKind::Image {
         adjust: None,
+        reflection: None,
+        soft_edge: None,
         src: src.to_owned(),
         alt: "Pic".to_owned(),
         crop: None,

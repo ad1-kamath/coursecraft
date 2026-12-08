@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group, Object,
-    ObjectKind, Outline, PictureAdjust, RadioOption, Rect, Shadow, ShapeKind, Slide, TextRun,
-    TextStyle, Timing, Trigger, Trim, WebSource, shape_allows_text,
+    ObjectKind, Outline, PictureAdjust, RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide,
+    TextRun, TextStyle, Timing, Trigger, Trim, WebSource, shape_allows_text,
 };
 use serde_json::{Value as Json, json};
 
@@ -2374,6 +2374,50 @@ pub(super) fn object_set_fill_style(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "changed": changed }))
 }
 
+/// `shape.change_kind`: give one or more shapes a different geometry in one undo step.
+///
+/// Fill, fill style, outline, effects (shadow, glow), text and the frame stay as they are;
+/// the per-kind adjustment values go back to the new kind's defaults. A shape that holds
+/// text cannot become a line kind (lines cannot carry text), and nothing changes then.
+pub(super) fn shape_change_kind(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "shape.change_kind";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    let kind: ShapeKind = req(C, p, "shape")?;
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            let ObjectKind::Shape { text, .. } = &object.kind else {
+                return Err(bad(C, format!("object {id:?} is not a shape")));
+            };
+            if text.is_some() && !shape_allows_text(kind) {
+                return Err(bad(
+                    C,
+                    format!("object {id:?} has text, and the new shape cannot hold text"),
+                ));
+            }
+        }
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            if let ObjectKind::Shape { shape, adjust, .. } = &mut object.kind
+                && *shape != kind
+            {
+                *shape = kind;
+                adjust.clear();
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "changed": changed }))
+}
+
 pub(super) fn object_set_shadow(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.set_shadow";
     let was_valid = s.is_playable();
@@ -3206,7 +3250,8 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
 ///
 /// Every field is optional: a missing field is left alone, `null` clears it.
 /// `adjust` is brightness, contrast and recolour; `shape`, `outline`, `shadow`
-/// and `glow` are the picture's mask, border and effects. A neutral `adjust`
+/// and `glow` are the picture's mask, border and effects; `reflection` and `soft_edge`
+/// (slide pixels, `0` clears) are its mirrored copy and feathered edge. A neutral `adjust`
 /// (all values zero, no recolour) is stored as no adjustment.
 pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "image.set_style";
@@ -3222,6 +3267,11 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     let outline: Option<Outline> = opt(C, p, "outline")?;
     let shadow: Option<Shadow> = opt(C, p, "shadow")?;
     let glow: Option<Glow> = opt(C, p, "glow")?;
+    let reflection: Option<Reflection> =
+        opt::<Reflection>(C, p, "reflection")?.map(|r| r.sanitised());
+    let soft_edge: Option<f32> = opt::<f32>(C, p, "soft_edge")?
+        .map(coursecraft_course::clamp_soft_edge)
+        .filter(|w| *w > 0.0);
     let (set_adjust, set_shape, set_outline, set_shadow, set_glow) = (
         has("adjust"),
         has("shape"),
@@ -3229,10 +3279,18 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
         has("shadow"),
         has("glow"),
     );
-    if !(set_adjust || set_shape || set_outline || set_shadow || set_glow) {
+    let (set_reflection, set_soft_edge) = (has("reflection"), has("soft_edge"));
+    if !(set_adjust
+        || set_shape
+        || set_outline
+        || set_shadow
+        || set_glow
+        || set_reflection
+        || set_soft_edge)
+    {
         return Err(bad(
             C,
-            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`",
+            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`",
         ));
     }
     let mut changed = 0;
@@ -3252,9 +3310,17 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
                 adjust: current_adjust,
                 shape: current_shape,
                 outline: current_outline,
+                reflection: current_reflection,
+                soft_edge: current_soft_edge,
                 ..
             } = &mut object.kind
             {
+                if set_reflection {
+                    *current_reflection = reflection.clone();
+                }
+                if set_soft_edge {
+                    *current_soft_edge = soft_edge;
+                }
                 if set_adjust {
                     *current_adjust = adjust.clone();
                 }

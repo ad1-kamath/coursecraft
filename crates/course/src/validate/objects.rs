@@ -875,6 +875,47 @@ fn check_picture_adjust(cx: &mut Ctx<'_>, adjust: &crate::PictureAdjust) {
     }
 }
 
+fn check_reflection(cx: &mut Ctx<'_>, reflection: &crate::Reflection) {
+    let (min_size, max_size) = crate::REFLECTION_SIZE_RANGE;
+    let checks = [
+        ("size", reflection.size, min_size, max_size),
+        ("opacity", reflection.opacity, 0.0, 1.0),
+        ("gap", reflection.gap, 0.0, crate::MAX_REFLECTION_GAP),
+        ("blur", reflection.blur, 0.0, crate::MAX_REFLECTION_BLUR),
+    ];
+    for (name, value, min, max) in checks {
+        if !value.is_finite() || !(min..=max).contains(&value) {
+            cx.err_at(
+                name,
+                format!("reflection {name} must be a finite number in {min}..={max}"),
+            );
+        }
+    }
+}
+
+fn check_picture_effects(
+    cx: &mut Ctx<'_>,
+    reflection: Option<&crate::Reflection>,
+    soft: Option<f32>,
+) {
+    if let Some(reflection) = reflection {
+        cx.with_field("kind", |cx| {
+            cx.with_field("reflection", |cx| check_reflection(cx, reflection));
+        });
+    }
+    if let Some(width) = soft
+        && (!width.is_finite() || !(0.0..=crate::MAX_SOFT_EDGE).contains(&width))
+    {
+        cx.err_at(
+            "kind/soft_edge",
+            format!(
+                "picture soft edge must be a finite number in 0..={}",
+                crate::MAX_SOFT_EDGE
+            ),
+        );
+    }
+}
+
 fn check_glow(cx: &mut Ctx<'_>, glow: &crate::Glow) {
     if !glow.color.is_valid() {
         cx.err_at(
@@ -1488,6 +1529,8 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             crop,
             outline,
             adjust,
+            reflection,
+            soft_edge,
             ..
         } => {
             if let Some(outline) = outline {
@@ -1495,6 +1538,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                     cx.with_field("outline", |cx| check_outline(cx, outline));
                 });
             }
+            check_picture_effects(cx, reflection.as_ref(), *soft_edge);
             if let Some(adjust) = adjust {
                 cx.with_field("kind", |cx| {
                     cx.with_field("adjust", |cx| check_picture_adjust(cx, adjust));

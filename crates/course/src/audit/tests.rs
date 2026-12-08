@@ -99,6 +99,8 @@ fn image(id: &str, alt: &str) -> Object {
         id,
         ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: "image.png".to_owned(),
             alt: alt.to_owned(),
             crop: None,
@@ -468,6 +470,8 @@ fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
         "img",
         ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: "photo.png".to_owned(),
             alt: "A photo".to_owned(),
             crop: None,
@@ -918,6 +922,8 @@ fn crowded_course() -> Course {
         "photo",
         ObjectKind::Image {
             adjust: None,
+            reflection: None,
+            soft_edge: None,
             src: "photo.png".to_owned(),
             alt: "A photo".to_owned(),
             crop: None,
@@ -1667,6 +1673,8 @@ fn m67_s2_audit_hotspot_alternative_none_only_correct_mixed_outside_overlap() {
             "img1",
             ObjectKind::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 src: "map.png".to_owned(),
                 alt: "Map".to_owned(),
                 crop: None,

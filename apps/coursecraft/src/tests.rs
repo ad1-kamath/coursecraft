@@ -1156,6 +1156,8 @@ fn course_with_image() -> Course {
             name: String::new(),
             kind: ObjectKind::Image {
                 adjust: None,
+                reflection: None,
+                soft_edge: None,
                 src: "photo.png".to_string(),
                 alt: "A photo".to_string(),
                 crop: None,

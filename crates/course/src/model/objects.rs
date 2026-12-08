@@ -409,6 +409,130 @@ where
     Ok(finite_clamp(value, -1.0, 1.0, 0.0))
 }
 
+/// A mirrored, fading copy of a picture drawn below it.
+///
+/// Every number is clamped when loaded, so a hostile file cannot ask for an
+/// enormous reflection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reflection {
+    /// How much of the picture's height is mirrored, clamped to `0.05..=1`.
+    #[serde(
+        default = "default_reflection_size",
+        deserialize_with = "deserialize_reflection_size"
+    )]
+    pub size: f32,
+    /// Opacity of the reflection where it touches the picture, clamped to `0..=1`.
+    #[serde(
+        default = "default_reflection_opacity",
+        deserialize_with = "deserialize_reflection_opacity"
+    )]
+    pub opacity: f32,
+    /// Gap between the picture and its reflection in slide pixels, clamped to `0..=200`.
+    #[serde(default, deserialize_with = "deserialize_reflection_gap")]
+    pub gap: f32,
+    /// Softening of the reflection's edges in slide pixels, clamped to `0..=50`.
+    #[serde(default, deserialize_with = "deserialize_reflection_blur")]
+    pub blur: f32,
+}
+
+/// Smallest and largest reflection size (a fraction of the picture's height).
+pub const REFLECTION_SIZE_RANGE: (f32, f32) = (0.05, 1.0);
+/// Largest reflection gap, in slide pixels.
+pub const MAX_REFLECTION_GAP: f32 = 200.0;
+/// Largest reflection blur, in slide pixels.
+pub const MAX_REFLECTION_BLUR: f32 = 50.0;
+/// Largest soft-edge width of a picture, in slide pixels.
+pub const MAX_SOFT_EDGE: f32 = 200.0;
+
+fn default_reflection_size() -> f32 {
+    0.5
+}
+
+fn default_reflection_opacity() -> f32 {
+    0.5
+}
+
+impl Default for Reflection {
+    fn default() -> Self {
+        Self {
+            size: default_reflection_size(),
+            opacity: default_reflection_opacity(),
+            gap: 0.0,
+            blur: 0.0,
+        }
+    }
+}
+
+impl Reflection {
+    /// A copy with every number clamped into its range (non-finite becomes the default).
+    #[must_use]
+    pub fn sanitised(&self) -> Self {
+        Self {
+            size: finite_clamp(
+                self.size,
+                REFLECTION_SIZE_RANGE.0,
+                REFLECTION_SIZE_RANGE.1,
+                default_reflection_size(),
+            ),
+            opacity: finite_clamp(self.opacity, 0.0, 1.0, default_reflection_opacity()),
+            gap: finite_clamp(self.gap, 0.0, MAX_REFLECTION_GAP, 0.0),
+            blur: finite_clamp(self.blur, 0.0, MAX_REFLECTION_BLUR, 0.0),
+        }
+    }
+}
+
+/// Clamp a soft-edge width into `0..=200` (non-finite becomes 0).
+#[must_use]
+pub fn clamp_soft_edge(value: f32) -> f32 {
+    finite_clamp(value, 0.0, MAX_SOFT_EDGE, 0.0)
+}
+
+fn deserialize_reflection_size<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(
+        value,
+        REFLECTION_SIZE_RANGE.0,
+        REFLECTION_SIZE_RANGE.1,
+        default_reflection_size(),
+    ))
+}
+
+fn deserialize_reflection_opacity<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, 0.0, 1.0, default_reflection_opacity()))
+}
+
+fn deserialize_reflection_gap<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, 0.0, MAX_REFLECTION_GAP, 0.0))
+}
+
+fn deserialize_reflection_blur<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, 0.0, MAX_REFLECTION_BLUR, 0.0))
+}
+
+fn deserialize_soft_edge<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<f32>::deserialize(deserializer)?;
+    Ok(value.map(clamp_soft_edge))
+}
+
 fn deserialize_shadow_offset<'de, D>(deserializer: D) -> Result<f32, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -1769,6 +1893,16 @@ pub enum ObjectKind {
         /// when unset (or when every value is neutral).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         adjust: Option<PictureAdjust>,
+        /// Optional mirrored, fading copy below the picture.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reflection: Option<Reflection>,
+        /// Optional feathered edge, in slide pixels (`0..=200`). Omitted when unset.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_soft_edge"
+        )]
+        soft_edge: Option<f32>,
     },
     Audio {
         src: String,
