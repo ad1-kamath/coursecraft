@@ -1324,20 +1324,70 @@ pub fn item_local_point(item: &DrawItem, point: egui::Pos2) -> egui::Pos2 {
     rotate_point(point, centre, -item.rotation)
 }
 
+fn rect_corners(
+    rect: egui::Rect,
+    centre: egui::Pos2,
+    rotation: f32,
+    flip_h: bool,
+    flip_v: bool,
+) -> [egui::Pos2; 4] {
+    [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+    ]
+    .map(|corner| {
+        let corner = rotate_point(corner, centre, rotation);
+        flip_point(corner, centre, flip_h, flip_v)
+    })
+}
+
+fn corners_bounds(corners: [egui::Pos2; 4]) -> egui::Rect {
+    let mut min = corners[0];
+    let mut max = corners[0];
+    for corner in corners.into_iter().skip(1) {
+        min.x = min.x.min(corner.x);
+        min.y = min.y.min(corner.y);
+        max.x = max.x.max(corner.x);
+        max.y = max.y.max(corner.y);
+    }
+    egui::Rect::from_min_max(min, max)
+}
+
+/// The content rectangle of an item: for a framed picture this is the area inside
+/// the frame's decorative surround; for everything else it is `item.rect`.
+#[must_use]
+pub fn item_content_rect(item: &DrawItem) -> egui::Rect {
+    if let Visual::Image { frame: Some(f), .. } = &item.visual {
+        crate::frame_layout::frame_content_rect(f.kind, item.rect, f.thickness)
+    } else {
+        item.rect
+    }
+}
+
 /// The four slide-space corners of an item's rotated and flipped frame.
 #[must_use]
 pub fn item_corners(item: &DrawItem) -> [egui::Pos2; 4] {
-    let centre = item.rect.center();
-    let corners = [
-        item.rect.left_top(),
-        item.rect.right_top(),
-        item.rect.right_bottom(),
-        item.rect.left_bottom(),
-    ];
-    corners.map(|corner| {
-        let corner = rotate_point(corner, centre, item.rotation);
-        flip_point(corner, centre, item.flip_h, item.flip_v)
-    })
+    rect_corners(
+        item.rect,
+        item.rect.center(),
+        item.rotation,
+        item.flip_h,
+        item.flip_v,
+    )
+}
+
+/// The four slide-space corners of an item's rotated and flipped content rectangle.
+#[must_use]
+pub fn item_content_corners(item: &DrawItem) -> [egui::Pos2; 4] {
+    rect_corners(
+        item_content_rect(item),
+        item.rect.center(),
+        item.rotation,
+        item.flip_h,
+        item.flip_v,
+    )
 }
 
 /// The axis-aligned bounding box of an item's rotated frame.
@@ -1346,19 +1396,17 @@ pub fn item_bounds(item: &DrawItem) -> egui::Rect {
     if item.rotation == 0.0 && !item.flip_h && !item.flip_v {
         return item.rect;
     }
-    let mut corners = item_corners(item).into_iter();
-    let Some(first) = corners.next() else {
-        return item.rect;
-    };
-    let mut min = first;
-    let mut max = first;
-    for corner in corners {
-        min.x = min.x.min(corner.x);
-        min.y = min.y.min(corner.y);
-        max.x = max.x.max(corner.x);
-        max.y = max.y.max(corner.y);
+    corners_bounds(item_corners(item))
+}
+
+/// The axis-aligned bounding box of an item's rotated content rectangle.
+#[must_use]
+pub fn item_content_bounds(item: &DrawItem) -> egui::Rect {
+    let content = item_content_rect(item);
+    if item.rotation == 0.0 && !item.flip_h && !item.flip_v {
+        return content;
     }
-    egui::Rect::from_min_max(min, max)
+    corners_bounds(item_content_corners(item))
 }
 
 /// Where a DOM overlay (web video or iframe) for `item` goes: its frame in screen
@@ -1466,7 +1514,7 @@ pub fn item_hit_test_scaled(item: &DrawItem, point: egui::Pos2, scale: f32) -> b
     }
     let point = item_local_point(item, point);
     let Visual::Path(path) = &item.visual else {
-        return item.rect.contains(point);
+        return item_content_rect(item).contains(point);
     };
     let to_slide = |points: &[PathPoint]| -> Vec<crate::path_geometry::Pt> {
         points

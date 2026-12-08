@@ -23,7 +23,7 @@ use coursecraft_render::compose::{
 use coursecraft_render::paint::{Highlight, paint_items};
 use coursecraft_render::sample_picture::{SAMPLE_PICTURE_KEY, SampleMedia};
 use coursecraft_render::{SlideTransform, palette};
-use egui::{Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
@@ -56,9 +56,8 @@ pub(crate) struct ClassicStyle {
     pub patch: Json,
 }
 
-fn classic(name: String, accent: &str, set: Json) -> ClassicStyle {
+fn classic(name: String, set: Json) -> ClassicStyle {
     let mut patch = cleared();
-    let _ = accent;
     if let (Some(map), Some(extra)) = (patch.as_object_mut(), set.as_object()) {
         for (k, v) in extra {
             map.insert(k.clone(), v.clone());
@@ -72,7 +71,6 @@ pub(crate) fn classic_styles(accent: &str) -> Vec<ClassicStyle> {
     vec![
         classic(
             tl!("White border").to_string(),
-            accent,
             json!({
                 "outline": { "color": "#FFFFFF", "width": 10.0 },
                 "shadow": { "color": "#00000059", "offset_x": 0.0, "offset_y": 3.0, "blur": 9.0 }
@@ -80,17 +78,14 @@ pub(crate) fn classic_styles(accent: &str) -> Vec<ClassicStyle> {
         ),
         classic(
             tl!("Thick dark mat").to_string(),
-            accent,
             json!({ "outline": { "color": "#1B1B1F", "width": 18.0 } }),
         ),
         classic(
             tl!("Soft-edge rectangle").to_string(),
-            accent,
             json!({ "soft_edge": 24.0 }),
         ),
         classic(
             tl!("Rounded with reflection").to_string(),
-            accent,
             json!({
                 "shape": "rounded_rectangle",
                 "reflection": { "size": 0.45, "opacity": 0.45, "gap": 4.0, "blur": 0.0 }
@@ -98,32 +93,26 @@ pub(crate) fn classic_styles(accent: &str) -> Vec<ClassicStyle> {
         ),
         classic(
             tl!("Oval with soft edge").to_string(),
-            accent,
             json!({ "shape": "ellipse", "soft_edge": 22.0 }),
         ),
         classic(
             tl!("Drop shadow").to_string(),
-            accent,
             json!({ "shadow": { "color": "#00000066", "offset_x": 6.0, "offset_y": 6.0, "blur": 10.0 } }),
         ),
         classic(
             tl!("Centre shadow").to_string(),
-            accent,
             json!({ "shadow": { "color": "#00000073", "offset_x": 0.0, "offset_y": 0.0, "blur": 24.0 } }),
         ),
         classic(
             tl!("Dashed border").to_string(),
-            accent,
             json!({ "outline": { "color": "#333333", "width": 6.0, "dash": "dash" } }),
         ),
         classic(
             tl!("Glow").to_string(),
-            accent,
             json!({ "glow": { "color": accent, "size": 16.0 } }),
         ),
         classic(
             tl!("Rounded border").to_string(),
-            accent,
             json!({
                 "shape": "rounded_rectangle",
                 "outline": { "color": accent, "width": 6.0 }
@@ -131,7 +120,6 @@ pub(crate) fn classic_styles(accent: &str) -> Vec<ClassicStyle> {
         ),
         classic(
             tl!("Oval border").to_string(),
-            accent,
             json!({
                 "shape": "ellipse",
                 "outline": { "color": "#FFFFFF", "width": 10.0 },
@@ -140,7 +128,6 @@ pub(crate) fn classic_styles(accent: &str) -> Vec<ClassicStyle> {
         ),
         classic(
             tl!("Reflected").to_string(),
-            accent,
             json!({ "reflection": { "size": 0.5, "opacity": 0.5, "gap": 0.0, "blur": 0.0 } }),
         ),
     ]
@@ -286,6 +273,10 @@ fn tile(
             StrokeKind::Inside,
         );
     }
+    editor
+        .ui
+        .picture_gallery_rects
+        .push((name.to_owned(), rect));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name.to_owned()));
     crate::widgets::with_pointer(response, true).on_hover_text(name)
 }
@@ -387,6 +378,7 @@ fn colour_menu(editor: &mut Editor, ui: &mut Ui, t: &Target, accent: bool) {
 
 /// Picture Styles ▾.
 pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
+    editor.ui.picture_gallery_rects.clear();
     let Some(t) = target(editor) else {
         return;
     };
@@ -436,10 +428,10 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
     ui.add_enabled_ui(framed, |ui| {
         ui.menu_button(tl!("Frame colour"), |ui| colour_menu(editor, ui, &t, false))
             .response
-            .on_disabled_hover_text(why.clone());
+            .on_disabled_hover_text(why);
         ui.menu_button(tl!("Accent colour"), |ui| colour_menu(editor, ui, &t, true))
             .response
-            .on_disabled_hover_text(why.clone());
+            .on_disabled_hover_text(why);
         ui.menu_button(tl!("Thickness"), |ui| {
             let now = t.frame.as_ref().map(|f| f.thickness);
             for value in THICKNESSES {
@@ -455,7 +447,7 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
             }
         })
         .response
-        .on_disabled_hover_text(why.clone());
+        .on_disabled_hover_text(why);
     });
     let styled = framed
         || t.shape.is_some()
@@ -472,5 +464,4 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
         set_style(editor, &t, cleared());
         ui.close();
     }
-    let _ = Color32::WHITE;
 }

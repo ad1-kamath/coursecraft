@@ -374,3 +374,151 @@ fn the_contact_sheet_is_written_when_asked() {
     let img = render(&c, 3440);
     std::fs::write(path, encode_png(&img).expect("png")).expect("write");
 }
+
+#[test]
+fn hit_testing_a_framed_picture_uses_the_content_rect() {
+    let outer = Rect::from_min_size(pos2(50.0, 50.0), egui::vec2(300.0, 200.0));
+    let c = course(
+        400,
+        300,
+        vec![
+            object(
+                "p",
+                FrameKind::GalleryMat,
+                50.0,
+                50.0,
+                300.0,
+                200.0,
+                json!({}),
+            ),
+            object(
+                "rot",
+                FrameKind::GalleryMat,
+                50.0,
+                50.0,
+                300.0,
+                200.0,
+                json!({ "rotation": 90.0 }),
+            ),
+        ],
+    );
+    let player = coursecraft_logic::Player::new(&c).expect("player");
+    let items = crate::compose::compose(&player);
+    let content = frame_content_rect(FrameKind::GalleryMat, outer, 1.0);
+
+    let plain = &items[0];
+    assert!(crate::compose::item_hit_test(plain, content.center()));
+    assert!(
+        !crate::compose::item_hit_test(plain, pos2(outer.min.x + 5.0, outer.center().y)),
+        "outer mat margin should not hit"
+    );
+
+    // Rotated 90 deg around outer.center(): top-middle of unrotated outer margin rotates to
+    // right-middle of outer, which is outside the rotated content rect.
+    let rotated = &items[1];
+    assert!(crate::compose::item_hit_test(rotated, outer.center()));
+    assert!(
+        !crate::compose::item_hit_test(rotated, pos2(outer.max.x - 5.0, outer.center().y)),
+        "rotated outer mat margin should not hit"
+    );
+}
+
+#[test]
+fn focus_ring_on_a_framed_picture_wraps_the_content_rect() {
+    let outer = Rect::from_min_size(pos2(50.0, 50.0), egui::vec2(300.0, 200.0));
+    let json = json!({
+        "schema_version": 1, "id": "fr", "title": "Focus",
+        "slide_size": { "w": 400, "h": 300 },
+        "scenes": [{ "id": "s1", "title": "Scene", "slides": [{
+            "id": "slide1", "title": "Slide", "duration_ms": 3000,
+            "objects": [object("p", FrameKind::GalleryMat, 50.0, 50.0, 300.0, 200.0, json!({}))],
+            "triggers": [{
+                "when": { "event": "click", "object": "p" },
+                "action": { "action": "jump_to_slide", "target": "next" }
+            }]
+        }] }]
+    });
+    let c = Course::from_json(&json.to_string()).expect("valid course");
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+    let transform = crate::layout::SlideTransform::fit(screen, c.slide_size).expect("fit");
+    let player = coursecraft_logic::Player::new(&c).expect("player");
+    let mut focus = crate::focus::FocusManager::new();
+    focus.rebuild(&player, false, false, false);
+    assert_eq!(
+        focus.focused(),
+        Some(&crate::focus::FocusTarget::Object("p".into()))
+    );
+    let items = crate::compose::compose(&player);
+    let ctx = egui::Context::default();
+    let raw = egui::RawInput {
+        screen_rect: Some(screen),
+        events: vec![egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let mut drawer = false;
+    let full = ctx.run_ui(raw, |ui| {
+        focus.update(ui, &player, true, false, &mut drawer, None);
+        focus.paint(ui, &player, &items, Some(&transform));
+    });
+    full.drop_without_applying_deltas();
+
+    let ring = focus.ring_rect().expect("focus ring painted");
+    let expected = transform.to_screen_rect(frame_content_rect(FrameKind::GalleryMat, outer, 1.0));
+    assert!(
+        (ring.min.x - expected.min.x).abs() < 0.5
+            && (ring.min.y - expected.min.y).abs() < 0.5
+            && (ring.max.x - expected.max.x).abs() < 0.5
+            && (ring.max.y - expected.max.y).abs() < 0.5,
+        "expected content ring {expected:?}, got {ring:?}"
+    );
+    assert!(ring.width() < outer.width() && ring.height() < outer.height());
+}
+
+#[test]
+fn missing_framed_picture_draws_placeholder_inside_the_content_rect() {
+    struct NoMedia;
+    impl crate::media::MediaSource for NoMedia {
+        fn get(&self, _key: &str) -> crate::media::MediaFetch {
+            crate::media::MediaFetch::Missing
+        }
+    }
+    let c = course(
+        400,
+        300,
+        vec![object(
+            "p",
+            FrameKind::GalleryMat,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({}),
+        )],
+    );
+    let opts = RenderOptions {
+        width: 400,
+        mode: RenderMode::Player,
+        layers: Vec::new(),
+        at_ms: Some(1000),
+    };
+    let img = render_slide_rgba(&c, "slide1", &opts, &NoMedia).expect("render");
+    // Outer moulding and mat still paint.
+    let edge = px(&img, 52, 150);
+    assert!(edge[0] < 90, "dark moulding: {edge:?}");
+    let mat = px(&img, 50 + 14, 150);
+    assert!(mat[0] > 225 && mat[1] > 220, "mat: {mat:?}");
+    // Placeholder sits inside content rect (not white slide background).
+    let content = frame_content_rect(
+        FrameKind::GalleryMat,
+        Rect::from_min_size(pos2(50.0, 50.0), egui::vec2(300.0, 200.0)),
+        1.0,
+    );
+    let inside = px(&img, content.min.x as u32 + 4, content.min.y as u32 + 4);
+    assert_ne!(inside, [255, 255, 255], "placeholder inside content rect");
+}
