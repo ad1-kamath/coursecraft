@@ -1249,6 +1249,17 @@ static REGISTRY: &[Command] = &[
         run: object::object_set_crop,
     },
     Command {
+        id: "image.set_style",
+        label: "Set picture style",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?: -1..1, contrast?: -1..1, recolor?: {"type": "none"|"greyscale"|"sepia"|"washout"|"duotone", "color"?: Color}}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::image_set_style,
+    },
+    Command {
         id: "object.set_captions",
         label: "Set captions",
         menu: "",

@@ -9531,6 +9531,7 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
         id: "img1".to_owned(),
         name: "Image".to_owned(),
         kind: ObjectKind::Image {
+            adjust: None,
             src: "media/a.png".to_owned(),
             alt: String::new(),
             crop: Some(crop),
@@ -13332,6 +13333,7 @@ fn r5_01_registry_golden_lock() {
         ("object.set_meter", true, UndoScope::SingleSlide, true),
         ("object.set_path", true, UndoScope::SingleSlide, true),
         ("object.set_crop", true, UndoScope::SingleSlide, true),
+        ("image.set_style", true, UndoScope::SingleSlide, true),
         ("object.set_captions", true, UndoScope::SingleSlide, true),
         ("object.set_media", true, UndoScope::SingleSlide, true),
         ("video.add_cue", true, UndoScope::SingleSlide, true),
