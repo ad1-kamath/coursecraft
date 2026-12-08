@@ -15,6 +15,7 @@
 )]
 
 pub mod access;
+pub mod button_icon;
 pub mod chrome;
 pub mod color;
 pub mod compose;
@@ -71,6 +72,8 @@ mod m76_master_click_tests;
 mod m77_question_layout_tests;
 #[cfg(test)]
 mod m83_picture_adjust_render_tests;
+#[cfg(test)]
+mod m83c_button_icon_tests;
 #[cfg(test)]
 mod m83c_zoom_tests;
 #[cfg(test)]

@@ -6988,6 +6988,7 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
             id: "btn-self".into(),
             name: "Self".into(),
             kind: ObjectKind::Button {
+                icon: None,
                 label: "Self".into(),
                 fill: coursecraft_course::Color("#2F6FEB".into()),
                 fill_style: None,
@@ -10703,6 +10704,7 @@ fn hello_with_try_again() -> Course {
             id: "btn-try-again-layer".into(),
             name: "Try Again".into(),
             kind: ObjectKind::Button {
+                icon: None,
                 label: "Try Again".into(),
                 fill: Color("#3B82F6".into()),
                 fill_style: None,
@@ -13011,6 +13013,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
 
     let mut btn_before = shape("btn-before", None, 20.0, None);
     btn_before.kind = ObjectKind::Button {
+        icon: None,
         label: "Before".into(),
         fill: Color("#2F6FEB".into()),
         fill_style: None,
@@ -13020,6 +13023,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     // Even a Button member inside an interactive group must be omitted individually.
     let mut member_btn = shape("m-btn", Some("g-btn"), 80.0, None);
     member_btn.kind = ObjectKind::Button {
+        icon: None,
         label: "Inside".into(),
         fill: Color("#2F6FEB".into()),
         fill_style: None,

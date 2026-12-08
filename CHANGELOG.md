@@ -7,6 +7,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 **Editor and player**
 - Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Agents and the command line can use `image.set_style`.
 - Zoom Picture: turn it on for a picture and the learner can click it, or press Enter or Space, to see it enlarged over the slide. A close button, a click outside the picture or Escape puts it back; keyboard focus moves into the enlarged view and returns, and screen readers hear a dialog named by the picture's alt text.
+- Button icons: put an icon in a button, left or right of the label, above it, or alone, from Button Tools > Icons. The icon follows the label's colour unless you colour it, and the label stays the button's name for screen readers. Align Icon, Icon Colour and Remove Icon work too.
 - Button sets: give buttons the same set name and choosing one deselects the others, like radio buttons. Choosing the selected button again keeps it chosen. Set it in the Format inspector, under Button set, by typing a name or picking one already in use.
 
 ## 0.9.0

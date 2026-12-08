@@ -1251,6 +1251,56 @@ pub fn icon_fill() -> Color {
     Color("#1F1F1F".into())
 }
 
+/// Where a [`ButtonIcon`] sits against the button's label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonIconPosition {
+    /// Before the label.
+    #[default]
+    Left,
+    /// After the label.
+    Right,
+    /// Above the label.
+    Top,
+    /// The icon alone; the label stays as the accessible name.
+    Only,
+}
+
+impl ButtonIconPosition {
+    /// Every position, in the order the ribbon lists them.
+    pub const ALL: [ButtonIconPosition; 4] = [Self::Left, Self::Right, Self::Top, Self::Only];
+
+    /// Whether this is the default (`Left`).
+    #[must_use]
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Left)
+    }
+}
+
+/// A library icon inside a button. The button keeps its own path data (like
+/// [`ObjectKind::Icon`]) so the player draws it without the icon library. The icon takes
+/// the label's colour unless `color` is set; button states do not restyle it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ButtonIcon {
+    /// The library name (`arrow_forward`).
+    pub name: String,
+    /// The library style the path came from. Omitted when `filled`.
+    #[serde(default, skip_serializing_if = "IconStyle::is_default")]
+    pub style: IconStyle,
+    /// SVG path data in an [`ICON_VIEW_BOX`]-sized square.
+    pub path: String,
+    /// Fill with the even-odd rule. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub even_odd: bool,
+    /// Where the icon sits. Omitted when `left`.
+    #[serde(default, skip_serializing_if = "ButtonIconPosition::is_default")]
+    pub position: ButtonIconPosition,
+    /// The icon's colour. Omitted when it follows the label's colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
+}
+
 /// The drawing style of a library icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1968,6 +2018,9 @@ pub enum ObjectKind {
         fill_style: Option<FillStyle>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         style: Option<TextStyle>,
+        /// An icon drawn with the label, or alone. Omitted when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<ButtonIcon>,
     },
     Path {
         #[serde(flatten)]

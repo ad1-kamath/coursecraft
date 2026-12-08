@@ -1609,12 +1609,14 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
         }
         ObjectKind::Spotlight { .. } => check_spotlight_kind(cx, &o.kind),
         ObjectKind::Button {
+            label,
             fill,
             fill_style,
             style,
-            ..
+            icon,
         } => {
             check_button_kind(course, cx, fill, fill_style.as_ref(), style.as_ref());
+            check_button_icon(cx, &o.id, label, icon.as_ref());
         }
         ObjectKind::Audio {
             src,
@@ -1634,6 +1636,24 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                 check_media_options(cx, *volume, trim.as_ref());
             }
         }
+    }
+}
+
+fn check_button_icon(cx: &mut Ctx<'_>, id: &str, label: &str, icon: Option<&crate::ButtonIcon>) {
+    let Some(icon) = icon else { return };
+    cx.with_field("kind", |cx| {
+        cx.with_field("icon", |cx| {
+            let ink = icon
+                .color
+                .clone()
+                .unwrap_or_else(|| crate::Color("#000000".to_owned()));
+            check_icon(cx, &icon.name, &icon.path, &ink, None, None);
+        });
+    });
+    if icon.position == crate::ButtonIconPosition::Only && label.trim().is_empty() {
+        cx.warn(format!(
+            "Button {id:?} shows only an icon and has no label. The label is its name for screen readers and keyboard users; give it one."
+        ));
     }
 }
 

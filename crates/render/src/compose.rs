@@ -382,6 +382,8 @@ pub enum Visual {
         down_fill: Option<egui::Color32>,
         down_has_fill_style: bool,
         disabled: bool,
+        /// An icon drawn with the label or alone (`ButtonIcon`).
+        icon: Option<crate::button_icon::ButtonIconVisual>,
     },
     Shape {
         shape: ShapeKind,
@@ -2151,6 +2153,7 @@ fn compose_object_opts(
             fill,
             fill_style,
             style,
+            icon,
         } => {
             let state_fill = state_overrides.fill.and_then(parse_color);
             let resolved_label = state_overrides
@@ -2187,6 +2190,20 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
+                // States restyle the label and fill only; the icon keeps its colour.
+                icon: icon
+                    .as_ref()
+                    .map(|icon| crate::button_icon::ButtonIconVisual {
+                        icon: ResolvedIcon {
+                            path: icon.path.clone(),
+                            even_odd: icon.even_odd,
+                            fill: egui::Color32::TRANSPARENT,
+                            outline: None,
+                            background: None,
+                        },
+                        position: icon.position,
+                        color: icon.color.as_ref().and_then(parse_color),
+                    }),
             }
         }
         ObjectKind::Shape {

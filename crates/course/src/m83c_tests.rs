@@ -136,3 +136,66 @@ fn two_members_starting_selected_warn_and_long_names_are_refused() {
             .any(|i| i.severity == Severity::Error && i.message.contains("button set"))
     );
 }
+
+fn icon_button(label: &str, icon: Value) -> Value {
+    json!({
+        "id": "ib", "frame": { "x": 0, "y": 0, "w": 160, "h": 50 },
+        "kind": { "type": "button", "label": label, "icon": icon }
+    })
+}
+
+#[test]
+fn button_icon_round_trips_and_is_omitted_when_unset() {
+    let icon =
+        json!({ "name": "home", "path": "M4 4h16v16H4z", "position": "top", "color": "#112233" });
+    let course = course_of(json!([icon_button("Home", icon)]), json!([]));
+    assert!(
+        course
+            .validate()
+            .iter()
+            .all(|i| i.severity != Severity::Error)
+    );
+    let text = course.to_json().expect("json");
+    let back = Course::from_json(&text).expect("reload");
+    assert_eq!(back, course);
+    let plain = course_of(json!([pic("p", json!({}))]), json!([]));
+    assert!(!plain.to_json().expect("json").contains("\"icon\""));
+}
+
+#[test]
+fn button_icon_is_capped_like_an_icon_object() {
+    let long_path = format!("M0 0 {}", "L1 1 ".repeat(crate::ICON_MAX_PATH));
+    let bad = [
+        json!({ "name": "Not Valid", "path": "M4 4h16v16H4z" }),
+        json!({ "name": "home", "path": long_path }),
+        json!({ "name": "home", "path": "M4 4 <script>" }),
+        json!({ "name": "home", "path": "M4 4h16v16H4z", "color": "blue" }),
+    ];
+    for icon in bad {
+        let course = course_of(json!([icon_button("Go", icon.clone())]), json!([]));
+        assert!(
+            course
+                .validate()
+                .iter()
+                .any(|i| i.severity == Severity::Error),
+            "{icon}"
+        );
+    }
+}
+
+#[test]
+fn an_icon_only_button_without_a_label_warns() {
+    let icon = json!({ "name": "home", "path": "M4 4h16v16H4z", "position": "only" });
+    let course = course_of(json!([icon_button("", icon.clone())]), json!([]));
+    assert!(
+        warnings(&course)
+            .iter()
+            .any(|m| m.contains("shows only an icon"))
+    );
+    let named = course_of(json!([icon_button("Home", icon)]), json!([]));
+    assert!(
+        warnings(&named)
+            .iter()
+            .all(|m| !m.contains("shows only an icon"))
+    );
+}

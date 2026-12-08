@@ -1190,6 +1190,7 @@ fn paint_single_item(
             down_fill,
             down_has_fill_style,
             disabled,
+            icon: button_icon,
         } => {
             let (effective_fill, solid_override) = resolve_pointer_fill(
                 *fill,
@@ -1201,6 +1202,12 @@ fn paint_single_item(
                 is_pressed,
                 true,
             );
+            // An icon takes a slot of the button; the label gets the rest (M83 step C).
+            let icon_layout = button_icon.as_ref().map(|bi| {
+                crate::button_icon::layout(screen_rect, scale, bi.position, !label.is_empty())
+            });
+            let label_rect = icon_layout.and_then(|l| l.label).unwrap_or(screen_rect);
+            let show_label = icon_layout.is_none_or(|l| l.label.is_some());
             let (button_kind, button_adjust) = button_shape(screen_rect, scale);
             let has_fill = (!solid_override && fill_style.is_some()) || effective_fill.a() > 0;
             if has_fill {
@@ -1282,7 +1289,7 @@ fn paint_single_item(
             }
 
             if text_style.is_some() || !state_runs.is_empty() {
-                if !label.is_empty() {
+                if !label.is_empty() && show_label {
                     if (item.flip_h || item.flip_v)
                         && let Some(shape_marker) = marker.take()
                     {
@@ -1299,10 +1306,10 @@ fn paint_single_item(
                     );
                     let (align, valign, wrap, insets, direction) =
                         button_text_layout(text_style.as_ref());
-                    if screen_rect.width() > 0.0 && screen_rect.height() > 0.0 {
+                    if label_rect.width() > 0.0 && label_rect.height() > 0.0 {
                         paint_text_with_options(
                             &item_painter,
-                            screen_rect,
+                            label_rect,
                             scale,
                             &runs,
                             &[],
@@ -1321,7 +1328,7 @@ fn paint_single_item(
                         transform_painted_shapes(&item_painter, tm, &post.unmirrored_text());
                     }
                 }
-            } else {
+            } else if show_label {
                 let font_size = (20.0 * scale).max(1.0);
                 let font_id = crate::font::slide_font(item_painter.ctx(), false, false, font_size);
                 let [r, g, b, a] = effective_fill.to_srgba_unmultiplied();
@@ -1340,13 +1347,39 @@ fn paint_single_item(
                     label.clone(),
                     font_id,
                     text_color,
-                    screen_rect.width().max(0.0),
+                    label_rect.width().max(0.0),
                 );
                 let text_pos = pos2(
-                    screen_rect.center().x - galley.size().x * 0.5,
-                    screen_rect.center().y - galley.size().y * 0.5,
+                    label_rect.center().x - galley.size().x * 0.5,
+                    label_rect.center().y - galley.size().y * 0.5,
                 );
                 item_painter.galley(text_pos, galley, text_color);
+            }
+            if let (Some(bi), Some(layout)) = (button_icon.as_ref(), icon_layout) {
+                // The icon follows the label's ink unless the author coloured it. Like
+                // the label, flips move it but never mirror it.
+                let auto = button_auto_ink(effective_fill, slide_bg_rgba);
+                let label_ink = match (state_runs.first(), text_style.as_ref()) {
+                    (Some(run), _) if auto_ink.first() != Some(&true) => run.color,
+                    (None, Some(st)) => st.color,
+                    _ => auto,
+                };
+                let ink = bi.color.unwrap_or(label_ink);
+                let mut glyph = bi.icon.clone();
+                glyph.fill = ink;
+                if (item.flip_h || item.flip_v)
+                    && let Some(shape_marker) = marker.take()
+                {
+                    transform_painted_shapes(&item_painter, shape_marker, &post);
+                }
+                let icon_marker = ((item.flip_h || item.flip_v) && (rotation != 0.0 || animated))
+                    .then(|| item_painter.add(egui::Shape::Noop));
+                crate::vector_icon::paint_icon(&item_painter, layout.icon, scale, &glyph, |c| {
+                    apply_dim(c, item.dimmed, op)
+                });
+                if let Some(tm) = icon_marker {
+                    transform_painted_shapes(&item_painter, tm, &post.unmirrored_text());
+                }
             }
         }
         Visual::Shape {

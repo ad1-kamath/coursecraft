@@ -173,6 +173,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     id,
                     name: "Drag me".to_owned(),
                     kind: ObjectKind::Button {
+                        icon: None,
                         label: "Drag me".to_owned(),
                         fill: theme.accent.clone(),
                         fill_style: None,
@@ -338,6 +339,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
         id: id.clone(),
         name: "Submit".to_owned(),
         kind: ObjectKind::Button {
+            icon: None,
             label: "Submit".to_owned(),
             fill: theme.accent.clone(),
             fill_style: None,

@@ -533,6 +533,23 @@ fn fixture_session() -> Session {
         },
     );
 
+    let obj_icon_btn = base_object(
+        "obj_icon_btn",
+        ObjectKind::Button {
+            label: "Next".into(),
+            fill: coursecraft_course::Color("#2E6F9E".into()),
+            fill_style: None,
+            style: None,
+            icon: None,
+        },
+        Rect {
+            x: 1000.0,
+            y: 620.0,
+            w: 160.0,
+            h: 50.0,
+        },
+    );
+
     let obj_icon = base_object(
         "obj_icon",
         ObjectKind::Icon {
@@ -747,6 +764,7 @@ fn fixture_session() -> Session {
         obj_ig1,
         obj_ig2,
         obj_icon,
+        obj_icon_btn,
     ];
     s1.groups = vec![Group {
         id: "grp_btn".into(),
@@ -1354,6 +1372,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "icon.insert",
             json!({ "slide": "slide1", "name": "arrow_forward", "style": "round", "fill": "#FFFFFF" }),
+        ),
+        (
+            "button.set_icon",
+            json!({ "slide": "slide1", "object": "obj_icon_btn", "name": "arrow_forward", "position": "right", "color": "#FFFFFF" }),
         ),
         (
             "icon.set",

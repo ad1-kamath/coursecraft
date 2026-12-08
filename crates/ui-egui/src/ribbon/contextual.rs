@@ -161,6 +161,14 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             matches!(kind, Some(ObjectKind::Image { .. })),
             "Select one picture",
         ),
+        ContextOp::ButtonIconPick => need(
+            matches!(kind, Some(ObjectKind::Button { .. })),
+            "Select one button",
+        ),
+        ContextOp::ButtonIconAlign | ContextOp::ButtonIconRemove => need(
+            matches!(kind, Some(ObjectKind::Button { icon: Some(_), .. })),
+            "Select one button with an icon",
+        ),
         ContextOp::ExportMedia => need(
             one(editor)
                 .is_some_and(|(_, o)| media_src(o).is_some_and(|src| editor.media_contains(src))),
@@ -895,6 +903,31 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
                 let on = matches!(o.kind, ObjectKind::Image { zoomable: true, .. });
                 let params = json!({ "slide": slide.id, "object": o.id, "zoomable": !on });
                 editor.run("image.set_style", params);
+            }
+        }
+        ContextOp::ButtonIconPick => {
+            if let Some((slide, o)) = one(editor) {
+                let (slide, o) = (slide.id.clone(), o.clone());
+                crate::icon_ui::open_button_picker(editor, &slide, &o);
+            }
+        }
+        ContextOp::ButtonIconAlign => {
+            if let Some((slide, o)) = one(editor)
+                && let ObjectKind::Button {
+                    icon: Some(icon), ..
+                } = &o.kind
+            {
+                let all = coursecraft_course::ButtonIconPosition::ALL;
+                let at = all.iter().position(|p| *p == icon.position).unwrap_or(0);
+                let next = all[(at + 1) % all.len()];
+                let params = json!({ "slide": slide.id, "object": o.id, "position": next });
+                editor.run("button.set_icon", params);
+            }
+        }
+        ContextOp::ButtonIconRemove => {
+            if let Some((slide, o)) = one(editor) {
+                let params = json!({ "slide": slide.id, "object": o.id, "icon": null });
+                editor.run("button.set_icon", params);
             }
         }
         ContextOp::ExportMedia => {

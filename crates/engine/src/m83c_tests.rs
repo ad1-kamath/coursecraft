@@ -159,3 +159,96 @@ fn button_set_refuses_a_long_name_and_a_wrong_type() {
         assert_eq!(s.course, before, "a refused command changes nothing");
     }
 }
+
+fn icon_of(s: &Session, id: &str) -> Option<coursecraft_course::ButtonIcon> {
+    match &s
+        .course
+        .slide("slide1")
+        .expect("slide")
+        .object(id)
+        .expect("object")
+        .0
+        .kind
+    {
+        ObjectKind::Button { icon, .. } => icon.clone(),
+        _ => panic!("not a button"),
+    }
+}
+
+#[test]
+fn button_icon_is_added_restyled_and_removed_with_undo() {
+    use coursecraft_course::ButtonIconPosition as Pos;
+    let mut s = with_buttons();
+    // A first icon needs a name.
+    assert!(
+        s.execute(
+            "button.set_icon",
+            &json!({ "slide": "slide1", "object": "b1", "position": "right" })
+        )
+        .is_err()
+    );
+    let steps = s.undo_len();
+    let r = ok(
+        &mut s,
+        "button.set_icon",
+        json!({ "slide": "slide1", "object": "b1", "name": "arrow_forward",
+                "position": "right", "color": "#FF0000" }),
+    );
+    assert_eq!(r["changed"], 1);
+    assert_eq!(s.undo_len(), steps + 1);
+    let icon = icon_of(&s, "b1").expect("icon");
+    assert_eq!(icon.name, "arrow_forward");
+    assert_eq!(icon.position, Pos::Right);
+    assert!(!icon.path.is_empty() && icon.path.len() <= coursecraft_course::ICON_MAX_PATH);
+    assert_eq!(icon.color.as_ref().map(|c| c.0.as_str()), Some("#FF0000"));
+    // Colour back to the label's, position changed: still one step.
+    ok(
+        &mut s,
+        "button.set_icon",
+        json!({ "slide": "slide1", "object": "b1", "position": "only", "color": null }),
+    );
+    let icon = icon_of(&s, "b1").expect("icon");
+    assert_eq!((icon.position, icon.color), (Pos::Only, None));
+    // A repeat changes nothing and records no step.
+    let steps = s.undo_len();
+    let r = ok(
+        &mut s,
+        "button.set_icon",
+        json!({ "slide": "slide1", "object": "b1", "position": "only" }),
+    );
+    assert_eq!(r["changed"], 0);
+    assert_eq!(s.undo_len(), steps);
+    ok(
+        &mut s,
+        "button.set_icon",
+        json!({ "slide": "slide1", "object": "b1", "icon": null }),
+    );
+    assert_eq!(icon_of(&s, "b1"), None);
+    s.undo().expect("undo remove");
+    assert!(icon_of(&s, "b1").is_some());
+    let json_text = s.course.to_json().expect("json");
+    assert!(json_text.contains("\"icon\""), "{json_text}");
+}
+
+#[test]
+fn button_icon_refuses_bad_input_and_changes_nothing() {
+    let mut s = with_buttons();
+    let before = s.course.clone();
+    for bad in [
+        json!({ "slide": "slide1", "object": "b1", "name": "no_such_icon_here" }),
+        json!({ "slide": "slide1", "object": "b1", "name": "home", "color": "red" }),
+        json!({ "slide": "slide1", "object": "b1", "name": "home", "position": "middle" }),
+    ] {
+        assert!(s.execute("button.set_icon", &bad).is_err(), "{bad}");
+        assert_eq!(s.course, before);
+    }
+    let mut s = with_image();
+    assert!(
+        s.execute(
+            "button.set_icon",
+            &json!({ "slide": "slide1", "object": "pic", "name": "home" })
+        )
+        .is_err(),
+        "a picture is not a button"
+    );
+}

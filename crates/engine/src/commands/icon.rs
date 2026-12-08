@@ -1,6 +1,8 @@
 //! Library icons: insert, restyle and search (course-model.md › Icons).
 
-use coursecraft_course::{Color, IconBackground, IconStyle, ObjectKind, Outline};
+use coursecraft_course::{
+    ButtonIcon, ButtonIconPosition, Color, IconBackground, IconStyle, ObjectKind, Outline,
+};
 use serde_json::{Value as Json, json};
 
 use super::object::{object_add, object_or_objects_param};
@@ -224,4 +226,125 @@ pub(super) fn icon_search(_s: &mut Session, p: &Json) -> Result<Json> {
         "categories": coursecraft_icons::categories(),
         "attribution": coursecraft_icons::ATTRIBUTION,
     }))
+}
+
+/// `button.set_icon`: put a library icon in a button, restyle it, or remove it.
+/// `icon: null` removes it. A name is required when the button has no icon yet.
+pub(super) fn button_set_icon(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "button.set_icon";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    let single = p.get("objects").is_none();
+    let remove = matches!(p.get("icon"), Some(Json::Null));
+    let new_name: Option<String> = opt(C, p, "name")?;
+    let new_style: Option<IconStyle> = opt(C, p, "style")?;
+    let new_position: Option<ButtonIconPosition> = opt(C, p, "position")?;
+    let new_color: Option<Option<Color>> = nullable(C, p, "color")?;
+    if let Some(name) = &new_name {
+        lookup(C, name)?;
+    }
+    if let Some(Some(color)) = &new_color
+        && !color.is_valid()
+    {
+        return Err(bad(
+            C,
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+        ));
+    }
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            let ObjectKind::Button { icon, .. } = &mut object.kind else {
+                if single {
+                    return Err(bad(C, format!("object {id:?} is not a button")));
+                }
+                continue;
+            };
+            if remove {
+                if icon.take().is_some() {
+                    changed += 1;
+                }
+                continue;
+            }
+            let mut object_changed = false;
+            if icon.is_none() {
+                let Some(name) = new_name.as_deref() else {
+                    if single {
+                        return Err(bad(C, "`name` is required to add an icon to a button"));
+                    }
+                    continue;
+                };
+                let style = new_style.unwrap_or_default();
+                let Some((used, glyph)) = lookup(C, name)?.glyph_or_fallback(library_style(style))
+                else {
+                    return Err(bad(C, format!("{name:?} has no drawable style")));
+                };
+                *icon = Some(ButtonIcon {
+                    name: name.to_owned(),
+                    style: course_style(used),
+                    path: glyph.path.to_owned(),
+                    even_odd: glyph.even_odd,
+                    position: ButtonIconPosition::default(),
+                    color: None,
+                });
+                object_changed = true;
+            }
+            if let Some(current) = icon.as_mut() {
+                if new_name.is_some() || new_style.is_some() {
+                    let target_name = new_name.as_deref().unwrap_or(current.name.as_str());
+                    let target_style = new_style.unwrap_or(current.style);
+                    let found = lookup(C, target_name)?;
+                    let glyph = match (found.glyph(library_style(target_style)), new_style) {
+                        (Some(glyph), _) => Some((target_style, glyph)),
+                        (None, Some(_)) => {
+                            return Err(bad(
+                                C,
+                                format!("{target_name:?} has no {} style", target_style.as_str()),
+                            ));
+                        }
+                        (None, None) => found
+                            .glyph_or_fallback(library_style(target_style))
+                            .map(|(st, g)| (course_style(st), g)),
+                    };
+                    let Some((used, glyph)) = glyph else {
+                        return Err(bad(C, format!("{target_name:?} has no drawable style")));
+                    };
+                    if current.name != target_name
+                        || current.style != used
+                        || current.path != glyph.path
+                        || current.even_odd != glyph.even_odd
+                    {
+                        current.name = target_name.to_owned();
+                        current.style = used;
+                        current.path = glyph.path.to_owned();
+                        current.even_odd = glyph.even_odd;
+                        object_changed = true;
+                    }
+                }
+                if let Some(position) = new_position
+                    && current.position != position
+                {
+                    current.position = position;
+                    object_changed = true;
+                }
+                if let Some(color) = &new_color
+                    && current.color != *color
+                {
+                    current.color.clone_from(color);
+                    object_changed = true;
+                }
+            }
+            if object_changed {
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "changed": changed }))
 }

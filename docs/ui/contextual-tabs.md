@@ -70,10 +70,10 @@ Modes replace the tab strip:
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Action | On Click | L | `trigger.add` (on click) | ✅ | opens the trigger editor with the click event and this button pre-filled |
-| Button Icons | icon gallery | G | `object.update` `{icon}` | ⛔ | built-in arrow / check / play icons inside the button |
-| | Align Icon | SS | `object.update` `{icon_align}` | ⛔ | left, right, top, bottom, centre |
-| | Icon Colour | SS | `object.update` `{icon_color}` | ⛔ | |
-| | Remove Icon | S | `object.update` `{icon: null}` | ⛔ | |
+| Button Icons | Icons | L | `ContextOp::ButtonIconPick`, then `button.set_icon` `{name, style}` | ✅ | opens the icon window on this button; the pick adds the icon or swaps the glyph |
+| | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Format inspector's Icon section has a position list |
+| | Icon Colour | S | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section: colour field, "Follow label colour" |
+| | Remove Icon | S | `button.set_icon` `{icon: null}` | ✅ | |
 | Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Format inspector. Shape Style only styles shapes (N94); button text formatting (font, size, colour, alignment, wrap, direction, insets) is available in the Format inspector, Text panel, and Home ribbon |
 | | Button Fill | SS | Format inspector Fill row | ✅ | |
 | | Button Border | SS | button borders | ⛔ | a button has no outline yet; drawn disabled (N94) |

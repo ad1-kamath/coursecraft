@@ -471,6 +471,12 @@ pub enum ContextOp {
     TableSplit,
     /// Open the icon picker to swap the selected icon's glyph.
     IconChange,
+    /// Open the icon picker to put an icon in the selected button.
+    ButtonIconPick,
+    /// Move the selected button's icon to its next position (left, right, top, only).
+    ButtonIconAlign,
+    /// Take the icon out of the selected button.
+    ButtonIconRemove,
     /// Give the selected icons this library style.
     IconStyle(coursecraft_course::IconStyle),
     /// Give the selected icons this background shape, or none.
@@ -2737,29 +2743,29 @@ const BUTTON_FORMAT: &[Group] = &[
                 "button_fmt.icons",
                 "Icons",
                 Icon::Sparkle,
-                LargeSplit,
-                NotYet("icons inside buttons"),
+                Large,
+                ctx(ContextOp::ButtonIconPick),
             ),
             item(
                 "button_fmt.icon_align",
                 "Align Icon",
                 Icon::TextAlignLeft,
-                SmallSplit,
-                NotYet("icons inside buttons"),
+                Small,
+                ctx(ContextOp::ButtonIconAlign),
             ),
             item(
                 "button_fmt.icon_color",
                 "Icon Colour",
                 Icon::Palette,
-                SmallSplit,
-                NotYet("icons inside buttons"),
+                Small,
+                Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
             ),
             item(
                 "button_fmt.icon_remove",
                 "Remove Icon",
                 Icon::X,
                 Small,
-                NotYet("icons inside buttons"),
+                ctx(ContextOp::ButtonIconRemove),
             ),
         ],
     },

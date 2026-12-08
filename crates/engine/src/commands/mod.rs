@@ -1117,6 +1117,17 @@ static REGISTRY: &[Command] = &[
         run: icon::icon_insert,
     },
     Command {
+        id: "button.set_icon",
+        label: "Format button icon",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "icon"?: null, "name"?: string, "style"?: "filled"|"outlined"|"round"|"sharp", "position"?: "left"|"right"|"top"|"only", "color"?: color|null}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: icon::button_set_icon,
+    },
+    Command {
         id: "icon.set",
         label: "Format icon",
         menu: "",

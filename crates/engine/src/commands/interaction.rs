@@ -77,6 +77,7 @@ pub(super) fn interaction_button(
         id,
         name,
         kind: ObjectKind::Button {
+            icon: None,
             label,
             fill: normal,
             fill_style: None,
@@ -223,6 +224,7 @@ fn interaction_plain_button(
         id,
         name,
         kind: ObjectKind::Button {
+            icon: None,
             label,
             fill: theme.accent.clone(),
             fill_style: None,

@@ -342,6 +342,7 @@ course.set_slide_size  -                       -          {"w": number, "h": num
 object.set_drag      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "drag": DragSpec|null}
 object.set_lottie    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "loop"?: bool, "autoplay"?: bool, "speed"?: number}
 icon.insert          -                        -          {"slide": id, "layer"?: id, "name": string, "style"?: "filled"|"outlined"|"round"|"sharp", "fill"?: color, "frame"?: Rect, "id"?: id}
+button.set_icon      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "icon"?: null, "name"?: string, "style"?: "filled"|"outlined"|"round"|"sharp", "position"?: "left"|"right"|"top"|"only", "color"?: color|null}
 icon.set             -                        -          {"slide": id, "object"?: id, "objects"?: id[], "name"?: string, "style"?: "filled"|"outlined"|"round"|"sharp", "fill"?: color, "outline"?: Outline|null, "background"?: IconBackground|null}
 icon.search          -                        -          {"query"?: string, "category"?: string, "limit"?: number}
 object.set_web_source -                       -          {"slide": id, "object"?: id, "objects"?: id[], "source": WebSource}

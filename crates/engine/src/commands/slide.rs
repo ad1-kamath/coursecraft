@@ -2422,6 +2422,7 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
         id,
         name: label.to_owned(),
         kind: ObjectKind::Button {
+            icon: None,
             label: label.to_owned(),
             fill,
             fill_style: None,

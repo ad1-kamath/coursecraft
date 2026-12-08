@@ -4514,6 +4514,7 @@ fn m66_publish_collects_button_only_font_face() {
             id: "b1".into(),
             name: "Button".into(),
             kind: coursecraft_course::ObjectKind::Button {
+                icon: None,
                 label: "Go".into(),
                 fill: coursecraft_course::Color("#2F6FEB".into()),
                 fill_style: None,

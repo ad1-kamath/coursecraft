@@ -8315,6 +8315,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let button_obj = make_obj(
         "btn-sub",
         crate::ObjectKind::Button {
+            icon: None,
             label: "Go".into(),
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
