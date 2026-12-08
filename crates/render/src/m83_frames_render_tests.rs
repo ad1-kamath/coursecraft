@@ -413,12 +413,26 @@ fn hit_testing_a_framed_picture_uses_the_content_rect() {
         "outer mat margin should not hit"
     );
 
-    // Rotated 90 deg around outer.center(): top-middle of unrotated outer margin rotates to
-    // right-middle of outer, which is outside the rotated content rect.
+    // Rotated 90 deg around outer.center(): rotated outer spans x in [100..300], y in [0..300],
+    // while rotated content spans x in [122..278], y in [22..278].
     let rotated = &items[1];
+    let rotated_margin = pos2(
+        outer.center().x + outer.height() * 0.5 - 5.0,
+        outer.center().y,
+    );
+    let rotated_content = pos2(
+        outer.center().x,
+        outer.center().y - content.width() * 0.5 + 5.0,
+    );
+    assert!(outer.contains(crate::compose::item_local_point(rotated, rotated_margin)));
+    assert!(!outer.contains(rotated_content));
     assert!(crate::compose::item_hit_test(rotated, outer.center()));
     assert!(
-        !crate::compose::item_hit_test(rotated, pos2(outer.max.x - 5.0, outer.center().y)),
+        crate::compose::item_hit_test(rotated, rotated_content),
+        "rotated content area outside unrotated outer should hit"
+    );
+    assert!(
+        !crate::compose::item_hit_test(rotated, rotated_margin),
         "rotated outer mat margin should not hit"
     );
 }
