@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Import**
+- SCORM: a Storyline-published "toggle media" action now becomes Play/pause media (`toggle_media`) instead of being left out. Thanks to AAPhysics.
+
 ## 0.9.1
 
 Picture styles with 18 designer frames, picture adjustments and effects, full bullets and numbering, zoomable pictures, button icons and button sets, PowerPoint picture import, and rebuilding slides from packages published from Storyline. Thanks to Luca for the published-package import and the animation fixes.

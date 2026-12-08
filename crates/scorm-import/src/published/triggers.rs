@@ -1327,10 +1327,11 @@ impl<'v> Ex<'_, '_, '_, 'v> {
                 }
             }
             "adjustvar" => self.adjust(a),
-            "media_play" | "media_pause" | "media_seek" => {
+            "media_play" | "media_pause" | "media_toggle" | "media_seek" => {
                 let tag = match kind {
                     "media_play" => "play_media",
                     "media_pause" => "pause_media",
+                    "media_toggle" => "toggle_media",
                     _ => {
                         if a.get("position").and_then(timeline::number) != Some(0.0) {
                             return Made::Dropped(NO_ACTION);
