@@ -385,7 +385,10 @@ pub(crate) fn missing_images_as_placeholders(
     media_index: Option<&std::collections::HashMap<String, usize>>,
 ) {
     for item in items {
-        if let Visual::Image { src, .. } = &item.visual {
+        if let Visual::Image {
+            src, frame: None, ..
+        } = &item.visual
+        {
             let exists = match media_index {
                 Some(index) => match index.get(src.as_str()) {
                     Some(&idx) => {

@@ -26,7 +26,7 @@ const DUOTONES: [(&str, &str); 5] = [
 ];
 
 /// Border colours: name and `#RRGGBB`.
-const BORDER_COLORS: [(&str, &str); 7] = [
+pub(crate) const BORDER_COLORS: [(&str, &str); 7] = [
     ("White", "#FFFFFF"),
     ("Black", "#000000"),
     ("Grey", "#8A8F98"),
@@ -49,19 +49,20 @@ const SAMPLE: [[u8; 3]; 6] = [
 ];
 
 /// The one selected picture and its style.
-struct Target {
-    slide: String,
-    id: String,
+pub(crate) struct Target {
+    pub(crate) slide: String,
+    pub(crate) id: String,
+    pub(crate) frame: Option<coursecraft_course::PictureFrame>,
     adjust: PictureAdjust,
-    shape: Option<ShapeKind>,
-    outline: Option<Outline>,
-    shadow: Option<Shadow>,
-    glow: Option<Glow>,
-    reflection: Option<Reflection>,
-    soft_edge: Option<f32>,
+    pub(crate) shape: Option<ShapeKind>,
+    pub(crate) outline: Option<Outline>,
+    pub(crate) shadow: Option<Shadow>,
+    pub(crate) glow: Option<Glow>,
+    pub(crate) reflection: Option<Reflection>,
+    pub(crate) soft_edge: Option<f32>,
 }
 
-fn target(editor: &Editor) -> Option<Target> {
+pub(crate) fn target(editor: &Editor) -> Option<Target> {
     let slide = editor.session.course.slide(&editor.selection.slide)?;
     let ids = editor.selection.ids();
     let [id] = ids.as_slice() else {
@@ -74,12 +75,14 @@ fn target(editor: &Editor) -> Option<Target> {
         outline,
         reflection,
         soft_edge,
+        frame,
         ..
     } = &object.kind
     else {
         return None;
     };
     Some(Target {
+        frame: frame.clone(),
         reflection: reflection.clone(),
         soft_edge: *soft_edge,
         slide: slide.id.clone(),
@@ -93,7 +96,7 @@ fn target(editor: &Editor) -> Option<Target> {
 }
 
 /// Run `image.set_style` on the selected picture with `patch` merged into the parameters.
-fn set_style(editor: &mut Editor, t: &Target, patch: Json) {
+pub(crate) fn set_style(editor: &mut Editor, t: &Target, patch: Json) {
     let mut params = json!({ "slide": t.slide, "object": t.id });
     if let (Some(map), Some(extra)) = (params.as_object_mut(), patch.as_object()) {
         for (key, value) in extra {
@@ -291,7 +294,7 @@ pub(crate) fn shape_menu(editor: &mut Editor, ui: &mut Ui) {
 }
 
 /// A small coloured square the author clicks to pick a colour.
-fn color_swatch(ui: &mut Ui, hex: &str, name: &str, selected: bool) -> Response {
+pub(crate) fn color_swatch(ui: &mut Ui, hex: &str, name: &str, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
     let p = palette(ui.ctx());
     let fill = coursecraft_render::parse_color(&coursecraft_course::Color(hex.to_owned()))

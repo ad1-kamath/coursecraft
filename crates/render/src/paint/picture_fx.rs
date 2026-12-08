@@ -359,3 +359,22 @@ pub(super) fn paint_rect_picture(
     ];
     add_picture_mesh(painter, mesh, &[contour], rect.max.y, fx);
 }
+
+#[cfg(test)]
+mod debug_tests {
+    use super::*;
+    use crate::shape_fill::fill_contours_uv;
+
+    #[test]
+    fn debug_counts() {
+        for (w, h, r, feather) in [(480.0_f32, 340.0, 24.0, 28.0), (240.0, 170.0, 12.0, 14.0)] {
+            let rect = egui::Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(w, h));
+            let contours = crate::shape_geometry::shape_contours_adjusted(
+                coursecraft_course::ShapeKind::RoundedRectangle, w, h, &[r / h.min(w)]);
+            let contours: Vec<Vec<Pt>> = contours.into_iter().map(|c| c.into_iter().map(|(x,y)| (x+rect.min.x,y+rect.min.y)).collect()).collect();
+            let mesh = fill_contours_uv(&contours, 2.0, |_| (0.0, 0.0));
+            let out = feather_mesh(&mesh, &contours, feather);
+            eprintln!("{w}x{h}: in {} tris, out {} tris, verts {}", mesh.indices.len()/3, out.indices.len()/3, out.vertices.len());
+        }
+    }
+}

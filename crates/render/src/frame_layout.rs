@@ -110,6 +110,35 @@ pub fn frame_content_rect(kind: FrameKind, rect: Rect, thickness: f32) -> Rect {
     frame_metrics(kind, rect, thickness).content
 }
 
+/// The frame rectangle whose content rectangle is `content`: the inverse of
+/// [`frame_content_rect`], found by a few rounds of growing `content` by the insets the
+/// current guess gives. Used when crop mode resizes the picture inside a frame.
+#[must_use]
+pub fn frame_outer_for_content(kind: FrameKind, content: Rect, thickness: f32) -> Rect {
+    if !usable(content) {
+        return content;
+    }
+    let mut outer = content;
+    for _ in 0..12 {
+        let m = frame_metrics(kind, outer, thickness);
+        let grown = Rect::from_min_max(
+            pos2(
+                content.min.x - (m.content.min.x - outer.min.x),
+                content.min.y - (m.content.min.y - outer.min.y),
+            ),
+            pos2(
+                content.max.x + (outer.max.x - m.content.max.x),
+                content.max.y + (outer.max.y - m.content.max.y),
+            ),
+        );
+        if !usable(grown) {
+            break;
+        }
+        outer = grown;
+    }
+    outer
+}
+
 /// The furthest anything of a frame draws outside its rectangle (soft shadows and tape),
 /// so the painter's clip can leave room for it.
 #[must_use]

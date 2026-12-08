@@ -149,8 +149,8 @@ pub use font::{
     system_weight_family, undrawable_chars,
 };
 pub use frame_layout::{
-    FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_overhang,
-    seed_for_id,
+    FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_outer_for_content,
+    frame_overhang, seed_for_id,
 };
 pub use icons::{Icon, icon, icon_fill, icon_text};
 pub use layout::SlideTransform;
