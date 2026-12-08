@@ -338,6 +338,77 @@ pub struct Glow {
     pub size: f32,
 }
 
+/// How a picture is recoloured after brightness and contrast.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Recolor {
+    /// The picture's own colours.
+    #[default]
+    None,
+    /// Shades of grey.
+    Greyscale,
+    /// Warm brown tones.
+    Sepia,
+    /// Pale, low-contrast version, useful behind text.
+    Washout,
+    /// Dark tones take the picture's dark colour and light tones take `color`.
+    Duotone { color: Color },
+}
+
+impl Recolor {
+    /// Whether this leaves colours as they are.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        matches!(self, Recolor::None)
+    }
+}
+
+/// Brightness, contrast and recolour of a picture, applied once when the
+/// picture is decoded (so the editor, the web player and a published course
+/// all show the same pixels).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PictureAdjust {
+    /// Brighter (positive) or darker (negative), clamped to `-1..=1`.
+    #[serde(default, deserialize_with = "deserialize_adjust_amount")]
+    pub brightness: f32,
+    /// More (positive) or less (negative) contrast, clamped to `-1..=1`.
+    #[serde(default, deserialize_with = "deserialize_adjust_amount")]
+    pub contrast: f32,
+    /// Recolour mode. Omitted when `none`.
+    #[serde(default, skip_serializing_if = "Recolor::is_none")]
+    pub recolor: Recolor,
+}
+
+/// Largest brightness or contrast amount, in either direction.
+pub const PICTURE_ADJUST_LIMIT: f32 = 1.0;
+
+impl PictureAdjust {
+    /// Whether every value is neutral, so the picture is drawn unchanged.
+    #[must_use]
+    pub fn is_identity(&self) -> bool {
+        self.brightness.abs() < 0.005 && self.contrast.abs() < 0.005 && self.recolor.is_none()
+    }
+
+    /// A copy with both amounts clamped to `-1..=1` (non-finite becomes 0).
+    #[must_use]
+    pub fn sanitised(&self) -> Self {
+        Self {
+            brightness: finite_clamp(self.brightness, -1.0, 1.0, 0.0),
+            contrast: finite_clamp(self.contrast, -1.0, 1.0, 0.0),
+            recolor: self.recolor.clone(),
+        }
+    }
+}
+
+fn deserialize_adjust_amount<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, -1.0, 1.0, 0.0))
+}
+
 fn deserialize_shadow_offset<'de, D>(deserializer: D) -> Result<f32, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -1694,6 +1765,10 @@ pub enum ObjectKind {
         /// Optional preset shape mask (e.g. `Ellipse`). Omitted when rectangular.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shape: Option<ShapeKind>,
+        /// Optional brightness, contrast and recolour of the picture. Omitted
+        /// when unset (or when every value is neutral).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        adjust: Option<PictureAdjust>,
     },
     Audio {
         src: String,

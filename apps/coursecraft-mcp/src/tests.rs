@@ -354,6 +354,7 @@ fn course_with_image(title: &str, src: &str) -> Course {
     let mut obj = course.scenes[0].slides[0].objects[0].clone();
     obj.id = "pic-1".to_owned();
     obj.kind = coursecraft_course::ObjectKind::Image {
+        adjust: None,
         src: src.to_owned(),
         alt: "Pic".to_owned(),
         crop: None,

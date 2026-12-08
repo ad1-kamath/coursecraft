@@ -1699,6 +1699,7 @@ fn drag_drop_warns_when_a_drop_target_is_in_an_interactive_group() {
 
 fn course_with_image_crop(crop: Option<crate::CropRect>) -> Course {
     course_with_media(crate::ObjectKind::Image {
+        adjust: None,
         src: "media/pic.png".into(),
         alt: "A picture".into(),
         crop,
@@ -8034,6 +8035,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         slide.objects.push(make_obj(
             "hs-img",
             crate::ObjectKind::Image {
+                adjust: None,
                 src: "pic.png".into(),
                 alt: "Map".into(),
                 crop: None,
@@ -8262,6 +8264,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let image_obj = make_obj(
         "btn-icon",
         crate::ObjectKind::Image {
+            adjust: None,
             src: "arrow.png".into(),
             alt: "Arrow".into(),
             crop: None,

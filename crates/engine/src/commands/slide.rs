@@ -1245,6 +1245,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
                 id: next(p.prefix),
                 name: p.name.to_owned(),
                 kind: ObjectKind::Image {
+                    adjust: None,
                     src: "placeholder.png".to_owned(),
                     alt: "Choose an image".to_owned(),
                     crop: None,

@@ -31,6 +31,7 @@ mod mesh_post;
 pub mod offscreen;
 pub mod paint;
 pub mod path_geometry;
+pub mod picture_adjust;
 pub mod player_frame;
 pub mod sequence;
 pub mod shape_fill;
@@ -68,6 +69,8 @@ mod m69_marker_tests;
 mod m76_master_click_tests;
 #[cfg(test)]
 mod m77_question_layout_tests;
+#[cfg(test)]
+mod m83_picture_adjust_render_tests;
 #[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]

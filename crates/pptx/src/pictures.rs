@@ -379,6 +379,7 @@ pub(crate) fn process_picture(
         id: obj_id,
         name: obj_name,
         kind: ObjectKind::Image {
+            adjust: None,
             src: safe_src,
             alt,
             crop,

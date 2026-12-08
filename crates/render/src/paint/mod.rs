@@ -1258,6 +1258,7 @@ fn paint_single_item(
                             item.dimmed,
                             op,
                             &mut media,
+                            None,
                         );
                     }
                     Some(style) => {
@@ -1461,6 +1462,7 @@ fn paint_single_item(
                             item.dimmed,
                             op,
                             &mut media,
+                            None,
                         );
                     }
                     Some(style) => {
@@ -1726,6 +1728,7 @@ fn paint_single_item(
             crop,
             outline,
             shape,
+            adjust,
         } => {
             let shape_kind = shape.unwrap_or(ShapeKind::Rectangle);
             if let Some(shadow) = &item.shadow {
@@ -1773,10 +1776,17 @@ fn paint_single_item(
                     item.dimmed,
                     op,
                     &mut media,
+                    adjust.as_ref(),
                 );
             } else if let Some((ref mut cache, source)) = media {
                 let target_px = image_target_px(screen_rect, painter.pixels_per_point());
-                match cache.texture_for(painter.ctx(), src, source, target_px) {
+                match cache.texture_for_adjusted(
+                    painter.ctx(),
+                    src,
+                    source,
+                    target_px,
+                    adjust.as_ref(),
+                ) {
                     MediaView::Ready { texture, size } => {
                         let tex_size = (size[0] as f32, size[1] as f32);
                         if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, *crop) {
