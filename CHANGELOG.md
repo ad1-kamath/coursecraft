@@ -2,7 +2,15 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.9.2
+
+Audio and video editing, per-clip compression, a closed captions editor, videos that open in their own window, and webcam recording. Thanks to AAPhysics for the media toggle import report.
+
+**Downloads**
+- macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
+- Windows: `-windows-x64-setup.exe` to install, or `-windows-x64-portable.zip` to run without installing. On a Windows PC with an Arm processor, use `-windows-arm64-setup.exe` or `-windows-arm64-portable.zip` instead: they run natively.
+- Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
+- `SHA256SUMS.txt` to check your download.
 
 **Editor and player**
 - Audio Editor: Audio Tools › Audio Editor (or Edit audio… in the Format panel) shows the waveform, lets you select a stretch and delete it, keep only it, insert silence, fade in or out and change the volume, with its own undo, and saves the result as a new clip in one undo step. The original clip stays in the project, so undo brings it back exactly.
