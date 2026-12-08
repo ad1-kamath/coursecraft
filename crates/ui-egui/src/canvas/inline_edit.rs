@@ -2234,6 +2234,23 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         edit_builder = edit_builder.min_size(text_rect.size());
     }
     let mut output = edit_builder.show(&mut child);
+    paint_inline_markers(
+        &child,
+        &output,
+        &InlineMarkerInput {
+            buffer: &buffer,
+            base_buffer: &edit.buffer,
+            runs: &synced_runs,
+            paragraphs: &synced_paragraphs,
+            style: &style,
+            text_color,
+            link_color,
+            theme_font: &theme_font,
+            scale,
+            shrink,
+            align: course_align,
+        },
+    );
 
     // As-you-type spelling: underline each misspelling from the galley and
     // offer the word menu on a right click over a squiggle.
@@ -2503,5 +2520,65 @@ fn dispatch_inline_edit_format_shortcuts(
             toggle_italic,
             toggle_underline,
         );
+    }
+}
+
+/// What `paint_inline_markers` needs to rebuild the edited text's runs and paragraphs.
+struct InlineMarkerInput<'a> {
+    buffer: &'a str,
+    base_buffer: &'a str,
+    runs: &'a [coursecraft_course::TextRun],
+    paragraphs: &'a [coursecraft_course::Paragraph],
+    style: &'a coursecraft_course::TextStyle,
+    text_color: Color32,
+    link_color: Color32,
+    theme_font: &'a str,
+    scale: f32,
+    shrink: f32,
+    align: coursecraft_course::Align,
+}
+
+/// Draw the bullets and numbers of list paragraphs over the in-place editor, so the text does
+/// not lose them (and jump left) while it is being edited.
+fn paint_inline_markers(
+    ui: &egui::Ui,
+    output: &egui::text_edit::TextEditOutput,
+    input: &InlineMarkerInput<'_>,
+) {
+    let (runs, paragraphs) = if input.buffer == input.base_buffer {
+        (input.runs.to_vec(), input.paragraphs.to_vec())
+    } else {
+        (
+            coursecraft_course::apply_text_edit(input.runs, input.base_buffer, input.buffer),
+            coursecraft_course::align_paragraphs(input.base_buffer, input.paragraphs, input.buffer),
+        )
+    };
+    if paragraphs
+        .iter()
+        .all(|p| p.list == coursecraft_course::ListKind::None)
+    {
+        return;
+    }
+    let resolved = coursecraft_render::resolve_text_runs(
+        input.buffer,
+        input.style,
+        &runs,
+        None,
+        input.text_color,
+        input.link_color,
+        Some(input.theme_font),
+    );
+    let markers = coursecraft_render::inline_edit_markers(
+        ui.ctx(),
+        input.scale,
+        input.shrink,
+        &resolved,
+        &paragraphs,
+        input.align,
+        &output.galley,
+        output.galley_pos,
+    );
+    for marker in &markers {
+        coursecraft_render::paint_marker(ui.painter(), marker, input.text_color);
     }
 }

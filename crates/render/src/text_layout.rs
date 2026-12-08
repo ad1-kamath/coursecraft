@@ -1195,7 +1195,7 @@ fn build_marker(
     style: &Paragraph,
     marker_run: &ResolvedTextRun,
     text: &str,
-    paragraph_galley: &egui::Galley,
+    text_baseline: Option<f32>,
 ) -> Option<LaidMarker> {
     let MarkerContext {
         rect,
@@ -1243,14 +1243,14 @@ fn build_marker(
     // Sit the marker on the first line's baseline. Line spacing makes the
     // paragraph's rows taller than the marker's, so equal tops would
     // leave the marker floating above the text.
-    let shift = match (first_baseline(paragraph_galley), first_baseline(&galley)) {
+    let shift = match (text_baseline, first_baseline(&galley)) {
         (Some(text), Some(mark)) => text - mark,
         _ => 0.0,
     };
     // A row with no glyphs has no text baseline: fall back to the marker's
     // own baseline (the marker sits at the same top), then to 0.8 of the
     // marker size, so the bullet never jumps above the line.
-    let baseline_y = first_baseline(paragraph_galley)
+    let baseline_y = text_baseline
         .or_else(|| first_baseline(&galley))
         .map_or_else(
             || rect.top() + top + 0.8 * screen_marker_size,
@@ -2022,7 +2022,7 @@ fn layout_at(
                 &style,
                 paragraph_runs.first()?,
                 &text,
-                &paragraph_galley,
+                first_baseline(&paragraph_galley),
             )
         });
         laid.push(LaidParagraph {
@@ -2609,6 +2609,8 @@ pub fn inline_edit_layout_job_with_wrap(
         ..Default::default()
     };
     let mut paragraph_index = 0usize;
+    let mut paragraph_start = true;
+    let indent_unit = scale * shrink;
     for run in runs {
         let size = (run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
         let (size, valign) = match run.baseline {
@@ -2666,9 +2668,17 @@ pub fn inline_edit_layout_job_with_wrap(
         for piece in run.text.split_inclusive('\n') {
             let style = paragraphs.get(paragraph_index).cloned().unwrap_or_default();
             let line_height = paragraph_line_height(&style, row_height, size, scale * shrink);
+            let leading = if paragraph_start && matches!(align, Align::Left | Align::Justify) {
+                let (text_indent, first_line) =
+                    paragraph_indents(&style, style.level.min(4), indent_unit);
+                text_indent + first_line
+            } else {
+                0.0
+            };
+            paragraph_start = false;
             job.append(
                 piece,
-                0.0,
+                leading,
                 TextFormat {
                     font_id: font_id.clone(),
                     italics: slant,
@@ -2684,8 +2694,86 @@ pub fn inline_edit_layout_job_with_wrap(
             );
             if piece.ends_with('\n') {
                 paragraph_index = paragraph_index.saturating_add(1);
+                paragraph_start = true;
             }
         }
     }
     job
+}
+
+/// The list markers to draw over the in-place editor, one per list paragraph. `galley` is the
+/// editor's laid-out text at `galley_pos`; each marker sits on its paragraph's first row.
+/// Only left-aligned text gets markers (the editor indents the first line only).
+#[must_use]
+pub fn inline_edit_markers(
+    ctx: &Context,
+    scale: f32,
+    shrink: f32,
+    runs: &[ResolvedTextRun],
+    paragraphs: &[Paragraph],
+    align: Align,
+    galley: &egui::Galley,
+    galley_pos: Pos2,
+) -> Vec<LaidMarker> {
+    if !matches!(align, Align::Left | Align::Justify) {
+        return Vec::new();
+    }
+    let shrink = if shrink.is_finite() {
+        shrink.clamp(AUTOFIT_MIN_SCALE, 1.0)
+    } else {
+        1.0
+    };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let split = split_paragraphs(runs);
+    // The row each paragraph starts on: the first, then the one after a row ending in a newline.
+    let mut starts = vec![0usize];
+    for (index, row) in galley.rows.iter().enumerate() {
+        if row.ends_with_newline {
+            starts.push(index.saturating_add(1));
+        }
+    }
+    let rect = Rect::from_min_size(galley_pos, egui::vec2(1.0, 1.0));
+    let mut levels = [LevelState::default(); 5];
+    let mut previous_list: Option<ListKind> = None;
+    let mut markers = Vec::new();
+    for (index, paragraph_runs) in split.iter().enumerate() {
+        let style = paragraphs.get(index).cloned().unwrap_or_default();
+        let level = style.level.min(4);
+        let Some(text) = marker_for(&mut levels, &mut previous_list, &style, level) else {
+            continue;
+        };
+        let (text_indent, _) = paragraph_indents(&style, level, scale * shrink);
+        let baseline = starts
+            .get(index)
+            .and_then(|row| galley.rows.get(*row))
+            .and_then(|row| {
+                let glyph = row.glyphs.first()?;
+                Some(row.pos.y + glyph.pos.y)
+            })
+            .filter(|y| y.is_finite());
+        let Some(first) = paragraph_runs.first() else {
+            continue;
+        };
+        if let Some(marker) = build_marker(
+            ctx,
+            &MarkerContext {
+                rect,
+                scale,
+                shrink,
+                text_indent,
+                top: 0.0,
+            },
+            &style,
+            first,
+            &text,
+            baseline,
+        ) {
+            markers.push(marker);
+        }
+    }
+    markers
 }
