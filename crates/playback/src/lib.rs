@@ -16,6 +16,8 @@
 use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod camera;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod record;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
@@ -2723,5 +2725,7 @@ pub(crate) fn reuse_track(track_src: &str, new_src: &str, ended: bool) -> bool {
 mod bughunt_m26_a7_native_video;
 #[cfg(test)]
 mod f23_last_frame_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod m85_camera_tests;
 #[cfg(test)]
 mod tests;
