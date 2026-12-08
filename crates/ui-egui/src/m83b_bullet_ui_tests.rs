@@ -137,3 +137,16 @@ fn the_symbol_window_in_bullet_mode_hands_a_symbol_to_the_draft() {
         Some(&BulletChoice::Glyph("\u{2713}".into()))
     );
 }
+
+#[test]
+fn ok_with_nothing_changed_still_closes_the_window() {
+    let mut h = harness();
+    for _ in 0..2 {
+        crate::bullets_dialog::open(&mut h.editor);
+        h.idle_frame();
+        let ok = h.find_text("OK").expect("the OK button");
+        h.click_at(ok);
+        h.idle_frame();
+        assert!(!h.editor.ui.insert_text.bullets.open, "closed after OK");
+    }
+}
