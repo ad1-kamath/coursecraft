@@ -1769,6 +1769,10 @@ pub enum ObjectKind {
         /// when unset (or when every value is neutral).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         adjust: Option<PictureAdjust>,
+        /// A click, Enter or Space opens the picture enlarged over the slide
+        /// (see "Zoom picture" in `docs/spec/triggers.md`). Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        zoomable: bool,
     },
     Audio {
         src: String,

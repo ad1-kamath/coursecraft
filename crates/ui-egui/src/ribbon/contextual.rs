@@ -156,7 +156,8 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
         | ContextOp::PictureRecolor
         | ContextOp::PictureShape
         | ContextOp::PictureBorder
-        | ContextOp::PictureEffects => need(
+        | ContextOp::PictureEffects
+        | ContextOp::PictureZoom => need(
             matches!(kind, Some(ObjectKind::Image { .. })),
             "Select one picture",
         ),
@@ -317,6 +318,8 @@ pub fn selected(editor: &Editor, op: ContextOp) -> bool {
                         if background.as_ref().map(|b| b.shape) == want)
                 })
         }
+        ContextOp::PictureZoom => one(editor)
+            .is_some_and(|(_, o)| matches!(o.kind, ObjectKind::Image { zoomable: true, .. })),
         ContextOp::QuestionShuffle => editor
             .session
             .course
@@ -887,6 +890,13 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
             editor.request(request);
         }
         ContextOp::ResetPicture => reset_picture(editor),
+        ContextOp::PictureZoom => {
+            if let Some((slide, o)) = one(editor) {
+                let on = matches!(o.kind, ObjectKind::Image { zoomable: true, .. });
+                let params = json!({ "slide": slide.id, "object": o.id, "zoomable": !on });
+                editor.run("image.set_style", params);
+            }
+        }
         ContextOp::ExportMedia => {
             if let Some(src) = one(editor).and_then(|(_, o)| media_src(o)) {
                 let src = src.to_owned();

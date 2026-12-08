@@ -62,6 +62,8 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("closeOutline", "Close outline"),
     ("closeLightbox", "Close lightbox"),
     ("lightbox", "Lightbox"),
+    ("closeZoom", "Close picture"),
+    ("zoomedPicture", "Enlarged picture"),
     ("placeMarker", "Place a marker on the image"),
     ("placeMarkerHint", "Use the arrow keys, then press Enter."),
     ("markersPlaced", "{n} placed"),

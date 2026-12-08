@@ -2269,6 +2269,7 @@ fn compose_object_opts(
             outline,
             shape,
             adjust,
+            ..
         } => Visual::Image {
             src: state_overrides.src.unwrap_or(src).to_string(),
             adjust: adjust

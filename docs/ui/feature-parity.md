@@ -132,7 +132,7 @@ Counted from the tables below; recount when a row changes.
 | Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |
 | Picture styles (frames, bevels) | — | ⛔ | M40 |
 | Crop to shape | Picture Tools › Picture Shape (`image.set_style` `{shape}`) | ✅ | — |
-| Zoom picture (learner enlarges) | — | ⛔ | M40 |
+| Zoom picture (learner enlarges) | Picture Tools › Format › Zoom Picture toggle (`image.set_style` `{zoomable}`): click, Enter or Space opens the picture at 90 % of the slide over a dimmed backdrop; × button, backdrop click or Escape closes; focus trap, dialog announcement | ✅ | M83 |
 | Button icons (gallery, align, colour, remove) | — | ⛔ | M40 |
 | Selection groups | — | ⛔ | M40 |
 | Caption / callout shapes | Insert › Media › Caption (Callouts category in `shape_gallery.rs`) | ✅ | — |

@@ -9531,6 +9531,7 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
         id: "img1".to_owned(),
         name: "Image".to_owned(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             src: "media/a.png".to_owned(),
             alt: String::new(),

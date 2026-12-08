@@ -331,6 +331,7 @@ fn course_with_image_packaged_under_media() {
         id: "img1".into(),
         name: "Picture".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "media/pic.png".into(),
@@ -409,6 +410,7 @@ fn course_with_svg_image_packaged_under_media() {
         id: "svg1".into(),
         name: "Vector".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "media/logo.svg".into(),
@@ -529,6 +531,7 @@ fn missing_media_errors() {
         id: "img-missing".into(),
         name: "Missing Pic".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "media/pic.png".into(),
@@ -612,6 +615,7 @@ fn each_unsafe_path_case_errors() {
             id: "bad-obj".into(),
             name: "Bad".into(),
             kind: ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 crop: None,
                 src: unsafe_src.into(),
@@ -792,6 +796,7 @@ fn dedupes_identical_media_sources() {
         id: "img1".into(),
         name: "Pic 1".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "media/logo.png".into(),
@@ -837,6 +842,7 @@ fn dedupes_identical_media_sources() {
         id: "img2".into(),
         name: "Pic 2".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "media/logo.png".into(),
@@ -1049,6 +1055,7 @@ fn distinct_sources_never_collide_in_package() {
             id: id.into(),
             name: id.into(),
             kind: ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 crop: None,
                 src: src.into(),
@@ -1115,6 +1122,7 @@ fn editor_saved_project_roundtrips_to_publish_package() {
         id: "img1".into(),
         name: "img1".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "photo.png".into(),
@@ -1805,6 +1813,7 @@ fn master_media_is_packaged_templates_are_stripped_and_their_media_is_not() {
         id: id.to_owned(),
         name: String::new(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: src.to_owned(),
@@ -2015,6 +2024,7 @@ fn media_used_only_on_a_bank_slide_is_packaged() {
         id: "bank-img".into(),
         name: "Bank image".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             src: "bank-only.png".into(),
             alt: "Only on a bank slide".into(),
@@ -2716,6 +2726,7 @@ fn m31_12_empty_state_src_builds_and_zips_with_base_image() {
         id: "img1".into(),
         name: "Photo".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "photo.png".into(),
@@ -2872,6 +2883,7 @@ fn r2_03_zero_copy_publish_shares_media_web_and_player_arcs() {
         id: "img1".into(),
         name: "Hero".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "hero.png".into(),
@@ -3453,6 +3465,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
         c.scenes[0].slides[0].objects.push(make_obj(
             "img-empty",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 src: String::new(),
                 alt: String::new(),
@@ -3588,6 +3601,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
         c.scenes[0].slides[0].objects.push(make_obj(
             "obj-missing",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 src: "missing-slide.png".into(),
                 alt: String::new(),
@@ -3642,6 +3656,7 @@ fn r2_01_shared_package_zipper_matches_zip_package_across_chunk_sizes() {
         id: "hero-img".into(),
         name: "Hero".into(),
         kind: ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             crop: None,
             src: "hero.png".into(),

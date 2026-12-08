@@ -441,6 +441,8 @@ pub enum ContextOp {
     PictureBorder,
     /// Picture Effects ▾ (shadow and glow).
     PictureEffects,
+    /// Zoom Picture: the learner can click the picture to see it enlarged (toggle).
+    PictureZoom,
     /// Save the selected picture, video or audio file to disk.
     ExportMedia,
     ImportCaptions,
@@ -3240,7 +3242,7 @@ const PICTURE_FORMAT: &[Group] = &[
                 "Zoom Picture",
                 Icon::MagnifyingGlassPlus,
                 Large,
-                NotYet("enlarging a picture when the learner clicks it"),
+                ctx(ContextOp::PictureZoom),
             ),
             helped(
                 item(

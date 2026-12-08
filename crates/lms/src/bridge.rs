@@ -746,6 +746,8 @@ impl LmsBridge {
                 | Effect::AnswerRequired
                 | Effect::MarkerOpened { .. }
                 | Effect::MarkerClosed { .. }
+                | Effect::ZoomOpened { .. }
+                | Effect::ZoomClosed { .. }
                 | Effect::TimerStarted { .. }
                 | Effect::TimerPaused { .. }
                 | Effect::TimerEnded { .. }

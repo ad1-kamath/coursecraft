@@ -77,7 +77,7 @@ Course
 |---|---|
 | `text` | `text`, `style {font, size, color, bold, italic?, underline?, strikethrough?, baseline?, letter_spacing?, align?, valign?, wrap?, insets?, direction?}`, `runs? [{text, bold?, italic?, underline?, strikethrough?, baseline?, letter_spacing?, size?, color?, font?, link?, highlight?, shadow?}]`, `paragraphs? [Paragraph]`, `autofit?`, `outline? {color, width, dash?}`, `point_text?` |
 | `shape` | `shape` (see [Shapes](#shapes)), `fill`, `fill_style?`, `outline? {color, width, dash?}`, `text? {text, style, runs?, paragraphs?, autofit?}`, `adjust? [number]` |
-| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments") |
+| `image` | `src`, `alt`, `crop?`, `outline? {color, width, dash?}`, `shape?` (a shape name such as `ellipse`; `circle` is read as an alias of `ellipse`, as the shape-reveal effect calls it, and is saved as `ellipse`), `adjust?` (see "Picture adjustments"), `zoomable?` (bool, omitted when false: the learner can enlarge the picture, see "Zoom picture" in `docs/spec/triggers.md`) |
 | `audio` / `video` | `src`, `autoplay`, `captions?`, `volume?`, `trim?`, `cues[]?` (video only, see [Interactive video cues](#interactive-video-cues)), `poster?` (video only) |
 | `lottie` | `src`, `loop?`, `autoplay?`, `speed?` |
 | `web` | `source`, `trusted?`, `single_file?` (see [Web objects](#web-objects)) |

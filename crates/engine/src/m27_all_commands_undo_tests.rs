@@ -476,6 +476,7 @@ fn fixture_session() -> Session {
     let obj_pic = base_object(
         "obj_pic",
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             src: "media/pic.png".into(),
             alt: "Pic".into(),
@@ -918,6 +919,7 @@ fn fixture_session() -> Session {
         base_object(
             "hs_img",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 src: "media/hotspot.png".into(),
                 alt: "Hotspot".into(),
@@ -935,6 +937,7 @@ fn fixture_session() -> Session {
         base_object(
             "hs_img2",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 src: "media/hotspot2.png".into(),
                 alt: "Hotspot 2".into(),

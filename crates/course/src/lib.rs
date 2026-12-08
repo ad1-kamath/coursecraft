@@ -916,6 +916,8 @@ mod m78_validation_tests;
 #[cfg(test)]
 mod m83_picture_adjust_tests;
 #[cfg(test)]
+mod m83c_tests;
+#[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
 mod spotlight_tests;

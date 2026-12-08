@@ -71,6 +71,8 @@ pub enum ChromeButton {
     StartOver,
     /// The × button at the top-right of an open lightbox.
     CloseLightbox,
+    /// The × button on an enlarged picture.
+    CloseZoom,
 }
 
 /// A chrome preference change that the frame applies after the focus update.
@@ -475,6 +477,10 @@ pub(crate) fn build_list_with_visibility(
     visibility: ChromeVisibility,
     drawer: &DrawerView,
 ) -> Vec<FocusTarget> {
+    // An enlarged picture is modal: the close button is the only stop.
+    if player.zoomed_object().is_some() {
+        return vec![FocusTarget::Chrome(ChromeButton::CloseZoom)];
+    }
     if drawer_open && !player.lightbox_open() {
         return drawer_targets(player, drawer, visibility.can_restart);
     }
@@ -824,6 +830,10 @@ pub struct FocusManager {
     lightbox_open: bool,
     /// The target focus should return to when the lightbox closes.
     lightbox_return: Option<FocusTarget>,
+    /// Whether a picture was enlarged on the last rebuild.
+    zoom_open: bool,
+    /// The picture focus returns to when the enlarged view closes.
+    zoom_return: Option<FocusTarget>,
     /// One-shot announcement queued by keyboard activation (e.g. marker cap reached).
     pending_announcement: Option<String>,
 }
@@ -1420,6 +1430,9 @@ impl FocusManager {
         let lightbox = player.lightbox_open();
         let lightbox_opened = lightbox && !self.lightbox_open;
         let lightbox_closed = !lightbox && self.lightbox_open;
+        let zoomed = player.zoomed_object().map(str::to_owned);
+        let zoom_opened = zoomed.is_some() && !self.zoom_open;
+        let zoom_closed = zoomed.is_none() && self.zoom_open;
         let new_list = build_list_with_notice(
             player,
             show_nav,
@@ -1444,7 +1457,25 @@ impl FocusManager {
             .cloned()
             .collect();
 
-        if lightbox_opened {
+        if zoom_opened {
+            self.zoom_return = zoomed.clone().map(FocusTarget::Object);
+            self.focused = new_list.first().cloned();
+            self.auto_first = false;
+            self.drag = None;
+            self.hotspot_cursor = None;
+            self.hovered = None;
+        } else if zoom_closed {
+            let restored = self
+                .zoom_return
+                .take()
+                .filter(|target| new_list.contains(target))
+                .or_else(|| new_list.first().cloned());
+            self.focused = restored;
+            self.auto_first = false;
+            self.drag = None;
+            self.hotspot_cursor = None;
+            self.hovered = None;
+        } else if lightbox_opened {
             self.lightbox_return = self.lightbox_return.take().or_else(|| self.focused.clone());
             self.focused = new_list.first().cloned();
             self.auto_first = false;
@@ -1528,6 +1559,7 @@ impl FocusManager {
         self.prev_layers = layers;
         self.prev_drawer = drawer_open;
         self.lightbox_open = lightbox;
+        self.zoom_open = zoomed.is_some();
         slide_changed
     }
 
@@ -2321,6 +2353,9 @@ impl FocusManager {
             }
             Some(FocusTarget::Chrome(ChromeButton::CloseLightbox)) => {
                 inputs.push(Input::CloseLightbox);
+            }
+            Some(FocusTarget::Chrome(ChromeButton::CloseZoom)) => {
+                inputs.push(Input::CloseZoom);
             }
             Some(FocusTarget::FillIn)
             | Some(FocusTarget::MatchRow(_))

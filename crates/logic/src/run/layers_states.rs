@@ -196,6 +196,11 @@ impl<'c> Player<'c> {
     /// Silently clear `marker_open` if the open marker is no longer live or is
     /// disabled, so Escape is never captured by an invisible or disabled marker.
     pub(super) fn clear_stale_marker(&mut self) {
+        if let Some(open) = self.st.zoom.clone()
+            && !self.zoom_target_ok(&open)
+        {
+            self.st.zoom = None;
+        }
         if let Some(open) = self.st.marker_open.clone()
             && (!self.object_is_live(&open) || self.object_state(&open) == Some("disabled"))
         {

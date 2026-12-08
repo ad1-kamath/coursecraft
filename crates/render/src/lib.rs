@@ -72,6 +72,8 @@ mod m77_question_layout_tests;
 #[cfg(test)]
 mod m83_picture_adjust_render_tests;
 #[cfg(test)]
+mod m83c_zoom_tests;
+#[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
 mod outline_tests;
@@ -185,5 +187,6 @@ pub use text_layout::{
 pub use ticker::Ticker;
 pub use view::{
     LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideView, ValueDrag,
-    hit_test, lightbox_box_rect, lightbox_close_rect, paint_transition,
+    ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout, hit_test, lightbox_box_rect, lightbox_close_rect,
+    paint_transition, zoom_layout, zoom_picture_rect,
 };

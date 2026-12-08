@@ -3207,7 +3207,8 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
 /// Every field is optional: a missing field is left alone, `null` clears it.
 /// `adjust` is brightness, contrast and recolour; `shape`, `outline`, `shadow`
 /// and `glow` are the picture's mask, border and effects. A neutral `adjust`
-/// (all values zero, no recolour) is stored as no adjustment.
+/// (all values zero, no recolour) is stored as no adjustment. `zoomable` turns Zoom
+/// Picture on or off (`null` is off).
 pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "image.set_style";
     let was_valid = s.is_playable();
@@ -3222,17 +3223,19 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     let outline: Option<Outline> = opt(C, p, "outline")?;
     let shadow: Option<Shadow> = opt(C, p, "shadow")?;
     let glow: Option<Glow> = opt(C, p, "glow")?;
-    let (set_adjust, set_shape, set_outline, set_shadow, set_glow) = (
+    let zoomable: Option<bool> = opt(C, p, "zoomable")?;
+    let (set_adjust, set_shape, set_outline, set_shadow, set_glow, set_zoomable) = (
         has("adjust"),
         has("shape"),
         has("outline"),
         has("shadow"),
         has("glow"),
+        has("zoomable"),
     );
-    if !(set_adjust || set_shape || set_outline || set_shadow || set_glow) {
+    if !(set_adjust || set_shape || set_outline || set_shadow || set_glow || set_zoomable) {
         return Err(bad(
             C,
-            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`",
+            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `zoomable`",
         ));
     }
     let mut changed = 0;
@@ -3252,9 +3255,13 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
                 adjust: current_adjust,
                 shape: current_shape,
                 outline: current_outline,
+                zoomable: current_zoomable,
                 ..
             } = &mut object.kind
             {
+                if set_zoomable {
+                    *current_zoomable = zoomable.unwrap_or(false);
+                }
                 if set_adjust {
                     *current_adjust = adjust.clone();
                 }

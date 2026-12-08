@@ -100,7 +100,7 @@ already creates them (M29), check the set matches.
 | | Picture Border | SS | `image.set_style` `{outline}` | ✅ | colours (course accent first), Weight, Dashes, No Border, Options… |
 | | Picture Effects | SS | `image.set_style` `{shadow, glow}` | 🟡 | Shadow and Glow presets and Options…; Reflection and Soft Edges arrive with M83 step A2 | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
-| Size and Position ↘ | Zoom Picture | L | `object.update` `{zoom_on_click}` | ⛔ | learner clicks to enlarge |
+| Size and Position ↘ | Zoom Picture | L | `image.set_style` `{zoomable}` | ✅ | toggle: the learner clicks, or presses Enter or Space on, the picture to see it enlarged (see "Zoom picture" in `docs/spec/triggers.md`) |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |
 | | X, Y, Width, Height | N | `object.update` | ✅ | |
 | Publish | Preview | LS | | ✅ | |

@@ -1155,6 +1155,7 @@ fn course_with_image() -> Course {
             id: "photo".to_string(),
             name: String::new(),
             kind: ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 src: "photo.png".to_string(),
                 alt: "A photo".to_string(),

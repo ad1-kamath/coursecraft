@@ -98,6 +98,7 @@ fn image(id: &str, alt: &str) -> Object {
     object(
         id,
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             src: "image.png".to_owned(),
             alt: alt.to_owned(),
@@ -467,6 +468,7 @@ fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
     slide(&mut course).objects.push(object(
         "img",
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             src: "photo.png".to_owned(),
             alt: "A photo".to_owned(),
@@ -917,6 +919,7 @@ fn crowded_course() -> Course {
     objects.objects.push(object(
         "photo",
         ObjectKind::Image {
+            zoomable: false,
             adjust: None,
             src: "photo.png".to_owned(),
             alt: "A photo".to_owned(),
@@ -1666,6 +1669,7 @@ fn m67_s2_audit_hotspot_alternative_none_only_correct_mixed_outside_overlap() {
         s.objects.push(object(
             "img1",
             ObjectKind::Image {
+                zoomable: false,
                 adjust: None,
                 src: "map.png".to_owned(),
                 alt: "Map".to_owned(),

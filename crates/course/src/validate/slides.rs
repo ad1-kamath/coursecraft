@@ -150,6 +150,32 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         );
     }
     check_decorative_triggers(cx, slide);
+    check_zoomable_pictures(cx, slide);
+}
+
+/// Warns when a zoomable picture cannot zoom: a decorative picture is out of the
+/// keyboard order, and a picture in an interactive group answers to the group.
+fn check_zoomable_pictures(cx: &mut Ctx<'_>, slide: &Slide) {
+    for object in slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+    {
+        if !matches!(object.kind, ObjectKind::Image { zoomable: true, .. }) {
+            continue;
+        }
+        if object.decorative {
+            cx.warn(format!(
+                "Picture {:?} is zoomable but marked decorative, so it does not zoom. Keyboard and screen-reader users cannot reach a decorative picture; remove decorative or turn Zoom Picture off.",
+                object.id
+            ));
+        } else if slide.interactive_group_of_object(&object.id).is_some() {
+            cx.warn(format!(
+                "Picture {:?} is zoomable but belongs to an interactive group, so a click acts on the group and the picture does not zoom. Ungroup it or turn Zoom Picture off.",
+                object.id
+            ));
+        }
+    }
 }
 
 /// Check the base-layer triggers of a slide or master: events, actions and

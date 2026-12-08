@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor and player**
 - Pictures: Picture Tools › Format now has working Brightness, Contrast and Recolour (greyscale, sepia, faded, one-colour looks), each with preview tiles and exact values in the Format panel, and working Picture Shape, Picture Border and Picture Effects (shadow and glow) menus. Reset Picture also clears the adjustments. Agents and the command line can use `image.set_style`.
+- Zoom Picture: turn it on for a picture and the learner can click it, or press Enter or Space, to see it enlarged over the slide. A close button, a click outside the picture or Escape puts it back; keyboard focus moves into the enlarged view and returns, and screen readers hear a dialog named by the picture's alt text.
 
 ## 0.9.0
 

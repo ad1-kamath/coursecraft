@@ -473,7 +473,15 @@ impl<'c> Player<'c> {
                 return;
             }
             Input::Click { object } => {
+                if self.zoomed_object().is_some() {
+                    return; // the enlarged picture is modal: the slide takes no clicks
+                }
                 self.click(object, out, trace);
+                return;
+            }
+            Input::LinkClicked { .. } | Input::HoverStart { .. } | Input::HoverEnd { .. }
+                if self.zoomed_object().is_some() =>
+            {
                 return;
             }
             Input::LinkClicked { object, link } => {
@@ -597,6 +605,14 @@ impl<'c> Player<'c> {
                 }
             }
             Input::Key { key } | Input::KeyPressed { key } => {
+                if self.zoomed_object().is_some() {
+                    // Escape closes the picture first (the lightbox, if any, stays); every
+                    // other key is swallowed while the picture is enlarged.
+                    if key.eq_ignore_ascii_case("escape") || key.eq_ignore_ascii_case("esc") {
+                        self.drop_zoom(out);
+                    }
+                    return;
+                }
                 if self.st.lightbox.is_some()
                     && (key.eq_ignore_ascii_case("escape") || key.eq_ignore_ascii_case("esc"))
                 {
@@ -728,6 +744,10 @@ impl<'c> Player<'c> {
             }
             Input::CloseLightbox => {
                 self.close_lightbox(true, out);
+                return;
+            }
+            Input::CloseZoom => {
+                self.drop_zoom(out);
                 return;
             }
             Input::PanelScrolled { object, offset } => {
@@ -2743,8 +2763,12 @@ impl<'c> Player<'c> {
         let Some(slide) = self.slide() else {
             return Vec::new();
         };
+        if self.zoomed_object().is_some() {
+            return Vec::new();
+        }
         let is_candidate = |obj: &coursecraft_course::Object| {
             obj.kind.input_kind().is_some()
+                || (!obj.decorative && matches!(obj.kind, ObjectKind::Image { zoomable: true, .. }))
                 || obj.drag.is_some()
                 || matches!(
                     obj.kind,
@@ -2986,7 +3010,50 @@ impl<'c> Player<'c> {
         })
     }
 
-    fn click(&mut self, id: &str, out: &mut Vec<Effect>, mut trace: Option<&mut TraceSink<'_>>) {
+    fn click(&mut self, id: &str, out: &mut Vec<Effect>, trace: Option<&mut TraceSink<'_>>) {
+        let epoch = self.st.epoch;
+        let box_before = self.st.lightbox.as_ref().map(|lb| lb.slide);
+        self.click_inner(id, out, trace);
+        // A zoomable picture opens enlarged after its click's triggers and built-in
+        // states, if the click stayed on the same slide and lightbox.
+        if self.st.epoch == epoch
+            && !self.st.exited
+            && self.st.lightbox.as_ref().map(|lb| lb.slide) == box_before
+            && self.zoom_target_ok(id)
+        {
+            self.st.zoom = Some(id.to_owned());
+            out.push(Effect::ZoomOpened {
+                object: id.to_owned(),
+            });
+        }
+    }
+
+    /// Whether `id` is a picture that can be shown enlarged right now: a zoomable,
+    /// non-decorative picture on the current slide that takes clicks (so not hidden,
+    /// disabled, off screen or blocked, and not a member of an interactive group).
+    #[must_use]
+    pub fn zoom_target_ok(&self, id: &str) -> bool {
+        match self.click_check(id) {
+            ClickCheck::Reaches { obj, .. } => {
+                !obj.decorative && matches!(obj.kind, ObjectKind::Image { zoomable: true, .. })
+            }
+            _ => false,
+        }
+    }
+
+    /// Close the enlarged picture, if one is open.
+    pub(crate) fn drop_zoom(&mut self, out: &mut Vec<Effect>) {
+        if let Some(object) = self.st.zoom.take() {
+            out.push(Effect::ZoomClosed { object });
+        }
+    }
+
+    fn click_inner(
+        &mut self,
+        id: &str,
+        out: &mut Vec<Effect>,
+        mut trace: Option<&mut TraceSink<'_>>,
+    ) {
         if let Some(open) = self.st.marker_open.clone()
             && open != id
         {

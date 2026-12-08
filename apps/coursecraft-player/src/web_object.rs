@@ -61,7 +61,7 @@ impl WebObjects {
     pub fn layout(&mut self, player: &Player<'_>, view: &SlideView, hide_overlays: bool) {
         // The start gate, drawer, and ended card draw over the page,
         // so every iframe hides while any of them is active.
-        if hide_overlays {
+        if hide_overlays || player.zoomed_object().is_some() {
             for frame in self.frames.values() {
                 layout_frame(&frame.element, frame.pdf_link.as_ref(), None);
             }

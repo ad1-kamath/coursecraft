@@ -116,6 +116,7 @@ impl<'c> Player<'c> {
         self.st.cue_held.clear();
         self.st.cue_layers.clear();
 
+        self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
         self.st.slide = idx;
         self.refresh_slide_cache();
@@ -415,6 +416,7 @@ impl<'c> Player<'c> {
             warn(out, "slide index out of range");
             return;
         };
+        self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
         self.st.slide = idx;
         self.refresh_slide_cache();
@@ -495,6 +497,7 @@ impl<'c> Player<'c> {
                 slide: slide.id.clone(),
             });
         }
+        self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
         self.st.slide = lb.base_slide;
         self.refresh_slide_cache();
