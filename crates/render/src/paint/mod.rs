@@ -1750,18 +1750,22 @@ fn paint_single_item(
             soft_edge,
             frame,
         } => 'image: {
-            let shape_kind = match frame {
+            let (shape_kind, effect_rect) = match frame {
                 Some(f) if f.kind == coursecraft_course::FrameKind::GradientRing => {
-                    ShapeKind::Ellipse
+                    let m = screen_rect.width().min(screen_rect.height());
+                    (
+                        ShapeKind::Ellipse,
+                        Rect::from_center_size(screen_rect.center(), egui::vec2(m, m)),
+                    )
                 }
-                Some(_) => ShapeKind::Rectangle,
-                None => shape.unwrap_or(ShapeKind::Rectangle),
+                Some(_) => (ShapeKind::Rectangle, screen_rect),
+                None => (shape.unwrap_or(ShapeKind::Rectangle), screen_rect),
             };
             let fx = picture_fx::fx_for(*soft_edge, reflection.as_ref(), scale, screen_rect.size());
             if let Some(shadow) = &item.shadow {
                 paint_shape_effect(
                     &item_painter,
-                    screen_rect,
+                    effect_rect,
                     shape_kind,
                     &[],
                     shadow.color,
@@ -1775,7 +1779,7 @@ fn paint_single_item(
             if let Some(glow) = &item.glow {
                 paint_shape_effect(
                     &item_painter,
-                    screen_rect,
+                    effect_rect,
                     shape_kind,
                     &[],
                     glow.color,

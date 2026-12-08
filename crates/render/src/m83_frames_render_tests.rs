@@ -89,16 +89,37 @@ fn the_content_rect_is_never_below_forty_percent_on_either_axis() {
             for thickness in [0.25, 1.0, 3.0, f32::NAN, 1.0e9] {
                 let outer = Rect::from_min_size(pos2(10.0, 20.0), egui::vec2(w, h));
                 let m = frame_metrics(kind, outer, thickness);
-                assert!(
-                    m.content.width() >= outer.width() * MIN_CONTENT_FRACTION - 1e-3,
-                    "{kind:?} {w}x{h} t{thickness}: {:?}",
-                    m.content
-                );
-                assert!(
-                    m.content.height() >= outer.height() * MIN_CONTENT_FRACTION - 1e-3,
-                    "{kind:?} {w}x{h} t{thickness}: {:?}",
-                    m.content
-                );
+                if kind == FrameKind::GradientRing {
+                    let min_side = outer.width().min(outer.height());
+                    assert!(
+                        (m.content.width() - m.content.height()).abs() < 1e-3,
+                        "{kind:?} {w}x{h} t{thickness}: {:?}",
+                        m.content
+                    );
+                    assert!(
+                        (m.content.center().x - outer.center().x).abs() < 1e-3
+                            && (m.content.center().y - outer.center().y).abs() < 1e-3,
+                        "{kind:?} {w}x{h} t{thickness}: {:?}",
+                        m.content
+                    );
+                    assert!(
+                        m.content.width() >= min_side * MIN_CONTENT_FRACTION - 1e-3
+                            && m.content.height() >= min_side * MIN_CONTENT_FRACTION - 1e-3,
+                        "{kind:?} {w}x{h} t{thickness}: {:?}",
+                        m.content
+                    );
+                } else {
+                    assert!(
+                        m.content.width() >= outer.width() * MIN_CONTENT_FRACTION - 1e-3,
+                        "{kind:?} {w}x{h} t{thickness}: {:?}",
+                        m.content
+                    );
+                    assert!(
+                        m.content.height() >= outer.height() * MIN_CONTENT_FRACTION - 1e-3,
+                        "{kind:?} {w}x{h} t{thickness}: {:?}",
+                        m.content
+                    );
+                }
                 assert!(outer.contains_rect(m.content.expand(-1e-3).intersect(m.content)));
                 assert_eq!(m.content, frame_content_rect(kind, outer, thickness));
             }
@@ -313,12 +334,173 @@ fn a_neon_frame_has_a_dark_plate_and_a_bright_line() {
 }
 
 #[test]
+fn gradient_ring_is_a_centred_circle_on_a_wide_frame() {
+    let c = course_on(
+        400,
+        280,
+        "#FFFFFF",
+        vec![object(
+            "p",
+            FrameKind::GradientRing,
+            50.0,
+            50.0,
+            300.0,
+            180.0,
+            json!({ "style": { "frame": { "accent": "#0080FF" } } }),
+        )],
+    );
+    let img = render(&c, 400);
+    // Outside the centred 180x180 circle (x in 110..290) stays white.
+    assert_eq!(px(&img, 60, 140), [255, 255, 255]);
+    assert_eq!(px(&img, 340, 140), [255, 255, 255]);
+    // On the ring itself (radius 90, inner 83.7 around centre 200,140 -> x = 113).
+    let ring = px(&img, 113, 140);
+    assert_ne!(ring, [255, 255, 255]);
+    assert!(ring[2] > ring[0], "ring should be coloured: {ring:?}");
+}
+
+#[test]
+fn tape_corners_draws_warm_translucent_tape_over_the_top_corners() {
+    let c = course(
+        400,
+        300,
+        vec![object(
+            "p",
+            FrameKind::TapeCorners,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({ "style": { "frame": { "accent": "#0040FF" } } }),
+        )],
+    );
+    let img = render(&c, 400);
+    // Tape centre at (54, 54): warm off-white tinted lightly with accent, not saturated blue.
+    let tape = px(&img, 54, 54);
+    assert!(
+        tape[0] > 130 && tape[1] > 130,
+        "tape should be warm translucent off-white: {tape:?}"
+    );
+    // Tape also covers the top-left corner of the photo at (60, 58).
+    let plain = course(
+        400,
+        300,
+        vec![json!({
+            "id": "p", "frame": { "x": 50, "y": 50, "w": 300, "h": 200 },
+            "kind": { "type": "image", "src": SAMPLE_PICTURE_KEY, "alt": "Sample" }
+        })],
+    );
+    let plain_img = render(&plain, 400);
+    assert_ne!(px(&img, 60, 58), px(&plain_img, 60, 58));
+}
+
+#[test]
+fn photo_stack_back_prints_peek_out_on_two_sides() {
+    let c = course_on(
+        400,
+        300,
+        "#E4E9F0",
+        vec![object(
+            "p",
+            FrameKind::PhotoStack,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({}),
+        )],
+    );
+    let img = render(&c, 400);
+    let bg = [228, 233, 240];
+    // Front card spans (66, 66)..(334, 234). Back cards should peek out on left/top and right/bottom.
+    assert_ne!(px(&img, 62, 150), bg, "left peek");
+    assert_ne!(px(&img, 150, 63), bg, "top peek");
+    assert_ne!(px(&img, 338, 150), bg, "right peek");
+    assert_ne!(px(&img, 200, 238), bg, "bottom peek");
+}
+
+#[test]
+fn soft_card_has_a_visible_subtle_shadow_below_the_card() {
+    let c = course_on(
+        400,
+        300,
+        "#FFFFFF",
+        vec![object(
+            "p",
+            FrameKind::SoftCard,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({}),
+        )],
+    );
+    let img = render(&c, 400);
+    let shadow = px(&img, 200, 258);
+    assert!(
+        shadow[0] < 248 && shadow[0] > 180,
+        "expected subtle visible shadow below card: {shadow:?}"
+    );
+}
+
+#[test]
+fn neon_has_visible_wide_accent_glow_and_bright_inner_line() {
+    let c = course_on(
+        400,
+        300,
+        "#FFFFFF",
+        vec![object(
+            "p",
+            FrameKind::Neon,
+            50.0,
+            50.0,
+            300.0,
+            200.0,
+            json!({ "style": { "frame": { "accent": "#00E0FF" } } }),
+        )],
+    );
+    let img = render(&c, 400);
+    let halo = px(&img, 44, 150);
+    assert!(
+        halo[0] < 252 && halo[2] > halo[0],
+        "expected wide tinted glow outside plate: {halo:?}"
+    );
+    let core = (56..68)
+        .map(|x| px(&img, x, 150))
+        .max_by_key(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]))
+        .expect("pixels");
+    assert!(
+        core[0] > 140 && core[2] > 230,
+        "expected bright inner core line: {core:?}"
+    );
+}
+
+fn classic_object(id: &str, x: f32, y: f32, w: f32, h: f32, style: Value) -> Value {
+    let mut obj = json!({
+        "id": id,
+        "frame": { "x": x, "y": y, "w": w, "h": h },
+        "kind": { "type": "image", "src": SAMPLE_PICTURE_KEY, "alt": "Sample" }
+    });
+    if let Some(src) = style.as_object() {
+        for (k, v) in src {
+            if k == "shadow" || k == "glow" {
+                obj[k] = v.clone();
+            } else {
+                obj["kind"][k] = v.clone();
+            }
+        }
+    }
+    obj
+}
+
+#[test]
 fn the_contact_sheet_is_written_when_asked() {
     let Ok(path) = std::env::var("COURSECRAFT_FRAME_SHEET") else {
         return;
     };
     let (cw, ch, gap) = (240.0_f32, 170.0_f32, 40.0_f32);
     let mut objects = Vec::new();
+    // Rows 1-3: all 18 Designer frames.
     for (i, kind) in FrameKind::ALL.iter().enumerate() {
         let (col, row) = ((i % 6) as f32, (i / 6) as f32);
         objects.push(object(
@@ -331,8 +513,48 @@ fn the_contact_sheet_is_written_when_asked() {
             json!({}),
         ));
     }
-    // Row 4: awkward cases.
-    let y = gap + 3.0 * (ch + gap);
+    // Rows 4-5: the 12 Classic row styles.
+    let accent = "#2B6CB0";
+    let classics = [
+        json!({
+            "outline": { "color": "#FFFFFF", "width": 10.0 },
+            "shadow": { "color": "#00000059", "offset_x": 0.0, "offset_y": 3.0, "blur": 9.0 }
+        }),
+        json!({ "outline": { "color": "#1B1B1F", "width": 18.0 } }),
+        json!({ "soft_edge": 24.0 }),
+        json!({
+            "shape": "rounded_rectangle",
+            "reflection": { "size": 0.45, "opacity": 0.45, "gap": 4.0, "blur": 0.0 }
+        }),
+        json!({ "shape": "ellipse", "soft_edge": 22.0 }),
+        json!({ "shadow": { "color": "#00000066", "offset_x": 6.0, "offset_y": 6.0, "blur": 10.0 } }),
+        json!({ "shadow": { "color": "#00000073", "offset_x": 0.0, "offset_y": 0.0, "blur": 24.0 } }),
+        json!({ "outline": { "color": "#333333", "width": 6.0, "dash": "dash" } }),
+        json!({ "glow": { "color": accent, "size": 16.0 } }),
+        json!({
+            "shape": "rounded_rectangle",
+            "outline": { "color": accent, "width": 6.0 }
+        }),
+        json!({
+            "shape": "ellipse",
+            "outline": { "color": "#FFFFFF", "width": 10.0 },
+            "shadow": { "color": "#00000059", "offset_x": 0.0, "offset_y": 4.0, "blur": 12.0 }
+        }),
+        json!({ "reflection": { "size": 0.5, "opacity": 0.5, "gap": 0.0, "blur": 0.0 } }),
+    ];
+    for (i, style) in classics.into_iter().enumerate() {
+        let (col, row) = ((i % 6) as f32, 3.0 + (i / 6) as f32);
+        objects.push(classic_object(
+            &format!("cl{i}"),
+            gap + col * (cw + gap),
+            gap + row * (ch + gap),
+            cw,
+            ch,
+            style,
+        ));
+    }
+    // Row 6: awkward cases.
+    let y = gap + 5.0 * (ch + gap);
     let cases: [(FrameKind, f32, f32, f32, Value); 6] = [
         (
             FrameKind::InstantPhoto,
@@ -370,7 +592,7 @@ fn the_contact_sheet_is_written_when_asked() {
             extra,
         ));
     }
-    let c = course_on(1720, 1000, "#E4E9F0", objects);
+    let c = course_on(1720, 1340, "#E4E9F0", objects);
     let img = render(&c, 3440);
     std::fs::write(path, encode_png(&img).expect("png")).expect("write");
 }

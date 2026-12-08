@@ -233,6 +233,12 @@ impl<'a> FramePainter<'a> {
         self.metrics.unit
     }
 
+    fn ring_square(&self) -> Rect {
+        let o = self.metrics.outer;
+        let m = o.width().min(o.height());
+        Rect::from_center_size(o.center(), vec2(m, m))
+    }
+
     fn ink(&self, c: Color32) -> Color32 {
         apply_dim(c, self.dimmed, self.opacity)
     }
@@ -430,19 +436,20 @@ impl<'a> FramePainter<'a> {
                 );
             }
             FrameKind::GradientRing => {
-                let o_c = ellipse_contour(o);
+                let sq = self.ring_square();
+                let o_c = ellipse_contour(sq);
                 self.soft_poly(
                     &o_c,
                     Color32::from_black_alpha(46),
                     (0.0, 0.015 * u),
                     0.05 * u,
                 );
-                let inner = ellipse_contour(o.shrink(0.035 * u));
+                let inner = ellipse_contour(sq.shrink(0.035 * u));
                 let (a, b) = (self.accent, hue_shift(self.accent, 40.0));
                 let angle = 40.0_f32.to_radians();
                 let dir = vec2(angle.cos(), angle.sin());
-                let half = o.size().dot(dir.abs()) * 0.5;
-                let centre = o.center();
+                let half = sq.size().dot(dir.abs()) * 0.5;
+                let centre = sq.center();
                 self.gradient(&[o_c, inner.clone()], move |(x, y)| {
                     let t =
                         ((vec2(x - centre.x, y - centre.y).dot(dir)) / half.max(1e-3)) * 0.5 + 0.5;
@@ -471,36 +478,40 @@ impl<'a> FramePainter<'a> {
                 let r = 0.02 * u;
                 self.drop_shadow(o, r, 0.34);
                 self.fill(&[rrect(o, [r; 4])], rgb(0xFFFFFF));
-                let title = Rect::from_min_size(o.min, vec2(o.width(), 0.075 * u + 0.006 * u));
-                self.vgradient(&[rrect(title, [r, r, 0.0, 0.0])], lighten(bar, 0.4), bar);
+                let title = Rect::from_min_size(o.min, vec2(o.width(), 0.075 * u));
+                self.vgradient(
+                    &[rrect(title, [r, r, 0.0, 0.0])],
+                    lighten(bar, 0.15),
+                    darken(bar, 0.04),
+                );
                 let sep = Rect::from_min_size(
                     pos2(o.min.x, title.max.y - self.hair(0.0)),
                     vec2(o.width(), self.hair(0.0)),
                 );
                 self.fill(&[rect_contour(sep)], Color32::from_black_alpha(26));
-                let cy = o.min.y + 0.0375 * u + 0.003 * u;
+                let cy = o.min.y + 0.0375 * u;
                 for (i, col) in [0xE5675F, 0xF1BE4F, 0x61C454].into_iter().enumerate() {
-                    let cx = o.min.x + 0.04 * u + i as f32 * 0.036 * u;
-                    let dot = Rect::from_center_size(pos2(cx, cy), vec2(0.024 * u, 0.024 * u));
+                    let cx = o.min.x + 0.038 * u + i as f32 * 0.038 * u;
+                    let dot = Rect::from_center_size(pos2(cx, cy), vec2(0.026 * u, 0.026 * u));
                     self.fill(&[ellipse_contour(dot)], rgb(col));
                 }
-                let left = o.min.x + 0.17 * u;
-                let right = o.max.x - 0.04 * u;
+                let left = o.min.x + 0.165 * u;
+                let right = o.max.x - 0.035 * u;
                 if right - left > 0.12 * u {
                     let pill =
-                        Rect::from_min_max(pos2(left, cy - 0.016 * u), pos2(right, cy + 0.016 * u));
-                    self.fill_rect(pill, 0.016 * u, rgb(0xFFFFFF));
+                        Rect::from_min_max(pos2(left, cy - 0.022 * u), pos2(right, cy + 0.022 * u));
+                    self.fill_rect(pill, 0.022 * u, rgb(0xFFFFFF));
                     self.stroke_rect_in(
                         pill,
-                        0.016 * u,
+                        0.022 * u,
                         Color32::from_black_alpha(26),
                         self.hair(0.0),
                     );
                     let text = Rect::from_min_size(
-                        pos2(pill.min.x + 0.02 * u, cy - 0.004 * u),
-                        vec2(((pill.width() - 0.04 * u) * 0.4).max(0.0), 0.008 * u),
+                        pos2(pill.min.x + 0.02 * u, cy - 0.005 * u),
+                        vec2(((pill.width() - 0.04 * u) * 0.4).max(0.0), 0.010 * u),
                     );
-                    self.fill_rect(text, 0.004 * u, rgb(0xC7CBD1));
+                    self.fill_rect(text, 0.005 * u, rgb(0xC7CBD1));
                 }
             }
             FrameKind::Laptop => {
@@ -618,9 +629,16 @@ impl<'a> FramePainter<'a> {
                     lighten(plate, 0.08),
                     darken(plate, 0.1),
                 );
+                self.soft_rect(
+                    o.shrink(0.02 * u),
+                    r,
+                    with_alpha(self.accent, 0.42),
+                    (0.0, 0.0),
+                    0.08 * u,
+                );
                 // Glow: wide, faint strokes round the outer line.
                 let line = o.shrink(0.04 * u);
-                for (w, a) in [(0.06, 0.05), (0.04, 0.09), (0.024, 0.16), (0.012, 0.3)] {
+                for (w, a) in [(0.085, 0.12), (0.055, 0.22), (0.032, 0.36), (0.016, 0.55)] {
                     self.stroke(
                         &[rrect(line, [0.03 * u; 4])],
                         with_alpha(self.accent, a),
@@ -661,16 +679,16 @@ impl<'a> FramePainter<'a> {
                 self.soft_rect(
                     o,
                     r,
-                    Color32::from_black_alpha(46),
-                    (0.0, 0.04 * u),
-                    0.08 * u,
+                    Color32::from_black_alpha(66),
+                    (0.0, 0.05 * u),
+                    0.10 * u,
                 );
                 self.soft_rect(
                     o,
                     r,
-                    Color32::from_black_alpha(30),
-                    (0.0, 0.006 * u),
-                    0.014 * u,
+                    Color32::from_black_alpha(38),
+                    (0.0, 0.01 * u),
+                    0.024 * u,
                 );
                 self.fill(&[rrect(o, [r; 4])], self.colour.unwrap_or(rgb(0xFFFFFF)));
             }
@@ -704,9 +722,9 @@ impl<'a> FramePainter<'a> {
             }
             FrameKind::TapeCorners => {
                 self.stroke_rect_in(c, 0.0, Color32::from_black_alpha(26), self.hair(0.0));
-                let tape = self.colour.map_or(self.accent, |_| self.accent);
-                self.paint_tape(o.left_top() + vec2(0.012 * u, 0.012 * u), -38.0, tape);
-                self.paint_tape(o.right_top() + vec2(-0.012 * u, 0.012 * u), 38.0, tape);
+                let paper_tape = mix(rgb(0xF5F0E1), self.accent, 0.18);
+                self.paint_tape(o.left_top() + vec2(0.02 * u, 0.02 * u), -38.0, paper_tape);
+                self.paint_tape(o.right_top() + vec2(-0.02 * u, 0.02 * u), 38.0, paper_tape);
             }
             FrameKind::PhotoStack => {
                 self.stroke_rect_in(c, 0.0, Color32::from_black_alpha(30), self.hair(0.0));
@@ -752,15 +770,18 @@ impl<'a> FramePainter<'a> {
                 self.stroke_rect_in(c, 0.0, Color32::from_black_alpha(20), self.hair(0.0));
             }
             FrameKind::Neon => {
-                let core = lighten(self.accent, 0.45);
                 let outer = o.shrink(0.04 * u);
-                let inner = o.shrink(0.052 * u);
-                let w = (0.007 * u).max(1.5 / self.ppp);
-                self.stroke(&[rrect(outer, [0.03 * u; 4])], core, w);
+                let inner = o.shrink(0.055 * u);
+                let w = (0.008 * u).max(1.5 / self.ppp);
+                self.stroke(
+                    &[rrect(outer, [0.03 * u; 4])],
+                    lighten(self.accent, 0.50),
+                    w,
+                );
                 self.stroke(
                     &[rrect(inner, [0.02 * u; 4])],
-                    with_alpha(core, 0.8),
-                    w * 0.8,
+                    lighten(self.accent, 0.78),
+                    w * 0.75,
                 );
             }
             FrameKind::TornPaper => {
@@ -782,15 +803,15 @@ impl<'a> FramePainter<'a> {
     fn paint_stack(&self) {
         let o = self.metrics.outer;
         let u = self.u();
-        let card = o.shrink(0.07 * u);
+        let card = o.shrink(0.08 * u);
         let paper = self.colour.unwrap_or(rgb(0xFFFFFF));
         let (cw, ch) = (card.width(), card.height());
         let lean = |deg: f32, shift: (f32, f32), tone: f32| {
             let (s, c) = deg.to_radians().sin_cos();
             let (bw, bh) = (cw * c.abs() + ch * s.abs(), cw * s.abs() + ch * c.abs());
             #[allow(clippy::manual_clamp)] // min/max drop a NaN, clamp would keep it
-            let fit = ((o.width() - 0.02 * u) / bw)
-                .min((o.height() - 0.02 * u) / bh)
+            let fit = ((o.width() - 0.01 * u) / bw)
+                .min((o.height() - 0.01 * u) / bh)
                 .min(1.0)
                 .max(0.1);
             let poly = rotated_rect(
@@ -811,8 +832,8 @@ impl<'a> FramePainter<'a> {
             );
             self.stroke(&[poly], Color32::from_black_alpha(20), self.hair(0.0));
         };
-        lean(-4.0, (-0.004, 0.002), 0.35);
-        lean(3.0, (0.004, 0.004), 0.12);
+        lean(-4.0, (-0.036, -0.022), 0.35);
+        lean(3.0, (0.036, 0.026), 0.12);
         self.drop_shadow(card, 0.0, 0.3);
         self.fill(&[rect_contour(card)], paper);
         self.stroke(
@@ -824,9 +845,9 @@ impl<'a> FramePainter<'a> {
 
     fn paint_tape(&self, at: Pos2, degrees: f32, colour: Color32) {
         let u = self.u();
-        let (len, wid) = (0.28 * u, 0.085 * u);
+        let (len, wid) = (0.28 * u, 0.09 * u);
         let teeth = 6usize;
-        let tooth = 0.007 * u;
+        let tooth = 0.008 * u;
         let (s, c) = degrees.to_radians().sin_cos();
         let to_world = |x: f32, y: f32| (at.x + x * c - y * s, at.y + x * s + y * c);
         let mut poly: Vec<Pt> = Vec::new();
@@ -847,20 +868,16 @@ impl<'a> FramePainter<'a> {
         }
         self.soft_poly(
             &poly,
-            Color32::from_black_alpha(34),
+            Color32::from_black_alpha(28),
             (0.0, 0.006 * u),
             0.014 * u,
         );
-        self.fill(std::slice::from_ref(&poly), with_alpha(colour, 0.55));
-        // A light centre stripe makes it read as glossy tape.
-        let stripe = vec![
-            to_world(-len * 0.5, -wid * 0.12),
-            to_world(len * 0.5, -wid * 0.12),
-            to_world(len * 0.5, wid * 0.12),
-            to_world(-len * 0.5, wid * 0.12),
-        ];
-        self.fill(&[stripe], Color32::from_white_alpha(34));
-        self.stroke(&[poly], with_alpha(colour, 0.35), self.hair(0.0));
+        self.fill(std::slice::from_ref(&poly), with_alpha(colour, 0.50));
+        self.stroke(
+            &[poly],
+            with_alpha(darken(colour, 0.22), 0.28),
+            self.hair(0.0),
+        );
     }
 
     /// The scalloped outline of the stamp paper.

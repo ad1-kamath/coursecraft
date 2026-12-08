@@ -44,11 +44,11 @@ fn insets(kind: FrameKind, landscape: bool) -> [f32; 4] {
         FrameKind::InstantPhoto => [0.05, 0.05, 0.05, 0.18],
         FrameKind::GalleryMat => [0.11, 0.11, 0.11, 0.11],
         FrameKind::TapeCorners => [0.03, 0.03, 0.03, 0.03],
-        FrameKind::PhotoStack => [0.10, 0.10, 0.10, 0.10],
+        FrameKind::PhotoStack => [0.11, 0.11, 0.11, 0.11],
         FrameKind::OffsetBlock => [0.0, 0.0, 0.06, 0.06],
         FrameKind::GradientRing => [0.055, 0.055, 0.055, 0.055],
         FrameKind::Sticker => [0.045, 0.045, 0.045, 0.045],
-        FrameKind::BrowserWindow => [0.006, 0.081, 0.006, 0.006],
+        FrameKind::BrowserWindow => [0.006, 0.075, 0.006, 0.006],
         FrameKind::Laptop => [0.07, 0.04, 0.07, 0.10],
         FrameKind::Phone if landscape => [0.05, 0.035, 0.05, 0.035],
         FrameKind::Phone => [0.035, 0.05, 0.035, 0.05],
@@ -83,16 +83,25 @@ pub fn frame_metrics(kind: FrameKind, rect: Rect, thickness: f32) -> FrameMetric
     let (across, down) = ((l + r) * raw, (t + b) * raw);
     let room = 1.0 - MIN_CONTENT_FRACTION;
     let mut thin = 1.0_f32;
-    if across > room * w {
-        thin = thin.min(room * w / across);
+    let (box_rect, bw, bh) = if kind == FrameKind::GradientRing {
+        (
+            Rect::from_center_size(rect.center(), egui::vec2(m, m)),
+            m,
+            m,
+        )
+    } else {
+        (rect, w, h)
+    };
+    if across > room * bw {
+        thin = thin.min(room * bw / across);
     }
-    if down > room * h {
-        thin = thin.min(room * h / down);
+    if down > room * bh {
+        thin = thin.min(room * bh / down);
     }
     let unit = raw * thin;
     let content = Rect::from_min_max(
-        pos2(rect.min.x + l * unit, rect.min.y + t * unit),
-        pos2(rect.max.x - r * unit, rect.max.y - b * unit),
+        pos2(box_rect.min.x + l * unit, box_rect.min.y + t * unit),
+        pos2(box_rect.max.x - r * unit, box_rect.max.y - b * unit),
     );
     FrameMetrics {
         content,
