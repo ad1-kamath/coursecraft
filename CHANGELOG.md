@@ -2,7 +2,15 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.9.1
+
+Picture styles with 18 designer frames, picture adjustments and effects, full bullets and numbering, zoomable pictures, button icons and button sets, PowerPoint picture import, and rebuilding slides from packages published from Storyline. Thanks to Luca for the published-package import and the animation fixes.
+
+**Downloads**
+- macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
+- Windows: `-windows-x64-setup.exe` to install, or `-windows-x64-portable.zip` to run without installing. On a Windows PC with an Arm processor, use `-windows-arm64-setup.exe` or `-windows-arm64-portable.zip` instead: they run natively.
+- Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
+- `SHA256SUMS.txt` to check your download.
 
 **Import**
 - PowerPoint: picture import now preserves brightness and contrast (`a:lum`), greyscale and duotone recolour (`a:grayscl`, `a:duotone`), soft edges, reflections, shadows, glows, picture shapes and border outlines, and reports 3D picture effects (`a:scene3d`, `a:sp3d`) as left out.
