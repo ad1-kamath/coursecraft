@@ -1,4 +1,4 @@
-use super::{parse_srt, tidy_cues, to_webvtt};
+use super::{parse_srt, tidy_cues, to_srt, to_webvtt};
 use crate::webvtt::{CaptionError, Cue, MAX_INPUT_BYTES, parse_webvtt};
 
 fn cue(start_ms: u64, end_ms: u64, text: &str) -> Cue {
@@ -112,4 +112,31 @@ fn a_huge_line_of_open_angle_brackets_is_read_in_linear_time() {
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
     assert_eq!(cues.len(), 1);
     assert!(cues.first().is_some_and(|c| c.text.starts_with("<<<<")));
+}
+
+#[test]
+fn m85_s6_to_srt_roundtrip_and_skips_empty_cues() {
+    let cues = vec![
+        cue(1_000, 1_000, "zero length"),
+        cue(1_500, 1_000, "reversed"),
+        cue(500, 1_200, "   \n  "),
+        cue(1_000, 2_500, "Hello\nworld"),
+        cue(3_723_004, 3_800_000, "a <b> & c\n\n--> next"),
+    ];
+    let srt = to_srt(&cues);
+    assert_eq!(
+        srt,
+        "1\n00:00:01,000 --> 00:00:02,500\nHello\nworld\n\n\
+         2\n01:02:03,004 --> 01:03:20,000\na &lt;b&gt; &amp; c\n--&gt; next\n\n"
+    );
+
+    let tidy = vec![
+        cue(1_000, 2_500, "Hello\nworld"),
+        cue(3_723_004, 3_800_000, "a <b> & c\n--> next"),
+    ];
+    assert_eq!(
+        parse_srt(to_srt(&tidy).as_bytes()),
+        parse_webvtt(to_webvtt(&tidy).as_bytes())
+    );
+    assert_eq!(parse_srt(to_srt(&tidy).as_bytes()), Ok(tidy));
 }

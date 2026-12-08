@@ -154,7 +154,7 @@ Counted from the tables below; recount when a row changes.
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
-| Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions` | 🟡 | M40 |
+| Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
 | AI audio (sound effects, music) | — | ⛔ | M43 |
 | Audio options dialog | — | 🟡 | M40 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |

@@ -460,7 +460,13 @@ pub enum ContextOp {
     VideoEditor,
     /// Video Tools / Audio Tools › Compression ▾.
     MediaCompression,
+    /// Open the Closed Captions editor for the selected audio or video clip.
+    EditCaptions,
     ImportCaptions,
+    /// Export closed captions as WebVTT or SRT.
+    ExportCaptions,
+    /// Remove closed captions from the selected audio or video clip.
+    DeleteCaptions,
     TableHeaderRow,
     TableBandedRows,
     /// Shading: the last colour on the selected cell (or the whole table).
@@ -588,6 +594,8 @@ pub enum UiMenu {
     ChangeShape,
     /// Video Tools / Audio Tools › Compression ▾.
     MediaCompression,
+    /// Video Tools / Audio Tools › Export Captions ▾.
+    ExportCaptions,
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
@@ -3391,16 +3399,49 @@ const VIDEO_OPTIONS: &[Group] = &[
         id: "video_captions",
         label: "Closed Captions",
         launcher: None,
-        items: &[helped(
-            item(
-                "video_opt.captions",
-                "Import Captions",
-                Icon::Subtitles,
-                Large,
-                ctx(ContextOp::ImportCaptions),
+        items: &[
+            helped(
+                item(
+                    "video_opt.captions",
+                    "Add Captions",
+                    Icon::Subtitles,
+                    Large,
+                    ctx(ContextOp::EditCaptions),
+                ),
+                "Add or edit closed captions for this clip.",
             ),
-            "Add captions from a WebVTT or SRT file.",
-        )],
+            helped(
+                item(
+                    "video_opt.import_captions",
+                    "Import Captions",
+                    Icon::UploadSimple,
+                    Small,
+                    ctx(ContextOp::ImportCaptions),
+                ),
+                "Add captions from a WebVTT or SRT file.",
+            ),
+            helped(
+                split(
+                    "video_opt.export_captions",
+                    "Export Captions",
+                    Icon::Export,
+                    SmallSplit,
+                    ctx(ContextOp::ExportCaptions),
+                    Menu::Ui(UiMenu::ExportCaptions),
+                ),
+                "Save captions as a WebVTT or SRT file.",
+            ),
+            helped(
+                item(
+                    "video_opt.delete_captions",
+                    "Delete Captions",
+                    Icon::Trash,
+                    Small,
+                    ctx(ContextOp::DeleteCaptions),
+                ),
+                "Remove closed captions from this clip.",
+            ),
+        ],
     },
     PUBLISH,
 ];
@@ -3477,16 +3518,49 @@ const AUDIO_OPTIONS: &[Group] = &[
         id: "audio_captions",
         label: "Closed Captions",
         launcher: None,
-        items: &[helped(
-            item(
-                "audio_opt.captions",
-                "Import Captions",
-                Icon::Subtitles,
-                Large,
-                ctx(ContextOp::ImportCaptions),
+        items: &[
+            helped(
+                item(
+                    "audio_opt.captions",
+                    "Add Captions",
+                    Icon::Subtitles,
+                    Large,
+                    ctx(ContextOp::EditCaptions),
+                ),
+                "Add or edit closed captions for this clip.",
             ),
-            "Add captions from a WebVTT or SRT file.",
-        )],
+            helped(
+                item(
+                    "audio_opt.import_captions",
+                    "Import Captions",
+                    Icon::UploadSimple,
+                    Small,
+                    ctx(ContextOp::ImportCaptions),
+                ),
+                "Add captions from a WebVTT or SRT file.",
+            ),
+            helped(
+                split(
+                    "audio_opt.export_captions",
+                    "Export Captions",
+                    Icon::Export,
+                    SmallSplit,
+                    ctx(ContextOp::ExportCaptions),
+                    Menu::Ui(UiMenu::ExportCaptions),
+                ),
+                "Save captions as a WebVTT or SRT file.",
+            ),
+            helped(
+                item(
+                    "audio_opt.delete_captions",
+                    "Delete Captions",
+                    Icon::Trash,
+                    Small,
+                    ctx(ContextOp::DeleteCaptions),
+                ),
+                "Remove closed captions from this clip.",
+            ),
+        ],
     },
     PUBLISH,
 ];

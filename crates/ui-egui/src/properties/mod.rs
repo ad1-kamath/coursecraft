@@ -4699,6 +4699,7 @@ fn show_object_properties(
     let mut edit_audio_requested = false;
     let mut edit_video_requested = false;
     let mut replace_video_requested = false;
+    let mut edit_captions_requested = false;
     let mut pick_captions_requested = false;
     let mut generate_captions_requested = false;
     let mut reset_natural_size_src: Option<String> = None;
@@ -5860,6 +5861,7 @@ fn show_object_properties(
                     &obj.id,
                     captions,
                     caption_source_ok,
+                    &mut edit_captions_requested,
                     &mut pick_captions_requested,
                     &mut generate_captions_requested,
                     &mut action_to_run,
@@ -5950,6 +5952,7 @@ fn show_object_properties(
                     &obj.id,
                     captions,
                     caption_source_ok,
+                    &mut edit_captions_requested,
                     &mut pick_captions_requested,
                     &mut generate_captions_requested,
                     &mut action_to_run,
@@ -6763,6 +6766,9 @@ fn show_object_properties(
         reset_natural_size_src,
         actions_to_run,
     );
+    if edit_captions_requested && let Some(object) = editor.selection.object.clone() {
+        editor.open_captions_editor(&editor.selection.slide.clone(), &object);
+    }
     if generate_captions_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_captions_dialog(&editor.selection.slide.clone(), &object);
     }

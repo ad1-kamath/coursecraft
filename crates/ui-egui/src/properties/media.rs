@@ -301,6 +301,7 @@ pub(super) fn show_captions_row(
     obj_id: &str,
     captions: &Option<String>,
     can_generate: bool,
+    edit_requested: &mut bool,
     pick_requested: &mut bool,
     generate_requested: &mut bool,
     action: &mut Option<(&'static str, Json)>,
@@ -313,6 +314,9 @@ pub(super) fn show_captions_row(
     // Wrapped, so a long file name can't push the buttons off the panel.
     ui.horizontal_wrapped(|ui| {
         ui.label(label);
+        if ui.button(tl!("Edit…")).clicked() {
+            *edit_requested = true;
+        }
         if ui.button(tl!("Choose…")).clicked() {
             *pick_requested = true;
         }

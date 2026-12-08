@@ -89,6 +89,7 @@ pub mod media_library;
 mod media_store;
 pub use media_store::MediaStore;
 pub mod audio_editor;
+pub mod captions_editor;
 pub mod focus_order;
 pub mod menu;
 pub mod outline;
@@ -345,6 +346,8 @@ mod m77_question_canvas_tests;
 mod m78_more_panels_tests;
 #[cfg(test)]
 mod m85_audio_editor_tests;
+#[cfg(test)]
+mod m85_captions_editor_tests;
 #[cfg(test)]
 mod m85_compression_tests;
 #[cfg(test)]
@@ -4504,6 +4507,9 @@ impl Editor {
 
         // Video Editor modal window
         video_editor::show_video_editor_window(self, ui.ctx());
+
+        // Closed Captions editor modal window
+        captions_editor::show_captions_editor_window(self, ui.ctx());
 
         // Translate with AI
         translate_ai::show_translate_window(self, ui.ctx(), &mut requests);

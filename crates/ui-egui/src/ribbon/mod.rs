@@ -1769,6 +1769,7 @@ fn control(
                         | spec::ContextOp::PictureEffects
                         | spec::ContextOp::ChangeShape
                         | spec::ContextOp::MediaCompression
+                        | spec::ContextOp::ExportCaptions
                 )
         )
     );
@@ -2414,6 +2415,7 @@ fn menu(
         Menu::Ui(UiMenu::PictureBorder) => crate::picture_style::border_menu(editor, ui),
         Menu::Ui(UiMenu::ChangeShape) => contextual::change_shape_menu(editor, ui),
         Menu::Ui(UiMenu::MediaCompression) => contextual::media_compression_menu(editor, ui),
+        Menu::Ui(UiMenu::ExportCaptions) => contextual::export_captions_menu(editor, ui),
         Menu::Ui(UiMenu::PictureEffects) => crate::picture_style::effects_menu(editor, ui),
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
         Menu::Ui(UiMenu::Panels) => more_panels_menu(editor, ui),

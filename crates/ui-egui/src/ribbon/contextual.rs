@@ -188,12 +188,41 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             ),
             "Select one picture, video or audio",
         ),
-        ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
+        ContextOp::EditCaptions | ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
                 kind,
                 Some(ObjectKind::Video { .. } | ObjectKind::Audio { .. })
             ),
             "Select one video or audio",
+        ),
+        ContextOp::ExportCaptions => need(
+            one(editor).is_some_and(|(_, o)| match &o.kind {
+                ObjectKind::Video {
+                    captions: Some(src),
+                    ..
+                }
+                | ObjectKind::Audio {
+                    captions: Some(src),
+                    ..
+                } => editor.media_contains(src),
+                _ => false,
+            }),
+            "Select one video or audio that has captions",
+        ),
+        ContextOp::DeleteCaptions => need(
+            one(editor).is_some_and(|(_, o)| {
+                matches!(
+                    &o.kind,
+                    ObjectKind::Video {
+                        captions: Some(_),
+                        ..
+                    } | ObjectKind::Audio {
+                        captions: Some(_),
+                        ..
+                    }
+                )
+            }),
+            "Select one video or audio that has captions",
         ),
         ContextOp::AudioEditor => need(
             one(editor).is_some_and(|(_, o)| {
@@ -998,6 +1027,24 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
                 editor.open_video_editor(&sid, &oid);
             }
         }
+        ContextOp::EditCaptions => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                editor.open_captions_editor(&sid, &oid);
+            }
+        }
+        ContextOp::ExportCaptions => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                crate::captions_editor::export_captions(editor, &sid, &oid, false);
+            }
+        }
+        ContextOp::DeleteCaptions => {
+            if let Some((slide, o)) = one(editor) {
+                let (sid, oid) = (slide.id.clone(), o.id.clone());
+                crate::captions_editor::delete_captions(editor, &sid, &oid);
+            }
+        }
         ContextOp::IconChange => {
             if let Some((slide, o)) = one(editor) {
                 let (slide, o) = (slide.id.clone(), o.clone());
@@ -1522,6 +1569,22 @@ pub fn media_compression_menu(editor: &mut Editor, ui: &mut Ui) {
             }
             ui.close();
         }
+    }
+}
+
+/// Video Tools / Audio Tools › Export Captions ▾.
+pub fn export_captions_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    if ui.button(crate::tl!("Export as WebVTT (.vtt)")).clicked() {
+        crate::captions_editor::export_captions(editor, &slide_id, &obj_id, false);
+        ui.close();
+    }
+    if ui.button(crate::tl!("Export as SRT (.srt)")).clicked() {
+        crate::captions_editor::export_captions(editor, &slide_id, &obj_id, true);
+        ui.close();
     }
 }
 
