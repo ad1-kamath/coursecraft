@@ -167,6 +167,7 @@ fn video(id: &str, autoplay: bool, captions: Option<&str>) -> Object {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
         (0.0, 0.0, 400.0, 300.0),
     )

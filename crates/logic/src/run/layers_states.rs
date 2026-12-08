@@ -111,7 +111,7 @@ impl<'c> Player<'c> {
                 });
                 self.clear_try_again_if_needed(&other, out);
             }
-            self.clear_stale_marker();
+            self.clear_stale_marker(out);
         }
         // `slide.layers` runs back to front, and visible layers stay in that
         // authored order however they were shown. Insert this id in its place
@@ -151,7 +151,7 @@ impl<'c> Player<'c> {
         }
         self.st.visible_layers.insert(at, id.to_owned());
         self.st.layer_clocks.insert(id.to_owned(), clock);
-        self.clear_stale_marker();
+        self.clear_stale_marker(out);
         self.seed_cues(layer.objects.iter());
         out.push(Effect::LayerShown {
             layer: id.to_owned(),
@@ -172,7 +172,7 @@ impl<'c> Player<'c> {
             self.save_layer_clock(id);
             self.st.layer_clocks.remove(id);
             self.stop_layer_media(id, out);
-            self.clear_stale_marker();
+            self.clear_stale_marker(out);
             out.push(Effect::LayerHidden {
                 layer: id.to_owned(),
             });
@@ -218,13 +218,19 @@ impl<'c> Player<'c> {
         }
     }
 
-    /// Silently clear `marker_open` if the open marker is no longer live or is
-    /// disabled, so Escape is never captured by an invisible or disabled marker.
-    pub(super) fn clear_stale_marker(&mut self) {
+    /// Silently clear `marker_open` and `zoom`, and close `video_window` if any
+    /// is no longer live or clickable, so Escape is never captured by an invisible
+    /// or disabled overlay.
+    pub(super) fn clear_stale_marker(&mut self, out: &mut Vec<Effect>) {
         if let Some(open) = self.st.zoom.clone()
             && !self.zoom_target_ok(&open)
         {
             self.st.zoom = None;
+        }
+        if let Some(open) = self.st.video_window.clone()
+            && !self.video_window_target_ok(&open)
+        {
+            self.drop_video_window(true, out);
         }
         if let Some(open) = self.st.marker_open.clone()
             && (!self.object_is_live(&open) || self.object_state(&open) == Some("disabled"))
@@ -255,7 +261,7 @@ impl<'c> Player<'c> {
                 return;
             }
             states.insert(group_id.clone(), state.to_owned());
-            self.clear_stale_marker();
+            self.clear_stale_marker(out);
             out.push(Effect::StateChanged {
                 object: group_id.clone(),
                 state: state.to_owned(),
@@ -282,7 +288,7 @@ impl<'c> Player<'c> {
             return;
         }
         states.insert(object.to_owned(), state.to_owned());
-        self.clear_stale_marker();
+        self.clear_stale_marker(out);
         out.push(Effect::StateChanged {
             object: object.to_owned(),
             state: state.to_owned(),

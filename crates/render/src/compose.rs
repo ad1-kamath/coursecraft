@@ -1956,6 +1956,7 @@ fn apply_runtime_media_state(item: &mut DrawItem, player: &Player<'_>, id: &str)
             Some(
                 MediaPlaybackState::PausedByTimeline
                     | MediaPlaybackState::PausedByPlayer
+                    | MediaPlaybackState::PausedByVideoWindow
                     | MediaPlaybackState::PausedAtCue
             )
         );

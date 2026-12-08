@@ -469,6 +469,9 @@ pub enum Input {
     /// Close the enlarged picture, if one is open. The close button, a click on
     /// the backdrop and Escape send this.
     CloseZoom,
+    /// Close the modal video window, if one is open. The close button, a click
+    /// on the backdrop and Escape send this.
+    CloseVideoWindow,
     /// Scroll a scrolling panel. `offset` is in slide pixels and is clamped to
     /// the panel's content.
     PanelScrolled {
@@ -522,6 +525,7 @@ pub enum MediaPlaybackState {
     Paused,
     PausedByTimeline,
     PausedByPlayer,
+    PausedByVideoWindow,
     /// A pausing cue stopped the video; it restarts from the cue.
     PausedAtCue,
 }
@@ -644,6 +648,14 @@ pub enum Effect {
     },
     /// The enlarged picture closed.
     ZoomClosed {
+        object: String,
+    },
+    /// A video with `new_window: true` opened in its modal overlay window.
+    VideoWindowOpened {
+        object: String,
+    },
+    /// The modal video window closed.
+    VideoWindowClosed {
         object: String,
     },
     QuestionAnswered {
@@ -1031,6 +1043,15 @@ pub struct PlayerState {
     /// picture stops being live. Never in suspend data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom: Option<String>,
+    /// Runtime-only: the video shown in a modal overlay window, if any.
+    /// Cleared on slide entry, lightbox open or close, restart and when the
+    /// video stops being clickable. Never in suspend data.
+    #[serde(skip)]
+    pub video_window: Option<String>,
+    /// Runtime-only: whether course background audio was playing when
+    /// `video_window` opened, so closing it resumes the background track.
+    #[serde(skip)]
+    pub video_window_paused_bg: bool,
     /// Runtime-only: scrolling panel id → scroll offset in slide pixels.
     /// Reset on slide entry and never in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1716,6 +1737,13 @@ impl<'c> Player<'c> {
         self.zoom_target_ok(id).then_some(id)
     }
 
+    /// The id of the video shown in a modal overlay window, if one is open and still live.
+    #[must_use]
+    pub fn video_window_object(&self) -> Option<&str> {
+        let id = self.st.video_window.as_deref()?;
+        self.video_window_target_ok(id).then_some(id)
+    }
+
     /// The current scroll offset of a scrolling panel, in slide pixels.
     #[must_use]
     pub fn panel_offset(&self, object: &str) -> f32 {
@@ -2215,6 +2243,7 @@ impl<'c> Player<'c> {
                 MediaPlaybackState::Paused
                     | MediaPlaybackState::PausedByTimeline
                     | MediaPlaybackState::PausedByPlayer
+                    | MediaPlaybackState::PausedByVideoWindow
                     | MediaPlaybackState::PausedAtCue
             )
         )
@@ -3072,6 +3101,8 @@ mod m76_restart_tests;
 mod m78a_tests;
 #[cfg(test)]
 mod m83c_tests;
+#[cfg(test)]
+mod m85_video_window_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

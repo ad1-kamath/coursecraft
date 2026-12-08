@@ -550,6 +550,7 @@ fn caption_files_survive_a_ccraft_round_trip_for_audio_and_video() {
                 cues: Vec::new(),
                 poster: None,
                 compression: None,
+                new_window: false,
             },
             "clip.vtt",
         ),

@@ -513,6 +513,7 @@ fn fixture_session() -> Session {
             }],
             poster: None,
             compression: None,
+            new_window: false,
         },
         Rect {
             x: 200.0,

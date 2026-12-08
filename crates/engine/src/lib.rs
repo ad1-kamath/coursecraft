@@ -997,6 +997,8 @@ mod m85_compression_tests;
 #[cfg(test)]
 mod m85_media_edit_tests;
 #[cfg(test)]
+mod m85_video_window_tests;
+#[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
 mod slide_uid_tests;

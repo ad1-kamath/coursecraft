@@ -995,6 +995,7 @@ fn skips_remote_http_and_https_sources() {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
         frame: Rect {
             x: 0.0,
@@ -1287,6 +1288,7 @@ fn course_with_audio_and_video_packaged_under_media() {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
         frame: Rect {
             x: 10.0,
@@ -1772,6 +1774,7 @@ fn missing_caption_file_fails_publish_for_audio_and_video() {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
     ] {
         let mut course = minimal_course("Missing captions");
@@ -1826,6 +1829,7 @@ fn caption_files_are_packaged_under_media_for_audio_and_video() {
                 cues: Vec::new(),
                 poster: None,
                 compression: None,
+                new_window: false,
             },
             "clip.vtt",
         ),
@@ -3602,6 +3606,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 cues: Vec::new(),
                 poster: None,
                 compression: None,
+                new_window: false,
             },
         ));
         run_expect_unsafe(&c, "vid-empty");
@@ -3619,6 +3624,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 cues: Vec::new(),
                 poster: None,
                 compression: None,
+                new_window: false,
             },
         ));
         run_expect_unsafe(&c, "vid-cap-empty");

@@ -473,14 +473,14 @@ impl<'c> Player<'c> {
                 return;
             }
             Input::Click { object } => {
-                if self.zoomed_object().is_some() {
-                    return; // the enlarged picture is modal: the slide takes no clicks
+                if self.zoomed_object().is_some() || self.video_window_object().is_some() {
+                    return; // modal overlay: the slide takes no clicks
                 }
                 self.click(object, out, trace);
                 return;
             }
             Input::LinkClicked { .. } | Input::HoverStart { .. } | Input::HoverEnd { .. }
-                if self.zoomed_object().is_some() =>
+                if self.zoomed_object().is_some() || self.video_window_object().is_some() =>
             {
                 return;
             }
@@ -605,6 +605,14 @@ impl<'c> Player<'c> {
                 }
             }
             Input::Key { key } | Input::KeyPressed { key } => {
+                if self.video_window_object().is_some() {
+                    // Escape closes the video window first (the lightbox, if any, stays);
+                    // every other key is swallowed while the video window is open.
+                    if key.eq_ignore_ascii_case("escape") || key.eq_ignore_ascii_case("esc") {
+                        self.drop_video_window(true, out);
+                    }
+                    return;
+                }
                 if self.zoomed_object().is_some() {
                     // Escape closes the picture first (the lightbox, if any, stays); every
                     // other key is swallowed while the picture is enlarged.
@@ -748,6 +756,10 @@ impl<'c> Player<'c> {
             }
             Input::CloseZoom => {
                 self.drop_zoom(out);
+                return;
+            }
+            Input::CloseVideoWindow => {
+                self.drop_video_window(true, out);
                 return;
             }
             Input::PanelScrolled { object, offset } => {
@@ -1839,6 +1851,7 @@ impl<'c> Player<'c> {
                 warn(out, "the course has no background audio");
                 return;
             }
+            self.st.video_window_paused_bg = false;
             self.st.background.playing = true;
             self.st.background.paused_by_author = false;
             out.push(Effect::Media {
@@ -1999,6 +2012,7 @@ impl<'c> Player<'c> {
                 warn(out, "the course has no background audio");
                 return;
             }
+            self.st.video_window_paused_bg = false;
             self.st.background.playing = false;
             self.st.background.paused_by_author = true;
             out.push(Effect::Media {
@@ -2050,6 +2064,7 @@ impl<'c> Player<'c> {
                 warn(out, "the course has no background audio");
                 return;
             }
+            self.st.video_window_paused_bg = false;
             self.st.background.playing = false;
             self.st.background.paused_by_author = false;
             out.push(Effect::Media {
@@ -2076,6 +2091,9 @@ impl<'c> Player<'c> {
             return;
         };
         for obj in &layer.objects {
+            if self.st.video_window.as_deref() == Some(obj.id.as_str()) {
+                continue;
+            }
             if self.st.media_playback.remove(&obj.id).is_some() {
                 out.push(Effect::Media {
                     object: obj.id.clone(),
@@ -2814,19 +2832,19 @@ impl<'c> Player<'c> {
         let Some(slide) = self.slide() else {
             return Vec::new();
         };
-        if self.zoomed_object().is_some() {
+        if self.zoomed_object().is_some() || self.video_window_object().is_some() {
             return Vec::new();
         }
         let is_candidate = |obj: &coursecraft_course::Object| {
             obj.kind.input_kind().is_some()
                 || (!obj.decorative && matches!(obj.kind, ObjectKind::Image { zoomable: true, .. }))
+                || (!obj.decorative && matches!(obj.kind, ObjectKind::Video { .. }))
                 || obj.drag.is_some()
                 || matches!(
                     obj.kind,
                     ObjectKind::Button { .. }
                         | ObjectKind::Marker { .. }
                         | ObjectKind::ScrollPanel { .. }
-                        | ObjectKind::Video { .. }
                 )
                 || self
                     .slide_cache
@@ -3065,17 +3083,21 @@ impl<'c> Player<'c> {
         let epoch = self.st.epoch;
         let box_before = self.st.lightbox.as_ref().map(|lb| lb.slide);
         self.click_inner(id, out, trace);
-        // A zoomable picture opens enlarged after its click's triggers and built-in
-        // states, if the click stayed on the same slide and lightbox.
+        // A zoomable picture opens enlarged, and a new-window video opens in its
+        // modal player, after its click's triggers and built-in states, if the
+        // click stayed on the same slide and lightbox.
         if self.st.epoch == epoch
             && !self.st.exited
             && self.st.lightbox.as_ref().map(|lb| lb.slide) == box_before
-            && self.zoom_target_ok(id)
         {
-            self.st.zoom = Some(id.to_owned());
-            out.push(Effect::ZoomOpened {
-                object: id.to_owned(),
-            });
+            if self.zoom_target_ok(id) {
+                self.st.zoom = Some(id.to_owned());
+                out.push(Effect::ZoomOpened {
+                    object: id.to_owned(),
+                });
+            } else if self.video_window_target_ok(id) {
+                self.open_video_window(id, out);
+            }
         }
     }
 
@@ -3096,6 +3118,162 @@ impl<'c> Player<'c> {
     pub(crate) fn drop_zoom(&mut self, out: &mut Vec<Effect>) {
         if let Some(object) = self.st.zoom.take() {
             out.push(Effect::ZoomClosed { object });
+        }
+    }
+
+    /// Whether `id` is a video that can open in its modal overlay window right now:
+    /// `new_window: true`, non-decorative, and taking clicks (not hidden, disabled,
+    /// off screen, blocked, or inside an interactive group).
+    #[must_use]
+    pub fn video_window_target_ok(&self, id: &str) -> bool {
+        match self.click_check(id) {
+            ClickCheck::Reaches { obj, .. } => {
+                !obj.decorative
+                    && matches!(
+                        obj.kind,
+                        ObjectKind::Video {
+                            new_window: true,
+                            ..
+                        }
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    fn open_video_window(&mut self, id: &str, out: &mut Vec<Effect>) {
+        self.drop_zoom(out);
+        let playing_ids: Vec<String> = self
+            .st
+            .media_playback
+            .iter()
+            .filter(|(obj_id, state)| {
+                obj_id.as_str() != id && **state == MediaPlaybackState::Playing
+            })
+            .map(|(obj_id, _)| obj_id.clone())
+            .collect();
+        for obj_id in playing_ids {
+            self.st
+                .media_playback
+                .insert(obj_id.clone(), MediaPlaybackState::PausedByVideoWindow);
+            out.push(Effect::Media {
+                object: obj_id,
+                op: MediaOp::Pause,
+            });
+        }
+        if self.st.background.playing {
+            self.st.background.playing = false;
+            self.st.video_window_paused_bg = true;
+            out.push(Effect::Media {
+                object: BACKGROUND_AUDIO_ID.to_owned(),
+                op: MediaOp::Pause,
+            });
+        }
+        self.st.video_window = Some(id.to_owned());
+        out.push(Effect::VideoWindowOpened {
+            object: id.to_owned(),
+        });
+        self.clear_cue_state(id);
+        if self.video_cues(id).is_some() {
+            self.st
+                .cue_progress
+                .insert(id.to_owned(), CueProgress::default());
+        }
+        self.st.media_pending_seek.remove(id);
+        self.st
+            .media_playback
+            .insert(id.to_owned(), MediaPlaybackState::Playing);
+        out.push(Effect::Media {
+            object: id.to_owned(),
+            op: MediaOp::Play,
+        });
+        if let Some(trim) = self
+            .slide()
+            .and_then(|slide| slide.object(id))
+            .and_then(|(obj, _)| media_trim(obj))
+            && trim.start_ms > 0
+        {
+            out.push(Effect::MediaSeek {
+                object: id.to_owned(),
+                ms: trim.start_ms,
+            });
+        }
+    }
+
+    /// Close the modal video window, if one is open. When `resume_media` is
+    /// true (learner close, Escape, or video leaving reachability), media paused
+    /// by the window resumes (respecting `player_paused` and timeline holds).
+    pub(crate) fn drop_video_window(&mut self, resume_media: bool, out: &mut Vec<Effect>) {
+        let Some(object) = self.st.video_window.take() else {
+            return;
+        };
+        self.st.media_playback.remove(&object);
+        self.st.media_pending_seek.remove(&object);
+        self.clear_cue_state(&object);
+        out.push(Effect::Media {
+            object: object.clone(),
+            op: MediaOp::Stop,
+        });
+        if resume_media {
+            self.resume_media_paused_by_video_window(true, out);
+            self.resume_background_paused_by_video_window(out);
+        }
+        out.push(Effect::VideoWindowClosed { object });
+    }
+
+    pub(super) fn resume_media_paused_by_video_window(
+        &mut self,
+        emit_play: bool,
+        out: &mut Vec<Effect>,
+    ) {
+        let paused_ids: Vec<String> = self
+            .st
+            .media_playback
+            .iter()
+            .filter(|(_, state)| **state == MediaPlaybackState::PausedByVideoWindow)
+            .map(|(obj_id, _)| obj_id.clone())
+            .collect();
+        let player_paused = self.st.player_paused;
+        let base_paused = self.base_timeline_is_paused();
+        for obj_id in paused_ids {
+            let on_base = self
+                .slide()
+                .and_then(|slide| slide.object(&obj_id))
+                .is_some_and(|(_, layer)| layer.is_none());
+            if player_paused {
+                self.st
+                    .media_playback
+                    .insert(obj_id, MediaPlaybackState::PausedByPlayer);
+            } else if on_base && base_paused {
+                self.st
+                    .media_playback
+                    .insert(obj_id, MediaPlaybackState::PausedByTimeline);
+            } else {
+                self.st
+                    .media_playback
+                    .insert(obj_id.clone(), MediaPlaybackState::Playing);
+                if emit_play {
+                    out.push(Effect::Media {
+                        object: obj_id.clone(),
+                        op: MediaOp::Play,
+                    });
+                    self.release_pending_seek(&obj_id, out);
+                }
+            }
+        }
+    }
+
+    pub(super) fn resume_background_paused_by_video_window(&mut self, out: &mut Vec<Effect>) {
+        if std::mem::take(&mut self.st.video_window_paused_bg)
+            && self.course.background_audio.is_some()
+            && !self.st.background.paused_by_author
+            && !self.st.background.playing
+        {
+            self.st.background.playing = true;
+            out.push(Effect::Media {
+                object: BACKGROUND_AUDIO_ID.to_owned(),
+                op: MediaOp::Play,
+            });
         }
     }
 
@@ -3227,7 +3405,13 @@ impl<'c> Player<'c> {
                 return; // disabled objects swallow clicks silently
             }
         };
-        let is_video = matches!(obj.kind, ObjectKind::Video { .. });
+        let is_video = matches!(
+            obj.kind,
+            ObjectKind::Video {
+                new_window: false,
+                ..
+            }
+        );
         let has_author_click_trigger = is_video
             && self.slide().is_some_and(|slide| {
                 slide
@@ -3370,7 +3554,7 @@ impl<'c> Player<'c> {
             }
         }
 
-        self.clear_stale_marker();
+        self.clear_stale_marker(out);
         self.note_timeline_completed();
         self.advance_timers(slide, base_before, base_after, &layer_deltas, q, out);
         self.advance_running_paths(dt, q);
@@ -3583,6 +3767,9 @@ impl<'c> Player<'c> {
         out: &mut Vec<Effect>,
     ) {
         for o in objects {
+            if self.st.video_window.as_deref() == Some(o.id.as_str()) {
+                continue;
+            }
             if matches!(o.kind, ObjectKind::Audio { .. } | ObjectKind::Video { .. })
                 && let Some(end_ms) = object_visible_end_ms(o, duration)
                 && old < end_ms
@@ -3639,7 +3826,11 @@ impl<'c> Player<'c> {
                 let auto = matches!(
                     o.kind,
                     ObjectKind::Audio { autoplay: true, .. }
-                        | ObjectKind::Video { autoplay: true, .. }
+                        | ObjectKind::Video {
+                            autoplay: true,
+                            new_window: false,
+                            ..
+                        }
                         | ObjectKind::Lottie { autoplay: true, .. }
                 );
                 if auto
@@ -3962,7 +4153,11 @@ impl<'c> Player<'c> {
             let auto = matches!(
                 o.kind,
                 ObjectKind::Audio { autoplay: true, .. }
-                    | ObjectKind::Video { autoplay: true, .. }
+                    | ObjectKind::Video {
+                        autoplay: true,
+                        new_window: false,
+                        ..
+                    }
                     | ObjectKind::Lottie { autoplay: true, .. }
             );
             if auto && o.timing.start_ms == at_ms && object_in_timing_window(o, at_ms, duration) {
@@ -4079,7 +4274,7 @@ impl<'c> Player<'c> {
         if self.st.epoch != epoch || self.st.exited {
             return; // a cue jumped to another slide; this seek belongs to the old one
         }
-        self.clear_stale_marker();
+        self.clear_stale_marker(out);
         self.check_intersections(q);
         // Run the events the seek crossed first: a jump or exit among them ends this seek.
         self.process_with_budget(q, out, trace, &mut budget);
@@ -4156,7 +4351,7 @@ impl<'c> Player<'c> {
             return;
         }
         self.st.layer_clocks.insert(id.to_owned(), next);
-        self.clear_stale_marker();
+        self.clear_stale_marker(out);
         self.check_intersections(q);
         // Run the events the seek crossed first: a jump, exit or hide among them ends this seek.
         self.process_with_budget(q, out, trace, &mut budget);
@@ -4203,7 +4398,11 @@ impl<'c> Player<'c> {
             let autoplay = matches!(
                 obj.kind,
                 ObjectKind::Audio { autoplay: true, .. }
-                    | ObjectKind::Video { autoplay: true, .. }
+                    | ObjectKind::Video {
+                        autoplay: true,
+                        new_window: false,
+                        ..
+                    }
                     | ObjectKind::Lottie { autoplay: true, .. }
             );
             if !autoplay {

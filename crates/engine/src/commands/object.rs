@@ -3525,29 +3525,38 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
             ));
         }
     };
+    let new_window: Option<bool> = opt(C, p, "new_window")?;
+    let has_new_window = obj(C, p)?.contains_key("new_window");
     let mut changed = 0;
     {
         let slide = slide_mut(s, &sid)?;
         let object = find_object_mut(slide, &oid)?;
-        let (current_volume, current_trim, current_compression) = match &mut object.kind {
-            ObjectKind::Audio {
-                volume,
-                trim,
-                compression,
-                ..
-            }
-            | ObjectKind::Video {
-                volume,
-                trim,
-                compression,
-                ..
-            } => (volume, trim, compression),
-            _ => {
-                return Err(EngineError::Invalid(format!(
-                    "object {oid:?} is not audio or video"
-                )));
-            }
-        };
+        let (current_volume, current_trim, current_compression, current_new_window) =
+            match &mut object.kind {
+                ObjectKind::Audio {
+                    volume,
+                    trim,
+                    compression,
+                    ..
+                } => {
+                    if has_new_window {
+                        return Err(bad(C, "`new_window` is only supported on video objects"));
+                    }
+                    (volume, trim, compression, None)
+                }
+                ObjectKind::Video {
+                    volume,
+                    trim,
+                    compression,
+                    new_window,
+                    ..
+                } => (volume, trim, compression, Some(new_window)),
+                _ => {
+                    return Err(EngineError::Invalid(format!(
+                        "object {oid:?} is not audio or video"
+                    )));
+                }
+            };
         if let Some(volume) = volume
             && (*current_volume - volume).abs() > f32::EPSILON
         {
@@ -3565,6 +3574,13 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
         {
             *current_compression = compression;
             changed += 1;
+        }
+        if has_new_window && let Some(current_new_window) = current_new_window {
+            let next = new_window.unwrap_or(false);
+            if *current_new_window != next {
+                *current_new_window = next;
+                changed += 1;
+            }
         }
     }
     if changed == 0 {

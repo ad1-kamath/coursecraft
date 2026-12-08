@@ -66,6 +66,7 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
         frame: crate::Rect {
             x: 60.0,

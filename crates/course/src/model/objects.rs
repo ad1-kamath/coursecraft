@@ -2207,6 +2207,9 @@ pub enum ObjectKind {
         /// Per-object publish compression override. Omitted when unset (uses course setting).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         compression: Option<MediaCompression>,
+        /// Play this video in a modal overlay window instead of inline on the slide. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        new_window: bool,
     },
     /// A web page shown as an iframe in the published course.
     Web {

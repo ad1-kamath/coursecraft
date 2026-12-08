@@ -1862,6 +1862,7 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
     ] {
         let course = course_with_media(kind);
@@ -2108,6 +2109,7 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             cues: Vec::new(),
             poster: None,
             compression: None,
+            new_window: false,
         },
     ] {
         let course = course_with_media(kind);
@@ -2130,6 +2132,7 @@ fn caption_field_is_omitted_when_unset_and_round_trips_when_set() {
         cues: Vec::new(),
         poster: None,
         compression: None,
+        new_window: false,
     });
     let json = course.to_json().unwrap();
     assert!(!json.contains("captions"));
@@ -2189,6 +2192,7 @@ fn media_volume_and_trim_round_trip() {
         cues: Vec::new(),
         poster: None,
         compression: None,
+        new_window: false,
     });
     if let crate::ObjectKind::Video { volume, trim, .. } =
         &mut course.scenes[0].slides[0].objects.last_mut().unwrap().kind
@@ -4826,6 +4830,7 @@ fn video_cue_validation_rejects_duplicates_empty_names_bad_times_and_too_many() 
         ],
         poster: None,
         compression: None,
+        new_window: false,
     });
     let e = errors(&course);
     assert!(e.iter().any(|m| m.contains("duplicate cue id")), "{e:?}");
@@ -4870,6 +4875,7 @@ fn cue_reached_requires_a_video_with_that_cue() {
         }],
         poster: None,
         compression: None,
+        new_window: false,
     });
     course.scenes[0].slides[0].triggers.push(Trigger {
         action: crate::Action::PauseMedia {
@@ -7968,6 +7974,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 cues: Vec::new(),
                 poster: None,
                 compression: None,
+                new_window: false,
             },
         ),
         (
@@ -9746,6 +9753,7 @@ fn m54_i03_validate_cue_past_timeline_names_slide_or_layer_timeline() {
         }],
         poster: None,
         compression: None,
+        new_window: false,
     });
     course.scenes[0].slides[0].duration_ms = 5_000;
     let e = errors(&course);
