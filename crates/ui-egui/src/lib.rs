@@ -102,6 +102,7 @@ pub mod properties;
 pub mod publish;
 pub mod question;
 pub mod record_narration;
+pub mod record_webcam;
 pub mod replace_crop;
 pub mod report;
 mod requests;
@@ -350,6 +351,8 @@ mod m85_audio_editor_tests;
 mod m85_captions_editor_tests;
 #[cfg(test)]
 mod m85_compression_tests;
+#[cfg(test)]
+mod m85_record_webcam_tests;
 #[cfg(test)]
 mod m85_video_editor_tests;
 #[cfg(test)]
@@ -1177,6 +1180,7 @@ impl Editor {
     /// Replace the current course with a new one, resetting the session, selection,
     /// and all transient UI buffers.
     pub fn replace_course(&mut self, course: Course) {
+        record_webcam::close_record_webcam(self);
         self.course_epoch = self.course_epoch.wrapping_add(1);
         let first_slide = course
             .slides()
@@ -4503,6 +4507,9 @@ impl Editor {
 
         // Record narration from the microphone
         record_narration::show_record_narration_window(self, ui.ctx());
+
+        // Record webcam video onto the current slide
+        record_webcam::show_record_webcam_window(self, ui.ctx());
 
         // Audio Editor modal window
         audio_editor::show_audio_editor_window(self, ui.ctx());

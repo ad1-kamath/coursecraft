@@ -250,6 +250,7 @@ pub enum UiAction {
     Video,
     Audio,
     RecordNarration,
+    RecordWebcam,
     WebObject,
     Lottie,
     /// Insert ▸ Icons: open the icon library picker.
@@ -1264,12 +1265,15 @@ const VIDEO_MENU: &[Item] = &[
         Small,
         Ui(UiAction::WebObject),
     ),
-    item(
-        "video.webcam",
-        "Record Webcam",
-        Icon::VideoCamera,
-        Small,
-        NotYet("webcam recording"),
+    helped(
+        item(
+            "video.webcam",
+            "Record Webcam…",
+            Icon::VideoCamera,
+            Small,
+            Ui(UiAction::RecordWebcam),
+        ),
+        "Record video from your camera onto this slide.",
     ),
     item(
         "video.library",

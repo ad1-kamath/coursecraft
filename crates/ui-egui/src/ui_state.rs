@@ -14,8 +14,8 @@ use crate::{
     TriggerFormState, TriggersState, VariablesState, anim_preview, audio_editor, canvas,
     captions_editor, clipboard, command_search, doc_tabs, dock, file_page, find, focus_order,
     format_painter, hover_preview, insert_text, media_library, panels, preferences,
-    record_narration, report, ribbon, rulers, slide_size_dialog, slides, snap, spell_check,
-    version_history, video_editor,
+    record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog, slides, snap,
+    spell_check, version_history, video_editor,
 };
 use coursecraft_course::{Course, FontStyle, ShapeKind, shape_label};
 
@@ -568,6 +568,8 @@ pub struct CourseUiState {
     pub speech: SpeechState,
     /// Record Narration window.
     pub record_narration: record_narration::RecordNarrationState,
+    /// Record Webcam window.
+    pub record_webcam: record_webcam::RecordWebcamState,
     /// Audio Editor modal window.
     pub audio_editor: audio_editor::AudioEditorState,
     /// Video Editor modal window.
@@ -750,6 +752,7 @@ impl Default for CourseUiState {
             captions: CaptionsState::default(),
             speech: SpeechState::default(),
             record_narration: record_narration::RecordNarrationState::default(),
+            record_webcam: record_webcam::RecordWebcamState::default(),
             audio_editor: audio_editor::AudioEditorState::default(),
             video_editor: video_editor::VideoEditorState::default(),
             captions_editor: captions_editor::CaptionsEditorState::default(),

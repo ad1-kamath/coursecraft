@@ -334,6 +334,21 @@ fn system_info_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Insert › Video › Record Webcam… availability.
+fn record_webcam_available(editor: &Editor) -> Result<(), &'static str> {
+    if cfg!(target_arch = "wasm32") || !editor.file_ops_available {
+        Err("Webcam recording needs the desktop app")
+    } else if editor.ui.story_view {
+        Err("Open a slide first")
+    } else if editor.ui.master_view {
+        Err("Not available in slide masters")
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -399,6 +414,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
                 Ok(())
             }
         }
+        UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText
         | UiAction::Spelling
@@ -678,6 +694,7 @@ fn run_ui(
         UiAction::Video => crate::toolbar::insert_video(editor, requests),
         UiAction::Audio => crate::toolbar::insert_audio(editor, requests),
         UiAction::RecordNarration => editor.open_record_narration(),
+        UiAction::RecordWebcam => editor.open_record_webcam(),
         UiAction::WebObject => {
             editor.ui.web_error = None;
             editor.ui.web_pending_folder = None;
