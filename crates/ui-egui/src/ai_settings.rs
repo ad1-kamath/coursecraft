@@ -318,6 +318,9 @@ impl Editor {
             AiPurpose::AssessQuiz | AiPurpose::AssessQuestion => {
                 crate::ai_assess::set_result(self, purpose, result);
             }
+            AiPurpose::AiPanel => {
+                crate::ai_panel::set_result(self, result);
+            }
             AiPurpose::Captions { .. }
             | AiPurpose::Speech { .. }
             | AiPurpose::ElevenLabsVoices { .. }
@@ -342,6 +345,9 @@ impl Editor {
             }
             AiPurpose::AssessQuiz | AiPurpose::AssessQuestion => {
                 crate::ai_assess::set_cancelled(self, purpose);
+            }
+            AiPurpose::AiPanel => {
+                crate::ai_panel::set_cancelled(self);
             }
             AiPurpose::Captions { .. } | AiPurpose::Speech { .. } => {
                 self.set_audio_cancelled(purpose);
@@ -547,32 +553,35 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
     );
     ui.add_space(coursecraft_render::SPACE_MD);
 
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut chosen = None;
-        ui.vertical(|ui| {
-            ui.label("Use");
-            ui.horizontal(|ui| {
-                for option in AiSource::ALL {
-                    if ui
-                        .selectable_label(editor.ui.ai.source == option, source_label(option))
-                        .clicked()
-                        && editor.ui.ai.source != option
-                    {
-                        chosen = Some(option);
-                    }
+    let cli_agents_available = !cfg!(target_arch = "wasm32") && editor.automation_available;
+    let mut chosen = None;
+    ui.vertical(|ui| {
+        ui.label("Use");
+        ui.horizontal(|ui| {
+            for option in AiSource::ALL {
+                let enabled = !option.is_agent() || cli_agents_available;
+                let response = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        ui.selectable_label(editor.ui.ai.source == option, source_label(option))
+                    })
+                    .inner
+                    .on_disabled_hover_text(crate::tl!(
+                        "CLI agents are only available in the desktop app."
+                    ));
+                if enabled && response.clicked() && editor.ui.ai.source != option {
+                    chosen = Some(option);
                 }
-            });
-        });
-        if let Some(source) = chosen {
-            editor.ui.ai.source = source;
-            editor.ui.ai.test = AiTestState::Idle;
-            if source.is_agent() {
-                editor.ui.ai.agents_detected = false;
             }
+        });
+    });
+    if let Some(source) = chosen {
+        editor.ui.ai.source = source;
+        editor.ui.ai.test = AiTestState::Idle;
+        if source.is_agent() {
+            editor.ui.ai.agents_detected = false;
         }
-        ui.add_space(coursecraft_render::SPACE_SM);
     }
+    ui.add_space(coursecraft_render::SPACE_SM);
 
     let source = editor.ui.ai.source;
     let ready = if let Some(id) = source.agent_id() {

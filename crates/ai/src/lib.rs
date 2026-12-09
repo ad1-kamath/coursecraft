@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 pub mod agent_chat;
 pub mod agents;
 pub mod alt_prompt;
+pub mod chat_prompt;
 pub mod elevenlabs;
 pub mod outline_prompt;
 pub mod quiz_prompt;
@@ -35,6 +36,10 @@ pub use agent_chat::{
 pub use alt_prompt::{
     AltContext, MAX_ALT_CHARS, MAX_NEARBY_CHARS, alt_text_request, base64_encode, clean_alt_text,
     image_data_url,
+};
+pub use chat_prompt::{
+    MAX_CHAT_CONTEXT_CHARS, MAX_CHAT_HISTORY_MESSAGES, MAX_CHAT_MESSAGE_CHARS, PanelTurn,
+    build_panel_chat_request, push_capped_turn,
 };
 pub use elevenlabs::{
     API_ROOT as ELEVENLABS_API_ROOT, DEFAULT_MAX_CHARS,

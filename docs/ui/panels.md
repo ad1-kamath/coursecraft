@@ -81,7 +81,7 @@ panel holds that nothing holds today.
 | **Question** | Slides › Questions, Question Tools | Timeline › Question tab, Format › Question | feedback, scoring and attempts in one place | M41 |
 | **Accessibility** | context menu Accessibility…, Home › Drawing | `alt_text.rs` window, Format › Accessibility | focus order, tab order, contrast check | M39 |
 | **Grid and Guides** ✅ | View › Show | View toggles | grid spacing (`view.set` `{grid_spacing}`, saved with the course), show and snap for grid and guides, the guide list (move by number, remove, add at the slide's centre), show rulers; ruler units drawn disabled | M38 |
-| **AI** | AI › Write, Media, Assess, Agents | `ai_settings.rs`, `connect_agent.rs` windows | chat with the connected agent, generation history, voices | M43 |
+| **AI** ✅ | AI › Agents › AI Panel | `ai_panel.rs` | read-only chat with the connected AI source (session-capped history, slide/selection context toggle, Copy and Insert as Text Box) | M43 |
 
 Layers and Notes move from the Timeline panel to Workspace panels of their own, as
 [shell-panels-dialogs.md](shell-panels-dialogs.md) › step 6 already plans.
@@ -159,7 +159,7 @@ The panels are the base for the customization testers ask for. In order:
 | 5 | **Animation** and **Transition** | M42 |
 | 6 🟡 | **Grid and Guides** (✅, `grid_panel.rs`, View › Show ↘), **Slide Properties**, **Theme**, **Course and Player** | M41 |
 | 7 | **Media**, **Table**, **Accessibility** | M40 |
-| 8 | **AI** panel with agent chat | M43 |
+| 8 ✅ | **AI** panel with agent chat (`ai_panel.rs`, `Panel::Ai`, `AI › Agents › AI Panel`) | M43 |
 | 9 | Customization 1–3 | after M43 |
 
 Each step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](contextual-tabs.md),

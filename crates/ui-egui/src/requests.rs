@@ -51,6 +51,8 @@ pub enum AiPurpose {
     AssessQuiz,
     /// AI › Assess › Question.
     AssessQuestion,
+    /// AI › Agents › AI Panel (read-only chat).
+    AiPanel,
 }
 
 impl AiPurpose {
@@ -69,6 +71,7 @@ impl AiPurpose {
                 | Self::WriteSummary
                 | Self::AssessQuiz
                 | Self::AssessQuestion
+                | Self::AiPanel
         )
     }
 }

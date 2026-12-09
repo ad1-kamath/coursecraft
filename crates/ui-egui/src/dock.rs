@@ -58,10 +58,12 @@ pub enum Panel {
     /// The Shape Style settings panel (Home › Drawing ↘).
     #[serde(rename = "shape_style")]
     ShapeStyle,
+    /// The dockable AI chat panel (AI › Agents › AI Panel).
+    Ai,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 17] = [
+    pub const ALL: [Panel; 18] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -79,6 +81,7 @@ impl Panel {
         Panel::SizePosition,
         Panel::ShapeStyle,
         Panel::GridGuides,
+        Panel::Ai,
     ];
 
     /// The bottom panels, in their tab order.
@@ -118,7 +121,8 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => None,
+            | Panel::ShapeStyle
+            | Panel::Ai => None,
         }
     }
 
@@ -142,7 +146,8 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => None,
+            | Panel::ShapeStyle
+            | Panel::Ai => None,
         }
     }
 
@@ -190,6 +195,7 @@ impl Panel {
             Panel::GridGuides => "Grid and Guides",
             Panel::SizePosition => "Size and Position",
             Panel::ShapeStyle => "Shape Style",
+            Panel::Ai => "AI",
         }
     }
 
@@ -217,7 +223,8 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => Permissions::default(),
+            | Panel::ShapeStyle
+            | Panel::Ai => Permissions::default(),
         }
     }
 
@@ -239,7 +246,8 @@ impl Panel {
             | Panel::Text
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => vec2(260.0, 200.0),
+            | Panel::ShapeStyle
+            | Panel::Ai => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -642,7 +650,11 @@ impl DockContent<Panel> for Content<'_> {
                     self.editor.inspector_body(ui, Some(tab));
                 }
             }
-            Panel::Text | Panel::GridGuides | Panel::SizePosition | Panel::ShapeStyle => {
+            Panel::Text
+            | Panel::GridGuides
+            | Panel::SizePosition
+            | Panel::ShapeStyle
+            | Panel::Ai => {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {

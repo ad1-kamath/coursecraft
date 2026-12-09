@@ -327,7 +327,7 @@ Counted from the tables below; recount when a row changes.
 | Summary slide | `ai_write.rs` | ✅ | M43 |
 | Insert / edit text with AI | `ai_write.rs` | ✅ | M43 |
 | Generate image | — (left out of M43, 2026-12-09) | ⛔ | later |
-| AI panel (chat with the connected agent) | — | ⛔ | M43 |
+| AI panel (chat with the connected agent) | `ai_panel.rs` (dockable AI panel, session-capped chat history, slide/selection context toggle, Copy and Insert as Text Box) | ✅ | M43 |
 
 ## Assets and services
 

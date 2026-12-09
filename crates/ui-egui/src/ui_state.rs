@@ -7,15 +7,15 @@
 //! state in one assignment (`self.ui.course = CourseUiState::default()`).
 
 use crate::{
-    AiAssessState, AiSettingsState, AiWriteState, AltTextState, CaptionsState, CourseMapState,
-    CourseSettingsState, DocumentDialogState, ElevenLabsState, ExportJobView, InspectorTab,
-    LayerSettingsState, LayersState, PropertiesState, PublishState, QuestionState, ReviewFormat,
-    ReviewOptionsView, SpeechSource, SpeechState, StatesState, ThemeDialogState, TimelineState,
-    TranslateState, TriggerFormState, TriggersState, VariablesState, anim_preview, audio_editor,
-    canvas, captions_editor, clipboard, command_search, doc_tabs, dock, file_page, find,
-    focus_order, format_painter, hover_preview, insert_text, media_library, panels, preferences,
-    record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog, slides, snap,
-    spell_check, version_history, video_editor,
+    AiAssessState, AiPanelState, AiSettingsState, AiWriteState, AltTextState, CaptionsState,
+    CourseMapState, CourseSettingsState, DocumentDialogState, ElevenLabsState, ExportJobView,
+    InspectorTab, LayerSettingsState, LayersState, PropertiesState, PublishState, QuestionState,
+    ReviewFormat, ReviewOptionsView, SpeechSource, SpeechState, StatesState, ThemeDialogState,
+    TimelineState, TranslateState, TriggerFormState, TriggersState, VariablesState, anim_preview,
+    audio_editor, canvas, captions_editor, clipboard, command_search, doc_tabs, dock, file_page,
+    find, focus_order, format_painter, hover_preview, insert_text, media_library, panels,
+    preferences, record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog,
+    slides, snap, spell_check, version_history, video_editor,
 };
 use coursecraft_course::{Course, FontStyle, ShapeKind, shape_label};
 
@@ -827,6 +827,8 @@ pub struct UiState {
     pub prefs: preferences::PrefsState,
     /// Optional AI endpoint settings and the test-connection status.
     pub ai: AiSettingsState,
+    /// Session-persistent AI chat panel state.
+    pub ai_panel: AiPanelState,
     /// ElevenLabs settings, model list, voice list and paste lookup.
     pub elevenlabs: ElevenLabsState,
     /// Which service makes narration. Remembered between windows.
@@ -926,6 +928,7 @@ impl Default for UiState {
             course: CourseUiState::default(),
             prefs: preferences::PrefsState::default(),
             ai: AiSettingsState::default(),
+            ai_panel: AiPanelState::default(),
             elevenlabs: ElevenLabsState::default(),
             speech_source: SpeechSource::default(),
             system_voices: crate::system_voice::SystemVoicesState::default(),

@@ -2456,6 +2456,16 @@ const AI: &[Group] = &[
         launcher: None,
         items: &[
             item(
+                "ai.panel",
+                "AI Panel",
+                Icon::Sparkle,
+                Small,
+                Ui(UiAction::PanelAt(
+                    crate::dock::Panel::Ai,
+                    Some(crate::panels::Section::AiChat),
+                )),
+            ),
+            item(
                 "ai.connect_agent",
                 "Connect an AI Agent…",
                 Icon::Robot,

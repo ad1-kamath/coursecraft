@@ -312,12 +312,12 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | Write | Insert Text | L | `ui:ai.insertText` | ✅ | draft text on the slide (`ai_write.rs`) |
 | | Edit Text | L | `ui:ai.editText` | ✅ | rewrite selected text (`ai_write.rs`) |
 | | Summary | L | `ui:ai.summary` | ✅ | generate a bulleted summary slide for this scene or the whole course (`ai_write.rs`) |
-| Media | Insert Image | L | — | ⛔ | |
-| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔, Music ⛔ |
+| Media | Insert Image | L | — | ⛔ | `Not available yet: AI media generation` |
+| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔ (`Not available yet: AI media generation`), Music ⛔ (`Not available yet: AI media generation`) |
 | Assess | Quiz | L | `ui:ai.quiz` | ✅ | draft a quiz from selected scenes through the user's AI source (`ai_assess.rs`) |
 | | Question | L | `ui:ai.question` | ✅ | draft one question from the current slide (`ai_assess.rs`) |
 | | Suggest Alt Text | L | `ui:alt.suggest` | ✅ | drawn in the Write group in the ribbon (`ai.alt_text`); from Project › Suggest Alt Text… (`alt_text.rs`) |
-| Agents | Connect an AI Agent…, AI Settings…, Allow automation | S×3 | `ui:ai.*` | ✅ | moved from Help |
+| Agents | AI Panel, Connect an AI Agent…, AI Settings…, Allow automation | S×4 | `ui:ai.*` | ✅ | AI Panel opens `Panel::Ai` (`ai_panel.rs`) |
 
 ## Help
 

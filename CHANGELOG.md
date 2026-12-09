@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+- Dockable **AI** panel (`AI › Agents › AI Panel` and `View › Panels`) for read-only chat with your connected AI source, with session-capped history, optional slide/selection context, **Copy**, and **Insert as Text Box** in one undo step; web editor draws CLI agent sources disabled with a desktop-only reason.
+
 ## 0.9.2
 
 Audio and video editing, per-clip compression, a closed captions editor, videos that open in their own window, and webcam recording. Thanks to AAPhysics for the media toggle import report.

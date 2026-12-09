@@ -21,6 +21,7 @@ pub use coursecraft_render::SystemFontProvider;
 
 // First, so `tl!` reads as defined before every other module.
 pub mod ai_assess;
+pub mod ai_panel;
 pub mod ai_settings;
 pub mod ai_write;
 pub mod alt_text;
@@ -475,6 +476,7 @@ mod video_selection_tests;
 mod walkthrough_tests;
 
 pub use ai_assess::{AiAssessState, show_ai_assess_windows};
+pub use ai_panel::AiPanelState;
 pub use ai_settings::{
     AgentRow, AiProvider, AiSettingsState, AiSettingsTab, AiTestState, show_ai_not_ready,
     show_ai_settings_window, test_connection_request,
