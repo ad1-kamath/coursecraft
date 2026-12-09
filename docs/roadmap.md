@@ -474,7 +474,7 @@ to layout, master Preserve / Title / Insert Placeholder, hide background graphic
 swipe gestures (editor and player), custom mouse cursor, convert slide to custom question, question
 form view, feedback and scoring by choice, media per choice and feedback.
 
-## M42 Animation and timeline depth (planned)
+## M42 Animation and timeline depth ✅
 
 Plan: `docs/testing/m42-plan.md`. The effects themselves (full entrance/exit gallery, emphasis,
 animation painter, sequence by paragraph, transition effects) moved to M46. Here, editor work
@@ -487,6 +487,17 @@ settings panels. (C already adds a cue point while playing.)
   Grow effect with motion paths, and layers already cover enlarging content, and a camera layer
   under hit-testing, focus and captions costs more than it gives. The ribbon keeps it drawn
   disabled, with no milestone.
+
+Built (2026-12-09), editor only, no runtime change and no new engine command:
+- Timeline Stop (back to where Play started), the Timing dialog (start, duration, until end or
+  always, in one undo step), Fit to Longest, Reset Timing, Align to Playhead and to a cue point,
+  and a complete right-click menu with the empty track menu.
+- Animations › Path Options ▾ with the four checked rows (Relative, Orient to Path, Reverse, Play
+  Back to Start).
+- Course Map zoom (buttons, Ctrl/⌘ wheel, pinch), Fit, collapsible scene cards, Collapse All and
+  Expand All, and lines between scene cards (editor state, never in `course.json`).
+- Animation and Transition settings panels with their ↘ launchers. Per-layer transitions are left
+  out. Report: `docs/testing/m42-report.md`.
 
 ## M43 Preview and AI ribbon (planned)
 

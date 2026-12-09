@@ -58,10 +58,14 @@ pub enum Panel {
     /// The Shape Style settings panel (Home › Drawing ↘).
     #[serde(rename = "shape_style")]
     ShapeStyle,
+    /// The Animation settings panel (Animations ↘ launchers).
+    Animation,
+    /// The Transition settings panel (Transitions › Timing ↘).
+    Transition,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 17] = [
+    pub const ALL: [Panel; 19] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -79,6 +83,8 @@ impl Panel {
         Panel::SizePosition,
         Panel::ShapeStyle,
         Panel::GridGuides,
+        Panel::Animation,
+        Panel::Transition,
     ];
 
     /// The bottom panels, in their tab order.
@@ -118,7 +124,9 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => None,
+            | Panel::ShapeStyle
+            | Panel::Animation
+            | Panel::Transition => None,
         }
     }
 
@@ -142,7 +150,9 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => None,
+            | Panel::ShapeStyle
+            | Panel::Animation
+            | Panel::Transition => None,
         }
     }
 
@@ -190,6 +200,8 @@ impl Panel {
             Panel::GridGuides => "Grid and Guides",
             Panel::SizePosition => "Size and Position",
             Panel::ShapeStyle => "Shape Style",
+            Panel::Animation => "Animation",
+            Panel::Transition => "Transition",
         }
     }
 
@@ -217,7 +229,9 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => Permissions::default(),
+            | Panel::ShapeStyle
+            | Panel::Animation
+            | Panel::Transition => Permissions::default(),
         }
     }
 
@@ -239,7 +253,9 @@ impl Panel {
             | Panel::Text
             | Panel::GridGuides
             | Panel::SizePosition
-            | Panel::ShapeStyle => vec2(260.0, 200.0),
+            | Panel::ShapeStyle
+            | Panel::Animation
+            | Panel::Transition => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -642,7 +658,12 @@ impl DockContent<Panel> for Content<'_> {
                     self.editor.inspector_body(ui, Some(tab));
                 }
             }
-            Panel::Text | Panel::GridGuides | Panel::SizePosition | Panel::ShapeStyle => {
+            Panel::Text
+            | Panel::GridGuides
+            | Panel::SizePosition
+            | Panel::ShapeStyle
+            | Panel::Animation
+            | Panel::Transition => {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {

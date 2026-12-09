@@ -1,6 +1,6 @@
 # Settings panels: what the ↘ launcher opens
 
-> Part of [the ribbon plan](README.md). **Status:** step 1 built; steps 2 (Text), 3 (Size and Position, Shape Style), 4 (bottom tabs) and 6 (Grid and Guides) partly built.
+> Part of [the ribbon plan](README.md). **Status:** steps 1 and 5 (Animation, Transition) built; steps 2 (Text), 3 (Size and Position, Shape Style), 4 (bottom tabs) and 6 (Grid and Guides) partly built.
 > **Written:** 2026-11-23. Status marks as in README. Long-term plan: it starts in M38 and grows with every milestone after it.
 
 The ↘ in a group's caption opens a **dock panel** rather than a modal dialog: the author can keep
@@ -45,6 +45,8 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 | Home › Drawing | Shape Style panel at Fill ✅ |
 | Design › Background | Slide inspector |
 | Animations › Size and Position | Size and Position panel at Size ✅ (the button too) |
+| Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animation panel ✅ |
+| Transitions › Timing | Transition panel ✅ |
 | Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); most open the matching panel or the Format inspector (`PanelAt`), Background opens the Slide inspector |
 
 Every other group has no ↘.
@@ -70,8 +72,8 @@ panel holds that nothing holds today.
 | **Size and Position** | Size and Position (Drawing, Button, Picture tools), Animations › Size and Position | Format › Position & Size, Rotate, Frame | lock aspect ratio, scale %, reset to original size, numeric crop, anchor point, zoom picture | M39, M40 |
 | **Media** (Picture, Video, Audio) | Video Options, Audio Options | Format › Image, Frame; Timeline › media timing | volume, fade in and out, trim, playback and controls, captions, compression | M40 |
 | **Table** | Table Tools groups | Format › Rows, Columns, Cell, Borders | cell margins, merge and split, banded rows, border presets | M40 |
-| **Animation** | Animations › Entrance, Exit, Emphasis, Motion, Advanced | Animate › Animations, Motion Paths | easing, sequence by paragraph, path orientation and relative start, timing in seconds | M42 |
-| **Transition** | Transitions › Timing | Animate › Transition | per-layer transitions, direction options | M42 |
+| **Animation** ✅ | Animations › Entrance, Exit, Emphasis, Motion, Advanced | Animate › Animations, Motion Paths | the same cards as the Animate inspector (effect, options, duration, easing, sequence, motion paths with orientation, relative, reverse and play back); a section Animations | M42 |
+| **Transition** ✅ | Transitions › Timing | Animate › Transition | the slide's transition: effect, options, duration, Apply to All, through the inspector's own builder; a section Transition. Per-layer transitions are left out (they need a runtime change) | M42 |
 | **Slide Properties** | Design › Background, Design › Options, Slides › Slide | Slide inspector | background styles (gradient, picture), hide background graphics, swipe, player overrides | M41 |
 | **Theme** | Design › Themes | `theme_dialog.rs` window | every colour slot, theme fonts, save and share a theme | M39, M41 |
 | **Course and Player** | Design › Setup | Course inspector, `course_settings.rs` window | player features, menu, resources, glossary, text labels | M41 |
@@ -156,7 +158,7 @@ The panels are the base for the customization testers ask for. In order:
 | 2 🟡 | **Text** panel (Font, Paragraph, Text Box sections); Font ↘ and Paragraph ↘ switched on; space before and after a paragraph (only in this panel); Text Box holds Autofit, vertical alignment, Wrap text (including point-text conversion), direction and insets. Shadow and highlight (M39). Still disabled: caps, underline styles, tab stops, columns. Still to do: the Format inspector's text rows in quick mode, a ↘ on its Text header | Font and Paragraph dialogs (M39) |
 | 3 🟡 | **Size and Position** (✅ `size_panel.rs`: Size with aspect lock, Rotate with flips, Position from the top left or the centre, lock; one object for size and place, every selected object for rotation, flips and lock) and **Shape Style** (✅ Fill, Outline, Effects through the inspector's `shape_fill_rows`, `shape_outline_rows` and effect rows, state edits included); Drawing ↘ and Animations › Size and Position switched on. Scale % and Reset to original size for pictures (M39). Still to do: the contextual launchers (with the contextual tabs), button and picture fills | Size and Position dialog, Format Shape (M39) |
 | 4 🟡 | **Triggers**, **States**, **Variables**, **Question** as dock panels of their own (✅: tabbed with Timeline by default; a saved layout gains them beside Timeline; `ui.bottom_tab` brings its panel forward; in Master View Triggers and States edit the master's own, Question says why it is empty, and Variables lists course and built-in variables). **Slide Layers** (✅, right of the Timeline's group) and **Notes** (✅, a tab of that group; the Slide inspector leaves the notes to it while it is open) out of the Timeline panel; a saved layout gains both. Still to do: Triggers, Variables and Question as settings panels with ↘ launchers | shell step 6 (M41) |
-| 5 | **Animation** and **Transition** | M42 |
+| 5 ✅ | **Animation** and **Transition** (`Panel::Animation`, `Panel::Transition`; ↘ on Animations › Entrance, Exit, Emphasis, Motion, Advanced and Transitions › Timing; not opened by the work in hand: no narrow trigger exists, the launchers open them) | M42 |
 | 6 🟡 | **Grid and Guides** (✅, `grid_panel.rs`, View › Show ↘), **Slide Properties**, **Theme**, **Course and Player** | M41 |
 | 7 | **Media**, **Table**, **Accessibility** | M40 |
 | 8 | **AI** panel with agent chat | M43 |

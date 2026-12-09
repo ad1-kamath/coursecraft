@@ -14,18 +14,18 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 10 | 2 | 1 | 2 |
-| Structure: scenes, slides, masters | 10 | 4 | 5 | 0 |
+| Structure: scenes, slides, masters | 12 | 3 | 4 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 25 | 2 | 4 | 0 |
+| Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 20 | 4 | 5 | 2 |
-| Editor shell and panels | 15 | 9 | 3 | 0 |
+| Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **176** | **34** | **31** | **12** |
+| **Total** | **183** | **32** | **27** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -202,7 +202,7 @@ Counted from the tables below; recount when a row changes.
 | Show until end / show always | `timeline.rs` | ✅ | — |
 | Cue points, snapping | `slide.add_cue` | ✅ | — |
 | Slide duration | `slide.set_duration` | ✅ | — |
-| Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; disabled while nothing plays and the playhead is there) and pinch or wheel zoom | ✅ | — |
+| Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; a no-op when the playhead is already there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips) | ✅ | — |
 | Playhead line across the layer rows | `timeline.rs`: a thin accent line runs from the ruler's playhead down over every row, above the bars | ✅ | — |
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
@@ -286,6 +286,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
+| Animation and Transition settings panels | `Panel::Animation`, `Panel::Transition` (`panels.rs`, `properties/slide.rs` cards): ↘ on Animations › Entrance, Exit, Emphasis, Motion and Advanced opens Animation (the selection's entrance, exit, emphasis and motion paths, as the Animate inspector's cards); ↘ on Transitions › Timing opens Transition (effect, options, duration, Apply to All). Docked or floating; in View › Panels. Per-layer transitions are left out | ✅ | — |
 | Undo / redo with history | `edit.history` | ✅ | — |
 | Command search (`Ctrl+K`) | `command_search.rs`, ribbon strip Search button | ✅ | — |
 | Live hover previews on the slide | `hover_preview.rs` (Themes, Theme fonts, Text styles, Slide layouts, Transitions; toggled in Preferences) | ✅ | — |

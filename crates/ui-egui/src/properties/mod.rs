@@ -3223,6 +3223,61 @@ pub(super) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
     selection_changed
 }
 
+/// The Animation settings panel (`docs/ui/panels.md`): the selection's entrance, exit, emphasis
+/// and motion paths, through the Animate inspector's own cards.
+pub fn show_animation_panel(editor: &mut Editor, ui: &mut Ui) {
+    settings_scroll(
+        editor,
+        ui,
+        "animation_panel_scroll",
+        crate::panels::Section::Animations,
+        slide::show_animation_cards,
+    );
+}
+
+/// The Transition settings panel: the slide's transition, with Apply to All.
+pub fn show_transition_panel(editor: &mut Editor, ui: &mut Ui) {
+    settings_scroll(
+        editor,
+        ui,
+        "transition_panel_scroll",
+        crate::panels::Section::Transition,
+        slide::show_transition_cards,
+    );
+}
+
+type SettingsActions = Vec<(&'static str, Json)>;
+
+/// A settings panel's scrolling body, with its heading and the commands the cards asked for.
+fn settings_scroll(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    salt: &str,
+    section: crate::panels::Section,
+    body: impl FnOnce(&mut Editor, &mut Ui, &mut SettingsActions),
+) {
+    prepare(editor, ui);
+    let mut actions_to_run: SettingsActions = Vec::new();
+    let avail_w = ui.available_width();
+    egui::ScrollArea::vertical()
+        .id_salt(salt)
+        .max_width(avail_w)
+        .max_height(ui.available_height())
+        .animated(false)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
+                .show(ui, |ui| {
+                    let mut state = std::mem::take(&mut editor.ui.panels);
+                    crate::panels::section_header(&mut state, ui, section);
+                    editor.ui.panels = state;
+                    body(editor, ui, &mut actions_to_run);
+                });
+        });
+    finish(editor, actions_to_run);
+}
+
 pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<InspectorTab>) {
     let tab = docked.unwrap_or(editor.ui.inspector_tab);
     let selection_changed = prepare(editor, ui);

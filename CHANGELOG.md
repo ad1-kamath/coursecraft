@@ -10,6 +10,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Timeline right-click menus: Align to Playhead, Align to Cue Point, Reset Timing, Show Until End and Show Always on objects; Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points on the empty track.
 - Animations › Path Options: Relative, Orient to Path, Reverse and Play Back to Start for the selected object's motion path, from the ribbon.
 - Course Map: zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards with Collapse All and Expand All, and lines between scenes where a jump or Next leaves one.
+- Animation and Transition settings panels: the ↘ on the Animations groups and on Transitions › Timing opens them, docked or floating, and View › Panels lists them.
 
 ## 0.9.2
 

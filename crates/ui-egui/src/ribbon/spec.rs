@@ -2185,7 +2185,7 @@ const TRANSITIONS: &[Group] = &[
     Group {
         id: "transitions.timing",
         label: "Timing",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Transition, None))),
         items: &[
             item(
                 "transitions.duration",
@@ -2217,7 +2217,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.advanced",
         label: "Advanced",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[item(
             "animations.painter",
             "Animation Painter",
@@ -2229,7 +2229,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.entrance",
         label: "Entrance Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animate, None))),
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[
             helped(
                 item(
@@ -2261,7 +2261,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.exit",
         label: "Exit Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animate, None))),
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[
             helped(
                 item(
@@ -2293,7 +2293,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.emphasis",
         label: "Emphasis Animations",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[helped(
             item(
                 "animations.emphasis",
@@ -2308,7 +2308,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.motion",
         label: "Motion Paths",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[
             helped(
                 item(

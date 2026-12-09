@@ -50,6 +50,8 @@ pub enum Section {
     Position,
     Fill,
     Outline,
+    Animations,
+    Transition,
 }
 
 impl Section {
@@ -68,6 +70,8 @@ impl Section {
             Section::Position => "Position",
             Section::Fill => "Fill",
             Section::Outline => "Outline",
+            Section::Animations => "Animations",
+            Section::Transition => "Transition",
         }
     }
 
@@ -79,6 +83,8 @@ impl Section {
             Section::Grid | Section::Guides | Section::Rulers => Panel::GridGuides,
             Section::Size | Section::Rotate | Section::Position => Panel::SizePosition,
             Section::Fill | Section::Outline => Panel::ShapeStyle,
+            Section::Animations => Panel::Animation,
+            Section::Transition => Panel::Transition,
         }
     }
 }
@@ -99,9 +105,12 @@ pub fn family(panel: Panel) -> Family {
         Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
             Family::Inspectors
         }
-        Panel::Text | Panel::GridGuides | Panel::SizePosition | Panel::ShapeStyle => {
-            Family::Settings
-        }
+        Panel::Text
+        | Panel::GridGuides
+        | Panel::SizePosition
+        | Panel::ShapeStyle
+        | Panel::Animation
+        | Panel::Transition => Family::Settings,
     }
 }
 
@@ -113,6 +122,8 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         Panel::GridGuides => &[Section::Grid, Section::Guides, Section::Rulers],
         Panel::SizePosition => &[Section::Size, Section::Rotate, Section::Position],
         Panel::ShapeStyle => &[Section::Fill, Section::Outline],
+        Panel::Animation => &[Section::Animations],
+        Panel::Transition => &[Section::Transition],
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -165,7 +176,12 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
 fn has_floating_body(panel: Panel) -> bool {
     matches!(
         panel,
-        Panel::Text | Panel::GridGuides | Panel::SizePosition | Panel::ShapeStyle
+        Panel::Text
+            | Panel::GridGuides
+            | Panel::SizePosition
+            | Panel::ShapeStyle
+            | Panel::Animation
+            | Panel::Transition
     )
 }
 
@@ -221,6 +237,8 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
         Panel::SizePosition => crate::size_panel::show(editor, ui),
         Panel::ShapeStyle => crate::properties::show_shape_style_panel(editor, ui),
+        Panel::Animation => crate::properties::show_animation_panel(editor, ui),
+        Panel::Transition => crate::properties::show_transition_panel(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
