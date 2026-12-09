@@ -74,7 +74,7 @@ panel holds that nothing holds today.
 | **Table** | Table Tools groups | Format › Rows, Columns, Cell, Borders | cell margins, merge and split, banded rows, border presets | M40 |
 | **Animation** ✅ | Animations › Entrance, Exit, Emphasis, Motion, Advanced | Animate › Animations, Motion Paths | the same cards as the Animate inspector (effect, options, duration, easing, sequence, motion paths with orientation, relative, reverse and play back); a section Animations | M42 |
 | **Transition** ✅ | Transitions › Timing | Animate › Transition | the slide's transition: effect, options, duration, Apply to All, through the inspector's own builder; a section Transition. Per-layer transitions are left out (they need a runtime change) | M42 |
-| **Slide Properties** | Design › Background, Design › Options, Slides › Slide | Slide inspector | background styles (gradient, picture), hide background graphics, swipe, player overrides | M41 |
+| **Slide Properties** | Design › Background, Design › Options, Slides › Slide | Slide inspector (swipe prev/next and the other player overrides are built there) | background styles (gradient, picture), hide background graphics, player overrides | M41 |
 | **Theme** | Design › Themes | `theme_dialog.rs` window | every colour slot, theme fonts, save and share a theme | M39, M41 |
 | **Course and Player** | Design › Setup | Course inspector, `course_settings.rs` window | player features, menu, resources, glossary, text labels | M41 |
 | **Triggers** | Insert › Interactive | Timeline › Triggers tab | the trigger form as a panel (Action, target, When, Object, Conditions) | M41 |

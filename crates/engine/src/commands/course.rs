@@ -155,6 +155,18 @@ pub(super) fn course_set_player(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(v) = opt::<bool>(C, p, "show_captions")? {
         s.course.player.show_captions = v;
     }
+    // The course-wide "Swipe to navigate" switch sets both directions; the
+    // per-direction keys set one (course settings and presets use either).
+    if let Some(v) = opt::<bool>(C, p, "swipe_to_navigate")? {
+        s.course.player.swipe_prev = v;
+        s.course.player.swipe_next = v;
+    }
+    if let Some(v) = opt::<bool>(C, p, "swipe_prev")? {
+        s.course.player.swipe_prev = v;
+    }
+    if let Some(v) = opt::<bool>(C, p, "swipe_next")? {
+        s.course.player.swipe_next = v;
+    }
     match obj(C, p)?.get("logo") {
         None => {}
         Some(Json::Null) => s.course.player.logo = None,
@@ -209,7 +221,7 @@ pub(super) fn course_clear_slide_player_overrides(s: &mut Session, p: &Json) -> 
             || {
                 bad(
                     C,
-                    "`field` must be next_requires, show_bar, show_nav, show_seekbar or show_menu",
+                    "`field` must be next_requires, show_bar, show_nav, show_seekbar, show_menu, swipe_prev or swipe_next",
                 )
             },
         )?],

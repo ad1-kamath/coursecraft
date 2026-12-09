@@ -836,20 +836,37 @@ pub(super) fn show_slide_properties(
                 "Hide",
             ),
         ] {
-            inspector_row(ui, label, |ui| {
-                if let Some(choice) =
-                    tri_state_combo(ui, ("prop_slide_player", key), value, on_label, off_label)
-                {
-                    action_to_run = Some((
-                        "slide.set_player_overrides",
-                        serde_json::json!({ "slide": slide.id, key: choice }),
-                    ));
-                }
-            });
+            player_override_row(
+                ui,
+                &slide.id,
+                key,
+                label,
+                value,
+                on_label,
+                off_label,
+                &mut action_to_run,
+            );
         }
         // With the Notes panel open the notes live there instead of duplicating them here.
         if show_notes && let Some(act) = notes_editor(ui, props, slide, narrate_requested, 52.0) {
             action_to_run = Some(act);
+        }
+        // The swipe switches sit below the notes so the notes (and its
+        // Narrate button) stay in the first screenful of the inspector.
+        for (key, label, value) in [
+            ("swipe_prev", "Swipe Previous", overrides.swipe_prev),
+            ("swipe_next", "Swipe Next", overrides.swipe_next),
+        ] {
+            player_override_row(
+                ui,
+                &slide.id,
+                key,
+                label,
+                value,
+                "On",
+                "Off",
+                &mut action_to_run,
+            );
         }
     }
 
@@ -921,6 +938,31 @@ pub fn show_notes_panel(editor: &mut Editor, ui: &mut Ui) {
         editor.open_narration_from_notes(&slide_id);
     }
     finish(editor, actions_to_run);
+}
+
+/// One "Player on this slide" row: a tri-state combo (course default, on,
+/// off) that dispatches `slide.set_player_overrides` for `key`.
+#[allow(clippy::too_many_arguments)]
+fn player_override_row(
+    ui: &mut Ui,
+    slide_id: &str,
+    key: &str,
+    label: &str,
+    value: Option<bool>,
+    on_label: &str,
+    off_label: &str,
+    action_to_run: &mut Option<(&'static str, Json)>,
+) {
+    inspector_row(ui, label, |ui| {
+        if let Some(choice) =
+            tri_state_combo(ui, ("prop_slide_player", key), value, on_label, off_label)
+        {
+            *action_to_run = Some((
+                "slide.set_player_overrides",
+                serde_json::json!({ "slide": slide_id, key: choice }),
+            ));
+        }
+    });
 }
 
 /// "Course default / <on_label> / <off_label>". Returns the new choice (`None` clears it).

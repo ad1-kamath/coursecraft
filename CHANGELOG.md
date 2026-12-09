@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor and player**
+- Swipe gestures in the player: swipe left for Next and right for Previous on touch screens (web and native), with a course-wide "Swipe to navigate" switch in Course settings and per-slide Swipe Previous / Swipe Next settings in the Slide inspector. A swipe obeys the same rules as the buttons — the navigation availability, the Next-unlocks rule, lightboxes and review included — and never starts on a drag item, slider, text field, scrolling panel, web object or other control.
 - Timeline Stop button: ends Play and returns the playhead to where Play started.
 - Timing dialog (right-click an object in the timeline, or double-click its bar): start, duration and Until end of slide, Always or Custom for every selected object, clamped to the slide or making it longer, in one undo step.
 - Timeline right-click menus: Align to Playhead, Align to Cue Point, Reset Timing, Show Until End and Show Always on objects; Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points on the empty track.

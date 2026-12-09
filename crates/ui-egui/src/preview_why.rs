@@ -291,6 +291,7 @@ fn format_block_reason(slide: Option<&Slide>, input: &Input, reason: &BlockReaso
         BlockReason::LightboxBlocksNav => {
             tl!("Navigation is blocked while a lightbox is open.").to_owned()
         }
+        BlockReason::SwipeDisabled => tl!("Swipe navigation is turned off.").to_owned(),
         BlockReason::CourseExited => tl!("The course has ended.").to_owned(),
         BlockReason::NotStarted => tl!("The course has not started yet.").to_owned(),
         BlockReason::AlreadyStarted => tl!("The course has already started.").to_owned(),
@@ -334,6 +335,8 @@ fn format_input_heading(
         _ => match input {
             Input::Next => tl!("You clicked Next.").to_owned(),
             Input::Previous => tl!("You clicked Previous.").to_owned(),
+            Input::SwipeNext => tl!("You swiped to Next.").to_owned(),
+            Input::SwipePrevious => tl!("You swiped to Previous.").to_owned(),
             Input::GoTo { slide: target } => {
                 let name = display_slide_name(course, target);
                 translate_with("You navigated to {slide}.", &[("slide", &name)])

@@ -116,6 +116,7 @@ pub enum BlockReason {
     NavDisabled,
     MenuDisabled,
     LightboxBlocksNav,
+    SwipeDisabled,
 }
 
 /// Execution record for a single trigger that matched an event.

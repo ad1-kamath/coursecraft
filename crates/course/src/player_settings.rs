@@ -54,16 +54,20 @@ pub enum PlayerOverrideField {
     ShowSeekbar,
     ShowMenu,
     NextRequires,
+    SwipePrev,
+    SwipeNext,
 }
 
 impl PlayerOverrideField {
     /// Every override, in inspector order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::NextRequires,
         Self::ShowBar,
         Self::ShowNav,
         Self::ShowSeekbar,
         Self::ShowMenu,
+        Self::SwipePrev,
+        Self::SwipeNext,
     ];
 
     /// The JSON key, the same in `player` and `Slide.player`.
@@ -75,6 +79,8 @@ impl PlayerOverrideField {
             Self::ShowSeekbar => "show_seekbar",
             Self::ShowMenu => "show_menu",
             Self::NextRequires => "next_requires",
+            Self::SwipePrev => "swipe_prev",
+            Self::SwipeNext => "swipe_next",
         }
     }
 
@@ -94,6 +100,8 @@ impl SlidePlayerOverrides {
             show_nav,
             show_seekbar,
             show_menu,
+            swipe_prev,
+            swipe_next,
         } = self;
         if let Some(value) = show_bar {
             settings.show_bar = *value;
@@ -110,6 +118,12 @@ impl SlidePlayerOverrides {
         if let Some(value) = show_menu {
             settings.show_menu = *value;
         }
+        if let Some(value) = swipe_prev {
+            settings.swipe_prev = *value;
+        }
+        if let Some(value) = swipe_next {
+            settings.swipe_next = *value;
+        }
     }
 
     /// Whether `field` is set on this slide.
@@ -121,6 +135,8 @@ impl SlidePlayerOverrides {
             PlayerOverrideField::ShowSeekbar => self.show_seekbar.is_some(),
             PlayerOverrideField::ShowMenu => self.show_menu.is_some(),
             PlayerOverrideField::NextRequires => self.next_requires.is_some(),
+            PlayerOverrideField::SwipePrev => self.swipe_prev.is_some(),
+            PlayerOverrideField::SwipeNext => self.swipe_next.is_some(),
         }
     }
 
@@ -132,6 +148,8 @@ impl SlidePlayerOverrides {
             PlayerOverrideField::ShowSeekbar => self.show_seekbar = None,
             PlayerOverrideField::ShowMenu => self.show_menu = None,
             PlayerOverrideField::NextRequires => self.next_requires = None,
+            PlayerOverrideField::SwipePrev => self.swipe_prev = None,
+            PlayerOverrideField::SwipeNext => self.swipe_next = None,
         }
     }
 
@@ -153,6 +171,8 @@ impl SlidePlayerOverrides {
             show_nav,
             show_seekbar,
             show_menu,
+            swipe_prev,
+            swipe_next,
         } = self;
         let mut out = Vec::new();
         if next_requires
@@ -170,6 +190,16 @@ impl SlidePlayerOverrides {
                 course.show_seekbar,
             ),
             (PlayerOverrideField::ShowMenu, show_menu, course.show_menu),
+            (
+                PlayerOverrideField::SwipePrev,
+                swipe_prev,
+                course.swipe_prev,
+            ),
+            (
+                PlayerOverrideField::SwipeNext,
+                swipe_next,
+                course.swipe_next,
+            ),
         ] {
             if value.is_some_and(|value| value != base) {
                 out.push(field);
@@ -209,6 +239,22 @@ impl PlayerSettings {
     pub const fn seekbar_available(&self) -> bool {
         self.show_bar && self.show_seekbar
     }
+
+    /// Whether swipe-right to the previous slide is on: the direction's
+    /// swipe switch and the Previous button's availability. The Next rule
+    /// (`next_requires`) is a separate gate the runtime checks for Next.
+    #[must_use]
+    pub const fn swipe_prev_available(&self) -> bool {
+        self.swipe_prev && self.nav_available()
+    }
+
+    /// Whether swipe-left to the next slide is on: the direction's swipe
+    /// switch and the Next button's availability. The Next rule
+    /// (`next_requires`) is a separate gate the runtime checks for Next.
+    #[must_use]
+    pub const fn swipe_next_available(&self) -> bool {
+        self.swipe_next && self.nav_available()
+    }
 }
 
 /// A slide whose own player settings change a course setting.
@@ -245,5 +291,132 @@ impl Course {
             .filter(|usage| usage.fields.contains(&field))
             .map(|usage| usage.slide)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slide_with(id: &str, overrides: SlidePlayerOverrides) -> Slide {
+        Slide {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            duration_ms: 5000,
+            background: None,
+            background_fill: None,
+            objects: Vec::new(),
+            layers: Vec::new(),
+            groups: Vec::new(),
+            triggers: Vec::new(),
+            cue_points: Vec::new(),
+            question: None,
+            draw: None,
+            transition: None,
+            notes: String::new(),
+            master: None,
+            revisit: crate::RevisitMode::Auto,
+            player: Some(overrides),
+            hide_from_menu: false,
+            uid: String::new(),
+        }
+    }
+
+    #[test]
+    fn swipe_defaults_on_and_old_json_stays_unchanged() {
+        let settings = PlayerSettings::default();
+        assert!(settings.swipe_prev && settings.swipe_next);
+        assert!(settings.swipe_prev_available() && settings.swipe_next_available());
+        let json = serde_json::to_string(&settings).expect("serializes");
+        assert!(!json.contains("swipe"), "{json}");
+        let back: PlayerSettings =
+            serde_json::from_str(r#"{"show_bar":true}"#).expect("old player JSON loads");
+        assert!(back.swipe_prev && back.swipe_next, "old files default on");
+    }
+
+    #[test]
+    fn swipe_flags_serialize_when_off() {
+        let settings = PlayerSettings {
+            swipe_next: false,
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&settings).expect("serializes");
+        assert!(json.contains(r#""swipe_next":false"#), "{json}");
+        assert!(!json.contains("swipe_prev"), "{json}");
+        let back: PlayerSettings = serde_json::from_str(&json).expect("round-trips");
+        assert_eq!(back, settings);
+    }
+
+    #[test]
+    fn slide_swipe_overrides_resolve_clear_and_differ() {
+        let course_settings = PlayerSettings {
+            swipe_next: false,
+            ..Default::default()
+        };
+        let slide = slide_with(
+            "s1",
+            SlidePlayerOverrides {
+                swipe_prev: Some(false),
+                swipe_next: Some(true),
+                ..Default::default()
+            },
+        );
+        let resolved = course_settings.for_slide(Some(&slide));
+        assert!(!resolved.swipe_prev, "slide turns swipe-back off");
+        assert!(resolved.swipe_next, "slide turns swipe-on back on");
+        assert!(resolved.swipe_next_available());
+        assert_eq!(
+            slide
+                .player
+                .as_ref()
+                .expect("overrides")
+                .differing_from(&course_settings),
+            vec![
+                PlayerOverrideField::SwipePrev,
+                PlayerOverrideField::SwipeNext
+            ]
+        );
+        // An override equal to the course does not differ.
+        let same = slide_with(
+            "s2",
+            SlidePlayerOverrides {
+                swipe_next: Some(false),
+                ..Default::default()
+            },
+        );
+        assert!(
+            same.player
+                .as_ref()
+                .expect("overrides")
+                .differing_from(&course_settings)
+                .is_empty()
+        );
+        // Clearing one direction leaves the other.
+        let mut overrides = slide.player.clone().expect("overrides");
+        overrides.clear(PlayerOverrideField::SwipePrev);
+        assert!(!overrides.is_set(PlayerOverrideField::SwipePrev));
+        assert!(overrides.is_set(PlayerOverrideField::SwipeNext));
+        assert!(!overrides.is_empty());
+        assert_eq!(PlayerOverrideField::SwipePrev.key(), "swipe_prev");
+        assert_eq!(
+            PlayerOverrideField::from_key("swipe_next"),
+            Some(PlayerOverrideField::SwipeNext)
+        );
+    }
+
+    #[test]
+    fn swipe_availability_follows_the_navigation_buttons() {
+        let settings = PlayerSettings {
+            show_nav: false,
+            ..Default::default()
+        };
+        assert!(!settings.swipe_prev_available());
+        assert!(!settings.swipe_next_available());
+        let settings = PlayerSettings {
+            show_bar: false,
+            ..Default::default()
+        };
+        assert!(!settings.swipe_prev_available());
+        assert!(!settings.swipe_next_available());
     }
 }

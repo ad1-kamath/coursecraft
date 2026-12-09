@@ -653,7 +653,13 @@ impl<'c> Player<'c> {
             }
             Input::SelectChoice { choice } => self.select_choice(choice, &mut q, out),
             Input::Submit => self.push(&mut q, Event::Submit),
-            Input::Next | Input::Previous => {
+            Input::Next | Input::Previous | Input::SwipeNext | Input::SwipePrevious => {
+                // A swipe is the same input as the button it stands in for,
+                // plus its own on/off switch: every gate below (lightbox,
+                // review, bar/nav availability, the Next rule, the jump and
+                // the slide-entry triggers it fires) is the button's.
+                let forward = matches!(input, Input::Next | Input::SwipeNext);
+                let via_swipe = matches!(input, Input::SwipeNext | Input::SwipePrevious);
                 if self.st.lightbox.is_some() {
                     self.trace_block(&mut trace, None, crate::BlockReason::LightboxBlocksNav);
                     warn(
@@ -662,8 +668,20 @@ impl<'c> Player<'c> {
                     );
                     return;
                 }
+                if via_swipe {
+                    let settings = self.effective_player();
+                    let swipe_on = if forward {
+                        settings.swipe_next
+                    } else {
+                        settings.swipe_prev
+                    };
+                    if !swipe_on {
+                        self.trace_block(&mut trace, None, crate::BlockReason::SwipeDisabled);
+                        warn(out, "swipe navigation is turned off on this slide");
+                        return;
+                    }
+                }
                 if self.st.reviewing_from.is_some() {
-                    let forward = *input == Input::Next;
                     self.review_nav(forward, &mut q, out);
                     self.process(&mut q, out, trace);
                     return;
@@ -673,12 +691,12 @@ impl<'c> Player<'c> {
                     warn(out, "player navigation is turned off on this slide");
                     return;
                 }
-                if *input == Input::Next && !self.can_next() {
+                if forward && !self.can_next() {
                     self.trace_block(&mut trace, None, crate::BlockReason::NextLocked);
                     warn(out, "Next is locked until this slide is complete");
                     return;
                 }
-                let target = if *input == Input::Next {
+                let target = if forward {
                     SlideTarget::Next
                 } else {
                     SlideTarget::Previous

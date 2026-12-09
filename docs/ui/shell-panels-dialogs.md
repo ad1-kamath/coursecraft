@@ -57,7 +57,7 @@ slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In t
 | When revisiting | Automatically decide / Resume saved state / Reset to initial state | `slide.update` `{revisit}` | ✅ |
 | Hide slide from navigation | checkbox | `slide.update` `{hide_from_menu}` | ✅ |
 | Buttons: Prev, Next, Submit | checkboxes | `slide.set_player_overrides` | ✅ |
-| Swipe: Prev, Next | checkboxes | `slide.set_player_overrides` | ⛔ |
+| Swipe: Prev, Next | checkboxes (Course default / On / Off, like the other player rows) | `slide.set_player_overrides` | ✅ Slide inspector, "Player on this slide" rows |
 | Player features | Player defaults / Custom | `slide.set_player_overrides` | ✅ |
 
 ### Timeline / States / Notes (bottom)

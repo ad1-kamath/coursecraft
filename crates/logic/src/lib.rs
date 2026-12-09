@@ -415,6 +415,13 @@ pub enum Input {
     /// The player's Next / Previous buttons (only when `player.show_nav`).
     Next,
     Previous,
+    /// A touch swipe left, acting exactly like the Next button: the same
+    /// availability, lock and jump rules, and the same slide-entry triggers.
+    /// Refused while swipe-next is off for the course or the slide.
+    SwipeNext,
+    /// A touch swipe right, acting exactly like the Previous button. See
+    /// [`Input::SwipeNext`].
+    SwipePrevious,
     /// The player's slide menu (only when `player.show_menu`).
     GoTo {
         slide: String,
@@ -1898,8 +1905,8 @@ impl<'c> Player<'c> {
     }
 
     /// The player settings in effect on the current slide: the course settings
-    /// with the slide's `show_bar`, `show_nav`, `show_seekbar` and `show_menu`
-    /// overrides applied. A question drawn from a bank takes its draw slide's
+    /// with the slide's `show_bar`, `show_nav`, `show_seekbar`, `show_menu`,
+    /// `swipe_prev` and `swipe_next` overrides applied. A question drawn from a bank takes its draw slide's
     /// overrides first, then its own. Every host and the runtime read this, never
     /// `course.player` directly, for those flags.
     #[must_use]
@@ -1996,6 +2003,31 @@ impl<'c> Player<'c> {
             }
             NextRequirement::Variable { name } => self.value(&name) == Some(Value::Bool(true)),
         }
+    }
+
+    /// Whether a swipe to the next slide works right now: swipe-next is on
+    /// for the course and this slide, the Next button is available, and
+    /// `can_next()` holds. While reviewing, only the swipe switch gates it,
+    /// as with the button. Hosts use this to decide whether a detected swipe
+    /// is worth sending; the runtime re-checks every gate on the input.
+    #[must_use]
+    pub fn can_swipe_next(&self) -> bool {
+        let settings = self.effective_player();
+        if self.st.reviewing_from.is_some() {
+            return settings.swipe_next;
+        }
+        settings.swipe_next_available() && self.can_next()
+    }
+
+    /// Whether a swipe to the previous slide works right now. See
+    /// [`Player::can_swipe_next`]; Previous has no Next-rule gate.
+    #[must_use]
+    pub fn can_swipe_previous(&self) -> bool {
+        let settings = self.effective_player();
+        if self.st.reviewing_from.is_some() {
+            return settings.swipe_prev;
+        }
+        settings.swipe_prev_available()
     }
 
     /// Whether the learner can open `slide` from the slide menu under the course's
@@ -3089,6 +3121,8 @@ mod bughunt_r2_motion;
 mod builtin_tests;
 #[cfg(test)]
 mod f23_media_timeline_tests;
+#[cfg(test)]
+mod m41_swipe_tests;
 #[cfg(test)]
 mod m51_trace_tests;
 #[cfg(test)]
