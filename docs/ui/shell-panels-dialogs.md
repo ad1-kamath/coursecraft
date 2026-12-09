@@ -120,9 +120,10 @@ States tab: Edit States button, Initial state combo, one thumbnail per state, bu
 ### Timeline row
 
 Cut, Copy, Paste, Paste Special… 🟡 · Rename ✅ · Show in Media Library… ⛔ · Bring to Front ▸,
-Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ · Fit Timeline to Longest Object ⛔ · Reset
-Timeline to Default ⛔ · Alignment ▸ (to playhead, to cue point) ⛔ · Show Until End / Show Always
-✅ · Timing… ⛔ (dialog) · Accessibility… ✅.
+Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
+Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
+to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+Accessibility… ✅.
 
 ### Scenes panel / Course Map
 

@@ -582,6 +582,8 @@ impl Editor {
             || ui.confirm_delete_library_template.is_some()
             || ui.pending_remove_font.is_some()
             || ui.timeline.pending_delete_cue.is_some()
+            || ui.timeline.timing_dialog.is_some()
+            || ui.timeline.pending_clear_cues.is_some()
             || ui.replace_crop.is_some()
     }
 

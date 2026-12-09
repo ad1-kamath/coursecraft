@@ -202,7 +202,7 @@ Counted from the tables below; recount when a row changes.
 | Show until end / show always | `timeline.rs` | ✅ | — |
 | Cue points, snapping | `slide.add_cue` | ✅ | — |
 | Slide duration | `slide.set_duration` | ✅ | — |
-| Play / stop / zoom in timeline | `timeline_playback.rs`: Play/Pause and pinch or wheel zoom; no Stop button | 🟡 | M42 |
+| Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; disabled while nothing plays and the playhead is there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips) | ✅ | — |
 | Playhead line across the layer rows | `timeline.rs`: a thin accent line runs from the ruler's playhead down over every row, above the bars | ✅ | — |
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
@@ -218,11 +218,11 @@ Counted from the tables below; recount when a row changes.
 | Animation painter | Animations › Animation Painter (`object.copy_animation`) between objects or groups | ✅ | M46 |
 | Sequence by paragraph (build steps) | `Animation.sequence`: as one, by paragraph, by letter (Effect Options ▾ and the Animate inspector's cards) | ✅ | M46 |
 | Transition: apply to all | `slide.set_transition_all`, Transitions › Apply To All | ✅ | — |
-| Timeline: fit to longest, reset, align to playhead/cue | — | ⛔ | M42 |
-| Timing dialog | — | ⛔ | M42 |
+| Timeline: fit to longest, reset, align to playhead/cue | `timeline_timing.rs`, `timeline_menu.rs`: the row menu has Align to Playhead, Align to Cue Point ▸ and Reset Timing; the empty track menu has Fit to Longest (slide or layer duration = end of the longest object or trimmed media, never before the last cue point); each one undo step through `object.update`, `slide.update` or `layer.update` | ✅ | — |
+| Timing dialog | `timeline_timing.rs`: Timing… in the row menu or a double-click on a bar; start, duration and Until end / Always / Custom for the selected objects (mixed values show empty), clamped to the slide, with an option to make the slide longer; one undo step | ✅ | — |
 | Camera zoom | — (left out 2026-12-09: Zoom Picture, video in a new window, Grow with motion paths and layers cover it) | ⛔ | later |
 | C key adds a cue point while playing | `shortcuts.rs`: with the timeline focused, `C` runs `slide.add_cue` at the playhead | ✅ | — |
-| Timeline row context menu complete | | ⛔ | M42 |
+| Timeline row context menu complete | `timeline_menu.rs`: Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
 
 ## Questions and quizzes
 

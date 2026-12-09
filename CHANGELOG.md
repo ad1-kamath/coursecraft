@@ -2,6 +2,13 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor and player**
+- Timeline Stop button: ends Play and returns the playhead to where Play started.
+- Timing dialog (right-click an object in the timeline, or double-click its bar): start, duration and Until end of slide, Always or Custom for every selected object, clamped to the slide or making it longer, in one undo step.
+- Timeline right-click menus: Align to Playhead, Align to Cue Point, Reset Timing, Show Until End and Show Always on objects; Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points on the empty track.
+
 ## 0.9.2
 
 Audio and video editing, per-clip compression, a closed captions editor, videos that open in their own window, and webcam recording. Thanks to AAPhysics for the media toggle import report.

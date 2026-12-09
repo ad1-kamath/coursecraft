@@ -132,7 +132,9 @@ pub mod text_units;
 pub mod theme_dialog;
 pub mod timeline;
 pub mod timeline_bars;
+pub mod timeline_menu;
 pub mod timeline_playback;
+pub mod timeline_timing;
 pub mod toolbar;
 pub mod tracking_ui;
 pub mod translate_ai;
@@ -419,6 +421,8 @@ mod timeline_cue_tests;
 mod timeline_f23_tests;
 #[cfg(test)]
 mod timeline_scrub_tests;
+#[cfg(test)]
+mod timeline_timing_tests;
 #[cfg(test)]
 mod toolbar_menu_tests;
 #[cfg(test)]
@@ -1096,6 +1100,16 @@ impl Editor {
             .timeline_playback
             .start_play(playhead_ms, now_mono, duration_ms);
         self.ui.timeline.playhead_ms = effective;
+        self.ui.timeline.play_origin_ms = effective;
+    }
+
+    /// Stop timeline playback: end Play and return the playhead to where Play started.
+    pub fn stop_timeline_playback(&mut self, duration_ms: u32) {
+        self.timeline_playback.pause_play();
+        let origin = self.ui.timeline.play_origin_ms.min(duration_ms);
+        self.ui.timeline.playhead_ms = origin;
+        self.timeline_playback
+            .seek_to(origin, duration_ms, self.timeline_mono_ms);
     }
 
     /// Replace the timeline backend (tests inject a fake frame source).
@@ -1128,6 +1142,7 @@ impl Editor {
             && self.timeline_playback.slide_id() != slide_id
         {
             self.ui.timeline.playhead_ms = 0;
+            self.ui.timeline.play_origin_ms = 0;
         }
         self.timeline_playback.update_clock(now_mono);
         self.timeline_playback.sync_slide_indexed(
@@ -1155,6 +1170,8 @@ impl Editor {
         if !text_focus
             && self.preview.is_none()
             && self.timeline_visible()
+            && self.ui.timeline.timing_dialog.is_none()
+            && self.ui.timeline.pending_clear_cues.is_none()
             && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Space))
         {
             self.toggle_timeline_playback(duration_ms);
@@ -4453,6 +4470,8 @@ impl Editor {
 
         // Delete-cue confirmation (kept top-level so switching tabs never orphans modal_dialog_open)
         timeline::show_cue_delete_confirm_window(self, ui.ctx());
+        timeline_timing::show_timing_dialog(self, ui.ctx());
+        timeline_menu::show_clear_cues_confirm(self, ui.ctx());
 
         // Trigger Editor dialog window
         triggers::show_trigger_editor_window(self, ui.ctx());

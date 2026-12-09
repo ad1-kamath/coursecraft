@@ -271,6 +271,16 @@ pub struct TimelineState {
     pub ruler_label_rects: Vec<Rect>,
     /// Play/Pause button rect in the timeline header (for tests).
     pub play_button_rect: Option<Rect>,
+    /// Stop button rect in the timeline header (for tests).
+    pub stop_button_rect: Option<Rect>,
+    /// The empty part of the track area under the rows, as laid out last frame (for tests).
+    pub empty_track_rect: Option<Rect>,
+    /// Where the last Play started; Stop returns the playhead here.
+    pub play_origin_ms: u32,
+    /// The open Timing dialog.
+    pub timing_dialog: Option<crate::timeline_timing::TimingDialog>,
+    /// Confirmation before removing every cue point of the owner.
+    pub pending_clear_cues: Option<crate::timeline_menu::PendingClearCues>,
     /// How far the track is zoomed in; 1.0 fits the whole duration.
     pub zoom: f32,
     /// How far the zoomed track is scrolled, in screen points.
@@ -334,6 +344,11 @@ impl Default for TimelineState {
             object_right_handle_rects: HashMap::new(),
             ruler_label_rects: Vec::new(),
             play_button_rect: None,
+            stop_button_rect: None,
+            empty_track_rect: None,
+            play_origin_ms: 0,
+            timing_dialog: None,
+            pending_clear_cues: None,
             zoom: 1.0,
             scroll_x: 0.0,
             cached_objects: std::sync::Arc::from([]),
@@ -689,6 +704,19 @@ fn render_timeline_header(
         editor.ui.timeline.play_button_rect = Some(play_resp.rect);
         if play_resp.clicked() {
             editor.toggle_timeline_playback(owner_duration);
+        }
+        let can_stop =
+            playing || editor.ui.timeline.playhead_ms != editor.ui.timeline.play_origin_ms;
+        let stop_resp = crate::widgets::icon_button_enabled_reason(
+            ui,
+            coursecraft_render::Icon::Square,
+            can_stop,
+            tl!("Stop timeline: back to where Play started"),
+            tl!("Nothing is playing"),
+        );
+        editor.ui.timeline.stop_button_rect = Some(stop_resp.rect);
+        if can_stop && stop_resp.clicked() {
+            editor.stop_timeline_playback(owner_duration);
         }
         let readout = format_timeline_readout(editor.ui.timeline.playhead_ms, owner_duration);
         // In a narrow panel (a docked timeline under the canvas) the readout
@@ -2144,7 +2172,7 @@ fn render_object_rows(
         }
         if !on_cue || !row_response.container_secondary_clicked() {
             row_response.container_context_menu(|ui| {
-                crate::menu::show_object_row_menu(editor, ui);
+                crate::timeline_menu::show_row_menu(editor, ui);
             });
         }
 
@@ -2162,6 +2190,15 @@ fn render_object_rows(
             Sense::hover(),
         )
         .on_hover_text(timing_label);
+        if row_response.double_clicked()
+            && !on_cue
+            && !on_icons
+            && pointer_pos.is_some_and(|pos| {
+                bar_rect.intersect(visible_track).contains(pos) && !header_row_rect.contains(pos)
+            })
+        {
+            crate::timeline_timing::open_timing_dialog(editor);
+        }
 
         let left_h_rect = Rect::from_min_max(
             pos2(bar_rect.min.x - 3.0, bar_rect.min.y),
@@ -2875,7 +2912,7 @@ fn render_group_row(
         }
     }
     row_response.container_context_menu(|ui| {
-        crate::menu::show_object_row_menu(editor, ui);
+        crate::timeline_menu::show_row_menu(editor, ui);
     });
     if row_response.double_clicked()
         && g.pointer_pos
@@ -3486,7 +3523,7 @@ fn count_video_cue_triggers(
             .sum::<usize>()
 }
 
-fn count_slide_cue_triggers(
+pub(crate) fn count_slide_cue_triggers(
     slide: &coursecraft_course::Slide,
     layer_id: Option<&str>,
     cue_id: &str,
@@ -4072,6 +4109,22 @@ pub(crate) fn show_timeline_content(
                         timeline_rows(&objects, &editor.ui.timeline.collapsed_groups).len();
                     let content_height =
                         (row_count as f32 * OBJECT_ROW_HEIGHT).max(row_area.height());
+                    let empty = Rect::from_min_max(
+                        pos2(
+                            total_area.min.x,
+                            origin.min.y + row_count as f32 * OBJECT_ROW_HEIGHT,
+                        ),
+                        pos2(total_area.max.x, origin.min.y + content_height),
+                    );
+                    editor.ui.timeline.empty_track_rect = Some(empty);
+                    if empty.height() > 1.0 {
+                        ui.interact(
+                            empty,
+                            ui.scope_id().with("timeline_empty_track"),
+                            Sense::click(),
+                        )
+                        .context_menu(|ui| crate::timeline_menu::show_track_menu(editor, ui));
+                    }
                     ui.allocate_space(vec2(ui.available_width(), content_height));
                 });
         });
