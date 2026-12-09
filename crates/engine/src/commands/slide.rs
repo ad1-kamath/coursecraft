@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use coursecraft_course::{
     Action, Align, Autofit, BankDraw, Choice, CmpOp, Color, Condition, Course, CourseOutline,
     DashStyle, Event, FillStyle, Glue, Layer, Link, Object, ObjectKind, Outline, OutlineProblem,
-    OutlineQuestion, OutlineSlide, Question, QuestionBank, QuestionKind, QuizSettings, Rect,
-    RevisitMode, Scene, SeekMode, ShapeKind, Size, Slide, SlideTarget, TextRun, TextStyle, Theme,
-    TimelineTarget, Timing, Transition, Trigger, VAlign, Value,
+    OutlineQuestion, OutlineSlide, PlaceholderKind, Question, QuestionBank, QuestionKind,
+    QuizSettings, Rect, RevisitMode, Scene, SeekMode, ShapeKind, Size, Slide, SlideTarget, TextRun,
+    TextStyle, Theme, TimelineTarget, Timing, Transition, Trigger, VAlign, Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -279,6 +279,7 @@ pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
     let new = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.clone(),
         uid: String::new(),
@@ -737,6 +738,7 @@ pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
     s.course.masters.push(Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.clone(),
         uid: String::new(),
@@ -793,6 +795,534 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+pub(super) fn master_update(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.update";
+    let was_valid = s.is_playable();
+    let mid: String = req(C, p, "master")?;
+    let map = obj(C, p)?;
+    let preserve = match map.get("preserve") {
+        Some(Json::Bool(value)) => *value,
+        _ => return Err(bad(C, "`preserve` (bool) is required")),
+    };
+    let master = s
+        .course
+        .masters
+        .iter_mut()
+        .find(|master| master.id == mid)
+        .ok_or_else(|| EngineError::NotFound(format!("master {mid:?} does not exist")))?;
+    master.preserve = preserve;
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "master": mid, "preserve": preserve }))
+}
+
+/// Remove every master that no slide, bank slide, template or other master uses,
+/// except preserved ones, in one undo step. Nothing to remove returns an empty
+/// list, not an error.
+pub(super) fn master_delete_unused(s: &mut Session, p: &Json) -> Result<Json> {
+    let _ = p;
+    let was_valid = s.is_playable();
+    let removed: Vec<String> = s
+        .course
+        .masters
+        .iter()
+        .filter(|master| !master.preserve && !s.course.master_used(&master.id))
+        .map(|master| master.id.clone())
+        .collect();
+    if !removed.is_empty() {
+        s.course
+            .masters
+            .retain(|master| !removed.iter().any(|id| id == &master.id));
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "removed": removed }))
+}
+
+fn placeholder_kind_param(cmd: &str, raw: &str) -> Result<PlaceholderKind> {
+    PlaceholderKind::from_id(raw.trim()).ok_or_else(|| {
+        bad(
+            cmd,
+            format!(
+                "`kind` must be \"text\", \"picture\", \"media\", \"content\" or \"title\" (was {raw:?})"
+            ),
+        )
+    })
+}
+
+/// A sensible default frame for a new placeholder: fractions of the slide size.
+fn placeholder_default_frame(course: &Course, kind: PlaceholderKind) -> Rect {
+    let w = if course.slide_size.w > 0 {
+        course.slide_size.w as f32
+    } else {
+        1280.0
+    };
+    let h = if course.slide_size.h > 0 {
+        course.slide_size.h as f32
+    } else {
+        720.0
+    };
+    let (fx, fy, fw, fh) = match kind {
+        PlaceholderKind::Text => (0.10, 0.16, 0.80, 0.20),
+        PlaceholderKind::Title => (0.08, 0.05, 0.84, 0.16),
+        PlaceholderKind::Picture | PlaceholderKind::Media => (0.24, 0.20, 0.52, 0.60),
+        PlaceholderKind::Content => (0.10, 0.32, 0.80, 0.52),
+    };
+    Rect {
+        x: w * fx,
+        y: h * fy,
+        w: w * fw,
+        h: h * fh,
+    }
+}
+
+/// The object a new placeholder of `kind` starts as: a text box (text, title and
+/// content), a picture with no source (picture) or a video with no source
+/// (media). The empty sources are valid only because the object is a placeholder.
+fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> ObjectKind {
+    match kind {
+        PlaceholderKind::Text | PlaceholderKind::Content | PlaceholderKind::Title => {
+            let mut style = TextStyle::default();
+            style.font.clone_from(&course.theme.font);
+            style.color.clone_from(&course.theme.text);
+            if kind == PlaceholderKind::Title {
+                style.size = 36.0;
+                style.bold = true;
+            } else {
+                style.size = 24.0;
+            }
+            ObjectKind::Text {
+                text: String::new(),
+                style,
+                runs: Vec::new(),
+                paragraphs: Vec::new(),
+                autofit: Autofit::None,
+                text_style: None,
+                outline: None,
+                point_text: false,
+            }
+        }
+        PlaceholderKind::Picture => ObjectKind::Image {
+            src: String::new(),
+            alt: String::new(),
+            crop: None,
+            outline: None,
+            shape: None,
+            adjust: None,
+            reflection: None,
+            soft_edge: None,
+            zoomable: false,
+            frame: None,
+        },
+        PlaceholderKind::Media => ObjectKind::Video {
+            src: String::new(),
+            autoplay: false,
+            captions: None,
+            volume: 1.0,
+            trim: None,
+            cues: Vec::new(),
+            poster: None,
+            compression: None,
+            new_window: false,
+        },
+    }
+}
+
+fn placeholder_object(course: &Course, kind: PlaceholderKind, frame: Rect, id: String) -> Object {
+    Object {
+        button_set: None,
+        placeholder: Some(kind),
+        id,
+        name: format!("{} placeholder", kind.label()),
+        kind: placeholder_underlying_kind(course, kind),
+        frame,
+        timing: Timing::default(),
+        entrance: None,
+        exit: None,
+        motion_paths: Vec::new(),
+        emphasis: Vec::new(),
+        states: Vec::new(),
+        initial_state: "normal".into(),
+        state_transition_ms: 0,
+        focus_order: None,
+        decorative: false,
+        description: None,
+        group: None,
+        panel: None,
+        rotation: 0.0,
+        flip_h: false,
+        flip_v: false,
+        opacity: 1.0,
+        shadow: None,
+        glow: None,
+        drag: None,
+        locked: false,
+        editor_hidden: false,
+    }
+}
+
+fn title_placeholder_id(master: &Slide) -> Option<String> {
+    master
+        .objects
+        .iter()
+        .find(|object| object.placeholder == Some(PlaceholderKind::Title))
+        .map(|object| object.id.clone())
+}
+
+/// The id for a new placeholder on master `mid`: the caller's (`validate_id`
+/// checked, no clash on the master) or a fresh one avoiding the master's own
+/// and its linked slides' ids.
+fn placeholder_new_id(
+    course: &Course,
+    cmd: &str,
+    mid: &str,
+    master: &Slide,
+    kind: PlaceholderKind,
+    custom: Option<String>,
+) -> Result<String> {
+    match custom {
+        Some(custom) => {
+            validate_id(cmd, &custom)?;
+            if master.local_ids().any(|existing| existing == custom) {
+                return Err(EngineError::Invalid(format!(
+                    "object id {custom:?} already exists on master {mid:?}"
+                )));
+            }
+            Ok(custom)
+        }
+        None => {
+            let prefix = match kind {
+                PlaceholderKind::Text | PlaceholderKind::Content => "text",
+                PlaceholderKind::Title => "title",
+                PlaceholderKind::Picture => "image",
+                PlaceholderKind::Media => "video",
+            };
+            let mut taken: BTreeSet<String> = master.local_ids().map(str::to_owned).collect();
+            taken.extend(super::master_link_ids(course, mid));
+            Ok(fresh_id(prefix, taken.iter().map(String::as_str)))
+        }
+    }
+}
+
+/// Add a placeholder object of `kind` to a master, in one undo step. A title
+/// placeholder is refused when the master already has one (at most one per master).
+pub(super) fn master_add_placeholder(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.add_placeholder";
+    let was_valid = s.is_playable();
+    let mid: String = req(C, p, "master")?;
+    let raw_kind: String = req(C, p, "kind")?;
+    let kind = placeholder_kind_param(C, &raw_kind)?;
+    let custom_id: Option<String> = opt(C, p, "id")?;
+    let mut frame: Rect =
+        opt(C, p, "frame")?.unwrap_or_else(|| placeholder_default_frame(&s.course, kind));
+    clamp_frame(&mut frame, s.course.slide_size);
+    let pos = s
+        .course
+        .masters
+        .iter()
+        .position(|master| master.id == mid)
+        .ok_or_else(|| EngineError::NotFound(format!("master {mid:?} does not exist")))?;
+    let id = {
+        let master = s
+            .course
+            .masters
+            .get(pos)
+            .ok_or_else(|| EngineError::NotFound(format!("master {mid:?} does not exist")))?;
+        if kind == PlaceholderKind::Title
+            && let Some(existing) = title_placeholder_id(master)
+        {
+            return Err(bad(
+                C,
+                format!("master {mid:?} already has a title placeholder ({existing:?})"),
+            ));
+        }
+        placeholder_new_id(&s.course, C, &mid, master, kind, custom_id)?
+    };
+    let object = placeholder_object(&s.course, kind, frame, id.clone());
+    if let Some(master) = s.course.masters.get_mut(pos) {
+        master.objects.push(object);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": id }))
+}
+
+/// Add or remove a master's title placeholder (at most one), in one undo step.
+/// Enabling when one already exists changes nothing. Returns the title
+/// placeholder's id after the step, or `null` when there is none.
+pub(super) fn master_set_title_placeholder(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.set_title_placeholder";
+    let was_valid = s.is_playable();
+    let mid: String = req(C, p, "master")?;
+    let enabled: bool = req(C, p, "enabled")?;
+    let pos = s
+        .course
+        .masters
+        .iter()
+        .position(|master| master.id == mid)
+        .ok_or_else(|| EngineError::NotFound(format!("master {mid:?} does not exist")))?;
+    if enabled {
+        let existing = s.course.masters.get(pos).and_then(title_placeholder_id);
+        if let Some(id) = existing {
+            return Ok(json!({ "id": id }));
+        }
+        let frame = placeholder_default_frame(&s.course, PlaceholderKind::Title);
+        let id = {
+            let master =
+                s.course.masters.get(pos).ok_or_else(|| {
+                    EngineError::NotFound(format!("master {mid:?} does not exist"))
+                })?;
+            placeholder_new_id(&s.course, C, &mid, master, PlaceholderKind::Title, None)?
+        };
+        let object = placeholder_object(&s.course, PlaceholderKind::Title, frame, id.clone());
+        if let Some(master) = s.course.masters.get_mut(pos) {
+            master.objects.push(object);
+        }
+        keep_valid(s, was_valid)?;
+        return Ok(json!({ "id": id }));
+    }
+    if let Some(master) = s.course.masters.get_mut(pos) {
+        master
+            .objects
+            .retain(|object| object.placeholder != Some(PlaceholderKind::Title));
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": Option::<String>::None }))
+}
+
+/// Fill one placeholder of the slide's master: create a normal slide object with
+/// the placeholder's id and frame (and, for text, its formatting), in one undo
+/// step. `kind` is the filled object kind the caller picked (a picture or video
+/// with its `src`); without it, text, title and content placeholders fill with a
+/// text box. Filling a title placeholder prefills the slide's title. Refuses
+/// cleanly when the slide already has an object with that id.
+pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "slide.fill_placeholder";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let phid: String = req(C, p, "placeholder")?;
+    let supplied: Option<ObjectKind> = opt(C, p, "kind")?;
+    let (master_id, slide_title) = {
+        let slide = s
+            .course
+            .play_slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        let master_id = slide
+            .master
+            .clone()
+            .ok_or_else(|| EngineError::Invalid(format!("slide {sid:?} has no master")))?;
+        (master_id, slide.title.clone())
+    };
+    let master = s
+        .course
+        .master(&master_id)
+        .cloned()
+        .ok_or_else(|| EngineError::NotFound(format!("master {master_id:?} does not exist")))?;
+    let placeholder = master
+        .objects
+        .iter()
+        .find(|object| object.id == phid)
+        .cloned()
+        .ok_or_else(|| {
+            EngineError::NotFound(format!("object {phid:?} is not on master {master_id:?}"))
+        })?;
+    let ph_kind = placeholder.placeholder.ok_or_else(|| {
+        EngineError::Invalid(format!(
+            "object {phid:?} on master {master_id:?} is not a placeholder"
+        ))
+    })?;
+    if s.course
+        .play_slide(&sid)
+        .is_some_and(|slide| slide.object(&phid).is_some())
+    {
+        return Err(EngineError::Invalid(format!(
+            "slide {sid:?} already has an object {phid:?}"
+        )));
+    }
+    // The placeholder's own text formatting, when it holds a text box.
+    let from_placeholder = match &placeholder.kind {
+        ObjectKind::Text {
+            style,
+            autofit,
+            outline,
+            text_style,
+            point_text,
+            ..
+        } => Some((
+            style.clone(),
+            *autofit,
+            outline.clone(),
+            text_style.clone(),
+            *point_text,
+        )),
+        _ => None,
+    };
+    let expected = match ph_kind {
+        PlaceholderKind::Text | PlaceholderKind::Title => "a text box",
+        PlaceholderKind::Picture => "a picture",
+        PlaceholderKind::Media => "a video",
+        PlaceholderKind::Content => "a text box or a picture",
+    };
+    let text_fill = |text: String,
+                     runs: Vec<TextRun>,
+                     paragraphs: Vec<coursecraft_course::Paragraph>,
+                     style: TextStyle,
+                     autofit: Autofit,
+                     outline: Option<Outline>,
+                     text_style: Option<String>,
+                     point_text: bool|
+     -> ObjectKind {
+        let (style, autofit, outline, text_style, point_text) = from_placeholder
+            .clone()
+            .unwrap_or((style, autofit, outline, text_style, point_text));
+        ObjectKind::Text {
+            text,
+            style,
+            runs,
+            paragraphs,
+            autofit,
+            text_style,
+            outline,
+            point_text,
+        }
+    };
+    let kind = match supplied {
+        Some(ObjectKind::Text {
+            text,
+            style,
+            runs,
+            paragraphs,
+            autofit,
+            text_style,
+            outline,
+            point_text,
+        }) if matches!(
+            ph_kind,
+            PlaceholderKind::Text | PlaceholderKind::Title | PlaceholderKind::Content
+        ) =>
+        {
+            if ph_kind == PlaceholderKind::Title {
+                text_fill(
+                    slide_title.clone(),
+                    Vec::new(),
+                    Vec::new(),
+                    style,
+                    autofit,
+                    outline,
+                    text_style,
+                    point_text,
+                )
+            } else {
+                text_fill(
+                    text, runs, paragraphs, style, autofit, outline, text_style, point_text,
+                )
+            }
+        }
+        Some(k @ ObjectKind::Image { .. })
+            if matches!(ph_kind, PlaceholderKind::Picture | PlaceholderKind::Content) =>
+        {
+            k
+        }
+        Some(k @ ObjectKind::Video { .. }) if ph_kind == PlaceholderKind::Media => k,
+        Some(_) => {
+            return Err(bad(
+                C,
+                format!(
+                    "`kind` must be {expected} for a {} placeholder",
+                    ph_kind.id()
+                ),
+            ));
+        }
+        None => match ph_kind {
+            PlaceholderKind::Text | PlaceholderKind::Content => {
+                let Some((style, autofit, outline, text_style, point_text)) = from_placeholder
+                else {
+                    return Err(bad(
+                        C,
+                        format!(
+                            "the {} placeholder {phid:?} holds no text to copy its formatting from",
+                            ph_kind.id()
+                        ),
+                    ));
+                };
+                ObjectKind::Text {
+                    text: String::new(),
+                    style,
+                    runs: Vec::new(),
+                    paragraphs: Vec::new(),
+                    autofit,
+                    text_style,
+                    outline,
+                    point_text,
+                }
+            }
+            PlaceholderKind::Title => {
+                let Some((style, autofit, outline, text_style, point_text)) = from_placeholder
+                else {
+                    return Err(bad(
+                        C,
+                        format!(
+                            "the title placeholder {phid:?} holds no text to copy its formatting from"
+                        ),
+                    ));
+                };
+                ObjectKind::Text {
+                    text: slide_title.clone(),
+                    style,
+                    runs: Vec::new(),
+                    paragraphs: Vec::new(),
+                    autofit,
+                    text_style,
+                    outline,
+                    point_text,
+                }
+            }
+            PlaceholderKind::Picture => {
+                return Err(bad(
+                    C,
+                    "`kind` (a picture with a `src`) is required to fill a picture placeholder",
+                ));
+            }
+            PlaceholderKind::Media => {
+                return Err(bad(
+                    C,
+                    "`kind` (a video with a `src`) is required to fill a media placeholder",
+                ));
+            }
+        },
+    };
+    let slide = slide_mut(s, &sid)?;
+    slide.objects.push(Object {
+        button_set: None,
+        placeholder: None,
+        id: phid.clone(),
+        name: placeholder.name.clone(),
+        kind,
+        frame: placeholder.frame,
+        timing: placeholder.timing,
+        entrance: None,
+        exit: None,
+        motion_paths: Vec::new(),
+        emphasis: Vec::new(),
+        states: Vec::new(),
+        initial_state: "normal".into(),
+        state_transition_ms: 0,
+        focus_order: None,
+        decorative: false,
+        description: None,
+        group: None,
+        panel: None,
+        rotation: placeholder.rotation,
+        flip_h: placeholder.flip_h,
+        flip_v: placeholder.flip_v,
+        opacity: placeholder.opacity,
+        shadow: placeholder.shadow.clone(),
+        glow: placeholder.glow.clone(),
+        drag: None,
+        locked: false,
+        editor_hidden: false,
+    });
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": phid }))
 }
 
 pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1348,6 +1878,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.clone(),
         uid: String::new(),
@@ -1511,6 +2042,7 @@ fn layout_text(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -1663,6 +2195,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             },
             role => layout_text(
                 next(p.prefix),
@@ -1886,6 +2419,7 @@ fn outline_slide(
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.to_owned(),
         uid: String::new(),
@@ -2840,6 +3374,7 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -2919,6 +3454,7 @@ fn build_results_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.to_owned(),
         uid: String::new(),
@@ -3153,6 +3689,7 @@ fn certificate_text(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -3170,6 +3707,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.to_owned(),
         uid: String::new(),
@@ -3234,6 +3772,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let mut push = |prefix: &str, name: &str, text: String, size: f32, bold: bool, frame: Rect| {

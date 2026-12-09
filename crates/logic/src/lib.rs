@@ -2664,6 +2664,10 @@ impl<'c> Player<'c> {
         }
         let master = self.course.master(slide.master.as_deref()?)?;
         let obj = master.objects.iter().find(|o| o.id == object_id)?;
+        // A placeholder never plays on a slide: it is an authoring hint only.
+        if obj.is_placeholder() {
+            return None;
+        }
         if master
             .group_of_object(&obj.id)
             .is_some_and(|(group, group_layer)| {
@@ -2701,6 +2705,9 @@ impl<'c> Player<'c> {
         }
         let master = self.course.master(slide.master.as_deref()?)?;
         let obj = master.objects.iter().find(|o| o.id == object_id)?;
+        if obj.is_placeholder() {
+            return None;
+        }
         if master
             .group_of_object(&obj.id)
             .is_some_and(|(group, group_layer)| {

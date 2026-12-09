@@ -608,6 +608,7 @@ pub(crate) fn process_table(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 }
 

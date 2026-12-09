@@ -319,6 +319,7 @@ mod tests {
             player: Some(overrides),
             hide_from_menu: false,
             hide_master_graphics: false,
+            preserve: false,
             cursor: None,
             uid: String::new(),
         }

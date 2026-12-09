@@ -3,8 +3,8 @@
 use super::drag_handles::ResizeHandle;
 use super::inline_edit::{start_extra_inline_edit, start_inline_edit, start_table_cell_edit};
 use super::path_edit::{path_edit_double_click, start_path_edit};
-use crate::Editor;
-use coursecraft_course::{Course, Object, ObjectKind, QuestionKind};
+use crate::{Editor, EditorRequest, PendingImagePick};
+use coursecraft_course::{Course, Object, ObjectKind, PlaceholderKind, QuestionKind};
 use coursecraft_render::{DrawItem, Hit, SlideTransform, Visual};
 use egui::{CursorIcon, Pos2, Rect, Ui, pos2, vec2};
 
@@ -694,7 +694,138 @@ pub(super) fn pick_object(
             return Some((id.clone(), item.rect));
         }
     }
+    // A placeholder on the master being edited composes to no draw item (the
+    // canvas draws its dashed hint instead), so pick it by its frame here:
+    // in Master View it stays selectable, movable and formattable.
+    if course.master(&selection.slide).is_some()
+        && let Some(slide) = course.slide(&selection.slide)
+    {
+        for object in slide.objects.iter().rev() {
+            let frame = object.frame;
+            let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
+            if object.placeholder.is_some()
+                && !object.locked
+                && frame.w.is_finite()
+                && frame.h.is_finite()
+                && rect.contains(slide_pos)
+            {
+                return Some((object.id.clone(), rect));
+            }
+        }
+    }
     None
+}
+
+/// The topmost unfilled master placeholder under `slide_pos` on the slide being
+/// edited (never in Master View, never when the slide hides its master's
+/// graphics). A placeholder is filled when the slide has an object with its id.
+fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, PlaceholderKind)> {
+    if editor.ui.master_view || !slide_pos.x.is_finite() || !slide_pos.y.is_finite() {
+        return None;
+    }
+    let slide = editor.session.course.play_slide(&editor.selection.slide)?;
+    if slide.hide_master_graphics {
+        return None;
+    }
+    let master = slide
+        .master
+        .as_deref()
+        .and_then(|id| editor.session.course.master(id))?;
+    for object in master.objects.iter().rev() {
+        let Some(kind) = object.placeholder else {
+            continue;
+        };
+        let frame = object.frame;
+        let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
+        if frame.w.is_finite()
+            && frame.h.is_finite()
+            && rect.contains(slide_pos)
+            && slide.object(&object.id).is_none()
+        {
+            return Some((object.id.clone(), kind));
+        }
+    }
+    None
+}
+
+/// Start filling a placeholder on `slide_id` by clicking its dashed hint:
+/// text and title fill at once, picture and media open their file pickers, and
+/// content opens its text-or-picture choice at `screen_pos`.
+pub(super) fn start_placeholder_fill(
+    editor: &mut Editor,
+    slide_id: &str,
+    placeholder: &str,
+    kind: PlaceholderKind,
+    screen_pos: Pos2,
+) {
+    match kind {
+        PlaceholderKind::Text | PlaceholderKind::Title => {
+            if editor
+                .run(
+                    "slide.fill_placeholder",
+                    serde_json::json!({ "slide": slide_id, "placeholder": placeholder }),
+                )
+                .is_some()
+            {
+                editor.selection.set_many([placeholder.to_owned()]);
+            }
+        }
+        PlaceholderKind::Picture => {
+            editor.pending_image_pick = Some(PendingImagePick::PlaceholderFill {
+                slide: slide_id.to_owned(),
+                placeholder: placeholder.to_owned(),
+                video: false,
+            });
+            editor.pending_requests.push(EditorRequest::PickImage);
+        }
+        PlaceholderKind::Media => {
+            editor.pending_image_pick = Some(PendingImagePick::PlaceholderFill {
+                slide: slide_id.to_owned(),
+                placeholder: placeholder.to_owned(),
+                video: true,
+            });
+            editor.pending_requests.push(EditorRequest::PickVideo);
+        }
+        PlaceholderKind::Content => {
+            editor.ui.placeholder_choice = Some(crate::PlaceholderChoice {
+                slide: slide_id.to_owned(),
+                placeholder: placeholder.to_owned(),
+                pos: screen_pos,
+                pass: 0,
+            });
+        }
+    }
+}
+
+/// The content placeholder menu's pick: text fills at once, picture opens the
+/// picture picker (both through `slide.fill_placeholder`).
+pub(super) fn start_placeholder_fill_choice(
+    editor: &mut Editor,
+    slide_id: &str,
+    placeholder: &str,
+    kind: PlaceholderKind,
+) {
+    match kind {
+        PlaceholderKind::Picture => {
+            editor.pending_image_pick = Some(PendingImagePick::PlaceholderFill {
+                slide: slide_id.to_owned(),
+                placeholder: placeholder.to_owned(),
+                video: false,
+            });
+            editor.pending_requests.push(EditorRequest::PickImage);
+        }
+        _ => {
+            if editor
+                .run(
+                    "slide.fill_placeholder",
+                    serde_json::json!({ "slide": slide_id, "placeholder": placeholder }),
+                )
+                .is_some()
+            {
+                editor.selection.set_many([placeholder.to_owned()]);
+            }
+        }
+    }
 }
 
 /// A table inner border near `start_pos` (screen), as `(object, column?, before, fractions)`.
@@ -889,6 +1020,17 @@ pub(super) fn handle_canvas_click(
         if let Some(ref session) = editor.ui.editing_state
             && picked.as_deref() != Some(session.object_id.as_str())
         {
+            return;
+        }
+        // Nothing picked and no painter armed: a click on an unfilled master
+        // placeholder's dashed hint fills it instead of selecting nothing.
+        if picked.is_none()
+            && editor.ui.format_painter.is_none()
+            && editor.ui.editing_state.is_none()
+            && let Some((placeholder_id, ph_kind)) = unfilled_placeholder_at(editor, slide_pos)
+        {
+            let slide_id = editor.selection.slide.clone();
+            start_placeholder_fill(editor, &slide_id, &placeholder_id, ph_kind, pos);
             return;
         }
         if editor.ui.format_painter.is_some() {

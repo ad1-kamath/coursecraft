@@ -21,6 +21,7 @@ fn minimal_course(title: &str) -> Course {
             slides: vec![Slide {
                 hide_from_menu: false,
                 hide_master_graphics: false,
+                preserve: false,
                 cursor: None,
                 id: "slide1".into(),
                 uid: String::new(),
@@ -511,6 +512,7 @@ fn lottie_animation_survives_a_ccraft_round_trip() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     let media = vec![("motion.lottie".to_string(), b"PK\x03\x04".to_vec())];
     let bytes = save_project(&course, &media).expect("save");
@@ -593,6 +595,7 @@ fn caption_files_survive_a_ccraft_round_trip_for_audio_and_video() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
         let media = vec![(vtt.to_string(), b"WEBVTT".to_vec())];
         let bytes = save_project(&course, &media).expect("save");

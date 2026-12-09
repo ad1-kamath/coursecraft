@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group,
     MediaCompression, MediaEdit, Object, ObjectKind, Outline, PictureAdjust, PictureFrame,
-    RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger,
-    Trim, WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
+    PlaceholderKind, RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide, TextRun, TextStyle,
+    Timing, Trigger, Trim, WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -34,6 +34,8 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     }
     clamp_shape_adjust(&mut kind);
     refuse_spotlight_on_master(C, s, &sid, &kind)?;
+    let placeholder: Option<PlaceholderKind> = opt(C, p, "placeholder")?;
+    check_new_placeholder(C, s, &sid, layer.as_deref(), &kind, placeholder)?;
     let linked_spotlight =
         matches!(&kind, ObjectKind::Spotlight { targets, .. } if !targets.is_empty());
     let mut frame: Rect = if linked_spotlight {
@@ -162,6 +164,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder,
     };
     match layer {
         Some(l) => layer_mut(slide, &l)?.objects.push(o),
@@ -181,6 +184,122 @@ fn refuse_spotlight_on_master(cmd: &str, s: &Session, sid: &str, kind: &ObjectKi
 }
 
 const MASTER_SPOTLIGHT: &str = "a master cannot hold a spotlight; add it to a slide instead";
+
+/// A placeholder may only be created on a master (never on a slide or a layer),
+/// its object kind must match the placeholder kind, and a master holds at most
+/// one title placeholder.
+fn check_new_placeholder(
+    cmd: &str,
+    s: &Session,
+    sid: &str,
+    layer: Option<&str>,
+    kind: &ObjectKind,
+    placeholder: Option<PlaceholderKind>,
+) -> Result<()> {
+    let Some(ph) = placeholder else {
+        return Ok(());
+    };
+    if layer.is_some() {
+        return Err(bad(
+            cmd,
+            "a placeholder cannot be added to a layer; placeholders live on a master",
+        ));
+    }
+    let Some(master) = s.course.master(sid) else {
+        return Err(bad(cmd, "placeholders can only be added on a master"));
+    };
+    if !ph.matches_kind(kind) {
+        return Err(bad(
+            cmd,
+            format!("`kind` does not match a {} placeholder", ph.id()),
+        ));
+    }
+    if ph == PlaceholderKind::Title
+        && master
+            .objects
+            .iter()
+            .any(|object| object.placeholder == Some(PlaceholderKind::Title))
+    {
+        return Err(bad(
+            cmd,
+            format!("master {sid:?} already has a title placeholder"),
+        ));
+    }
+    Ok(())
+}
+
+/// Parse and check `object.update`'s `placeholder` field: absent keeps, `null`
+/// clears, a kind string sets it (master only, matching kind, one title per
+/// master). Checked against the immutable course, before the mutable borrow.
+fn placeholder_update_for(
+    cmd: &str,
+    s: &Session,
+    sid: &str,
+    oid: &str,
+    kind: &Option<ObjectKind>,
+    map: &serde_json::Map<String, Json>,
+) -> Result<Option<Option<PlaceholderKind>>> {
+    let ph = match map.get("placeholder") {
+        None => return Ok(None),
+        Some(Json::Null) => None,
+        Some(Json::String(raw)) => Some(PlaceholderKind::from_id(raw.trim()).ok_or_else(|| {
+            bad(
+                cmd,
+                format!(
+                    "`placeholder` must be \"text\", \"picture\", \"media\", \"content\" or \"title\" (was {raw:?})"
+                ),
+            )
+        })?),
+        Some(_) => {
+            return Err(bad(
+                cmd,
+                "`placeholder`: expected a kind string or null",
+            ));
+        }
+    };
+    let Some(ph) = ph else {
+        return Ok(Some(None));
+    };
+    if s.course.slide(sid).is_none() {
+        // `slide_mut` reports the unknown slide next, as before.
+        return Ok(Some(Some(ph)));
+    }
+    let on_layer = s
+        .course
+        .slide(sid)
+        .and_then(|slide| slide.object(oid))
+        .is_some_and(|(_, layer)| layer.is_some());
+    if on_layer || s.course.master(sid).is_none() {
+        return Err(bad(cmd, "placeholders are only allowed on a master"));
+    }
+    let kind_ok = match kind {
+        Some(k) => ph.matches_kind(k),
+        None => s
+            .course
+            .slide(sid)
+            .and_then(|slide| slide.object(oid))
+            .is_some_and(|(object, _)| ph.matches_kind(&object.kind)),
+    };
+    if !kind_ok {
+        return Err(bad(
+            cmd,
+            format!("`kind` does not match a {} placeholder", ph.id()),
+        ));
+    }
+    if ph == PlaceholderKind::Title
+        && s.course.master(sid).is_some_and(|master| {
+            master.objects.iter().any(|object| {
+                object.placeholder == Some(PlaceholderKind::Title) && object.id != oid
+            })
+        })
+    {
+        return Err(bad(
+            cmd,
+            format!("master {sid:?} already has a title placeholder"),
+        ));
+    }
+    Ok(Some(Some(ph)))
+}
 
 /// Clamp shape adjustment values to the kind's limits before storing them.
 fn clamp_shape_adjust(kind: &mut ObjectKind) {
@@ -267,6 +386,7 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(k) = &kind {
         refuse_spotlight_on_master(C, s, &sid, k)?;
     }
+    let placeholder_update = placeholder_update_for(C, s, &sid, &oid, &kind, map)?;
 
     let slide = slide_mut(s, &sid)?;
     let kind = match kind {
@@ -381,6 +501,9 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     }
     if let Some(v) = decorative {
         obj.decorative = v;
+    }
+    if let Some(ph) = placeholder_update {
+        obj.placeholder = ph;
     }
     if let Some(v) = map.get("description") {
         obj.description = match v {
@@ -1713,6 +1836,39 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
         {
             return Err(bad(C, MASTER_SPOTLIGHT));
         }
+        for object in &objects {
+            if let Some(ph) = object.placeholder
+                && !ph.matches_kind(&object.kind)
+            {
+                return Err(bad(
+                    C,
+                    format!(
+                        "object {:?} does not match its {} placeholder kind",
+                        object.id,
+                        ph.id()
+                    ),
+                ));
+            }
+        }
+        let payload_titles = objects
+            .iter()
+            .filter(|object| object.placeholder == Some(PlaceholderKind::Title))
+            .count();
+        let existing_titles = s.course.master(&sid).map_or(0, |master| {
+            master
+                .objects
+                .iter()
+                .filter(|object| object.placeholder == Some(PlaceholderKind::Title))
+                .count()
+        });
+        if payload_titles.saturating_add(existing_titles) > 1 {
+            return Err(bad(
+                C,
+                format!("master {sid:?} would hold more than one title placeholder"),
+            ));
+        }
+    } else if objects.iter().any(|object| object.placeholder.is_some()) {
+        return Err(bad(C, "placeholders can only be pasted onto a master"));
     }
     let same_slide = source_slide.as_deref().is_none_or(|source| source == sid);
     let (mut taken, layers): (BTreeSet<String>, BTreeMap<String, String>) = {

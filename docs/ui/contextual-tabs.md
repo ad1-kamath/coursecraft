@@ -254,9 +254,9 @@ Master View keeps the bottom Triggers and States panels: they edit the master's 
 | | Insert Layout | L | `master.add` `{layout}` | ⛔ masters have no layouts yet; drawn disabled |
 | | Delete | S | `master.delete` | ✅ wired, asks first when slides use the master |
 | | Rename | S | `ui:rename` | ✅ wired, renames in the masters panel |
-| | Preserve | T | — | ⛔ |
-| Master Layout | Insert Placeholder | LS | — | ⛔ ▾ Content, Text, Picture, Media… |
-| | Title | K | — | ⛔ |
+| | Preserve | T | `master.update` `{preserve}` | ✅ toggle, pressed while the master is preserved; a lock mark on preserved masters in the masters panel, whose **Delete unused masters** action (asking first, with the count) keeps them |
+| Master Layout | Insert Placeholder | LS | `master.add_placeholder` `{kind}` | ✅ ▾ Text, Picture, Media, Content (the button itself inserts Content); the placeholder draws dashed with its kind label in Master View |
+| | Title | K | `master.set_title_placeholder` `{enabled}` | ✅ checkbox, pressed while the master has a title placeholder; unticking removes it |
 | Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery |
 | | Colours / Fonts | SS | as Design | as Design |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (use the Slide inspector) |

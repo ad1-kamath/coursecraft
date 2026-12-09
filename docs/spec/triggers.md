@@ -38,6 +38,8 @@ Every other master object (static) is drawn under the slide's own objects, befor
 
 Question-bank slides take a master like scene slides, and a drawn bank slide draws under it. A master's background applies when the slide has none of its own.
 
+**Placeholders never play.** A master object with `placeholder` set (see [course-model.md](course-model.md#slide-masters-and-templates)) is an authoring hint only: on a slide using its master it is never drawn (in the editor canvas, thumbnails, renders and both players), never takes a press, joins no focus order, has no accessibility node and is never sampled for animation, and publishing plays it exactly the same way (never). Resolution copies no placeholder onto a slide and drops any master trigger naming one; validation rejects a master trigger that names a placeholder. A slide fills a placeholder with its own object sharing the placeholder's id (`slide.fill_placeholder`); the placeholder itself stays on the master. `preserve` on a master is authoring-only (it keeps the master from `master.delete_unused`) and changes nothing at play time.
+
 **Draw order.** The renderer draws a slide bottom to top: the background colour; the
 `background_fill` (`Course::slide_background_fill`: the slide's own, else its master's when the
 slide sets no colour of its own) as one rectangle over the whole slide that takes no press, joins

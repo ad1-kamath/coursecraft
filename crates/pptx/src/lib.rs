@@ -929,6 +929,7 @@ pub fn import_pptx_with_limits(
         let slide = Slide {
             hide_from_menu: false,
             hide_master_graphics: slide_hide_master,
+            preserve: false,
             cursor: None,
             id: format!("slide{slide_idx}"),
             uid: String::new(),

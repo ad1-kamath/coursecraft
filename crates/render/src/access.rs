@@ -3260,7 +3260,8 @@ fn push_master_nodes(player: &Player<'_>, slide: &Slide, nodes: &mut Vec<AccessN
         return;
     };
     for object in &master.objects {
-        if object.start_state() == "hidden" {
+        // Placeholders are authoring hints: never an accessibility node.
+        if object.is_placeholder() || object.start_state() == "hidden" {
             continue;
         }
         if player

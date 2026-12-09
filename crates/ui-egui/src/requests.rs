@@ -420,4 +420,15 @@ pub enum PendingImagePick {
         /// The slide whose cursor the picture becomes.
         slide: String,
     },
+    /// Fill a master placeholder on a slide with the picked file
+    /// (`slide.fill_placeholder`): a picture into a picture or content
+    /// placeholder, or a video (`video: true`) into a media placeholder.
+    PlaceholderFill {
+        /// The slide being filled.
+        slide: String,
+        /// The master placeholder object id.
+        placeholder: String,
+        /// Video pick (`true`) or picture pick (`false`).
+        video: bool,
+    },
 }

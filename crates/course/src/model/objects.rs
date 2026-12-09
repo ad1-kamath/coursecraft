@@ -101,6 +101,94 @@ pub struct Object {
     /// `normal`. Not the authoring `group`. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button_set: Option<String>,
+    /// Master placeholder kind: an authoring hint on a master object that a slide
+    /// using the master fills by creating its own object with the same id. Never
+    /// drawn or played on a slide. Only allowed on masters. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<PlaceholderKind>,
+}
+
+/// The kind of a master placeholder object (see [`Object::placeholder`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaceholderKind {
+    /// Filled with a text box.
+    Text,
+    /// Filled with a picture.
+    Picture,
+    /// Filled with a video.
+    Media,
+    /// Filled with a text box or a picture (the author's choice on the slide).
+    Content,
+    /// Filled with a text box prefilled with the slide's title; at most one per master.
+    Title,
+}
+
+impl PlaceholderKind {
+    /// Every placeholder kind, in menu order.
+    pub const ALL: [Self; 5] = [
+        Self::Text,
+        Self::Picture,
+        Self::Media,
+        Self::Content,
+        Self::Title,
+    ];
+
+    /// The name used in saved files and commands.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Picture => "picture",
+            Self::Media => "media",
+            Self::Content => "content",
+            Self::Title => "title",
+        }
+    }
+
+    /// The kind named by `id`, if any.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.id() == id)
+    }
+
+    /// English label (the editor passes it through `tl!`).
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Text => "Text",
+            Self::Picture => "Picture",
+            Self::Media => "Media",
+            Self::Content => "Content",
+            Self::Title => "Title",
+        }
+    }
+
+    /// Whether an object of `kind` can stand in for this placeholder: text and
+    /// title placeholders hold text boxes, picture placeholders hold pictures,
+    /// media placeholders hold videos, and content placeholders hold text boxes
+    /// or pictures.
+    #[must_use]
+    pub fn matches_kind(self, kind: &ObjectKind) -> bool {
+        match self {
+            Self::Text | Self::Title => matches!(kind, ObjectKind::Text { .. }),
+            Self::Picture => matches!(kind, ObjectKind::Image { .. }),
+            Self::Media => matches!(kind, ObjectKind::Video { .. }),
+            Self::Content => {
+                matches!(kind, ObjectKind::Text { .. } | ObjectKind::Image { .. })
+            }
+        }
+    }
+}
+
+impl Object {
+    /// Whether this object is a master placeholder: drawn only as an authoring
+    /// hint (dashed, in Master View and on slides that have not filled it), and
+    /// never drawn, hit-tested or played on a slide.
+    #[must_use]
+    pub fn is_placeholder(&self) -> bool {
+        self.placeholder.is_some()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

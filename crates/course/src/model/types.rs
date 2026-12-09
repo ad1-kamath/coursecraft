@@ -1409,6 +1409,10 @@ pub struct Slide {
     /// picture) still applies. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_master_graphics: bool,
+    /// On a master: keep it when unused masters are deleted (`master.delete_unused`).
+    /// Meaningless on other slides. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub preserve: bool,
     /// The mouse cursor over this slide, when the author set one. `None` is
     /// the normal arrow (and the hand over clickable objects). Omitted when
     /// unset, so existing courses stay byte-identical.

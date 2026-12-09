@@ -113,10 +113,10 @@ pub use model::{
     NumberScheme, NumericAnswer, NumericCondition, Object, ObjectKind, Orientation, Outline,
     PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor,
     Paragraph, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust, PictureFillMode,
-    PictureFrame, PlayerLayout, PlayerSettings, PlayerTheme, Point, PublishSettings, Question,
-    QuestionBank, QuestionKind, QuizSettings, QuizTracking, RANDOM_BOUND_LIMIT,
-    REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection, Resource,
-    ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
+    PictureFrame, PlaceholderKind, PlayerLayout, PlayerSettings, PlayerTheme, Point,
+    PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
+    RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection,
+    Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
     SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode,
     SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue, SlideCursor,
     SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef, StateExtra,
@@ -378,6 +378,18 @@ impl Course {
     #[must_use]
     pub fn master(&self, id: &str) -> Option<&Slide> {
         self.masters.iter().find(|s| s.id == id)
+    }
+
+    /// Whether any slide-like record names master `id` in its `master` field:
+    /// a scene slide, a bank slide, a template, or another master. Used to tell
+    /// unused masters from used ones (`master.delete_unused`).
+    #[must_use]
+    pub fn master_used(&self, id: &str) -> bool {
+        self.slides()
+            .chain(self.banks.iter().flat_map(|bank| bank.slides.iter()))
+            .chain(self.templates.iter())
+            .chain(self.masters.iter())
+            .any(|slide| slide.master.as_deref() == Some(id))
     }
 
     /// A reusable template by id.

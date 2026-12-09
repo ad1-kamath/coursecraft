@@ -7,8 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{Action, Condition, Course, Event, Object, ObjectKind, Slide, Trigger, ValueSource};
 
 /// Whether an object's own definition makes it play (before group closure and
-/// trigger references).
+/// trigger references). A placeholder never plays: it is an authoring hint,
+/// filled on each slide by that slide's own object.
 fn plays_by_itself(o: &Object) -> bool {
+    if o.is_placeholder() {
+        return false;
+    }
     !o.states.is_empty()
         || !o.motion_paths.is_empty()
         || (o.initial_state != "normal" && o.initial_state != "hidden")
@@ -316,7 +320,9 @@ impl Slide {
         let mut moving: BTreeSet<&str> = self
             .objects
             .iter()
-            .filter(|o| plays_by_itself(o) || named.contains(o.id.as_str()))
+            .filter(|o| {
+                !o.is_placeholder() && (plays_by_itself(o) || named.contains(o.id.as_str()))
+            })
             .map(|o| o.id.as_str())
             .collect();
         // Closure, to a fixed point: an interactive or named group, or one with a moving
@@ -372,7 +378,42 @@ impl Slide {
                 break;
             }
         }
+        // Placeholders never move onto a slide, even when a group, panel or drag
+        // target pulled one in above.
+        moving.retain(|id| {
+            self.objects
+                .iter()
+                .find(|o| o.id == *id)
+                .is_some_and(|o| !o.is_placeholder())
+        });
         moving
+    }
+
+    /// On a master: whether `trigger` names one of its placeholder objects (or a
+    /// group holding one), as its event object, action target, condition object,
+    /// or a `Timer.<id>.Remaining` timer. Placeholders never play, so neither do
+    /// such triggers.
+    #[must_use]
+    pub fn master_trigger_names_placeholder(&self, trigger: &Trigger) -> bool {
+        let mut refs = BTreeSet::new();
+        collect_trigger_refs(trigger, &mut refs);
+        if refs.is_empty() {
+            return false;
+        }
+        let mut ids: BTreeSet<&str> = self
+            .objects
+            .iter()
+            .filter(|o| o.is_placeholder())
+            .map(|o| o.id.as_str())
+            .collect();
+        for object in &self.objects {
+            if object.is_placeholder()
+                && let Some(group) = object.group.as_deref()
+            {
+                ids.insert(group);
+            }
+        }
+        refs.iter().any(|r| ids.contains(*r))
     }
 }
 
@@ -465,6 +506,7 @@ impl Course {
                 .master_triggers_kept_on_slide(slide)
                 .into_iter()
                 .filter_map(|i| m.triggers.get(i))
+                .filter(|t| !m.master_trigger_names_placeholder(t))
                 .cloned()
                 .map(|mut t| {
                     rename_trigger_refs(&mut t, &map);

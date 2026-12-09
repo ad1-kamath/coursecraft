@@ -1,0 +1,379 @@
+//! M41 task 8: editor fill flow for master placeholders, the Master View
+//! dashed hints, and the masters panel's preserve lock and delete-unused flow.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::test_harness::TestHarness;
+use crate::{EditorRequest, PendingImagePick};
+use coursecraft_course::{Course, ObjectKind, PlaceholderKind};
+use egui::pos2;
+use serde_json::json;
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let pixels = vec![200u8; (w as usize) * (h as usize) * 4];
+    coursecraft_media::encode_png_rgba(w, h, &pixels).expect("png encodes")
+}
+
+/// One slide using master `m1`, which holds text, picture, media and two
+/// content placeholders at known frames.
+fn course() -> Course {
+    serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m41-ph",
+        "title": "Placeholders",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1", "title": "Master 1",
+            "objects": [
+                { "id": "ph_text", "placeholder": "text",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 31, "color": "#FF0000", "bold": true } },
+                  "frame": { "x": 100, "y": 120, "w": 400, "h": 90 } },
+                { "id": "ph_pic", "placeholder": "picture",
+                  "kind": { "type": "image", "src": "", "alt": "" },
+                  "frame": { "x": 700, "y": 120, "w": 300, "h": 300 } },
+                { "id": "ph_media", "placeholder": "media",
+                  "kind": { "type": "video", "src": "" },
+                  "frame": { "x": 100, "y": 450, "w": 300, "h": 200 } },
+                { "id": "ph_content", "placeholder": "content",
+                  "kind": { "type": "text", "text": "" },
+                  "frame": { "x": 500, "y": 450, "w": 400, "h": 150 } },
+                { "id": "ph_content2", "placeholder": "content",
+                  "kind": { "type": "text", "text": "" },
+                  "frame": { "x": 950, "y": 450, "w": 250, "h": 150 } }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1", "title": "Scene 1",
+            "slides": [{ "id": "s1", "title": "Hello Title", "master": "m1", "objects": [] }]
+        }]
+    }))
+    .expect("valid course")
+}
+
+fn harness() -> TestHarness {
+    let mut h = TestHarness::new_with_size(course(), (1600.0, 1000.0));
+    h.editor.ui.ribbon.visible = true;
+    h.idle_frame();
+    h
+}
+
+/// Screen position of the centre of slide-space point `(x, y)`.
+fn slide_point(h: &TestHarness, x: f32, y: f32) -> egui::Pos2 {
+    let rect = h.editor.ui.last_slide_rect.expect("slide rect");
+    pos2(
+        rect.min.x + x * rect.width() / 1280.0,
+        rect.min.y + y * rect.height() / 720.0,
+    )
+}
+
+#[test]
+fn slide_canvas_click_fills_text_placeholder_and_selects_it() {
+    let mut h = harness();
+    assert!(
+        h.find_text("Click to add text").is_some(),
+        "the unfilled text placeholder shows its hint"
+    );
+    h.click_at(slide_point(&h, 300.0, 165.0));
+    h.idle_frame();
+    let slide = h.editor.session.course.play_slide("s1").expect("slide");
+    let object = slide
+        .object("ph_text")
+        .expect("filled object on the slide")
+        .0;
+    assert_eq!(object.placeholder, None);
+    assert_eq!(object.frame.x, 100.0);
+    match &object.kind {
+        ObjectKind::Text { style, .. } => {
+            assert_eq!(style.size, 31.0);
+            assert_eq!(style.color.0, "#FF0000");
+        }
+        other => panic!("filled kind is {other:?}"),
+    }
+    assert_eq!(h.editor.selection.object.as_deref(), Some("ph_text"));
+    assert!(
+        h.find_text("Click to add text").is_none(),
+        "a filled placeholder shows no hint"
+    );
+
+    h.editor.run("edit.undo", json!({})).expect("undo");
+    assert!(
+        h.editor
+            .session
+            .course
+            .play_slide("s1")
+            .expect("slide")
+            .object("ph_text")
+            .is_none()
+    );
+}
+
+#[test]
+fn slide_canvas_click_picture_placeholder_picks_then_fills() {
+    let mut h = harness();
+    let requests = h.click_at_requests(slide_point(&h, 850.0, 270.0));
+    h.idle_frame();
+    assert!(
+        requests.contains(&EditorRequest::PickImage),
+        "clicking asks for a picture: {requests:?}"
+    );
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::PlaceholderFill {
+            slide: "s1".into(),
+            placeholder: "ph_pic".into(),
+            video: false,
+        })
+    );
+    let src = h
+        .editor
+        .import_image("photo.png", &png(60, 40))
+        .expect("import fills");
+    let object = h
+        .editor
+        .session
+        .course
+        .play_slide("s1")
+        .expect("slide")
+        .object("ph_pic")
+        .expect("filled picture")
+        .0;
+    match &object.kind {
+        ObjectKind::Image { src: got, .. } => assert_eq!(*got, src),
+        other => panic!("filled kind is {other:?}"),
+    }
+    assert_eq!(object.frame.w, 300.0, "at the placeholder's frame");
+    assert!(h.editor.pending_image_pick.is_none());
+}
+
+#[test]
+fn slide_canvas_click_media_placeholder_picks_video_then_fills() {
+    let mut h = harness();
+    let requests = h.click_at_requests(slide_point(&h, 250.0, 550.0));
+    h.idle_frame();
+    assert!(requests.contains(&EditorRequest::PickVideo), "{requests:?}");
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::PlaceholderFill {
+            slide: "s1".into(),
+            placeholder: "ph_media".into(),
+            video: true,
+        })
+    );
+    let src = h
+        .editor
+        .import_video("movie.mp4", b"not a real mp4")
+        .expect("video import fills");
+    let object = h
+        .editor
+        .session
+        .course
+        .play_slide("s1")
+        .expect("slide")
+        .object("ph_media")
+        .expect("filled video")
+        .0;
+    match &object.kind {
+        ObjectKind::Video { src: got, .. } => assert_eq!(*got, src),
+        other => panic!("filled kind is {other:?}"),
+    }
+}
+
+#[test]
+fn content_placeholder_offers_text_or_picture() {
+    let mut h = harness();
+    h.click_at(slide_point(&h, 700.0, 525.0));
+    h.idle_frame();
+    assert!(
+        h.editor.ui.placeholder_choice.is_some(),
+        "clicking content opens its choice"
+    );
+    let add_text = h.find_text("Add text").expect("Add text choice");
+    h.click_at(add_text);
+    h.idle_frame();
+    let slide = h.editor.session.course.play_slide("s1").expect("slide");
+    assert!(matches!(
+        slide.object("ph_content").expect("filled text").0.kind,
+        ObjectKind::Text { .. }
+    ));
+
+    // The second content placeholder, filled with a picture instead.
+    h.click_at(slide_point(&h, 1075.0, 525.0));
+    h.idle_frame();
+    assert!(h.editor.ui.placeholder_choice.is_some());
+    let add_pic = h.find_text("Add picture").expect("Add picture choice");
+    h.click_at(add_pic);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::PlaceholderFill {
+            slide: "s1".into(),
+            placeholder: "ph_content2".into(),
+            video: false,
+        })
+    );
+    h.editor
+        .import_image("pic2.png", &png(20, 20))
+        .expect("picture fills content");
+    let slide = h.editor.session.course.play_slide("s1").expect("slide");
+    assert!(matches!(
+        slide.object("ph_content2").expect("filled").0.kind,
+        ObjectKind::Image { .. }
+    ));
+}
+
+#[test]
+fn master_view_placeholder_shows_label_and_stays_selectable() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+    assert!(
+        h.find_text("Text placeholder").is_some(),
+        "Master View labels the placeholder by kind"
+    );
+    h.click_at(slide_point(&h, 300.0, 165.0));
+    h.idle_frame();
+    assert_eq!(
+        h.editor.selection.object.as_deref(),
+        Some("ph_text"),
+        "a placeholder is selectable in Master View"
+    );
+    // Clicking it there does not fill anything on the master.
+    let master = h.editor.session.course.master("m1").expect("master");
+    assert_eq!(master.objects.len(), 5);
+    assert!(master.objects.iter().all(|o| o.placeholder.is_some()));
+}
+
+#[test]
+fn ribbon_preserve_and_title_toggles_act_on_the_master() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+
+    let preserve = h.find_text("Preserve").expect("Preserve toggle");
+    h.click_at(preserve);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor
+            .session
+            .course
+            .master("m1")
+            .expect("master")
+            .preserve
+    );
+
+    let title = h
+        .find_texts("Title")
+        .into_iter()
+        .next()
+        .expect("Title checkbox");
+    h.click_at(title);
+    h.idle_frame();
+    let master = h.editor.session.course.master("m1").expect("master");
+    assert!(
+        master
+            .objects
+            .iter()
+            .any(|o| o.placeholder == Some(PlaceholderKind::Title))
+    );
+
+    let title = h
+        .find_texts("Title")
+        .into_iter()
+        .next()
+        .expect("Title checkbox");
+    h.click_at(title);
+    h.idle_frame();
+    let master = h.editor.session.course.master("m1").expect("master");
+    assert!(
+        master
+            .objects
+            .iter()
+            .all(|o| o.placeholder != Some(PlaceholderKind::Title))
+    );
+}
+
+#[test]
+fn ribbon_insert_placeholder_menu_adds_the_picked_kind() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+
+    let button = h
+        .find_text("Insert\nPlaceholder")
+        .or_else(|| h.find_text("Insert Placeholder"))
+        .expect("Insert Placeholder split button");
+    h.click_at(button);
+    h.idle_frame();
+    let media = h.find_text("Media").expect("Media menu entry");
+    h.click_at(media);
+    h.idle_frame();
+    let master = h.editor.session.course.master("m1").expect("master");
+    assert!(
+        master
+            .objects
+            .iter()
+            .any(|o| o.placeholder == Some(PlaceholderKind::Media)
+                && matches!(o.kind, ObjectKind::Video { .. }))
+    );
+    let added = master
+        .objects
+        .iter()
+        .filter(|o| o.placeholder == Some(PlaceholderKind::Media))
+        .count();
+    assert_eq!(added, 2, "the menu added a second media placeholder");
+}
+
+#[test]
+fn masters_panel_delete_unused_asks_with_the_count_then_deletes() {
+    let mut c = course();
+    let mut unused = c.masters[0].clone();
+    unused.id = "m_unused".into();
+    unused.title = "Unused".into();
+    unused.preserve = false;
+    c.masters.push(unused);
+    let mut kept = c.masters[0].clone();
+    kept.id = "m_kept".into();
+    kept.title = "Kept".into();
+    kept.preserve = true;
+    c.masters.push(kept);
+
+    let mut h = TestHarness::new_with_size(c, (1280.0, 1000.0));
+    h.idle_frame();
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+
+    let button = h
+        .find_text("Delete unused masters (1)")
+        .expect("Delete unused masters button with its count");
+    h.click_at(button);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.pending_delete_unused_masters,
+        "the panel action asks first"
+    );
+    assert!(
+        h.find_text_containing("1 unused master(s)").is_some(),
+        "the confirmation lists how many"
+    );
+    // Nothing deleted yet.
+    assert!(h.editor.session.course.master("m_unused").is_some());
+
+    let confirm = h
+        .find_text_last("Delete unused masters")
+        .expect("confirmation button");
+    h.click_at(confirm);
+    h.idle_frame();
+    assert!(h.editor.session.course.master("m_unused").is_none());
+    assert!(h.editor.session.course.master("m_kept").is_some());
+    assert!(h.editor.session.course.master("m1").is_some());
+}

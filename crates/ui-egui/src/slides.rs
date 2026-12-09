@@ -800,6 +800,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
     let mut select: Option<String> = None;
     let mut rename: Option<String> = None;
     let mut delete: Option<String> = None;
+    let mut delete_unused = false;
 
     let out = ScrollArea::vertical()
         .id_salt("masters_panel_scroll")
@@ -871,6 +872,75 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 p.text_secondary,
             );
             y += SCENE_HEADER_HEIGHT + SCENE_BOTTOM_GAP;
+
+            // Delete every unused, unpreserved master (asks first, with the count).
+            let unused_count = unused_master_count(&editor.session.course);
+            let unused_rect = Rect::from_min_size(
+                pos2(thumb_x, y),
+                vec2(
+                    (origin.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0),
+                    30.0,
+                ),
+            );
+            let unused_label = craft_i18n::fmt(
+                crate::tl!("Delete unused masters ({count})"),
+                &[("count", &unused_count.to_string())],
+            );
+            let unused_resp = ui.interact(
+                unused_rect,
+                ui.scope_id().with("delete_unused_masters"),
+                if unused_count > 0 {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            );
+            unused_resp.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::Role::Button,
+                    unused_count > 0,
+                    unused_label.clone(),
+                )
+            });
+            ui.painter().rect_filled(
+                unused_rect,
+                CornerRadius::same(coursecraft_render::RADIUS_MD as u8),
+                if unused_count == 0 {
+                    p.input
+                } else if unused_resp.hovered() {
+                    p.hover
+                } else {
+                    p.input
+                },
+            );
+            ui.painter().text(
+                unused_rect.center(),
+                Align2::CENTER_CENTER,
+                unused_label,
+                FontId::new(
+                    coursecraft_render::SIZE_BODY,
+                    egui::FontFamily::Name("inter-bold".into()),
+                ),
+                if unused_count == 0 {
+                    p.text_secondary
+                } else {
+                    p.accent_text
+                },
+            );
+            if unused_count == 0 {
+                unused_resp.on_hover_text(crate::tl!("No unused masters"));
+            } else {
+                crate::widgets::paint_focus_ring(
+                    ui,
+                    unused_rect,
+                    CornerRadius::same(coursecraft_render::RADIUS_MD as u8),
+                    &unused_resp,
+                );
+                if crate::widgets::with_pointer(unused_resp, true).clicked() {
+                    delete_unused = true;
+                }
+            }
+            y += 30.0 + SCENE_BOTTOM_GAP;
 
             let clip_rect = ui.clip_rect();
             let revision = editor.session.revision;
@@ -1027,6 +1097,48 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     );
                 }
 
+                // Lock mark: a preserved master survives Delete unused masters.
+                if editor
+                    .session
+                    .course
+                    .masters
+                    .get(master_idx)
+                    .is_some_and(|master| master.preserve)
+                {
+                    let lock_rect = Rect::from_min_size(
+                        pos2(thumb_rect.min.x + 4.0, thumb_rect.min.y + 4.0),
+                        vec2(24.0, 24.0),
+                    );
+                    ui.painter().rect_filled(
+                        lock_rect,
+                        CornerRadius::same(coursecraft_render::RADIUS_MD as u8),
+                        p.raised,
+                    );
+                    let lock_font = FontId::new(
+                        coursecraft_render::ICON_SM,
+                        egui::FontFamily::Name("phosphor".into()),
+                    );
+                    let lock_galley = ui.painter().layout_no_wrap(
+                        coursecraft_render::Icon::Lock.codepoint().to_string(),
+                        lock_font,
+                        p.text,
+                    );
+                    ui.painter().galley(
+                        pos2(
+                            lock_rect.center().x - lock_galley.size().x * 0.5,
+                            lock_rect.center().y - lock_galley.size().y * 0.5,
+                        ),
+                        lock_galley,
+                        p.text,
+                    );
+                    ui.interact(
+                        lock_rect,
+                        ui.scope_id().with("master_preserved").with(&master_id),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(crate::tl!("Preserved master"));
+                }
+
                 // ⋯ menu: Rename and Delete.
                 let more_btn_rect = Rect::from_min_size(
                     pos2(thumb_rect.max.x - 24.0 - 4.0, thumb_rect.min.y + 4.0),
@@ -1136,6 +1248,9 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
     }
     if let Some(id) = delete {
         request_master_delete(editor, &id);
+    }
+    if delete_unused {
+        editor.ui.pending_delete_unused_masters = true;
     }
 }
 
@@ -1283,6 +1398,15 @@ fn show_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     }
 }
 
+/// How many masters `master.delete_unused` would remove: unused and not preserved.
+pub(crate) fn unused_master_count(course: &Course) -> usize {
+    course
+        .masters
+        .iter()
+        .filter(|master| !master.preserve && !course.master_used(&master.id))
+        .count()
+}
+
 fn slides_using_master(course: &Course, master_id: &str) -> usize {
     course
         .slides()
@@ -1337,6 +1461,49 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
         editor.ui.pending_delete_master = None;
     } else if close {
         editor.ui.pending_delete_master = None;
+    }
+}
+
+/// Confirmation dialog before deleting every unused, unpreserved master. It
+/// lists how many will go; preserved and in-use masters stay.
+pub fn show_delete_unused_masters_dialog(editor: &mut Editor, ctx: &egui::Context) {
+    if !editor.ui.pending_delete_unused_masters {
+        return;
+    }
+    let count = unused_master_count(&editor.session.course);
+    let mut close = false;
+    let mut delete = false;
+    let mut open = true;
+    Dialog::new(crate::tl!("Delete unused masters"))
+        .open(&mut open)
+        .show(ctx, |ui| {
+            ui.label(craft_i18n::fmt(
+                crate::tl!(
+                    "Delete {count} unused master(s)? Masters in use and preserved masters stay."
+                ),
+                &[("count", &count.to_string())],
+            ));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if count > 0
+                    && crate::destructive_action_button(ui, crate::tl!("Delete unused masters"))
+                        .clicked()
+                {
+                    delete = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
+            });
+        });
+    if !open {
+        close = true;
+    }
+    if delete {
+        editor.run("master.delete_unused", serde_json::json!({}));
+        editor.ui.pending_delete_unused_masters = false;
+    } else if close {
+        editor.ui.pending_delete_unused_masters = false;
     }
 }
 

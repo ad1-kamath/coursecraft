@@ -1050,6 +1050,7 @@ fn animation_and_transition_serialization_and_validation() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     assert_eq!(errors(&c), Vec::<String>::new());
@@ -2228,6 +2229,7 @@ fn course_with_media(kind: crate::ObjectKind) -> Course {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course
 }
@@ -3593,6 +3595,7 @@ fn shape_outline_and_text_round_trip() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     assert!(errors(&c).is_empty(), "{:?}", errors(&c));
     let json = c.to_json().unwrap();
@@ -3685,6 +3688,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     assert!(errors(&c).iter().any(|e| e.contains("outline width")));
 
@@ -4758,6 +4762,7 @@ fn panel_membership_and_nesting_are_validated() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
         let mut child = slide.objects[0].clone();
         child.id = "child".into();

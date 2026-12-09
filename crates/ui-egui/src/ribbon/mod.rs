@@ -362,6 +362,21 @@ fn hide_master_graphics_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Preserve, Title and Insert Placeholder act on the master being edited.
+fn master_edit_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view
+        && editor
+            .session
+            .course
+            .master(&editor.selection.slide)
+            .is_some()
+    {
+        Ok(())
+    } else {
+        Err("Select a slide master first")
+    }
+}
+
 /// Mouse needs a play slide outside Master View and state editing.
 fn mouse_cursor_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
@@ -665,19 +680,10 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
-        UiAction::DeleteMaster | UiAction::RenameMaster => {
-            if editor.ui.master_view
-                && editor
-                    .session
-                    .course
-                    .master(&editor.selection.slide)
-                    .is_some()
-            {
-                Ok(())
-            } else {
-                Err("Select a slide master first")
-            }
+        UiAction::PreserveMaster | UiAction::MasterTitle | UiAction::InsertPlaceholder(_) => {
+            master_edit_available(editor)
         }
+        UiAction::DeleteMaster | UiAction::RenameMaster => master_edit_available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
         UiAction::Panel(panel)
             if crate::panels::family(panel) == crate::panels::Family::Settings =>
@@ -980,6 +986,41 @@ fn run_ui(
         UiAction::Context(op) => contextual::run(editor, op, requests),
         // A gallery acts from its tiles.
         UiAction::Gallery(_) => {}
+        UiAction::PreserveMaster => {
+            let id = editor.selection.slide.clone();
+            let preserve = !editor
+                .session
+                .course
+                .master(&id)
+                .is_some_and(|master| master.preserve);
+            editor.run(
+                "master.update",
+                json!({ "master": id, "preserve": preserve }),
+            );
+        }
+        UiAction::InsertPlaceholder(kind) => {
+            // No selection change: selecting the new placeholder would switch
+            // the ribbon to its contextual tab, away from the Slide Master tab
+            // the author is inserting from.
+            let id = editor.selection.slide.clone();
+            editor.run(
+                "master.add_placeholder",
+                json!({ "master": id, "kind": kind.id() }),
+            );
+        }
+        UiAction::MasterTitle => {
+            let id = editor.selection.slide.clone();
+            let has_title = editor.session.course.master(&id).is_some_and(|master| {
+                master.objects.iter().any(|object| {
+                    object.placeholder == Some(coursecraft_course::PlaceholderKind::Title)
+                })
+            });
+            let enabled = !has_title;
+            editor.run(
+                "master.set_title_placeholder",
+                json!({ "master": id, "enabled": enabled }),
+            );
+        }
         UiAction::InsertMaster => editor.create_master(),
         UiAction::DeleteMaster => {
             let id = editor.selection.slide.clone();
@@ -1045,6 +1086,20 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
             .course
             .play_slide(&editor.selection.slide)
             .is_some_and(|slide| slide.hide_master_graphics),
+        UiAction::PreserveMaster => editor
+            .session
+            .course
+            .master(&editor.selection.slide)
+            .is_some_and(|master| master.preserve),
+        UiAction::MasterTitle => editor
+            .session
+            .course
+            .master(&editor.selection.slide)
+            .is_some_and(|master| {
+                master.objects.iter().any(|object| {
+                    object.placeholder == Some(coursecraft_course::PlaceholderKind::Title)
+                })
+            }),
         UiAction::CourseMap => editor.ui.story_view,
         UiAction::SlideView => !editor.ui.story_view && !editor.ui.master_view,
         UiAction::SlideMaster => editor.ui.master_view,

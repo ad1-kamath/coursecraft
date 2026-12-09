@@ -162,6 +162,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
             }
         }
@@ -216,6 +217,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
             }
             if !has_named(slide, "Drop target") {
@@ -262,6 +264,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
                 let label_id = fresh_id("text", slide.local_ids());
                 slide.objects.push(Object {
@@ -313,6 +316,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
             }
         }
@@ -380,6 +384,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     slide.triggers.push(Trigger {
         action: Action::SubmitQuestion,
@@ -502,6 +507,7 @@ pub fn add_feedback_layers(slide: &mut Slide, theme: &Theme, slide_size: Size) -
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             }],
             triggers: Vec::new(),
             hide_other_layers: true,
@@ -880,6 +886,7 @@ pub fn question_slide(
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id,
         uid: String::new(),

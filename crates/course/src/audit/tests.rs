@@ -59,6 +59,7 @@ fn object(id: &str, kind: ObjectKind, (x, y, w, h): (f32, f32, f32, f32)) -> Obj
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 

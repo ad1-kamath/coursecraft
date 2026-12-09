@@ -164,6 +164,7 @@ pub(crate) struct SlideFieldPatch {
     pub(crate) player: Option<Option<SlidePlayerOverrides>>,
     pub(crate) hide_from_menu: Option<bool>,
     pub(crate) hide_master_graphics: Option<bool>,
+    pub(crate) preserve: Option<bool>,
     pub(crate) cursor: Option<Option<SlideCursor>>,
 }
 
@@ -189,6 +190,7 @@ impl SlideFieldPatch {
             player: p_player,
             hide_from_menu: p_hide_from_menu,
             hide_master_graphics: p_hide_master_graphics,
+            preserve: p_preserve,
             cursor: p_cursor,
         } = self;
         let Slide {
@@ -212,6 +214,7 @@ impl SlideFieldPatch {
             player,
             hide_from_menu,
             hide_master_graphics,
+            preserve,
             cursor,
         } = slide;
         swap_if_some(p_id, id);
@@ -232,6 +235,7 @@ impl SlideFieldPatch {
         swap_if_some(p_player, player);
         swap_if_some(p_hide_from_menu, hide_from_menu);
         swap_if_some(p_hide_master_graphics, hide_master_graphics);
+        swap_if_some(p_preserve, preserve);
         swap_if_some(p_cursor, cursor);
     }
 
@@ -344,6 +348,7 @@ impl SlideDelta {
             player: b_player,
             hide_from_menu: b_hide_from_menu,
             hide_master_graphics: b_hide_master_graphics,
+            preserve: b_preserve,
             cursor: b_cursor,
         } = before;
         let Slide {
@@ -367,6 +372,7 @@ impl SlideDelta {
             player: a_player,
             hide_from_menu: a_hide_from_menu,
             hide_master_graphics: a_hide_master_graphics,
+            preserve: a_preserve,
             cursor: a_cursor,
         } = after;
 
@@ -388,6 +394,7 @@ impl SlideDelta {
             || b_player != *a_player
             || b_hide_from_menu != *a_hide_from_menu
             || b_hide_master_graphics != *a_hide_master_graphics
+            || b_preserve != *a_preserve
             || b_cursor != *a_cursor;
         let objects_eq = b_objects == *a_objects;
         let layers_eq = b_layers == *a_layers;
@@ -421,6 +428,7 @@ impl SlideDelta {
                     a_hide_master_graphics,
                     &mut any,
                 ),
+                preserve: diff_field(b_preserve, a_preserve, &mut any),
                 cursor: diff_field(b_cursor, a_cursor, &mut any),
             };
             return Some(Self::Fields(Box::new(patch)));
@@ -447,6 +455,7 @@ impl SlideDelta {
             background_fill: b_background_fill,
             hide_from_menu: b_hide_from_menu,
             hide_master_graphics: b_hide_master_graphics,
+            preserve: b_preserve,
             cursor: b_cursor,
             id: b_id,
             uid: b_uid,
@@ -3173,6 +3182,7 @@ mod tests {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         }
     }
 
@@ -3199,6 +3209,7 @@ mod tests {
         Slide {
             hide_from_menu: false,
             hide_master_graphics: false,
+            preserve: false,
             cursor: None,
             id: "slide1".to_owned(),
             uid: String::new(),
@@ -4168,6 +4179,7 @@ mod tests {
         let valid_slide_delta = SlideDelta::Fields(Box::new(SlideFieldPatch {
             hide_from_menu: None,
             hide_master_graphics: None,
+            preserve: None,
             cursor: None,
             id: None,
             uid: None,

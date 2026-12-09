@@ -59,6 +59,7 @@ fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -122,6 +123,7 @@ fn make_empty_slide(id: &str, title: &str) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: id.into(),
         uid: String::new(),
@@ -339,7 +341,10 @@ fn fixture_session() -> Session {
             at: 200.0,
         },
     ];
-    c.masters = vec![make_empty_slide("master1", "Master 1")];
+    c.masters = vec![
+        make_empty_slide("master1", "Master 1"),
+        make_empty_slide("master_unused", "Unused Master"),
+    ];
     c.templates = vec![make_empty_slide("tpl1", "Template 1")];
 
     let mut bank_q = make_empty_slide("bank_q1", "Bank Question 1");
@@ -767,8 +772,18 @@ fn fixture_session() -> Session {
         style.size = 28.0;
         style.color = Color("#0000FF".into());
     }
+    // A text placeholder on the master, for slide.fill_placeholder to fill on slide1.
+    let mut master_placeholder = master_text.clone();
+    master_placeholder.id = "ph_text".into();
+    master_placeholder.placeholder = Some(coursecraft_course::PlaceholderKind::Text);
+    master_placeholder.frame = Rect {
+        x: 40.0,
+        y: 300.0,
+        w: 400.0,
+        h: 80.0,
+    };
     if let Some(master) = c.masters.first_mut() {
-        master.objects = vec![master_text];
+        master.objects = vec![master_text, master_placeholder];
     }
 
     let s1 = &mut c.scenes[0].slides[0];
@@ -1270,10 +1285,27 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         ("master.add", json!({ "title": "Master 2" })),
         ("master.delete", json!({ "master": "master1" })),
         (
+            "master.update",
+            json!({ "master": "master1", "preserve": true }),
+        ),
+        ("master.delete_unused", json!({})),
+        (
+            "master.add_placeholder",
+            json!({ "master": "master1", "kind": "text" }),
+        ),
+        (
+            "master.set_title_placeholder",
+            json!({ "master": "master1", "enabled": true }),
+        ),
+        (
             "slide.set_master",
             json!({ "slides": ["slide2"], "master": "master1" }),
         ),
         ("slide.reset_to_master", json!({ "slide": "slide1" })),
+        (
+            "slide.fill_placeholder",
+            json!({ "slide": "slide1", "placeholder": "ph_text" }),
+        ),
         ("bank.create", json!({ "title": "Bank 2" })),
         (
             "bank.update",

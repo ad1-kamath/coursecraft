@@ -46,6 +46,7 @@ fn video_object(id: &str, new_window: bool, decorative: bool, group: Option<&str
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
