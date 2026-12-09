@@ -110,6 +110,7 @@ pub mod properties;
 pub mod publish;
 pub mod question;
 pub mod question_form;
+pub mod question_media;
 pub mod record_narration;
 pub mod record_webcam;
 pub mod replace_crop;
@@ -314,6 +315,8 @@ mod m41_feedback_layouts_tests;
 mod m41_master_placeholder_tests;
 #[cfg(test)]
 mod m41_question_form_tests;
+#[cfg(test)]
+mod m41_question_media_tests;
 
 #[cfg(test)]
 mod m42_anim_panels_tests;
@@ -2371,6 +2374,14 @@ impl Editor {
             return Some(src);
         }
 
+        if let Some(
+            pick @ (PendingImagePick::ChoicePicture { .. } | PendingImagePick::FormMedia { .. }),
+        ) = pending_pick
+        {
+            let natural = (natural_width, natural_height);
+            return self.import_form_picture(pick, file_name, bytes, natural, shrunk.as_ref());
+        }
+
         if let Some(PendingImagePick::SlideCursor { slide: slide_id }) = pending_pick {
             let slide_exists = self.session.course.play_slide(&slide_id).is_some();
             if !slide_exists {
@@ -2514,6 +2525,58 @@ impl Editor {
             self.note_shrunk_picture(file_name, shrunk);
         }
 
+        Some(src)
+    }
+
+    /// Finish an image import started from the question form: an answer's picture
+    /// (`question.set_choice_picture`) or a picture object on the question slide or one of
+    /// its feedback layers (`object.add`). The bytes are dropped again when the command fails.
+    fn import_form_picture(
+        &mut self,
+        pick: PendingImagePick,
+        file_name: &str,
+        bytes: &[u8],
+        natural: (f32, f32),
+        shrunk: Option<&coursecraft_media::ShrunkPicture>,
+    ) -> Option<String> {
+        let src = sanitize_media_src(file_name, &self.media);
+        let ran = match pick {
+            PendingImagePick::ChoicePicture {
+                slide: slide_id,
+                choice,
+            } => {
+                let alt = question_media::choice_alt(&self.session.course, &slide_id, &choice);
+                self.media.push(src.clone(), bytes.into());
+                self.run(
+                    "question.set_choice_picture",
+                    serde_json::json!({
+                        "slide": slide_id, "choice": choice, "src": src, "alt": alt,
+                    }),
+                )
+                .is_some()
+            }
+            PendingImagePick::FormMedia {
+                slide: slide_id,
+                layer,
+            } => {
+                self.media.push(src.clone(), bytes.into());
+                question_media::place(
+                    self,
+                    &slide_id,
+                    layer.as_deref(),
+                    question_media::FormMediaKind::Picture { natural },
+                    &src,
+                )
+            }
+            _ => return None,
+        };
+        if !ran {
+            self.media.retain(|(name, _)| name != &src);
+            return None;
+        }
+        if let Some(shrunk) = shrunk {
+            self.note_shrunk_picture(file_name, shrunk);
+        }
         Some(src)
     }
 
@@ -2795,6 +2858,24 @@ impl Editor {
                     "autoplay": false,
                 }),
             ) {
+                self.media.retain(|(name, _)| name != &src);
+                return None;
+            }
+            return Some(src);
+        }
+        if matches!(
+            self.pending_image_pick,
+            Some(PendingImagePick::FormMedia { .. })
+        ) && let Some(PendingImagePick::FormMedia {
+            slide: slide_id,
+            layer,
+        }) = self.pending_image_pick.take()
+        {
+            let form_kind = match kind {
+                MediaKind::Audio => question_media::FormMediaKind::Audio,
+                MediaKind::Video => question_media::FormMediaKind::Video,
+            };
+            if !question_media::place(self, &slide_id, layer.as_deref(), form_kind, &src) {
                 self.media.retain(|(name, _)| name != &src);
                 return None;
             }
@@ -5029,6 +5110,20 @@ pub(crate) fn rewrite_slide_media_srcs(
         && let Some(next) = renames.get(src.as_str())
     {
         next.clone_into(src);
+    }
+    if let Some(coursecraft_course::SlideCursor::Picture { src, .. }) = &mut slide.cursor
+        && let Some(next) = renames.get(src.as_str())
+    {
+        next.clone_into(src);
+    }
+    if let Some(question) = &mut slide.question {
+        for choice in &mut question.choices {
+            if let Some(picture) = &mut choice.picture
+                && let Some(next) = renames.get(picture.src.as_str())
+            {
+                next.clone_into(&mut picture.src);
+            }
+        }
     }
     for obj in &mut slide.objects {
         rewrite_object_media_srcs(obj, renames);

@@ -982,6 +982,8 @@ mod m29_state_commands_tests;
 #[cfg(test)]
 mod m39_t_tests;
 #[cfg(test)]
+mod m41_choice_picture_tests;
+#[cfg(test)]
 mod m41_convert_tests;
 #[cfg(test)]
 mod m41_cursor_tests;

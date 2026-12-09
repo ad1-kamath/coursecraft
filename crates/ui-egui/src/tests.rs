@@ -158,6 +158,7 @@ fn piece_1d_to_question_carries_per_answer_scoring_and_choice_points() {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "a".to_owned(),
@@ -167,6 +168,7 @@ fn piece_1d_to_question_carries_per_answer_scoring_and_choice_points() {
             },
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "b".to_owned(),
@@ -3449,6 +3451,7 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "a".to_owned(),
@@ -3458,6 +3461,7 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
             },
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "b".to_owned(),
@@ -3467,6 +3471,7 @@ fn adding_multiple_choice_question_with_choices_commits_question_set() {
             },
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "c".to_owned(),
@@ -4042,6 +4047,7 @@ fn question_tab_scrolls_with_mouse_wheel_in_small_window() {
             .choices
             .push(coursecraft_course::Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: String::new(),

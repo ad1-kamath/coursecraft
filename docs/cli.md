@@ -477,6 +477,7 @@ question.update_region -                        -          {"slide": id, "id": s
 question.remove_region -                        -          {"slide": id, "id": string}
 question.set_markers -                        -          {"slide": id, "markers"?: number, "require_all_regions"?: bool}
 question.set_choice_frame -                    -          {"slide": id, "choice": id, "frame": {x,y,w,h}|null}
+question.set_choice_picture -                  -          {"slide": id, "choice": id, "src": string|null, "alt"?: string}
 question.set_prompt_frame -                    -          {"slide": id, "frame": {x,y,w,h}|null}
 question.set_choice_object -                   -          {"slide": id, "choice": id, "object": id|null}
 question.reset_layout -                        -          {"slide": id}

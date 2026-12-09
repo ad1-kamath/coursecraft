@@ -1132,6 +1132,7 @@ fn show_choice_rows(
             let is_first = editor.ui.question.choices.is_empty();
             editor.ui.question.choices.push(Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: next_id,
@@ -1918,6 +1919,7 @@ pub(crate) fn show_sequence(
             let label = format!("Item {}", n.saturating_add(1));
             editor.ui.question.choices.push(Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: next_id,

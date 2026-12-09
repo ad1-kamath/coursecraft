@@ -977,6 +977,57 @@ pub(super) fn question_set_choice_frame(s: &mut Session, p: &Json) -> Result<Jso
     Ok(Json::Null)
 }
 
+pub(super) fn question_set_choice_picture(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_choice_picture";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let id: String = req(C, p, "choice")?;
+    if p.get("src").is_none() {
+        return Err(bad(C, "`src` is required: a media path, or null to clear"));
+    }
+    let src: Option<String> = opt(C, p, "src")?;
+    let alt: Option<String> = opt(C, p, "alt")?;
+    let picture = match src {
+        None => {
+            if alt.is_some() {
+                return Err(bad(C, "`alt` needs a `src`"));
+            }
+            None
+        }
+        Some(src) => {
+            if src.trim().is_empty() || !coursecraft_course::is_safe_media_path(&src) {
+                return Err(bad(C, "`src` is not a safe relative media path"));
+            }
+            if !coursecraft_course::is_image_src(&src) {
+                return Err(bad(C, "`src` must be an image file"));
+            }
+            let alt = alt.unwrap_or_default();
+            if alt.len() > coursecraft_course::CHOICE_PICTURE_MAX_ALT {
+                return Err(bad(
+                    C,
+                    format!(
+                        "`alt` is longer than {} bytes",
+                        coursecraft_course::CHOICE_PICTURE_MAX_ALT
+                    ),
+                ));
+            }
+            Some(coursecraft_course::ChoicePicture { src, alt })
+        }
+    };
+    {
+        let q = question_of(s, &sid)?;
+        require_placeable(q, C)?;
+        let Some(choice) = q.choices.iter_mut().find(|c| c.id == id) else {
+            return Err(EngineError::NotFound(format!(
+                "choice {id:?} does not exist"
+            )));
+        };
+        choice.picture = picture;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
 pub(super) fn question_set_prompt_frame(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.set_prompt_frame";
     let was_valid = s.is_playable();

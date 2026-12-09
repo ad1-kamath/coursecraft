@@ -902,6 +902,7 @@ fn d8_1_mc_mr_tf_crud_scoring_modes_and_shuffle() {
     q_val.choices = vec![
         coursecraft_course::Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "a".into(),
@@ -911,6 +912,7 @@ fn d8_1_mc_mr_tf_crud_scoring_modes_and_shuffle() {
         },
         coursecraft_course::Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "b".into(),
@@ -920,6 +922,7 @@ fn d8_1_mc_mr_tf_crud_scoring_modes_and_shuffle() {
         },
         coursecraft_course::Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "c".into(),
@@ -1609,6 +1612,7 @@ fn d8_6_freeform_and_survey_kinds_likert_short_answer_essay() {
     let mut choices: Vec<coursecraft_course::Choice> = (1..=11)
         .map(|i| coursecraft_course::Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: format!("c{i}"),
@@ -1635,6 +1639,7 @@ fn d8_6_freeform_and_survey_kinds_likert_short_answer_essay() {
         .expect("likert 11");
     choices.push(coursecraft_course::Choice {
         feedback_layer: None,
+        picture: None,
         frame: None,
         object: None,
         id: "c12".into(),

@@ -415,6 +415,21 @@ pub enum PendingImagePick {
         state: String,
         extra: String,
     },
+    /// Import a picture as an answer's picture (`question.set_choice_picture`).
+    ChoicePicture {
+        /// The question slide.
+        slide: String,
+        /// The answer's id.
+        choice: String,
+    },
+    /// Add the picked picture, video or audio clip to a question slide as a normal
+    /// object: on its base layer (`layer: None`) or on a feedback layer.
+    FormMedia {
+        /// The question slide.
+        slide: String,
+        /// The feedback layer that gets the object, or `None` for the base layer.
+        layer: Option<String>,
+    },
     /// Import a picture as a slide's custom cursor (`slide.update {cursor}`).
     SlideCursor {
         /// The slide whose cursor the picture becomes.

@@ -7642,6 +7642,7 @@ fn r1_01_visit_media_scopes_and_roles() {
         (MediaRole::PlayerCover, false, false),
         (MediaRole::ResourceFile, false, false),
         (MediaRole::CursorPicture, true, true),
+        (MediaRole::ChoicePicture, true, true),
     ];
     for (role, expect_image, expect_fetched) in roles {
         // Exhaustive match ensures a compile error if a new MediaRole variant is added without updating this test.
@@ -7661,7 +7662,8 @@ fn r1_01_visit_media_scopes_and_roles() {
             | MediaRole::PlayerLogo
             | MediaRole::PlayerCover
             | MediaRole::ResourceFile
-            | MediaRole::CursorPicture => {}
+            | MediaRole::CursorPicture
+            | MediaRole::ChoicePicture => {}
         }
         assert_eq!(
             role.is_player_image(),

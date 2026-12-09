@@ -666,6 +666,24 @@ pub struct Choice {
     /// true/false only. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback_layer: Option<String>,
+    /// Picture drawn with this answer in the generated answer row (M41). Multiple
+    /// choice, multiple response, true/false and likert only. Not drawn when the answer
+    /// is drawn by an `object`. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<ChoicePicture>,
+}
+
+/// Longest `alt` text of a [`ChoicePicture`], in bytes.
+pub const CHOICE_PICTURE_MAX_ALT: usize = 500;
+
+/// A picture shown beside an answer's text. `src` is a safe relative media path to an
+/// image; `alt` is read by screen readers together with the answer's text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChoicePicture {
+    pub src: String,
+    #[serde(default)]
+    pub alt: String,
 }
 
 /// One row of a matching question. `id` identifies both the left item and its correct right.

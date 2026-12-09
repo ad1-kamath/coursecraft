@@ -472,7 +472,7 @@ fn build_package_entries(
             MediaOwner::SlideBackground { slide, .. } => {
                 object_refs.push((slide.id.as_str(), r.src));
             }
-            MediaOwner::SlideCursor { slide, .. } => {
+            MediaOwner::SlideCursor { slide, .. } | MediaOwner::ChoicePicture { slide, .. } => {
                 object_refs.push((slide.id.as_str(), r.src));
             }
             MediaOwner::BackgroundAudio => bg_audio_refs.push((BACKGROUND_AUDIO_ID, r.src)),

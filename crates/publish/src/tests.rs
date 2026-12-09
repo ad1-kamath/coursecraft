@@ -249,6 +249,68 @@ fn cursor_picture_is_packaged_and_missing_cursor_picture_is_reported() {
 }
 
 #[test]
+fn choice_picture_is_packaged_and_missing_choice_picture_is_reported() {
+    let mut course = minimal_course("Choice picture");
+    course.scenes[0].slides[0].question = Some(
+        serde_json::from_value(serde_json::json!({
+            "kind": "multiple_choice",
+            "prompt": "Which?",
+            "choices": [
+                { "id": "a", "text": "A", "correct": true,
+                  "picture": { "src": "apple.png", "alt": "Apple" } },
+                { "id": "b", "text": "B" }
+            ]
+        }))
+        .expect("question"),
+    );
+    let player_files = fake_player();
+    let course_json = course.to_json().expect("course json");
+
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "apple.png").then(|| Arc::from(b"png bytes".as_slice()))
+    };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let files = build_package(&input).expect("package builds");
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(
+        paths.contains(&"media/apple.png"),
+        "answer picture missing from {paths:?}"
+    );
+    let published_json = files
+        .iter()
+        .find(|file| file.path == "course.json")
+        .expect("course.json in package");
+    assert!(String::from_utf8_lossy(&published_json.bytes).contains("\"apple.png\""));
+
+    let missing = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &missing,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let error = build_package(&input).expect_err("missing answer picture must fail");
+    assert_eq!(
+        error,
+        PublishError::MissingMedia {
+            object: "slide1".into(),
+            src: "apple.png".into(),
+        }
+    );
+}
+
+#[test]
 fn web_folder_files_keep_their_relative_paths_in_the_package() {
     let mut course = minimal_course("Web folder");
     course.scenes[0].slides[0]

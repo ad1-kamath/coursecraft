@@ -2905,6 +2905,13 @@ fn estimate_question_heap(q: &Question) -> usize {
         .saturating_add(estimate_vec_plain(&q.regions))
         .saturating_add(estimate_vec_plain(&q.drag_items))
         .saturating_add(estimate_vec_plain(&q.drop_targets))
+        .saturating_add(
+            q.choices
+                .iter()
+                .filter_map(|c| c.picture.as_ref())
+                .map(|p| p.src.capacity().saturating_add(p.alt.capacity()))
+                .fold(0usize, usize::saturating_add),
+        )
 }
 
 fn estimate_object_kind_heap(kind: &ObjectKind) -> usize {
@@ -3560,6 +3567,7 @@ mod tests {
                 prompt: "2 + 2?".to_owned(),
                 choices: vec![Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "a".to_owned(),

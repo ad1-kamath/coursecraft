@@ -601,6 +601,7 @@ fn question_prompts_and_choices_use_theme_colours() {
         vec![
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "a".to_owned(),
@@ -610,6 +611,7 @@ fn question_prompts_and_choices_use_theme_colours() {
             },
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "b".to_owned(),

@@ -3096,10 +3096,22 @@ fn choice_label(
         })?;
         item_text(item).filter(|text| !text.trim().is_empty())
     });
-    own.map_or_else(
+    let label = own.map_or_else(
         || player.display_text(&choice.text),
         |text| player.display_text(&text),
-    )
+    );
+    // A picture beside the answer's own text is read with it.
+    match choice
+        .picture
+        .as_ref()
+        .filter(|_| choice.object.is_none())
+        .map(|picture| picture.alt.trim())
+        .filter(|alt| !alt.is_empty())
+    {
+        Some(alt) if label.trim().is_empty() => alt.to_owned(),
+        Some(alt) => format!("{label}, {alt}"),
+        None => label,
+    }
 }
 
 fn item_text(item: &DrawItem) -> Option<String> {
