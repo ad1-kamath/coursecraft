@@ -39,6 +39,7 @@ fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
         timing: Timing::default(),
         states: Vec::new(),
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         entrance: None,
         exit: None,
         motion_paths: Vec::new(),
@@ -1376,6 +1377,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.set_opacity",
             json!({ "slide": "slide1", "object": "obj_shape", "opacity": 0.5 }),
+        ),
+        (
+            "object.set_state_transition",
+            json!({ "slide": "slide1", "object": "obj_shape", "ms": 300 }),
         ),
         (
             "object.set_outline_join",

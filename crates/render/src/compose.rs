@@ -659,6 +659,9 @@ pub struct AnimLook {
     pub tint: Option<coursecraft_logic::Tint>,
     /// Shaped reveal, placed on the animated object's frame.
     pub mask: Option<PlacedMask>,
+    /// The object state's scale factor already in `rect` and `scale` (1.0 = none). The pointer
+    /// uses it to keep a hover on an object that shrinks under the pointer.
+    pub state_scale: f32,
 }
 
 /// A [`coursecraft_logic::Mask`] placed on the slide: its polygons are fractions of `frame`,
@@ -701,6 +704,7 @@ impl AnimLook {
         scale: (1.0, 1.0),
         tint: None,
         mask: None,
+        state_scale: 1.0,
     };
 
     /// Whether the painter has anything to do.
@@ -1657,6 +1661,7 @@ struct ResolvedStateOverrides<'a> {
     rotation: Option<f32>,
     flip_h: Option<bool>,
     flip_v: Option<bool>,
+    scale: Option<f32>,
 }
 
 fn resolve_state_text_runs(
@@ -1916,6 +1921,9 @@ fn resolve_state_overrides<'a>(
         if let Some(flip_v) = state.flip_v {
             out.flip_v = Some(flip_v);
         }
+        if let Some(scale) = state.scale {
+            out.scale = Some(coursecraft_course::clamp_state_scale(scale));
+        }
     };
     if current_state != "normal"
         && let Some(state) = object.states.iter().find(|s| s.name == current_state)
@@ -1937,13 +1945,23 @@ fn resolve_state_overrides<'a>(
     out
 }
 
+/// The state blends a view keeps (M87 S3) and the clock they run on, so objects with a
+/// `state_transition_ms` ease between looks. `None` draws every state at once.
+#[derive(Debug, Clone, Copy)]
+pub struct TweenCtx<'a> {
+    pub tweens: &'a std::cell::RefCell<coursecraft_logic::state_tween::StateTweens>,
+    /// A monotonic clock in milliseconds that keeps running while the slide is paused.
+    pub now_ms: f64,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
-struct ComposeOpts {
+struct ComposeOpts<'a> {
     marker_open: bool,
     marker_pulse: bool,
     authoring: bool,
     timer_remaining_ms: Option<u32>,
     pointer: PointerState,
+    tween: Option<TweenCtx<'a>>,
 }
 
 fn apply_runtime_media_state(item: &mut DrawItem, player: &Player<'_>, id: &str) {
@@ -2004,6 +2022,7 @@ pub(crate) fn compose_object_with_runtime_and_timer(
             authoring: false,
             timer_remaining_ms,
             pointer,
+            tween: None,
         },
     )
 }
@@ -2669,11 +2688,40 @@ fn compose_object_items_opts(
     value: Option<&Value>,
     opts: ComposeOpts,
 ) -> Vec<DrawItem> {
-    let Some(parent) = compose_object_opts(object, current_state, theme, value, opts) else {
+    let Some(mut parent) = compose_object_opts(object, current_state, theme, value, opts) else {
         return Vec::new();
     };
     if matches!(parent.visual, Visual::Audio { .. }) {
         return vec![parent];
+    }
+    let mut state_scale = resolve_state_overrides(object, current_state, opts.pointer)
+        .scale
+        .map(coursecraft_course::clamp_state_scale);
+    if let Some(ctx) = opts.tween
+        && object.state_transition_ms > 0
+        && !opts.authoring
+    {
+        // Ease from the look being drawn to the look this state resolves to (M87 S3). The
+        // animation sample comes later and is not part of the look, so an entrance does not
+        // restart the blend every frame.
+        let target = coursecraft_logic::state_tween::StateLook {
+            scale: state_scale.unwrap_or(1.0),
+            rotation: parent.rotation,
+            opacity: parent.opacity,
+            fill: solid_fill_rgba(&parent.visual),
+        };
+        let look = ctx.tweens.borrow_mut().blend(
+            &object.id,
+            target,
+            coursecraft_course::clamp_state_transition_ms(object.state_transition_ms),
+            ctx.now_ms,
+        );
+        parent.rotation = look.rotation;
+        parent.opacity = look.opacity;
+        if let Some(fill) = look.fill {
+            set_solid_fill_rgba(&mut parent.visual, fill);
+        }
+        state_scale = Some(look.scale);
     }
     let parent_rect = parent.rect;
     let parent_rot = parent.rotation;
@@ -2725,7 +2773,65 @@ fn compose_object_items_opts(
         }
     }
 
+    if let Some(scale) = state_scale {
+        apply_state_scale(&mut items, scale);
+    }
     items
+}
+
+/// The flat colour an object paints as its fill, if it has one a state change can blend: a
+/// shape or button with no gradient, picture or pattern fill.
+fn solid_fill_rgba(visual: &Visual) -> Option<[u8; 4]> {
+    match visual {
+        Visual::Shape {
+            fill,
+            fill_style: None,
+            ..
+        }
+        | Visual::Button {
+            fill,
+            fill_style: None,
+            ..
+        } => Some(fill.to_array()),
+        _ => None,
+    }
+}
+
+fn set_solid_fill_rgba(visual: &mut Visual, rgba: [u8; 4]) {
+    if let Visual::Shape {
+        fill,
+        fill_style: None,
+        ..
+    }
+    | Visual::Button {
+        fill,
+        fill_style: None,
+        ..
+    } = visual
+    {
+        *fill = egui::Color32::from_rgba_premultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
+    }
+}
+
+/// Grow or shrink an object's items (the object and its state extras) about the object's
+/// centre by a state's scale factor. Text, outline and shadow scale with the frame, as an
+/// animation's scale does, and the frame is the box that takes pointer hits. Call this before an
+/// animation sample is applied: the two compose.
+pub fn apply_state_scale(items: &mut [DrawItem], scale: f32) {
+    let scale = coursecraft_course::clamp_state_scale(scale);
+    if (scale - 1.0).abs() <= f32::EPSILON || items.is_empty() {
+        return;
+    }
+    apply_sample_to_items(
+        items,
+        &coursecraft_logic::ObjectSample {
+            scale: coursecraft_logic::ObjectSample::uniform(scale),
+            ..coursecraft_logic::ObjectSample::IDENTITY
+        },
+    );
+    for item in items {
+        item.anim.state_scale *= scale;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3640,6 +3746,7 @@ fn push_base_items(
     ignore_player_base_hidden: bool,
     hovered: Option<&str>,
     pressed: Option<&str>,
+    tween: Option<TweenCtx<'_>>,
     items: &mut Vec<DrawItem>,
     filled: &mut Vec<std::ops::Range<usize>>,
     group_cache: &mut std::collections::HashMap<String, Option<Option<std::sync::Arc<GroupAnim>>>>,
@@ -3691,6 +3798,7 @@ fn push_base_items(
                 authoring: false,
                 timer_remaining_ms: player.timer_remaining_ms(&obj.id),
                 pointer,
+                tween,
             },
         );
         if obj_items
@@ -3738,6 +3846,7 @@ fn push_layer_items(
     forced_layers: Option<&[String]>,
     hovered: Option<&str>,
     pressed: Option<&str>,
+    tween: Option<TweenCtx<'_>>,
     items: &mut Vec<DrawItem>,
     filled: &mut Vec<std::ops::Range<usize>>,
     group_cache: &mut std::collections::HashMap<String, Option<Option<std::sync::Arc<GroupAnim>>>>,
@@ -3811,6 +3920,7 @@ fn push_layer_items(
                     authoring: false,
                     timer_remaining_ms: player.timer_remaining_ms(&obj.id),
                     pointer,
+                    tween,
                 },
             );
             if obj_items
@@ -3865,18 +3975,26 @@ pub fn apply_sample_to_items(items: &mut [DrawItem], sample: &coursecraft_logic:
     // The mesh pass rotates first and mirrors after, so a mirrored item needs the
     // opposite sign to turn clockwise on screen, like its orbiting state extras.
     first.rotation += if mirrored { -turn } else { turn };
+    // An earlier scale (a state's) is already in `rect`: the painter lays the content out at
+    // `rect / scale`, so the scales multiply.
+    let prior = first.anim.clone();
     let look = AnimLook {
-        scale: (scale.x, scale.y),
-        tint: sample.tint,
-        mask: sample.mask.clone().map(|mask| PlacedMask {
-            mask,
-            frame: first.rect,
-            rotation: if mirrored {
-                -first.rotation
-            } else {
-                first.rotation
-            },
-        }),
+        scale: (prior.scale.0 * scale.x, prior.scale.1 * scale.y),
+        tint: sample.tint.or(prior.tint),
+        mask: sample
+            .mask
+            .clone()
+            .map(|mask| PlacedMask {
+                mask,
+                frame: first.rect,
+                rotation: if mirrored {
+                    -first.rotation
+                } else {
+                    first.rotation
+                },
+            })
+            .or(prior.mask),
+        state_scale: prior.state_scale,
     };
     first.anim = look.clone();
 
@@ -3990,7 +4108,7 @@ pub(crate) fn compose_with_layers(
     player: &Player<'_>,
     forced_layers: Option<&[String]>,
 ) -> Vec<DrawItem> {
-    compose_inner(player, None, None, forced_layers)
+    compose_inner(player, None, None, None, forced_layers)
 }
 
 /// Compose the draw items for the current slide of `player` in bottom-to-top
@@ -4002,7 +4120,19 @@ pub fn compose_with_pointer(
     hovered: Option<&str>,
     pressed: Option<&str>,
 ) -> Vec<DrawItem> {
-    compose_inner(player, hovered, pressed, None)
+    compose_inner(player, hovered, pressed, None, None)
+}
+
+/// Like [`compose_with_pointer`], easing the objects that set a `state_transition_ms` between
+/// their looks on `tween`'s clock.
+#[must_use]
+pub fn compose_with_pointer_tween(
+    player: &Player<'_>,
+    hovered: Option<&str>,
+    pressed: Option<&str>,
+    tween: TweenCtx<'_>,
+) -> Vec<DrawItem> {
+    compose_inner(player, hovered, pressed, Some(tween), None)
 }
 
 /// The veil of spotlight `obj` at the player's clock, over the whole slide,
@@ -4078,6 +4208,7 @@ fn compose_inner(
     player: &Player<'_>,
     hovered: Option<&str>,
     pressed: Option<&str>,
+    tween: Option<TweenCtx<'_>>,
     forced_layers: Option<&[String]>,
 ) -> Vec<DrawItem> {
     let Some(slide) = player.current_slide() else {
@@ -4126,6 +4257,7 @@ fn compose_inner(
         ignore_player_base_hidden,
         hovered,
         pressed,
+        tween,
         &mut items,
         &mut filled,
         &mut group_cache,
@@ -4238,6 +4370,7 @@ fn compose_inner(
         forced_layers,
         hovered,
         pressed,
+        tween,
         &mut items,
         &mut filled,
         &mut group_cache,

@@ -27,6 +27,7 @@ fn video_object(id: &str, new_window: bool, decorative: bool, group: Option<&str
         timing: Timing::default(),
         states: Vec::new(),
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         entrance: None,
         exit: None,
         motion_paths: Vec::new(),

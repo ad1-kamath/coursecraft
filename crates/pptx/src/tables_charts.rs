@@ -589,6 +589,7 @@ pub(crate) fn process_table(
         timing: Timing::default(),
         states: Vec::new(),
         initial_state: "normal".to_string(),
+        state_transition_ms: 0,
         entrance: None,
         exit: None,
         motion_paths: Vec::new(),

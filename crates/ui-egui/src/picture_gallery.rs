@@ -226,6 +226,7 @@ impl TileStyle {
                 scale: (1.0, 1.0),
                 tint: None,
                 mask: None,
+                state_scale: 1.0,
             },
             group_anim: None,
         }

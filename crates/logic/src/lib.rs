@@ -24,6 +24,7 @@ mod draw;
 pub mod effects;
 mod run;
 pub mod spotlight;
+pub mod state_tween;
 pub mod suspend;
 pub mod trace;
 

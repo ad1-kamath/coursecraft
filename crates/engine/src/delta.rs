@@ -3073,6 +3073,7 @@ mod tests {
             timing: Timing::default(),
             states: Vec::new(),
             initial_state: "normal".to_owned(),
+            state_transition_ms: 0,
             entrance: None,
             exit: None,
             motion_paths: Vec::new(),

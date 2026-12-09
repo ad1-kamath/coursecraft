@@ -876,6 +876,7 @@ pub(crate) fn state_has_overrides(state: &StateDef) -> bool {
         || state.rotation.is_some()
         || state.flip_h.is_some()
         || state.flip_v.is_some()
+        || state.scale.is_some()
 }
 
 fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
@@ -1789,6 +1790,96 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                         }
                     });
                 }
+
+                // The state's size factor about the object's centre, in percent (M87).
+                ui.horizontal(|ui| {
+                    ui.label(crate::tl!("Scale"));
+                    let percent = state.scale.unwrap_or(1.0) * 100.0;
+                    let (resp, committed) = crate::grid_panel::committed_drag(
+                        ui,
+                        ui.scope_id().with(("state_tab_scale", &active_name)),
+                        percent,
+                        |drag| {
+                            drag.range(
+                                coursecraft_course::MIN_STATE_SCALE * 100.0
+                                    ..=coursecraft_course::MAX_STATE_SCALE * 100.0,
+                            )
+                            .speed(5.0)
+                            .max_decimals(0)
+                            .suffix(" %")
+                        },
+                    );
+                    resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::SpinButton, true, crate::tl!("Scale"))
+                    });
+                    if let Some(percent) = committed {
+                        actions.push((
+                            "object.patch_state",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": obj.id,
+                                "name": state.name,
+                                "patch": { "scale": (percent / 100.0).clamp(
+                                    coursecraft_course::MIN_STATE_SCALE,
+                                    coursecraft_course::MAX_STATE_SCALE,
+                                ) },
+                            }),
+                        ));
+                    }
+                    if crate::quiet_button(
+                        ui,
+                        crate::tl!("Reset"),
+                        crate::QuietTone::Secondary,
+                        state.scale.is_some(),
+                    )
+                    .clicked()
+                    {
+                        actions.push((
+                            "object.patch_state",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": obj.id,
+                                "name": state.name,
+                                "patch": { "scale": serde_json::Value::Null },
+                            }),
+                        ));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    // How long the object eases between looks when its state, hover or press
+                    // changes (M87 S3).
+                    ui.label(crate::tl!("Transition"));
+                    let transition_label = |ms: u32| -> String {
+                        match ms {
+                            0 => crate::tl!("Instant").to_owned(),
+                            _ => craft_i18n::fmt(
+                                crate::tl!("{seconds} s"),
+                                &[("seconds", &format!("{}", f64::from(ms) / 1000.0))],
+                            ),
+                        }
+                    };
+                    let current_ms = obj.state_transition_ms;
+                    crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0)
+                        .selected_text(transition_label(current_ms))
+                        .show_ui(ui, |ui| {
+                            for ms in [0u32, 100, 200, 300, 500] {
+                                if ui
+                                    .selectable_label(ms == current_ms, transition_label(ms))
+                                    .clicked()
+                                    && ms != current_ms
+                                {
+                                    actions.push((
+                                        "object.set_state_transition",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "ms": ms,
+                                        }),
+                                    ));
+                                }
+                            }
+                        });
+                });
 
                 editor.ui.states.focus_override_bar = false;
                 if pick_state_image {

@@ -1363,3 +1363,96 @@ fn m69_update_state_accepts_a_100_char_extra_id_and_a_hidden_named_state() {
         json!({ "slide": "slide1", "object": "btn", "state": { "name": "hidden", "fill": "#112233" } }),
     );
 }
+
+#[test]
+fn m87_patch_state_sets_clamps_and_resets_scale_with_undo() {
+    let mut s = Session::blank("Scale State");
+    add_button(&mut s, "btn");
+    ok(
+        &mut s,
+        "object.add_state",
+        json!({ "slide": "slide1", "object": "btn", "state": { "name": "hover" } }),
+    );
+    let scale_of = |s: &Session| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .states[0]
+            .scale
+    };
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": 1.25 } }),
+    );
+    assert_eq!(scale_of(&s), Some(1.25));
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": 99.0 } }),
+    );
+    assert_eq!(scale_of(&s), Some(5.0));
+    s.undo().unwrap();
+    assert_eq!(scale_of(&s), Some(1.25));
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": null } }),
+    );
+    assert_eq!(scale_of(&s), None);
+    assert!(
+        s.execute(
+            "object.patch_state",
+            &json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": "big" } }),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn m87_set_state_transition_clamps_and_undoes() {
+    let mut s = Session::blank("Transition");
+    add_button(&mut s, "btn");
+    let ms_of = |s: &Session| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .state_transition_ms
+    };
+    assert_eq!(ms_of(&s), 0);
+    ok(
+        &mut s,
+        "object.set_state_transition",
+        json!({ "slide": "slide1", "object": "btn", "ms": 300 }),
+    );
+    assert_eq!(ms_of(&s), 300);
+    ok(
+        &mut s,
+        "object.set_state_transition",
+        json!({ "slide": "slide1", "objects": ["btn"], "ms": 99999 }),
+    );
+    assert_eq!(ms_of(&s), 2000);
+    s.undo().unwrap();
+    assert_eq!(ms_of(&s), 300);
+    // Setting the same value is not an undo step.
+    let depth = s.undo_len();
+    ok(
+        &mut s,
+        "object.set_state_transition",
+        json!({ "slide": "slide1", "object": "btn", "ms": 300 }),
+    );
+    assert_eq!(s.undo_len(), depth);
+    assert!(
+        s.execute(
+            "object.set_state_transition",
+            &json!({ "slide": "slide1", "object": "btn", "ms": -5 }),
+        )
+        .is_err()
+    );
+}

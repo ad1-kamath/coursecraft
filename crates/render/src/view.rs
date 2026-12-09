@@ -4,7 +4,9 @@ use coursecraft_course::{Color, Orientation, Question, QuestionKind, Transition,
 use coursecraft_logic::{Input, Player};
 use egui::{Color32, CornerRadius, Event, PointerButton, Pos2, Rect, Stroke, StrokeKind, Ui};
 
-use crate::compose::{DrawItem, Hit, Visual, compose_with_pointer};
+use crate::compose::{
+    DrawItem, Hit, TweenCtx, Visual, compose_with_pointer, compose_with_pointer_tween,
+};
 use crate::layout::SlideTransform;
 use crate::media::{MediaCache, MediaSource, MediaView};
 use crate::paint::{self, Highlight};
@@ -139,6 +141,48 @@ fn video_window_close_rect(stage: Rect, video: Rect) -> Option<Rect> {
         return Some(beside);
     }
     lightbox_close_rect(video)
+}
+
+/// The object whose hover a shrinking state keeps, if any.
+///
+/// An object whose state scale is below 1 hit-tests at its smaller box. So that it does not lose
+/// the hover (and grow back, and gain it again) while the pointer sits in the ring the shrink
+/// uncovered, the hover stays while the pointer is inside the larger of the base and state boxes
+/// and nothing drawn above the object takes the pointer. Something drawn below it, such as a
+/// background shape, does not.
+fn hover_held_object(
+    hovered: Option<&Hit>,
+    items: &[DrawItem],
+    slide_pos: Pos2,
+    hit: &Option<Hit>,
+) -> Option<String> {
+    let Some(Hit::Object(old)) = hovered else {
+        return None;
+    };
+    if hit.as_ref() == Some(&Hit::Object(old.clone())) {
+        return None;
+    }
+    let held_idx = items.iter().rposition(|item| {
+        !item.is_state_extra
+            && item.opacity > 0.0
+            && item.anim.state_scale < 1.0
+            && item.hit == Hit::Object(old.clone())
+    })?;
+    let item = &items[held_idx];
+    let scale = item.anim.state_scale.max(f32::MIN_POSITIVE);
+    let hold = Rect::from_center_size(item.rect.center(), item.rect.size() / scale);
+    let local = crate::compose::item_local_point(item, slide_pos);
+    if !hold.contains(local) {
+        return None;
+    }
+    let steals = match hit {
+        None => false,
+        Some(other) => items
+            .iter()
+            .rposition(|candidate| candidate.hit != Hit::None && candidate.hit == *other)
+            .is_some_and(|idx| idx > held_idx),
+    };
+    (!steals).then(|| old.clone())
 }
 
 /// Find the topmost hit target under `slide_pos` in slide coordinates.
@@ -399,7 +443,12 @@ impl PointerState {
                 }
                 if t.slide_rect().contains(*pos) && !covered(*pos) {
                     let slide_pos = t.to_slide_pos(*pos);
-                    let hit = hit_test(items, slide_pos);
+                    let mut hit = hit_test(items, slide_pos);
+                    if let Some(held) =
+                        hover_held_object(self.hovered.as_ref(), items, slide_pos, &hit)
+                    {
+                        hit = Some(Hit::Object(held));
+                    }
                     match hit {
                         Some(Hit::Object(id)) => {
                             let held_by_keyboard =
@@ -1021,6 +1070,8 @@ pub struct SlideView {
     text_buffers: std::collections::BTreeMap<(String, String), String>,
     /// Player preference: no marker pulse or other motion.
     reduced_motion: bool,
+    /// Objects easing between state looks (M87 S3).
+    state_tweens: std::cell::RefCell<coursecraft_logic::state_tween::StateTweens>,
 }
 
 impl SlideView {
@@ -1194,6 +1245,8 @@ impl SlideView {
             && Some(prev_id) != current_id.as_ref()
             && !lightbox_open
         {
+            // A new slide shows its objects' looks at once, not blended from the last slide's.
+            self.state_tweens.borrow_mut().clear();
             // A slide without a transition also ends one still running.
             self.active_transition = current_slide
                 .and_then(|slide| slide.transition.as_ref())
@@ -1241,11 +1294,20 @@ impl SlideView {
             (hovered, pressed)
         };
         let (initial_hovered, initial_pressed) = pointer_ids(self);
-        let mut items = compose_with_pointer(
-            player,
-            initial_hovered.as_deref(),
-            initial_pressed.as_deref(),
-        );
+        // Objects with a state transition ease between looks on the wall clock, which keeps
+        // running while the slide is paused. Reduced motion draws every state at once.
+        let tweens = &self.state_tweens;
+        let tween_motion = !self.reduced_motion;
+        let now_ms = now * 1000.0;
+        let compose_with_pointer = |hovered: Option<&str>, pressed: Option<&str>| {
+            if tween_motion {
+                compose_with_pointer_tween(player, hovered, pressed, TweenCtx { tweens, now_ms })
+            } else {
+                compose_with_pointer(player, hovered, pressed)
+            }
+        };
+        let mut items =
+            compose_with_pointer(initial_hovered.as_deref(), initial_pressed.as_deref());
         if self.reduced_motion {
             for item in &mut items {
                 if let Visual::Marker { pulse, .. } = &mut item.visual {
@@ -1314,7 +1376,7 @@ impl SlideView {
         }
         let (next_hovered, next_pressed) = pointer_ids(self);
         if next_hovered != initial_hovered || next_pressed != initial_pressed {
-            items = compose_with_pointer(player, next_hovered.as_deref(), next_pressed.as_deref());
+            items = compose_with_pointer(next_hovered.as_deref(), next_pressed.as_deref());
             if self.reduced_motion {
                 for item in &mut items {
                     if let Visual::Marker { pulse, .. } = &mut item.visual {
@@ -1323,6 +1385,15 @@ impl SlideView {
                 }
             }
             crate::text_layout::fill_item_links(ui.ctx(), &mut items);
+        }
+        // Drop the blends of objects that were not composed this frame, and keep painting
+        // while any blend is running: egui only repaints on input otherwise.
+        {
+            let mut blends = self.state_tweens.borrow_mut();
+            blends.sweep();
+            if blends.is_active(now_ms) {
+                ui.ctx().request_repaint();
+            }
         }
         for input in &inputs {
             if let Input::Click { object } = input {
@@ -1548,6 +1619,7 @@ impl SlideView {
                     scale: (1.0, 1.0),
                     tint: None,
                     mask: None,
+                    state_scale: 1.0,
                 };
                 paint::paint_items(
                     &painter,

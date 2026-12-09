@@ -147,6 +147,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         emphasis: Vec::new(),
         states: Vec::new(),
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         focus_order: None,
         decorative: spotlight_defaults,
         description: None,
@@ -2325,6 +2326,37 @@ pub(super) fn object_set_opacity(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "opacity": opacity, "changed": changed }))
+}
+
+/// `object.set_state_transition {slide, object|objects, ms}`: how long the object eases between
+/// looks when its state, hover or press changes (0 = at once, at most 2000).
+pub(super) fn object_set_state_transition(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.set_state_transition";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    let ms: f64 = req(C, p, "ms")?;
+    if !ms.is_finite() || ms < 0.0 {
+        return Err(bad(C, "`ms` must be a number of milliseconds, 0 or more"));
+    }
+    let ms =
+        coursecraft_course::clamp_state_transition_ms(ms.round().min(f64::from(u32::MAX)) as u32);
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            if object.state_transition_ms != ms {
+                object.state_transition_ms = ms;
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "ms": ms, "changed": changed }))
 }
 
 pub(super) fn object_set_outline_join(s: &mut Session, p: &Json) -> Result<Json> {
