@@ -378,6 +378,26 @@ fn ai_summary_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// AI › Assess › Question needs a scene slide open in normal slide view.
+fn ai_question_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.story_view {
+        Err("Open a slide first")
+    } else if editor.ui.master_view {
+        Err(MASTER)
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else if !editor
+        .session
+        .course
+        .slides()
+        .any(|s| s.id == editor.selection.slide)
+    {
+        Err("Select a slide first")
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -449,7 +469,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             .map_err(|_| "Select a text box or shape with text first"),
         UiAction::AiSummary => ai_summary_available(editor),
         UiAction::AiQuiz => Ok(()),
-        UiAction::AiQuestion => ai_insert_text_available(editor),
+        UiAction::AiQuestion => ai_question_available(editor),
         UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText

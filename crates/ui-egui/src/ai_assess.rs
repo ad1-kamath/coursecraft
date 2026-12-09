@@ -13,7 +13,7 @@ use coursecraft_ai::{
 };
 use coursecraft_course::{Course, ObjectKind, Slide};
 use coursecraft_render::{SPACE_MD, SPACE_SM, palette};
-use egui::{Button, RichText, ScrollArea, TextEdit};
+use egui::{Button, RichText, TextEdit};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeSet;
 
@@ -155,12 +155,21 @@ pub fn open_question(editor: &mut Editor) {
         editor.open_ai_settings_with_notice(crate::tl!("Set up an AI source to draft a question."));
         return;
     }
+    if editor.ui.story_view || editor.ui.master_view || editor.ui.editing_state.is_some() {
+        editor.set_status(crate::tl!("Open a slide to draft a question."));
+        return;
+    }
+    let slide_id = editor.selection.slide.clone();
+    if !editor.session.course.slides().any(|s| s.id == slide_id) {
+        editor.set_status(crate::tl!("Select a slide first."));
+        return;
+    }
     if editor.ui.ai_assess.question.running {
         editor.request(EditorRequest::CancelAi(AiPurpose::AssessQuestion));
     }
     editor.ui.ai_assess.question = QuestionDialogState {
         open: true,
-        slide_id: editor.selection.slide.clone(),
+        slide_id,
         kind: DraftQuestionKind::MultipleChoice,
         draft: None,
         running: false,
@@ -348,7 +357,7 @@ fn collect_scenes_source(course: &Course, scene_ids: &[String], max_chars: usize
 }
 
 fn collect_single_slide_source(course: &Course, slide_id: &str, max_chars: usize) -> String {
-    let Some(slide) = course.slide(slide_id) else {
+    let Some(slide) = course.slides().find(|s| s.id == slide_id) else {
         return String::new();
     };
     let mut out = String::new();
@@ -572,7 +581,7 @@ pub fn apply_single_question(
     question: &DraftQuestion,
 ) -> Result<(), String> {
     validate_draft_question(question)?;
-    if editor.session.course.slide(after_slide).is_none() {
+    if !editor.session.course.slides().any(|s| s.id == after_slide) {
         return Err(crate::tl!("Target slide no longer exists.").to_string());
     }
 
@@ -736,7 +745,8 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     let mut insert = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Generate Quiz with AI"))
+    Dialog::new(crate::tl!("Generate quiz with AI"))
+        .id(egui::Id::unique("ai_assess_quiz_dialog"))
         .width(620.0)
         .open(&mut open)
         .resizable(true)
@@ -745,18 +755,13 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                 let state = &mut editor.ui.ai_assess.quiz;
 
                 ui.label(crate::tl!("Source scenes:"));
-                ScrollArea::vertical()
-                    .id_salt("ai_quiz_scenes")
-                    .max_height(100.0)
-                    .show(ui, |ui| {
-                        for scene in &mut state.scenes {
-                            ui.add_enabled(
-                                !state.running,
-                                egui::Checkbox::new(&mut scene.include, &scene.title),
-                            )
-                            .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
-                        }
-                    });
+                for scene in &mut state.scenes {
+                    ui.add_enabled(
+                        !state.running,
+                        egui::Checkbox::new(&mut scene.include, &scene.title),
+                    )
+                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+                }
 
                 ui.add_space(SPACE_SM);
                 ui.horizontal(|ui| {
@@ -845,10 +850,9 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                     ui.add_space(SPACE_MD);
                     if !state.dropped.is_empty() {
                         ui.label(
-                            RichText::new(format!(
-                                "{} ({})",
-                                crate::tl!("Some invalid items were skipped:"),
-                                state.dropped.len()
+                            RichText::new(craft_i18n::fmt(
+                                crate::tl!("Some invalid items were skipped ({count}):"),
+                                &[("count", &state.dropped.len().to_string())],
                             ))
                             .small()
                             .color(p.text_secondary),
@@ -864,25 +868,19 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                     }
                     ui.label(crate::tl!("Review before inserting:"));
                     ui.add_space(SPACE_SM);
-                    ScrollArea::vertical()
-                        .id_salt("ai_quiz_review")
-                        .max_height(280.0)
-                        .show(ui, |ui| {
-                            for (qi, item) in state.questions.iter_mut().enumerate() {
-                                ui.group(|ui| {
-                                    ui.checkbox(
-                                        &mut item.include,
-                                        format!("{} {}", crate::tl!("Include question"), qi + 1),
-                                    );
-                                    edit_question_fields(
-                                        ui,
-                                        &mut item.draft,
-                                        &format!("quiz_q_{qi}"),
-                                    );
-                                });
-                                ui.add_space(SPACE_SM);
-                            }
+                    for (qi, item) in state.questions.iter_mut().enumerate() {
+                        ui.group(|ui| {
+                            ui.checkbox(
+                                &mut item.include,
+                                craft_i18n::fmt(
+                                    crate::tl!("Include question {n}"),
+                                    &[("n", &(qi + 1).to_string())],
+                                ),
+                            );
+                            edit_question_fields(ui, &mut item.draft, &format!("quiz_q_{qi}"));
                         });
+                        ui.add_space(SPACE_SM);
+                    }
                 }
             });
 
@@ -993,7 +991,8 @@ fn show_question_window(
     let mut insert = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Generate Question with AI"))
+    Dialog::new(crate::tl!("Generate question with AI"))
+        .id(egui::Id::unique("ai_assess_question_dialog"))
         .width(540.0)
         .open(&mut open)
         .resizable(true)
@@ -1350,5 +1349,218 @@ mod m43_s9_ai_assess_tests {
         assert!(h.editor.ui.ai.open);
         assert!(h.editor.ui.ai.notice.is_some());
         assert!(!h.editor.ui.ai_assess.question.open);
+    }
+
+    #[test]
+    fn m43_s9_quiz_dialog_renders_review_without_nested_scrolls_and_localizes_labels() {
+        use crate::test_harness::{capture_layers, check_nested_scrolls};
+
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
+        let cfg = coursecraft_ai::AiConfig {
+            base_url: "https://api.openai.com/v1".to_owned(),
+            model: "gpt-4o-mini".to_owned(),
+            api_key: "sk-test-key".to_owned(),
+            speech_to_text_model: "whisper-1".to_owned(),
+            text_to_speech_model: "tts-1".to_owned(),
+            voice: "alloy".to_owned(),
+        };
+        h.editor.ui.ai.config = cfg.clone();
+        h.editor.ui.ai.saved = cfg;
+
+        open_quiz(&mut h.editor);
+        assert!(h.editor.ui.ai_assess.quiz.open);
+        h.editor.ui.ai_assess.quiz.running = true;
+        let fake_reply = r#"{
+            "questions": [
+                {
+                    "kind": "multiple_choice",
+                    "stem": "Question one stem?",
+                    "choices": [
+                        { "text": "Correct A", "correct": true },
+                        { "text": "Wrong B", "correct": false }
+                    ]
+                },
+                {
+                    "kind": "true_false",
+                    "stem": "Question two stem?",
+                    "choices": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                },
+                {
+                    "kind": "multiple_choice",
+                    "stem": "Invalid question",
+                    "choices": [
+                        { "text": "A", "correct": false },
+                        { "text": "B", "correct": false }
+                    ]
+                }
+            ]
+        }"#;
+        h.editor.set_ai_result(
+            AiPurpose::AssessQuiz,
+            Ok(ChatReply {
+                text: fake_reply.to_string(),
+                truncated: false,
+            }),
+        );
+
+        h.editor.set_language("en");
+        h.idle_frame();
+        h.idle_frame();
+
+        let layers = capture_layers(&h.ctx);
+        let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+        let nested = check_nested_scrolls(&layers, &scrolls);
+        assert!(
+            nested.is_empty(),
+            "Quiz dialog must have zero nested vertical scroll areas: {nested:?}"
+        );
+        assert!(
+            h.find_text("Generate quiz with AI").is_some(),
+            "sentence-case Quiz dialog title should render"
+        );
+        assert!(
+            h.find_text("Some invalid items were skipped (1):")
+                .is_some(),
+            "formatted dropped-items notice should render"
+        );
+        assert!(
+            h.find_text("Include question 1").is_some(),
+            "formatted question toggle should render"
+        );
+        assert!(
+            h.find_text("Insert Quiz").is_some(),
+            "fixed footer CTA should remain visible"
+        );
+
+        // Pseudo locale verifies single-lookup localization without concatenation.
+        h.editor.set_language("pseudo");
+        h.idle_frame();
+        assert!(
+            h.find_text("⟦Generate quiz with AI⟧").is_some(),
+            "Quiz title must go through tl!"
+        );
+        assert!(
+            h.find_text("⟦Some invalid items were skipped (1):⟧")
+                .is_some(),
+            "dropped-items notice must use craft_i18n::fmt with single lookup"
+        );
+        assert!(
+            h.find_text("⟦Include question 1⟧").is_some(),
+            "Include question toggle must use craft_i18n::fmt with single lookup"
+        );
+
+        // Close Quiz dialog and verify Question dialog title in both locales.
+        h.editor.ui.ai_assess.quiz.open = false;
+        h.editor.set_language("en");
+        open_question(&mut h.editor);
+        assert!(h.editor.ui.ai_assess.question.open);
+        h.idle_frame();
+        assert!(
+            h.find_text("Generate question with AI").is_some(),
+            "sentence-case Question dialog title should render"
+        );
+
+        h.editor.set_language("pseudo");
+        h.idle_frame();
+        assert!(
+            h.find_text("⟦Generate question with AI⟧").is_some(),
+            "Question title must go through tl!"
+        );
+    }
+
+    #[test]
+    fn m43_s9_question_ribbon_and_apply_reject_course_map_and_bank_slides() {
+        use crate::ribbon::spec::UiAction;
+        use coursecraft_course::QuestionBank;
+
+        let mut course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut bank_slide = course.scenes[0].slides[0].clone();
+        bank_slide.id = "bank-slide-1".to_owned();
+        course.banks.push(QuestionBank {
+            id: "bank-1".to_owned(),
+            title: "Bank 1".to_owned(),
+            slides: vec![bank_slide],
+        });
+        let mut master_slide = course.scenes[0].slides[0].clone();
+        master_slide.id = "master-slide-1".to_owned();
+        course.masters.push(master_slide);
+
+        let mut h = TestHarness::new(course);
+        let cfg = coursecraft_ai::AiConfig {
+            base_url: "https://api.openai.com/v1".to_owned(),
+            model: "gpt-4o-mini".to_owned(),
+            api_key: "sk-test-key".to_owned(),
+            speech_to_text_model: "whisper-1".to_owned(),
+            text_to_speech_model: "tts-1".to_owned(),
+            voice: "alloy".to_owned(),
+        };
+        h.editor.ui.ai.config = cfg.clone();
+        h.editor.ui.ai.saved = cfg;
+
+        // Course Map (story_view): AiQuestion disabled, AiQuiz enabled; open_question refuses.
+        h.editor.ui.story_view = true;
+        assert_eq!(
+            crate::ribbon::ui_available(&h.editor, UiAction::AiQuestion),
+            Err("Open a slide first")
+        );
+        assert!(crate::ribbon::ui_available(&h.editor, UiAction::AiQuiz).is_ok());
+        open_question(&mut h.editor);
+        assert!(!h.editor.ui.ai_assess.question.open);
+        h.editor.ui.story_view = false;
+
+        // Master view and state editing: AiQuestion disabled; open_question refuses.
+        h.editor.ui.master_view = true;
+        assert!(crate::ribbon::ui_available(&h.editor, UiAction::AiQuestion).is_err());
+        open_question(&mut h.editor);
+        assert!(!h.editor.ui.ai_assess.question.open);
+        h.editor.ui.master_view = false;
+
+        h.editor.ui.editing_state = Some(crate::ui_state::StateEditSession {
+            slide_id: h.editor.selection.slide.clone(),
+            object_id: "obj-1".to_owned(),
+            state_name: "Hover".to_owned(),
+            selected_extra: None,
+        });
+        assert!(crate::ribbon::ui_available(&h.editor, UiAction::AiQuestion).is_err());
+        open_question(&mut h.editor);
+        assert!(!h.editor.ui.ai_assess.question.open);
+        h.editor.ui.editing_state = None;
+
+        // Selecting a question-bank slide: AiQuestion disabled, AiQuiz still enabled,
+        // and open_question refuses.
+        h.editor.selection.slide = "bank-slide-1".to_owned();
+        assert_eq!(
+            crate::ribbon::ui_available(&h.editor, UiAction::AiQuestion),
+            Err("Select a slide first")
+        );
+        assert!(crate::ribbon::ui_available(&h.editor, UiAction::AiQuiz).is_ok());
+        open_question(&mut h.editor);
+        assert!(!h.editor.ui.ai_assess.question.open);
+
+        // apply_single_question rejects both bank and master slide IDs without mutating course.
+        let before_course = h.editor.session.course.clone();
+        let draft = DraftQuestion {
+            kind: DraftQuestionKind::TrueFalse,
+            stem: "Lockout/tagout isolates energy.".to_owned(),
+            choices: vec![
+                coursecraft_ai::DraftChoice {
+                    text: "True".to_owned(),
+                    correct: true,
+                },
+                coursecraft_ai::DraftChoice {
+                    text: "False".to_owned(),
+                    correct: false,
+                },
+            ],
+            correct_feedback: None,
+            incorrect_feedback: None,
+        };
+        assert!(apply_single_question(&mut h.editor, "bank-slide-1", &draft).is_err());
+        assert!(apply_single_question(&mut h.editor, "master-slide-1", &draft).is_err());
+        assert_eq!(h.editor.session.course, before_course);
     }
 }
