@@ -268,7 +268,7 @@ Counted from the tables below; recount when a row changes.
 | Player Properties dialog with its own ribbon and live preview | Course settings | 🟡 | M38 |
 | Publish dialog: list on the left, property links | `publish.rs` | 🟡 | M38 |
 | Preview: Replay slide / scene / course | `preview.rs` (Replay ▾: Slide, Scene, Course) | ✅ | M43 |
-| Save player / import player | | 🟡 verify | M43 |
+| Save player / import player | | ✅ | M43 |
 | Preview device sizes (desktop, tablet, phone; both orientations) | `preview.rs`, `player_frame.rs` (`PreviewDevice`, Rotate, responsive sidebar/classic fallback) | ✅ | M43 |
 | Preview: Edit Slide | `preview.rs` (Edit Slide) | ✅ | M43 |
 | Preview: Inspect (variables, trigger log) | `preview.rs`, `preview_why.rs` (Variables `F3`, Effect log `F2`, "Why?" `F4`) | ✅ | M51 |

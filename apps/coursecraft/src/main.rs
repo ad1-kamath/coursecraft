@@ -284,6 +284,11 @@ pub(crate) struct EditorApp {
     pub(crate) document_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) document_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
+    /// Chosen `.ccplayer.json` preset bytes in the browser.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) player_preset_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) player_preset_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
     /// Chosen `.ccraft` or `course.json` bytes in the browser.
     #[cfg(target_arch = "wasm32")]
     pub(crate) project_open_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
@@ -1210,6 +1215,27 @@ impl EditorApp {
                 self.apply_document_file(&name, &bytes);
             }
 
+            while let Ok((_name, bytes)) = self.player_preset_rx.try_recv() {
+                if bytes.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES {
+                    self.editor.set_status(format!(
+                        "Player preset exceeds {} bytes",
+                        coursecraft_course::MAX_PLAYER_PRESET_BYTES
+                    ));
+                    continue;
+                }
+                match String::from_utf8(bytes) {
+                    Ok(text) => {
+                        if let Err(err) = self.editor.import_player_json(&text) {
+                            self.editor.set_status(err);
+                        }
+                    }
+                    Err(e) => {
+                        self.editor
+                            .set_status(format!("Player preset is not valid UTF-8: {e}"));
+                    }
+                }
+            }
+
             while let Ok((name, bytes)) = self.background_audio_rx.try_recv() {
                 self.editor.import_background_audio(&name, &bytes);
             }
@@ -1388,6 +1414,22 @@ impl EditorApp {
                             }
                         });
                     }
+                    EditorRequest::ImportPlayerSettings => {
+                        let tx = self.player_preset_tx.clone();
+                        let ctx = ui.ctx().clone();
+                        wasm_bindgen_futures::spawn_local(async move {
+                            let file = rfd::AsyncFileDialog::new()
+                                .add_filter("CourseCraft Player", &["ccplayer.json", "json"])
+                                .pick_file()
+                                .await;
+                            if let Some(file) = file {
+                                let name = file.file_name();
+                                let bytes = file.read().await;
+                                let _ = tx.send((name, bytes));
+                                ctx.request_repaint();
+                            }
+                        });
+                    }
                     EditorRequest::PickVideo => {
                         let tx = self.import_tx.clone();
                         let ctx = ui.ctx().clone();
@@ -1439,6 +1481,22 @@ impl EditorApp {
                                     "Documents (*.docx, *.txt, *.md)",
                                     &["docx", "txt", "md"],
                                 )
+                                .pick_file()
+                                .await;
+                            if let Some(file) = file {
+                                let name = file.file_name();
+                                let bytes = file.read().await;
+                                let _ = tx.send((name, bytes));
+                                ctx.request_repaint();
+                            }
+                        });
+                    }
+                    EditorRequest::ImportPlayerSettings => {
+                        let tx = self.player_preset_tx.clone();
+                        let ctx = ui.ctx().clone();
+                        wasm_bindgen_futures::spawn_local(async move {
+                            let file = rfd::AsyncFileDialog::new()
+                                .add_filter("CourseCraft Player", &["ccplayer.json", "json"])
                                 .pick_file()
                                 .await;
                             if let Some(file) = file {

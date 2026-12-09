@@ -625,6 +625,8 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let mut new_output: Option<coursecraft_codecs::OutputQuality> = None;
     let mut reset_all_strings = false;
     let mut pending_string_updates: Vec<(String, serde_json::Value)> = Vec::new();
+    let mut export_player = false;
+    let mut import_player = false;
     if editor.ui.course_settings.open_resources {
         editor.ui.course_settings.tab = CourseSettingsTab::Resources;
     }
@@ -1059,6 +1061,15 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             &editor.session.course,
                             PlayerOverrideField::NextRequires,
                         ));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui.button(crate::tl!("Save Player…")).clicked() {
+                                export_player = true;
+                            }
+                            if ui.button(crate::tl!("Import Player…")).clicked() {
+                                import_player = true;
+                            }
+                        });
                     }
                     CourseSettingsTab::Labels => {}
                     CourseSettingsTab::Quiz => {
@@ -1267,6 +1278,12 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     if add_finish {
         editor.run("course.add_finish_button", serde_json::json!({}));
     }
+    if export_player {
+        export_player_preset(editor);
+    }
+    if import_player {
+        editor.request(crate::EditorRequest::ImportPlayerSettings);
+    }
     apply_string_updates(editor, reset_all_strings, pending_string_updates);
 
     if close || !open {
@@ -1307,6 +1324,82 @@ fn missing_placeholders<'a>(default_english: &'a str, override_value: &str) -> V
         .into_iter()
         .filter(|token| !present.contains(token))
         .collect()
+}
+
+fn export_player_preset(editor: &mut crate::Editor) {
+    let Some(preset) = editor.run("course.export_player", serde_json::json!({})) else {
+        return;
+    };
+    match serde_json::to_string_pretty(&preset) {
+        Ok(text) => {
+            let slug = player_preset_slug(editor);
+            editor.request(crate::EditorRequest::SaveText {
+                text,
+                file_name: format!("{slug}.ccplayer.json"),
+            });
+        }
+        Err(e) => {
+            editor.set_status(format!("Couldn't write player settings: {e}"));
+        }
+    }
+}
+
+fn player_preset_slug(editor: &crate::Editor) -> String {
+    let title: String = editor
+        .session
+        .course
+        .title
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let trimmed = title.trim_matches('-');
+    if trimmed.is_empty() {
+        "player".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+impl crate::Editor {
+    /// Import a `.ccplayer.json` preset string into the current course in one
+    /// undo step, passing the editor's available media keys so missing cover or
+    /// logo files are skipped cleanly and reported in the returned summary.
+    pub fn import_player_json(&mut self, json: &str) -> Result<String, String> {
+        let available_media: Vec<String> = self.media.iter().map(|(k, _)| k.clone()).collect();
+        let params = serde_json::json!({
+            "json": json,
+            "available_media": available_media,
+        });
+        let Some(result) = self.run("course.import_player", params) else {
+            let msg = self
+                .ui
+                .last_error
+                .as_ref()
+                .map(|(m, _)| m.clone())
+                .unwrap_or_else(|| crate::tl!("Couldn't import player settings").to_owned());
+            return Err(msg);
+        };
+        let skipped: Vec<&str> = result["skipped"]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+        let summary = if skipped.is_empty() {
+            crate::tl!("Imported player settings (player, theme, labels)").to_owned()
+        } else {
+            craft_i18n::fmt(
+                crate::tl!("Imported player settings; skipped: {items}"),
+                &[("items", &skipped.join(", "))],
+            )
+        };
+        self.set_status(summary.clone());
+        Ok(summary)
+    }
 }
 
 fn show_labels_live_sample(ui: &mut egui::Ui, course: &Course) {

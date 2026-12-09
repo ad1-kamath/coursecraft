@@ -3222,3 +3222,62 @@ fn m79_import_scorm_refuses_file_over_size_cap_before_read() {
         "file should not be read/parsed as zip when over cap: {err}"
     );
 }
+
+#[test]
+fn m43_s3_cli_player_export_and_import_round_trip() {
+    let dir = scratch_dir("m43-s3-player-preset");
+    let src_course = dir.join("source.ccraft");
+    let dst_course = dir.join("target.ccraft");
+    let preset_file = dir.join("brand.ccplayer.json");
+    let out_course = dir.join("updated.ccraft");
+
+    let mut a = coursecraft_engine::Session::blank("Source");
+    a.execute(
+        "course.set_player",
+        &serde_json::json!({ "layout": "sidebar", "show_speed": false }),
+    )
+    .unwrap();
+    a.execute(
+        "course.set_theme",
+        &serde_json::json!({ "bar": "#123456", "bar_text": "#ABCDEF", "player_mode": "light" }),
+    )
+    .unwrap();
+    a.execute(
+        "course.set_strings",
+        &serde_json::json!({ "strings": { "nextSlide": "Go" } }),
+    )
+    .unwrap();
+    let empty_media: Vec<(String, Vec<u8>)> = Vec::new();
+    crate::write_ccraft_archive(&src_course, &a.course, &empty_media).unwrap();
+
+    let b = coursecraft_engine::Session::blank("Target");
+    crate::write_ccraft_archive(&dst_course, &b.course, &empty_media).unwrap();
+
+    let export_code = crate::main_with_args([
+        "coursecraft-cli".into(),
+        "player".into(),
+        "export".into(),
+        src_course.into_os_string(),
+        "-o".into(),
+        preset_file.clone().into_os_string(),
+    ]);
+    assert_eq!(export_code, ExitCode::SUCCESS);
+    assert!(preset_file.is_file());
+
+    let import_code = crate::main_with_args([
+        "coursecraft-cli".into(),
+        "player".into(),
+        "import".into(),
+        dst_course.into_os_string(),
+        preset_file.into_os_string(),
+        "-o".into(),
+        out_course.clone().into_os_string(),
+    ]);
+    assert_eq!(import_code, ExitCode::SUCCESS);
+
+    let loaded = crate::open_ccraft_file(&out_course).unwrap();
+    assert_eq!(loaded.course.title, "Target");
+    assert_eq!(loaded.course.player, a.course.player);
+    assert_eq!(loaded.course.theme.player, a.course.theme.player);
+    assert_eq!(loaded.course.strings, a.course.strings);
+}

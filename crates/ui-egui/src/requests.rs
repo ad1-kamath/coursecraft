@@ -149,6 +149,8 @@ pub enum EditorRequest {
         text: String,
         file_name: String,
     },
+    /// Choose a `.ccplayer.json` preset file to import into the current course.
+    ImportPlayerSettings,
     /// Save a rendered PNG, such as a printed certificate slide.
     SaveImage {
         png: Vec<u8>,

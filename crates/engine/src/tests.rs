@@ -11657,7 +11657,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 219, "unexpected registry command count");
+    assert_eq!(cmds.len(), 221, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13181,7 +13181,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 219);
+    assert_eq!(reg.len(), 221);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13199,6 +13199,8 @@ fn r5_01_registry_golden_lock() {
             false,
         ),
         ("course.set_strings", true, UndoScope::CourseHeader, false),
+        ("course.export_player", false, UndoScope::FullCourse, false),
+        ("course.import_player", true, UndoScope::CourseHeader, false),
         ("course.set_quiz", true, UndoScope::CourseHeader, false),
         (
             "course.set_publish_settings",
@@ -13598,10 +13600,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 30_635, "registry golden table byte length");
+    assert_eq!(table.len(), 30_839, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        10_138_494_855_673_109_137,
+        11_529_968_176_967_056_768,
         "registry golden table FNV-1a hash"
     );
 }
@@ -18450,4 +18452,224 @@ fn m43_s2_set_strings_is_one_undo_step() {
 
     s.redo().unwrap();
     assert_eq!(s.course.strings.len(), 2);
+}
+
+#[test]
+fn m43_s3_export_import_player_round_trip_between_courses() {
+    let mut a = Session::blank("Course A");
+    a.execute(
+        "course.set_player",
+        &json!({
+            "layout": "sidebar",
+            "show_nav": false,
+            "show_transcript": true,
+            "navigation": "restricted",
+            "seekbar": "locked"
+        }),
+    )
+    .unwrap();
+    a.execute(
+        "course.set_theme",
+        &json!({
+            "bar": "#102030",
+            "bar_text": "#F1F2F3",
+            "player_mode": "light"
+        }),
+    )
+    .unwrap();
+    a.execute(
+        "course.set_strings",
+        &json!({
+            "strings": {
+                "nextSlide": "Continue",
+                "play": "Begin"
+            }
+        }),
+    )
+    .unwrap();
+
+    let exported = a.execute("course.export_player", &json!({})).unwrap();
+    let exported_str = serde_json::to_string_pretty(&exported).unwrap();
+
+    let mut b = Session::blank("Course B");
+    b.execute(
+        "course.set_theme",
+        &json!({ "accent": "#AABBCC", "font": "Georgia" }),
+    )
+    .unwrap();
+
+    let report = b
+        .execute("course.import_player", &json!({ "json": exported_str }))
+        .unwrap();
+    assert_eq!(report["applied"], json!(["player", "theme", "strings"]));
+    assert_eq!(report["skipped"], json!([]));
+
+    assert_eq!(b.course.title, "Course B");
+    assert_eq!(b.course.theme.accent.0, "#AABBCC");
+    assert_eq!(b.course.theme.font, "Georgia");
+    assert_eq!(b.course.player, a.course.player);
+    assert_eq!(b.course.theme.player, a.course.theme.player);
+    assert_eq!(b.course.strings, a.course.strings);
+}
+
+#[test]
+fn m43_s3_import_player_reports_skipped_missing_cover_and_variable() {
+    let mut a = Session::blank("Source");
+    a.execute("variable.add", &json!({ "name": "ready", "value": false }))
+        .unwrap();
+    a.execute(
+        "course.set_player",
+        &json!({
+            "cover": "media/hero.png",
+            "logo": "media/logo.png",
+            "next_requires": { "kind": "variable", "name": "ready" },
+            "show_speed": false
+        }),
+    )
+    .unwrap();
+    let exported = a.execute("course.export_player", &json!({})).unwrap();
+
+    let mut b = Session::blank("Target");
+    b.execute(
+        "course.set_player",
+        &json!({ "cover": "media/existing-cover.png" }),
+    )
+    .unwrap();
+
+    let report = b
+        .execute(
+            "course.import_player",
+            &json!({
+                "json": exported,
+                "available_media": ["media/logo.png"]
+            }),
+        )
+        .unwrap();
+
+    assert_eq!(b.course.player.logo.as_deref(), Some("media/logo.png"));
+    assert_eq!(
+        b.course.player.cover.as_deref(),
+        Some("media/existing-cover.png")
+    );
+    assert_eq!(
+        b.course.player.next_requires,
+        coursecraft_course::NextRequirement::Nothing
+    );
+    assert!(!b.course.player.show_speed);
+
+    let skipped = report["skipped"].as_array().unwrap();
+    assert_eq!(skipped.len(), 2);
+    assert!(
+        skipped
+            .iter()
+            .any(|v| v.as_str().unwrap_or("").contains("cover (media/hero.png)"))
+    );
+    assert!(
+        skipped
+            .iter()
+            .any(|v| v.as_str().unwrap_or("").contains("next_requires (ready)"))
+    );
+}
+
+#[test]
+fn m43_s3_import_player_rejects_hostile_json() {
+    let mut s = Session::blank("Target");
+    s.execute("course.set_player", &json!({ "show_nav": false }))
+        .unwrap();
+    let before_player = s.course.player.clone();
+    let before_theme = s.course.theme.player.clone();
+    let before_strings = s.course.strings.clone();
+
+    let base_valid = json!({
+        "version": 1,
+        "player": { "show_nav": true },
+        "theme": { "bar": "#1B1B1B", "bar_text": "#FFFFFF", "mode": "dark" },
+        "strings": {}
+    });
+
+    // Wrong version.
+    let mut wrong_ver = base_valid.clone();
+    wrong_ver["version"] = json!(99);
+    assert!(
+        s.execute("course.import_player", &json!({ "json": wrong_ver }))
+            .is_err()
+    );
+
+    // Unknown field.
+    let mut unknown_field = base_valid.clone();
+    unknown_field["extra"] = json!(true);
+    assert!(
+        s.execute("course.import_player", &json!({ "json": unknown_field }))
+            .is_err()
+    );
+
+    // Oversized payload.
+    let huge = "x".repeat(coursecraft_course::MAX_PLAYER_PRESET_BYTES + 1);
+    assert!(
+        s.execute("course.import_player", &json!({ "json": huge }))
+            .is_err()
+    );
+
+    // Invalid hex colour.
+    let mut bad_hex = base_valid.clone();
+    bad_hex["theme"]["bar"] = json!("not-a-hex");
+    assert!(
+        s.execute("course.import_player", &json!({ "json": bad_hex }))
+            .is_err()
+    );
+
+    // Unknown string key.
+    let mut bad_key = base_valid;
+    bad_key["strings"]["notARealChromeKey"] = json!("Hello");
+    assert!(
+        s.execute("course.import_player", &json!({ "json": bad_key }))
+            .is_err()
+    );
+
+    assert_eq!(s.course.player, before_player);
+    assert_eq!(s.course.theme.player, before_theme);
+    assert_eq!(s.course.strings, before_strings);
+}
+
+#[test]
+fn m43_s3_import_player_is_one_undo_step() {
+    let mut s = Session::blank("Target");
+    let before_player = s.course.player.clone();
+    let before_theme = s.course.theme.player.clone();
+    let before_strings = s.course.strings.clone();
+
+    s.execute(
+        "course.import_player",
+        &json!({
+            "json": {
+                "version": 1,
+                "player": { "layout": "sidebar", "show_nav": false },
+                "theme": { "bar": "#223344", "bar_text": "#EEEEEE", "mode": "light" },
+                "strings": { "nextSlide": "Forward" }
+            }
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        s.course.player.layout,
+        coursecraft_course::PlayerLayout::Sidebar
+    );
+    assert!(!s.course.player.show_nav);
+    assert_eq!(s.course.theme.player.bar.0, "#223344");
+    assert_eq!(
+        s.course.strings.get("nextSlide").map(String::as_str),
+        Some("Forward")
+    );
+
+    s.undo().unwrap();
+    assert_eq!(s.course.player, before_player);
+    assert_eq!(s.course.theme.player, before_theme);
+    assert_eq!(s.course.strings, before_strings);
+
+    s.redo().unwrap();
+    assert_eq!(
+        s.course.player.layout,
+        coursecraft_course::PlayerLayout::Sidebar
+    );
+    assert_eq!(s.course.theme.player.bar.0, "#223344");
 }

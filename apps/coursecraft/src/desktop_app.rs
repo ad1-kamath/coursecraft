@@ -1436,6 +1436,9 @@ impl EditorApp {
             EditorRequest::SaveText { text, file_name } => {
                 self.save_text(&text, &file_name);
             }
+            EditorRequest::ImportPlayerSettings => {
+                self.import_player_settings();
+            }
             EditorRequest::SaveImage {
                 png,
                 suggested_name,
@@ -1953,6 +1956,43 @@ impl EditorApp {
             self.editor.set_translation_report(
                 coursecraft_ui_egui::translation::import_report_text(&report),
             );
+        }
+    }
+
+    fn import_player_settings(&mut self) {
+        let Some(path) = files::pick_player_preset_file() else {
+            return;
+        };
+        let meta = match std::fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) => {
+                self.error_modal = Some(format!("Failed to read player preset: {e}"));
+                return;
+            }
+        };
+        if meta.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES as u64 {
+            self.error_modal = Some(format!(
+                "Player preset exceeds {} bytes",
+                coursecraft_course::MAX_PLAYER_PRESET_BYTES
+            ));
+            return;
+        }
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) => {
+                self.error_modal = Some(format!("Failed to read player preset: {e}"));
+                return;
+            }
+        };
+        if text.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES {
+            self.error_modal = Some(format!(
+                "Player preset exceeds {} bytes",
+                coursecraft_course::MAX_PLAYER_PRESET_BYTES
+            ));
+            return;
+        }
+        if let Err(err) = self.editor.import_player_json(&text) {
+            self.error_modal = Some(err);
         }
     }
 

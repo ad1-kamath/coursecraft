@@ -200,6 +200,7 @@ pub(crate) fn run_main() {
         let (import_tx, import_rx) = std::sync::mpsc::channel();
         let (background_audio_tx, background_audio_rx) = std::sync::mpsc::channel();
         let (document_tx, document_rx) = std::sync::mpsc::channel();
+        let (player_preset_tx, player_preset_rx) = std::sync::mpsc::channel();
         let (project_open_tx, project_open_rx) = std::sync::mpsc::channel();
         let (pptx_import_tx, pptx_import_rx) = std::sync::mpsc::channel();
         let (scorm_import_tx, scorm_import_rx) = std::sync::mpsc::channel();
@@ -227,6 +228,8 @@ pub(crate) fn run_main() {
                         background_audio_rx,
                         document_tx,
                         document_rx,
+                        player_preset_tx,
+                        player_preset_rx,
                         project_open_tx,
                         project_open_rx,
                         pptx_import_tx,

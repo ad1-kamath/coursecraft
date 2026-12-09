@@ -1,12 +1,13 @@
 //! Course-level, view/guides, resources, glossary, variable, and undo/redo commands.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use coursecraft_course::{
     Autofit, BackgroundAudio, Color, Course, FontFace, FontStyle, Guide, Location, MAX_FONT_FACES,
-    MAX_FONT_FAMILY_CHARS, Object, ObjectKind, Paragraph, QuizSettings, QuizTracking, Rect, Slide,
-    SlidesViewedTracking, StateExtraKind, StringTarget, TextRun, TextStyle, Value, VariableDef,
-    course_string_locations, find_in_course, replace_in_target, string_mut,
+    MAX_FONT_FAMILY_CHARS, MAX_PLAYER_PRESET_BYTES, Object, ObjectKind, PLAYER_PRESET_VERSION,
+    Paragraph, PlayerPreset, QuizSettings, QuizTracking, Rect, Slide, SlidesViewedTracking,
+    StateExtraKind, StringTarget, TextRun, TextStyle, Value, VariableDef, course_string_locations,
+    find_in_course, replace_in_target, string_mut,
 };
 use serde_json::{Value as Json, json};
 
@@ -285,6 +286,132 @@ pub(super) fn course_set_strings(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "strings": s.course.strings }))
+}
+
+pub(super) fn course_export_player(s: &mut Session, _p: &Json) -> Result<Json> {
+    let preset = PlayerPreset::from_course(&s.course);
+    serde_json::to_value(&preset).map_err(|e| bad("course.export_player", e.to_string()))
+}
+
+pub(super) fn course_import_player(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "course.import_player";
+    const MAX_STRING_BYTES: usize = 2_000;
+    let was_valid = s.is_playable();
+
+    let raw_json = obj(C, p)?
+        .get("json")
+        .ok_or_else(|| bad(C, "missing `json`"))?;
+    let preset: PlayerPreset = match raw_json {
+        Json::String(raw) => {
+            if raw.len() > MAX_PLAYER_PRESET_BYTES {
+                return Err(bad(
+                    C,
+                    format!("player preset exceeds {MAX_PLAYER_PRESET_BYTES} bytes"),
+                ));
+            }
+            serde_json::from_str(raw)
+                .map_err(|e| bad(C, format!("invalid player preset JSON: {e}")))?
+        }
+        val @ Json::Object(_) => {
+            let serialized = serde_json::to_string(val)
+                .map_err(|e| bad(C, format!("invalid player preset JSON: {e}")))?;
+            if serialized.len() > MAX_PLAYER_PRESET_BYTES {
+                return Err(bad(
+                    C,
+                    format!("player preset exceeds {MAX_PLAYER_PRESET_BYTES} bytes"),
+                ));
+            }
+            serde_json::from_value(val.clone())
+                .map_err(|e| bad(C, format!("invalid player preset JSON: {e}")))?
+        }
+        _ => return Err(bad(C, "`json` must be a JSON string or object")),
+    };
+
+    if preset.version != PLAYER_PRESET_VERSION {
+        return Err(bad(
+            C,
+            format!(
+                "unsupported player preset version {} (expected {PLAYER_PRESET_VERSION})",
+                preset.version
+            ),
+        ));
+    }
+
+    validate_color(C, &preset.theme.bar)?;
+    validate_color(C, &preset.theme.bar_text)?;
+
+    if let Some(ref src) = preset.player.logo {
+        let _ = text(C, src.clone(), "logo")?;
+        if !coursecraft_course::is_image_src(src) {
+            return Err(bad(C, "`player.logo` must be a safe path to an image file"));
+        }
+    }
+    if let Some(ref src) = preset.player.cover {
+        let _ = text(C, src.clone(), "cover")?;
+        if !coursecraft_course::is_image_src(src) {
+            return Err(bad(
+                C,
+                "`player.cover` must be a safe path to an image file",
+            ));
+        }
+    }
+
+    let mut cleaned_strings = BTreeMap::new();
+    for (key, val) in &preset.strings {
+        let default = coursecraft_course::chrome_string_default(key)
+            .ok_or_else(|| bad(C, format!("unknown player string key {key:?}")))?;
+        if val.len() > MAX_STRING_BYTES {
+            return Err(bad(
+                C,
+                format!("string {key:?} exceeds {MAX_STRING_BYTES} bytes"),
+            ));
+        }
+        if !val.trim().is_empty() && val != default {
+            cleaned_strings.insert(key.clone(), val.clone());
+        }
+    }
+
+    let available_media: Option<HashSet<String>> = opt(C, p, "available_media")?;
+
+    let mut next_player = preset.player;
+    let mut skipped: Vec<String> = Vec::new();
+
+    if let Some(ref media) = available_media {
+        if let Some(ref src) = next_player.cover
+            && !media.contains(src)
+        {
+            skipped.push(format!("cover ({src}): file not in this course"));
+            next_player.cover = s.course.player.cover.clone();
+        }
+        if let Some(ref src) = next_player.logo
+            && !media.contains(src)
+        {
+            skipped.push(format!("logo ({src}): file not in this course"));
+            next_player.logo = s.course.player.logo.clone();
+        }
+    }
+
+    if let coursecraft_course::NextRequirement::Variable { ref name } = next_player.next_requires
+        && check_next_requirement(s, C, &next_player.next_requires).is_err()
+    {
+        skipped.push(format!(
+            "next_requires ({name}): variable not in this course"
+        ));
+        next_player.next_requires = s.course.player.next_requires.clone();
+    }
+
+    s.course.player = next_player;
+    s.course.theme.player = preset.theme;
+    s.course.strings = cleaned_strings;
+
+    let applied = vec![
+        "player".to_owned(),
+        "theme".to_owned(),
+        "strings".to_owned(),
+    ];
+
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "applied": applied, "skipped": skipped }))
 }
 
 /// A variable rule must name an existing true/false variable.

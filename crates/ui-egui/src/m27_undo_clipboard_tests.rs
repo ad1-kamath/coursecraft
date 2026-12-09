@@ -158,8 +158,15 @@ fn d5_2_non_mutating_commands_and_noop_mutations_do_not_touch_undo_or_redo() {
         .filter(|c| !c.mutates && !matches!(c.id, "edit.undo" | "edit.redo"))
     {
         let params = match spec.id {
-            "course.info" | "course.validate" | "course.audit" | "course.summary"
-            | "course.map" | "edit.history" | "history.info" | "commands.list"
+            "course.info"
+            | "course.validate"
+            | "course.audit"
+            | "course.summary"
+            | "course.map"
+            | "course.export_player"
+            | "edit.history"
+            | "history.info"
+            | "commands.list"
             | "animation.effects" => {
                 serde_json::json!({})
             }

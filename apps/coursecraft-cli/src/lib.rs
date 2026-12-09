@@ -440,6 +440,33 @@ enum Cmd {
         #[arg(short, long)]
         out: PathBuf,
     },
+    /// Export or import a portable `.ccplayer.json` player preset.
+    Player {
+        #[command(subcommand)]
+        action: PlayerCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum PlayerCmd {
+    /// Export a course's player settings, chrome theme and labels to a `.ccplayer.json` preset.
+    Export {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Output `.ccplayer.json` file path.
+        #[arg(short, long)]
+        out: PathBuf,
+    },
+    /// Import a `.ccplayer.json` preset into a course.
+    Import {
+        /// Path to course.json, a project folder or a .ccraft archive.
+        course: PathBuf,
+        /// Path to `.ccplayer.json` preset file.
+        file: PathBuf,
+        /// Output course path (.ccraft, course.json, or project folder).
+        #[arg(short, long)]
+        out: PathBuf,
+    },
 }
 
 #[derive(Deserialize)]
@@ -2105,6 +2132,69 @@ fn run_import_questions(
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_player_export(course: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
+    let loaded = load_project_any(&course)?;
+    let mut session = Session::new(loaded.course);
+    let preset = session
+        .execute("course.export_player", &serde_json::json!({}))
+        .map_err(|e| e.to_string())?;
+    let pretty = serde_json::to_string_pretty(&preset)
+        .map_err(|e| format!("serialize player preset: {e}"))?;
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&out, format!("{pretty}\n")).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("Exported player preset to {}", out.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_player_import(course: PathBuf, file: PathBuf, out: PathBuf) -> Res<ExitCode> {
+    refuse_input_as_output(&course, &out)?;
+    let loaded = load_project_any(&course)?;
+    let meta = std::fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if meta.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES as u64 {
+        return Err(format!(
+            "{}: player preset exceeds {} bytes",
+            file.display(),
+            coursecraft_course::MAX_PLAYER_PRESET_BYTES
+        ));
+    }
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if text.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES {
+        return Err(format!(
+            "{}: player preset exceeds {} bytes",
+            file.display(),
+            coursecraft_course::MAX_PLAYER_PRESET_BYTES
+        ));
+    }
+    let available_media: Vec<&str> = loaded.media.iter().map(|(k, _)| k.as_str()).collect();
+    let mut session = Session::new(loaded.course);
+    let done = session
+        .execute(
+            "course.import_player",
+            &serde_json::json!({
+                "json": text,
+                "available_media": available_media,
+            }),
+        )
+        .map_err(|e| e.to_string())?;
+    write_course_output(&out, &session.course, &loaded.media)?;
+    let applied: Vec<&str> = done["applied"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    let skipped: Vec<&str> = done["skipped"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    println!("Applied player settings: {}", applied.join(", "));
+    if !skipped.is_empty() {
+        println!("Skipped: {}", skipped.join("; "));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// True when `course` references at least one non-Inter font face that is not
 /// already embedded in `course.fonts`, matching [`coursecraft_publish::auto_embed_fonts`].
 pub(crate) fn needs_system_font_scan(course: &Course) -> bool {
@@ -2846,6 +2936,10 @@ fn run(cli: Cli) -> Res<ExitCode> {
             state,
             out,
         } => run_snapshot_player(course, slide, size, scale, state, out),
+        Cmd::Player { action } => match action {
+            PlayerCmd::Export { course, out } => run_player_export(course, out),
+            PlayerCmd::Import { course, file, out } => run_player_import(course, file, out),
+        },
     }
 }
 
