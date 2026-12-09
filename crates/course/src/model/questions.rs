@@ -47,6 +47,19 @@ pub struct Question {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub numeric_answers: Vec<NumericAnswer>,
+    /// Sentence or short paragraph for a word bank question, with each blank
+    /// written as the correct word in braces (for example `The cat {sat} on
+    /// the mat.`). Omitted when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub word_bank_text: String,
+    /// Extra words in a word bank question's bank, beyond the blanks' correct
+    /// words. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub word_bank_distractors: Vec<String>,
+    /// Word bank: a bank word may be used in more than one blank. Omitted when
+    /// false (each bank word can be used only once).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub word_bank_reuse: bool,
     /// Left/right pairs for a matching question. Omitted when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pairs: Vec<MatchPair>,
@@ -138,6 +151,8 @@ pub enum QuestionKind {
     FillIn,
     /// The learner types a number matched against `numeric_answers`.
     Numeric,
+    /// The learner fills the blanks in `word_bank_text` from a bank of words.
+    WordBank,
     /// `choices` are listed in the correct order and shown shuffled.
     Sequence,
     /// Each `pairs` left is matched to that pair's right.
@@ -278,6 +293,72 @@ impl NumericAnswer {
     }
 }
 
+/// One piece of a word bank question's sentence: plain text, or a blank whose
+/// correct word is the payload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WordBankSegment {
+    Text(String),
+    Blank(String),
+}
+
+/// Split a word bank sentence into text and blank segments. A blank is the
+/// correct word in braces (`{sat}`); the word is trimmed, so `{ sat }` is the
+/// blank for `sat`. Anything else in braces is rejected, never panics.
+///
+/// # Errors
+/// A sentence describing an unclosed blank, a nested or empty blank, or a
+/// stray closing brace.
+pub fn word_bank_segments(text: &str) -> Result<Vec<WordBankSegment>, String> {
+    let mut segments = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let (before, after_open) = rest.split_at(open);
+        if before.contains('}') {
+            return Err("a closing brace has no opening blank".to_owned());
+        }
+        if !before.is_empty() {
+            segments.push(WordBankSegment::Text(before.to_owned()));
+        }
+        let inner = &after_open[1..];
+        let Some(close) = inner.find('}') else {
+            return Err("a blank is not closed".to_owned());
+        };
+        let (word, after) = inner.split_at(close);
+        if word.contains('{') {
+            return Err("a blank opens inside another blank".to_owned());
+        }
+        let word = word.trim();
+        if word.is_empty() {
+            return Err("a blank needs a word inside its braces".to_owned());
+        }
+        segments.push(WordBankSegment::Blank(word.to_owned()));
+        rest = &after[1..];
+    }
+    if rest.contains('}') {
+        return Err("a closing brace has no opening blank".to_owned());
+    }
+    if !rest.is_empty() {
+        segments.push(WordBankSegment::Text(rest.to_owned()));
+    }
+    Ok(segments)
+}
+
+/// The correct word of each blank in a word bank sentence, in order. An
+/// unparsable sentence gives the blanks found before the problem.
+#[must_use]
+pub fn word_bank_blanks_of(text: &str) -> Vec<String> {
+    match word_bank_segments(text) {
+        Ok(segments) => segments
+            .into_iter()
+            .filter_map(|segment| match segment {
+                WordBankSegment::Blank(word) => Some(word),
+                WordBankSegment::Text(_) => None,
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 /// A finite number in plain decimal notation (`42`, `2.5`, `-3`), with no
 /// exponent and no signed zero. A non-finite value renders as its Rust
 /// display (`inf`, `NaN`); callers check finiteness before reporting it.
@@ -355,6 +436,32 @@ pub enum Scoring {
 }
 
 impl Question {
+    /// The correct word of each word bank blank, in sentence order. Empty for
+    /// other kinds and for an unparsable sentence.
+    #[must_use]
+    pub fn word_bank_blanks(&self) -> Vec<String> {
+        if self.kind != QuestionKind::WordBank {
+            return Vec::new();
+        }
+        word_bank_blanks_of(&self.word_bank_text)
+    }
+
+    /// The word bank question's bank: each blank's correct word in blank
+    /// order, then the distractors, each trimmed. Empty for other kinds.
+    #[must_use]
+    pub fn word_bank_words(&self) -> Vec<String> {
+        if self.kind != QuestionKind::WordBank {
+            return Vec::new();
+        }
+        let mut words = self.word_bank_blanks();
+        words.extend(
+            self.word_bank_distractors
+                .iter()
+                .map(|word| word.trim().to_owned()),
+        );
+        words
+    }
+
     /// Whether this question is a survey question (not graded, no points).
     #[must_use]
     pub fn is_survey(&self) -> bool {

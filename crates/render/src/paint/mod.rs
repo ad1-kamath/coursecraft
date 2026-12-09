@@ -2279,6 +2279,9 @@ fn paint_single_item(
         visual @ (Visual::FillIn { .. }
         | Visual::SequenceRow { .. }
         | Visual::SequenceButton { .. }
+        | Visual::WordBankText { .. }
+        | Visual::WordBankBlank { .. }
+        | Visual::WordBankWord { .. }
         | Visual::MatchRow { .. }
         | Visual::CorrectAnswer { .. }) => {
             paint_answer_visual(

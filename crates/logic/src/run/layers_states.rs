@@ -193,6 +193,7 @@ impl<'c> Player<'c> {
             self.st.selected.clear();
             self.st.text_entry.clear();
             self.st.matches.clear();
+            self.st.word_bank.fill(None);
             self.st.hotspot_markers.clear();
             for item in self.st.drops.keys() {
                 self.st.object_offsets.remove(item);

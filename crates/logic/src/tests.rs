@@ -4258,6 +4258,145 @@ fn numeric_accepts_a_decimal_comma_only_in_comma_languages() {
     assert_eq!(enter_and_submit(&mut p, "42,5"), Some((false, Some(1))));
 }
 
+fn word_bank_course(reuse: bool) -> Course {
+    quiz_with(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in the blanks.",
+        "choices": [],
+        "word_bank_text": "The cat {sat} and the dog {ran}.",
+        "word_bank_distractors": ["slept", "jumped"],
+        "word_bank_reuse": reuse,
+        "points": 10,
+        "attempts": 2
+    }))
+}
+
+fn place(p: &mut Player<'_>, blank: usize, word: Option<usize>) {
+    p.handle(&Input::WordBankPlaced { blank, word });
+}
+
+#[test]
+fn word_bank_grades_all_correct_and_one_wrong_with_attempts() {
+    // Bank: 0=sat (blank 1), 1=ran (blank 2), 2=slept, 3=jumped.
+    let c = word_bank_course(false);
+    let mut p = open_quiz(&c);
+    assert!(
+        p.handle(&click("btn-submit"))
+            .contains(&Effect::AnswerRequired),
+        "an empty blank is required, not graded"
+    );
+    place(&mut p, 0, Some(0));
+    assert!(
+        p.handle(&click("btn-submit"))
+            .contains(&Effect::AnswerRequired),
+        "one blank still empty"
+    );
+    place(&mut p, 1, Some(2));
+    assert_eq!(
+        answered(&p.handle(&click("btn-submit"))),
+        Some((false, Some(1)))
+    );
+    assert_eq!(
+        p.state().last_response,
+        Some(crate::LearnerResponse::Words(vec![
+            "sat".to_owned(),
+            "slept".to_owned()
+        ]))
+    );
+    place(&mut p, 1, Some(1));
+    assert_eq!(
+        answered(&p.handle(&click("btn-submit"))),
+        Some((true, Some(0)))
+    );
+    assert_eq!(
+        p.state()
+            .answers
+            .get("s-quiz")
+            .map(|a| (a.correct, a.attempts, a.points)),
+        Some((true, 2, 10))
+    );
+}
+
+#[test]
+fn word_bank_clearing_a_blank_returns_its_word() {
+    let c = word_bank_course(false);
+    let mut p = open_quiz(&c);
+    place(&mut p, 0, Some(0));
+    place(&mut p, 0, None);
+    assert_eq!(p.word_bank_fill(0), None);
+    place(&mut p, 0, Some(0));
+    place(&mut p, 1, Some(1));
+    assert_eq!(
+        answered(&p.handle(&click("btn-submit"))),
+        Some((true, Some(1)))
+    );
+}
+
+#[test]
+fn word_bank_reuse_off_moves_a_word_reuse_on_shares_it() {
+    let c = word_bank_course(false);
+    let mut p = open_quiz(&c);
+    place(&mut p, 0, Some(0));
+    place(&mut p, 1, Some(0));
+    assert_eq!(p.word_bank_fill(0), None, "the word moved to blank 2");
+    assert_eq!(p.word_bank_fill(1), Some(0));
+    assert!(
+        p.handle(&click("btn-submit"))
+            .contains(&Effect::AnswerRequired)
+    );
+
+    // Both blanks want "go"; with reuse on one bank word fills both.
+    let c = quiz_with(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in.",
+        "choices": [],
+        "word_bank_text": "We {go} and they {go} too.",
+        "word_bank_distractors": ["stay"],
+        "word_bank_reuse": true,
+        "points": 10,
+        "attempts": 1
+    }));
+    let mut p = open_quiz(&c);
+    place(&mut p, 0, Some(0));
+    place(&mut p, 1, Some(0));
+    assert_eq!(p.word_bank_fill(0), Some(0));
+    assert_eq!(p.word_bank_fill(1), Some(0));
+    assert_eq!(
+        answered(&p.handle(&click("btn-submit"))),
+        Some((true, Some(0)))
+    );
+}
+
+#[test]
+fn word_bank_matching_is_exact_case() {
+    let c = quiz_with(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in.",
+        "choices": [],
+        "word_bank_text": "The cat {sat}.",
+        "word_bank_distractors": ["Sat"],
+        "points": 10,
+        "attempts": 1
+    }));
+    let mut p = open_quiz(&c);
+    place(&mut p, 0, Some(1));
+    assert_eq!(
+        answered(&p.handle(&click("btn-submit"))),
+        Some((false, Some(0)))
+    );
+}
+
+#[test]
+fn word_bank_shuffle_is_deterministic_and_a_permutation() {
+    let c = word_bank_course(false);
+    let p1 = open_quiz(&c);
+    let p2 = open_quiz(&c);
+    assert_eq!(p1.word_bank_order(), p2.word_bank_order());
+    let mut sorted = p1.word_bank_order().to_vec();
+    sorted.sort_unstable();
+    assert_eq!(sorted, [0, 1, 2, 3]);
+}
+
 #[test]
 fn parse_numeric_entry_accepts_plain_decimals_only() {
     assert_eq!(crate::parse_numeric_entry(" -2.5 ", false), Some(-2.5));

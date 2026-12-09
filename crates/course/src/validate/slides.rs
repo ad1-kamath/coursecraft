@@ -976,6 +976,7 @@ fn check_draggable_object(cx: &mut Ctx<'_>, slide: &Slide, o: &Object) {
         | QuestionKind::TrueFalse
         | QuestionKind::FillIn
         | QuestionKind::Numeric
+        | QuestionKind::WordBank
         | QuestionKind::Sequence
         | QuestionKind::Matching
         | QuestionKind::Likert

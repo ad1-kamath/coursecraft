@@ -44,7 +44,8 @@ pub use objects::{
 };
 pub use questions::{
     Choice, DragItem, HotspotRegion, HotspotShape, MatchPair, NumericAnswer, NumericCondition,
-    Question, QuestionKind, Scoring, format_numeric_value, language_uses_decimal_comma,
+    Question, QuestionKind, Scoring, WordBankSegment, format_numeric_value,
+    language_uses_decimal_comma, word_bank_blanks_of, word_bank_segments,
 };
 pub use theme::{
     Baseline, ChromeMode, Color, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, MAX_LETTER_SPACING,

@@ -2238,3 +2238,114 @@ fn hidden_and_disabled_drag_items_are_skipped_by_tab() {
         vec![FocusTarget::DragItem("a".into())]
     );
 }
+
+#[test]
+fn word_bank_keyboard_only_completion_places_words_and_clears() {
+    let c = course(json!([{
+        "id": "s1",
+        "title": "Word bank",
+        "objects": [button("btn-submit")],
+        "question": {
+            "kind": "word_bank",
+            "prompt": "Fill in the blanks.",
+            "choices": [],
+            "word_bank_text": "The cat {sat} and the dog {ran}.",
+            "word_bank_distractors": ["slept", "jumped"],
+            "attempts": 1
+        },
+        "triggers": [{
+            "action": { "action": "submit_question" },
+            "when": { "event": "click", "object": "btn-submit" }
+        }]
+    }]));
+    let mut player = player(&c);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+
+    // Focus order: blanks, then the bank words, then the submit button.
+    let list = build_list(&player, false, false, false);
+    let blanks: Vec<&FocusTarget> = list.iter().take(2).collect();
+    assert_eq!(
+        blanks,
+        vec![
+            &FocusTarget::WordBankBlank(0),
+            &FocusTarget::WordBankBlank(1)
+        ]
+    );
+    assert!(matches!(list.get(2), Some(FocusTarget::WordBankWord(_))));
+    assert!(list.contains(&FocusTarget::Object("btn-submit".into())));
+
+    let apply = |player: &mut Player<'_>, inputs: Vec<Input>| {
+        for input in &inputs {
+            player.handle(input);
+        }
+        inputs
+    };
+
+    // Focus blank 1, pick its word in the bank with arrows + Enter.
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankBlank(0));
+    assert!(press(&ctx, &mut focus, &player, egui::Key::Enter).is_empty());
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankWord(0));
+    let before = focus.focused().cloned();
+    press(&ctx, &mut focus, &player, egui::Key::ArrowDown);
+    assert_ne!(
+        focus.focused(),
+        before.as_ref(),
+        "arrows move among the bank words"
+    );
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankWord(0));
+    let raw = press(&ctx, &mut focus, &player, egui::Key::Enter);
+    let inputs = apply(&mut player, raw);
+    assert_eq!(
+        inputs,
+        vec![Input::WordBankPlaced {
+            blank: 0,
+            word: Some(0)
+        }]
+    );
+    assert_eq!(player.word_bank_fill(0), Some(0));
+
+    // Pick a word first, then activate the blank.
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankWord(1));
+    press(&ctx, &mut focus, &player, egui::Key::Space);
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankBlank(1));
+    let raw = press(&ctx, &mut focus, &player, egui::Key::Space);
+    let inputs = apply(&mut player, raw);
+    assert_eq!(
+        inputs,
+        vec![Input::WordBankPlaced {
+            blank: 1,
+            word: Some(1)
+        }]
+    );
+
+    // Activating a filled blank returns its word to the bank.
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankBlank(1));
+    let raw = press(&ctx, &mut focus, &player, egui::Key::Enter);
+    let inputs = apply(&mut player, raw);
+    assert_eq!(
+        inputs,
+        vec![Input::WordBankPlaced {
+            blank: 1,
+            word: None
+        }]
+    );
+    assert_eq!(player.word_bank_fill(1), None);
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankBlank(1));
+    press(&ctx, &mut focus, &player, egui::Key::Enter);
+    focus_on(&ctx, &mut focus, &player, FocusTarget::WordBankWord(1));
+    let raw = press(&ctx, &mut focus, &player, egui::Key::Enter);
+    apply(&mut player, raw);
+    assert_eq!(player.word_bank_fill(1), Some(1));
+
+    let fx = player.handle(&Input::Click {
+        object: "btn-submit".into(),
+    });
+    assert!(
+        fx.iter().any(|e| matches!(
+            e,
+            coursecraft_logic::Effect::QuestionAnswered { correct: true, .. }
+        )),
+        "keyboard-only completion grades correct: {fx:?}"
+    );
+}

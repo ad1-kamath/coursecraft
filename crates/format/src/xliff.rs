@@ -673,6 +673,22 @@ fn collect_slide_units<'a>(units: &mut Vec<ExportUnit<'a>>, slide: &'a coursecra
                 });
             }
         }
+        if !question.word_bank_text.is_empty() {
+            units.push(ExportUnit {
+                id: format!("slide/{sid}/question/word_bank_text"),
+                text: &question.word_bank_text,
+                runs: None,
+            });
+        }
+        for (index, word) in question.word_bank_distractors.iter().enumerate() {
+            if !word.is_empty() {
+                units.push(ExportUnit {
+                    id: format!("slide/{sid}/question/word_bank_distractors/{index}"),
+                    text: word,
+                    runs: None,
+                });
+            }
+        }
         for region in &question.regions {
             if !region.label.is_empty() {
                 units.push(ExportUnit {
@@ -1362,6 +1378,32 @@ pub fn unit_id_for_issue_path(course: &Course, issue_path: &str) -> Option<Strin
             let slide = bank.slides.get(li.parse::<usize>().ok()?)?;
             accepted_unit(&slide.id, ai)
         }
+        [
+            "scenes",
+            si,
+            "slides",
+            li,
+            "question",
+            "word_bank_distractors",
+            ai,
+        ] => {
+            let scene = course.scenes.get(si.parse::<usize>().ok()?)?;
+            let slide = scene.slides.get(li.parse::<usize>().ok()?)?;
+            word_bank_distractor_unit(&slide.id, ai)
+        }
+        [
+            "banks",
+            bi,
+            "slides",
+            li,
+            "question",
+            "word_bank_distractors",
+            ai,
+        ] => {
+            let bank = course.banks.get(bi.parse::<usize>().ok()?)?;
+            let slide = bank.slides.get(li.parse::<usize>().ok()?)?;
+            word_bank_distractor_unit(&slide.id, ai)
+        }
         _ => None,
     }
 }
@@ -1369,6 +1411,13 @@ pub fn unit_id_for_issue_path(course: &Course, issue_path: &str) -> Option<Strin
 fn accepted_unit(slide_id: &str, index: &str) -> Option<String> {
     let index: usize = index.parse().ok()?;
     Some(format!("slide/{slide_id}/question/accepted/{index}"))
+}
+
+fn word_bank_distractor_unit(slide_id: &str, index: &str) -> Option<String> {
+    let index: usize = index.parse().ok()?;
+    Some(format!(
+        "slide/{slide_id}/question/word_bank_distractors/{index}"
+    ))
 }
 
 fn apply_unit(course: &mut Course, unit: &XliffUnit, report: &mut ImportReport) {
@@ -1492,6 +1541,13 @@ fn slide_text(slide: &coursecraft_course::Slide, field: &str) -> Option<String> 
     if let Some(index) = field.strip_prefix("question/accepted/") {
         let index = index.parse::<usize>().ok()?;
         return question.accepted.get(index).cloned();
+    }
+    if field == "question/word_bank_text" {
+        return Some(question.word_bank_text.clone());
+    }
+    if let Some(index) = field.strip_prefix("question/word_bank_distractors/") {
+        let index = index.parse::<usize>().ok()?;
+        return question.word_bank_distractors.get(index).cloned();
     }
     if let Some(region_id) = field.strip_prefix("question/region/") {
         return question
@@ -1789,6 +1845,20 @@ fn set_slide_text(slide: &mut coursecraft_course::Slide, field: &str, target: &P
             return false;
         };
         *answer = target.text();
+        return true;
+    }
+    if field == "question/word_bank_text" {
+        question.word_bank_text = target.text();
+        return true;
+    }
+    if let Some(index) = field.strip_prefix("question/word_bank_distractors/") {
+        let Ok(index) = index.parse::<usize>() else {
+            return false;
+        };
+        let Some(word) = question.word_bank_distractors.get_mut(index) else {
+            return false;
+        };
+        *word = target.text();
         return true;
     }
     if let Some(region_id) = field.strip_prefix("question/region/") {

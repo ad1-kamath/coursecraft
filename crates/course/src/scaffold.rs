@@ -56,6 +56,9 @@ pub fn default_multiple_choice_question() -> Question {
         accepted: Vec::new(),
         case_sensitive: false,
         numeric_answers: Vec::new(),
+        word_bank_text: String::new(),
+        word_bank_distractors: Vec::new(),
+        word_bank_reuse: false,
         pairs: Vec::new(),
         hotspot_image: None,
         regions: Vec::new(),
@@ -410,6 +413,7 @@ pub fn feedback_text_frame(slide_size: Size, question: Option<&Question>) -> Rec
             | QuestionKind::Matching
             | QuestionKind::ShortAnswer
             | QuestionKind::Essay => q.pairs.len().max(1),
+            QuestionKind::WordBank => q.word_bank_blanks().len().max(1),
             QuestionKind::Hotspot | QuestionKind::DragDrop => 0,
             QuestionKind::Freeform => 0,
         };
@@ -548,6 +552,9 @@ fn push_choice(choices: &mut Vec<Choice>, label: &str, correct: bool) {
 fn clear_kind_payload(q: &mut Question) {
     q.accepted.clear();
     q.numeric_answers.clear();
+    q.word_bank_text.clear();
+    q.word_bank_distractors.clear();
+    q.word_bank_reuse = false;
     q.pairs.clear();
     q.case_sensitive = false;
     q.hotspot_image = None;
@@ -633,6 +640,13 @@ pub fn apply_question_kind(
                 value: 0.0,
                 upper: None,
             }];
+            q.shuffle = false;
+        }
+        QuestionKind::WordBank => {
+            q.choices.clear();
+            clear_kind_payload(q);
+            q.word_bank_text = "The cat {sat} on the mat.".to_owned();
+            q.word_bank_distractors = vec!["ran".to_owned(), "slept".to_owned()];
             q.shuffle = false;
         }
         QuestionKind::Sequence => {
@@ -839,6 +853,7 @@ pub fn apply_question_kind(
                     | QuestionKind::Matching
                     | QuestionKind::Hotspot
                     | QuestionKind::DragDrop
+                    | QuestionKind::WordBank
             ) =>
         {
             q.scoring = Scoring::AllOrNothing;
@@ -909,6 +924,7 @@ mod tests {
             QuestionKind::TrueFalse,
             QuestionKind::FillIn,
             QuestionKind::Numeric,
+            QuestionKind::WordBank,
             QuestionKind::Matching,
             QuestionKind::Sequence,
             QuestionKind::Likert,

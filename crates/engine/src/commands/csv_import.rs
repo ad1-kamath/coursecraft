@@ -7,7 +7,9 @@
 
 use std::collections::BTreeSet;
 
-use coursecraft_course::{Choice, NumericAnswer, NumericCondition, Question, QuestionKind, Slide};
+use coursecraft_course::{
+    Choice, NumericAnswer, NumericCondition, Question, QuestionKind, Slide, word_bank_segments,
+};
 use serde_json::{Value as Json, json};
 
 use super::{bad, bank_create, keep_valid, new_bank_slide_with_id, next_fresh_id, opt, req};
@@ -108,6 +110,9 @@ pub struct ParsedQuestion {
     pub choices: Vec<Choice>,
     pub accepted: Vec<String>,
     pub numeric_answers: Vec<NumericAnswer>,
+    pub word_bank_text: String,
+    pub word_bank_distractors: Vec<String>,
+    pub word_bank_reuse: bool,
     pub points: u32,
     pub feedback_correct: Option<String>,
     pub feedback_incorrect: Option<String>,
@@ -121,6 +126,7 @@ struct Columns {
     feedback_correct: Option<usize>,
     feedback_incorrect: Option<usize>,
     points: Option<usize>,
+    reuse: Option<usize>,
 }
 
 fn find_column(header: &[String], name: &str) -> Option<usize> {
@@ -154,6 +160,7 @@ fn read_header(header: &[String]) -> std::result::Result<Columns, Vec<String>> {
         feedback_correct: find_column(header, "feedback_correct"),
         feedback_incorrect: find_column(header, "feedback_incorrect"),
         points: find_column(header, "points"),
+        reuse: find_column(header, "reuse"),
     })
 }
 
@@ -174,6 +181,7 @@ fn kind_of(raw: &str) -> Option<QuestionKind> {
         "true_false" => Some(QuestionKind::TrueFalse),
         "fill_in" => Some(QuestionKind::FillIn),
         "numeric" => Some(QuestionKind::Numeric),
+        "word_bank" => Some(QuestionKind::WordBank),
         _ => None,
     }
 }
@@ -289,7 +297,7 @@ fn parse_row(
             format!("{kind_text:?} is not known")
         };
         problems.push(format!(
-            "row {row}: type {shown}; use multiple_choice, multiple_response, true_false, fill_in or numeric"
+            "row {row}: type {shown}; use multiple_choice, multiple_response, true_false, fill_in, numeric or word_bank"
         ));
         return None;
     };
@@ -305,6 +313,9 @@ fn parse_row(
         choices: Vec::new(),
         accepted: Vec::new(),
         numeric_answers: Vec::new(),
+        word_bank_text: String::new(),
+        word_bank_distractors: Vec::new(),
+        word_bank_reuse: false,
         points,
         feedback_correct: cols
             .feedback_correct
@@ -326,6 +337,7 @@ fn parse_row(
         QuestionKind::TrueFalse => true_false(&mut question, correct, row, problems),
         QuestionKind::FillIn => fill_in(&mut question, correct, row, problems),
         QuestionKind::Numeric => numeric(&mut question, correct, row, problems),
+        QuestionKind::WordBank => word_bank(&mut question, cols, cells, correct, row, problems),
         _ => choice_question(&mut question, cols, cells, correct, row, problems),
     }
     (problems.len() == before).then_some(question)
@@ -471,6 +483,73 @@ fn numeric(q: &mut ParsedQuestion, correct: &str, row: usize, problems: &mut Vec
     q.numeric_answers = answers;
 }
 
+/// A word bank row: `question` is the sentence, with each blank's correct
+/// word in braces (`The cat {sat} on the mat.`); `correct` holds the extra
+/// bank words (distractors), separated by `;` (may be empty); the optional
+/// `reuse` column (`true`/`false`) allows using a word in more than one
+/// blank.
+fn word_bank(
+    q: &mut ParsedQuestion,
+    cols: &Columns,
+    cells: &[String],
+    correct: &str,
+    row: usize,
+    problems: &mut Vec<String>,
+) {
+    let sentence = q.prompt.clone();
+    let blanks = match word_bank_segments(&sentence) {
+        Ok(segments) => segments
+            .into_iter()
+            .filter(|segment| matches!(segment, coursecraft_course::WordBankSegment::Blank(_)))
+            .count(),
+        Err(problem) => {
+            problems.push(format!(
+                "row {row}: a word_bank question's sentence: {problem} (write each correct word in braces, like {{sat}})"
+            ));
+            return;
+        }
+    };
+    if !(1..=20).contains(&blanks) {
+        problems.push(format!(
+            "row {row}: a word_bank question needs 1 to 20 blanks in its sentence (write each correct word in braces, like {{sat}}), found {blanks}"
+        ));
+        return;
+    }
+    let distractors: Vec<String> = correct
+        .split(';')
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if blanks.saturating_add(distractors.len()) > 40 {
+        problems.push(format!(
+            "row {row}: a word_bank bank takes at most 40 words in all, found {}",
+            blanks.saturating_add(distractors.len())
+        ));
+        return;
+    }
+    for word in &distractors {
+        check_len(row, "extra bank word", word, problems);
+        if word.contains(['{', '}']) {
+            problems.push(format!(
+                "row {row}: extra bank word {word:?} must not contain braces"
+            ));
+        }
+    }
+    let reuse_raw = cols.reuse.map_or("", |i| cell(cells, i));
+    let reuse = match reuse_raw.to_ascii_lowercase().as_str() {
+        "" | "false" | "no" | "0" => false,
+        "true" | "yes" | "1" => true,
+        other => {
+            problems.push(format!("row {row}: reuse {other:?} must be true or false"));
+            false
+        }
+    };
+    q.word_bank_text = sentence;
+    q.word_bank_distractors = distractors;
+    q.word_bank_reuse = reuse;
+}
+
 fn choice_question(
     q: &mut ParsedQuestion,
     cols: &Columns,
@@ -604,6 +683,15 @@ fn fill_question(q: &mut Question, parsed: &ParsedQuestion) {
     q.choices.clone_from(&parsed.choices);
     q.accepted.clone_from(&parsed.accepted);
     q.numeric_answers.clone_from(&parsed.numeric_answers);
+    q.word_bank_text.clone_from(&parsed.word_bank_text);
+    q.word_bank_distractors
+        .clone_from(&parsed.word_bank_distractors);
+    q.word_bank_reuse = parsed.word_bank_reuse;
+    if q.kind == QuestionKind::WordBank {
+        // The sentence itself carries the question; a prompt repeating it
+        // (braces and all) would be drawn above it.
+        q.prompt.clear();
+    }
     q.shuffle = false;
 }
 

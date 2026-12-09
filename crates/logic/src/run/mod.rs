@@ -719,6 +719,10 @@ impl<'c> Player<'c> {
                 self.match_selected(left, right.as_deref(), out);
                 return;
             }
+            Input::WordBankPlaced { blank, word } => {
+                self.word_bank_placed(*blank, *word, out);
+                return;
+            }
             Input::HotspotClicked { x, y } => {
                 self.hotspot_clicked(*x, *y, out);
                 return;

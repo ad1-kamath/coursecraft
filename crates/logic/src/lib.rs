@@ -442,6 +442,13 @@ pub enum Input {
         left: String,
         right: Option<String>,
     },
+    /// Put bank word `word` (an index into the question's bank: its correct
+    /// words in blank order, then its distractors) into blank `blank`, or
+    /// clear the blank (`word: None`), returning its word to the bank.
+    WordBankPlaced {
+        blank: usize,
+        word: Option<usize>,
+    },
     /// Place or move a hotspot marker. `x` and `y` are slide coordinates.
     HotspotClicked {
         x: f32,
@@ -597,6 +604,12 @@ pub enum Effect {
         left: String,
         right: Option<String>,
     },
+    /// One word bank blank changed. `word` is the bank index now in the
+    /// blank, or `None` when the learner cleared it.
+    WordBankChanged {
+        blank: usize,
+        word: Option<usize>,
+    },
     /// Hotspot markers replaced. Coordinates are slide coordinates, oldest first.
     HotspotMarked {
         markers: Vec<(f32, f32)>,
@@ -743,6 +756,12 @@ pub struct AnswerSnapshot {
     pub text_entry: String,
     pub sequence: Vec<String>,
     pub matches: BTreeMap<String, String>,
+    /// Word bank: the bank index in each blank, or `None` for an empty blank.
+    #[serde(default)]
+    pub word_bank: Vec<Option<usize>>,
+    /// Word bank: the bank indices in display order (shuffled per attempt).
+    #[serde(default)]
+    pub word_bank_order: Vec<usize>,
     pub hotspot_markers: Vec<(f32, f32)>,
     pub drops: BTreeMap<String, String>,
     /// Where each dropped item rested when the answer was graded (drag offsets).
@@ -763,6 +782,9 @@ pub enum LearnerResponse {
     Text(String),
     /// Choice ids in the order the learner submitted.
     Sequence(Vec<String>),
+    /// Word bank words the learner put in the blanks, in blank order (an
+    /// empty string for a blank left empty).
+    Words(Vec<String>),
     /// Left pair id and chosen right pair id, in the course's pair order.
     Pairs(Vec<(String, String)>),
     /// Hotspot region ids containing a marker, in the course's region order.
@@ -838,6 +860,10 @@ pub struct Lightbox {
     pub base_sequence: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_matches: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub base_word_bank: Vec<Option<usize>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub base_word_bank_order: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub base_hotspot_markers: Vec<(f32, f32)>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1033,6 +1059,14 @@ pub struct PlayerState {
     /// Runtime-only: matching left pair id → chosen right pair id. Not in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub matches: BTreeMap<String, String>,
+    /// Runtime-only: word bank blank → bank index in it (`None` = empty).
+    /// Seeded on slide entry. Not in suspend data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub word_bank: Vec<Option<usize>>,
+    /// Runtime-only: word bank display order (bank indices, shuffled per
+    /// attempt). Not in suspend data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub word_bank_order: Vec<usize>,
     /// Runtime-only: hotspot markers in slide coordinates. Not in suspend data.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hotspot_markers: Vec<(f32, f32)>,
@@ -1873,6 +1907,26 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn match_for(&self, left: &str) -> Option<&str> {
         self.st.matches.get(left).map(String::as_str)
+    }
+
+    /// Word bank: the bank index in `blank`, if the learner has filled it.
+    #[must_use]
+    pub fn word_bank_fill(&self, blank: usize) -> Option<usize> {
+        self.st.word_bank.get(blank).copied().flatten()
+    }
+
+    /// Word bank: the fills, one entry per blank (`None` = empty). Empty
+    /// until a word bank slide is entered.
+    #[must_use]
+    pub fn word_bank_fills(&self) -> &[Option<usize>] {
+        &self.st.word_bank
+    }
+
+    /// Word bank: the bank indices in display order for this attempt. Empty
+    /// for any other kind; hosts fall back to the authored bank order.
+    #[must_use]
+    pub fn word_bank_order(&self) -> &[usize] {
+        &self.st.word_bank_order
     }
 
     #[must_use]

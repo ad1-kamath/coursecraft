@@ -27,6 +27,7 @@ pub(super) fn paint_answer_visual(
     let mark = match visual {
         Visual::FillIn { mark, .. }
         | Visual::SequenceRow { mark, .. }
+        | Visual::WordBankBlank { mark, .. }
         | Visual::MatchRow { mark, .. } => *mark,
         _ => None,
     };
@@ -114,6 +115,35 @@ pub(super) fn paint_answer_visual(
                 StrokeKind::Inside,
             );
             paint_inset_label(painter, combo, scale, 8.0, value, color);
+        }
+        Visual::WordBankText { text } => {
+            let color = apply_dim(text_color, dimmed, opacity);
+            paint_inset_label(painter, screen_rect, scale, 0.0, text, color);
+        }
+        Visual::WordBankBlank { word, .. } => {
+            paint_question_box(painter, screen_rect, scale, dimmed, opacity, outline);
+            let (shown, empty) = match word {
+                Some(word) => (word.as_str(), false),
+                None => ("_____", true),
+            };
+            let color = if empty {
+                apply_dim(Color32::from_rgb(0x8A, 0x8A, 0x8A), dimmed, opacity)
+            } else {
+                apply_dim(text_color, dimmed, opacity)
+            };
+            paint_inset_label(painter, screen_rect, scale, 10.0, shown, color);
+        }
+        Visual::WordBankWord {
+            word, used, picked, ..
+        } => {
+            let chip_outline = if *picked { Some(accent) } else { outline };
+            paint_question_box(painter, screen_rect, scale, dimmed, opacity, chip_outline);
+            let color = if *used {
+                apply_dim(Color32::from_rgb(0x8A, 0x8A, 0x8A), dimmed, opacity)
+            } else {
+                apply_dim(text_color, dimmed, opacity)
+            };
+            paint_inset_label(painter, screen_rect, scale, 14.0, word, color);
         }
         Visual::CorrectAnswer { text } => {
             let color = apply_dim(

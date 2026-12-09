@@ -147,7 +147,7 @@ pub(crate) fn convert(
     base: &[Value],
 ) -> Option<Value> {
     let result = match intr.local() {
-        "whichWordIntr" => choice_list(cx, scx, intr, shapes, base, "multiple_choice"),
+        "whichWordIntr" => word_bank(cx, scx, intr, shapes, base),
         "pickOneIntr" | "pickManyIntr" => choice_list(cx, scx, intr, shapes, base, "likert"),
         "matchDragDropIntr" | "matchDropDownIntr" => matching(cx, scx, intr, shapes, base),
         "seqDragDropIntr" | "seqDropDownIntr" | "rankingDrapDropIntr" => {
@@ -171,12 +171,80 @@ pub(crate) fn convert(
     result
 }
 
-/// A choice list drawn by the player: radio buttons, check boxes or word-bank words
-/// naming the interaction as parent, top to bottom. `kind` is the question kind for a
+/// Word bank (`whichWordIntr`): the `wordBankItem` words are the bank; they
+/// carry no correct flag of their own, and the first word in the slide's
+/// order is the right one. It becomes a one-blank `word_bank` question: the
+/// prompt sentence with the right word in braces as its blank, and the other
+/// words as distractors.
+fn word_bank(
+    cx: &mut Ctx<'_>,
+    scx: &SlideCx<'_>,
+    intr: &Item,
+    shapes: &Item,
+    base: &[Value],
+) -> Option<Value> {
+    let ig = guid(intr, "g")?;
+    let rows = sorted(
+        children(shapes, ig)
+            .into_iter()
+            .filter(|e| e.local() == "wordBankItem")
+            .collect(),
+    );
+    let words: Vec<String> = rows
+        .iter()
+        .map(|e| words(scx, e))
+        .filter(|w| !w.trim().is_empty())
+        .take(40)
+        .collect();
+    // The first word in the slide's own order, wherever it sits.
+    let first_guid = shapes
+        .elements()
+        .take(MAX_SHAPES)
+        .find(|e| e.local() == "wordBankItem" && guid(e, "parentG") == Some(ig))
+        .and_then(|e| guid(e, "g"));
+    let correct = rows
+        .iter()
+        .take(40)
+        .position(|e| guid(e, "g").is_some() && guid(e, "g") == first_guid)
+        .map(|i| words_or(scx, rows[i], "word"));
+    let Some(correct) = correct else {
+        note(cx, scx, "word bank question whose words were not found");
+        return None;
+    };
+    let mut distractors: Vec<Value> = Vec::new();
+    let mut removed_correct = false;
+    for word in &words {
+        if !removed_correct && *word == correct {
+            removed_correct = true;
+            continue;
+        }
+        distractors.push(json!(word));
+    }
+    let mut q = Map::new();
+    place(cx, scx, intr, shapes, base, &rows, &mut q);
+    let prompt = q
+        .get("prompt")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let sentence = if prompt.is_empty() {
+        format!("{{{correct}}}")
+    } else {
+        format!("{prompt} {{{correct}}}")
+    };
+    q.insert("kind".into(), json!("word_bank"));
+    q.insert("choices".into(), json!([]));
+    q.insert("word_bank_text".into(), json!(sentence));
+    q.insert("word_bank_distractors".into(), Value::Array(distractors));
+    finish(scx, intr, false, false, &mut q);
+    Some(Value::Object(q))
+}
+
+/// A choice list drawn by the player: radio buttons or check boxes naming the
+/// interaction as parent, top to bottom. `kind` is the question kind for a
 /// graded list.
 ///
-/// - Word bank (`whichWordIntr`): the words carry no correct flag of their own; the
-///   first word in the slide's order is the right one.
 /// - Survey pick one (`pickOneIntr`): an ungraded `likert` question over the choices.
 /// - Survey pick many (`pickManyIntr`): CourseCraft has no ungraded pick-many kind, so
 ///   it becomes a practice `multiple_response` question (it adds nothing to the score)
@@ -210,22 +278,6 @@ pub(super) fn choice_list(
             json!({ "id": format!("c{}", i.saturating_add(1)), "text": words_or(scx, e, "Choice"), "correct": correct })
         })
         .collect();
-    if intr.local() == "whichWordIntr" && !choices.iter().any(|c| c["correct"] == json!(true)) {
-        // The first word in the slide's own order, wherever it sits.
-        let first = shapes
-            .elements()
-            .take(MAX_SHAPES)
-            .find(|e| e.local() == "wordBankItem" && guid(e, "parentG") == Some(ig))
-            .and_then(|e| guid(e, "g"));
-        if let Some(i) = rows
-            .iter()
-            .take(20)
-            .position(|e| guid(e, "g").is_some() && guid(e, "g") == first)
-            && let Some(c) = choices.get_mut(i)
-        {
-            c["correct"] = json!(true);
-        }
-    }
     let max = if survey_one { 11 } else { 20 };
     if choices.len() < 2 || choices.len() > max {
         note(cx, scx, "question whose choices were not found");

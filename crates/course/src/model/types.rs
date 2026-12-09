@@ -82,6 +82,8 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("directionDown", "down"),
     ("dragOnTarget", "{label}, on {target}"),
     ("pickedUp", "Picked up {item}"),
+    ("wordBankBlankEmpty", "Blank {n}, empty"),
+    ("wordBankBlankContains", "Blank {n}, contains {word}"),
     ("itemOver", "{item} over {target}"),
     ("itemDropped", "{item} dropped on {target}"),
     ("itemReturned", "{item} went back"),

@@ -123,6 +123,41 @@ fn numeric_rows_import_their_conditions() {
 }
 
 #[test]
+fn word_bank_rows_import_sentence_distractors_and_reuse() {
+    let mut s = session();
+    let csv = "type,question,correct,reuse\nword_bank,The cat {sat} and the dog {ran}.,slept;jumped,false\nword_bank,We {go} now.,,true\n";
+    import(&mut s, csv).unwrap();
+    let bank = s.course.banks.last().unwrap();
+    assert_eq!(bank.slides.len(), 2);
+    let q = |i: usize| bank.slides[i].question.as_ref().unwrap();
+    assert_eq!(q(0).kind, QuestionKind::WordBank);
+    assert_eq!(q(0).word_bank_text, "The cat {sat} and the dog {ran}.");
+    assert_eq!(q(0).word_bank_blanks(), ["sat", "ran"]);
+    assert_eq!(q(0).word_bank_distractors, ["slept", "jumped"]);
+    assert!(!q(0).word_bank_reuse);
+    assert_eq!(q(0).word_bank_words(), ["sat", "ran", "slept", "jumped"]);
+    assert!(q(1).word_bank_reuse);
+    assert!(q(1).word_bank_distractors.is_empty());
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error)
+    );
+
+    // A sentence without blanks is a row problem and imports nothing.
+    let mut s = session();
+    let before = s.course.clone();
+    let err = import(
+        &mut s,
+        "type,question,correct\nword_bank,No blanks here.,slept\n",
+    )
+    .unwrap_err();
+    assert!(err.contains("needs 1 to 20 blanks"), "{err}");
+    assert_eq!(s.course, before);
+}
+
+#[test]
 fn a_named_bank_is_reused_by_title() {
     let mut s = session();
     let params = json!({"csv": TEMPLATE, "bank": "Quiz A"});
