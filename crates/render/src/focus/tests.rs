@@ -1115,6 +1115,50 @@ fn enter_in_an_essay_reaches_the_text_box_and_keeps_focus() {
 }
 
 #[test]
+fn enter_in_a_numeric_field_submits_the_question() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Number",
+        "objects": [button("btn-submit")],
+        "question": {
+            "kind": "numeric",
+            "prompt": "How many?",
+            "choices": [],
+            "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+        },
+        "triggers": [{
+            "action": { "action": "submit_question" },
+            "when": { "event": "click", "object": "btn-submit" }
+        }]
+    }]));
+    let player = player(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    focus_on(&ctx, &mut focus, &player, FocusTarget::FillIn);
+
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(800.0, 450.0),
+        )),
+        events: vec![real_key(egui::Key::Enter)],
+        ..Default::default()
+    };
+    let mut drawer = false;
+    let full = ctx.run_ui(raw, |ui| {
+        let inputs = focus.update(ui, &player, true, false, &mut drawer, None);
+        assert_eq!(
+            inputs,
+            vec![Input::Click {
+                object: "btn-submit".into()
+            }],
+            "Enter in the numeric field presses the slide's submit control"
+        );
+    });
+    full.drop_without_applying_deltas();
+}
+
+#[test]
 fn enter_on_a_text_entry_stays_with_whichever_field_holds_the_text() {
     let course = input_course(
         json!({ "type": "text_entry", "variable": "t" }),

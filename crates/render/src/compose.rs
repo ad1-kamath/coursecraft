@@ -3166,7 +3166,10 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                 );
             }
         }
-        QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
+        QuestionKind::FillIn
+        | QuestionKind::Numeric
+        | QuestionKind::ShortAnswer
+        | QuestionKind::Essay => {
             let (row_h, stride) = row_metrics(&grid, 1);
             let multiline = question.kind == QuestionKind::Essay;
             let mut rect = row_rect(&grid, 0, row_h, stride);
@@ -3174,7 +3177,9 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                 let height = (row_h * 4.0).min((grid.bottom - rect.min.y).max(0.0));
                 rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), height));
             }
-            let mark = if view.reviewing && question.kind == QuestionKind::FillIn {
+            let mark = if view.reviewing
+                && matches!(question.kind, QuestionKind::FillIn | QuestionKind::Numeric)
+            {
                 view.answer_correct.map(|correct| {
                     if correct {
                         ReviewMark::Correct
@@ -3197,11 +3202,15 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                 },
                 view.dimmed,
             );
+            let shown_answer = if question.kind == QuestionKind::Numeric {
+                question.numeric_answers.first().map(|a| a.shown())
+            } else {
+                question.accepted.first().cloned()
+            };
             if mark == Some(ReviewMark::Incorrect)
-                && let Some(accepted) = question.accepted.first()
+                && let Some(accepted) = shown_answer.as_deref()
             {
-                let text =
-                    coursecraft_course::fill(view.correct_answer, &[("answer", accepted.as_str())]);
+                let text = coursecraft_course::fill(view.correct_answer, &[("answer", accepted)]);
                 push_item(
                     items,
                     Hit::None,

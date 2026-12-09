@@ -1761,6 +1761,111 @@ fn scorm2004_writes_exact_matching_and_fill_in_interactions() {
     );
 }
 
+fn numeric_showcase_course() -> Course {
+    let mut course = showcase_course();
+    let question: coursecraft_course::Question = serde_json::from_value(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "points": 10,
+        "numeric_answers": [
+            { "condition": "between", "value": 10, "upper": 20 },
+            { "condition": "greater_than", "value": 5 },
+            { "condition": "not_equal_to", "value": 7 },
+            { "condition": "equal_to", "value": 42.5 }
+        ]
+    }))
+    .expect("numeric question");
+    course.slide_mut("s-q-fi").expect("fill-in slide").question = Some(question);
+    course
+}
+
+#[test]
+fn numeric_interaction_record_uses_numeric_patterns() {
+    let course = numeric_showcase_course();
+    let state = answered_state("s-q-fi", LearnerResponse::Text(" +15 ".into()), 1, true);
+    let record = interaction_record(&course, "s-q-fi", &state).expect("numeric record");
+    assert_eq!(record.kind, InteractionKind::Numeric);
+    assert_eq!(record.kind.as_cmi_type(), "numeric");
+    assert_eq!(
+        record.correct,
+        vec![
+            Response::Text("10[:]20".into()),
+            Response::Text("5[:]".into()),
+            Response::Text("42.5".into()),
+        ],
+        "not_equal_to has no single range pattern"
+    );
+    assert_eq!(record.learner, Response::Text("15".into()));
+    assert!(!record.case_sensitive);
+    assert_eq!(
+        crate::interaction::format_response_2004(&record.correct[0], true, record.case_sensitive),
+        "10[:]20"
+    );
+}
+
+#[test]
+fn numeric_writes_scorm2004_and_scorm12_interactions() {
+    let course = numeric_showcase_course();
+    let state = answered_state("s-q-fi", LearnerResponse::Text("15".into()), 1, true);
+
+    let (api, warnings) = write_2004(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(
+        api.store.get("cmi.interactions.0.type").map(String::as_str),
+        Some("numeric")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.0.pattern")
+            .map(String::as_str),
+        Some("10[:]20")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.1.pattern")
+            .map(String::as_str),
+        Some("5[:]")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.learner_response")
+            .map(String::as_str),
+        Some("15")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.result")
+            .map(String::as_str),
+        Some("correct")
+    );
+
+    let (api, warnings) = write_12(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(
+        api.store.get("cmi.interactions.0.type").map(String::as_str),
+        Some("numeric")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.0.pattern")
+            .map(String::as_str),
+        Some("10[:]20")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.student_response")
+            .map(String::as_str),
+        Some("15")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.result")
+            .map(String::as_str),
+        Some("correct")
+    );
+}
+
 #[test]
 fn a_second_attempt_gets_the_next_index_and_attempt_suffix() {
     let course = showcase_course();

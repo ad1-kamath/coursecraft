@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor and player**
+- Numeric questions: a graded question where the learner types a number and each accepted answer is a condition (equal to, between, greater than, greater than or equal to, less than, less than or equal to, or not equal to). Insert ▸ Question ▸ Numeric, or switch a question's kind to Numeric; the player draws a number field (Enter submits it), attempts and feedback work as for fill-in, and answers are reported to the LMS as `numeric` interactions (SCORM 1.2, SCORM 2004 and xAPI, with patterns such as `10[:]20`). CSV question import accepts a `numeric` type, and `.story` import maps numeric questions' equal-to and between answers.
 - Timeline Stop button: ends Play and returns the playhead to where Play started.
 - Timing dialog (right-click an object in the timeline, or double-click its bar): start, duration and Until end of slide, Always or Custom for every selected object, clamped to the slide or making it longer, in one undo step.
 - Timeline right-click menus: Align to Playhead, Align to Cue Point, Reset Timing, Show Until End and Show Always on objects; Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points on the empty track.

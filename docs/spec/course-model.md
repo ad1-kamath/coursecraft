@@ -60,7 +60,8 @@ Course
       └─ question?  {kind, prompt, choices[{id,text,correct,points=0,feedback_layer?}], points=10,
                      scoring=all_or_nothing (all_or_nothing|per_answer|partial),
                      attempts=1 (0 = unlimited), shuffle, practice=false, correct_layer?, incorrect_layer?,
-                     accepted[]?, case_sensitive?, pairs[{id,left,right}]?}
+                     accepted[]?, case_sensitive?, numeric_answers[{condition,value,upper?}]?,
+                     pairs[{id,left,right}]?}
 ├─ masters[]?    Slide (omitted when empty)
 ├─ templates[]?  Slide (omitted when empty)
 └─ banks[]?      {id, title} (omitted when empty)
@@ -839,9 +840,9 @@ Validation limits and warnings: an object may have at most 32 custom states (`MA
 
 ## Questions
 
-`kind` is one of `multiple_choice`, `multiple_response`, `true_false`, `fill_in`, `sequence`, `matching`, `hotspot`, `drag_drop`, `likert`, `short_answer`, `essay`, `freeform`.
+`kind` is one of `multiple_choice`, `multiple_response`, `true_false`, `fill_in`, `numeric`, `sequence`, `matching`, `hotspot`, `drag_drop`, `likert`, `short_answer`, `essay`, `freeform`.
 
-`accepted`, `pairs`, `regions`, `drag_items`, and `drop_targets` are omitted when empty. `case_sensitive` and `return_if_wrong` are omitted when false. `hotspot_image` is omitted when absent. `markers` is omitted when `1`. `require_all_regions` is omitted when true. `snap_to_center` and `one_per_target` are omitted when true. `drop_states_on_submit` is omitted when false. `correct_when` is omitted when absent. A course that does not use these fields serializes unchanged.
+`accepted`, `numeric_answers`, `pairs`, `regions`, `drag_items`, and `drop_targets` are omitted when empty. `case_sensitive` and `return_if_wrong` are omitted when false. `hotspot_image` is omitted when absent. `markers` is omitted when `1`. `require_all_regions` is omitted when true. `snap_to_center` and `one_per_target` are omitted when true. `drop_states_on_submit` is omitted when false. `correct_when` is omitted when absent. A course that does not use these fields serializes unchanged.
 
 `frame` is an optional `{x, y, w, h}` in slide pixels, omitted when unset. Without it the prompt and the answer rows use the whole slide width: the prompt at (80, 60), 80 px high, and the rows from y = 160 down to 24 px above the slide's bottom edge, at most 900 px wide. With a frame, the prompt sits at the frame's top-left, as wide as the frame and at most 80 px high (30 % of the frame's height when that is less), and the rows follow 20 px below it, at most 900 px wide. All rows stay inside the frame: row height and gap shrink as for the default layout, using the frame's height. A frame with a non-finite value or a size that is not positive is ignored. Clicks, focus rings and the accessibility tree use the drawn rows, so they follow the frame. Set it with `question.set`.
 
@@ -870,6 +871,7 @@ Each choice may carry `points` (integer, -1000..=1000, default 0). `scoring` is 
 | `multiple_response` | `choices`: at least 2, at least one `correct` |
 | `true_false` | `choices`: exactly 2, exactly one `correct`. The editor creates ids `true` and `false` with texts "True" and "False"; the texts can be edited |
 | `fill_in` | `choices` must be empty. `accepted`: 1–50 strings, each 1–500 characters after trimming. `case_sensitive` defaults to false |
+| `numeric` | `choices` and `accepted` must be empty. `numeric_answers`: 1–50 `{condition, value, upper?}` where `condition` is `equal_to`, `between`, `greater_than`, `greater_than_or_equal`, `less_than`, `less_than_or_equal` or `not_equal_to`, `value` is a finite number (the lower bound for `between`), and `upper` is a finite number present exactly for `between`, with `value` no greater than `upper`. The learner's number is correct when it satisfies any accepted answer (see triggers.md). `question.add_numeric_answer`, `question.update_numeric_answer` and `question.remove_numeric_answer` edit the list |
 | `sequence` | `choices` are the items **in the correct order** (2–20). `correct` must be false; the validator **warns** if one is set. `shuffle` is ignored (the player always shuffles) and **warns** if set |
 | `matching` | `choices` must be empty. `pairs`: 2–20 `{id, left, right}` with unique ids and non-empty texts. The correct answer pairs each left with its own pair's right. `shuffle` is ignored and **warns** if set |
 | `hotspot` | `choices` must be empty. `hotspot_image` names a base-layer `image` object on the same slide. `regions`: 1–20 `{id, shape, x, y, w, h, correct, label?}` in slide coordinates (`label` is an optional screen-reader label, omitted when empty). `shape` is `rect` or `ellipse`. At least one region is `correct`. Each of `x`, `y`, `w`, `h` is finite; `x` and `y` are within ±100000; `w` and `h` are greater than 0 and at most 100000. `markers` is how many markers the learner may place (default 1, range 1–10). `require_all_regions` (default true) makes the learner find every correct region: a marker must be in each correct region, and every marker in a correct region. When false, any set of markers that are all in correct regions is correct. Validation warns when `require_all_regions` is true and `markers` is less than the number of correct regions, because the question can then never be answered correctly. `question.set_markers` sets `markers`, `require_all_regions`, or both |

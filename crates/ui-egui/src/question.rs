@@ -2,8 +2,8 @@
 
 use crate::widgets::{icon_button_danger_reason, icon_button_enabled_reason};
 use coursecraft_course::{
-    Action, Choice, Condition, DragItem, Event, HotspotRegion, HotspotShape, MatchPair, ObjectKind,
-    Question, QuestionKind, Scoring, Slide, Trigger,
+    Action, Choice, Condition, DragItem, Event, HotspotRegion, HotspotShape, MatchPair,
+    NumericAnswer, NumericCondition, ObjectKind, Question, QuestionKind, Scoring, Slide, Trigger,
 };
 use coursecraft_render::Icon;
 use egui::{DragValue, RichText, ScrollArea, TextEdit, Ui};
@@ -17,6 +17,7 @@ pub fn question_kind_name(kind: QuestionKind) -> &'static str {
         QuestionKind::MultipleResponse => "Multiple response",
         QuestionKind::TrueFalse => "True / false",
         QuestionKind::FillIn => "Fill in",
+        QuestionKind::Numeric => "Numeric",
         QuestionKind::Sequence => "Sequence",
         QuestionKind::Matching => "Matching",
         QuestionKind::Hotspot => "Hotspot",
@@ -28,11 +29,12 @@ pub fn question_kind_name(kind: QuestionKind) -> &'static str {
     }
 }
 
-pub const ALL_QUESTION_KINDS: [QuestionKind; 12] = [
+pub const ALL_QUESTION_KINDS: [QuestionKind; 13] = [
     QuestionKind::MultipleChoice,
     QuestionKind::MultipleResponse,
     QuestionKind::TrueFalse,
     QuestionKind::FillIn,
+    QuestionKind::Numeric,
     QuestionKind::Freeform,
     QuestionKind::Sequence,
     QuestionKind::Matching,
@@ -58,12 +60,38 @@ pub(crate) fn scoring_options(kind: QuestionKind) -> &'static [Scoring] {
         | QuestionKind::Hotspot
         | QuestionKind::DragDrop => &[Scoring::AllOrNothing, Scoring::Partial],
         QuestionKind::FillIn
+        | QuestionKind::Numeric
         | QuestionKind::Likert
         | QuestionKind::ShortAnswer
         | QuestionKind::Essay
         | QuestionKind::Freeform => &[],
     }
 }
+
+/// Human-readable name for a numeric answer condition.
+#[must_use]
+pub fn numeric_condition_name(condition: NumericCondition) -> &'static str {
+    match condition {
+        NumericCondition::EqualTo => "Equal to",
+        NumericCondition::Between => "Between",
+        NumericCondition::GreaterThan => "Greater than",
+        NumericCondition::GreaterThanOrEqual => "Greater than or equal to",
+        NumericCondition::LessThan => "Less than",
+        NumericCondition::LessThanOrEqual => "Less than or equal to",
+        NumericCondition::NotEqualTo => "Not equal to",
+    }
+}
+
+/// Every numeric answer condition, in menu order.
+pub const ALL_NUMERIC_CONDITIONS: [NumericCondition; 7] = [
+    NumericCondition::EqualTo,
+    NumericCondition::Between,
+    NumericCondition::GreaterThan,
+    NumericCondition::GreaterThanOrEqual,
+    NumericCondition::LessThan,
+    NumericCondition::LessThanOrEqual,
+    NumericCondition::NotEqualTo,
+];
 
 /// Edit state and local buffers for the Question panel.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +115,7 @@ pub struct QuestionState {
     pub try_again_layer: Option<String>,
     pub accepted: Vec<String>,
     pub case_sensitive: bool,
+    pub numeric_answers: Vec<NumericAnswer>,
     pub pairs: Vec<MatchPair>,
     pub hotspot_image: Option<String>,
     pub regions: Vec<HotspotRegion>,
@@ -147,6 +176,7 @@ impl Default for QuestionState {
             try_again_layer: None,
             accepted: Vec::new(),
             case_sensitive: false,
+            numeric_answers: Vec::new(),
             pairs: Vec::new(),
             hotspot_image: None,
             regions: Vec::new(),
@@ -215,6 +245,7 @@ impl QuestionState {
             self.try_again_layer = q.try_again_layer.clone();
             self.accepted = q.accepted.clone();
             self.case_sensitive = q.case_sensitive;
+            self.numeric_answers = q.numeric_answers.clone();
             self.pairs = q.pairs.clone();
             self.hotspot_image = q.hotspot_image.clone();
             self.regions = q.regions.clone();
@@ -259,6 +290,7 @@ impl QuestionState {
             self.try_again_layer = None;
             self.accepted.clear();
             self.case_sensitive = false;
+            self.numeric_answers.clear();
             self.pairs.clear();
             self.hotspot_image = None;
             self.regions.clear();
@@ -298,6 +330,7 @@ impl QuestionState {
             try_again_layer: self.try_again_layer.clone(),
             accepted: self.accepted.clone(),
             case_sensitive: self.case_sensitive,
+            numeric_answers: self.numeric_answers.clone(),
             pairs: self.pairs.clone(),
             hotspot_image: self.hotspot_image.clone(),
             regions: self.regions.clone(),
@@ -990,6 +1023,7 @@ fn show_prompt_and_choices(
             );
         }
         QuestionKind::FillIn => show_fill_in(editor, ui, slide, &mut committed, structural),
+        QuestionKind::Numeric => show_numeric(editor, ui, slide, &mut committed, structural),
         QuestionKind::Sequence => show_sequence(editor, ui, slide, &mut committed, structural),
         QuestionKind::Matching => show_pairs(editor, ui, slide, &mut committed, structural),
         QuestionKind::Hotspot => show_hotspot(editor, ui, slide, &mut committed, structural),
@@ -1537,6 +1571,118 @@ fn show_fill_in(
                 "slide": sid,
                 "case_sensitive": editor.ui.question.case_sensitive,
             }),
+        ));
+    }
+}
+
+fn show_numeric(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    committed: &mut bool,
+    structural: &mut Vec<(&'static str, Json)>,
+) {
+    let sid = slide.id.as_str();
+    let n = editor.ui.question.numeric_answers.len();
+    let p = coursecraft_render::palette(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.label(
+            coursecraft_render::caption(crate::tl!("Accepted answers")).color(p.text_secondary),
+        );
+        if crate::quiet_button_enabled(
+            ui,
+            crate::tl!("+ Add answer"),
+            crate::QuietTone::Accent,
+            n < 50,
+            crate::tl!("Maximum 50 answers reached"),
+        )
+        .clicked()
+        {
+            structural.push((
+                "question.add_numeric_answer",
+                serde_json::json!({ "slide": sid }),
+            ));
+        }
+    });
+
+    let mut remove = None;
+    for idx in 0..n {
+        let saved = slide
+            .question
+            .as_ref()
+            .and_then(|q| q.numeric_answers.get(idx))
+            .copied();
+        let mut changed = false;
+        ui.horizontal_wrapped(|ui| {
+            let Some(answer) = editor.ui.question.numeric_answers.get_mut(idx) else {
+                return;
+            };
+            let current = answer.condition;
+            crate::widgets::styled_combo(
+                ui,
+                format!("numeric_condition_{idx}"),
+                ui.available_width().clamp(110.0, 190.0),
+            )
+            .truncate()
+            .selected_text(crate::tl!(numeric_condition_name(current)))
+            .show_ui(ui, |ui| {
+                for condition in ALL_NUMERIC_CONDITIONS {
+                    if ui
+                        .selectable_label(
+                            current == condition,
+                            crate::tl!(numeric_condition_name(condition)),
+                        )
+                        .clicked()
+                        && current != condition
+                    {
+                        answer.condition = condition;
+                        if condition == NumericCondition::Between {
+                            if answer.upper.is_none() {
+                                answer.upper = Some(answer.value);
+                            }
+                        } else {
+                            answer.upper = None;
+                        }
+                        changed = true;
+                    }
+                }
+            });
+            let value_response = ui.add(DragValue::new(&mut answer.value).speed(0.1));
+            let enter = value_response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if value_response.drag_stopped() || value_response.lost_focus() || enter {
+                changed = true;
+            }
+            if answer.condition == NumericCondition::Between {
+                ui.label(crate::tl!("and"));
+                let upper = answer.upper.get_or_insert(answer.value);
+                let upper_response = ui.add(DragValue::new(upper).speed(0.1));
+                let enter =
+                    upper_response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if upper_response.drag_stopped() || upper_response.lost_focus() || enter {
+                    changed = true;
+                }
+            }
+            if icon_button_danger_reason(
+                ui,
+                Icon::Trash,
+                n > 1,
+                crate::tl!("Remove answer"),
+                crate::tl!("At least one answer is required"),
+            )
+            .clicked()
+            {
+                remove = Some(idx);
+            }
+        });
+        let current = editor.ui.question.numeric_answers.get(idx).copied();
+        if changed && current != saved {
+            *committed = true;
+        }
+    }
+    if let Some(index) = remove {
+        structural.push((
+            "question.remove_numeric_answer",
+            serde_json::json!({ "slide": sid, "index": index }),
         ));
     }
 }
@@ -2948,6 +3094,7 @@ fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
         }
         // A fill-in question has blanks, not choices to shuffle (`N102`).
         QuestionKind::FillIn
+        | QuestionKind::Numeric
         | QuestionKind::Hotspot
         | QuestionKind::DragDrop
         | QuestionKind::Likert

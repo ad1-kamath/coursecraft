@@ -35,6 +35,7 @@ pub use animation::{
     timeline_path_pose,
 };
 pub use builtins::TimeSpent;
+pub use run::parse_numeric_entry;
 pub use spotlight::{
     AT_REST as SPOTLIGHT_AT_REST, HoleOutline, SpotlightEffectSample, SpotlightHoleSample,
     SpotlightPhase, SpotlightSample, TargetedHole, hole_scale_to_cover, sample_spotlight_effect,

@@ -6,6 +6,7 @@ mod navigation;
 mod questions;
 mod restart;
 
+pub use questions::parse_numeric_entry;
 #[cfg(test)]
 pub(crate) use questions::sequence_order;
 pub(crate) use questions::{seed_for, shuffled_ids};

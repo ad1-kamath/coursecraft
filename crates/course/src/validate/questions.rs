@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use crate::{Action, Course, Event, Object, ObjectKind, QuestionKind, Scoring, Slide};
+use crate::{
+    Action, Course, Event, NumericCondition, Object, ObjectKind, QuestionKind, Scoring, Slide,
+};
 
 use super::objects::check_animations;
 use super::triggers::{check_condition, check_layer_ref};
@@ -223,6 +225,49 @@ fn check_likert(cx: &mut Ctx<'_>, q: &crate::Question) {
     }
 }
 
+fn check_numeric(cx: &mut Ctx<'_>, q: &crate::Question) {
+    if !q.choices.is_empty() {
+        cx.err("numeric must not have choices");
+    }
+    if !q.accepted.is_empty() {
+        cx.err("numeric must not have accepted answers");
+    }
+    let n = q.numeric_answers.len();
+    if !(1..=50).contains(&n) {
+        cx.err(format!("numeric needs 1 to 50 accepted answers, found {n}"));
+    }
+    if cx.should_stop() {
+        return;
+    }
+    for (i, answer) in q.numeric_answers.iter().enumerate() {
+        cx.with_field_index("numeric_answers", i, |cx| {
+            if !answer.value.is_finite() {
+                cx.err("numeric answer value must be a finite number");
+            }
+            match answer.condition {
+                NumericCondition::Between => match answer.upper {
+                    None => cx.err("a between answer needs an upper bound"),
+                    Some(upper) => {
+                        if !upper.is_finite() {
+                            cx.err("numeric answer upper bound must be a finite number");
+                        } else if answer.value.is_finite() && answer.value > upper {
+                            cx.err("a between answer needs its lower bound no greater than its upper bound");
+                        }
+                    }
+                },
+                _ => {
+                    if answer.upper.is_some() {
+                        cx.err("only a between answer may have an upper bound");
+                    }
+                }
+            }
+        });
+        if cx.should_stop() {
+            return;
+        }
+    }
+}
+
 fn check_text_answer(cx: &mut Ctx<'_>, q: &crate::Question) {
     if !q.choices.is_empty() {
         cx.err("short_answer and essay must not have choices");
@@ -261,6 +306,17 @@ fn check_freeform(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Q
     }
     if q.scoring != Scoring::AllOrNothing {
         cx.err("freeform scoring must be all_or_nothing");
+    }
+}
+
+/// Fields only one kind may carry: `correct_when` (freeform) and
+/// `numeric_answers` (numeric).
+fn check_kind_only_fields(cx: &mut Ctx<'_>, q: &crate::Question) {
+    if q.kind != QuestionKind::Freeform && q.correct_when.is_some() {
+        cx.err("correct_when is only allowed on freeform questions");
+    }
+    if q.kind != QuestionKind::Numeric && !q.numeric_answers.is_empty() {
+        cx.err("numeric_answers is only allowed on numeric questions");
     }
 }
 
@@ -360,6 +416,7 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
                     }
                 }
             }
+            QuestionKind::Numeric => check_numeric(cx, q),
             QuestionKind::Matching => check_matching(cx, q),
             QuestionKind::Hotspot => check_hotspot(cx, slide, q),
             QuestionKind::DragDrop => check_drag_drop(cx, slide, q),
@@ -370,9 +427,7 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         if cx.should_stop() {
             return;
         }
-        if q.kind != QuestionKind::Freeform && q.correct_when.is_some() {
-            cx.err("correct_when is only allowed on freeform questions");
-        }
+        check_kind_only_fields(cx, q);
         if !cx.should_stop() {
             check_question_layers(cx, slide, q);
         }

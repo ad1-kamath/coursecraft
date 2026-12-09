@@ -192,7 +192,7 @@ fn a_fill_in_takes_its_accepted_answers_and_case() {
 }
 
 #[test]
-fn a_numeric_question_keeps_its_equal_answers_and_reports_ranges() {
+fn a_numeric_question_keeps_its_equal_and_between_answers() {
     let shapes = format!(
         "{TITLE}{}",
         intr(
@@ -204,13 +204,57 @@ fn a_numeric_question_keeps_its_equal_answers_and_reports_ranges() {
     );
     let i = import(&shapes);
     let q = question(&i);
-    assert_eq!(q.kind, QuestionKind::FillIn);
-    assert_eq!(q.accepted, ["42", "2.5"]);
+    assert_eq!(q.kind, QuestionKind::Numeric);
+    assert_eq!(
+        q.numeric_answers,
+        [
+            coursecraft_course::NumericAnswer {
+                condition: coursecraft_course::NumericCondition::EqualTo,
+                value: 42.0,
+                upper: None,
+            },
+            coursecraft_course::NumericAnswer {
+                condition: coursecraft_course::NumericCondition::EqualTo,
+                value: 2.5,
+                upper: None,
+            },
+            coursecraft_course::NumericAnswer {
+                condition: coursecraft_course::NumericCondition::Between,
+                value: 1.0,
+                upper: Some(3.0),
+            },
+        ]
+    );
     assert!(
         i.report
             .notes
             .iter()
-            .any(|n| n.detail.contains("range or comparison")),
+            .all(|n| !n.detail.contains("comparison CourseCraft cannot read")),
+        "{:?}",
+        i.report.notes
+    );
+}
+
+#[test]
+fn a_numeric_question_reports_a_comparison_it_cannot_read() {
+    let shapes = format!(
+        "{TITLE}{}",
+        intr(
+            "numericIntr",
+            "",
+            "",
+            r#"<choices><intrFreeChoice g="a1" compType="eq" numA="42" /><intrFreeChoice g="a2" compType="mystery" numA="5" /></choices>"#
+        ),
+    );
+    let i = import(&shapes);
+    let q = question(&i);
+    assert_eq!(q.kind, QuestionKind::Numeric);
+    assert_eq!(q.numeric_answers.len(), 1);
+    assert!(
+        i.report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("comparison CourseCraft cannot read")),
         "{:?}",
         i.report.notes
     );

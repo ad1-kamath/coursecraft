@@ -7100,6 +7100,39 @@ fn switching_question_kind_to_fill_in_shows_the_fill_in_form() {
 }
 
 #[test]
+fn switching_question_kind_to_numeric_shows_the_numeric_form() {
+    use coursecraft_course::{NumericAnswer, NumericCondition, QuestionKind};
+    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    harness.pick_combo("Multiple choice", "Numeric");
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.kind, QuestionKind::Numeric);
+    assert!(q.choices.is_empty(), "numeric keeps no choices");
+    assert_eq!(
+        q.numeric_answers,
+        vec![NumericAnswer {
+            condition: NumericCondition::EqualTo,
+            value: 0.0,
+            upper: None,
+        }]
+    );
+    assert!(
+        harness.find_text("Equal to").is_some(),
+        "condition menu shows"
+    );
+    assert!(harness.find_text("+ Add answer").is_some());
+    assert!(harness.find_text("Case sensitive").is_none());
+    assert!(
+        harness.find_text("+ Add choice").is_none(),
+        "numeric does not offer choice rows"
+    );
+    assert!(
+        harness.find_text("Shuffle choices").is_none(),
+        "numeric has nothing to shuffle"
+    );
+}
+
+#[test]
 fn freeform_question_shows_the_condition_builder_and_applies_a_change() {
     use coursecraft_course::{CmpOp, Condition, QuestionKind, Value};
 

@@ -2408,6 +2408,88 @@ fn question_fill_in_accepted_answers_undo_and_reject_the_last_removal() {
 }
 
 #[test]
+fn question_numeric_answers_add_update_remove_undo_and_reject_the_last_removal() {
+    use coursecraft_course::{NumericAnswer, NumericCondition, QuestionKind};
+    let mut s = mc_session();
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "numeric" }),
+    );
+    let q = quiz(&s);
+    assert_eq!(q.kind, QuestionKind::Numeric);
+    assert!(q.choices.is_empty());
+    assert_eq!(
+        q.numeric_answers,
+        vec![NumericAnswer {
+            condition: NumericCondition::EqualTo,
+            value: 0.0,
+            upper: None,
+        }]
+    );
+    ok(
+        &mut s,
+        "question.add_numeric_answer",
+        json!({ "slide": "slide1", "condition": "between", "value": 10, "upper": 20 }),
+    );
+    ok(
+        &mut s,
+        "question.update_numeric_answer",
+        json!({ "slide": "slide1", "index": 0, "condition": "greater_than_or_equal", "value": 5 }),
+    );
+    let q = quiz(&s);
+    assert_eq!(
+        q.numeric_answers,
+        vec![
+            NumericAnswer {
+                condition: NumericCondition::GreaterThanOrEqual,
+                value: 5.0,
+                upper: None,
+            },
+            NumericAnswer {
+                condition: NumericCondition::Between,
+                value: 10.0,
+                upper: Some(20.0),
+            },
+        ]
+    );
+    // A reversed range and an upper bound on a non-between answer are refused.
+    let snap = s.course.clone();
+    assert!(
+        s.execute(
+            "question.add_numeric_answer",
+            &json!({ "slide": "slide1", "condition": "between", "value": 30, "upper": 20 })
+        )
+        .is_err()
+    );
+    assert!(
+        s.execute(
+            "question.update_numeric_answer",
+            &json!({ "slide": "slide1", "index": 1, "value": 25 })
+        )
+        .is_err(),
+        "moving the lower bound past the upper is refused"
+    );
+    assert_eq!(s.course, snap);
+    ok(
+        &mut s,
+        "question.remove_numeric_answer",
+        json!({ "slide": "slide1", "index": 1 }),
+    );
+    assert_eq!(quiz(&s).numeric_answers.len(), 1);
+    assert!(
+        s.execute(
+            "question.remove_numeric_answer",
+            &json!({ "slide": "slide1", "index": 0 })
+        )
+        .is_err(),
+        "the last accepted answer cannot be removed"
+    );
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(quiz(&s).numeric_answers.len(), 2);
+}
+
+#[test]
 fn question_set_kind_sequence_pads_when_fewer_than_two_choices_remain() {
     use coursecraft_course::QuestionKind;
     let mut s = mc_session();
@@ -2883,6 +2965,9 @@ fn question_kind_commands_reject_hostile_input() {
         "question.remove_accepted",
         "question.update_accepted",
         "question.set_case_sensitive",
+        "question.add_numeric_answer",
+        "question.remove_numeric_answer",
+        "question.update_numeric_answer",
         "question.add_pair",
         "question.remove_pair",
         "question.update_pair",
@@ -11657,7 +11742,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 222, "unexpected registry command count");
+    assert_eq!(cmds.len(), 225, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13181,7 +13266,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 222);
+    assert_eq!(reg.len(), 225);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13495,6 +13580,24 @@ fn r5_01_registry_golden_lock() {
             UndoScope::SingleSlide,
             false,
         ),
+        (
+            "question.add_numeric_answer",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.remove_numeric_answer",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.update_numeric_answer",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
         ("question.add_pair", true, UndoScope::SingleSlide, false),
         ("question.remove_pair", true, UndoScope::SingleSlide, false),
         ("question.update_pair", true, UndoScope::SingleSlide, false),
@@ -13606,10 +13709,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 31_020, "registry golden table byte length");
+    assert_eq!(table.len(), 31_472, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        16_923_999_515_562_117_535,
+        12_081_499_590_369_152_608,
         "registry golden table FNV-1a hash"
     );
 }

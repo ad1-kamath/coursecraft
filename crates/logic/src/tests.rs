@@ -4128,6 +4128,156 @@ fn fill_in_grades_trim_case_and_unicode() {
     );
 }
 
+fn numeric_course(answers: serde_json::Value, language: Option<&str>) -> Course {
+    let mut c = quiz_with(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": answers,
+        "points": 10,
+        "attempts": 2
+    }));
+    c.language = language.map(str::to_owned);
+    c
+}
+
+fn enter_and_submit(p: &mut Player<'_>, text: &str) -> Option<(bool, Option<u32>)> {
+    p.handle(&Input::TextEntered { text: text.into() });
+    answered(&p.handle(&click("btn-submit")))
+}
+
+#[test]
+fn numeric_grades_each_condition_at_its_edges() {
+    let cases: &[(serde_json::Value, &[(&str, bool)])] = &[
+        (
+            serde_json::json!([{ "condition": "equal_to", "value": 42 }]),
+            &[
+                ("42", true),
+                ("41.9", false),
+                ("  +42 ", true),
+                ("42.0", true),
+            ],
+        ),
+        (
+            serde_json::json!([{ "condition": "between", "value": 10, "upper": 20 }]),
+            &[
+                ("10", true),
+                ("20", true),
+                ("15", true),
+                ("9.9", false),
+                ("20.1", false),
+            ],
+        ),
+        (
+            serde_json::json!([{ "condition": "greater_than", "value": 5 }]),
+            &[("5", false), ("5.1", true), ("4", false)],
+        ),
+        (
+            serde_json::json!([{ "condition": "greater_than_or_equal", "value": 5 }]),
+            &[("5", true), ("4.9", false)],
+        ),
+        (
+            serde_json::json!([{ "condition": "less_than", "value": 5 }]),
+            &[("5", false), ("4.9", true), ("6", false)],
+        ),
+        (
+            serde_json::json!([{ "condition": "less_than_or_equal", "value": 5 }]),
+            &[("5", true), ("5.1", false)],
+        ),
+        (
+            serde_json::json!([{ "condition": "not_equal_to", "value": 7 }]),
+            &[("7", false), ("8", true), ("-7", true)],
+        ),
+        (
+            serde_json::json!([
+                { "condition": "equal_to", "value": 1 },
+                { "condition": "between", "value": 10, "upper": 20 }
+            ]),
+            &[("1", true), ("15", true), ("5", false)],
+        ),
+    ];
+    for (answers, entries) in cases {
+        for (text, want) in *entries {
+            let c = numeric_course(answers.clone(), None);
+            let mut p = open_quiz(&c);
+            assert_eq!(
+                enter_and_submit(&mut p, text),
+                Some((*want, Some(1))),
+                "{text} against {answers}"
+            );
+        }
+    }
+}
+
+#[test]
+fn numeric_rejects_bad_input_and_uses_attempts_like_fill_in() {
+    let answers = serde_json::json!([{ "condition": "equal_to", "value": 42 }]);
+    for text in ["abc", "1.2.3", "1e3", "--5", "4 2", "42%", "inf", "."] {
+        let c = numeric_course(answers.clone(), None);
+        let mut p = open_quiz(&c);
+        assert_eq!(
+            enter_and_submit(&mut p, text),
+            Some((false, Some(1))),
+            "bad input {text:?} is incorrect, not a crash or a required answer"
+        );
+    }
+
+    let c = numeric_course(answers, None);
+    let mut p = open_quiz(&c);
+    p.handle(&Input::TextEntered { text: "  ".into() });
+    assert!(
+        p.handle(&click("btn-submit"))
+            .contains(&Effect::AnswerRequired)
+    );
+    assert!(p.state().answers.is_empty());
+    assert_eq!(enter_and_submit(&mut p, "41"), Some((false, Some(1))));
+    assert_eq!(enter_and_submit(&mut p, "42"), Some((true, Some(0))));
+    assert_eq!(
+        p.state()
+            .answers
+            .get("s-quiz")
+            .map(|a| (a.correct, a.attempts, a.points)),
+        Some((true, 2, 10))
+    );
+}
+
+#[test]
+fn numeric_accepts_a_decimal_comma_only_in_comma_languages() {
+    let answers = serde_json::json!([{ "condition": "equal_to", "value": 42.5 }]);
+
+    let c = numeric_course(answers.clone(), Some("de-DE"));
+    let mut p = open_quiz(&c);
+    assert_eq!(enter_and_submit(&mut p, "42,5"), Some((true, Some(1))));
+
+    let c = numeric_course(answers.clone(), Some("de-DE"));
+    let mut p = open_quiz(&c);
+    assert_eq!(enter_and_submit(&mut p, "42.5"), Some((true, Some(1))));
+
+    let c = numeric_course(answers, None);
+    let mut p = open_quiz(&c);
+    assert_eq!(enter_and_submit(&mut p, "42,5"), Some((false, Some(1))));
+}
+
+#[test]
+fn parse_numeric_entry_accepts_plain_decimals_only() {
+    assert_eq!(crate::parse_numeric_entry(" -2.5 ", false), Some(-2.5));
+    assert_eq!(crate::parse_numeric_entry(".5", false), Some(0.5));
+    assert_eq!(crate::parse_numeric_entry("5.", false), Some(5.0));
+    assert_eq!(crate::parse_numeric_entry("2,5", true), Some(2.5));
+    assert_eq!(crate::parse_numeric_entry("2,5", false), None);
+    assert_eq!(crate::parse_numeric_entry("1,000", true), Some(1.0));
+    assert_eq!(crate::parse_numeric_entry("1e3", false), None);
+    assert_eq!(crate::parse_numeric_entry("", false), None);
+    assert_eq!(crate::parse_numeric_entry("+", false), None);
+    assert_eq!(
+        crate::parse_numeric_entry(
+            "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+            false
+        ),
+        None
+    );
+}
+
 #[test]
 fn sequence_grades_against_authored_order_and_reshuffles() {
     let ids = ["a", "b"];

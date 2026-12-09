@@ -313,6 +313,7 @@ impl CmiMapping {
         );
         let cap = match record.kind {
             InteractionKind::FillIn
+            | InteractionKind::Numeric
             | InteractionKind::Matching
             | InteractionKind::Sequencing
             | InteractionKind::Likert => 5,
