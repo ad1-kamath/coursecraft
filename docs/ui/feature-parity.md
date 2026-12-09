@@ -55,8 +55,8 @@ Counted from the tables below; recount when a row changes.
 |---|---|---|---|
 | Scenes; new scene; rename | `scene.*` | ✅ | — |
 | Start section (start flag) | `course.update {start_slide}` sets the start slide and the player honours it; no scene-level start, map flag or ribbon control | 🟡 | M41 |
-| Course Map: cards, zoom, fit | `course_map.rs`: cards in a scrolling area; no zoom or fit control | 🟡 zoom and fit ⛔ | M42 |
-| Course Map: collapse scene cards, branch lines between scenes | — | ⛔ | M42 |
+| Course Map: cards, zoom, fit | `course_map.rs`, `course_map_view.rs`: cards in a scrolling area; − / + buttons, Ctrl/⌘ + wheel and pinch (25% to 200%), Fit and Zoom 100%, kept as editor state (not in `course.json`) | ✅ | — |
+| Course Map: collapse scene cards, branch lines between scenes | ▾ arrow on each scene card (first slide and slide count when collapsed), Collapse All / Expand All in the map's right-click menu, arrows and drag skip hidden slides; lines between scene cards for jumps and the player's Next across scenes (deduped, hover a scene to light its lines, "Scene lines" switch) | ✅ | — |
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |

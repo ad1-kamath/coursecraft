@@ -465,7 +465,8 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         let start = ui.add_enabled(
                             !always,
                             egui::TextEdit::singleline(&mut dialog.start).desired_width(90.0),
-                        );
+                        )
+                        .on_disabled_hover_text(tl!("Always shows the object for the whole slide"));
                         start_changed |= start.changed();
                         ui.end_row();
                         ui.label(tl!("Duration (seconds)"));
@@ -473,7 +474,10 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         let length = ui.add_enabled(
                             can_edit_length,
                             egui::TextEdit::singleline(&mut dialog.duration).desired_width(90.0),
-                        );
+                        )
+                        .on_disabled_hover_text(tl!(
+                            "The object stays until the end of the slide, so it has no set duration"
+                        ));
                         if length.changed() {
                             // A typed length means the bar has its own end.
                             new_mode = Some(EndMode::Custom);
@@ -508,7 +512,9 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     if ui.button(tl!("Cancel")).clicked() {
                         cancel = true;
                     }
-                    let ok = ui.add_enabled(valid, egui::Button::new(tl!("Apply")));
+                    let ok = ui
+                        .add_enabled(valid, egui::Button::new(tl!("Apply")))
+                        .on_disabled_hover_text(tl!("Type a number of seconds in each field"));
                     if ok.clicked() {
                         apply = true;
                     }

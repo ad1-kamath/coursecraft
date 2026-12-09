@@ -9,6 +9,7 @@
 //! arrows near the viewport are drawn, so a 500-slide course stays
 //! interactive.
 
+use crate::course_map_view::{self as view, SceneBranch};
 use crate::{Editor, slides::SceneRename};
 use coursecraft_course::{Course, CourseMap, MapEdgeKind};
 use coursecraft_render::{Highlight, SlideTransform, paint};
@@ -52,6 +53,43 @@ pub struct CourseMapState {
     pub cached_revision: u64,
     /// A text field had keyboard focus on the previous map-keys call.
     pub keyboard_was_focused: bool,
+    /// Zoom, collapsed scenes and branch lines (editor state, not saved in the course).
+    pub view: MapView,
+}
+
+/// How the Course Map is shown: kept while the course is open, never written to `course.json`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MapView {
+    /// 1.0 is the size the layout constants give; see `course_map_view::clamp_zoom`.
+    pub zoom: f32,
+    /// Scenes shown as one card with their first slide and slide count.
+    pub collapsed: std::collections::BTreeSet<String>,
+    /// Draw lines between scene cards where the course leaves one scene for another.
+    pub show_branches: bool,
+    /// Size of the scroll area as last laid out, for Fit.
+    pub view_size: egui::Vec2,
+    /// Scene-to-scene lines, rebuilt with the cached map.
+    pub branches: Vec<crate::course_map_view::SceneBranch>,
+    /// Scene cards and collapse arrows from the last frame (test hooks).
+    pub card_rects: Vec<(String, Rect)>,
+    pub arrow_rects: Vec<(String, Rect)>,
+    /// Lines drawn last frame, as `(from scene index, to scene index, highlighted)`.
+    pub drawn_branches: Vec<(usize, usize, bool)>,
+}
+
+impl Default for MapView {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            collapsed: std::collections::BTreeSet::new(),
+            show_branches: true,
+            view_size: egui::Vec2::ZERO,
+            branches: Vec::new(),
+            card_rects: Vec::new(),
+            arrow_rects: Vec::new(),
+            drawn_branches: Vec::new(),
+        }
+    }
 }
 
 pub const MAP_COL_W: f32 = 204.0;
@@ -144,15 +182,17 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
     });
 
     // Cached graph: ids, titles and edges only (never the whole course).
-    // Recomputed only when the course revision changes, not every frame.
+    // Recomputed only when the course revision changes, not every frame; the scene-to-scene
+    // lines are derived in the same step.
     let revision = editor.session.revision;
     let stale = match &editor.ui.course_map.cached_map {
         Some(_) => editor.ui.course_map.cached_revision != revision,
         None => true,
     };
     if stale {
-        editor.ui.course_map.cached_map =
-            Some(coursecraft_course::course_map(&editor.session.course));
+        let fresh = coursecraft_course::course_map(&editor.session.course);
+        editor.ui.course_map.view.branches = view::scene_branches(&fresh);
+        editor.ui.course_map.cached_map = Some(fresh);
         editor.ui.course_map.cached_revision = revision;
     }
     let map = editor
@@ -161,7 +201,29 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
         .cached_map
         .take()
         .unwrap_or_else(|| coursecraft_course::course_map(&editor.session.course));
+    // A scene that no longer exists leaves the collapsed set.
+    editor
+        .ui
+        .course_map
+        .view
+        .collapsed
+        .retain(|id| map.scenes.iter().any(|scene| scene.id == *id));
     let selected = editor.selection.slide.clone();
+    show_map_toolbar(editor, ui, &map);
+
+    // Ctrl/⌘ + wheel and pinch zoom while the pointer is over the map.
+    let area = ui.available_rect_before_wrap();
+    let zoom_delta = ui.input(|i| i.zoom_delta());
+    if (zoom_delta - 1.0).abs() > 0.0001
+        && ui.rect_contains_pointer(area)
+        && editor.ui.course_map.drag.is_none()
+    {
+        let v = &mut editor.ui.course_map.view;
+        v.zoom = view::zoom_by(v.zoom, zoom_delta);
+    }
+    let z = view::clamp_zoom(editor.ui.course_map.view.zoom);
+    editor.ui.course_map.view.zoom = z;
+    let sc = |v: f32| v * z;
 
     let out = ScrollArea::both()
         .id_salt("course_map_scroll")
@@ -171,6 +233,8 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
             if map.scenes.is_empty() {
                 editor.ui.course_map.thumb_rects.clear();
                 editor.ui.course_map.scene_header_rects.clear();
+                editor.ui.course_map.view.card_rects.clear();
+                editor.ui.course_map.view.arrow_rects.clear();
                 ui.centered_and_justified(|ui| {
                     ui.label(
                         coursecraft_render::body(crate::tl!("No scenes yet."))
@@ -181,42 +245,118 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
             }
             let origin = ui.available_rect_before_wrap();
             let clip = ui.clip_rect();
-            let scenes_len = map.scenes.len();
+            // The right-click menu sits under the cards, so a card keeps its own clicks.
+            let background =
+                ui.interact(clip, ui.scope_id().with("map_background"), Sense::click());
+            background.context_menu(|ui| show_map_menu(editor, ui, &map));
             let mut rects: HashMap<String, (usize, Rect)> = HashMap::new();
             let mut rows: Vec<(String, String, usize, Rect)> = Vec::new();
             let mut headers: Vec<(String, Rect)> = Vec::new();
+            let mut arrows: Vec<(String, Rect)> = Vec::new();
             // Each column starts at the top; the scroll height is the
             // tallest column, not the staircase of stacked columns.
-            let top = origin.min.y + MAP_PAD;
-            let mut tallest = top;
+            let top = origin.min.y + sc(MAP_PAD);
+            let collapsed_set = editor.ui.course_map.view.collapsed.clone();
+            let cards: Vec<Rect> = map
+                .scenes
+                .iter()
+                .enumerate()
+                .map(|(scene_idx, scene)| {
+                    let col_x =
+                        origin.min.x + sc(MAP_PAD) + scene_idx as f32 * sc(MAP_COL_W + MAP_COL_GAP);
+                    let height =
+                        view::column_height(scene.slides.len(), collapsed_set.contains(&scene.id));
+                    Rect::from_min_size(
+                        pos2(col_x - sc(4.0), top - sc(4.0)),
+                        vec2(sc(MAP_COL_W + 8.0), sc(height - 6.0)),
+                    )
+                })
+                .collect();
+            editor.ui.course_map.view.card_rects = map
+                .scenes
+                .iter()
+                .zip(&cards)
+                .map(|(scene, rect)| (scene.id.clone(), *rect))
+                .collect();
 
+            // Lines between scene cards, under the cards and their thumbnails.
+            let hovered_scene = ui
+                .input(|i| i.pointer.hover_pos())
+                .and_then(|pos| cards.iter().position(|card| card.contains(pos)));
+            draw_branches(editor, ui, &cards, hovered_scene, &clip);
+
+            let mut tallest = top;
             for (scene_idx, scene) in map.scenes.iter().enumerate() {
-                let mut y = top;
-                let col_x = origin.min.x + MAP_PAD + scene_idx as f32 * (MAP_COL_W + MAP_COL_GAP);
-                let header_rect =
-                    Rect::from_min_size(pos2(col_x, y), vec2(MAP_COL_W, MAP_HEADER_H));
-                headers.push((scene.id.clone(), header_rect));
-                if clip.intersects(header_rect.expand(2.0)) {
-                    show_scene_header(editor, ui, &scene.id, &scene.title, header_rect);
+                let collapsed = collapsed_set.contains(&scene.id);
+                let card = cards.get(scene_idx).copied().unwrap_or(Rect::NOTHING);
+                let col_x = card.min.x + sc(4.0);
+                tallest = tallest.max(card.max.y + sc(10.0));
+                if clip.intersects(card.expand(2.0)) {
+                    paint_scene_card(ui, card, hovered_scene == Some(scene_idx));
                 }
-                y += MAP_HEADER_H + 8.0;
-                if scene.slides.is_empty() {
-                    let note_rect = Rect::from_min_size(pos2(col_x, y), vec2(MAP_COL_W, 24.0));
-                    if clip.intersects(note_rect) {
-                        ui.painter_at(note_rect).text(
-                            note_rect.center(),
-                            Align2::CENTER_CENTER,
-                            crate::tl!("No slides in this scene"),
-                            FontId::proportional(coursecraft_render::SIZE_SMALL),
-                            p.text_secondary,
+                let mut y = top;
+                let header_rect =
+                    Rect::from_min_size(pos2(col_x, y), vec2(sc(MAP_COL_W), sc(MAP_HEADER_H)));
+                let side = sc(24.0).max(24.0);
+                let arrow_rect = Rect::from_min_size(
+                    pos2(header_rect.min.x, header_rect.center().y - side * 0.5),
+                    vec2(side, side),
+                );
+                let title_rect =
+                    Rect::from_min_max(pos2(arrow_rect.max.x, header_rect.min.y), header_rect.max);
+                headers.push((scene.id.clone(), header_rect));
+                arrows.push((scene.id.clone(), arrow_rect));
+                if clip.intersects(header_rect.expand(2.0)) {
+                    show_scene_arrow(editor, ui, &scene.id, arrow_rect, collapsed);
+                    show_scene_header(editor, ui, &scene.id, &scene.title, title_rect);
+                }
+                y += sc(MAP_HEADER_H + 8.0);
+                if collapsed {
+                    // One thumbnail (the first slide) and the slide count.
+                    if let Some(first) = scene.slides.first() {
+                        let thumb_rect = Rect::from_min_size(
+                            pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
+                            vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
                         );
+                        for slide in &scene.slides {
+                            rects.insert(slide.id.clone(), (scene_idx, thumb_rect));
+                        }
+                        if clip.intersects(thumb_rect.expand(2.0)) {
+                            show_map_thumbnail(
+                                editor,
+                                ui,
+                                &first.id,
+                                thumb_rect,
+                                &selected,
+                                first.unreachable,
+                                (z, false),
+                            );
+                        }
+                        let note_rect = Rect::from_min_size(
+                            pos2(col_x, thumb_rect.max.y + sc(2.0)),
+                            vec2(sc(MAP_COL_W), sc(view::MAP_COLLAPSED_NOTE_H)),
+                        );
+                        if clip.intersects(note_rect) {
+                            ui.painter_at(note_rect).text(
+                                note_rect.center(),
+                                Align2::CENTER_CENTER,
+                                crate::i18n::trn_count(scene.slides.len(), "1 slide", "{n} slides"),
+                                FontId::proportional(coursecraft_render::SIZE_SMALL),
+                                p.text_secondary,
+                            );
+                        }
+                    } else {
+                        paint_empty_note(ui, &clip, col_x, y, z, &p);
                     }
-                    y += 24.0;
+                    continue;
+                }
+                if scene.slides.is_empty() {
+                    paint_empty_note(ui, &clip, col_x, y, z, &p);
                 }
                 for (slide_idx, slide) in scene.slides.iter().enumerate() {
                     let thumb_rect = Rect::from_min_size(
-                        pos2(col_x + (MAP_COL_W - MAP_THUMB_W) * 0.5, y),
-                        vec2(MAP_THUMB_W, MAP_THUMB_H),
+                        pos2(col_x + sc((MAP_COL_W - MAP_THUMB_W) * 0.5), y),
+                        vec2(sc(MAP_THUMB_W), sc(MAP_THUMB_H)),
                     );
                     rects.insert(slide.id.clone(), (scene_idx, thumb_rect));
                     rows.push((scene.id.clone(), slide.id.clone(), slide_idx, thumb_rect));
@@ -228,33 +368,307 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
                             thumb_rect,
                             &selected,
                             slide.unreachable,
+                            (z, z >= TITLE_MIN_ZOOM),
                         );
                     }
-                    y += MAP_ROW_H;
+                    y += sc(MAP_ROW_H);
                 }
-                tallest = tallest.max(y + 16.0);
             }
 
-            let total_w = MAP_PAD * 2.0
-                + scenes_len as f32 * MAP_COL_W
-                + (scenes_len.saturating_sub(1) as f32) * MAP_COL_GAP;
-            let total_h = (tallest - origin.min.y) + MAP_PAD;
+            let total = view::content_size(&map, &collapsed_set);
+            let total_w = total.x * z;
+            let total_h = (tallest - origin.min.y) + sc(MAP_PAD);
             // Keep the laid-out rects for tests and for keyboard-free checks.
             editor.ui.course_map.thumb_rects = rows
                 .iter()
                 .map(|(_, id, _, rect)| (id.clone(), *rect))
                 .collect();
             editor.ui.course_map.scene_header_rects = headers.clone();
+            editor.ui.course_map.view.arrow_rects = arrows;
             ui.allocate_space(vec2(total_w, total_h));
 
             // Arrows above the thumbnails, in the gaps between columns.
             draw_arrows(ui, &map, &rects, &clip, &selected);
 
             // Insertion marker while dragging.
-            handle_map_drag(editor, ui, &rows, &headers);
+            let collapsed_counts: HashMap<String, usize> = map
+                .scenes
+                .iter()
+                .filter(|scene| collapsed_set.contains(&scene.id))
+                .map(|scene| (scene.id.clone(), scene.slides.len()))
+                .collect();
+            handle_map_drag(editor, ui, &rows, &headers, &collapsed_counts, z);
         });
+    editor.ui.course_map.view.view_size = out.inner_rect.size();
     crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), out.inner_rect);
     editor.ui.course_map.cached_map = Some(map);
+}
+
+/// Below this zoom the slide titles under the thumbnails are left out (they would overlap).
+const TITLE_MIN_ZOOM: f32 = 0.6;
+
+fn paint_empty_note(
+    ui: &Ui,
+    clip: &Rect,
+    col_x: f32,
+    y: f32,
+    z: f32,
+    p: &coursecraft_render::Palette,
+) {
+    let note_rect = Rect::from_min_size(pos2(col_x, y), vec2(MAP_COL_W * z, 24.0 * z));
+    if clip.intersects(note_rect) {
+        ui.painter_at(note_rect).text(
+            note_rect.center(),
+            Align2::CENTER_CENTER,
+            crate::tl!("No slides in this scene"),
+            FontId::proportional(coursecraft_render::SIZE_SMALL),
+            p.text_secondary,
+        );
+    }
+}
+
+/// The card behind one scene's column.
+fn paint_scene_card(ui: &Ui, card: Rect, hovered: bool) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_MD as u8);
+    ui.painter().rect_filled(card, radius, p.panel);
+    ui.painter().rect_stroke(
+        card,
+        radius,
+        Stroke::new(1.0, if hovered { p.border_strong } else { p.border }),
+        StrokeKind::Inside,
+    );
+}
+
+/// The collapse arrow in front of a scene's title.
+fn show_scene_arrow(editor: &mut Editor, ui: &mut Ui, scene_id: &str, rect: Rect, collapsed: bool) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let resp = ui.interact(
+        rect,
+        ui.scope_id().with("map_scene_arrow").with(scene_id),
+        Sense::click(),
+    );
+    let label = if collapsed {
+        crate::tl!("Expand scene")
+    } else {
+        crate::tl!("Collapse scene")
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let resp = crate::widgets::with_pointer(resp, true).on_hover_text(label);
+    if resp.hovered() {
+        ui.painter().rect_filled(
+            rect.shrink(2.0),
+            CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+            p.hover,
+        );
+    }
+    let icon = if collapsed {
+        coursecraft_render::Icon::CaretRight
+    } else {
+        coursecraft_render::Icon::CaretDown
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon.codepoint().to_string(),
+        FontId::new(
+            coursecraft_render::SIZE_CAPTION,
+            egui::FontFamily::Name("phosphor".into()),
+        ),
+        p.text_secondary,
+    );
+    if resp.clicked() {
+        toggle_scene_collapsed(editor, scene_id);
+    }
+}
+
+/// Collapse `scene_id`, or expand it when it is collapsed.
+pub fn toggle_scene_collapsed(editor: &mut Editor, scene_id: &str) {
+    let set = &mut editor.ui.course_map.view.collapsed;
+    if !set.remove(scene_id) {
+        set.insert(scene_id.to_owned());
+    }
+}
+
+/// Collapse every scene (`true`) or expand them all.
+pub fn set_all_collapsed(editor: &mut Editor, collapsed: bool) {
+    let ids: Vec<String> = editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .map(|scene| scene.id.clone())
+        .collect();
+    let set = &mut editor.ui.course_map.view.collapsed;
+    set.clear();
+    if collapsed {
+        set.extend(ids);
+    }
+}
+
+/// Zoom so the whole map is in view.
+pub fn fit_map(editor: &mut Editor) {
+    let course = coursecraft_course::course_map(&editor.session.course);
+    let v = &mut editor.ui.course_map.view;
+    let content = view::content_size(&course, &v.collapsed);
+    v.zoom = view::fit_zoom(content, v.view_size);
+}
+
+/// The zoom and Fit buttons, Collapse/Expand all and the branch lines switch, above the map.
+fn show_map_toolbar(editor: &mut Editor, ui: &mut Ui, _map: &CourseMap) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let zoom = editor.ui.course_map.view.zoom;
+        if crate::widgets::icon_button_enabled(
+            ui,
+            coursecraft_render::Icon::MagnifyingGlassMinus,
+            zoom > view::MAP_ZOOM_MIN,
+            crate::tl!("Zoom out"),
+        )
+        .clicked()
+        {
+            let v = &mut editor.ui.course_map.view;
+            v.zoom = view::zoom_by(v.zoom, 1.0 / view::MAP_ZOOM_STEP);
+        }
+        ui.label(coursecraft_render::small(format!("{:.0}%", zoom * 100.0)));
+        if crate::widgets::icon_button_enabled(
+            ui,
+            coursecraft_render::Icon::MagnifyingGlassPlus,
+            zoom < view::MAP_ZOOM_MAX,
+            crate::tl!("Zoom in"),
+        )
+        .clicked()
+        {
+            let v = &mut editor.ui.course_map.view;
+            v.zoom = view::zoom_by(v.zoom, view::MAP_ZOOM_STEP);
+        }
+        if crate::widgets::icon_button(
+            ui,
+            coursecraft_render::Icon::FrameCorners,
+            crate::tl!("Fit the whole map in the window"),
+        )
+        .clicked()
+        {
+            fit_map(editor);
+        }
+        let mut lines = editor.ui.course_map.view.show_branches;
+        if ui
+            .checkbox(&mut lines, crate::tl!("Scene lines"))
+            .on_hover_text(crate::tl!(
+                "Show lines between scenes where a trigger jumps across"
+            ))
+            .changed()
+        {
+            editor.ui.course_map.view.show_branches = lines;
+        }
+    });
+}
+
+/// The map's right-click menu.
+fn show_map_menu(editor: &mut Editor, ui: &mut Ui, map: &CourseMap) {
+    if ui.button(crate::tl!("Collapse All")).clicked() {
+        set_all_collapsed(editor, true);
+        ui.close();
+    }
+    if ui.button(crate::tl!("Expand All")).clicked() {
+        set_all_collapsed(editor, false);
+        ui.close();
+    }
+    ui.separator();
+    if ui.button(crate::tl!("Fit in Window")).clicked() {
+        let v = &mut editor.ui.course_map.view;
+        let content = view::content_size(map, &v.collapsed);
+        v.zoom = view::fit_zoom(content, v.view_size);
+        ui.close();
+    }
+    if ui.button(crate::tl!("Zoom 100%")).clicked() {
+        editor.ui.course_map.view.zoom = 1.0;
+        ui.close();
+    }
+}
+
+/// Draw the lines between scene cards, under everything else. The scenes under the pointer
+/// keep full colour and the other lines dim.
+fn draw_branches(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    cards: &[Rect],
+    hovered: Option<usize>,
+    clip: &Rect,
+) {
+    editor.ui.course_map.view.drawn_branches.clear();
+    if !editor.ui.course_map.view.show_branches {
+        return;
+    }
+    let p = coursecraft_render::palette(ui.ctx());
+    let branches: Vec<SceneBranch> = editor.ui.course_map.view.branches.clone();
+    for branch in &branches {
+        let (Some(from), Some(to)) = (cards.get(branch.from), cards.get(branch.to)) else {
+            continue;
+        };
+        if !clip.intersects(from.union(*to).expand(80.0)) {
+            continue;
+        }
+        let lit = hovered.is_some_and(|h| h == branch.from || h == branch.to);
+        let dim = hovered.is_some() && !lit;
+        let mut color = edge_color(p, branch.kind);
+        if dim {
+            color = color.linear_multiply(0.3);
+        }
+        let stroke = Stroke::new(if lit { 2.5 } else { 1.5 }, color);
+        let points = branch_points(*from, *to);
+        let curve =
+            CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, stroke);
+        let path = curve.flatten(Some(2.0));
+        if path.len() < 2 {
+            continue;
+        }
+        ui.painter().add(egui::Shape::line(path.clone(), stroke));
+        let end = *path.last().unwrap_or(&points[3]);
+        let before = path
+            .get(path.len().saturating_sub(2))
+            .copied()
+            .unwrap_or(points[2]);
+        let dir = (end - before).normalized();
+        if dir.x.is_finite() && dir.y.is_finite() && dir.length() > 0.0 {
+            let back = end - dir * 9.0;
+            let side = egui::Vec2::new(-dir.y, dir.x) * 4.0;
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![end, back + side, back - side],
+                color,
+                Stroke::NONE,
+            ));
+        }
+        editor
+            .ui
+            .course_map
+            .view
+            .drawn_branches
+            .push((branch.from, branch.to, lit));
+    }
+}
+
+/// Where a scene line runs: right edge to left edge between neighbours or to a later scene,
+/// and the other way round for a jump back. A line to a scene further along arcs over the top
+/// so it does not cross the cards between.
+fn branch_points(from: Rect, to: Rect) -> [egui::Pos2; 4] {
+    let step = to.center().x - from.center().x;
+    if step.abs() > from.width() * 1.5 {
+        // Over the top, from the top edge of one card to the top edge of the other.
+        let rise = 30.0 + (step.abs() / from.width()) * 6.0;
+        let p0 = pos2(from.center().x, from.min.y);
+        let p1 = pos2(to.center().x, to.min.y);
+        return [p0, pos2(p0.x, p0.y - rise), pos2(p1.x, p1.y - rise), p1];
+    }
+    if step >= 0.0 {
+        let p0 = pos2(from.max.x, from.min.y + from.height() * 0.15);
+        let p1 = pos2(to.min.x, to.min.y + to.height() * 0.15);
+        [p0, pos2(p0.x + 14.0, p0.y), pos2(p1.x - 14.0, p1.y), p1]
+    } else {
+        let p0 = pos2(from.min.x, from.min.y + from.height() * 0.1);
+        let p1 = pos2(to.max.x, to.min.y + to.height() * 0.1);
+        [p0, pos2(p0.x - 14.0, p0.y), pos2(p1.x + 14.0, p1.y), p1]
+    }
 }
 
 /// A scene title header: double-click renames through `scene.update`.
@@ -388,12 +802,17 @@ fn show_map_thumbnail(
     thumb_rect: Rect,
     selected: &str,
     unreachable: bool,
+    (z, show_title): (f32, bool),
 ) {
     let title_rect = Rect::from_min_size(
-        pos2(thumb_rect.min.x, thumb_rect.max.y + 4.0),
-        vec2(MAP_THUMB_W, MAP_TITLE_H),
+        pos2(thumb_rect.min.x, thumb_rect.max.y + 4.0 * z),
+        vec2(MAP_THUMB_W * z, MAP_TITLE_H),
     );
-    let hit_rect = Rect::from_min_max(thumb_rect.min, title_rect.max);
+    let hit_rect = if show_title {
+        Rect::from_min_max(thumb_rect.min, title_rect.max)
+    } else {
+        thumb_rect
+    };
     if !hit_rect.expand(4.0).intersects(ui.clip_rect()) {
         return;
     }
@@ -560,8 +979,10 @@ fn show_map_thumbnail(
     );
     job.wrap = egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-    ui.painter_at(title_rect)
-        .galley(title_rect.left_top(), galley, title_color);
+    if show_title {
+        ui.painter_at(title_rect)
+            .galley(title_rect.left_top(), galley, title_color);
+    }
 }
 
 /// Where a slide sits: (scene id, index in that scene).
@@ -630,6 +1051,10 @@ fn draw_arrows(
         };
         let from_rect = *from_rect;
         let to_rect = *to_rect;
+        // Two slides of one collapsed scene share a thumbnail: nothing to draw between them.
+        if from_rect == to_rect && edge.from != edge.to {
+            continue;
+        }
         // Grouping: only the first N outgoing arrows are drawn.
         let count = grouped.entry(edge.from.clone()).or_insert(0);
         *count += 1;
@@ -747,21 +1172,22 @@ fn map_drop_target(
     rows: &[(String, String, usize, Rect)],
     headers: &[(String, Rect)],
     pointer: egui::Pos2,
+    z: f32,
 ) -> Option<(String, usize)> {
     // The column under the pointer: rows share an x centre per scene.
     let column_scene = rows
         .iter()
         .find(|(_, _, _, rect)| {
-            pointer.x >= rect.min.x - MAP_COL_GAP * 0.5
-                && pointer.x <= rect.max.x + MAP_COL_GAP * 0.5
+            pointer.x >= rect.min.x - MAP_COL_GAP * z * 0.5
+                && pointer.x <= rect.max.x + MAP_COL_GAP * z * 0.5
         })
         .map(|(scene, _, _, _)| scene.clone())
         .or_else(|| {
             headers
                 .iter()
                 .find(|(_, rect)| {
-                    pointer.x >= rect.min.x - MAP_COL_GAP * 0.5
-                        && pointer.x <= rect.max.x + MAP_COL_GAP * 0.5
+                    pointer.x >= rect.min.x - MAP_COL_GAP * z * 0.5
+                        && pointer.x <= rect.max.x + MAP_COL_GAP * z * 0.5
                 })
                 .map(|(scene, _)| scene.clone())
         })?;
@@ -789,6 +1215,7 @@ fn map_drop_line_y(
     headers: &[(String, Rect)],
     scene: &str,
     index: usize,
+    z: f32,
 ) -> Option<f32> {
     if let Some((_, _, _, rect)) = rows
         .iter()
@@ -800,7 +1227,7 @@ fn map_drop_line_y(
         .iter()
         .rev()
         .find(|(row_scene, _, _, _)| row_scene == scene)
-        .map(|(_, _, _, rect)| rect.max.y + MAP_TITLE_H + 6.0)
+        .map(|(_, _, _, rect)| rect.max.y + MAP_TITLE_H + 6.0 * z)
     {
         return Some(y);
     }
@@ -817,6 +1244,8 @@ fn handle_map_drag(
     ui: &mut Ui,
     rows: &[(String, String, usize, Rect)],
     headers: &[(String, Rect)],
+    collapsed_counts: &HashMap<String, usize>,
+    z: f32,
 ) {
     let Some(mut drag) = editor.ui.course_map.drag.take() else {
         return;
@@ -829,17 +1258,19 @@ fn handle_map_drag(
                 drag.moved = true;
             }
             if drag.moved
-                && let Some((scene, index)) = map_drop_target(rows, headers, pos)
+                && let Some((scene, index)) = map_drop_target(rows, headers, pos, z)
             {
+                // A collapsed scene shows no slide rows: a drop on it goes to its end.
+                drag.target_index = collapsed_counts.get(&scene).copied().unwrap_or(index);
                 drag.target_scene = scene;
-                drag.target_index = index;
             }
         }
         if drag.moved {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         if drag.moved
-            && let Some(y) = map_drop_line_y(rows, headers, &drag.target_scene, drag.target_index)
+            && let Some(y) =
+                map_drop_line_y(rows, headers, &drag.target_scene, drag.target_index, z)
         {
             let p = coursecraft_render::palette(ui.ctx());
             let col_x = rows
@@ -850,11 +1281,11 @@ fn handle_map_drag(
                     headers
                         .iter()
                         .find(|(scene, _)| *scene == drag.target_scene)
-                        .map(|(_, rect)| rect.min.x + (MAP_COL_W - MAP_THUMB_W) * 0.5)
+                        .map(|(_, rect)| rect.min.x + (MAP_COL_W - MAP_THUMB_W) * z * 0.5)
                 })
                 .unwrap_or(0.0);
             ui.painter().line_segment(
-                [pos2(col_x, y), pos2(col_x + MAP_THUMB_W, y)],
+                [pos2(col_x, y), pos2(col_x + MAP_THUMB_W * z, y)],
                 Stroke::new(2.0, p.accent),
             );
         }
@@ -968,13 +1399,25 @@ pub fn handle_map_keys(editor: &mut Editor, ui: &mut Ui) {
     if !next && !prev {
         return;
     }
-    let ids: Vec<String> = editor
-        .session
-        .course
-        .slides()
-        .map(|slide| slide.id.clone())
-        .collect();
-    let Some(current) = ids.iter().position(|id| *id == editor.selection.slide) else {
+    // A collapsed scene is one stop (its first slide): the arrows skip the hidden slides.
+    let collapsed = &editor.ui.course_map.view.collapsed;
+    let mut ids: Vec<String> = Vec::new();
+    let mut stop_of_selected: Option<usize> = None;
+    for scene in &editor.session.course.scenes {
+        let hidden = collapsed.contains(&scene.id);
+        for (index, slide) in scene.slides.iter().enumerate() {
+            if hidden && index > 0 {
+                if slide.id == editor.selection.slide {
+                    stop_of_selected = Some(ids.len().saturating_sub(1));
+                }
+                continue;
+            }
+            ids.push(slide.id.clone());
+        }
+    }
+    let current =
+        stop_of_selected.or_else(|| ids.iter().position(|id| *id == editor.selection.slide));
+    let Some(current) = current else {
         return;
     };
     let target = if next {

@@ -9,6 +9,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Timing dialog (right-click an object in the timeline, or double-click its bar): start, duration and Until end of slide, Always or Custom for every selected object, clamped to the slide or making it longer, in one undo step.
 - Timeline right-click menus: Align to Playhead, Align to Cue Point, Reset Timing, Show Until End and Show Always on objects; Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points on the empty track.
 - Animations › Path Options: Relative, Orient to Path, Reverse and Play Back to Start for the selected object's motion path, from the ribbon.
+- Course Map: zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards with Collapse All and Expand All, and lines between scenes where a jump or Next leaves one.
 
 ## 0.9.2
 

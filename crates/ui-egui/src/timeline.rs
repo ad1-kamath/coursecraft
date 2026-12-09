@@ -705,17 +705,14 @@ fn render_timeline_header(
         if play_resp.clicked() {
             editor.toggle_timeline_playback(owner_duration);
         }
-        let can_stop =
-            playing || editor.ui.timeline.playhead_ms != editor.ui.timeline.play_origin_ms;
-        let stop_resp = crate::widgets::icon_button_enabled_reason(
+        // Always enabled: with nothing to stop it is a no-op, so no disabled state to explain.
+        let stop_resp = crate::widgets::icon_button(
             ui,
             coursecraft_render::Icon::Square,
-            can_stop,
             tl!("Stop timeline: back to where Play started"),
-            tl!("Nothing is playing"),
         );
         editor.ui.timeline.stop_button_rect = Some(stop_resp.rect);
-        if can_stop && stop_resp.clicked() {
+        if stop_resp.clicked() {
             editor.stop_timeline_playback(owner_duration);
         }
         let readout = format_timeline_readout(editor.ui.timeline.playhead_ms, owner_duration);

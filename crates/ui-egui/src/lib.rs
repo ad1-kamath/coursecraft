@@ -35,6 +35,7 @@ pub(crate) mod command_search;
 pub mod connect_agent;
 mod content_region;
 pub mod course_map;
+pub mod course_map_view;
 pub mod course_report_ui;
 pub mod course_settings;
 pub mod crop;
@@ -295,6 +296,9 @@ mod m39_l_triggers_layers_tests;
 mod m39_p_paste_focus_tests;
 #[cfg(test)]
 mod m39_t_text_tests;
+
+#[cfg(test)]
+mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;
 #[cfg(test)]
@@ -1209,6 +1213,9 @@ impl Editor {
         self.session = Session::new(course);
         self.selection = Selection::new(first_slide);
         self.selection.repair(&self.session.course);
+        // Zoom and collapsed scenes belong to one course; the cached map is of the old one.
+        self.ui.course_map.view = course_map::MapView::default();
+        self.ui.course_map.cached_map = None;
 
         // Keep a running Course from Document request: changing the course
         // must not throw away an answer that is already on its way.
