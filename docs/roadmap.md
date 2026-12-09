@@ -488,9 +488,9 @@ settings panels. (C already adds a cue point while playing.)
   under hit-testing, focus and captions costs more than it gives. The ribbon keeps it drawn
   disabled, with no milestone.
 
-## M43 Preview and AI ribbon ✅
+## M43 Preview and AI ribbon ✅ (done, pending release)
 
-Plan: `docs/testing/m43-plan.md`. Preview device sizes and orientations, Replay scopes, Edit
+Plan: `docs/testing/m43-plan.md`; report: `docs/testing/m43-report.md`. Preview device sizes and orientations, Replay scopes, Edit
 Slide, LRS beside an LMS, editable player text labels, save and import player settings, and the
 AI group through the user's own agent or API endpoint: Insert Text, Edit Text, Summary, Quiz,
 Question and a dockable AI panel. Inspect (variables and trigger log) was done in M51.
