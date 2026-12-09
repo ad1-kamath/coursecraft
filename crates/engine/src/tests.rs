@@ -13600,10 +13600,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 30_839, "registry golden table byte length");
+    assert_eq!(table.len(), 30_882, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        11_529_968_176_967_056_768,
+        15_466_809_613_457_891_676,
         "registry golden table FNV-1a hash"
     );
 }
@@ -17829,6 +17829,139 @@ fn view_set_last_publish_keeps_legacy_quality_and_starts_new_courses_at_scorm12(
     assert_eq!(
         (saved.standard.as_str(), saved.image_quality),
         ("web", Some(70))
+    );
+}
+
+#[test]
+fn m43_s4_set_publish_settings_external_lrs_round_trip_and_view_set_preserves_it() {
+    let mut s = Session::blank("Test");
+
+    // Oversized field is rejected.
+    let huge = "x".repeat(2_001);
+    assert!(
+        s.execute(
+            "course.set_publish_settings",
+            &json!({
+                "external_lrs": {
+                    "enabled": true,
+                    "endpoint": format!("https://lrs.example.com/{huge}"),
+                    "key": "k"
+                }
+            })
+        )
+        .is_err()
+    );
+
+    // Set external_lrs via course.set_publish_settings.
+    ok(
+        &mut s,
+        "course.set_publish_settings",
+        json!({
+            "external_lrs": {
+                "enabled": true,
+                "endpoint": "https://lrs.example.com/xapi/",
+                "key": "write-key",
+                "secret": "write-secret",
+                "activity_id_base": "https://example.org/course"
+            }
+        }),
+    );
+    let expected = coursecraft_course::ExternalLrsSettings {
+        enabled: true,
+        endpoint: "https://lrs.example.com/xapi/".to_owned(),
+        key: "write-key".to_owned(),
+        secret: "write-secret".to_owned(),
+        activity_id_base: "https://example.org/course".to_owned(),
+    };
+    assert_eq!(
+        s.course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref()),
+        Some(&expected)
+    );
+
+    // view.set preserves external_lrs when updating standard / lms_status.
+    ok(
+        &mut s,
+        "view.set",
+        json!({ "last_publish": { "standard": "web", "lms_status": "passed_failed" } }),
+    );
+    let saved = s.course.editor.last_publish.as_ref().expect("last_publish");
+    assert_eq!(saved.standard, "web");
+    assert_eq!(
+        saved.lms_status,
+        coursecraft_course::LmsStatus::PassedFailed
+    );
+    assert_eq!(saved.external_lrs.as_ref(), Some(&expected));
+
+    // Undo / redo of course.set_publish_settings.
+    s.undo().expect("undo");
+    assert_eq!(
+        s.course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref()),
+        None
+    );
+    s.redo().expect("redo");
+    assert_eq!(
+        s.course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref()),
+        Some(&expected)
+    );
+
+    // Passing default ExternalLrsSettings or null clears it to None.
+    ok(
+        &mut s,
+        "course.set_publish_settings",
+        json!({ "external_lrs": { "enabled": false } }),
+    );
+    assert_eq!(
+        s.course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref()),
+        None
+    );
+
+    ok(
+        &mut s,
+        "course.set_publish_settings",
+        json!({
+            "external_lrs": {
+                "enabled": true,
+                "endpoint": "https://lrs.example.com/xapi/",
+                "key": "k"
+            }
+        }),
+    );
+    assert!(
+        s.course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref())
+            .is_some()
+    );
+    ok(
+        &mut s,
+        "course.set_publish_settings",
+        json!({ "external_lrs": null }),
+    );
+    assert_eq!(
+        s.course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref()),
+        None
     );
 }
 

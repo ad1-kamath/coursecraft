@@ -460,6 +460,7 @@ pub(super) fn course_set_quiz(s: &mut Session, p: &Json) -> Result<Json> {
 
 pub(super) fn course_set_publish_settings(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "course.set_publish_settings";
+    const MAX_LRS_FIELD_BYTES: usize = 2_000;
     let was_valid = s.is_playable();
     let map = obj(C, p)?;
     let standard: Option<String> = opt(C, p, "standard")?;
@@ -474,8 +475,34 @@ pub(super) fn course_set_publish_settings(s: &mut Session, p: &Json) -> Result<J
             Some(Some(q))
         }
     };
-    if standard.is_none() && lms_status.is_none() && output.is_none() {
-        return Err(bad(C, "provide `standard`, `lms_status` and/or `output`"));
+    let external_lrs = match map.get("external_lrs") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(v) => {
+            let lrs: coursecraft_course::ExternalLrsSettings = serde_json::from_value(v.clone())
+                .map_err(|e| bad(C, format!("`external_lrs`: {e}")))?;
+            if lrs.endpoint.len() > MAX_LRS_FIELD_BYTES
+                || lrs.key.len() > MAX_LRS_FIELD_BYTES
+                || lrs.secret.len() > MAX_LRS_FIELD_BYTES
+                || lrs.activity_id_base.len() > MAX_LRS_FIELD_BYTES
+            {
+                return Err(bad(
+                    C,
+                    format!("`external_lrs` fields must be at most {MAX_LRS_FIELD_BYTES} bytes"),
+                ));
+            }
+            if lrs.is_default() {
+                Some(None)
+            } else {
+                Some(Some(lrs))
+            }
+        }
+    };
+    if standard.is_none() && lms_status.is_none() && output.is_none() && external_lrs.is_none() {
+        return Err(bad(
+            C,
+            "provide `standard`, `lms_status`, `output` and/or `external_lrs`",
+        ));
     }
     let mut settings = s.course.editor.last_publish.clone().unwrap_or_else(|| {
         coursecraft_course::PublishSettings {
@@ -491,6 +518,9 @@ pub(super) fn course_set_publish_settings(s: &mut Session, p: &Json) -> Result<J
     }
     if let Some(output) = output {
         settings.set_output(output);
+    }
+    if let Some(lrs) = external_lrs {
+        settings.external_lrs = lrs;
     }
     s.course.editor.last_publish = Some(settings.clone());
     keep_valid(s, was_valid)?;

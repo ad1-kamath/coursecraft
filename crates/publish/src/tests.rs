@@ -4553,6 +4553,7 @@ fn publish_reencodes_slide_jpegs_at_the_chosen_quality_but_not_resource_files() 
         lms_status: coursecraft_course::LmsStatus::Auto,
         image_quality: Some(30),
         output: None,
+        external_lrs: None,
     });
     let files = package(&course);
     assert!(size_of(&files, "media/pic.jpg") < bytes.len());
@@ -4893,4 +4894,175 @@ fn published_package_carries_the_ofl_text_beside_open_fonts() {
     };
     let files = build_package(&input).expect("package builds");
     assert!(!files.iter().any(|f| f.path.ends_with("OFL.txt")));
+}
+
+#[test]
+fn m43_s4_publish_writes_external_lrs_for_scorm_and_web() {
+    let mut course = minimal_course("LRS Publish");
+    course.editor.last_publish = Some(coursecraft_course::PublishSettings {
+        standard: "scorm12".to_owned(),
+        external_lrs: Some(coursecraft_course::ExternalLrsSettings {
+            enabled: true,
+            endpoint: "https://lrs.example.com/xapi/".to_owned(),
+            key: "write-key".to_owned(),
+            secret: "write-secret".to_owned(),
+            activity_id_base: String::new(),
+        }),
+        ..Default::default()
+    });
+    let course_json = course.to_json_compact().expect("serialize");
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+
+    for standard in [
+        PackageStandard::Scorm(Standard::Scorm12),
+        PackageStandard::Scorm(Standard::Scorm2004),
+        PackageStandard::Web,
+    ] {
+        assert_eq!(publish_lrs_warning(&course, standard), None);
+        let input = PackageInput {
+            course: &course,
+            course_json: &course_json,
+            player_files: &fake_player(),
+            media: &no_media,
+            transcoder: None,
+            progress: None,
+            cancel: None,
+        };
+        let files = build_package_standard(&input, standard).expect("package builds");
+        if standard == PackageStandard::Scorm(Standard::Scorm12) {
+            assert!(
+                !files.iter().any(|f| f.path == PACKAGE_MARKER),
+                "SCORM 1.2 must not add coursecraft-package.json"
+            );
+        }
+        let published_json = files
+            .iter()
+            .find(|f| f.path == "course.json")
+            .expect("course.json present");
+        let parsed = Course::from_json(
+            std::str::from_utf8(&published_json.bytes).expect("utf8 course.json"),
+        )
+        .expect("parse published course.json");
+        let lrs = parsed
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|p| p.external_lrs.as_ref())
+            .expect("external_lrs kept for SCORM/Web");
+        assert!(lrs.enabled);
+        assert_eq!(lrs.endpoint, "https://lrs.example.com/xapi/");
+        assert_eq!(lrs.key, "write-key");
+        assert_eq!(lrs.secret, "write-secret");
+        assert_eq!(lrs.activity_id_base, activity_id_for(&course.id));
+    }
+}
+
+#[test]
+fn m43_s4_publish_omits_external_lrs_for_cmi5_xapi_and_invalid_config() {
+    let mut course = minimal_course("LRS Omit");
+    course.editor.last_publish = Some(coursecraft_course::PublishSettings {
+        standard: "cmi5".to_owned(),
+        external_lrs: Some(coursecraft_course::ExternalLrsSettings {
+            enabled: true,
+            endpoint: "https://lrs.example.com/xapi/".to_owned(),
+            key: "write-key".to_owned(),
+            secret: "write-secret".to_owned(),
+            activity_id_base: "https://example.org/base".to_owned(),
+        }),
+        ..Default::default()
+    });
+    let course_json = course.to_json_compact().expect("serialize");
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+
+    for standard in [
+        PackageStandard::Xapi(coursecraft_xapi::Flavor::Cmi5),
+        PackageStandard::Xapi(coursecraft_xapi::Flavor::Xapi),
+        PackageStandard::Lti,
+    ] {
+        assert_eq!(publish_lrs_warning(&course, standard), None);
+        let input = PackageInput {
+            course: &course,
+            course_json: &course_json,
+            player_files: &fake_player(),
+            media: &no_media,
+            transcoder: None,
+            progress: None,
+            cancel: None,
+        };
+        let files = build_package_standard(&input, standard).expect("package builds");
+        let published_json = files
+            .iter()
+            .find(|f| f.path == "course.json")
+            .expect("course.json present");
+        let parsed = Course::from_json(
+            std::str::from_utf8(&published_json.bytes).expect("utf8 course.json"),
+        )
+        .expect("parse published course.json");
+        assert!(
+            parsed
+                .editor
+                .last_publish
+                .as_ref()
+                .and_then(|p| p.external_lrs.as_ref())
+                .is_none(),
+            "cmi5/xAPI/LTI must strip external_lrs"
+        );
+    }
+
+    // Invalid URL or empty key returns warning and strips external_lrs on SCORM/Web.
+    for bad_lrs in [
+        coursecraft_course::ExternalLrsSettings {
+            enabled: true,
+            endpoint: "not-a-url".to_owned(),
+            key: "write-key".to_owned(),
+            secret: String::new(),
+            activity_id_base: String::new(),
+        },
+        coursecraft_course::ExternalLrsSettings {
+            enabled: true,
+            endpoint: "https://lrs.example.com/xapi/".to_owned(),
+            key: String::new(),
+            secret: String::new(),
+            activity_id_base: String::new(),
+        },
+    ] {
+        course.editor.last_publish = Some(coursecraft_course::PublishSettings {
+            standard: "scorm12".to_owned(),
+            external_lrs: Some(bad_lrs),
+            ..Default::default()
+        });
+        let bad_json = course.to_json_compact().expect("serialize");
+        let standard = PackageStandard::Scorm(Standard::Scorm12);
+        assert!(
+            publish_lrs_warning(&course, standard).is_some(),
+            "invalid config must warn"
+        );
+        let input = PackageInput {
+            course: &course,
+            course_json: &bad_json,
+            player_files: &fake_player(),
+            media: &no_media,
+            transcoder: None,
+            progress: None,
+            cancel: None,
+        };
+        let files = build_package_standard(&input, standard).expect("package builds");
+        let published_json = files
+            .iter()
+            .find(|f| f.path == "course.json")
+            .expect("course.json present");
+        let parsed = Course::from_json(
+            std::str::from_utf8(&published_json.bytes).expect("utf8 course.json"),
+        )
+        .expect("parse published course.json");
+        assert!(
+            parsed
+                .editor
+                .last_publish
+                .as_ref()
+                .and_then(|p| p.external_lrs.as_ref())
+                .is_none(),
+            "invalid external_lrs must be stripped from published course.json"
+        );
+    }
 }

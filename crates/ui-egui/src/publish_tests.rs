@@ -218,3 +218,60 @@ fn cancel_sets_flag_and_reports_cancelled_not_error() {
     harness.editor.request_publish_cancel();
     assert!(!harness.editor.publish_cancel_requested());
 }
+
+#[test]
+fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
+    let mut harness = TestHarness::new(hello());
+    harness.editor.set_publish_available(true);
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+
+    // Shown for SCORM 1.2 (default), SCORM 2004, and Web.
+    assert!(
+        harness
+            .find_text("Also send xAPI statements to an LRS")
+            .is_some(),
+        "SCORM 1.2 must show External LRS option"
+    );
+
+    let scorm2004 = harness
+        .find_text("SCORM 2004 (4th edition)")
+        .expect("SCORM 2004 radio");
+    harness.click_at(scorm2004);
+    harness.idle_frame();
+    assert!(
+        harness
+            .find_text("Also send xAPI statements to an LRS")
+            .is_some(),
+        "SCORM 2004 must show External LRS option"
+    );
+
+    let web = harness
+        .find_text("Web (any website, no LMS)")
+        .expect("Web radio");
+    harness.click_at(web);
+    harness.idle_frame();
+    assert!(
+        harness
+            .find_text("Also send xAPI statements to an LRS")
+            .is_some(),
+        "Web must show External LRS option"
+    );
+
+    // Hidden for cmi5, xAPI, and LTI.
+    for label in [
+        "cmi5",
+        "xAPI (Tin Can)",
+        "LTI 1.3 (for the CourseCraft LTI server)",
+    ] {
+        let radio = harness.find_text(label).expect("standard radio");
+        harness.click_at(radio);
+        harness.idle_frame();
+        assert!(
+            harness
+                .find_text("Also send xAPI statements to an LRS")
+                .is_none(),
+            "{label} must hide External LRS option"
+        );
+    }
+}

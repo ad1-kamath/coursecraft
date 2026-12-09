@@ -523,6 +523,84 @@ impl LmsStatus {
     }
 }
 
+/// Optional external Learning Record Store (LRS) settings for SCORM 1.2,
+/// SCORM 2004, and Web packages.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalLrsSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub endpoint: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub secret: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub activity_id_base: String,
+}
+
+impl ExternalLrsSettings {
+    /// Returns `true` when external LRS reporting is disabled and all fields are empty.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        !self.enabled
+            && self.endpoint.is_empty()
+            && self.key.is_empty()
+            && self.secret.is_empty()
+            && self.activity_id_base.is_empty()
+    }
+
+    /// Returns `Some(reason)` when `enabled` is `true` and the configuration is
+    /// invalid; returns `None` when disabled or valid.
+    #[must_use]
+    pub fn validation_problem(&self) -> Option<&'static str> {
+        if !self.enabled {
+            return None;
+        }
+        let ep = self.endpoint.trim();
+        if ep.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Some("endpoint URL must not contain whitespace or control characters");
+        }
+        let rest = ep
+            .strip_prefix("https://")
+            .or_else(|| ep.strip_prefix("http://"));
+        let Some(rest) = rest else {
+            return Some("endpoint URL must start with http:// or https://");
+        };
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host = if authority.starts_with('[') {
+            authority
+                .strip_prefix('[')
+                .and_then(|s| s.split(']').next())
+                .unwrap_or("")
+        } else {
+            authority.split(':').next().unwrap_or("")
+        };
+        if host.is_empty() {
+            return Some("endpoint URL must include a host");
+        }
+        if self.key.trim().is_empty() {
+            return Some("LRS key must not be empty");
+        }
+        if !self.activity_id_base.is_empty()
+            && self
+                .activity_id_base
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Some("activity ID base must not contain whitespace or control characters");
+        }
+        None
+    }
+
+    /// Returns `true` when external LRS reporting is enabled and valid.
+    #[must_use]
+    pub fn is_active_and_valid(&self) -> bool {
+        self.enabled && self.validation_problem().is_none()
+    }
+}
+
 /// Last publish settings remembered for this course in the editor.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -540,6 +618,9 @@ pub struct PublishSettings {
     /// legacy `image_quality`, else Original. Omitted when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<coursecraft_codecs::OutputQuality>,
+    /// Optional external xAPI LRS reporting settings (for SCORM 1.2, SCORM 2004, and Web).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_lrs: Option<ExternalLrsSettings>,
 }
 
 impl PublishSettings {
@@ -554,6 +635,7 @@ impl PublishSettings {
             output: Some(coursecraft_codecs::OutputQuality::preset(
                 coursecraft_codecs::Preset::High,
             )),
+            external_lrs: None,
         }
     }
 

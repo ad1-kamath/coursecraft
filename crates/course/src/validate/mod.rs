@@ -429,6 +429,19 @@ impl Course {
         if !cx.skip_warnings {
             check_course_results(self, cx);
             check_unknown_variable_refs(self, cx);
+            if let Some(lrs) = self
+                .editor
+                .last_publish
+                .as_ref()
+                .and_then(|p| p.external_lrs.as_ref())
+                && lrs.enabled
+                && let Some(reason) = lrs.validation_problem()
+            {
+                cx.warn_at(
+                    "editor/last_publish/external_lrs",
+                    format!("External LRS reporting will be skipped at publish: {reason}."),
+                );
+            }
             if !cx.should_stop() {
                 cx.issues
                     .extend(crate::logic_guard::check_logic_guard(self));

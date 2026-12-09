@@ -1,7 +1,7 @@
 //! The Publish dialog: standard picker, pre-flight checks and publish results.
 
 use crate::dialog::Dialog;
-use coursecraft_course::{Course, LmsStatus};
+use coursecraft_course::{Course, ExternalLrsSettings, LmsStatus};
 use coursecraft_engine::autopilot::{AutopilotOptions, AutopilotReport, AutopilotRunner};
 use coursecraft_engine::pretend_lms::LmsTestStandard;
 use coursecraft_render::{SIZE_BODY, SPACE_MD, SPACE_SM, palette, small};
@@ -306,6 +306,18 @@ pub struct PublishState {
     pub autopilot_standard: Option<PublishStandard>,
     /// True while a Course Autopilot run is in progress.
     pub autopilot_running: bool,
+    /// Buffered external LRS endpoint URL while editing in the Publish dialog.
+    pub lrs_endpoint: String,
+    /// Buffered external LRS key while editing in the Publish dialog.
+    pub lrs_key: String,
+    /// Buffered external LRS secret while editing in the Publish dialog.
+    pub lrs_secret: String,
+    /// Buffered external LRS activity ID base while editing in the Publish dialog.
+    pub lrs_activity_id_base: String,
+    /// Whether the external LRS secret is shown in plain text.
+    pub lrs_show_secret: bool,
+    /// Course revision the LRS text buffers were last synced from.
+    pub lrs_synced_rev: Option<u64>,
 }
 
 impl Editor {
@@ -329,6 +341,8 @@ impl Editor {
                 .as_ref()
                 .and_then(|last| PublishStandard::from_stem(&last.standard))
                 .unwrap_or_default();
+            self.ui.publish.lrs_synced_rev = None;
+            self.ui.publish.lrs_show_secret = false;
         }
         self.refresh_validation();
     }
@@ -627,6 +641,7 @@ pub fn show_publish_dialog(
                 ui.label(small(status.clone()).color(p.danger));
             }
 
+            show_external_lrs_section(editor, ui, busy);
             show_autopilot_section(editor, ui, ctx, validation_errors, busy);
         });
 
@@ -651,6 +666,15 @@ pub fn show_publish_dialog(
                         ui.add_enabled(false, egui::Button::new("Publish"))
                             .on_disabled_hover_text(reason);
                     } else if publish_button(ui, "Publish").clicked() {
+                        let enabled = editor
+                            .session
+                            .course
+                            .editor
+                            .last_publish
+                            .as_ref()
+                            .and_then(|lp| lp.external_lrs.as_ref())
+                            .is_some_and(|lrs| lrs.enabled);
+                        commit_external_lrs_if_changed(editor, enabled);
                         editor.ui.publish.phase = PublishPhase::Idle;
                         editor.ui.publish.status = None;
                         let standard = editor.ui.publish.standard;
@@ -866,6 +890,198 @@ fn show_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
         ui.add_space(SPACE_SM);
     }
     ui.add_space(SPACE_SM);
+}
+
+fn sync_lrs_buffers(editor: &mut Editor) {
+    if editor.ui.publish.lrs_synced_rev == Some(editor.session.revision) {
+        return;
+    }
+    let current = editor
+        .session
+        .course
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|lp| lp.external_lrs.as_ref());
+    editor.ui.publish.lrs_endpoint = current.map(|l| l.endpoint.clone()).unwrap_or_default();
+    editor.ui.publish.lrs_key = current.map(|l| l.key.clone()).unwrap_or_default();
+    editor.ui.publish.lrs_secret = current.map(|l| l.secret.clone()).unwrap_or_default();
+    editor.ui.publish.lrs_activity_id_base = current
+        .map(|l| l.activity_id_base.clone())
+        .unwrap_or_default();
+    editor.ui.publish.lrs_synced_rev = Some(editor.session.revision);
+}
+
+fn buffered_external_lrs(editor: &Editor, enabled: bool) -> ExternalLrsSettings {
+    ExternalLrsSettings {
+        enabled,
+        endpoint: editor.ui.publish.lrs_endpoint.trim().to_owned(),
+        key: editor.ui.publish.lrs_key.trim().to_owned(),
+        secret: editor.ui.publish.lrs_secret.clone(),
+        activity_id_base: editor.ui.publish.lrs_activity_id_base.trim().to_owned(),
+    }
+}
+
+fn commit_external_lrs_if_changed(editor: &mut Editor, enabled: bool) {
+    if !matches!(
+        editor.ui.publish.standard,
+        PublishStandard::Scorm12 | PublishStandard::Scorm2004 | PublishStandard::Web
+    ) {
+        return;
+    }
+    let next = buffered_external_lrs(editor, enabled);
+    let current = editor
+        .session
+        .course
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|lp| lp.external_lrs.as_ref())
+        .cloned()
+        .unwrap_or_default();
+    if next != current {
+        let payload = if next.is_default() {
+            serde_json::json!({ "external_lrs": serde_json::Value::Null })
+        } else {
+            serde_json::json!({ "external_lrs": next })
+        };
+        editor.run("course.set_publish_settings", payload);
+        editor.ui.publish.lrs_synced_rev = Some(editor.session.revision);
+    }
+}
+
+fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
+    if !matches!(
+        editor.ui.publish.standard,
+        PublishStandard::Scorm12 | PublishStandard::Scorm2004 | PublishStandard::Web
+    ) {
+        return;
+    }
+    sync_lrs_buffers(editor);
+
+    let p = palette(ui.ctx());
+    let mut enabled = editor
+        .session
+        .course
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|lp| lp.external_lrs.as_ref())
+        .is_some_and(|lrs| lrs.enabled);
+
+    ui.add_space(SPACE_SM);
+    ui.separator();
+    ui.add_space(SPACE_SM);
+
+    let toggle = ui
+        .add_enabled(
+            !busy,
+            egui::Checkbox::new(&mut enabled, tl!("Also send xAPI statements to an LRS")),
+        )
+        .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+    if toggle.changed() {
+        commit_external_lrs_if_changed(editor, enabled);
+    }
+
+    if !enabled {
+        return;
+    }
+
+    ui.add_space(SPACE_SM);
+    egui::Frame::new()
+        .fill(p.warning.gamma_multiply(0.12))
+        .stroke(egui::Stroke::new(1.0, p.warning.gamma_multiply(0.4)))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::same(6))
+        .show(ui, |ui| {
+            ui.label(
+                small(tl!(
+                    "The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a key that can only write statements."
+                ))
+                .color(p.warning),
+            );
+        });
+
+    ui.add_space(SPACE_SM);
+    let default_activity_id = coursecraft_publish::activity_id_for(&editor.session.course.id);
+    let mut commit_now = false;
+
+    ui.add_enabled_ui(!busy, |ui| {
+        egui::Grid::new("publish_external_lrs_grid")
+            .num_columns(2)
+            .spacing([SPACE_SM, SPACE_SM])
+            .show(ui, |ui| {
+                ui.label(small(tl!("Endpoint URL")).color(p.text_secondary));
+                let ep_resp = ui.add(
+                    egui::TextEdit::singleline(&mut editor.ui.publish.lrs_endpoint)
+                        .hint_text(tl!("https://lrs.example.com/xapi/"))
+                        .desired_width(240.0),
+                );
+                if ep_resp.lost_focus() {
+                    commit_now = true;
+                }
+                ui.end_row();
+
+                ui.label(small(tl!("Key")).color(p.text_secondary));
+                let key_resp = ui.add(
+                    egui::TextEdit::singleline(&mut editor.ui.publish.lrs_key).desired_width(240.0),
+                );
+                if key_resp.lost_focus() {
+                    commit_now = true;
+                }
+                ui.end_row();
+
+                ui.label(small(tl!("Secret")).color(p.text_secondary));
+                ui.horizontal(|ui| {
+                    let sec_resp = ui.add(
+                        egui::TextEdit::singleline(&mut editor.ui.publish.lrs_secret)
+                            .password(!editor.ui.publish.lrs_show_secret)
+                            .desired_width(180.0),
+                    );
+                    if sec_resp.lost_focus() {
+                        commit_now = true;
+                    }
+                    let toggle_label = if editor.ui.publish.lrs_show_secret {
+                        tl!("Hide")
+                    } else {
+                        tl!("Show")
+                    };
+                    if ui.button(toggle_label).clicked() {
+                        editor.ui.publish.lrs_show_secret = !editor.ui.publish.lrs_show_secret;
+                    }
+                });
+                ui.end_row();
+
+                ui.label(small(tl!("Activity ID base")).color(p.text_secondary));
+                let act_resp = ui.add(
+                    egui::TextEdit::singleline(&mut editor.ui.publish.lrs_activity_id_base)
+                        .hint_text(default_activity_id)
+                        .desired_width(240.0),
+                );
+                if act_resp.lost_focus() {
+                    commit_now = true;
+                }
+                ui.end_row();
+            });
+    })
+    .response
+    .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+
+    if commit_now {
+        commit_external_lrs_if_changed(editor, enabled);
+    }
+
+    let draft = buffered_external_lrs(editor, enabled);
+    if let Some(reason) = draft.validation_problem() {
+        ui.add_space(SPACE_SM);
+        ui.label(
+            small(crate::i18n::translate_with(
+                "LRS reporting will not run until fixed: {reason}.",
+                &[("reason", reason)],
+            ))
+            .color(p.warning),
+        );
+    }
 }
 
 fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {

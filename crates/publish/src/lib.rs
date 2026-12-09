@@ -22,6 +22,7 @@ use coursecraft_course::{
     SlideContainer, visit_course_media,
 };
 use coursecraft_scorm::Standard;
+pub use coursecraft_xapi::activity_id_for;
 use coursecraft_xapi::{Flavor, MoveOn, PackageSpec, cmi5_xml, tincan_xml};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -418,16 +419,10 @@ fn build_package_entries(
     }
 
     // 2. course.json. Templates are authoring-only and never published. It is added after the
-    // media, which may rename files.
-    let course_json = if course.templates.is_empty() {
-        input_course_json.to_owned()
-    } else {
-        let mut published = course.clone();
-        published.templates.clear();
-        published
-            .to_json_compact()
-            .unwrap_or_else(|_| input_course_json.to_owned())
-    };
+    // media, which may rename files. External LRS settings are kept only for SCORM 1.2,
+    // SCORM 2004, and Web when enabled and valid (with activity_id_base filled in if empty),
+    // and stripped otherwise.
+    let course_json = prepare_published_course_json(course, input_course_json, standard);
 
     // 3. Collect media references from base objects and layer objects, and from
     // masters, which draw under every slide that names them. Template media is
@@ -801,6 +796,70 @@ fn build_package_entries(
     }
 
     Ok(files)
+}
+
+fn supports_external_lrs(standard: PackageStandard) -> bool {
+    matches!(
+        standard,
+        PackageStandard::Scorm(Standard::Scorm12 | Standard::Scorm2004) | PackageStandard::Web
+    )
+}
+
+/// Returns a warning message when `standard` supports an external LRS and the
+/// course has external LRS reporting enabled with an invalid configuration.
+#[must_use]
+pub fn publish_lrs_warning(course: &Course, standard: PackageStandard) -> Option<String> {
+    if !supports_external_lrs(standard) {
+        return None;
+    }
+    let lrs = course
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|p| p.external_lrs.as_ref())?;
+    if !lrs.enabled {
+        return None;
+    }
+    let reason = lrs.validation_problem()?;
+    Some(format!(
+        "External LRS reporting will be skipped because {reason}."
+    ))
+}
+
+fn prepare_published_course_json(
+    course: &Course,
+    input_course_json: &str,
+    standard: PackageStandard,
+) -> String {
+    let needs_lrs_change = course
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|p| p.external_lrs.as_ref())
+        .is_some_and(|lrs| {
+            !supports_external_lrs(standard)
+                || !lrs.is_active_and_valid()
+                || lrs.activity_id_base.trim().is_empty()
+        });
+    if course.templates.is_empty() && !needs_lrs_change {
+        return input_course_json.to_owned();
+    }
+    let mut published = course.clone();
+    published.templates.clear();
+    if let Some(lp) = published.editor.last_publish.as_mut()
+        && let Some(lrs) = lp.external_lrs.as_mut()
+    {
+        if supports_external_lrs(standard) && lrs.is_active_and_valid() {
+            if lrs.activity_id_base.trim().is_empty() {
+                lrs.activity_id_base = activity_id_for(&published.id);
+            }
+        } else {
+            lp.external_lrs = None;
+        }
+    }
+    published
+        .to_json_compact()
+        .unwrap_or_else(|_| input_course_json.to_owned())
 }
 
 /// A free media path for `src` re-encoded as `ext`: not a package path in `taken` (lower case,
