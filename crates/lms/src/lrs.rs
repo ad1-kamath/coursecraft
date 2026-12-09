@@ -8,7 +8,8 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use coursecraft_course::{CompletionStatus, Course};
+use base64::Engine as _;
+use coursecraft_course::{CompletionStatus, Course, ExternalLrsSettings};
 use coursecraft_logic::{Effect, PlayerState, decode_suspend_report, encode_suspend};
 use coursecraft_xapi::{AnsweredInput, Flavor, LaunchParams, StatementContext, activity_id_for};
 use serde_json::{Map, Value, json};
@@ -764,24 +765,8 @@ impl XapiBridge {
         state: &PlayerState,
         slide: &str,
     ) {
-        let Some(record) = interaction_record(course, slide, state) else {
+        let Some(input) = build_answered_input(course, state, slide) else {
             return;
-        };
-        let input = AnsweredInput {
-            question_id: record.question_id,
-            attempt: record.attempt,
-            interaction_type: record.kind.as_cmi_type().to_owned(),
-            description: record.description,
-            response: format_response_2004(&record.learner, false, record.case_sensitive),
-            correct_patterns: record
-                .correct
-                .iter()
-                .map(|correct| format_response_2004(correct, true, record.case_sensitive))
-                .collect(),
-            success: record.is_correct,
-            points: record.weighting,
-            awarded: record.awarded,
-            survey: record.survey,
         };
         let id = api.new_uuid();
         let timestamp = api.now_iso();
@@ -1298,5 +1283,955 @@ fn status_text(status: u16) -> String {
         "network error".to_string()
     } else {
         format!("HTTP {status}")
+    }
+}
+
+fn build_answered_input(
+    course: &Course,
+    state: &PlayerState,
+    slide: &str,
+) -> Option<AnsweredInput> {
+    let record = interaction_record(course, slide, state)?;
+    Some(AnsweredInput {
+        question_id: record.question_id,
+        attempt: record.attempt,
+        interaction_type: record.kind.as_cmi_type().to_owned(),
+        description: record.description,
+        response: format_response_2004(&record.learner, false, record.case_sensitive),
+        correct_patterns: record
+            .correct
+            .iter()
+            .map(|correct| format_response_2004(correct, true, record.case_sensitive))
+            .collect(),
+        success: record.is_correct,
+        points: record.weighting,
+        awarded: record.awarded,
+        survey: record.survey,
+    })
+}
+
+/// Statements-only xAPI bridge for an optional external LRS alongside SCORM 1.2,
+/// SCORM 2004, or Web packages.
+///
+/// Never performs xAPI State API calls or a cmi5 handshake, and never blocks
+/// play or alters primary LMS reporting on failure.
+pub struct ExternalLrsBridge {
+    endpoint: String,
+    auth: String,
+    actor: Value,
+    activity_id: String,
+    activity_name: String,
+    registration: Option<String>,
+    language: Option<String>,
+    started: bool,
+    reporting: bool,
+    finished: bool,
+    last_slide: Option<String>,
+    queue: VecDeque<QueuedStatement>,
+    in_flight: Option<(u64, InFlight)>,
+    next_request: u64,
+    retry_at_ms: Option<u64>,
+    backoff_step: usize,
+    completed_sent: bool,
+    passed_sent: bool,
+    failed_this_session: bool,
+    terminated_sent: bool,
+}
+
+impl ExternalLrsBridge {
+    /// Create a statements-only external LRS bridge if `settings` are active and valid.
+    #[must_use]
+    pub fn new(
+        settings: &ExternalLrsSettings,
+        course: &Course,
+        learner_name: Option<&str>,
+        api: &mut impl LrsApi,
+    ) -> Option<Self> {
+        if !settings.is_active_and_valid() {
+            return None;
+        }
+        let mut endpoint = settings.endpoint.trim().to_owned();
+        if !endpoint.ends_with('/') {
+            endpoint.push('/');
+        }
+        let credentials = format!("{}:{}", settings.key.trim(), settings.secret);
+        let auth = format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(credentials)
+        );
+        let trimmed_base = settings.activity_id_base.trim();
+        let activity_id = if trimmed_base.is_empty() {
+            activity_id_for(&course.id)
+        } else {
+            trimmed_base.to_owned()
+        };
+        let actor = match learner_name.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => json!({
+                "objectType": "Agent",
+                "name": name,
+                "account": {
+                    "homePage": "https://coursecraft.local",
+                    "name": name,
+                }
+            }),
+            None => json!({
+                "objectType": "Agent",
+                "account": {
+                    "homePage": "https://coursecraft.local",
+                    "name": api.new_uuid(),
+                }
+            }),
+        };
+        Some(Self {
+            endpoint,
+            auth,
+            actor,
+            activity_id,
+            activity_name: course.title.clone(),
+            registration: Some(api.new_uuid()),
+            language: course.language.clone(),
+            started: false,
+            reporting: true,
+            finished: false,
+            last_slide: None,
+            queue: VecDeque::new(),
+            in_flight: None,
+            next_request: 0,
+            retry_at_ms: None,
+            backoff_step: 0,
+            completed_sent: false,
+            passed_sent: false,
+            failed_this_session: false,
+            terminated_sent: false,
+        })
+    }
+
+    /// Queue `launched` once and flush if idle.
+    pub fn start(&mut self, api: &mut impl LrsApi, now_ms: u64) {
+        if self.started || self.finished || !self.reporting {
+            return;
+        }
+        self.started = true;
+        self.enqueue_launched(api);
+        self.send_statements(api, now_ms);
+    }
+
+    /// Translate runtime effects into xAPI statements and drive the queue.
+    pub fn after_input(
+        &mut self,
+        api: &mut impl LrsApi,
+        course: &Course,
+        state: &PlayerState,
+        effects: &[Effect],
+        now_ms: u64,
+        session_ms: u64,
+    ) {
+        if self.finished || !self.reporting {
+            return;
+        }
+        self.poll(api, now_ms);
+        if !self.reporting {
+            return;
+        }
+        if !self.started {
+            self.started = true;
+            self.enqueue_launched(api);
+        }
+
+        let duration = format_session_time_iso(session_ms);
+        let mut should_finish = false;
+
+        for effect in effects {
+            match effect {
+                Effect::SlideEntered { slide, .. } => {
+                    if self.last_slide.as_deref() != Some(slide.as_str()) {
+                        self.last_slide = Some(slide.clone());
+                        let slide_title = course
+                            .slides()
+                            .find(|s| s.id == *slide)
+                            .map_or("", |s| s.title.as_str());
+                        self.enqueue_progressed(api, slide, slide_title);
+                    }
+                }
+                Effect::QuestionAnswered { slide, .. } => {
+                    self.enqueue_answered(api, course, state, slide);
+                }
+                Effect::Score {
+                    percent, status, ..
+                } => {
+                    self.handle_score(api, *percent, *status, &duration);
+                }
+                Effect::Completion { status } => {
+                    if !matches!(status, CompletionStatus::Incomplete) {
+                        self.ensure_completed(api, &duration);
+                    }
+                }
+                Effect::Exit => {
+                    should_finish = true;
+                }
+                _ => {}
+            }
+        }
+
+        if should_finish {
+            self.finish_session(api, session_ms);
+        } else {
+            self.send_statements(api, now_ms);
+        }
+    }
+
+    /// Poll responses and send the next queued batch when backoff allows.
+    pub fn tick(&mut self, api: &mut impl LrsApi, now_ms: u64) {
+        if self.finished || !self.reporting {
+            return;
+        }
+        self.poll(api, now_ms);
+        if self.reporting {
+            self.send_statements(api, now_ms);
+        }
+    }
+
+    /// Queue `terminated` once and flush pending statements with `keepalive: true`.
+    pub fn finish_session(&mut self, api: &mut impl LrsApi, session_ms: u64) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        if !self.reporting {
+            return;
+        }
+
+        let duration = format_session_time_iso(session_ms);
+        if !self.terminated_sent {
+            self.enqueue_terminated(api, &duration);
+        }
+
+        let mut all: Vec<QueuedStatement> = Vec::new();
+        if let Some((_, inflight)) = self.in_flight.take() {
+            all.extend(inflight.statements);
+        }
+        all.extend(self.queue.drain(..));
+
+        let mut ignored_warnings = Vec::new();
+        let measured = measure_keepalive_statements(all, &mut ignored_warnings);
+        let batch =
+            select_keepalive_statements(measured, MAX_KEEPALIVE_BODY, &mut ignored_warnings);
+        if !batch.is_empty()
+            && let Ok(body) = statements_body(&batch)
+        {
+            let id = self.new_request();
+            api.send(LrsRequest {
+                id,
+                method: LrsMethod::Post,
+                url: self.statements_url(),
+                headers: self.json_headers(),
+                body: Some(body),
+                keepalive: true,
+            });
+        }
+    }
+
+    /// Whether statements are still queued or in flight.
+    #[must_use]
+    pub fn has_pending(&self) -> bool {
+        !self.finished && self.reporting && (self.in_flight.is_some() || !self.queue.is_empty())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn queued_len(&self) -> usize {
+        self.queue.len()
+    }
+
+    fn poll(&mut self, api: &mut impl LrsApi, now_ms: u64) {
+        for response in api.poll() {
+            let matches = self
+                .in_flight
+                .as_ref()
+                .is_some_and(|(id, _)| *id == response.id);
+            if !matches {
+                continue;
+            }
+            let Some((_, inflight)) = self.in_flight.take() else {
+                continue;
+            };
+            self.handle_statement_response(response.status, now_ms, inflight);
+        }
+    }
+
+    fn handle_statement_response(&mut self, status: u16, now_ms: u64, inflight: InFlight) {
+        if (200..300).contains(&status) || status == 409 {
+            self.backoff_step = 0;
+            self.retry_at_ms = None;
+            return;
+        }
+
+        if status == 401 || status == 403 {
+            self.reporting = false;
+            self.queue.clear();
+            return;
+        }
+
+        if (400..500).contains(&status) {
+            self.backoff_step = 0;
+            self.retry_at_ms = None;
+            return;
+        }
+
+        let step = self.backoff_step.min(BACKOFF_MS.len() - 1);
+        let delay = BACKOFF_MS.get(step).copied().unwrap_or(30_000);
+        self.backoff_step = (step + 1).min(BACKOFF_MS.len() - 1);
+        self.retry_at_ms = Some(now_ms.saturating_add(delay));
+        for statement in inflight.statements.into_iter().rev() {
+            self.queue.push_front(statement);
+        }
+        while self.queue.len() > MAX_QUEUE {
+            let Some(position) = self.queue.iter().position(|queued| !queued.initialized) else {
+                break;
+            };
+            self.queue.remove(position);
+        }
+    }
+
+    fn send_statements(&mut self, api: &mut impl LrsApi, now_ms: u64) {
+        if self.in_flight.is_some() || self.queue.is_empty() || self.finished || !self.reporting {
+            return;
+        }
+        if let Some(retry_at) = self.retry_at_ms
+            && now_ms < retry_at
+        {
+            return;
+        }
+
+        let take = self.queue.len().min(MAX_BATCH);
+        let batch: Vec<QueuedStatement> = self.queue.iter().take(take).cloned().collect();
+        let Ok(body) = statements_body(&batch) else {
+            self.queue.drain(..take);
+            return;
+        };
+        self.queue.drain(..take);
+
+        let id = self.new_request();
+        self.in_flight = Some((id, InFlight { statements: batch }));
+        api.send(LrsRequest {
+            id,
+            method: LrsMethod::Post,
+            url: self.statements_url(),
+            headers: self.json_headers(),
+            body: Some(body),
+            keepalive: false,
+        });
+    }
+
+    fn enqueue_launched(&mut self, api: &mut impl LrsApi) {
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self.statement_context().launched(&id, &timestamp);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: true,
+            critical: true,
+        });
+    }
+
+    fn enqueue_progressed(&mut self, api: &mut impl LrsApi, slide_id: &str, slide_title: &str) {
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self
+            .statement_context()
+            .progressed(&id, &timestamp, slide_id, slide_title);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: false,
+            critical: false,
+        });
+    }
+
+    fn enqueue_answered(
+        &mut self,
+        api: &mut impl LrsApi,
+        course: &Course,
+        state: &PlayerState,
+        slide: &str,
+    ) {
+        let Some(input) = build_answered_input(course, state, slide) else {
+            return;
+        };
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self.statement_context().answered(&id, &timestamp, &input);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: false,
+            critical: false,
+        });
+    }
+
+    fn handle_score(
+        &mut self,
+        api: &mut impl LrsApi,
+        percent: u8,
+        status: CompletionStatus,
+        duration: &str,
+    ) {
+        let scaled = f64::from(percent) / 100.0;
+        let passed = match status {
+            CompletionStatus::Passed => true,
+            CompletionStatus::Failed => false,
+            CompletionStatus::Completed | CompletionStatus::Incomplete => return,
+        };
+        if passed {
+            self.enqueue_passed(api, scaled, duration);
+        } else {
+            self.enqueue_failed(api, scaled, duration);
+        }
+        self.ensure_completed(api, duration);
+    }
+
+    fn enqueue_passed(&mut self, api: &mut impl LrsApi, scaled: f64, duration: &str) {
+        if self.passed_sent || self.failed_this_session || self.finished {
+            return;
+        }
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self
+            .statement_context()
+            .passed(&id, &timestamp, scaled, duration);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: false,
+            critical: true,
+        });
+        self.passed_sent = true;
+    }
+
+    fn enqueue_failed(&mut self, api: &mut impl LrsApi, scaled: f64, duration: &str) {
+        if self.passed_sent || self.failed_this_session || self.finished {
+            return;
+        }
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self
+            .statement_context()
+            .failed(&id, &timestamp, scaled, duration);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: false,
+            critical: true,
+        });
+        self.failed_this_session = true;
+    }
+
+    fn ensure_completed(&mut self, api: &mut impl LrsApi, duration: &str) {
+        if self.completed_sent || self.finished {
+            return;
+        }
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self
+            .statement_context()
+            .completed(&id, &timestamp, duration);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: false,
+            critical: true,
+        });
+        self.completed_sent = true;
+    }
+
+    fn enqueue_terminated(&mut self, api: &mut impl LrsApi, duration: &str) {
+        let id = api.new_uuid();
+        let timestamp = api.now_iso();
+        let statement = self
+            .statement_context()
+            .terminated(&id, &timestamp, duration);
+        self.enqueue_statement(QueuedStatement {
+            value: statement,
+            initialized: false,
+            critical: true,
+        });
+        self.terminated_sent = true;
+    }
+
+    fn enqueue_statement(&mut self, statement: QueuedStatement) {
+        while self.queue.len() >= MAX_QUEUE {
+            let position = self.queue.iter().position(|queued| !queued.initialized);
+            if let Some(position) = position {
+                self.queue.remove(position);
+            } else {
+                return;
+            }
+        }
+        self.queue.push_back(statement);
+    }
+
+    fn statement_context(&self) -> StatementContext {
+        StatementContext {
+            flavor: Flavor::Xapi,
+            actor: self.actor.clone(),
+            activity_id: self.activity_id.clone(),
+            activity_name: self.activity_name.clone(),
+            registration: self.registration.clone(),
+            context_template: None,
+            mastery_score: None,
+            language: self.language.clone(),
+        }
+    }
+
+    fn statements_url(&self) -> String {
+        format!("{}statements", self.endpoint)
+    }
+
+    fn json_headers(&self) -> Vec<(String, String)> {
+        vec![
+            (
+                "X-Experience-API-Version".to_string(),
+                API_VERSION.to_string(),
+            ),
+            ("Authorization".to_string(), self.auth.clone()),
+            ("Content-Type".to_string(), "application/json".to_string()),
+        ]
+    }
+
+    fn new_request(&mut self) -> u64 {
+        self.next_request = self.next_request.saturating_add(1);
+        self.next_request
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use base64::Engine as _;
+    use coursecraft_course::{Course, ExternalLrsSettings};
+    use coursecraft_logic::{Effect, Input, Player};
+    use serde_json::Value;
+
+    use super::{ExternalLrsBridge, LrsApi, LrsMethod, LrsRequest, LrsResponse, MAX_QUEUE};
+    use crate::Standard;
+    use crate::api::CmiApi;
+    use crate::bridge::LmsBridge;
+
+    const HELLO: &str = include_str!("../../../examples/hello-course/course.json");
+    const PASS_INPUTS: &str = include_str!("../../../examples/hello-course/pass.inputs.json");
+
+    fn hello_course() -> Course {
+        Course::from_json(HELLO).expect("valid hello course")
+    }
+
+    fn valid_lrs_settings() -> ExternalLrsSettings {
+        ExternalLrsSettings {
+            enabled: true,
+            endpoint: "https://lrs.example.com/xapi".to_owned(),
+            key: "my-key".to_owned(),
+            secret: "my-secret".to_owned(),
+            activity_id_base: "https://example.org/courses/hello".to_owned(),
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeLrs {
+        requests: Vec<LrsRequest>,
+        responses: Vec<LrsResponse>,
+        next_status: Option<u16>,
+        counter: u64,
+    }
+
+    impl FakeLrs {
+        fn with_status(status: u16) -> Self {
+            Self {
+                next_status: Some(status),
+                ..Self::default()
+            }
+        }
+
+        fn set_status(&mut self, status: u16) {
+            self.next_status = Some(status);
+        }
+
+        fn hold_responses(&mut self) {
+            self.next_status = None;
+        }
+
+        fn deliver_last(&mut self, status: u16) {
+            if let Some(last) = self.requests.last() {
+                self.responses.push(LrsResponse {
+                    id: last.id,
+                    status,
+                    body: String::new(),
+                });
+            }
+        }
+
+        fn all_statements(&self) -> Vec<Value> {
+            let mut out = Vec::new();
+            for req in &self.requests {
+                if let Some(body) = &req.body
+                    && let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(body)
+                {
+                    out.extend(arr);
+                }
+            }
+            out
+        }
+    }
+
+    impl LrsApi for FakeLrs {
+        fn send(&mut self, request: LrsRequest) {
+            let id = request.id;
+            self.requests.push(request);
+            if let Some(status) = self.next_status {
+                self.responses.push(LrsResponse {
+                    id,
+                    status,
+                    body: String::new(),
+                });
+            }
+        }
+
+        fn poll(&mut self) -> Vec<LrsResponse> {
+            std::mem::take(&mut self.responses)
+        }
+
+        fn now_iso(&mut self) -> String {
+            "2026-01-01T00:00:00Z".to_owned()
+        }
+
+        fn new_uuid(&mut self) -> String {
+            self.counter += 1;
+            format!("uuid-{}", self.counter)
+        }
+    }
+
+    #[derive(Default, PartialEq, Eq, Debug)]
+    struct FakeCmi {
+        values: BTreeMap<String, String>,
+        commits: usize,
+        finished: bool,
+    }
+
+    impl CmiApi for FakeCmi {
+        fn initialize(&mut self) -> bool {
+            true
+        }
+        fn get_value(&mut self, key: &str) -> String {
+            self.values.get(key).cloned().unwrap_or_default()
+        }
+        fn set_value(&mut self, key: &str, val: &str) -> bool {
+            self.values.insert(key.to_owned(), val.to_owned());
+            true
+        }
+        fn commit(&mut self) -> bool {
+            self.commits += 1;
+            true
+        }
+        fn finish(&mut self) -> bool {
+            self.finished = true;
+            true
+        }
+        fn last_error(&mut self) -> String {
+            String::new()
+        }
+    }
+
+    #[test]
+    fn m43_s5_external_lrs_sends_launched_progressed_answered_passed_terminated() {
+        let course = hello_course();
+        let settings = valid_lrs_settings();
+        let mut api = FakeLrs::with_status(200);
+        let mut bridge = ExternalLrsBridge::new(&settings, &course, Some("Ada"), &mut api)
+            .expect("valid external LRS bridge");
+
+        bridge.start(&mut api, 0);
+
+        let inputs: Vec<Input> = serde_json::from_str(PASS_INPUTS).expect("valid inputs");
+        let mut player = Player::new(&course).expect("valid player");
+        let start_effects = player.handle(&Input::Start);
+        bridge.after_input(&mut api, &course, player.state(), &start_effects, 100, 100);
+
+        for (idx, input) in inputs.iter().enumerate() {
+            let effects = player.handle(input);
+            let now = 200 + (idx as u64) * 50;
+            bridge.after_input(&mut api, &course, player.state(), &effects, now, now);
+        }
+        bridge.finish_session(&mut api, 5000);
+
+        assert!(!api.requests.is_empty());
+        assert!(api.requests.iter().all(|r| r.method == LrsMethod::Post));
+        assert!(
+            api.requests
+                .iter()
+                .all(|r| r.url == "https://lrs.example.com/xapi/statements")
+        );
+        let expected_auth = format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode("my-key:my-secret")
+        );
+        for req in &api.requests {
+            assert!(
+                req.headers
+                    .iter()
+                    .any(|(k, v)| k == "Authorization" && v == &expected_auth)
+            );
+        }
+
+        let stmts = api.all_statements();
+        let verbs: Vec<&str> = stmts
+            .iter()
+            .filter_map(|s| s["verb"]["display"]["en-US"].as_str())
+            .collect();
+        for expected in ["launched", "progressed", "answered", "passed", "terminated"] {
+            assert!(
+                verbs.contains(&expected),
+                "expected verb {expected} in {verbs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m43_s5_external_lrs_failure_leaves_lms_calls_unchanged() {
+        let course = hello_course();
+        let inputs: Vec<Input> = serde_json::from_str(PASS_INPUTS).expect("valid inputs");
+
+        // Baseline: SCORM 1.2 without external LRS
+        let mut baseline_cmi = FakeCmi::default();
+        let mut baseline_lms = LmsBridge::for_standard(Standard::Scorm12);
+        let _ = baseline_lms.start(&mut baseline_cmi, &course);
+        let mut p1 = Player::new(&course).expect("valid player");
+        let start1 = p1.handle(&Input::Start);
+        baseline_lms.after_input(&mut baseline_cmi, &course, p1.state(), &start1, 100);
+        for (idx, input) in inputs.iter().enumerate() {
+            let effects = p1.handle(input);
+            let now = 1500 + (idx as u64) * 2500;
+            baseline_lms.after_input(&mut baseline_cmi, &course, p1.state(), &effects, now);
+        }
+        baseline_lms.finish_session(&mut baseline_cmi, 30_000);
+
+        // With external LRS failing with 500, 0 (network error), and 401 across backoff windows
+        let settings = valid_lrs_settings();
+        let mut lrs_api = FakeLrs::with_status(500);
+        let mut ext = ExternalLrsBridge::new(&settings, &course, Some("Ada"), &mut lrs_api)
+            .expect("valid external LRS bridge");
+
+        let mut cmi = FakeCmi::default();
+        let mut lms = LmsBridge::for_standard(Standard::Scorm12);
+        let _ = lms.start(&mut cmi, &course);
+        let mut p2 = Player::new(&course).expect("valid player");
+        ext.start(&mut lrs_api, 0); // request #1 -> 500
+        let start2 = p2.handle(&Input::Start);
+        lms.after_input(&mut cmi, &course, p2.state(), &start2, 100);
+        // Polls 500, schedules retry at 100 + 1000 = 1100
+        ext.after_input(&mut lrs_api, &course, p2.state(), &start2, 100, 100);
+
+        for (idx, input) in inputs.iter().enumerate() {
+            let effects = p2.handle(input);
+            let now = 1500 + (idx as u64) * 2500;
+            lms.after_input(&mut cmi, &course, p2.state(), &effects, now);
+            match idx {
+                // now = 1500 >= 1100: sends request #2 -> status 0 (network error)
+                0 => lrs_api.set_status(0),
+                // idx 1 (now = 4000) polls status 0 -> retry at 4000 + 2000 = 6000
+                // idx 2 (now = 6500 >= 6000): sends request #3 -> status 401
+                // idx 3 (now = 9000) polls 401 -> stops reporting silently
+                2 => lrs_api.set_status(401),
+                _ => {}
+            }
+            ext.after_input(&mut lrs_api, &course, p2.state(), &effects, now, now);
+        }
+
+        assert!(lrs_api.requests.len() >= 3);
+        assert!(!ext.has_pending());
+        let requests_before_finish = lrs_api.requests.len();
+
+        lms.finish_session(&mut cmi, 30_000);
+        ext.finish_session(&mut lrs_api, 30_000);
+
+        assert_eq!(lrs_api.requests.len(), requests_before_finish);
+        assert!(baseline_cmi.commits > 0 && baseline_cmi.finished);
+        assert_eq!(cmi, baseline_cmi);
+    }
+
+    #[test]
+    fn m43_s5_external_lrs_403_stops_silently_and_other_4xx_drops_only_batch() {
+        let course = hello_course();
+        let settings = valid_lrs_settings();
+        let mut p = Player::new(&course).expect("valid player");
+        let _ = p.handle(&Input::Start);
+        let slide_effect = vec![Effect::SlideEntered {
+            slide: "s2".to_owned(),
+        }];
+
+        // 403 stops reporting silently and clears the queue
+        let mut api_403 = FakeLrs::with_status(403);
+        let mut bridge_403 = ExternalLrsBridge::new(&settings, &course, None, &mut api_403)
+            .expect("valid external LRS bridge");
+        bridge_403.start(&mut api_403, 0);
+        bridge_403.tick(&mut api_403, 100);
+        assert!(!bridge_403.has_pending());
+        assert_eq!(bridge_403.queued_len(), 0);
+        bridge_403.after_input(&mut api_403, &course, p.state(), &slide_effect, 200, 200);
+        bridge_403.finish_session(&mut api_403, 500);
+        assert_eq!(api_403.requests.len(), 1);
+
+        // Non-auth 4xx (e.g. 400) drops only the rejected batch and keeps reporting active
+        let mut api_400 = FakeLrs::with_status(400);
+        let mut bridge_400 = ExternalLrsBridge::new(&settings, &course, None, &mut api_400)
+            .expect("valid external LRS bridge");
+        bridge_400.start(&mut api_400, 0);
+        bridge_400.tick(&mut api_400, 100);
+        assert!(!bridge_400.has_pending());
+        assert_eq!(bridge_400.queued_len(), 0);
+
+        api_400.set_status(200);
+        bridge_400.after_input(&mut api_400, &course, p.state(), &slide_effect, 150, 150);
+        assert_eq!(api_400.requests.len(), 2);
+        bridge_400.tick(&mut api_400, 200);
+        assert!(!bridge_400.has_pending());
+        let stmts = api_400.all_statements();
+        assert!(
+            stmts
+                .iter()
+                .any(|s| s["verb"]["display"]["en-US"] == "progressed")
+        );
+    }
+
+    #[test]
+    fn m43_s5_external_lrs_invalid_url_or_empty_key_creates_no_bridge() {
+        let course = hello_course();
+        let mut api = FakeLrs::with_status(200);
+
+        let disabled = ExternalLrsSettings::default();
+        assert!(ExternalLrsBridge::new(&disabled, &course, None, &mut api).is_none());
+
+        let bad_url = ExternalLrsSettings {
+            enabled: true,
+            endpoint: "ftp://lrs.example.com".to_owned(),
+            key: "k".to_owned(),
+            secret: String::new(),
+            activity_id_base: String::new(),
+        };
+        assert!(ExternalLrsBridge::new(&bad_url, &course, None, &mut api).is_none());
+
+        let empty_key = ExternalLrsSettings {
+            enabled: true,
+            endpoint: "https://lrs.example.com/xapi".to_owned(),
+            key: "   ".to_owned(),
+            secret: "s".to_owned(),
+            activity_id_base: String::new(),
+        };
+        assert!(ExternalLrsBridge::new(&empty_key, &course, None, &mut api).is_none());
+    }
+
+    #[test]
+    fn m43_s5_external_lrs_respects_queue_cap_and_backoff() {
+        let course = hello_course();
+        let settings = valid_lrs_settings();
+        let mut api = FakeLrs::with_status(500);
+        let mut bridge = ExternalLrsBridge::new(&settings, &course, None, &mut api)
+            .expect("valid external LRS bridge");
+
+        bridge.start(&mut api, 1000);
+        // First 500 -> put back in queue, retry scheduled at 1000 + 1000 = 2000ms
+        bridge.tick(&mut api, 1000);
+        assert_eq!(api.requests.len(), 1);
+        assert!(bridge.has_pending());
+
+        // Before first backoff expires, tick does not send
+        bridge.tick(&mut api, 1999);
+        assert_eq!(api.requests.len(), 1);
+
+        // After first backoff expires, retry #2 runs and also fails with 500
+        bridge.tick(&mut api, 2000);
+        assert_eq!(api.requests.len(), 2);
+        // Second 500 -> exponential backoff schedules retry at 2000 + 2000 = 4000ms
+        bridge.tick(&mut api, 2000);
+        assert_eq!(api.requests.len(), 2);
+
+        // Before second backoff expires, tick does not send
+        bridge.tick(&mut api, 3999);
+        assert_eq!(api.requests.len(), 2);
+
+        // After second backoff expires, retry #3 succeeds with 200
+        api.set_status(200);
+        bridge.tick(&mut api, 4000);
+        assert_eq!(api.requests.len(), 3);
+        bridge.tick(&mut api, 4050);
+        assert!(!bridge.has_pending());
+
+        // Queue cap: enqueue more than MAX_QUEUE statements while failing
+        api.set_status(500);
+        let mut p = Player::new(&course).expect("valid player");
+        let _ = p.handle(&Input::Start);
+        for i in 0..(MAX_QUEUE + 50) {
+            let slide = if i % 2 == 0 { "s1" } else { "s2" };
+            let effects = vec![Effect::SlideEntered {
+                slide: slide.to_owned(),
+            }];
+            bridge.after_input(&mut api, &course, p.state(), &effects, 5000 + i as u64, 100);
+        }
+        assert_eq!(bridge.queued_len(), MAX_QUEUE);
+
+        // Slow in-flight batch failing when the queue is already at MAX_QUEUE must still respect MAX_QUEUE
+        let mut slow_api = FakeLrs::with_status(500);
+        let mut slow_bridge = ExternalLrsBridge::new(&settings, &course, None, &mut slow_api)
+            .expect("valid external LRS bridge");
+        slow_bridge.start(&mut slow_api, 0);
+        slow_bridge.tick(&mut slow_api, 0); // 500 -> retry at 1000, launched back in queue
+        for i in 0..49 {
+            let slide = if i % 2 == 0 { "s1" } else { "s2" };
+            let effects = vec![Effect::SlideEntered {
+                slide: slide.to_owned(),
+            }];
+            slow_bridge.after_input(
+                &mut slow_api,
+                &course,
+                p.state(),
+                &effects,
+                10 + i as u64,
+                10,
+            );
+        }
+        assert_eq!(slow_bridge.queued_len(), 50);
+
+        // Send a full 50-statement batch and hold the response in flight
+        slow_api.hold_responses();
+        slow_bridge.tick(&mut slow_api, 1000);
+        assert_eq!(slow_bridge.queued_len(), 0);
+
+        // Fill the queue to MAX_QUEUE while the 50-statement batch is still in flight
+        for i in 0..MAX_QUEUE {
+            let slide = if i % 2 == 0 { "s2" } else { "s1" };
+            let effects = vec![Effect::SlideEntered {
+                slide: slide.to_owned(),
+            }];
+            slow_bridge.after_input(
+                &mut slow_api,
+                &course,
+                p.state(),
+                &effects,
+                1100 + i as u64,
+                100,
+            );
+        }
+        assert_eq!(slow_bridge.queued_len(), MAX_QUEUE);
+
+        // Now deliver HTTP 500 for the in-flight batch: re-queueing must trim back to MAX_QUEUE
+        slow_api.deliver_last(500);
+        slow_bridge.tick(&mut slow_api, 3000);
+        assert_eq!(slow_bridge.queued_len(), MAX_QUEUE);
+
+        // Subsequent enqueue still holds the exact cap and keeps the launched statement
+        let extra = vec![Effect::SlideEntered {
+            slide: "s3".to_owned(),
+        }];
+        slow_bridge.after_input(&mut slow_api, &course, p.state(), &extra, 3100, 100);
+        assert_eq!(slow_bridge.queued_len(), MAX_QUEUE);
+        assert_eq!(
+            slow_bridge
+                .queue
+                .front()
+                .map(|s| s.value["verb"]["display"]["en-US"].as_str()),
+            Some(Some("launched"))
+        );
     }
 }

@@ -53,6 +53,8 @@ pub(crate) fn should_prevent_browser_file_shortcut(
 
 #[cfg(target_arch = "wasm32")]
 const WEB_SAVE_NOTICE_STORAGE_KEY: &str = "coursecraft:web_save_notice_seen";
+#[cfg(target_arch = "wasm32")]
+const WEB_PREVIEW_DEVICE_STORAGE_KEY: &str = "coursecraft:preview_device";
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn web_save_notice_seen() -> bool {
@@ -66,6 +68,24 @@ pub(crate) fn web_save_notice_seen() -> bool {
 pub(crate) fn persist_web_save_notice_seen() {
     if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
         let _ = storage.set_item(WEB_SAVE_NOTICE_STORAGE_KEY, "1");
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn web_preview_device() -> coursecraft_ui_egui::PreviewDevice {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(WEB_PREVIEW_DEVICE_STORAGE_KEY).ok().flatten())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn persist_web_preview_device(device: coursecraft_ui_egui::PreviewDevice) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+        && let Ok(raw) = serde_json::to_string(&device)
+    {
+        let _ = storage.set_item(WEB_PREVIEW_DEVICE_STORAGE_KEY, &raw);
     }
 }
 
@@ -170,6 +190,7 @@ pub(crate) fn run_main() {
         editor.set_low_memory_device(low_memory);
         editor.set_media(media);
         editor.set_publish_available(player_bundle::has_player());
+        editor.set_preview_device(web_preview_device());
         editor.set_coach_marks_done(false);
         if !blank {
             editor.ui.show_welcome = true;
@@ -179,6 +200,7 @@ pub(crate) fn run_main() {
         let (import_tx, import_rx) = std::sync::mpsc::channel();
         let (background_audio_tx, background_audio_rx) = std::sync::mpsc::channel();
         let (document_tx, document_rx) = std::sync::mpsc::channel();
+        let (player_preset_tx, player_preset_rx) = std::sync::mpsc::channel();
         let (project_open_tx, project_open_rx) = std::sync::mpsc::channel();
         let (pptx_import_tx, pptx_import_rx) = std::sync::mpsc::channel();
         let (scorm_import_tx, scorm_import_rx) = std::sync::mpsc::channel();
@@ -206,6 +228,8 @@ pub(crate) fn run_main() {
                         background_audio_rx,
                         document_tx,
                         document_rx,
+                        player_preset_tx,
+                        player_preset_rx,
                         project_open_tx,
                         project_open_rx,
                         pptx_import_tx,

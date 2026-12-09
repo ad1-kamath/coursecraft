@@ -62,10 +62,12 @@ pub enum Panel {
     Animation,
     /// The Transition settings panel (Transitions › Timing ↘).
     Transition,
+    /// The dockable AI chat panel (AI › Agents › AI Panel).
+    Ai,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 19] = [
+    pub const ALL: [Panel; 20] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -85,6 +87,7 @@ impl Panel {
         Panel::GridGuides,
         Panel::Animation,
         Panel::Transition,
+        Panel::Ai,
     ];
 
     /// The bottom panels, in their tab order.
@@ -126,7 +129,8 @@ impl Panel {
             | Panel::SizePosition
             | Panel::ShapeStyle
             | Panel::Animation
-            | Panel::Transition => None,
+            | Panel::Transition
+            | Panel::Ai => None,
         }
     }
 
@@ -152,7 +156,8 @@ impl Panel {
             | Panel::SizePosition
             | Panel::ShapeStyle
             | Panel::Animation
-            | Panel::Transition => None,
+            | Panel::Transition
+            | Panel::Ai => None,
         }
     }
 
@@ -202,6 +207,7 @@ impl Panel {
             Panel::ShapeStyle => "Shape Style",
             Panel::Animation => "Animation",
             Panel::Transition => "Transition",
+            Panel::Ai => "AI",
         }
     }
 
@@ -231,7 +237,8 @@ impl Panel {
             | Panel::SizePosition
             | Panel::ShapeStyle
             | Panel::Animation
-            | Panel::Transition => Permissions::default(),
+            | Panel::Transition
+            | Panel::Ai => Permissions::default(),
         }
     }
 
@@ -255,7 +262,8 @@ impl Panel {
             | Panel::SizePosition
             | Panel::ShapeStyle
             | Panel::Animation
-            | Panel::Transition => vec2(260.0, 200.0),
+            | Panel::Transition
+            | Panel::Ai => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -663,7 +671,8 @@ impl DockContent<Panel> for Content<'_> {
             | Panel::SizePosition
             | Panel::ShapeStyle
             | Panel::Animation
-            | Panel::Transition => {
+            | Panel::Transition
+            | Panel::Ai => {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {

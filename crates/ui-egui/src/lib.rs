@@ -20,7 +20,10 @@ pub use coursecraft_render::IndexFontProvider;
 pub use coursecraft_render::SystemFontProvider;
 
 // First, so `tl!` reads as defined before every other module.
+pub mod ai_assess;
+pub mod ai_panel;
 pub mod ai_settings;
+pub mod ai_write;
 pub mod alt_text;
 pub mod anim_panel;
 pub mod anim_preview;
@@ -484,10 +487,13 @@ mod video_selection_tests;
 #[cfg(test)]
 mod walkthrough_tests;
 
+pub use ai_assess::{AiAssessState, show_ai_assess_windows};
+pub use ai_panel::AiPanelState;
 pub use ai_settings::{
     AgentRow, AiProvider, AiSettingsState, AiSettingsTab, AiTestState, show_ai_not_ready,
     show_ai_settings_window, test_connection_request,
 };
+pub use ai_write::{AiWriteState, show_ai_write_windows};
 pub use alt_text::{AltTextState, show_alt_text_window};
 pub use audio_ai::{CaptionsState, SpeechState, show_captions_window, show_speech_window};
 pub use canvas::{
@@ -528,7 +534,7 @@ pub use menu::{
     parse_shortcut, reorder_params, shortcut_label, show_menu_bar,
 };
 pub use outline::show_outline_dialog;
-pub use preview::Preview;
+pub use preview::{Preview, PreviewDevice, ReplayScope, fit_device_frame, replay_start_slide};
 pub use properties::{
     InspectorTab, PROPERTIES_PANEL_WIDTH, PropertiesState, show_properties_panel,
 };
@@ -3124,6 +3130,14 @@ impl Editor {
         crate::dock::request_bottom_tab(self, crate::BottomTab::Triggers);
     }
 
+    /// Set the preview device viewport used when opening Preview.
+    pub fn set_preview_device(&mut self, device: PreviewDevice) {
+        self.ui.preview_device = device;
+        if let Some(preview) = self.preview.as_mut() {
+            preview.set_device(device);
+        }
+    }
+
     /// Open the in-editor course preview window starting at the selected slide.
     pub fn open_preview(&mut self) {
         let slide = if self.selection.slide.is_empty() {
@@ -3144,6 +3158,7 @@ impl Editor {
         let mut preview = Preview::new(&self.session.course, slide);
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
+        preview.set_device(self.ui.preview_device);
         self.preview = Some(preview);
     }
 
@@ -3163,6 +3178,7 @@ impl Editor {
         };
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
+        preview.set_device(self.ui.preview_device);
         self.preview = Some(preview);
     }
 
@@ -3183,6 +3199,7 @@ impl Editor {
         };
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
+        preview.set_device(self.ui.preview_device);
         self.preview = Some(preview);
     }
 
@@ -4268,6 +4285,8 @@ impl Editor {
             export_dialog::show_export_dialog(self, ui.ctx(), &mut requests);
             export_dialog::show_export_review_dialog(self, ui.ctx(), &mut requests);
             ai_settings::show_ai_settings_window(self, ui.ctx(), &mut requests);
+            ai_write::show_ai_write_windows(self, ui.ctx(), &mut requests);
+            ai_assess::show_ai_assess_windows(self, ui.ctx(), &mut requests);
             alt_text::show_alt_text_window(self, ui.ctx(), &mut requests);
             audio_ai::show_captions_window(self, ui.ctx(), &mut requests);
             audio_ai::show_speech_window(self, ui.ctx(), &mut requests);
@@ -4528,6 +4547,12 @@ impl Editor {
         // Optional AI endpoint settings
         ai_settings::show_ai_settings_window(self, ui.ctx(), &mut requests);
 
+        // AI Write dialogs (Insert Text, Edit Text)
+        ai_write::show_ai_write_windows(self, ui.ctx(), &mut requests);
+
+        // AI Assess dialogs (Quiz, Question)
+        ai_assess::show_ai_assess_windows(self, ui.ctx(), &mut requests);
+
         // Suggest alt text for images
         alt_text::show_alt_text_window(self, ui.ctx(), &mut requests);
 
@@ -4557,11 +4582,21 @@ impl Editor {
         if self.preview.is_some() {
             let mut open = true;
             let mut trigger_link = None;
+            let mut edit_slide = None;
             if let Some(ref mut preview) = self.preview {
                 let source = MemoryMediaSource::from_store(&self.media);
                 preview.show(ui.ctx(), &mut open, Some((&mut self.media_cache, &source)));
                 if let Some(size) = preview.remembered_size() {
                     self.ui.preview_size = Some(size);
+                }
+                if preview.device_changed {
+                    preview.device_changed = false;
+                    self.ui.preview_device = preview.device;
+                    requests.push(EditorRequest::SetPreviewDevice(preview.device));
+                }
+                if let Some(slide_id) = preview.pending_edit_slide.take() {
+                    edit_slide = Some(slide_id);
+                    open = false;
                 }
                 requests.append(&mut preview.requests);
                 trigger_link = preview.pending_trigger_link.take();
@@ -4571,6 +4606,12 @@ impl Editor {
             }
             if !open {
                 self.preview = None;
+            }
+            if let Some(slide_id) = edit_slide {
+                crate::doc_tabs::open_slide(self, &slide_id);
+                self.ui.slides_scrolled_to = None;
+                self.ui.slides_scroll_stalled = 0;
+                self.ui.slides_scroll_gap = f32::NAN;
             }
         }
 

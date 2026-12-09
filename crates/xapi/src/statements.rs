@@ -6,6 +6,7 @@ use crate::flavor::Flavor;
 
 const VERB_BASE: &str = "http://adlnet.gov/expapi/verbs/";
 const ACTIVITY_TYPE_COURSE: &str = "http://adlnet.gov/expapi/activities/course";
+const ACTIVITY_TYPE_MODULE: &str = "http://adlnet.gov/expapi/activities/module";
 const ACTIVITY_TYPE_INTERACTION: &str = "http://adlnet.gov/expapi/activities/cmi.interaction";
 const CMI5_CATEGORY: &str = "https://w3id.org/xapi/cmi5/context/categories/cmi5";
 const MOVEON_CATEGORY: &str = "https://w3id.org/xapi/cmi5/context/categories/moveon";
@@ -64,6 +65,43 @@ impl StatementContext {
     #[must_use]
     pub fn initialized(&self, id: &str, timestamp: &str) -> Value {
         self.statement(id, timestamp, "initialized", None, &[CMI5_CATEGORY], false)
+    }
+
+    /// Build a `launched` statement for the course activity.
+    #[must_use]
+    pub fn launched(&self, id: &str, timestamp: &str) -> Value {
+        self.statement(id, timestamp, "launched", None, &[], false)
+    }
+
+    /// Build a `progressed` statement for a slide activity.
+    #[must_use]
+    pub fn progressed(
+        &self,
+        id: &str,
+        timestamp: &str,
+        slide_id: &str,
+        slide_title: &str,
+    ) -> Value {
+        let mut name = Map::new();
+        name.insert(self.language().to_owned(), json!(slide_title));
+        let object = json!({
+            "objectType": "Activity",
+            "id": format!("{}/slides/{}", self.activity_id.trim_end_matches('/'), slide_id),
+            "definition": {
+                "name": name,
+                "type": ACTIVITY_TYPE_MODULE,
+            }
+        });
+        let mut stmt =
+            self.statement_with_object(id, timestamp, "progressed", object, None, &[], false);
+        if let Some(obj) = stmt.as_object_mut() {
+            let mut context = obj
+                .remove("context")
+                .unwrap_or_else(|| Value::Object(Map::new()));
+            push_context_activity(&mut context, "parent", &self.activity_id);
+            obj.insert("context".into(), context);
+        }
+        stmt
     }
 
     /// Build an `answered` statement.
@@ -329,5 +367,68 @@ fn push_extension(context: &mut Value, key: &str, value: Value) {
     }
     if let Some(extensions) = extensions.as_object_mut() {
         extensions.entry(key.to_string()).or_insert(value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::StatementContext;
+    use crate::flavor::Flavor;
+
+    #[test]
+    fn m43_s5_launched_and_progressed_statement_shapes() {
+        let ctx = StatementContext {
+            flavor: Flavor::Xapi,
+            actor: json!({
+                "objectType": "Agent",
+                "name": "Ada",
+                "mbox": "mailto:ada@example.com"
+            }),
+            activity_id: "https://example.org/courses/c1/".into(),
+            activity_name: "Safety 101".into(),
+            registration: Some("reg-123".into()),
+            context_template: None,
+            mastery_score: None,
+            language: Some("fr-FR".into()),
+        };
+
+        let launched = ctx.launched("stmt-1", "2026-01-01T00:00:00Z");
+        assert_eq!(launched["id"], "stmt-1");
+        assert_eq!(launched["timestamp"], "2026-01-01T00:00:00Z");
+        assert_eq!(
+            launched["verb"]["id"],
+            "http://adlnet.gov/expapi/verbs/launched"
+        );
+        assert_eq!(launched["verb"]["display"]["en-US"], "launched");
+        assert_eq!(launched["object"]["id"], "https://example.org/courses/c1/");
+        assert_eq!(
+            launched["object"]["definition"]["name"]["fr-FR"],
+            "Safety 101"
+        );
+        assert_eq!(launched["context"]["registration"], "reg-123");
+
+        let progressed = ctx.progressed("stmt-2", "2026-01-01T00:01:00Z", "s1", "Intro");
+        assert_eq!(progressed["id"], "stmt-2");
+        assert_eq!(
+            progressed["verb"]["id"],
+            "http://adlnet.gov/expapi/verbs/progressed"
+        );
+        assert_eq!(progressed["verb"]["display"]["en-US"], "progressed");
+        assert_eq!(
+            progressed["object"]["id"],
+            "https://example.org/courses/c1/slides/s1"
+        );
+        assert_eq!(progressed["object"]["definition"]["name"]["fr-FR"], "Intro");
+        assert_eq!(
+            progressed["object"]["definition"]["type"],
+            "http://adlnet.gov/expapi/activities/module"
+        );
+        assert_eq!(progressed["context"]["registration"], "reg-123");
+        assert_eq!(
+            progressed["context"]["contextActivities"]["parent"][0]["id"],
+            "https://example.org/courses/c1/"
+        );
     }
 }

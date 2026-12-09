@@ -497,6 +497,7 @@ fn m53_b51_diff_tracks_lms_status_and_groups_poster_and_emphasis() {
         lms_status: crate::LmsStatus::Auto,
         image_quality: None,
         output: None,
+        external_lrs: None,
     });
     assert!(diff(&a, &b).is_empty());
 
@@ -506,6 +507,7 @@ fn m53_b51_diff_tracks_lms_status_and_groups_poster_and_emphasis() {
         lms_status: crate::LmsStatus::PassedFailed,
         image_quality: None,
         output: None,
+        external_lrs: None,
     });
     let lms_changes = sentences(&diff(&a, &b));
     assert!(

@@ -301,6 +301,9 @@ pub struct Prefs {
     /// Preview gallery and picker choices live on the slide when hovering.
     #[serde(default = "default_true")]
     pub preview_choices_on_hover: bool,
+    /// Selected device viewport for in-editor preview.
+    #[serde(default)]
+    pub preview_device: coursecraft_ui_egui::PreviewDevice,
     /// The unit font sizes are shown in: points (default) or pixels.
     #[serde(default)]
     pub text_unit: coursecraft_ui_egui::text_units::TextUnit,
@@ -507,6 +510,7 @@ impl Default for Prefs {
             performance_mode: PerformanceModePref::default(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
+            preview_device: coursecraft_ui_egui::PreviewDevice::default(),
             text_unit: coursecraft_ui_egui::text_units::TextUnit::default(),
             renderer: coursecraft_ui_egui::renderer::RendererPref::default(),
         }
@@ -808,6 +812,31 @@ mod tests {
             std::fs::read_to_string(dir.join("prefs.json"))
                 .expect("read prefs")
                 .contains("\"pixels\"")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m43_s1_prefs_round_trips_preview_device() {
+        use coursecraft_ui_egui::PreviewDevice;
+
+        let dir =
+            std::env::temp_dir().join(format!("coursecraft-prefs-m43s1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        std::fs::write(dir.join("prefs.json"), r#"{"recent": []}"#).expect("write legacy prefs");
+        assert_eq!(load_prefs(&dir).preview_device, PreviewDevice::Desktop);
+
+        let populated = Prefs {
+            preview_device: PreviewDevice::PhonePortrait,
+            ..Prefs::default()
+        };
+        save_prefs(&dir, &populated).expect("save prefs");
+        assert_eq!(
+            load_prefs(&dir).preview_device,
+            PreviewDevice::PhonePortrait
         );
 
         let _ = std::fs::remove_dir_all(&dir);

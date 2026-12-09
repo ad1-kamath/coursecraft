@@ -218,6 +218,7 @@ impl EditorApp {
         editor.set_updates_available(true);
         editor.set_auto_check_updates(prefs.auto_check_updates);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
+        editor.set_preview_device(prefs.preview_device);
         editor.set_text_unit(prefs.text_unit);
         editor.set_renderer(prefs.renderer);
         editor.set_agent_exe_path(
@@ -1435,6 +1436,9 @@ impl EditorApp {
             EditorRequest::SaveText { text, file_name } => {
                 self.save_text(&text, &file_name);
             }
+            EditorRequest::ImportPlayerSettings => {
+                self.import_player_settings();
+            }
             EditorRequest::SaveImage {
                 png,
                 suggested_name,
@@ -1626,6 +1630,11 @@ impl EditorApp {
             EditorRequest::CheckForUpdates => self.check_for_updates(),
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
+            EditorRequest::SetPreviewDevice(device) => {
+                self.prefs.preview_device = device;
+                self.editor.set_preview_device(device);
+                self.save_prefs();
+            }
             EditorRequest::SetTextUnit(unit) => self.set_text_unit(unit),
             EditorRequest::SetRenderer(renderer) => {
                 self.prefs.renderer = renderer;
@@ -1947,6 +1956,55 @@ impl EditorApp {
             self.editor.set_translation_report(
                 coursecraft_ui_egui::translation::import_report_text(&report),
             );
+        }
+    }
+
+    fn import_player_settings(&mut self) {
+        let Some(path) = files::pick_player_preset_file() else {
+            return;
+        };
+        let meta = match std::fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) => {
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read player preset: {error}",
+                    &[("error", &e.to_string())],
+                ));
+                return;
+            }
+        };
+        if meta.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES as u64 {
+            self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                "Player preset exceeds {bytes} bytes",
+                &[(
+                    "bytes",
+                    &coursecraft_course::MAX_PLAYER_PRESET_BYTES.to_string(),
+                )],
+            ));
+            return;
+        }
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) => {
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read player preset: {error}",
+                    &[("error", &e.to_string())],
+                ));
+                return;
+            }
+        };
+        if text.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES {
+            self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                "Player preset exceeds {bytes} bytes",
+                &[(
+                    "bytes",
+                    &coursecraft_course::MAX_PLAYER_PRESET_BYTES.to_string(),
+                )],
+            ));
+            return;
+        }
+        if let Err(err) = self.editor.import_player_json(&text) {
+            self.error_modal = Some(err);
         }
     }
 

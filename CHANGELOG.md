@@ -12,6 +12,18 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Course Map: zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards with Collapse All and Expand All, and lines between scenes where a jump or Next leaves one.
 - Animation and Transition settings panels: the ↘ on the Animations groups and on Transitions › Timing opens them, docked or floating, and View › Panels lists them.
 
+**Preview and player customisation**
+- Preview device sizes and orientations: switch between Desktop, Tablet (landscape/portrait), and Phone (landscape/portrait) with Rotate (remembered in preferences); responsive player layout falls back to Classic on phones.
+- Preview Replay ▾ (`Slide`, `Scene`, `Course` keeping the current subset) and **Edit Slide** to jump directly to the slide being previewed.
+- Player text labels: edit any player chrome string in Course settings › **Text labels** (`course.set_strings`) with search, Reset, live sample preview, and validation warnings if a `{name}` placeholder is dropped.
+- Save and import player presets: **Save Player…** and **Import Player…** (`.ccplayer.json`) in Course settings and the CLI (`coursecraft-cli player export` / `import`), reporting any skipped media or variables and applying in one undo step.
+- External LRS reporting alongside LMS: optionally send xAPI statements (launched, progressed, answered, completed/passed/failed, terminated) to an external LRS alongside SCORM 1.2, SCORM 2004, or Web packages with non-blocking delivery and backoff.
+
+**AI authoring tools**
+- AI › Write: **Insert Text**, **Edit Text** (preserving paragraph styles), and **Summary** slide generation using your configured AI endpoint or desktop CLI agent.
+- AI › Assess: **Quiz** (generates a quiz scene with a wired Results slide) and **Question** (inserts one question slide after the current slide).
+- Dockable **AI** panel (`AI › Agents › AI Panel` and `View › Panels`) for read-only chat with your connected AI source, with session-capped history, optional slide/selection context, **Copy**, and **Insert as Text Box** in one undo step; the web editor draws CLI agent sources disabled with a desktop-only reason.
+
 ## 0.9.2
 
 Audio and video editing, per-clip compression, a closed captions editor, videos that open in their own window, and webcam recording. Thanks to AAPhysics for the media toggle import report.

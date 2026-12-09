@@ -10,6 +10,7 @@ rust-version.workspace = true
 strict-adapters = ["dep:coursecraft-strict-lms"]
 
 [dependencies]
+base64.workspace = true
 coursecraft-course.workspace = true
 coursecraft-logic.workspace = true
 coursecraft-scorm.workspace = true

@@ -2325,6 +2325,46 @@ fn chrome_strings_fall_back_to_english_and_fill_placeholders() {
 }
 
 #[test]
+fn m43_s2_chrome_strings_list_matches_fallback_table() {
+    let course = Course::from_json(HELLO).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for &(key, english) in crate::CHROME_STRINGS {
+        assert!(seen.insert(key), "duplicate CHROME_STRINGS key: {key}");
+        assert_eq!(crate::chrome_string_default(key), Some(english));
+        assert_eq!(course.chrome_string(key), english);
+    }
+    assert_eq!(crate::chrome_string_default("unknown"), None);
+    assert_eq!(course.chrome_string("unknown"), "");
+}
+
+#[test]
+fn m43_s2_validate_warns_when_override_drops_placeholder() {
+    let mut course = Course::from_json(HELLO).unwrap();
+    // Keeping the placeholder emits no warning.
+    course
+        .strings
+        .insert("speedValue".to_owned(), "{n}x".to_owned());
+    let warnings: Vec<_> = course
+        .validate()
+        .into_iter()
+        .filter(|i| i.path == "/strings/speedValue" && i.severity == crate::Severity::Warning)
+        .collect();
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+
+    // Dropping {n} emits a warning at /strings/speedValue.
+    course
+        .strings
+        .insert("speedValue".to_owned(), "Fast".to_owned());
+    let warnings: Vec<_> = course
+        .validate()
+        .into_iter()
+        .filter(|i| i.path == "/strings/speedValue" && i.severity == crate::Severity::Warning)
+        .collect();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].message.contains("{n}"));
+}
+
+#[test]
 fn unsupported_scripts_are_warned_once_per_slide() {
     let mut course = Course::from_json(HELLO).unwrap();
     let slide = &mut course.scenes[0].slides[0];

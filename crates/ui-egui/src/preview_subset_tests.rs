@@ -731,3 +731,196 @@ fn preview_menu_modes_and_bank_and_slide_masters_disabled_reasons() {
         harness.idle_frame();
     }
 }
+
+#[test]
+fn m43_s1_device_frame_sizes_and_scale_math() {
+    use crate::preview::{PreviewDevice, fit_device_frame};
+
+    let avail = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(800.0, 600.0));
+    let (desktop_rect, desktop_scale) = fit_device_frame(PreviewDevice::Desktop, avail);
+    assert_eq!(desktop_rect, avail);
+    assert!((desktop_scale - 1.0).abs() < f32::EPSILON);
+    assert!(!PreviewDevice::Desktop.is_rotatable());
+    assert_eq!(PreviewDevice::Desktop.rotated(), PreviewDevice::Desktop);
+    assert_eq!(PreviewDevice::Desktop.logical_size(), None);
+
+    assert_eq!(
+        PreviewDevice::TabletLandscape.logical_size(),
+        Some(egui::vec2(1024.0, 768.0))
+    );
+    assert_eq!(
+        PreviewDevice::TabletLandscape.rotated(),
+        PreviewDevice::TabletPortrait
+    );
+    assert_eq!(
+        PreviewDevice::TabletPortrait.rotated(),
+        PreviewDevice::TabletLandscape
+    );
+    assert_eq!(
+        PreviewDevice::PhoneLandscape.logical_size(),
+        Some(egui::vec2(844.0, 390.0))
+    );
+    assert_eq!(
+        PreviewDevice::PhoneLandscape.rotated(),
+        PreviewDevice::PhonePortrait
+    );
+    assert_eq!(
+        PreviewDevice::PhonePortrait.rotated(),
+        PreviewDevice::PhoneLandscape
+    );
+
+    let (tablet_rect, tablet_scale) = fit_device_frame(PreviewDevice::TabletLandscape, avail);
+    assert!(tablet_scale <= 1.0);
+    assert!((tablet_rect.center().x - avail.center().x).abs() < 0.1);
+    assert!((tablet_rect.center().y - avail.center().y).abs() < 0.1);
+    assert!(tablet_rect.width() <= avail.width() + 0.1);
+    assert!(tablet_rect.height() <= avail.height() + 0.1);
+
+    let large = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(2000.0, 2000.0));
+    let (phone_rect, phone_scale) = fit_device_frame(PreviewDevice::PhonePortrait, large);
+    assert!((phone_scale - 1.0).abs() < f32::EPSILON);
+    assert_eq!(phone_rect.size(), egui::vec2(390.0, 844.0));
+
+    let zero_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(0.0, 0.0));
+    let (z_rect, z_scale) = fit_device_frame(PreviewDevice::PhonePortrait, zero_rect);
+    assert_eq!(z_rect, egui::Rect::ZERO);
+    assert!((z_scale - 1.0).abs() < f32::EPSILON);
+
+    let nan_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(f32::NAN, 400.0));
+    let (n_rect, n_scale) = fit_device_frame(PreviewDevice::TabletPortrait, nan_rect);
+    assert_eq!(n_rect, egui::Rect::ZERO);
+    assert!((n_scale - 1.0).abs() < f32::EPSILON);
+}
+
+fn two_scene_course() -> Course {
+    let json = r#"{
+        "schema_version": 1,
+        "id": "two-scene-replay-test",
+        "title": "Two Scene Replay Test",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            {
+                "id": "sc1",
+                "title": "Scene One",
+                "slides": [
+                    { "id": "s1", "title": "Slide 1", "duration_ms": 5000, "objects": [] },
+                    { "id": "s2", "title": "Slide 2", "duration_ms": 5000, "objects": [] }
+                ]
+            },
+            {
+                "id": "sc2",
+                "title": "Scene Two",
+                "slides": [
+                    { "id": "s3", "title": "Slide 3", "duration_ms": 5000, "objects": [] },
+                    { "id": "s4", "title": "Slide 4", "duration_ms": 5000, "objects": [] }
+                ]
+            }
+        ]
+    }"#;
+    Course::from_json(json).expect("valid two-scene course")
+}
+
+#[test]
+fn m43_s1_replay_scopes_without_subset() {
+    use crate::preview::{ReplayScope, replay_start_slide};
+
+    let course = two_scene_course();
+    assert_eq!(
+        replay_start_slide(&course, Some("s4"), None, ReplayScope::Slide).as_deref(),
+        Some("s4")
+    );
+    assert_eq!(
+        replay_start_slide(&course, Some("s4"), None, ReplayScope::Scene).as_deref(),
+        Some("s3")
+    );
+    assert_eq!(
+        replay_start_slide(&course, Some("s4"), None, ReplayScope::Course).as_deref(),
+        Some("s1")
+    );
+
+    let mut preview = Preview::new_from_slide(&course, "s4");
+    preview.restart_scope(ReplayScope::Slide);
+    let cur = preview
+        .state
+        .as_ref()
+        .and_then(|st| coursecraft_logic::Player::resume(&preview.course, st.clone()).ok())
+        .and_then(|p| p.current_slide().map(|s| s.id.clone()));
+    assert_eq!(cur.as_deref(), Some("s4"));
+
+    preview.restart_scope(ReplayScope::Scene);
+    let cur = preview
+        .state
+        .as_ref()
+        .and_then(|st| coursecraft_logic::Player::resume(&preview.course, st.clone()).ok())
+        .and_then(|p| p.current_slide().map(|s| s.id.clone()));
+    assert_eq!(cur.as_deref(), Some("s3"));
+
+    preview.restart_scope(ReplayScope::Course);
+    let cur = preview
+        .state
+        .as_ref()
+        .and_then(|st| coursecraft_logic::Player::resume(&preview.course, st.clone()).ok())
+        .and_then(|p| p.current_slide().map(|s| s.id.clone()));
+    assert_eq!(cur.as_deref(), Some("s1"));
+}
+
+#[test]
+fn m43_s1_replay_scopes_preserve_subset() {
+    use crate::preview::{ReplayScope, replay_start_slide};
+
+    let course = two_scene_course();
+    let subset = vec!["s2".to_owned(), "s3".to_owned(), "s4".to_owned()];
+
+    assert_eq!(
+        replay_start_slide(&course, Some("s4"), Some(&subset), ReplayScope::Slide).as_deref(),
+        Some("s4")
+    );
+    assert_eq!(
+        replay_start_slide(&course, Some("s4"), Some(&subset), ReplayScope::Scene).as_deref(),
+        Some("s3")
+    );
+    assert_eq!(
+        replay_start_slide(&course, Some("s4"), Some(&subset), ReplayScope::Course).as_deref(),
+        Some("s2")
+    );
+
+    let mut preview = Preview::new_subset(&course, Some(&subset));
+    assert!(preview.is_partial_preview());
+    preview.restart_scope(ReplayScope::Course);
+    assert!(preview.is_partial_preview());
+}
+
+#[test]
+fn m43_s1_edit_slide_closes_preview_and_selects_current_slide() {
+    let mut course = two_scene_course();
+    course.scenes[0].slides[0]
+        .triggers
+        .push(coursecraft_course::Trigger {
+            action: coursecraft_course::Action::JumpToSlide {
+                target: coursecraft_course::SlideTarget::Id("s2".into()),
+            },
+            when: coursecraft_course::Event::TimelineStarts { layer: None },
+            condition: None,
+            disabled: false,
+        });
+    let mut harness = TestHarness::new(course);
+    harness.editor.ui.story_view = true;
+    harness.editor.ui.slides_scrolled_to = Some("s1".into());
+    harness.editor.open_preview_at(None);
+    harness.idle_frame();
+
+    let preview = harness.editor.preview.as_ref().expect("preview open");
+    let st = preview.state.as_ref().expect("player state");
+    assert_eq!(st.slide, 1, "should have jumped to s2");
+
+    let edit_pos = harness.find_text("Edit Slide").expect("Edit Slide button");
+    harness.click_at(edit_pos);
+
+    assert!(
+        harness.editor.preview.is_none(),
+        "Edit Slide must close preview"
+    );
+    assert_eq!(harness.editor.selection.slide, "s2");
+    assert!(!harness.editor.ui.story_view);
+    assert!(harness.editor.ui.slides_scrolled_to.is_none());
+}

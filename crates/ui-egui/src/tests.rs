@@ -12877,6 +12877,7 @@ fn choosing_a_provider_fills_only_the_base_url() {
 fn test_connection_emits_a_small_chat_request() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_automation_available(true);
     harness.editor.set_ai_config(Some(ai_config()));
     harness.editor.open_ai_settings();
     harness.idle_frame();
@@ -12905,6 +12906,7 @@ fn test_connection_emits_a_small_chat_request() {
 fn choosing_claude_code_shows_its_status_and_test_connection() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_automation_available(true);
     harness.editor.set_ai_config(Some(ai_config()));
     harness.editor.open_ai_settings();
     harness.idle_frame();
@@ -12942,6 +12944,7 @@ fn choosing_claude_code_shows_its_status_and_test_connection() {
 fn a_test_result_shows_the_host_or_the_error() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_automation_available(true);
     harness.editor.set_ai_config(Some(ai_config()));
     harness.editor.open_ai_settings();
     harness.idle_frame();
@@ -12982,6 +12985,7 @@ fn a_test_result_shows_the_host_or_the_error() {
 fn save_stores_the_settings_and_remove_clears_them() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_automation_available(true);
     harness.editor.set_ai_config(Some(ai_config()));
     harness.editor.open_ai_settings();
     harness.idle_frame();
@@ -13024,6 +13028,7 @@ fn save_stores_the_settings_and_remove_clears_them() {
 fn escape_closes_ai_settings_and_discards_edits() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_automation_available(true);
     harness.editor.set_ai_config(Some(ai_config()));
     harness.editor.open_ai_settings();
     harness.idle_frame();
@@ -13040,6 +13045,7 @@ fn escape_closes_ai_settings_and_discards_edits() {
 fn ai_settings_fields_take_the_keyboard_away_from_the_canvas() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
+    harness.editor.set_automation_available(true);
     harness.editor.set_ai_config(Some(ai_config()));
     harness.editor.open_ai_settings();
     harness.idle_frame();

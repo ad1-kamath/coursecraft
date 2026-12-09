@@ -52,6 +52,7 @@ pub enum Section {
     Outline,
     Animations,
     Transition,
+    AiChat,
 }
 
 impl Section {
@@ -72,6 +73,7 @@ impl Section {
             Section::Outline => "Outline",
             Section::Animations => "Animations",
             Section::Transition => "Transition",
+            Section::AiChat => "AI Chat",
         }
     }
 
@@ -85,6 +87,7 @@ impl Section {
             Section::Fill | Section::Outline => Panel::ShapeStyle,
             Section::Animations => Panel::Animation,
             Section::Transition => Panel::Transition,
+            Section::AiChat => Panel::Ai,
         }
     }
 }
@@ -110,7 +113,8 @@ pub fn family(panel: Panel) -> Family {
         | Panel::SizePosition
         | Panel::ShapeStyle
         | Panel::Animation
-        | Panel::Transition => Family::Settings,
+        | Panel::Transition
+        | Panel::Ai => Family::Settings,
     }
 }
 
@@ -124,6 +128,7 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         Panel::ShapeStyle => &[Section::Fill, Section::Outline],
         Panel::Animation => &[Section::Animations],
         Panel::Transition => &[Section::Transition],
+        Panel::Ai => &[Section::AiChat],
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -182,6 +187,7 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
+            | Panel::Ai
     )
 }
 
@@ -239,6 +245,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::ShapeStyle => crate::properties::show_shape_style_panel(editor, ui),
         Panel::Animation => crate::properties::show_animation_panel(editor, ui),
         Panel::Transition => crate::properties::show_transition_panel(editor, ui),
+        Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline

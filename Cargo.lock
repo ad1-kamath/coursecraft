@@ -1263,6 +1263,7 @@ dependencies = [
 name = "coursecraft-lms"
 version = "0.9.2"
 dependencies = [
+ "base64 0.23.1",
  "coursecraft-course",
  "coursecraft-lms",
  "coursecraft-logic",

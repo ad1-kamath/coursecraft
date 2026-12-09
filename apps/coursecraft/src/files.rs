@@ -1380,6 +1380,28 @@ pub fn pick_image_save_file(default_name: &str) -> Option<PathBuf> {
 /// course report. The filter follows `default_name`'s extension (`.md`,
 /// `.json`), which is added back if the author removes it.
 pub fn pick_text_save_file(default_name: &str) -> Option<PathBuf> {
+    if default_name.ends_with(".ccplayer.json") {
+        return rfd::FileDialog::new()
+            .add_filter(
+                "CourseCraft Player (*.ccplayer.json)",
+                &["ccplayer.json", "json"],
+            )
+            .set_file_name(default_name)
+            .save_file()
+            .map(|mut path| {
+                let lower = path.to_string_lossy().to_ascii_lowercase();
+                if !lower.ends_with(".ccplayer.json") && path.extension().is_none() {
+                    let stem = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if !stem.is_empty() {
+                        path.set_file_name(format!("{stem}.ccplayer.json"));
+                    }
+                }
+                path
+            });
+    }
     let ext = Path::new(default_name)
         .extension()
         .and_then(|e| e.to_str())
@@ -1400,6 +1422,18 @@ pub fn pick_text_save_file(default_name: &str) -> Option<PathBuf> {
             }
             path
         })
+}
+
+/// Open a native file picker for a `.ccplayer.json` player preset file.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_player_preset_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter(
+            "CourseCraft Player (*.ccplayer.json)",
+            &["ccplayer.json", "json"],
+        )
+        .pick_file()
 }
 
 /// Open a native save dialog for a media file taken out of the course.

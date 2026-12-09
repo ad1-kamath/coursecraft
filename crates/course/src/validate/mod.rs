@@ -429,6 +429,19 @@ impl Course {
         if !cx.skip_warnings {
             check_course_results(self, cx);
             check_unknown_variable_refs(self, cx);
+            if let Some(lrs) = self
+                .editor
+                .last_publish
+                .as_ref()
+                .and_then(|p| p.external_lrs.as_ref())
+                && lrs.enabled
+                && let Some(reason) = lrs.validation_problem()
+            {
+                cx.warn_at(
+                    "editor/last_publish/external_lrs",
+                    format!("External LRS reporting will be skipped at publish: {reason}."),
+                );
+            }
             if !cx.should_stop() {
                 cx.issues
                     .extend(crate::logic_guard::check_logic_guard(self));
@@ -472,11 +485,25 @@ impl Course {
         }
         if !cx.skip_warnings && !self.strings.is_empty() {
             cx.with_field("strings", |cx| {
-                for key in self.strings.keys() {
-                    if !crate::CHROME_STRINGS.iter().any(|(k, _)| k == key) {
-                        cx.with_key(key.as_str(), |cx| {
-                            cx.warn(format!("unknown player string key {key:?}"));
-                        });
+                for (key, value) in &self.strings {
+                    match crate::chrome_string_default(key) {
+                        None => {
+                            cx.with_key(key.as_str(), |cx| {
+                                cx.warn(format!("unknown player string key {key:?}"));
+                            });
+                        }
+                        Some(default_english) => {
+                            let present = crate::placeholders(value);
+                            for token in crate::placeholders(default_english) {
+                                if !present.contains(&token) {
+                                    cx.with_key(key.as_str(), |cx| {
+                                        cx.warn(format!(
+                                            "player string override drops placeholder {{{token}}}"
+                                        ));
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             });

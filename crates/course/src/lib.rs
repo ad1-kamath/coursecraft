@@ -95,51 +95,55 @@ pub use model::{
     CellBorders, Choice, ChromeMode, CmpOp, Color, CompletionStatus, Condition, ConnectorStyle,
     Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE, DEFAULT_TIMER_DURATION_MS, DashStyle,
     Direction, DragItem, DragSpec, Easing, EditorSettings, Emphasis, EmphasisEffect, Event,
-    FRAME_THICKNESS_RANGE, FillStyle, FontFace, FontStyle, FrameKind, GlossaryEntry, Glow, Glue,
-    GradientStop, Group, Guide, HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING,
-    ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind,
-    LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd,
-    LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES,
-    MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
-    MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING,
-    MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
-    MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT,
-    MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS,
-    MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES, MAX_TIMELINE_DURATION_MS,
-    MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS,
-    MOTION_CURVE_STEPS, MarkerIcon, MatchPair, MediaCompression, MeterStyle, MotionPath,
-    NamedTextStyle, NavMode, NextRequirement, NumberScheme, Object, ObjectKind, Orientation,
-    Outline, PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT,
-    PaletteColor, Paragraph, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust,
-    PictureFillMode, PictureFrame, PlayerLayout, PlayerSettings, PlayerTheme, Point,
-    PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings, QuizTracking,
-    RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection,
-    Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
-    SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode,
-    SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue,
-    SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef, StateExtra,
-    StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION,
-    TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection, TextInsets, TextRun,
-    TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition,
-    TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource,
-    VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
-    clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed, clamp_opacity,
-    clamp_panel_offset, clamp_soft_edge, d500, d1000, default_accent_color,
+    ExternalLrsSettings, FRAME_THICKNESS_RANGE, FillStyle, FontFace, FontStyle, FrameKind,
+    GlossaryEntry, Glow, Glue, GradientStop, Group, Guide, HotspotRegion, HotspotShape,
+    ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground,
+    IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR,
+    LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd, LineHeight, LineJoin, Link, ListKind,
+    LmsStatus, MAX_CELL_MARGIN, MAX_CUES, MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT,
+    MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS,
+    MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH,
+    MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR,
+    MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET,
+    MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS, MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE,
+    MAX_TEXT_STYLES, MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS,
+    MIN_IMAGE_QUALITY, MIN_LETTER_SPACING, MIN_RADIO_OPTIONS, MOTION_CURVE_STEPS, MarkerIcon,
+    MatchPair, MediaCompression, MeterStyle, MotionPath, NamedTextStyle, NavMode, NextRequirement,
+    NumberScheme, Object, ObjectKind, Orientation, Outline, PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS,
+    PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor, Paragraph, Path, PathPoint, PathStyle,
+    PathSubpath, PictureAdjust, PictureFillMode, PictureFrame, PlayerLayout, PlayerSettings,
+    PlayerTheme, Point, PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings,
+    QuizTracking, RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor,
+    Rect, Reflection, Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION,
+    SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring,
+    ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide,
+    SlideCue, SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef,
+    StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS,
+    TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection,
+    TextInsets, TextRun, TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings,
+    Transition, TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind,
+    ValueSource, VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
+    chrome_string_default, clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed,
+    clamp_opacity, clamp_panel_offset, clamp_soft_edge, d500, d1000, default_accent_color,
     default_background_color, default_bar_color, default_bar_text_color, default_theme_font,
     default_theme_text_color, effective_weight, fill, format_timer_text, icon_fill, icon_padding,
     is_image_src, is_language_tag_valid, is_safe_media_path, is_timer_remaining_variable_on,
     is_valid_link_url, is_valid_trigger_key, is_valid_web_entry, is_valid_web_folder_path,
     is_valid_web_url, nearest_weight, normalize_rotation, normalize_table_fractions,
-    normalize_web_url, normalize_weight, path_frame_and_points, run_weight, safe_clamp,
-    safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
-    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
-    timer_remaining_seconds, timer_remaining_variable, web_folder_within_caps,
+    normalize_web_url, normalize_weight, path_frame_and_points, placeholders, run_weight,
+    safe_clamp, safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues,
+    table_cell_is_visible, table_cell_owners, table_fraction_offsets,
+    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable,
+    web_folder_within_caps,
 };
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,
     OutlineProblem, OutlineQuestion, OutlineScene, OutlineSlide, outline_from_markdown,
 };
-pub use player_settings::{PlayerOverrideField, PlayerOverrideUse};
+pub use player_settings::{
+    MAX_PLAYER_PRESET_BYTES, PLAYER_PRESET_VERSION, PlayerOverrideField, PlayerOverrideUse,
+    PlayerPreset,
+};
 pub use shapes::{
     AdjustSpec, SHAPE_CATALOG, ShapeCategory, ShapeInfo, adjust_defaults, adjust_spec,
     clamp_adjust, shape_allows_text, shape_info, shape_is_adjustable, shape_kind_for_ooxml,
@@ -530,11 +534,7 @@ impl Course {
         self.strings
             .get(key)
             .map(String::as_str)
-            .or_else(|| {
-                CHROME_STRINGS
-                    .iter()
-                    .find_map(|&(k, v)| if k == key { Some(v) } else { None })
-            })
+            .or_else(|| chrome_string_default(key))
             .unwrap_or_default()
     }
 

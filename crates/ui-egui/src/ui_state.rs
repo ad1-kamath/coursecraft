@@ -7,15 +7,15 @@
 //! state in one assignment (`self.ui.course = CourseUiState::default()`).
 
 use crate::{
-    AiSettingsState, AltTextState, CaptionsState, CourseMapState, CourseSettingsState,
-    DocumentDialogState, ElevenLabsState, ExportJobView, InspectorTab, LayerSettingsState,
-    LayersState, PropertiesState, PublishState, QuestionState, ReviewFormat, ReviewOptionsView,
-    SpeechSource, SpeechState, StatesState, ThemeDialogState, TimelineState, TranslateState,
-    TriggerFormState, TriggersState, VariablesState, anim_preview, audio_editor, canvas,
-    captions_editor, clipboard, command_search, doc_tabs, dock, file_page, find, focus_order,
-    format_painter, hover_preview, insert_text, media_library, panels, preferences,
-    record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog, slides, snap,
-    spell_check, version_history, video_editor,
+    AiAssessState, AiPanelState, AiSettingsState, AiWriteState, AltTextState, CaptionsState,
+    CourseMapState, CourseSettingsState, DocumentDialogState, ElevenLabsState, ExportJobView,
+    InspectorTab, LayerSettingsState, LayersState, PropertiesState, PublishState, QuestionState,
+    ReviewFormat, ReviewOptionsView, SpeechSource, SpeechState, StatesState, ThemeDialogState,
+    TimelineState, TranslateState, TriggerFormState, TriggersState, VariablesState, anim_preview,
+    audio_editor, canvas, captions_editor, clipboard, command_search, doc_tabs, dock, file_page,
+    find, focus_order, format_painter, hover_preview, insert_text, media_library, panels,
+    preferences, record_narration, record_webcam, report, ribbon, rulers, slide_size_dialog,
+    slides, snap, spell_check, version_history, video_editor,
 };
 use coursecraft_course::{Course, FontStyle, ShapeKind, shape_label};
 
@@ -562,6 +562,10 @@ pub struct CourseUiState {
     pub theme_dialog: ThemeDialogState,
     /// Suggest Alt Text window and the inspector's one-image request.
     pub alt: AltTextState,
+    /// AI Write dialogs (Insert Text, Edit Text).
+    pub ai_write: AiWriteState,
+    /// AI Assess dialogs (Quiz, Question).
+    pub ai_assess: AiAssessState,
     /// Captions from audio window.
     pub captions: CaptionsState,
     /// Narration from text window.
@@ -704,6 +708,8 @@ impl Default for CourseUiState {
             outline_last_first_slide: None,
             outline_warning: None,
             document: DocumentDialogState::default(),
+            ai_write: AiWriteState::default(),
+            ai_assess: AiAssessState::default(),
             find: find::FindState::default(),
             spell_check: spell_check::SpellingState::default(),
             spell_ignored: Vec::new(),
@@ -821,6 +827,8 @@ pub struct UiState {
     pub prefs: preferences::PrefsState,
     /// Optional AI endpoint settings and the test-connection status.
     pub ai: AiSettingsState,
+    /// Session-persistent AI chat panel state.
+    pub ai_panel: AiPanelState,
     /// ElevenLabs settings, model list, voice list and paste lookup.
     pub elevenlabs: ElevenLabsState,
     /// Which service makes narration. Remembered between windows.
@@ -850,6 +858,8 @@ pub struct UiState {
     pub current_coach_mark: Option<u8>,
     /// Remembered non-fullscreen preview window size for the current session.
     pub preview_size: Option<egui::Vec2>,
+    /// Selected device viewport size/orientation for in-editor preview.
+    pub preview_device: crate::PreviewDevice,
     pub bottom_tab: crate::BottomTab,
     /// Video width picked in the export dialog (1280 or 1920).
     pub export_width: u32,
@@ -918,6 +928,7 @@ impl Default for UiState {
             course: CourseUiState::default(),
             prefs: preferences::PrefsState::default(),
             ai: AiSettingsState::default(),
+            ai_panel: AiPanelState::default(),
             elevenlabs: ElevenLabsState::default(),
             speech_source: SpeechSource::default(),
             system_voices: crate::system_voice::SystemVoicesState::default(),
@@ -933,6 +944,7 @@ impl Default for UiState {
             coach_marks_done: true,
             current_coach_mark: None,
             preview_size: None,
+            preview_device: crate::PreviewDevice::Desktop,
             bottom_tab: crate::BottomTab::Timeline,
             export_width: 1280,
             export_fps: 30,

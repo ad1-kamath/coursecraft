@@ -284,6 +284,11 @@ pub(crate) struct EditorApp {
     pub(crate) document_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) document_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
+    /// Chosen `.ccplayer.json` preset bytes in the browser.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) player_preset_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) player_preset_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
     /// Chosen `.ccraft` or `course.json` bytes in the browser.
     #[cfg(target_arch = "wasm32")]
     pub(crate) project_open_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
@@ -1186,93 +1191,7 @@ impl EditorApp {
 
         #[cfg(target_arch = "wasm32")]
         {
-            while let Ok((name, bytes)) = self.project_open_rx.try_recv() {
-                self.open_web_project_bytes(&name, &bytes);
-            }
-
-            while let Ok((name, bytes)) = self.pptx_import_rx.try_recv() {
-                let title = std::path::Path::new(&name)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Imported course");
-                self.finish_import_pptx(&bytes, title);
-            }
-
-            while let Ok((name, bytes)) = self.scorm_import_rx.try_recv() {
-                let title = std::path::Path::new(&name)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Imported course");
-                self.finish_import_scorm(&bytes, title);
-            }
-
-            while let Ok((name, bytes)) = self.document_rx.try_recv() {
-                self.apply_document_file(&name, &bytes);
-            }
-
-            while let Ok((name, bytes)) = self.background_audio_rx.try_recv() {
-                self.editor.import_background_audio(&name, &bytes);
-            }
-
-            while let Ok(msg) = self.import_rx.try_recv() {
-                let Some((name, bytes)) = web_state::resolve_web_import_msg(&mut self.editor, msg)
-                else {
-                    continue;
-                };
-                let lower = name.to_ascii_lowercase();
-                if lower.ends_with(".ccraft") {
-                    if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
-                        web_state::WebPendingAction::OpenDroppedProject,
-                        name,
-                        bytes,
-                        self.editor.session.revision,
-                    ) {
-                        self.open_web_project_bytes(&name, &bytes);
-                    }
-                } else if lower.ends_with(".pptx") {
-                    if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
-                        web_state::WebPendingAction::ImportDroppedPptx,
-                        name,
-                        bytes,
-                        self.editor.session.revision,
-                    ) {
-                        let title = std::path::Path::new(&name)
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("Imported course");
-                        self.finish_import_pptx(&bytes, title);
-                    }
-                } else if lower.ends_with(".zip")
-                    && coursecraft_scorm_import::looks_like_scorm(&bytes)
-                {
-                    if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
-                        web_state::WebPendingAction::ImportDroppedScorm,
-                        name,
-                        bytes,
-                        self.editor.session.revision,
-                    ) {
-                        let title = std::path::Path::new(&name)
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("Imported course");
-                        self.finish_import_scorm(&bytes, title);
-                    }
-                } else if lower.ends_with(".ttf") || lower.ends_with(".otf") {
-                    self.editor.import_font(&name, &bytes);
-                } else if lower.ends_with(".mp3")
-                    || lower.ends_with(".wav")
-                    || lower.ends_with(".ogg")
-                    || lower.ends_with(".m4a")
-                {
-                    self.editor.import_audio(&name, &bytes);
-                } else if lower.ends_with(".mp4") || lower.ends_with(".webm") {
-                    self.editor.import_video(&name, &bytes);
-                } else if lower.ends_with(".lottie") || lower.ends_with(".json") {
-                    self.editor.import_lottie(&name, &bytes);
-                } else {
-                    self.editor.import_image(&name, &bytes);
-                }
-            }
+            self.drain_web_channels();
 
             let dropped_files = ui.ctx().input(|i| i.raw.dropped_files.clone());
             for file in dropped_files {
@@ -1387,6 +1306,9 @@ impl EditorApp {
                                 ctx.request_repaint();
                             }
                         });
+                    }
+                    EditorRequest::ImportPlayerSettings => {
+                        self.pick_player_preset_web(ui.ctx());
                     }
                     EditorRequest::PickVideo => {
                         let tx = self.import_tx.clone();
@@ -1592,6 +1514,10 @@ impl EditorApp {
                             }
                         }
                     }
+                    EditorRequest::SetPreviewDevice(device) => {
+                        self.editor.set_preview_device(device);
+                        wasm_app::persist_web_preview_device(device);
+                    }
                     EditorRequest::SetRecentCommands(_)
                     | EditorRequest::SetPreviewOnHover(_)
                     | EditorRequest::SetTextUnit(_) => {}
@@ -1713,6 +1639,147 @@ pub(crate) fn into_arc_media(media: Vec<(String, Vec<u8>)>) -> Vec<(String, std:
 
 #[cfg(target_arch = "wasm32")]
 impl EditorApp {
+    /// Drain completed browser file-picker and drag-and-drop channels.
+    fn drain_web_channels(&mut self) {
+        while let Ok((name, bytes)) = self.project_open_rx.try_recv() {
+            self.open_web_project_bytes(&name, &bytes);
+        }
+
+        while let Ok((name, bytes)) = self.pptx_import_rx.try_recv() {
+            let title = std::path::Path::new(&name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Imported course");
+            self.finish_import_pptx(&bytes, title);
+        }
+
+        while let Ok((name, bytes)) = self.scorm_import_rx.try_recv() {
+            let title = std::path::Path::new(&name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Imported course");
+            self.finish_import_scorm(&bytes, title);
+        }
+
+        while let Ok((name, bytes)) = self.document_rx.try_recv() {
+            self.apply_document_file(&name, &bytes);
+        }
+
+        while let Ok((_name, bytes)) = self.player_preset_rx.try_recv() {
+            self.apply_player_preset_bytes(bytes);
+        }
+
+        while let Ok((name, bytes)) = self.background_audio_rx.try_recv() {
+            self.editor.import_background_audio(&name, &bytes);
+        }
+
+        while let Ok(msg) = self.import_rx.try_recv() {
+            let Some((name, bytes)) = web_state::resolve_web_import_msg(&mut self.editor, msg)
+            else {
+                continue;
+            };
+            let lower = name.to_ascii_lowercase();
+            if lower.ends_with(".ccraft") {
+                if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
+                    web_state::WebPendingAction::OpenDroppedProject,
+                    name,
+                    bytes,
+                    self.editor.session.revision,
+                ) {
+                    self.open_web_project_bytes(&name, &bytes);
+                }
+            } else if lower.ends_with(".pptx") {
+                if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
+                    web_state::WebPendingAction::ImportDroppedPptx,
+                    name,
+                    bytes,
+                    self.editor.session.revision,
+                ) {
+                    let title = std::path::Path::new(&name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Imported course");
+                    self.finish_import_pptx(&bytes, title);
+                }
+            } else if lower.ends_with(".zip") && coursecraft_scorm_import::looks_like_scorm(&bytes)
+            {
+                if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(
+                    web_state::WebPendingAction::ImportDroppedScorm,
+                    name,
+                    bytes,
+                    self.editor.session.revision,
+                ) {
+                    let title = std::path::Path::new(&name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Imported course");
+                    self.finish_import_scorm(&bytes, title);
+                }
+            } else if lower.ends_with(".ttf") || lower.ends_with(".otf") {
+                self.editor.import_font(&name, &bytes);
+            } else if lower.ends_with(".mp3")
+                || lower.ends_with(".wav")
+                || lower.ends_with(".ogg")
+                || lower.ends_with(".m4a")
+            {
+                self.editor.import_audio(&name, &bytes);
+            } else if lower.ends_with(".mp4") || lower.ends_with(".webm") {
+                self.editor.import_video(&name, &bytes);
+            } else if lower.ends_with(".lottie") || lower.ends_with(".json") {
+                self.editor.import_lottie(&name, &bytes);
+            } else {
+                self.editor.import_image(&name, &bytes);
+            }
+        }
+    }
+
+    /// Open the browser file picker for a `.ccplayer.json` preset.
+    fn pick_player_preset_web(&self, ctx: &egui::Context) {
+        let tx = self.player_preset_tx.clone();
+        let ctx = ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let file = rfd::AsyncFileDialog::new()
+                .add_filter("CourseCraft Player", &["ccplayer.json", "json"])
+                .pick_file()
+                .await;
+            if let Some(file) = file {
+                let name = file.file_name();
+                let bytes = file.read().await;
+                let _ = tx.send((name, bytes));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Validate and apply a `.ccplayer.json` preset chosen in the browser.
+    fn apply_player_preset_bytes(&mut self, bytes: Vec<u8>) {
+        if bytes.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES {
+            self.editor
+                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                    "Player preset exceeds {bytes} bytes",
+                    &[(
+                        "bytes",
+                        &coursecraft_course::MAX_PLAYER_PRESET_BYTES.to_string(),
+                    )],
+                ));
+            return;
+        }
+        match String::from_utf8(bytes) {
+            Ok(text) => {
+                if let Err(err) = self.editor.import_player_json(&text) {
+                    self.editor.set_status(err);
+                }
+            }
+            Err(e) => {
+                self.editor
+                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                        "Player preset is not valid UTF-8: {error}",
+                        &[("error", &e.to_string())],
+                    ));
+            }
+        }
+    }
+
     /// Download the media entry `src` from the browser.
     fn web_export_media(&mut self, src: &str) {
         let Some(bytes) = self.editor.media_get(src).map(std::sync::Arc::clone) else {

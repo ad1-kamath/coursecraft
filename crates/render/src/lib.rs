@@ -184,7 +184,9 @@ pub use path_geometry::{
     flatten as flatten_path, line_end_size, path_closest, path_contains, path_distance, path_mesh,
     route_connector,
 };
-pub use player_frame::{FrameOutput, PlayerFrame, show_loading, show_loading_text};
+pub use player_frame::{
+    FrameOutput, PlayerFrame, layout_docks_sidebar, show_loading, show_loading_text,
+};
 pub use shape_fill::{
     StrokeJoin, even_odd_area, fill_contours, stroke_contours, stroke_contours_pattern,
     stroke_contours_with_join, stroke_path, stroke_path_pattern, stroke_path_with_join,

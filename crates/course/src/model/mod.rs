@@ -58,12 +58,13 @@ pub use triggers::{
 };
 pub use types::{
     BACKGROUND_AUDIO_ID, BUILTIN_STATES, BackgroundAudio, BankDraw, BaseSlideView, CHROME_STRINGS,
-    Course, CropRect, EditorSettings, FontFace, FontStyle, GlossaryEntry, Group, Guide, Layer,
-    LmsStatus, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MIN_IMAGE_QUALITY, NavMode, NextRequirement,
-    PlayerLayout, PlayerSettings, PublishSettings, QuestionBank, QuizSettings, QuizTracking, Rect,
-    Resource, ResourceTarget, RevisitMode, SCHEMA_VERSION, Scene, SeekMode, SeekbarBehaviour, Size,
-    Slide, SlideCue, SlidePlayerOverrides, SlidesViewedTracking, TrackingSettings, Transition,
-    TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef, fill,
-    is_language_tag_valid, is_valid_trigger_key, script_unsupported,
+    Course, CropRect, EditorSettings, ExternalLrsSettings, FontFace, FontStyle, GlossaryEntry,
+    Group, Guide, Layer, LmsStatus, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MIN_IMAGE_QUALITY,
+    NavMode, NextRequirement, PlayerLayout, PlayerSettings, PublishSettings, QuestionBank,
+    QuizSettings, QuizTracking, Rect, Resource, ResourceTarget, RevisitMode, SCHEMA_VERSION, Scene,
+    SeekMode, SeekbarBehaviour, Size, Slide, SlideCue, SlidePlayerOverrides, SlidesViewedTracking,
+    TrackingSettings, Transition, TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind,
+    VariableDef, chrome_string_default, fill, is_language_tag_valid, is_valid_trigger_key,
+    placeholders, script_unsupported,
 };
 pub use web_url::normalize_web_url;

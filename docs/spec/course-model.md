@@ -919,7 +919,7 @@ Deleting things cleans up what pointed at them, in the same undo step. `object.d
 
 `language` is an optional BCP 47 tag with a deliberately simple syntax check: hyphen-separated ASCII alphanumeric subtags, the first 2–8 letters long. The web player copies it to `<html lang>`; a missing tag means `en`. Course Settings edits it, and `course.update {"language": string|null}` writes or clears it; an invalid tag is refused.
 
-`strings` overrides the player's own text, keyed by `CHROME_STRINGS` in `coursecraft-course`. Every learner-facing string the player paints itself lives in that table (navigation and drawer tooltips, the completion card, loading, fill-in and matching placeholders, screen-reader labels and hints, and live-region announcements). Unknown keys are a validation warning. `Course::chrome_string(key)` returns the override or the English default, and `fill(template, args)` substitutes `{name}` placeholders.
+`strings` overrides the player's own text, keyed by `CHROME_STRINGS` in `coursecraft-course`. Every learner-facing string the player paints itself lives in that table (navigation and drawer tooltips, the completion card, loading, fill-in and matching placeholders, screen-reader labels and hints, and live-region announcements). Unknown keys are a validation warning, and an override that drops a `{name}` placeholder present in the English default also emits a validation warning at `/strings/{key}`. `course.set_strings` sets or clears overrides atomically (clearing keys set to `null`, empty/whitespace, or the English default). `Course::chrome_string(key)` returns the override or the English default, and `fill(template, args)` substitutes `{name}` placeholders.
 
 XLIFF 1.2 export walks every learner-visible field: course, scene and slide titles, slide notes, object text (runs as `<g>` groups), table cell text, button labels, image alt text, descriptions, state text, question prompts, choices, accepted answers and matching pairs, plus every chrome string. **String variables are not exported**, because triggers can compare them; translating one would change play-time behaviour. Import refuses units whose `%var%` references or chrome `{name}` placeholders changed, and refuses a result that fails validation. Translated text outside Latin, Greek and Cyrillic is reported because the bundled font cannot draw it; right-to-left and complex shaping are not supported.
 
@@ -929,12 +929,13 @@ Any breaking change bumps `SCHEMA_VERSION` and ships a migration in `coursecraft
 
 ## Editor publish settings
 
-`editor.last_publish` is optional and omitted when unset. It stores `{standard, lms_status?, output?, image_quality?}`:
+`editor.last_publish` is optional and omitted when unset. It stores `{standard, lms_status?, output?, image_quality?, external_lrs?}`:
 
 - `standard`: last chosen publish target (`"scorm12"`, `"scorm2004"`, `"cmi5"`, `"xapi"`, `"lti"`, `"web"`).
 - `lms_status` (optional, default `"auto"`, omitted when default): how SCORM 1.2 maps runtime completion (`Passed`, `Failed`, `Completed`, `Incomplete`) to `cmi.core.lesson_status` (`"auto"`, `"auto_keep_completed"`, `"passed_incomplete"`, `"passed_failed"`, `"completed_incomplete"`, `"completed_failed"`). `"auto"` lets a failed quiz show as `failed` even after `completed`; `"auto_keep_completed"` reports the same values but keeps a reported `completed` (see `docs/spec/triggers.md`). Ignored by SCORM 2004, cmi5, xAPI, LTI, and Web.
 - `output` (optional, omitted when unset): the output quality publish writes pictures, video and audio at. Described below.
 - `image_quality` (legacy: read, never written; `10..=100`): the JPEG quality older files re-encoded pictures at. When `output` is unset, it loads as a Custom `output` with `pictures` `{"codec": "jpeg", "quality": <image_quality>, "max_side": "original"}` and video and audio `original`. Setting `output` (with `course.set_publish_settings`) drops it.
+- `external_lrs` (optional, omitted when unset or default): `{enabled, endpoint?, key?, secret?, activity_id_base?}` for sending xAPI statements to an external LRS alongside SCORM 1.2, SCORM 2004, or Web packages. Ignored and stripped at publish for cmi5, xAPI, and LTI packages, and stripped if disabled or invalid. When `activity_id_base` is empty, publish fills it from the course id.
 
 `view.set` with `last_publish` (what the Publish button sends) only takes `standard` and `lms_status`; a key left out keeps its stored value, and the stored output quality is never touched. Any other key (`output`, `image_quality`) is refused: set the output quality with `course.set_publish_settings`, which validates it and can be undone.
 

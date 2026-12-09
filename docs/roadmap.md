@@ -499,19 +499,26 @@ Built (2026-12-09), editor only, no runtime change and no new engine command:
 - Animation and Transition settings panels with their ↘ launchers. Per-layer transitions are left
   out. Report: `docs/testing/m42-report.md`.
 
-## M43 Preview and AI ribbon (planned)
+## M43 Preview and AI ribbon ✅ (done, pending release)
 
-Plan: `docs/testing/m43-plan.md`. Preview device sizes and orientations, Replay scopes, Edit
+Plan: `docs/testing/m43-plan.md`; report: `docs/testing/m43-report.md`. Preview device sizes and orientations, Replay scopes, Edit
 Slide, LRS beside an LMS, editable player text labels, save and import player settings, and the
-AI group through the user's own agent: Insert Text, Edit Text, Summary, Quiz, Question and an AI
-panel. Inspect (variables and trigger log) was done in M51.
+AI group through the user's own agent or API endpoint: Insert Text, Edit Text, Summary, Quiz,
+Question and a dockable AI panel. Inspect (variables and trigger log) was done in M51.
 
+- **Built:**
+  - **Preview device sizes, Replay scopes, and Edit Slide:** Desktop, Tablet (landscape/portrait) and Phone (landscape/portrait) presets with Rotate, remembered in preferences; responsive player layout with phone classic fallback; Replay ▾ (Slide, Scene, Course keeping subset scope); and Edit Slide jumping straight to the previewed slide.
+  - **Player text labels:** `course.set_strings` for editing `CHROME_STRINGS` overrides, validation warnings when a `{name}` placeholder is dropped, and a searchable Course settings › Text labels tab with Reset and live sample preview.
+  - **Save Player… / Import Player…:** `.ccplayer.json` preset export and import (`course.export_player`, `course.import_player`, CLI `player export` / `player import`), desktop and web UI, skipped-item report for missing media or variables, applied in one undo step.
+  - **External LRS reporting alongside LMS:** optional `ExternalLrsSettings` (`course.set_publish_settings {external_lrs}`) for SCORM 1.2, SCORM 2004 and Web packages (statements only: launched, progressed, answered, completed/passed/failed, terminated; Basic auth; non-blocking queue with backoff; omitted for cmi5, xAPI and LTI; clear credential notice in the Publish dialog).
+  - **AI Write, Assess, and AI panel:** Insert Text, Edit Text (preserving paragraph styles), and Summary slide (`ai_write.rs`); Quiz (scene + wired Results slide) and single Question slide (`ai_assess.rs`); and the dockable AI panel (`ai_panel.rs`, `Panel::Ai`) with session-capped history, slide/selection context toggle, Stop/Clear, Copy, and Insert as Text Box (one undo step), with desktop-only CLI agent sources drawn disabled on web.
 - Publish quality **built (2026-11-30)**: Course settings › General › Output quality has presets
   (Original, High, Standard, Light, Custom), a package size estimate, and codec, quality and size
   knobs for pictures, video and audio (`course.set_publish_settings {output}`).
 - Left out (owner decision, 2026-12-09): AI image, sound effect and music generation. The
-  controls stay drawn disabled, with no milestone; agents such as Codex, Antigravity or Claude
-  Code with a media connector can make the files, which Insert › Picture or Audio then adds.
+  controls stay drawn disabled (`"Not available yet: AI media generation"`), with no milestone;
+  agents such as Codex, Antigravity or Claude Code with a media connector can make the files,
+  which Insert › Picture or Audio then adds.
 
 ## M44 LMS tracking options ✅
 

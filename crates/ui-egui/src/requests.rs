@@ -41,6 +41,18 @@ pub enum AiPurpose {
     ElevenLabsModels,
     /// A lookup of one ElevenLabs voice by id.
     ElevenLabsVoiceLookup,
+    /// AI › Write › Insert Text.
+    WriteInsertText,
+    /// AI › Write › Edit Text.
+    WriteEditText,
+    /// AI › Write › Summary.
+    WriteSummary,
+    /// AI › Assess › Quiz.
+    AssessQuiz,
+    /// AI › Assess › Question.
+    AssessQuestion,
+    /// AI › Agents › AI Panel (read-only chat).
+    AiPanel,
 }
 
 impl AiPurpose {
@@ -54,6 +66,12 @@ impl AiPurpose {
                 | Self::Translate { .. }
                 | Self::Captions { .. }
                 | Self::Speech { .. }
+                | Self::WriteInsertText
+                | Self::WriteEditText
+                | Self::WriteSummary
+                | Self::AssessQuiz
+                | Self::AssessQuestion
+                | Self::AiPanel
         )
     }
 }
@@ -149,6 +167,8 @@ pub enum EditorRequest {
         text: String,
         file_name: String,
     },
+    /// Choose a `.ccplayer.json` preset file to import into the current course.
+    ImportPlayerSettings,
     /// Save a rendered PNG, such as a printed certificate slide.
     SaveImage {
         png: Vec<u8>,
@@ -365,6 +385,8 @@ pub enum EditorRequest {
     CopySystemInfo,
     /// Persist recently used Command Search action IDs (MRU order).
     SetRecentCommands(Vec<String>),
+    /// Persist the selected preview device viewport.
+    SetPreviewDevice(crate::PreviewDevice),
 }
 
 /// What the next picked file is for, if not inserting a new object on the canvas.

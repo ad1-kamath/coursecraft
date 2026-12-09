@@ -123,8 +123,8 @@ Shown when the Course Map view tab is active.
 | | Reset | S | `slide.set_master` (reapply) | ⛔ | reset placeholders to the layout |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
-| Publish | Player | L | `ui:player.properties` | ✅ | Course settings, a tabbed dialog: General (title, id, language, slide size, course image, background audio, Output quality: a preset (Original, High, Standard, Light, Custom once a knob changes), the package size estimate, then pictures (format, quality, longest side), video (codec, quality, max resolution; disabled in the web editor) and audio (codec, bitrate, channels, sample rate), each saying Original files while its codec is Original, through `course.set_publish_settings {output}`), Player layout (Classic or Fixed side menu cards), Player settings (controls, logo with Add…, menu access, seekbar, Next rule; slides that set their own player value are named under the course setting, with Use on all slides, `course.clear_slide_player_overrides`), Quiz settings, Tracking, Resources |
-| | Preview | LS | `ui:preview.*` | ✅ | ▾ This Slide, This Scene, Selected Slides, Entire Course, Publish… (`toolbar` preview popup) |
+| Publish | Player | L | `ui:player.properties` | ✅ | Course settings, a tabbed dialog: General (title, id, language, slide size, course image, background audio, Output quality: a preset (Original, High, Standard, Light, Custom once a knob changes), the package size estimate, then pictures (format, quality, longest side), video (codec, quality, max resolution; disabled in the web editor) and audio (codec, bitrate, channels, sample rate), each saying Original files while its codec is Original, through `course.set_publish_settings {output}`), Player layout (Classic or Fixed side menu cards), Player settings (controls, logo with Add…, menu access, seekbar, Next rule; slides that set their own player value are named under the course setting, with Use on all slides, `course.clear_slide_player_overrides`), Text labels (searchable `CHROME_STRINGS` overrides via `course.set_strings` with Reset and live sample), Quiz settings, Tracking, Resources, plus Save Player… and Import Player… (`.ccplayer.json` via `course.export_player` / `course.import_player`) |
+| | Preview | LS | `ui:preview.*` | ✅ | ▾ This Slide, This Scene, Selected Slides, Entire Course, Publish… (`toolbar` preview popup); preview window adds device size/orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide |
 | | Publish | L | `ui:publish` | ✅ | |
 
 **New Slide ▾** (shared by every tab that has New Slide):
@@ -309,15 +309,15 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Write | Insert Text | L | — | ⛔ | draft text on the slide |
-| | Edit Text | L | — | ⛔ | rewrite selected text |
-| | Summary | L | `ui:ai.summary` (new) | ⛔ | |
-| Media | Insert Image | L | — | ⛔ | |
-| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔, Music ⛔ |
-| Assess | Quiz | L | `ui:ai.quiz` (new) | ⛔ | draft a quiz from the course text through the user's agent |
-| | Question | L | `ui:ai.question` (new) | ⛔ | |
-| | Suggest Alt Text | L | `ui:alt.suggest` | ✅ | drawn in the Write group in the ribbon (`ai.alt_text`); from Project › Suggest Alt Text… (`alt_text.rs`) |
-| Agents | Connect an AI Agent…, AI Settings…, Allow automation | S×3 | `ui:ai.*` | ✅ | moved from Help |
+| Write | Insert Text | L | `ui:ai.insertText` | ✅ | draft text on the slide (`ai_write.rs`) |
+| | Edit Text | L | `ui:ai.editText` | ✅ | rewrite selected text (`ai_write.rs`) |
+| | Summary | L | `ui:ai.summary` | ✅ | generate a bulleted summary slide for this scene or the whole course (`ai_write.rs`) |
+| | Suggest Alt Text | L | `ui:alt.suggest` | ✅ | describe the course's pictures for screen readers (`alt_text.rs`) |
+| Media | Insert Image | L | — | ⛔ | `Not available yet: AI media generation` |
+| | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔ (`Not available yet: AI media generation`), Music ⛔ (`Not available yet: AI media generation`) |
+| Assess | Quiz | L | `ui:ai.quiz` | ✅ | draft a quiz from selected scenes through the user's AI source (`ai_assess.rs`) |
+| | Question | L | `ui:ai.question` | ✅ | draft one question from the current slide (`ai_assess.rs`) |
+| Agents | AI Panel, Connect an AI Agent…, AI Settings…, Allow Automation | S×4 | `ui:ai.*` | ✅ | AI Panel opens `Panel::Ai` (`ai_panel.rs`) |
 
 ## Help
 

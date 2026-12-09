@@ -7,7 +7,44 @@
 //! Adding a field to [`SlidePlayerOverrides`] fails to compile here until it is
 //! resolved, compared and listed.
 
-use crate::{Course, PlayerSettings, Slide, SlidePlayerOverrides};
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Course, PlayerSettings, PlayerTheme, Slide, SlidePlayerOverrides};
+
+/// Current schema version for `.ccplayer.json` player preset files.
+pub const PLAYER_PRESET_VERSION: u32 = 1;
+
+/// Maximum accepted byte size for a `.ccplayer.json` player preset file.
+pub const MAX_PLAYER_PRESET_BYTES: usize = 512 * 1024;
+
+/// A portable player preset (`.ccplayer.json`) capturing player layout,
+/// chrome theme colours/mode, and chrome text overrides. Cover and logo
+/// are stored by project-relative path reference only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlayerPreset {
+    pub version: u32,
+    pub player: PlayerSettings,
+    pub theme: PlayerTheme,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub strings: BTreeMap<String, String>,
+}
+
+impl PlayerPreset {
+    /// Build a version 1 [`PlayerPreset`] from a course's current player
+    /// settings, player chrome theme, and chrome string overrides.
+    #[must_use]
+    pub fn from_course(course: &Course) -> Self {
+        Self {
+            version: PLAYER_PRESET_VERSION,
+            player: course.player.clone(),
+            theme: course.theme.player.clone(),
+            strings: course.strings.clone(),
+        }
+    }
+}
 
 /// One per-slide player override, as named in `Slide.player`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

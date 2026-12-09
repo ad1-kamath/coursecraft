@@ -155,6 +155,24 @@ const NO_TEXT: &str = "Select a text box, button, or shape that holds text";
 const IN_STATE: &str = "Use the Text panel to format text in a state";
 const BUTTON_STATE: &str = "Button text style is shared by all states";
 
+/// Snapshot of a target's plain text, runs, and paragraphs (using the live
+/// inline edit buffer if active).
+pub(crate) fn read_target_text(
+    editor: &Editor,
+    target: &Target,
+) -> Option<(String, Vec<TextRun>, Vec<Paragraph>)> {
+    let p = parts(editor, target)?;
+    let inline_active = editor.ui.inline_edit.as_ref().is_some_and(|e| {
+        e.slide == target.slide && e.object == target.object && e.cell == target.cell
+    });
+    let plain = if inline_active || p.runs.is_empty() {
+        p.text.to_owned()
+    } else {
+        p.runs.iter().map(|r| r.text.as_str()).collect()
+    };
+    Some((plain, p.runs.to_vec(), p.paragraphs.to_vec()))
+}
+
 /// What the text controls act on, or why they can't act.
 pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
     if editor.ui.story_view {
