@@ -227,7 +227,7 @@ fn should_skip_ribbon_action(action: Action) -> bool {
                 | ContextOp::SpotlightDuration(_)
                 | ContextOp::SpotlightEasing(_),
             )
-            | UiAction::Effect(EffectOp::Options(_) | EffectOp::Duration(_)),
+            | UiAction::Effect(EffectOp::Options(_) | EffectOp::Duration(_) | EffectOp::PathOptions),
         ) => true,
         Action::Text(op) if op.main_opens() => true,
         _ => false,

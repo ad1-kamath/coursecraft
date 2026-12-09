@@ -381,6 +381,8 @@ pub enum EffectOp {
     Duration(Motion),
     /// The current slide's transition on every slide.
     TransitionToAll,
+    /// Path Options ▾: the checked rows of the selected object's motion path.
+    PathOptions,
 }
 
 /// Which selection shows a contextual tab (contextual-tabs.md › When each one shows).
@@ -565,6 +567,8 @@ pub enum UiMenu {
     /// Effect Options ▾ of the Transitions, Entrance or Exit gallery, built from the registries
     /// (`gallery::effect_options_menu`).
     EffectOptions(Motion),
+    /// Animations › Path Options ▾ (`path_options::menu`).
+    PathOptions,
     /// Table Tools › Shading ▾: colours and No Fill.
     TableShading,
     /// Table Tools › Borders ▾: which edges, and the pen's weight and colour.
@@ -2181,7 +2185,7 @@ const TRANSITIONS: &[Group] = &[
     Group {
         id: "transitions.timing",
         label: "Timing",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Transition, None))),
         items: &[
             item(
                 "transitions.duration",
@@ -2213,7 +2217,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.advanced",
         label: "Advanced",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[item(
             "animations.painter",
             "Animation Painter",
@@ -2225,7 +2229,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.entrance",
         label: "Entrance Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animate, None))),
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[
             helped(
                 item(
@@ -2257,7 +2261,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.exit",
         label: "Exit Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animate, None))),
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[
             helped(
                 item(
@@ -2289,7 +2293,7 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.emphasis",
         label: "Emphasis Animations",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
         items: &[helped(
             item(
                 "animations.emphasis",
@@ -2304,17 +2308,30 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.motion",
         label: "Motion Paths",
-        launcher: None,
-        items: &[helped(
-            item(
-                "animations.motion_path",
-                "Add Motion Path",
-                Icon::Path,
-                Large,
-                Ui(UiAction::AddMotionPath),
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        items: &[
+            helped(
+                item(
+                    "animations.motion_path",
+                    "Add Motion Path",
+                    Icon::Path,
+                    Large,
+                    Ui(UiAction::AddMotionPath),
+                ),
+                "Move the selected object along a path.",
             ),
-            "Move the selected object along a path.",
-        )],
+            helped(
+                split(
+                    "animations.path_options",
+                    "Path Options",
+                    Icon::SlidersHorizontal,
+                    LargeSplit,
+                    Ui(UiAction::Effect(EffectOp::PathOptions)),
+                    Menu::Ui(UiMenu::PathOptions),
+                ),
+                "Relative, orient, reverse and play back for the object's motion path.",
+            ),
+        ],
     },
     Group {
         id: "animations.size",

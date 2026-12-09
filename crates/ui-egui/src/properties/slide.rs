@@ -232,6 +232,50 @@ pub(super) fn show_animate_tab(
     ui: &mut Ui,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
+    show_animate_cards(editor, ui, actions_to_run, true);
+}
+
+/// The Animation settings panel's cards: the Animate inspector's, without the slide transition.
+pub(super) fn show_animation_cards(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    show_animate_cards(editor, ui, actions_to_run, false);
+}
+
+/// The Transition settings panel's card: the slide's transition, as in the Animate inspector.
+pub(super) fn show_transition_cards(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let p = coursecraft_render::palette(ui.ctx());
+    if editor.ui.master_view {
+        ui.label(
+            RichText::new(crate::tl!("Slide masters have no transition.")).color(p.text_secondary),
+        );
+        return;
+    }
+    if editor.ui.editing_state.is_some() {
+        ui.label(RichText::new(crate::STATE_LOCK_TOOLTIP).color(p.text_secondary));
+        return;
+    }
+    if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
+        let mut action = None;
+        show_transition_section(&mut editor.ui.properties, slide, ui, &mut action);
+        if let Some(act) = action {
+            actions_to_run.push(act);
+        }
+    }
+}
+
+fn show_animate_cards(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+    with_transition: bool,
+) {
     let p = coursecraft_render::palette(ui.ctx());
     let state_edit_locked = editor.ui.editing_state.is_some();
     if state_edit_locked {
@@ -341,7 +385,7 @@ pub(super) fn show_animate_tab(
             });
         }
 
-        if !editor.ui.master_view {
+        if with_transition && !editor.ui.master_view {
             inspector_separator(ui);
             inspector_section_header(ui, "Transition");
             if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {

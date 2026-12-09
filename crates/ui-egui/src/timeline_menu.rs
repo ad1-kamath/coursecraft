@@ -1,0 +1,260 @@
+//! The timeline's own right-click menus: object rows and bars, and the empty track area.
+//!
+//! The shared object menu (`menu::show_object_row_menu`) also serves the canvas, so the timing
+//! entries live here and wrap it.
+
+use crate::Editor;
+use crate::dialog::Dialog;
+use crate::timeline_timing::{self as timing, EndMode};
+use egui::Ui;
+use serde_json::json;
+
+/// Confirmation before removing every cue point of the timeline's owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingClearCues {
+    pub slide: String,
+    pub layer: Option<String>,
+    pub cues: usize,
+    pub triggers: usize,
+}
+
+/// Cue points of the timeline's owner as `(id, name, at_ms)`, in time order.
+#[must_use]
+pub fn owner_cues(editor: &Editor) -> Vec<(String, String, u32)> {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return Vec::new();
+    };
+    let cues = match editor
+        .selection
+        .layer
+        .as_deref()
+        .and_then(|id| slide.layer(id))
+    {
+        Some(layer) => &layer.cue_points,
+        None => &slide.cue_points,
+    };
+    let mut list: Vec<_> = cues
+        .iter()
+        .map(|c| (c.id.clone(), c.name.clone(), c.at_ms))
+        .collect();
+    list.sort_by_key(|c| c.2);
+    list
+}
+
+/// The menu of an object row or bar (or a group row): timing entries, then the shared
+/// stacking, edit and select entries.
+pub fn show_row_menu(editor: &mut Editor, ui: &mut Ui) {
+    let selected = timing::has_timeline_selection(editor) && editor.ui.editing_state.is_none();
+    let reason = tl!("Select an object first");
+    if ui
+        .add_enabled(selected, egui::Button::new(tl!("Timing…")))
+        .on_disabled_hover_text(reason)
+        .clicked()
+    {
+        timing::open_timing_dialog(editor);
+        ui.close();
+    }
+    if ui
+        .add_enabled(selected, egui::Button::new(tl!("Align to Playhead")))
+        .on_disabled_hover_text(reason)
+        .clicked()
+    {
+        let at = editor.ui.timeline.playhead_ms;
+        timing::align_selection(editor, at);
+        ui.close();
+    }
+    let cues = owner_cues(editor);
+    ui.add_enabled_ui(selected && !cues.is_empty(), |ui| {
+        ui.menu_button(tl!("Align to Cue Point"), |ui| {
+            for (id, name, at_ms) in &cues {
+                let label = craft_i18n::fmt(
+                    tl!("{name} ({time})"),
+                    &[
+                        ("name", name),
+                        ("time", &crate::timeline::format_timeline_ms(*at_ms)),
+                    ],
+                );
+                if ui.button(label).on_hover_text(id.as_str()).clicked() {
+                    timing::align_selection(editor, *at_ms);
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text(if selected {
+            tl!("This timeline has no cue points")
+        } else {
+            reason
+        });
+    });
+    if ui
+        .add_enabled(selected, egui::Button::new(tl!("Reset Timing")))
+        .on_disabled_hover_text(reason)
+        .on_hover_text(tl!("Start at 0 and show until the end of the slide"))
+        .clicked()
+    {
+        timing::set_mode(editor, EndMode::Always);
+        ui.close();
+    }
+    if ui
+        .add_enabled(selected, egui::Button::new(tl!("Show Until End")))
+        .on_disabled_hover_text(reason)
+        .clicked()
+    {
+        timing::set_mode(editor, EndMode::UntilEnd);
+        ui.close();
+    }
+    if ui
+        .add_enabled(selected, egui::Button::new(tl!("Show Always")))
+        .on_disabled_hover_text(reason)
+        .clicked()
+    {
+        timing::set_mode(editor, EndMode::Always);
+        ui.close();
+    }
+    ui.separator();
+    crate::menu::show_object_row_menu(editor, ui);
+}
+
+/// The menu of the empty part of the track area.
+pub fn show_track_menu(editor: &mut Editor, ui: &mut Ui) {
+    let fit = timing::fit_target_ms(editor);
+    if ui
+        .add_enabled(fit.is_some(), egui::Button::new(tl!("Fit to Longest")))
+        .on_disabled_hover_text(tl!("No object on this timeline has an end"))
+        .clicked()
+    {
+        timing::fit_to_longest(editor);
+        ui.close();
+    }
+    ui.separator();
+    if ui.button(tl!("Add Cue Point at Playhead")).clicked() {
+        add_cue_at_playhead(editor);
+        ui.close();
+    }
+    let cues = owner_cues(editor);
+    if ui
+        .add_enabled(
+            !cues.is_empty(),
+            egui::Button::new(tl!("Remove All Cue Points")),
+        )
+        .on_disabled_hover_text(tl!("This timeline has no cue points"))
+        .clicked()
+    {
+        ask_clear_cues(editor);
+        ui.close();
+    }
+}
+
+/// `slide.add_cue` at the playhead on the timeline's owner.
+pub fn add_cue_at_playhead(editor: &mut Editor) {
+    let mut params = json!({
+        "slide": editor.selection.slide,
+        "at_ms": editor.ui.timeline.playhead_ms,
+    });
+    if let Some(layer) = &editor.selection.layer {
+        params["layer"] = json!(layer);
+    }
+    editor.run("slide.add_cue", params);
+}
+
+/// Open the confirmation for Remove All Cue Points.
+pub fn ask_clear_cues(editor: &mut Editor) {
+    let cues = owner_cues(editor);
+    if cues.is_empty() {
+        return;
+    }
+    let layer = editor.selection.layer.clone();
+    let triggers = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .map_or(0, |slide| {
+            cues.iter()
+                .map(|(id, _, _)| {
+                    crate::timeline::count_slide_cue_triggers(slide, layer.as_deref(), id)
+                })
+                .sum()
+        });
+    editor.ui.timeline.pending_clear_cues = Some(PendingClearCues {
+        slide: editor.selection.slide.clone(),
+        layer,
+        cues: cues.len(),
+        triggers,
+    });
+}
+
+/// Remove every cue point of the timeline's owner in one undo step.
+pub fn clear_cues(editor: &mut Editor, slide: &str, layer: Option<&str>) {
+    let Some(s) = editor.session.course.slide(slide) else {
+        return;
+    };
+    let cues = match layer.and_then(|id| s.layer(id)) {
+        Some(l) => &l.cue_points,
+        None => &s.cue_points,
+    };
+    let steps: Vec<(String, serde_json::Value)> = cues
+        .iter()
+        .map(|c| {
+            let mut params = json!({ "slide": slide, "cue": c.id });
+            if let Some(layer) = layer {
+                params["layer"] = json!(layer);
+            }
+            ("slide.remove_cue".to_owned(), params)
+        })
+        .collect();
+    if !steps.is_empty() {
+        editor.run_batch(&steps);
+    }
+    editor.ui.timeline.slide_cue_selected = None;
+}
+
+/// Draw the Remove All Cue Points confirmation while it is pending.
+pub fn show_clear_cues_confirm(editor: &mut Editor, ctx: &egui::Context) {
+    let Some(pending) = editor.ui.timeline.pending_clear_cues.clone() else {
+        return;
+    };
+    if editor.session.course.slide(&pending.slide).is_none() {
+        editor.ui.timeline.pending_clear_cues = None;
+        return;
+    }
+    let message = if pending.triggers == 0 {
+        craft_i18n::fmt(
+            tl!("Remove all {cues} cue points from this timeline?"),
+            &[("cues", &pending.cues.to_string())],
+        )
+    } else {
+        craft_i18n::fmt(
+            tl!(
+                "Remove all {cues} cue points from this timeline? This also removes {triggers} triggers that use them."
+            ),
+            &[
+                ("cues", &pending.cues.to_string()),
+                ("triggers", &pending.triggers.to_string()),
+            ],
+        )
+    };
+    let mut open = true;
+    let mut confirm = false;
+    let mut cancel = false;
+    Dialog::new(tl!("Remove all cue points?"))
+        .width(360.0)
+        .open(&mut open)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body(|ui| {
+                ui.label(message);
+            });
+            dialog.footer(|ui| {
+                ui.horizontal(|ui| {
+                    cancel = ui.button(tl!("Cancel")).clicked();
+                    confirm = ui.button(tl!("Remove")).clicked();
+                });
+            });
+        });
+    if confirm {
+        clear_cues(editor, &pending.slide, pending.layer.as_deref());
+        editor.ui.timeline.pending_clear_cues = None;
+    } else if cancel || !open {
+        editor.ui.timeline.pending_clear_cues = None;
+    }
+}

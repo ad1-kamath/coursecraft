@@ -48,7 +48,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ⛔,
-Ctrl+wheel zoom and fit ⛔ (fixed card size in a scrolling area), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
+zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In the Course Map the right panel shows **Slide Properties**:
 
 | Field | Values | Action | Status |
@@ -120,9 +120,10 @@ States tab: Edit States button, Initial state combo, one thumbnail per state, bu
 ### Timeline row
 
 Cut, Copy, Paste, Paste Special… 🟡 · Rename ✅ · Show in Media Library… ⛔ · Bring to Front ▸,
-Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ · Fit Timeline to Longest Object ⛔ · Reset
-Timeline to Default ⛔ · Alignment ▸ (to playhead, to cue point) ⛔ · Show Until End / Show Always
-✅ · Timing… ⛔ (dialog) · Accessibility… ✅.
+Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
+Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
+to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+Accessibility… ✅.
 
 ### Scenes panel / Course Map
 

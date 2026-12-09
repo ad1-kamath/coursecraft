@@ -16402,8 +16402,11 @@ fn story_view_double_click_opens_the_slide() {
     let mut harness = TestHarness::new(course);
     harness.editor.selection.slide = "s-intro".to_owned();
     let rect = open_map(&mut harness, "s-results");
-    harness.click_at(rect.center());
-    harness.click_at(rect.center());
+    // The upper part of the thumbnail: the Course Map toolbar row pushed the lower part under
+    // the edge of the map area.
+    let spot = rect.min + vec2(40.0, 16.0);
+    harness.click_at(spot);
+    harness.click_at(spot);
     harness.idle_frame();
     assert!(
         !harness.editor.ui.story_view,

@@ -14,18 +14,18 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 10 | 2 | 1 | 2 |
-| Structure: scenes, slides, masters | 10 | 4 | 5 | 0 |
+| Structure: scenes, slides, masters | 12 | 3 | 4 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 15 | 3 | 2 | 0 |
-| Animation, transitions, timeline | 25 | 2 | 4 | 0 |
+| Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 20 | 4 | 5 | 2 |
-| Editor shell and panels | 15 | 9 | 3 | 0 |
+| Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 3 | 1 | 6 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **176** | **34** | **31** | **12** |
+| **Total** | **183** | **32** | **27** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -55,8 +55,8 @@ Counted from the tables below; recount when a row changes.
 |---|---|---|---|
 | Scenes; new scene; rename | `scene.*` | ✅ | — |
 | Start section (start flag) | `course.update {start_slide}` sets the start slide and the player honours it; no scene-level start, map flag or ribbon control | 🟡 | M41 |
-| Course Map: cards, zoom, fit | `course_map.rs`: cards in a scrolling area; no zoom or fit control | 🟡 zoom and fit ⛔ | M42 |
-| Course Map: collapse scene cards, branch lines between scenes | — | ⛔ | M42 |
+| Course Map: cards, zoom, fit | `course_map.rs`, `course_map_view.rs`: cards in a scrolling area; − / + buttons, Ctrl/⌘ + wheel and pinch (25% to 200%), Fit and Zoom 100%, kept as editor state (not in `course.json`) | ✅ | — |
+| Course Map: collapse scene cards, branch lines between scenes | ▾ arrow on each scene card (first slide and slide count when collapsed), Collapse All / Expand All in the map's right-click menu, arrows and drag skip hidden slides; lines between scene cards for jumps and the player's Next across scenes (deduped, hover a scene to light its lines, "Scene lines" switch) | ✅ | — |
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
@@ -202,7 +202,7 @@ Counted from the tables below; recount when a row changes.
 | Show until end / show always | `timeline.rs` | ✅ | — |
 | Cue points, snapping | `slide.add_cue` | ✅ | — |
 | Slide duration | `slide.set_duration` | ✅ | — |
-| Play / stop / zoom in timeline | `timeline_playback.rs`: Play/Pause and pinch or wheel zoom; no Stop button | 🟡 | M42 |
+| Play / stop / zoom in timeline | `timeline_playback.rs`, `timeline.rs`: Play/Pause, a **Stop** button (ends Play and returns the playhead to where Play started; a no-op when the playhead is already there) and pinch or wheel zoom | ✅ | — |
 | Timeline shows current layer; group rows expand | `timeline.rs` (group bars also show group animation strips) | ✅ | — |
 | Playhead line across the layer rows | `timeline.rs`: a thin accent line runs from the ruler's playhead down over every row, above the bars | ✅ | — |
 | Timeline: drag an entrance or exit's length on its bar | `timeline_bars.rs`: a selected bar shows a handle where its entrance ends (green) and its exit starts (red); dragging it runs `object.set_animation` with the new duration (100 ms steps, 10 ms with Shift, kept within the bar). Object bars only; group bars to come | ✅ | — |
@@ -212,17 +212,17 @@ Counted from the tables below; recount when a row changes.
 | Effect icons and Effect Options menu | Each gallery tile draws its effect with the effect's own sample function (entrance green, exit red, plays on hover); Effect Options ▾ has one section per option of the effect, with icons (`ribbon/effect_art.rs`) | ✅ | M46 |
 | Transition effect options | Transitions › Effect Options ▾ and the Slide inspector: direction (eight), orientation, in/out, shape, spokes | ✅ | M46 |
 | Transitions pack (15 transitions) | `TransitionEffect`: Fade, Fade through black, Push, Cover, Uncover, Reveal, Wipe, Split, Zoom, Shape, Clock, Dissolve, Random bars, Blinds, Checkerboard, with drawn gallery icons | ✅ | M46 |
-| Path options | Animate inspector, each motion path card: Relative, **Orient to path**, **Reverse** and **Play back to start** (auto-reverse) rows (`object.update_motion_path` `orient`, `reverse`, `auto_reverse`); curved paths (Bézier `controls`) drawn on the canvas as a dashed curve, and moving an anchor carries its controls. Loop, speed, path presets and Bézier handle editing are missing | 🟡 | M59 |
+| Path options | Animate inspector, each motion path card: Relative, **Orient to path**, **Reverse** and **Play back to start** (auto-reverse) rows (`object.update_motion_path` `orient`, `reverse`, `auto_reverse`); curved paths (Bézier `controls`) drawn on the canvas as a dashed curve, and moving an anchor carries its controls. Animations › **Path Options ▾** (`ribbon/path_options.rs`) toggles the same four on the object's first path. Loop, speed, path presets and Bézier handle editing are missing | 🟡 | M59 |
 | Emphasis animations | 12 effects (`object.add_emphasis`, `set_emphasis`, `remove_emphasis`); Animations › Emphasis gallery, the Animate inspector's Emphasis card, amber strips on object and group timeline bars | ✅ | M46 |
 | Emphasize from a trigger | `emphasize {object, emphasis}` plays any of the 12 emphasis effects on an object when the trigger runs (a spotlight's hole follows it); trigger editor › Emphasize (object, effect, duration, repeat); imported from `.story` (Emphasize with pulse and flash emphasis) | ✅ | M46 |
 | Animation painter | Animations › Animation Painter (`object.copy_animation`) between objects or groups | ✅ | M46 |
 | Sequence by paragraph (build steps) | `Animation.sequence`: as one, by paragraph, by letter (Effect Options ▾ and the Animate inspector's cards) | ✅ | M46 |
 | Transition: apply to all | `slide.set_transition_all`, Transitions › Apply To All | ✅ | — |
-| Timeline: fit to longest, reset, align to playhead/cue | — | ⛔ | M42 |
-| Timing dialog | — | ⛔ | M42 |
+| Timeline: fit to longest, reset, align to playhead/cue | `timeline_timing.rs`, `timeline_menu.rs`: the row menu has Align to Playhead, Align to Cue Point ▸ and Reset Timing; the empty track menu has Fit to Longest (slide or layer duration = end of the longest object or trimmed media, never before the last cue point); each one undo step through `object.update`, `slide.update` or `layer.update` | ✅ | — |
+| Timing dialog | `timeline_timing.rs`: Timing… in the row menu or a double-click on a bar; start, duration and Until end / Always / Custom for the selected objects (mixed values show empty), clamped to the slide, with an option to make the slide longer; one undo step | ✅ | — |
 | Camera zoom | — (left out 2026-12-09: Zoom Picture, video in a new window, Grow with motion paths and layers cover it) | ⛔ | later |
 | C key adds a cue point while playing | `shortcuts.rs`: with the timeline focused, `C` runs `slide.add_cue` at the playhead | ✅ | — |
-| Timeline row context menu complete | | ⛔ | M42 |
+| Timeline row context menu complete | `timeline_menu.rs`: Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
 
 ## Questions and quizzes
 
@@ -286,6 +286,7 @@ Counted from the tables below; recount when a row changes.
 
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
+| Animation and Transition settings panels | `Panel::Animation`, `Panel::Transition` (`panels.rs`, `properties/slide.rs` cards): ↘ on Animations › Entrance, Exit, Emphasis, Motion and Advanced opens Animation (the selection's entrance, exit, emphasis and motion paths, as the Animate inspector's cards); ↘ on Transitions › Timing opens Transition (effect, options, duration, Apply to All). Docked or floating; in View › Panels. Per-layer transitions are left out | ✅ | — |
 | Undo / redo with history | `edit.history` | ✅ | — |
 | Command search (`Ctrl+K`) | `command_search.rs`, ribbon strip Search button | ✅ | — |
 | Live hover previews on the slide | `hover_preview.rs` (Themes, Theme fonts, Text styles, Slide layouts, Transitions; toggled in Preferences) | ✅ | — |
