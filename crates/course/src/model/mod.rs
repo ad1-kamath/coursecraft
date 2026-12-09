@@ -63,7 +63,7 @@ pub use types::{
     PlayerLayout, PlayerSettings, PublishSettings, QuestionBank, QuizSettings, QuizTracking, Rect,
     Resource, ResourceTarget, RevisitMode, SCHEMA_VERSION, Scene, SeekMode, SeekbarBehaviour, Size,
     Slide, SlideCue, SlidePlayerOverrides, SlidesViewedTracking, TrackingSettings, Transition,
-    TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef, fill,
-    is_language_tag_valid, is_valid_trigger_key, script_unsupported,
+    TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef, chrome_string_default,
+    fill, is_language_tag_valid, is_valid_trigger_key, placeholders, script_unsupported,
 };
 pub use web_url::normalize_web_url;

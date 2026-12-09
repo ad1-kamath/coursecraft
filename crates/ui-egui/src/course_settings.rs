@@ -466,6 +466,8 @@ pub enum CourseSettingsTab {
     Layout,
     /// The player's controls, logo, menu access, seekbar and Next rule.
     Player,
+    /// Overrides for the player's own chrome text labels.
+    Labels,
     /// Quiz grading and the passing score.
     Quiz,
     /// When the course reports completion to the LMS.
@@ -476,10 +478,11 @@ pub enum CourseSettingsTab {
 
 impl CourseSettingsTab {
     /// Every tab, in the order the dialog shows them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::General,
         Self::Layout,
         Self::Player,
+        Self::Labels,
         Self::Quiz,
         Self::Tracking,
         Self::Resources,
@@ -492,6 +495,7 @@ impl CourseSettingsTab {
             Self::General => crate::tl!("General"),
             Self::Layout => crate::tl!("Player layout"),
             Self::Player => crate::tl!("Player settings"),
+            Self::Labels => crate::tl!("Text labels"),
             Self::Quiz => crate::tl!("Quiz settings"),
             Self::Tracking => crate::tl!("Tracking"),
             Self::Resources => crate::tl!("Resources"),
@@ -536,6 +540,8 @@ pub struct CourseSettingsState {
     pub background_volume: f32,
     pub background_loop: bool,
     pub background_volume_rect: Option<egui::Rect>,
+    pub label_search: String,
+    pub label_drafts: std::collections::BTreeMap<String, String>,
 }
 
 impl CourseSettingsState {
@@ -587,6 +593,7 @@ impl CourseSettingsState {
             self.background_volume = 50.0;
             self.background_loop = true;
         }
+        self.label_drafts = course.strings.clone();
     }
 }
 
@@ -616,6 +623,8 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let mut cover_choice: Option<ImageChoice> = None;
     let mut update_layout = false;
     let mut new_output: Option<coursecraft_codecs::OutputQuality> = None;
+    let mut reset_all_strings = false;
+    let mut pending_string_updates: Vec<(String, serde_json::Value)> = Vec::new();
     if editor.ui.course_settings.open_resources {
         editor.ui.course_settings.tab = CourseSettingsTab::Resources;
     }
@@ -1038,6 +1047,17 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             PlayerOverrideField::NextRequires,
                         ));
                     }
+                    CourseSettingsTab::Labels => {
+                        let (reset_all, updates) = show_labels_tab(
+                            ui,
+                            &editor.session.course,
+                            &mut editor.ui.course_settings,
+                        );
+                        if reset_all {
+                            reset_all_strings = true;
+                        }
+                        pending_string_updates.extend(updates);
+                    }
                     CourseSettingsTab::Quiz => {
                         if ui
                             .checkbox(
@@ -1243,8 +1263,269 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     if add_finish {
         editor.run("course.add_finish_button", serde_json::json!({}));
     }
+    apply_string_updates(editor, reset_all_strings, pending_string_updates);
 
     if close || !open {
         editor.ui.show_course_settings_window = false;
+    }
+}
+
+fn apply_string_updates(
+    editor: &mut crate::Editor,
+    reset_all: bool,
+    updates: Vec<(String, serde_json::Value)>,
+) {
+    if reset_all {
+        let mut map = serde_json::Map::new();
+        for key in editor.session.course.strings.keys() {
+            map.insert(key.clone(), serde_json::Value::Null);
+        }
+        if !map.is_empty() {
+            editor.run("course.set_strings", serde_json::json!({ "strings": map }));
+        }
+    } else if !updates.is_empty() {
+        let mut map = serde_json::Map::new();
+        for (key, value) in updates {
+            map.insert(key, value);
+        }
+        editor.run("course.set_strings", serde_json::json!({ "strings": map }));
+    }
+}
+
+fn missing_placeholders<'a>(default_english: &'a str, override_value: &str) -> Vec<&'a str> {
+    if override_value.trim().is_empty() {
+        return Vec::new();
+    }
+    let present = coursecraft_course::placeholders(override_value);
+    coursecraft_course::placeholders(default_english)
+        .into_iter()
+        .filter(|token| !present.contains(token))
+        .collect()
+}
+
+fn show_labels_live_sample(ui: &mut egui::Ui, course: &Course) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let bar_bg = coursecraft_render::parse_color(&course.theme.player.bar).unwrap_or(p.raised);
+    let bar_fg = coursecraft_render::parse_color(&course.theme.player.bar_text).unwrap_or(p.text);
+    let accent = coursecraft_render::parse_color(&course.theme.accent).unwrap_or(p.accent);
+    let play_fg = if (u32::from(accent.r()) * 299
+        + u32::from(accent.g()) * 587
+        + u32::from(accent.b()) * 114)
+        > 150_000
+    {
+        egui::Color32::BLACK
+    } else {
+        egui::Color32::WHITE
+    };
+
+    egui::Frame::new()
+        .fill(bar_bg)
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    egui::RichText::new(course.chrome_string("tabMenu"))
+                        .color(bar_fg)
+                        .size(coursecraft_render::SIZE_SMALL),
+                );
+                ui.separator();
+                ui.label(
+                    egui::RichText::new(course.chrome_string("previousSlide"))
+                        .color(bar_fg)
+                        .size(coursecraft_render::SIZE_SMALL),
+                );
+                egui::Frame::new()
+                    .fill(accent)
+                    .corner_radius(3.0)
+                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .show(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new(course.chrome_string("play"))
+                                .color(play_fg)
+                                .size(coursecraft_render::SIZE_SMALL),
+                        );
+                    });
+                ui.label(
+                    egui::RichText::new(course.chrome_string("nextSlide"))
+                        .color(bar_fg)
+                        .size(coursecraft_render::SIZE_SMALL),
+                );
+            });
+        });
+}
+
+fn show_labels_tab(
+    ui: &mut egui::Ui,
+    course: &Course,
+    state: &mut CourseSettingsState,
+) -> (bool, Vec<(String, serde_json::Value)>) {
+    let mut reset_all = false;
+    let mut updates: Vec<(String, serde_json::Value)> = Vec::new();
+    let p = coursecraft_render::palette(ui.ctx());
+
+    ui.horizontal(|ui| {
+        ui.add(
+            TextEdit::singleline(&mut state.label_search)
+                .hint_text(crate::tl!("Search labels…"))
+                .desired_width(240.0),
+        );
+        if ui
+            .add_enabled(
+                !course.strings.is_empty(),
+                egui::Button::new(crate::tl!("Reset All")),
+            )
+            .on_disabled_hover_text(crate::tl!("No custom text labels to reset"))
+            .clicked()
+        {
+            reset_all = true;
+            state.label_drafts.clear();
+        }
+    });
+
+    ui.add_space(coursecraft_render::SPACE_SM);
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(crate::tl!("Live sample"))
+                .color(p.text_secondary)
+                .size(coursecraft_render::SIZE_SMALL),
+        );
+        show_labels_live_sample(ui, course);
+    });
+    ui.add_space(coursecraft_render::SPACE_SM);
+    ui.separator();
+
+    let query = state.label_search.trim().to_ascii_lowercase();
+    egui::ScrollArea::vertical()
+        .id_salt("course_settings_labels_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Grid::new("course_settings_labels_grid")
+                .num_columns(3)
+                .spacing([8.0, 6.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.strong(crate::tl!("Label"));
+                    ui.strong(crate::tl!("Course text"));
+                    ui.strong("");
+                    ui.end_row();
+
+                    for &(key, english) in coursecraft_course::CHROME_STRINGS {
+                        let current_override =
+                            course.strings.get(key).map(String::as_str).unwrap_or("");
+                        let draft_text = state
+                            .label_drafts
+                            .get(key)
+                            .map(String::as_str)
+                            .unwrap_or(current_override);
+                        if !query.is_empty()
+                            && !key.to_ascii_lowercase().contains(&query)
+                            && !english.to_ascii_lowercase().contains(&query)
+                            && !draft_text.to_ascii_lowercase().contains(&query)
+                        {
+                            continue;
+                        }
+
+                        ui.vertical(|ui| {
+                            ui.label(english);
+                            ui.label(
+                                egui::RichText::new(key)
+                                    .color(p.text_secondary)
+                                    .size(coursecraft_render::SIZE_SMALL),
+                            );
+                        });
+
+                        ui.vertical(|ui| {
+                            let draft = state.label_drafts.entry(key.to_owned()).or_default();
+                            let response = ui.add(
+                                TextEdit::singleline(draft)
+                                    .hint_text(english)
+                                    .desired_width(240.0),
+                            );
+                            let enter = response.has_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if (response.lost_focus() || enter)
+                                && draft.as_str() != current_override
+                            {
+                                let val = if draft.trim().is_empty() || draft == english {
+                                    serde_json::Value::Null
+                                } else {
+                                    serde_json::Value::String(draft.clone())
+                                };
+                                updates.push((key.to_owned(), val));
+                            }
+                            let missing = missing_placeholders(english, draft);
+                            if !missing.is_empty() {
+                                let tokens = missing
+                                    .iter()
+                                    .map(|t| format!("{{{t}}}"))
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                ui.colored_label(
+                                    p.warning,
+                                    craft_i18n::fmt(
+                                        crate::tl!("⚠ Missing placeholder: {tokens}"),
+                                        &[("tokens", tokens.as_str())],
+                                    ),
+                                );
+                            }
+                        });
+
+                        let is_overridden = course.strings.contains_key(key);
+                        if ui
+                            .add_enabled(is_overridden, egui::Button::new(crate::tl!("Reset")))
+                            .on_disabled_hover_text(crate::tl!("Already using the default text"))
+                            .clicked()
+                        {
+                            state.label_drafts.remove(key);
+                            updates.push((key.to_owned(), serde_json::Value::Null));
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+
+    (reset_all, updates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CourseSettingsTab;
+    use crate::test_harness::TestHarness;
+    use coursecraft_course::{CHROME_STRINGS, Course};
+
+    #[test]
+    fn m43_s2_text_labels_tab_lists_all_keys_and_resets() {
+        let mut course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+                .expect("hello course");
+        course
+            .strings
+            .insert("nextSlide".to_owned(), "Continue".to_owned());
+        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+        h.editor.ui.show_course_settings_window = true;
+        h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
+        h.idle_frame();
+        h.idle_frame();
+
+        assert!(h.find_text("Text labels").is_some());
+        assert!(h.find_text("Live sample").is_some());
+        assert!(h.find_text("Reset All").is_some());
+        // First key in CHROME_STRINGS is visible at the top of the table.
+        assert!(h.find_text(CHROME_STRINGS[0].0).is_some());
+
+        // Filter to a specific key near the bottom of CHROME_STRINGS.
+        h.editor.ui.course_settings.label_search = "scrollPanel".to_owned();
+        h.idle_frame();
+        assert!(h.find_text("scrollPanel").is_some());
+        assert!(h.find_text("playTooltip").is_none());
+
+        // Clear filter and click Reset All.
+        h.editor.ui.course_settings.label_search.clear();
+        h.idle_frame();
+        let reset_all = h.find_text("Reset All").expect("Reset All button");
+        h.click_at(reset_all);
+        h.idle_frame();
+        assert!(h.editor.session.course.strings.is_empty());
     }
 }

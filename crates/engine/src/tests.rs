@@ -11657,7 +11657,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 218, "unexpected registry command count");
+    assert_eq!(cmds.len(), 219, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13181,7 +13181,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 218);
+    assert_eq!(reg.len(), 219);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13198,6 +13198,7 @@ fn r5_01_registry_golden_lock() {
             UndoScope::FullCourse,
             false,
         ),
+        ("course.set_strings", true, UndoScope::CourseHeader, false),
         ("course.set_quiz", true, UndoScope::CourseHeader, false),
         (
             "course.set_publish_settings",
@@ -13597,10 +13598,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 30_535, "registry golden table byte length");
+    assert_eq!(table.len(), 30_635, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        16_076_563_284_855_010_207,
+        10_138_494_855_673_109_137,
         "registry golden table FNV-1a hash"
     );
 }
@@ -18346,4 +18347,107 @@ fn motion_path_start_ms_is_set_on_add_changed_and_cleared_by_update() {
     assert_eq!(m76_path(&s, &obj_id).start_ms, None);
     assert!(upd(&mut s, json!(u64::from(u32::MAX))).is_err());
     assert!(upd(&mut s, json!(-5)).is_err());
+}
+
+#[test]
+fn m43_s2_set_strings_round_trip_and_clears_default_or_empty() {
+    let mut s = Session::blank("Test");
+    s.execute(
+        "course.set_strings",
+        &json!({
+            "strings": {
+                "nextSlide": "Continue",
+                "speedValue": "{n}x"
+            }
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        s.course.strings.get("nextSlide").map(String::as_str),
+        Some("Continue")
+    );
+    assert_eq!(
+        s.course.strings.get("speedValue").map(String::as_str),
+        Some("{n}x")
+    );
+
+    // Setting to English default, whitespace, or null removes the override.
+    s.execute(
+        "course.set_strings",
+        &json!({
+            "strings": {
+                "nextSlide": "Next slide",
+                "speedValue": "   "
+            }
+        }),
+    )
+    .unwrap();
+    assert!(s.course.strings.is_empty());
+
+    s.execute(
+        "course.set_strings",
+        &json!({ "strings": { "play": "Start" } }),
+    )
+    .unwrap();
+    assert_eq!(
+        s.course.strings.get("play").map(String::as_str),
+        Some("Start")
+    );
+    s.execute(
+        "course.set_strings",
+        &json!({ "strings": { "play": null } }),
+    )
+    .unwrap();
+    assert!(s.course.strings.is_empty());
+}
+
+#[test]
+fn m43_s2_set_strings_rejects_unknown_key_atomically() {
+    let mut s = Session::blank("Test");
+    s.execute(
+        "course.set_strings",
+        &json!({ "strings": { "play": "Start" } }),
+    )
+    .unwrap();
+
+    let err = s
+        .execute(
+            "course.set_strings",
+            &json!({
+                "strings": {
+                    "nextSlide": "Continue",
+                    "notARealKey": "Oops"
+                }
+            }),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("notARealKey"));
+    // Neither key was modified.
+    assert_eq!(
+        s.course.strings.get("play").map(String::as_str),
+        Some("Start")
+    );
+    assert!(!s.course.strings.contains_key("nextSlide"));
+}
+
+#[test]
+fn m43_s2_set_strings_is_one_undo_step() {
+    let mut s = Session::blank("Test");
+    s.execute(
+        "course.set_strings",
+        &json!({
+            "strings": {
+                "nextSlide": "Continue",
+                "previousSlide": "Back"
+            }
+        }),
+    )
+    .unwrap();
+    assert_eq!(s.course.strings.len(), 2);
+
+    s.undo().unwrap();
+    assert!(s.course.strings.is_empty());
+
+    s.redo().unwrap();
+    assert_eq!(s.course.strings.len(), 2);
 }

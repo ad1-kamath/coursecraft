@@ -130,6 +130,41 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("scrollPanel", "Scroll panel"),
 ];
 
+/// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].
+#[must_use]
+pub fn chrome_string_default(key: &str) -> Option<&'static str> {
+    CHROME_STRINGS
+        .iter()
+        .find_map(|&(k, v)| if k == key { Some(v) } else { None })
+}
+
+/// Extract unique `{name}` placeholder tokens from a chrome string template,
+/// where `name` is non-empty ASCII alphanumeric or `_`, matching [`fill`].
+#[must_use]
+pub fn placeholders(template: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let Some(after_open) = rest.get(open.saturating_add(1)..) else {
+            break;
+        };
+        let Some(close) = after_open.find('}') else {
+            break;
+        };
+        let name = after_open.get(..close).unwrap_or_default();
+        if !name.is_empty()
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            && !out.contains(&name)
+        {
+            out.push(name);
+        }
+        rest = after_open
+            .get(close.saturating_add(1)..)
+            .unwrap_or_default();
+    }
+    out
+}
+
 /// Fill `{name}` placeholders in a chrome string.
 ///
 /// Unknown placeholders are left untouched. The output is capped so hostile

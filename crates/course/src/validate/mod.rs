@@ -472,11 +472,25 @@ impl Course {
         }
         if !cx.skip_warnings && !self.strings.is_empty() {
             cx.with_field("strings", |cx| {
-                for key in self.strings.keys() {
-                    if !crate::CHROME_STRINGS.iter().any(|(k, _)| k == key) {
-                        cx.with_key(key.as_str(), |cx| {
-                            cx.warn(format!("unknown player string key {key:?}"));
-                        });
+                for (key, value) in &self.strings {
+                    match crate::chrome_string_default(key) {
+                        None => {
+                            cx.with_key(key.as_str(), |cx| {
+                                cx.warn(format!("unknown player string key {key:?}"));
+                            });
+                        }
+                        Some(default_english) => {
+                            let present = crate::placeholders(value);
+                            for token in crate::placeholders(default_english) {
+                                if !present.contains(&token) {
+                                    cx.with_key(key.as_str(), |cx| {
+                                        cx.warn(format!(
+                                            "player string override drops placeholder {{{token}}}"
+                                        ));
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             });

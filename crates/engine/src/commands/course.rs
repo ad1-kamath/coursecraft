@@ -238,6 +238,55 @@ pub(super) fn course_clear_slide_player_overrides(s: &mut Session, p: &Json) -> 
     Ok(json!({ "cleared": cleared }))
 }
 
+pub(super) fn course_set_strings(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "course.set_strings";
+    const MAX_STRING_BYTES: usize = 2_000;
+    let was_valid = s.is_playable();
+    let map: serde_json::Map<String, Json> = req(C, p, "strings")?;
+    let max_entries = coursecraft_course::CHROME_STRINGS.len().saturating_mul(2);
+    if map.len() > max_entries {
+        return Err(bad(
+            C,
+            format!("too many string entries (max {max_entries})"),
+        ));
+    }
+    let mut updates = Vec::with_capacity(map.len());
+    for (key, val) in &map {
+        let default = coursecraft_course::chrome_string_default(key)
+            .ok_or_else(|| bad(C, format!("unknown player string key {key:?}")))?;
+        let next = match val {
+            Json::Null => None,
+            Json::String(v) => {
+                if v.len() > MAX_STRING_BYTES {
+                    return Err(bad(
+                        C,
+                        format!("string {key:?} exceeds {MAX_STRING_BYTES} bytes"),
+                    ));
+                }
+                if v.trim().is_empty() || v == default {
+                    None
+                } else {
+                    Some(v.clone())
+                }
+            }
+            _ => return Err(bad(C, format!("`strings.{key}`: expected string or null"))),
+        };
+        updates.push((key.as_str(), next));
+    }
+    for (key, next) in updates {
+        match next {
+            None => {
+                s.course.strings.remove(key);
+            }
+            Some(value) => {
+                s.course.strings.insert(key.to_owned(), value);
+            }
+        }
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "strings": s.course.strings }))
+}
+
 /// A variable rule must name an existing true/false variable.
 pub(super) fn check_next_requirement(
     s: &Session,

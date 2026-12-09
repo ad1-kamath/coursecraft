@@ -264,7 +264,7 @@ Counted from the tables below; recount when a row changes.
 | Tracking by slides viewed / quiz | `course.set_tracking` (Course settings & Publish dialog); SCORM 1.2 Report status as offers Automatic (quiz result wins) and Automatic (completion stays) | ✅ | — |
 | Publish video (MP4), Word, PDF | Export | ✅ | — |
 | Notes as learner transcript | player | ✅ | — |
-| Text labels (edit the player's own strings) | — | ⛔ verify | M43 |
+| Text labels (edit the player's own strings) | `course.set_strings` (Course settings › Text labels) | ✅ | M43 |
 | Player Properties dialog with its own ribbon and live preview | Course settings | 🟡 | M38 |
 | Publish dialog: list on the left, property links | `publish.rs` | 🟡 | M38 |
 | Preview: Replay slide / scene / course | `preview.rs` (Replay ▾: Slide, Scene, Course) | ✅ | M43 |

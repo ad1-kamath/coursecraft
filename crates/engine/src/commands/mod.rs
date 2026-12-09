@@ -149,6 +149,17 @@ static REGISTRY: &[Command] = &[
         run: course::course_clear_slide_player_overrides,
     },
     Command {
+        id: "course.set_strings",
+        label: "Player text labels",
+        menu: "",
+        shortcut: None,
+        params: r#"{"strings": {key: string|null}}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: course::course_set_strings,
+    },
+    Command {
         id: "course.set_quiz",
         label: "Quiz settings",
         menu: "Project/Quiz settings…",

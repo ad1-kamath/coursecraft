@@ -1092,6 +1092,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "show_nav": false, "navigation": "restricted" }),
         ),
         ("course.clear_slide_player_overrides", json!({})),
+        (
+            "course.set_strings",
+            json!({ "strings": { "nextSlide": "Continue" } }),
+        ),
         ("course.set_quiz", json!({ "passing_percent": 75 })),
         (
             "course.set_publish_settings",

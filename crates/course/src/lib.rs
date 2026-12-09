@@ -123,17 +123,18 @@ pub use model::{
     TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition,
     TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource,
     VarOp, VariableDef, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
-    clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed, clamp_opacity,
-    clamp_panel_offset, clamp_soft_edge, d500, d1000, default_accent_color,
+    chrome_string_default, clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed,
+    clamp_opacity, clamp_panel_offset, clamp_soft_edge, d500, d1000, default_accent_color,
     default_background_color, default_bar_color, default_bar_text_color, default_theme_font,
     default_theme_text_color, effective_weight, fill, format_timer_text, icon_fill, icon_padding,
     is_image_src, is_language_tag_valid, is_safe_media_path, is_timer_remaining_variable_on,
     is_valid_link_url, is_valid_trigger_key, is_valid_web_entry, is_valid_web_folder_path,
     is_valid_web_url, nearest_weight, normalize_rotation, normalize_table_fractions,
-    normalize_web_url, normalize_weight, path_frame_and_points, run_weight, safe_clamp,
-    safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
-    table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
-    timer_remaining_seconds, timer_remaining_variable, web_folder_within_caps,
+    normalize_web_url, normalize_weight, path_frame_and_points, placeholders, run_weight,
+    safe_clamp, safe_clamp_ord, script_unsupported, snap_to_step, sort_and_repair_cues,
+    table_cell_is_visible, table_cell_owners, table_fraction_offsets,
+    timer_id_for_remaining_variable, timer_remaining_seconds, timer_remaining_variable,
+    web_folder_within_caps,
 };
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,
@@ -530,11 +531,7 @@ impl Course {
         self.strings
             .get(key)
             .map(String::as_str)
-            .or_else(|| {
-                CHROME_STRINGS
-                    .iter()
-                    .find_map(|&(k, v)| if k == key { Some(v) } else { None })
-            })
+            .or_else(|| chrome_string_default(key))
             .unwrap_or_default()
     }
 
