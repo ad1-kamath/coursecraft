@@ -42,7 +42,7 @@ pub use interaction::{
     InteractionKind, InteractionRecord, Response, interaction_record, sanitize_identifier,
 };
 pub use lrs::{
-    HANDSHAKE_TIMEOUT_MS, LrsApi, LrsMethod, LrsRequest, LrsResponse, MAX_BATCH,
+    ExternalLrsBridge, HANDSHAKE_TIMEOUT_MS, LrsApi, LrsMethod, LrsRequest, LrsResponse, MAX_BATCH,
     MAX_KEEPALIVE_BODY, MAX_QUEUE, PROGRESS_INTERVAL_MS, Tick, XapiBridge,
 };
 pub use lti::{LtiReporter, ScoreReport};

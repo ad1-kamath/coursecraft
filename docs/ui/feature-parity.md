@@ -278,7 +278,7 @@ Counted from the tables below; recount when a row changes.
 | Course report: every publish check and the Test course results in three buckets (Fix before publishing, Check in Preview, Nothing to do), by issue or by slide, as Markdown or JSON | Check Course › Course report (`course_report_ui.rs`: Copy report, Save report…, Save JSON…), `coursecraft-cli report`, `course.report`, MCP `course_report` (`coursecraft_engine::course_report`) | ✅ | — |
 | Swipe in player | — | ⛔ | M41 |
 | Publish quality setting: video (H.264, VP9, AV1; quality; max resolution) and audio (AAC, MP3, Opus; bitrate; channels; sample rate) | `course.set_publish_settings {output}` (Course settings › General › Output quality; the web editor draws the video row disabled: video re-encodes in the desktop app and the CLI) | ✅ | M43 |
-| Report to external LRS alongside LMS | | ⛔ verify | M43 |
+| Report to external LRS alongside LMS | `ExternalLrsBridge`, `publish.rs` | ✅ | M43 |
 | Share for review with comments | — | 🚫 | — |
 | Hosted cloud delivery | — | — | — |
 

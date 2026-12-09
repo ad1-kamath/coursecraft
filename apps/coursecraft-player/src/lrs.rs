@@ -13,8 +13,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use coursecraft_course::Course;
-use coursecraft_lms::{LrsApi, LrsMethod, LrsRequest, LrsResponse, XapiBridge};
+use coursecraft_course::{Course, ExternalLrsSettings};
+use coursecraft_lms::{ExternalLrsBridge, LrsApi, LrsMethod, LrsRequest, LrsResponse, XapiBridge};
 use coursecraft_logic::{Effect, PlayerState};
 use eframe::wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
 
@@ -307,5 +307,96 @@ pub fn register_page_close(handle: &XapiHandle, course: &'static Course) {
     let _ = window.add_event_listener_with_callback("beforeunload", js_fn);
     // The listeners must live for the rest of the page; the browser tears them
     // down on navigation or close anyway.
+    closure.forget();
+}
+
+/// Reference-counted, mutable handle to an optional external LRS bridge and its transport.
+pub type ExternalLrsHandle = Rc<RefCell<ExternalLrsHandleInner>>;
+
+/// The external LRS bridge, its transport, and the session start timestamp.
+pub struct ExternalLrsHandleInner {
+    /// Statements-only external LRS state machine.
+    pub bridge: ExternalLrsBridge,
+    /// Browser transport.
+    pub api: JsLrsApi,
+    /// Session start timestamp in milliseconds.
+    pub start_ms: f64,
+}
+
+/// Start an optional statements-only external LRS bridge if configured and valid.
+#[must_use]
+pub fn start_external(
+    settings: &ExternalLrsSettings,
+    course: &Course,
+    learner_name: Option<&str>,
+    start_ms: f64,
+    ctx: egui::Context,
+) -> Option<ExternalLrsHandle> {
+    let mut api = JsLrsApi::new(ctx);
+    let mut bridge = ExternalLrsBridge::new(settings, course, learner_name, &mut api)?;
+    bridge.start(&mut api, now_ms_u64());
+    Some(Rc::new(RefCell::new(ExternalLrsHandleInner {
+        bridge,
+        api,
+        start_ms,
+    })))
+}
+
+/// Forward runtime effects to the external LRS bridge after one player input.
+pub fn after_input_external(
+    handle: &ExternalLrsHandle,
+    course: &Course,
+    state: &PlayerState,
+    effects: &[Effect],
+) {
+    let Ok(mut guard) = handle.try_borrow_mut() else {
+        return;
+    };
+    let ExternalLrsHandleInner {
+        bridge,
+        api,
+        start_ms,
+    } = &mut *guard;
+    let session_ms = crate::app::compute_session_ms(*start_ms, crate::lms::now_ms());
+    bridge.after_input(api, course, state, effects, now_ms_u64(), session_ms);
+}
+
+/// Tick the external LRS bridge once per frame; returns whether statements remain pending.
+#[must_use]
+pub fn update_external(handle: &ExternalLrsHandle) -> bool {
+    let Ok(mut guard) = handle.try_borrow_mut() else {
+        return false;
+    };
+    let ExternalLrsHandleInner { bridge, api, .. } = &mut *guard;
+    bridge.tick(api, now_ms_u64());
+    bridge.has_pending()
+}
+
+/// Finish the external LRS session with `keepalive: true` on page close.
+pub fn finish_external_session(handle: &ExternalLrsHandle) {
+    let Ok(mut guard) = handle.try_borrow_mut() else {
+        return;
+    };
+    let ExternalLrsHandleInner {
+        bridge,
+        api,
+        start_ms,
+    } = &mut *guard;
+    let session_ms = crate::app::compute_session_ms(*start_ms, crate::lms::now_ms());
+    bridge.finish_session(api, session_ms);
+}
+
+/// Register `pagehide` and `beforeunload` once, finishing the external LRS session on close.
+pub fn register_external_page_close(handle: &ExternalLrsHandle) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let handle = Rc::clone(handle);
+    let closure = Closure::<dyn FnMut(JsValue)>::wrap(Box::new(move |_event| {
+        finish_external_session(&handle);
+    }));
+    let js_fn: &js_sys::Function = closure.as_ref().unchecked_ref();
+    let _ = window.add_event_listener_with_callback("pagehide", js_fn);
+    let _ = window.add_event_listener_with_callback("beforeunload", js_fn);
     closure.forget();
 }

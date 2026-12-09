@@ -103,6 +103,9 @@ pub struct Playing {
     /// xAPI / cmi5 bridge and transport (wasm only).
     #[cfg(target_arch = "wasm32")]
     pub xapi: Option<crate::lrs::XapiHandle>,
+    /// Optional external xAPI LRS bridge for SCORM 1.2, SCORM 2004, and Web (wasm only).
+    #[cfg(target_arch = "wasm32")]
+    pub external_lrs: Option<crate::lrs::ExternalLrsHandle>,
     /// LTI 1.3 reporter and transport (wasm only).
     #[cfg(target_arch = "wasm32")]
     pub lti: Option<crate::lti::LtiHandle>,
@@ -264,6 +267,7 @@ impl Playing {
             log_effects,
             lms,
             xapi,
+            external_lrs: None,
             lti,
             web_resume,
             course,
@@ -455,6 +459,8 @@ impl Playing {
         #[cfg(target_arch = "wasm32")]
         let xapi = &self.xapi;
         #[cfg(target_arch = "wasm32")]
+        let external_lrs = &self.external_lrs;
+        #[cfg(target_arch = "wasm32")]
         let lti = &self.lti;
         #[cfg(target_arch = "wasm32")]
         let web_resume = &self.web_resume;
@@ -487,6 +493,14 @@ impl Playing {
                     }
                     if let Some(xapi) = xapi {
                         crate::lrs::after_input(xapi, player.course(), player.state(), effects);
+                    }
+                    if let Some(external_lrs) = external_lrs {
+                        crate::lrs::after_input_external(
+                            external_lrs,
+                            player.course(),
+                            player.state(),
+                            effects,
+                        );
                     }
                     if let Some(lti) = lti {
                         crate::lti::after_input(lti, effects);
@@ -809,6 +823,32 @@ fn prefers_reduced_motion() -> bool {
 }
 
 #[cfg(target_arch = "wasm32")]
+fn maybe_start_external_lrs(playing: &mut Playing, ctx: &egui::Context) {
+    let Some(lrs) = playing
+        .player
+        .course()
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|p| p.external_lrs.as_ref())
+        .filter(|lrs| lrs.is_active_and_valid())
+    else {
+        return;
+    };
+    let learner_name = playing.player.state().host.learner_name.as_deref();
+    if let Some(handle) = crate::lrs::start_external(
+        lrs,
+        playing.player.course(),
+        learner_name,
+        playing.start_ms,
+        ctx.clone(),
+    ) {
+        crate::lrs::register_external_page_close(&handle);
+        playing.external_lrs = Some(handle);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 impl PlayerApp {
     /// Initialize web player, starting asynchronous fetch of `course.json`.
     pub fn new_web(cc: &eframe::CreationContext<'_>) -> Self {
@@ -874,6 +914,7 @@ impl PlayerApp {
             Ok(mut playing) => {
                 playing.frame.reduced_motion = prefers_reduced_motion();
                 playing.frame.awaiting_start = true;
+                maybe_start_external_lrs(&mut playing, &self.ctx);
                 self.state = State::Playing(Box::new(playing));
             }
             Err(err) => {
@@ -889,6 +930,7 @@ impl PlayerApp {
             Ok(mut playing) => {
                 playing.frame.reduced_motion = prefers_reduced_motion();
                 playing.frame.awaiting_start = true;
+                maybe_start_external_lrs(&mut playing, &self.ctx);
                 self.state = State::Playing(Box::new(playing));
             }
             Err(err) => {
@@ -1216,6 +1258,14 @@ impl Playing {
                         .to_owned(),
                 );
             }
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        if let Some(ref external_lrs) = playing.external_lrs
+            && crate::lrs::update_external(external_lrs)
+        {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
         }
 
         #[cfg(target_arch = "wasm32")]

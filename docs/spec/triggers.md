@@ -1240,6 +1240,17 @@ During play the bridge is ticked once per frame and after every input, and its w
 
 On `Effect::Exit`, after the effects are forwarded, a `returnURL` from `LMS.LaunchData` navigates the window to that URL. Without one, the player keeps its normal end-of-course behaviour.
 
+### External LRS alongside LMS
+
+SCORM 1.2, SCORM 2004, and Web packages may optionally carry `editor.last_publish.external_lrs` (`ExternalLrsSettings`) to send xAPI statements to a secondary external LRS alongside primary LMS (or standalone Web) playback. cmi5 and xAPI packages omit external LRS settings and never start an external LRS bridge.
+
+When `external_lrs.is_active_and_valid()` is true, the web player starts `ExternalLrsBridge` in statements-only mode:
+
+- **No State API or handshake:** no `LMS.LaunchData` or `coursecraft.progress` GET/PUT requests are sent, and no cmi5 `fetch` handshake runs. The bridge starts ready immediately.
+- **Auth:** every request uses `Authorization: Basic <base64(key:secret)>` and `X-Experience-API-Version: 1.0.3`, posting to `{endpoint}statements`.
+- **Statements sent:** `launched` on session start, `progressed` on each `Effect::SlideEntered` (deduplicated for consecutive same-slide entries, with `contextActivities.parent` referencing the course activity), `answered` on `Effect::QuestionAnswered`, `passed` / `failed` / `completed` on score and completion transitions (once per terminal outcome), and `terminated` on `Effect::Exit` or page close (`keepalive: true`, capped at 60 000 bytes).
+- **Non-blocking failure semantics:** the queue is capped at 1000 statements and retried in batches of up to 50 with exponential backoff (`1000`–`30 000` ms) on 5xx or network errors; 401/403 stops external LRS reporting silently for the session, and other 4xx responses drop the rejected batch. An unreachable or failing external LRS never blocks play, never alters or suppresses SCORM/Web reporting, and never triggers the learner `reportingLost` banner.
+
 ## LTI
 
 An LTI package states `{"standard":"lti"}` in `coursecraft-package.json`. It has the SCORM 1.2 file set without an `imsmanifest.xml` and no xAPI or SCORM manifest. The player still runs the same runtime and only reports results differently.
