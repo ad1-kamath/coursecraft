@@ -15,6 +15,21 @@ use coursecraft_render::{SPACE_MD, SPACE_SM, palette};
 use egui::{Button, RichText, TextEdit};
 use serde_json::json;
 
+/// Engine `text.set` (`MAX_TEXT`) rejects text longer than 4096 UTF-8 bytes.
+const MAX_ENGINE_TEXT_BYTES: usize = 4096;
+
+/// Truncate `text` to at most `max_bytes` UTF-8 bytes on a char boundary.
+fn cap_utf8_bytes(text: &str, max_bytes: usize) -> (&str, bool) {
+    if text.len() <= max_bytes {
+        return (text, false);
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end = end.saturating_sub(1);
+    }
+    (text.get(..end).unwrap_or_default(), true)
+}
+
 /// Which Edit Text preset the author chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EditModeChoice {
@@ -117,7 +132,7 @@ pub fn open_insert_text(editor: &mut Editor) {
         editor.open_ai_settings_with_notice(crate::tl!("Set up an AI source to draft text."));
         return;
     }
-    if editor.ui.master_view || editor.ui.editing_state.is_some() {
+    if editor.ui.story_view || editor.ui.master_view || editor.ui.editing_state.is_some() {
         editor.set_status(crate::tl!("Open a slide to insert text."));
         return;
     }
@@ -125,6 +140,9 @@ pub fn open_insert_text(editor: &mut Editor) {
     if editor.session.course.slide(&slide_id).is_none() {
         editor.set_status(crate::tl!("Select a slide first."));
         return;
+    }
+    if editor.ui.ai_write.insert.running {
+        editor.request(EditorRequest::CancelAi(AiPurpose::WriteInsertText));
     }
     editor.ui.ai_write.insert = InsertTextDialogState {
         open: true,
@@ -148,7 +166,7 @@ pub fn open_edit_text(editor: &mut Editor) {
     let targets = match text_format::targets(editor) {
         Ok(list) => list,
         Err(reason) => {
-            editor.set_status(reason);
+            editor.set_status(crate::tl!(reason));
             return;
         }
     };
@@ -172,6 +190,9 @@ pub fn open_edit_text(editor: &mut Editor) {
         .and_then(|s| s.object(&first.object))
         .is_some_and(|(o, _)| matches!(o.kind, ObjectKind::Button { .. }));
 
+    if editor.ui.ai_write.edit.running {
+        editor.request(EditorRequest::CancelAi(AiPurpose::WriteEditText));
+    }
     editor.ui.ai_write.edit = EditTextDialogState {
         open: true,
         target: Some(EditTextTarget {
@@ -206,13 +227,15 @@ pub fn set_result(editor: &mut Editor, purpose: AiPurpose, result: Result<ChatRe
             match result {
                 Ok(chat) => match parse_write_reply(&chat.text) {
                     Ok(parsed) => {
-                        state.reply = parsed.text;
-                        state.truncated = parsed.truncated || chat.truncated;
+                        let (capped, byte_truncated) =
+                            cap_utf8_bytes(&parsed.text, MAX_ENGINE_TEXT_BYTES);
+                        state.reply = capped.to_owned();
+                        state.truncated = parsed.truncated || byte_truncated || chat.truncated;
                         state.has_reply = true;
                         state.error = None;
                     }
                     Err(msg) => {
-                        state.error = Some(msg.to_string());
+                        state.error = Some(crate::tl!(msg).to_string());
                     }
                 },
                 Err(msg) => {
@@ -229,13 +252,15 @@ pub fn set_result(editor: &mut Editor, purpose: AiPurpose, result: Result<ChatRe
             match result {
                 Ok(chat) => match parse_write_reply(&chat.text) {
                     Ok(parsed) => {
-                        state.reply = parsed.text;
-                        state.truncated = parsed.truncated || chat.truncated;
+                        let (capped, byte_truncated) =
+                            cap_utf8_bytes(&parsed.text, MAX_ENGINE_TEXT_BYTES);
+                        state.reply = capped.to_owned();
+                        state.truncated = parsed.truncated || byte_truncated || chat.truncated;
                         state.has_reply = true;
                         state.error = None;
                     }
                     Err(msg) => {
-                        state.error = Some(msg.to_string());
+                        state.error = Some(crate::tl!(msg).to_string());
                     }
                 },
                 Err(msg) => {
@@ -327,7 +352,7 @@ fn collect_slide_context(editor: &Editor, slide_id: &str) -> SlideTextContext {
 /// Apply the reviewed Insert Text reply as one `object.add` undo step.
 pub fn apply_insert_text(editor: &mut Editor, slide_id: &str, text: &str) -> bool {
     let trimmed = text.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || trimmed.len() > MAX_ENGINE_TEXT_BYTES {
         return false;
     }
     let size = editor.session.course.slide_size;
@@ -360,6 +385,9 @@ pub fn apply_insert_text(editor: &mut Editor, slide_id: &str, text: &str) -> boo
     if let Some(result) = editor.run("object.add", params)
         && let Some(id) = result.get("id").and_then(serde_json::Value::as_str)
     {
+        if editor.selection.slide != slide_id {
+            editor.selection.layer = None;
+        }
         editor.selection.slide = slide_id.to_string();
         editor.selection.object = Some(id.to_string());
         editor.selection.also.clear();
@@ -438,7 +466,7 @@ pub fn map_rewritten_runs(
 /// Apply the reviewed Edit Text reply as one `text.set` undo step.
 pub fn apply_edit_text(editor: &mut Editor, target: &EditTextTarget, new_plain: &str) -> bool {
     let trimmed = new_plain.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || trimmed.len() > MAX_ENGINE_TEXT_BYTES {
         return false;
     }
     let mut params = json!({
@@ -476,6 +504,58 @@ pub fn apply_edit_text(editor: &mut Editor, target: &EditTextTarget, new_plain: 
         return true;
     }
     false
+}
+
+fn try_insert_text_from_dialog(editor: &mut Editor) {
+    let slide_id = editor.ui.ai_write.insert.slide_id.clone();
+    let reply = editor.ui.ai_write.insert.reply.clone();
+    if apply_insert_text(editor, &slide_id, &reply) {
+        editor.ui.ai_write.insert.open = false;
+        editor.ui.ai_write.insert.error = None;
+    } else {
+        let trimmed = reply.trim();
+        let msg = if trimmed.is_empty() {
+            crate::tl!("Enter some text before inserting.").to_owned()
+        } else if trimmed.len() > MAX_ENGINE_TEXT_BYTES {
+            crate::tl!("Text is too long (maximum 4,096 bytes). Shorten it before inserting.")
+                .to_owned()
+        } else {
+            editor
+                .ui
+                .last_error
+                .as_ref()
+                .map(|(err, _)| err.clone())
+                .unwrap_or_else(|| crate::tl!("Could not insert text on this slide.").to_owned())
+        };
+        editor.ui.ai_write.insert.error = Some(msg);
+    }
+}
+
+fn try_edit_text_from_dialog(editor: &mut Editor) {
+    let target = editor.ui.ai_write.edit.target.clone();
+    let reply = editor.ui.ai_write.edit.reply.clone();
+    if let Some(target) = target {
+        if apply_edit_text(editor, &target, &reply) {
+            editor.ui.ai_write.edit.open = false;
+            editor.ui.ai_write.edit.error = None;
+        } else {
+            let trimmed = reply.trim();
+            let msg = if trimmed.is_empty() {
+                crate::tl!("Enter some text before replacing.").to_owned()
+            } else if trimmed.len() > MAX_ENGINE_TEXT_BYTES {
+                crate::tl!("Text is too long (maximum 4,096 bytes). Shorten it before replacing.")
+                    .to_owned()
+            } else {
+                editor
+                    .ui
+                    .last_error
+                    .as_ref()
+                    .map(|(err, _)| err.clone())
+                    .unwrap_or_else(|| crate::tl!("Could not update the selected text.").to_owned())
+            };
+            editor.ui.ai_write.edit.error = Some(msg);
+        }
+    }
 }
 
 /// Draw any open AI Write dialogs (`Insert Text`, `Edit Text`).
@@ -612,11 +692,7 @@ fn show_insert_text_window(
         });
     }
     if insert {
-        let slide_id = editor.ui.ai_write.insert.slide_id.clone();
-        let reply = editor.ui.ai_write.insert.reply.clone();
-        if apply_insert_text(editor, &slide_id, &reply) {
-            editor.ui.ai_write.insert.open = false;
-        }
+        try_insert_text_from_dialog(editor);
     } else if close {
         if editor.ui.ai_write.insert.running {
             requests.push(EditorRequest::CancelAi(AiPurpose::WriteInsertText));
@@ -781,13 +857,7 @@ fn show_edit_text_window(
         }
     }
     if replace {
-        let target = editor.ui.ai_write.edit.target.clone();
-        let reply = editor.ui.ai_write.edit.reply.clone();
-        if let Some(target) = target
-            && apply_edit_text(editor, &target, &reply)
-        {
-            editor.ui.ai_write.edit.open = false;
-        }
+        try_edit_text_from_dialog(editor);
     } else if close {
         if editor.ui.ai_write.edit.running {
             requests.push(EditorRequest::CancelAi(AiPurpose::WriteEditText));
@@ -1001,6 +1071,271 @@ mod m43_s6_ai_write_tests {
         assert_eq!(
             h.editor.ui.ai.notice.as_deref(),
             Some("Set up an AI source to draft text.")
+        );
+    }
+
+    fn ready_config() -> coursecraft_ai::AiConfig {
+        coursecraft_ai::AiConfig {
+            base_url: "http://localhost:1234/v1".to_string(),
+            model: "test-model".to_string(),
+            api_key: String::new(),
+            speech_to_text_model: "whisper-1".to_string(),
+            text_to_speech_model: "tts-1".to_string(),
+            voice: "alloy".to_string(),
+        }
+    }
+
+    #[test]
+    fn m43_s6_write_reply_over_4096_bytes_is_capped_and_applies_cleanly() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        let slide_id = h.editor.selection.slide.clone();
+
+        for payload in ["a".repeat(5_000), "あ".repeat(2_000)] {
+            assert!(payload.len() > MAX_ENGINE_TEXT_BYTES);
+
+            // Insert Text reply over 4,096 bytes is capped on a UTF-8 boundary and applies cleanly.
+            h.editor.ui.ai_write.insert.open = true;
+            h.editor.ui.ai_write.insert.slide_id = slide_id.clone();
+            h.editor.ui.ai_write.insert.running = true;
+            h.editor.ui.ai_write.insert.course_epoch = h.editor.course_epoch;
+            h.editor.set_ai_result(
+                AiPurpose::WriteInsertText,
+                Ok(ChatReply {
+                    text: payload.clone(),
+                    truncated: false,
+                }),
+            );
+            assert!(h.editor.ui.ai_write.insert.has_reply);
+            assert!(h.editor.ui.ai_write.insert.truncated);
+            assert!(h.editor.ui.ai_write.insert.reply.len() <= MAX_ENGINE_TEXT_BYTES);
+            let capped_insert = h.editor.ui.ai_write.insert.reply.clone();
+            assert!(apply_insert_text(&mut h.editor, &slide_id, &capped_insert));
+
+            // Subsequent text.set on the inserted object must succeed.
+            let obj_id = h.editor.selection.object.clone().expect("inserted object");
+            assert!(
+                h.editor
+                    .run(
+                        "text.set",
+                        json!({
+                            "slide": slide_id,
+                            "object": obj_id,
+                            "text": capped_insert,
+                        }),
+                    )
+                    .is_some()
+            );
+
+            // Edit Text reply over 4,096 bytes is capped on a UTF-8 boundary and applies cleanly.
+            let target = EditTextTarget {
+                slide: slide_id.clone(),
+                object: obj_id,
+                cell: None,
+                is_button: false,
+                old_plain: "Before".to_string(),
+                old_runs: Vec::new(),
+                old_paragraphs: Vec::new(),
+            };
+            h.editor.ui.ai_write.edit.open = true;
+            h.editor.ui.ai_write.edit.target = Some(target.clone());
+            h.editor.ui.ai_write.edit.running = true;
+            h.editor.ui.ai_write.edit.course_epoch = h.editor.course_epoch;
+            h.editor.set_ai_result(
+                AiPurpose::WriteEditText,
+                Ok(ChatReply {
+                    text: payload,
+                    truncated: false,
+                }),
+            );
+            assert!(h.editor.ui.ai_write.edit.has_reply);
+            assert!(h.editor.ui.ai_write.edit.truncated);
+            assert!(h.editor.ui.ai_write.edit.reply.len() <= MAX_ENGINE_TEXT_BYTES);
+            let capped_edit = h.editor.ui.ai_write.edit.reply.clone();
+            assert!(apply_edit_text(&mut h.editor, &target, &capped_edit));
+        }
+
+        // Manually pasted >4,096-byte text is rejected and surfaces an error in both dialogs.
+        let manual_oversized = "x".repeat(MAX_ENGINE_TEXT_BYTES + 1);
+        assert!(!apply_insert_text(
+            &mut h.editor,
+            &slide_id,
+            &manual_oversized
+        ));
+        h.editor.ui.ai_write.insert.open = true;
+        h.editor.ui.ai_write.insert.slide_id = slide_id.clone();
+        h.editor.ui.ai_write.insert.reply = manual_oversized.clone();
+        h.editor.ui.ai_write.insert.error = None;
+        try_insert_text_from_dialog(&mut h.editor);
+        assert!(h.editor.ui.ai_write.insert.open);
+        assert!(h.editor.ui.ai_write.insert.error.is_some());
+
+        let missing_target = EditTextTarget {
+            slide: slide_id,
+            object: "missing_obj".to_string(),
+            cell: None,
+            is_button: false,
+            old_plain: "Before".to_string(),
+            old_runs: Vec::new(),
+            old_paragraphs: Vec::new(),
+        };
+        assert!(!apply_edit_text(
+            &mut h.editor,
+            &missing_target,
+            &manual_oversized
+        ));
+        h.editor.ui.ai_write.edit.open = true;
+        h.editor.ui.ai_write.edit.target = Some(missing_target);
+        h.editor.ui.ai_write.edit.reply = "Short update".to_string();
+        h.editor.ui.ai_write.edit.error = None;
+        try_edit_text_from_dialog(&mut h.editor);
+        assert!(h.editor.ui.ai_write.edit.open);
+        assert!(h.editor.ui.ai_write.edit.error.is_some());
+    }
+
+    #[test]
+    fn m43_s6_edit_text_reads_live_inline_edit_buffer_over_stale_runs() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor.set_ai_config(Some(ready_config()));
+        assert!(h.editor.ai_ready());
+
+        let slide_id = h.editor.selection.slide.clone();
+        assert!(apply_insert_text(&mut h.editor, &slide_id, "Original"));
+        let obj_id = h.editor.selection.object.clone().expect("text object");
+        assert!(
+            h.editor
+                .run(
+                    "text.set",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "text": "Original",
+                        "runs": [make_run("Original", true, 24.0)],
+                    }),
+                )
+                .is_some()
+        );
+
+        h.editor.ui.inline_edit = Some(crate::canvas::InlineEdit {
+            slide: slide_id,
+            object: obj_id,
+            buffer: "Live edited text".to_string(),
+            original: "Original".to_string(),
+            is_button: false,
+            is_shape: false,
+            cell: None,
+            just_entered: false,
+            live_runs: Vec::new(),
+            live_paragraphs: Vec::new(),
+            last_revision: h.editor.session.revision,
+            state_name: None,
+            extra_id: None,
+        });
+
+        open_edit_text(&mut h.editor);
+        assert!(h.editor.ui.ai_write.edit.open);
+        assert_eq!(
+            h.editor
+                .ui
+                .ai_write
+                .edit
+                .target
+                .as_ref()
+                .expect("edit target")
+                .old_plain,
+            "Live edited text"
+        );
+    }
+
+    #[test]
+    fn m43_s6_reopening_while_running_cancels_or_preserves_inflight_request() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor.set_ai_config(Some(ready_config()));
+        assert!(h.editor.ai_ready());
+
+        // Re-opening Insert Text while running cancels the in-flight request.
+        h.editor.pending_requests.clear();
+        h.editor.ui.ai_write.insert.running = true;
+        open_insert_text(&mut h.editor);
+        assert!(h.editor.ui.ai_write.insert.open);
+        assert!(!h.editor.ui.ai_write.insert.running);
+        assert!(
+            h.editor
+                .pending_requests
+                .iter()
+                .any(|r| matches!(r, EditorRequest::CancelAi(AiPurpose::WriteInsertText)))
+        );
+
+        // Re-opening Edit Text while running cancels the in-flight request.
+        let slide_id = h.editor.selection.slide.clone();
+        assert!(apply_insert_text(&mut h.editor, &slide_id, "Editable text"));
+        h.editor.pending_requests.clear();
+        h.editor.ui.ai_write.edit.running = true;
+        open_edit_text(&mut h.editor);
+        assert!(h.editor.ui.ai_write.edit.open);
+        assert!(!h.editor.ui.ai_write.edit.running);
+        assert!(
+            h.editor
+                .pending_requests
+                .iter()
+                .any(|r| matches!(r, EditorRequest::CancelAi(AiPurpose::WriteEditText)))
+        );
+    }
+
+    #[test]
+    fn m43_s6_ribbon_availability_and_cross_slide_insert_edge_cases() {
+        use crate::ribbon::availability;
+        use crate::ribbon::spec::{Action, UiAction};
+
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor.set_ai_config(Some(ready_config()));
+        let slide_id = h.editor.selection.slide.clone();
+
+        // Story view disables Insert Text in ribbon and blocks open_insert_text.
+        h.editor.ui.story_view = true;
+        assert!(availability(&h.editor, Action::Ui(UiAction::AiInsertText), None).is_err());
+        open_insert_text(&mut h.editor);
+        assert!(!h.editor.ui.ai_write.insert.open);
+        h.editor.ui.story_view = false;
+
+        // Empty course with zero slides disables Insert Text.
+        let mut empty_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        empty_course.scenes.clear();
+        let empty = TestHarness::new(empty_course);
+        assert!(availability(&empty.editor, Action::Ui(UiAction::AiInsertText), None).is_err());
+
+        // Cross-slide insert clears stale selection.layer from the previous slide.
+        let other_slide = h
+            .editor
+            .session
+            .course
+            .slides()
+            .find(|s| s.id != slide_id)
+            .map(|s| s.id.clone())
+            .unwrap_or_else(|| "other_slide".to_string());
+        h.editor.selection.slide = other_slide;
+        h.editor.selection.layer = Some("layer1".to_string());
+        assert!(apply_insert_text(&mut h.editor, &slide_id, "Hello"));
+        assert_eq!(h.editor.selection.slide, slide_id);
+        assert!(h.editor.selection.layer.is_none());
+
+        // AiEditText disabled tooltip is translated only once (no double ⟦⟦…⟧⟧).
+        h.editor.selection.object = None;
+        h.editor.selection.also.clear();
+        struct RestoreEn;
+        impl Drop for RestoreEn {
+            fn drop(&mut self) {
+                crate::i18n::set_current(crate::i18n::Lang::EN);
+            }
+        }
+        let _restore = RestoreEn;
+        crate::i18n::set_current(crate::i18n::Lang::PSEUDO);
+        assert_eq!(
+            availability(&h.editor, Action::Ui(UiAction::AiEditText), None),
+            Err("⟦Select a text box or shape with text first⟧".to_string())
         );
     }
 }

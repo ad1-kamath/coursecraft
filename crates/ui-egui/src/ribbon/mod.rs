@@ -349,6 +349,26 @@ fn record_webcam_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// AI › Write › Insert Text needs a slide open in normal slide view.
+fn ai_insert_text_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.story_view {
+        Err("Open a slide first")
+    } else if editor.ui.master_view {
+        Err(MASTER)
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else if editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .is_none()
+    {
+        Err("Select a slide first")
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -405,7 +425,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
                 Err(crate::menu::FILE_OPS_DISABLED_MSG)
             }
         }
-        UiAction::NarrationFromText | UiAction::RecordNarration | UiAction::AiInsertText => {
+        UiAction::NarrationFromText | UiAction::RecordNarration => {
             if master {
                 Err(MASTER)
             } else if state {
@@ -414,9 +434,10 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
                 Ok(())
             }
         }
+        UiAction::AiInsertText => ai_insert_text_available(editor),
         UiAction::AiEditText => crate::text_format::targets(editor)
             .map(|_| ())
-            .map_err(|_| crate::tl!("Select a text box or shape with text first")),
+            .map_err(|_| "Select a text box or shape with text first"),
         UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText

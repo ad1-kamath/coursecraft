@@ -162,7 +162,10 @@ pub(crate) fn read_target_text(
     target: &Target,
 ) -> Option<(String, Vec<TextRun>, Vec<Paragraph>)> {
     let p = parts(editor, target)?;
-    let plain = if p.runs.is_empty() {
+    let inline_active = editor.ui.inline_edit.as_ref().is_some_and(|e| {
+        e.slide == target.slide && e.object == target.object && e.cell == target.cell
+    });
+    let plain = if inline_active || p.runs.is_empty() {
         p.text.to_owned()
     } else {
         p.runs.iter().map(|r| r.text.as_str()).collect()
