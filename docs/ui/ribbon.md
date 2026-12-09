@@ -192,7 +192,7 @@ Shown when the Course Map view tab is active.
 |---|---|---|---|---|---|
 | Slide | Slide Layer | L | `layer.add` | ✅ | `toolbar::add_new_layer`. **Insert is built in `spec.rs`**; the menu bar's Insert menu is hidden while the ribbon is on |
 | | Convert to Custom Question | L | `question.set_kind` | ⛔ | turn the slide's objects into a custom question |
-| | Camera Zoom | L | — | ⛔ | camera zoom on part of the slide |
+| | Camera Zoom | L | — | ⛔ | camera zoom on part of the slide; left out 2026-12-09, no milestone |
 | AI | Insert Text, Edit Text, Insert Image, Insert Audio, Quiz, Question, Summary | | on the AI tab | | |
 | Library | Characters | L | — | 🚫 | Not planned: characters |
 | | Photos | L | — | 🚫 | Not planned: stock asset library |

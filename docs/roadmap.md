@@ -476,22 +476,31 @@ form view, feedback and scoring by choice, media per choice and feedback.
 
 ## M42 Animation and timeline depth (planned)
 
-The effects themselves (full entrance/exit gallery, emphasis, animation painter, sequence by
-paragraph, transition effects) moved to M46. Here: path options, camera
-zoom, timeline menu (fit to longest, reset, align to playhead or cue point, Timing dialog),
-C adds a cue point while playing, Course Map scene collapse and branch lines.
+Plan: `docs/testing/m42-plan.md`. The effects themselves (full entrance/exit gallery, emphasis,
+animation painter, sequence by paragraph, transition effects) moved to M46. Here, editor work
+only: timeline Stop, Fit to longest, Reset timing, align to playhead or cue point, the Timing
+dialog and a complete right-click menu; a Path Options button in the ribbon; Course Map zoom and
+fit, collapsible scene cards and branch lines between scenes; the Animation and Transition
+settings panels. (C already adds a cue point while playing.)
+
+- Camera zoom is left out (owner decision, 2026-12-09): Zoom Picture, video in a new window, the
+  Grow effect with motion paths, and layers already cover enlarging content, and a camera layer
+  under hit-testing, focus and captions costs more than it gives. The ribbon keeps it drawn
+  disabled, with no milestone.
 
 ## M43 Preview and AI ribbon (planned)
 
-Preview device sizes and orientations, Replay scopes, Edit Slide and Inspect (variables and
-trigger log from the simulator — covered by M51), publish quality, LRS beside an LMS, editable player text labels,
-save and import player settings.
+Plan: `docs/testing/m43-plan.md`. Preview device sizes and orientations, Replay scopes, Edit
+Slide, LRS beside an LMS, editable player text labels, save and import player settings, and the
+AI group through the user's own agent: Insert Text, Edit Text, Summary, Quiz, Question and an AI
+panel. Inspect (variables and trigger log) was done in M51.
 
 - Publish quality **built (2026-11-30)**: Course settings › General › Output quality has presets
   (Original, High, Standard, Light, Custom), a package size estimate, and codec, quality and size
-  knobs for pictures, video and audio (`course.set_publish_settings {output}`). The rest of M43
-  stays planned. The AI group through the user's own agent: quiz, question and
-summary from course content, insert and edit text, image, sound effects and music, and an AI panel.
+  knobs for pictures, video and audio (`course.set_publish_settings {output}`).
+- Left out (owner decision, 2026-12-09): AI image, sound effect and music generation. The
+  controls stay drawn disabled, with no milestone; agents such as Codex, Antigravity or Claude
+  Code with a media connector can make the files, which Insert › Picture or Audio then adds.
 
 ## M44 LMS tracking options ✅
 

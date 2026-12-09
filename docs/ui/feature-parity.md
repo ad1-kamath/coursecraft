@@ -155,7 +155,7 @@ Counted from the tables below; recount when a row changes.
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
-| AI audio (sound effects, music) | — | ⛔ | M43 |
+| AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
 | Audio options dialog | — | 🟡 | M40 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
 | Compression setting | Per-clip `compression` on audio and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40 |
@@ -220,7 +220,7 @@ Counted from the tables below; recount when a row changes.
 | Transition: apply to all | `slide.set_transition_all`, Transitions › Apply To All | ✅ | — |
 | Timeline: fit to longest, reset, align to playhead/cue | — | ⛔ | M42 |
 | Timing dialog | — | ⛔ | M42 |
-| Camera zoom | — | ⛔ | M42 |
+| Camera zoom | — (left out 2026-12-09: Zoom Picture, video in a new window, Grow with motion paths and layers cover it) | ⛔ | later |
 | C key adds a cue point while playing | `shortcuts.rs`: with the timeline focused, `C` runs `slide.add_cue` at the playhead | ✅ | — |
 | Timeline row context menu complete | | ⛔ | M42 |
 
@@ -326,7 +326,7 @@ Counted from the tables below; recount when a row changes.
 | Generate one question | — | ⛔ | M43 |
 | Summary slide | — | ⛔ | M43 |
 | Insert / edit text with AI | — | ⛔ | M43 |
-| Generate image | — | ⛔ | M43 |
+| Generate image | — (left out of M43, 2026-12-09) | ⛔ | later |
 | AI panel (chat with the connected agent) | — | ⛔ | M43 |
 
 ## Assets and services
