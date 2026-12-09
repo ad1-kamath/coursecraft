@@ -749,6 +749,23 @@ fn fixture_session() -> Session {
     );
     obj_spot.decorative = true;
 
+    // The master's copy of slide1's text object, at another size and place,
+    // so slide.reset_to_master has something to restore on slide1.
+    let mut master_text = obj_text.clone();
+    master_text.frame = Rect {
+        x: 10.0,
+        y: 10.0,
+        w: 300.0,
+        h: 60.0,
+    };
+    if let ObjectKind::Text { style, .. } = &mut master_text.kind {
+        style.size = 28.0;
+        style.color = Color("#0000FF".into());
+    }
+    if let Some(master) = c.masters.first_mut() {
+        master.objects = vec![master_text];
+    }
+
     let s1 = &mut c.scenes[0].slides[0];
     s1.objects = vec![
         obj_shape,
@@ -847,6 +864,8 @@ fn fixture_session() -> Session {
             disabled: false,
         },
     ];
+    s1.master = Some("master1".into());
+    s1.background = Some(Color("#010203".into()));
 
     // Additional slides in scene1 for slide.*, question.*, draw.*
     let slide2 = make_empty_slide("slide2", "Slide 2");
@@ -1239,8 +1258,9 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         ("master.delete", json!({ "master": "master1" })),
         (
             "slide.set_master",
-            json!({ "slides": ["slide1"], "master": "master1" }),
+            json!({ "slides": ["slide2"], "master": "master1" }),
         ),
+        ("slide.reset_to_master", json!({ "slide": "slide1" })),
         ("bank.create", json!({ "title": "Bank 2" })),
         (
             "bank.update",

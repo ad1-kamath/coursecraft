@@ -93,6 +93,7 @@ coursecraft-cli editor command.run '{"id": "template.add_slide", "params": {"tem
 | `master.add` | `{title?}` | Returns `{"id"}`. Default title `Master N`. |
 | `master.delete` | `{master}` | Also clears `slide.master` on every slide using it. One undo step. |
 | `slide.set_master` | `{slides: id[], master: id\|null}` | Rejects a master that does not exist. |
+| `slide.reset_to_master` | `{slide: id}` | Clears the slide's background override and restores the master frame and formatting for base objects sharing a master object's id (keeping their content), in one undo step; errors when the slide has no master. Returns `{master, reset}`. |
 | `slide.add_from_layout` | `{layout, after?, scene?, master?}` | `layout` is `blank`, `title`, `title_content`, `two_columns`, `picture_text` or `question`. |
 | `template.save` | `{slide, title?}` | Deep-clones a play slide into `course.templates`. A master is refused. |
 | `template.add_slide` | `{template, after?, scene?}` | Fresh ids and id remapping, keeping `slide.master`. |

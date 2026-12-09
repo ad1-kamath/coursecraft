@@ -589,6 +589,17 @@ static REGISTRY: &[Command] = &[
         run: slide::slide_set_master,
     },
     Command {
+        id: "slide.reset_to_master",
+        label: "Reset slide to master",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: slide::slide_reset_to_master,
+    },
+    Command {
         id: "bank.create",
         label: "New question bank",
         menu: "",

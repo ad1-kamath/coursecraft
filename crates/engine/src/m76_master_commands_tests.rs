@@ -263,3 +263,211 @@ fn adding_a_master_video_cue_within_all_using_slides_succeeds() {
         json!({ "slide": m, "object": video, "at_ms": 2500, "name": "Ok" }),
     );
 }
+
+// ---------------------------------------------------------------------------
+// M41: slide.reset_to_master. CourseCraft has no placeholders linking a
+// slide to its master, so the reset matches base-layer objects by id (same
+// kind only), restores their frame and formatting, keeps their content, and
+// clears the slide's own background override.
+
+/// Master `m1` with text object `title1`, used by `slide1`, which carries its
+/// own `title1` (moved and restyled, with slide text) plus an unrelated
+/// object; both slides have backgrounds.
+fn reset_setup() -> Session {
+    let mut s = Session::blank("M41 Reset");
+    ok(&mut s, "master.add", json!({ "title": "M", "id": "m1" }));
+    let m = master_id(&s);
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": m, "id": "title1",
+            "kind": { "type": "text", "text": "Master title",
+                      "style": { "size": 32, "color": "#112233", "bold": true } },
+            "frame": { "x": 40, "y": 30, "w": 500, "h": 80 }
+        }),
+    );
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": m }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "title1",
+            "kind": { "type": "text", "text": "My slide title",
+                      "style": { "size": 12, "color": "#FF0000" } },
+            "frame": { "x": 200, "y": 200, "w": 100, "h": 40 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "own1",
+            "kind": { "type": "text", "text": "Mine" },
+            "frame": { "x": 10, "y": 600, "w": 120, "h": 40 }
+        }),
+    );
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": m, "background": "#123456" }),
+    );
+    ok(
+        &mut s,
+        "slide.set_background",
+        json!({ "slide": "slide1", "background": "#ABCDEF",
+                "fill_style": { "type": "linear", "angle": 90, "stops": [
+                    { "color": "#1B3A5C", "position": 0 },
+                    { "color": "#4F86C6", "position": 1 } ] } }),
+    );
+    s
+}
+
+#[test]
+fn reset_to_master_restores_geometry_and_formatting_keeping_text() {
+    let mut s = reset_setup();
+    let m = master_id(&s);
+    let result = ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    assert_eq!(result["master"], json!(m));
+    assert_eq!(result["reset"], json!(1));
+    assert!(s.course.first_error().is_none());
+
+    let slide = s.course.slide("slide1").unwrap();
+    // The background override is gone, so the master's background shows.
+    assert_eq!(slide.background, None);
+    assert_eq!(slide.background_fill, None);
+    assert_eq!(s.course.slide_background(slide).0, "#123456");
+
+    let (object, _) = slide.object("title1").unwrap();
+    assert_eq!(
+        object.frame,
+        coursecraft_course::Rect {
+            x: 40.0,
+            y: 30.0,
+            w: 500.0,
+            h: 80.0
+        }
+    );
+    match &object.kind {
+        coursecraft_course::ObjectKind::Text { text, style, .. } => {
+            assert_eq!(text, "My slide title");
+            assert_eq!(style.size, 32.0);
+            assert_eq!(style.color.0, "#112233");
+            assert!(style.bold);
+        }
+        other => panic!("title1 is not text: {other:?}"),
+    }
+
+    // An object with no master counterpart is untouched.
+    let (own, _) = slide.object("own1").unwrap();
+    assert_eq!(own.frame.x, 10.0);
+    assert_eq!(own.frame.y, 600.0);
+}
+
+#[test]
+fn reset_to_master_is_one_undo_step() {
+    let mut s = reset_setup();
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    let after = s.course.clone();
+    assert_ne!(after, before);
+    s.undo().unwrap();
+    assert_eq!(s.course, before);
+    s.redo().unwrap();
+    assert_eq!(s.course, after);
+}
+
+#[test]
+fn reset_to_master_unknown_slide_and_hostile_params_are_errors() {
+    let mut s = reset_setup();
+    let before = s.course.clone();
+    for params in [
+        json!({ "slide": "ghost" }),
+        json!({}),
+        json!({ "slide": 7 }),
+        json!({ "slide": null }),
+        json!({ "slide": "" }),
+        json!({ "slide": ["slide1"] }),
+        Json::Null,
+        Json::Array(vec![Json::String("slide1".into())]),
+    ] {
+        let err = s
+            .execute("slide.reset_to_master", &params)
+            .unwrap_err()
+            .to_string();
+        assert!(!err.is_empty(), "{params}: empty error");
+        assert_eq!(s.course, before, "{params} changed the course");
+    }
+    // A master cannot be reset to itself.
+    let m = master_id(&s);
+    assert!(
+        s.execute("slide.reset_to_master", &json!({ "slide": m }))
+            .is_err()
+    );
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn reset_to_master_without_master_or_with_missing_master_is_an_error() {
+    let mut s = Session::blank("M41 Reset");
+    let before = s.course.clone();
+    let err = s
+        .execute("slide.reset_to_master", &json!({ "slide": "slide1" }))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("has no master"), "{err}");
+    assert_eq!(s.course, before);
+
+    ok(&mut s, "master.add", json!({ "title": "M", "id": "m1" }));
+    s.course.scenes[0].slides[0].master = Some("ghost".into());
+    let before = s.course.clone();
+    let err = s
+        .execute("slide.reset_to_master", &json!({ "slide": "slide1" }))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("ghost") && err.contains("does not exist"),
+        "{err}"
+    );
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn reset_to_master_skips_an_id_match_with_a_different_kind() {
+    let mut s = reset_setup();
+    // Reuse the master text object's id for a shape on the slide.
+    s.course.scenes[0].slides[0]
+        .objects
+        .retain(|o| o.id != "title1");
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "title1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" },
+            "frame": { "x": 200, "y": 200, "w": 100, "h": 40 }
+        }),
+    );
+    let result = ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    assert_eq!(result["reset"], json!(0));
+    let slide = s.course.slide("slide1").unwrap();
+    assert_eq!(slide.background, None);
+    let (object, _) = slide.object("title1").unwrap();
+    assert_eq!(object.frame.x, 200.0);
+}

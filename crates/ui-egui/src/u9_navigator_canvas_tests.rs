@@ -261,6 +261,61 @@ fn t4_2_thumbnail_more_button_has_hit_target_tooltip_popup_and_escape_close() {
 }
 
 #[test]
+fn reset_slide_in_thumbnail_menu_restores_the_slide_to_its_master() {
+    // M41: s1 uses master m1 in this fixture; give m1 an obj_text elsewhere
+    // and s1 a background override, then reset from the thumbnail menu.
+    let mut h = TestHarness::new(multi_scene_long_titles_course());
+    h.editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": "m1", "id": "obj_text",
+                "kind": { "type": "text", "text": "Master text",
+                          "style": { "size": 18 } },
+                "frame": { "x": 10, "y": 10, "w": 300, "h": 60 }
+            }),
+        )
+        .expect("master object");
+    h.editor
+        .run(
+            "slide.set_background",
+            serde_json::json!({ "slide": "s1", "background": "#ABCDEF" }),
+        )
+        .expect("set_background");
+    h.idle_frame();
+
+    let left = h.left_panel_rect();
+    let thumb = crate::slides::slide_thumbnail_rect(&h.editor.session.course, left, "s1")
+        .expect("thumb s1");
+    h.hover_at(thumb.center());
+    h.click_at(pos2(thumb.max.x - 16.0, thumb.min.y + 16.0));
+    h.idle_frame();
+    let pos = h
+        .find_text("Reset slide")
+        .expect("Reset slide in thumbnail menu");
+    h.click_at(pos);
+    h.idle_frame();
+
+    let slide = h.editor.session.course.slide("s1").expect("s1");
+    assert_eq!(slide.background, None, "background override cleared");
+    let (object, _) = slide.object("obj_text").expect("obj_text");
+    assert_eq!(
+        object.frame,
+        coursecraft_course::Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 300.0,
+            h: 60.0
+        },
+        "master frame restored"
+    );
+    match &object.kind {
+        ObjectKind::Text { text, .. } => assert_eq!(text, "Hello World"),
+        other => panic!("obj_text is not text: {other:?}"),
+    }
+}
+
+#[test]
 fn t4_3_inline_scene_rename_commits_in_one_undo_rejects_empty_and_reverts_on_escape() {
     let mut h = TestHarness::new(multi_scene_long_titles_course());
     h.idle_frame();

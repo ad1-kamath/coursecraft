@@ -60,7 +60,7 @@ Counted from the tables below; recount when a row changes.
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
-| Apply layout; reset slide to layout | `slide.set_master` | 🟡 reset ⛔ | M41 |
+| Apply layout; reset slide to layout | `slide.set_master`; `slide.reset_to_master` (Reset in the Course Map ribbon and Reset slide in the navigator menu: clears the slide background override and restores frame and formatting for base objects sharing a master object's id, keeping their content; disabled with no master) | 🟡 layouts and placeholders ⛔ | M41, M64 |
 | Slide masters and layouts (insert, rename, delete) | `master.*`: masters only; masters have no layouts yet | 🟡 layouts ⛔ | M41 |
 | Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | — | ⛔ | M41 |
