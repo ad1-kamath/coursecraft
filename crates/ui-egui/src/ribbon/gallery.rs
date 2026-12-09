@@ -816,6 +816,7 @@ pub fn effect_available(editor: &Editor, op: EffectOp) -> Result<(), &'static st
             }
         }
         EffectOp::TransitionToAll => transition_available(editor),
+        EffectOp::PathOptions => super::path_options::available(editor),
     }
 }
 
@@ -842,7 +843,7 @@ pub fn run_effect(editor: &mut Editor, op: EffectOp) {
                 json!({ "transition": transition }),
             );
         }
-        EffectOp::Options(_) | EffectOp::Duration(_) => {}
+        EffectOp::Options(_) | EffectOp::Duration(_) | EffectOp::PathOptions => {}
     }
 }
 

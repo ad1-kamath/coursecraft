@@ -381,6 +381,8 @@ pub enum EffectOp {
     Duration(Motion),
     /// The current slide's transition on every slide.
     TransitionToAll,
+    /// Path Options ▾: the checked rows of the selected object's motion path.
+    PathOptions,
 }
 
 /// Which selection shows a contextual tab (contextual-tabs.md › When each one shows).
@@ -565,6 +567,8 @@ pub enum UiMenu {
     /// Effect Options ▾ of the Transitions, Entrance or Exit gallery, built from the registries
     /// (`gallery::effect_options_menu`).
     EffectOptions(Motion),
+    /// Animations › Path Options ▾ (`path_options::menu`).
+    PathOptions,
     /// Table Tools › Shading ▾: colours and No Fill.
     TableShading,
     /// Table Tools › Borders ▾: which edges, and the pen's weight and colour.
@@ -2305,16 +2309,29 @@ const ANIMATIONS: &[Group] = &[
         id: "animations.motion",
         label: "Motion Paths",
         launcher: None,
-        items: &[helped(
-            item(
-                "animations.motion_path",
-                "Add Motion Path",
-                Icon::Path,
-                Large,
-                Ui(UiAction::AddMotionPath),
+        items: &[
+            helped(
+                item(
+                    "animations.motion_path",
+                    "Add Motion Path",
+                    Icon::Path,
+                    Large,
+                    Ui(UiAction::AddMotionPath),
+                ),
+                "Move the selected object along a path.",
             ),
-            "Move the selected object along a path.",
-        )],
+            helped(
+                split(
+                    "animations.path_options",
+                    "Path Options",
+                    Icon::SlidersHorizontal,
+                    LargeSplit,
+                    Ui(UiAction::Effect(EffectOp::PathOptions)),
+                    Menu::Ui(UiMenu::PathOptions),
+                ),
+                "Relative, orient, reverse and play back for the object's motion path.",
+            ),
+        ],
     },
     Group {
         id: "animations.size",

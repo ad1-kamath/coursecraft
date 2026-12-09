@@ -8,6 +8,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Timeline Stop button: ends Play and returns the playhead to where Play started.
 - Timing dialog (right-click an object in the timeline, or double-click its bar): start, duration and Until end of slide, Always or Custom for every selected object, clamped to the slide or making it longer, in one undo step.
 - Timeline right-click menus: Align to Playhead, Align to Cue Point, Reset Timing, Show Until End and Show Always on objects; Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points on the empty track.
+- Animations › Path Options: Relative, Orient to Path, Reverse and Play Back to Start for the selected object's motion path, from the ribbon.
 
 ## 0.9.2
 

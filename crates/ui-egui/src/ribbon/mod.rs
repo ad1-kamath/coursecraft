@@ -7,6 +7,7 @@
 pub mod contextual;
 pub mod effect_art;
 pub mod gallery;
+pub mod path_options;
 pub mod spec;
 pub mod widgets;
 
@@ -1770,7 +1771,7 @@ fn control(
                 | UiAction::Shape
                 | UiAction::Caption
                 | UiAction::Question
-                | UiAction::Effect(spec::EffectOp::Options(_))
+                | UiAction::Effect(spec::EffectOp::Options(_) | spec::EffectOp::PathOptions)
                 | UiAction::Context(
                     spec::ContextOp::TableMargins
                         | spec::ContextOp::SpotlightTargets
@@ -2416,6 +2417,7 @@ fn menu(
         Menu::Ui(UiMenu::EffectOptions(motion)) => {
             gallery::effect_options_menu(editor, ui, motion);
         }
+        Menu::Ui(UiMenu::PathOptions) => path_options::menu(editor, ui),
         Menu::Ui(UiMenu::TableShading) => contextual::shading_menu(editor, ui),
         Menu::Ui(UiMenu::TableBorders) => contextual::borders_menu(editor, ui),
         Menu::Ui(UiMenu::TableMargins) => contextual::margins_menu(editor, ui),

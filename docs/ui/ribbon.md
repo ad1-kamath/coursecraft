@@ -278,7 +278,7 @@ Shown when the Course Map view tab is active.
 | | Duration / Effect Options / Delete | | `object.set_emphasis`, `object.remove_emphasis` | ✅ | in the Emphasis card: Start, Duration, Repeat, ▶ and Remove per emphasis |
 | Motion Paths | Add Motion Path | LS | `object.add_motion_path` | ✅ | the new path starts on the timeline at the playhead (at the object's start when the playhead is outside its time on screen) and shows as a violet strip on its bar |
 | | Duration, Name | N, C | `object.update_motion_path` | ⛔ | edited in the Animate panel; no ribbon control yet |
-| | Path Options | LS | `object.update_motion_path` | ⛔ | no ribbon control yet; Relative, Orient to path, Reverse and Play back to start are edited in the Animate panel's motion path cards (M82) |
+| | Path Options | LS | `object.update_motion_path` | ✅ | ▾ with four checked rows (Relative, Orient to Path, Reverse, Play Back to Start; `ribbon/path_options.rs`); with several paths on the object the rows act on the first one, as listed in the Animate panel; off with "Select an object with a motion path" |
 | Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(SizePosition, Size)` | ✅ | the button and ↘ open the Size and Position settings panel (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
 | Publish | Preview | LS | | ✅ | |
 

@@ -296,6 +296,8 @@ mod m39_p_paste_focus_tests;
 #[cfg(test)]
 mod m39_t_text_tests;
 #[cfg(test)]
+mod m42_path_options_tests;
+#[cfg(test)]
 mod m48_layer_bar_tests;
 #[cfg(test)]
 mod m48_nofill_effects_ui_tests;
