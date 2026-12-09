@@ -21,6 +21,7 @@ mod connector_route;
 mod course_map;
 mod diff;
 pub mod effects;
+mod feedback_layouts;
 mod fonts_used;
 pub mod issue_path;
 pub mod logic_guard;
@@ -64,6 +65,7 @@ pub use course_map::{
 };
 
 pub use diff::{Change, ChangeKind, MediaHashes, diff, diff_with_media};
+pub use feedback_layouts::{FEEDBACK_LAYOUTS_ID, FeedbackKind};
 pub use fonts_used::used_font_weights;
 pub use media::{
     MediaOwner, MediaRef, MediaRole, MediaScope, SlideContainer, font_licence_keys, media_url,
@@ -222,6 +224,7 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                     SlideContainer::SceneSlide { number } => format!("Slide {number}"),
                     SlideContainer::Master => format!("Master \"{name}\""),
                     SlideContainer::Template => format!("Template \"{name}\""),
+                    SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
                     SlideContainer::Bank { bank } => {
                         let bank_name = slide_place_name(&bank.title, &bank.id);
                         format!("Bank \"{bank_name}\" ▸ {name}")
@@ -240,6 +243,7 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                     SlideContainer::SceneSlide { number } => format!("Slide {number}"),
                     SlideContainer::Master => format!("Master \"{name}\""),
                     SlideContainer::Template => format!("Template \"{name}\""),
+                    SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
                     SlideContainer::Bank { bank } => {
                         let bank_name = slide_place_name(&bank.title, &bank.id);
                         format!("Bank \"{bank_name}\" ▸ {name}")
@@ -269,6 +273,7 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                         let name = slide.map_or("", |s| slide_place_name(&s.title, &s.id));
                         format!("Template \"{name}\"")
                     }
+                    SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
                     SlideContainer::Bank { bank } => {
                         let name = slide_place_name(&bank.title, &bank.id);
                         format!("Bank \"{name}\"")
@@ -442,6 +447,7 @@ impl Course {
             .map(|s| s.id.as_str())
             .chain(self.masters.iter().map(|s| s.id.as_str()))
             .chain(self.templates.iter().map(|s| s.id.as_str()))
+            .chain(self.feedback_layouts.iter().map(|s| s.id.as_str()))
             .chain(
                 self.banks
                     .iter()
@@ -453,7 +459,9 @@ impl Course {
     /// slide, then a master. Templates are never found here.
     #[must_use]
     pub fn slide(&self, id: &str) -> Option<&Slide> {
-        self.play_slide(id).or_else(|| self.master(id))
+        self.play_slide(id)
+            .or_else(|| self.master(id))
+            .or_else(|| self.feedback_layouts.as_ref().filter(|s| s.id == id))
     }
 
     #[must_use]
@@ -480,7 +488,10 @@ impl Course {
                 .flat_map(|bank| bank.slides.iter_mut())
                 .find(|s| s.id == id);
         }
-        self.masters.iter_mut().find(|s| s.id == id)
+        if let Some(m) = self.masters.iter_mut().find(|s| s.id == id) {
+            return Some(m);
+        }
+        self.feedback_layouts.as_mut().filter(|s| s.id == id)
     }
 
     /// The background a slide draws with: its own, else its master's, else the

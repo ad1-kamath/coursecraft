@@ -39,7 +39,7 @@ use crate::delta::{
     CourseDelta, CourseHeaderPatch, CourseHeaderSnapshot, SlideDelta, SlideLoc, UndoScope,
     slide_at, slide_at_mut,
 };
-pub use commands::registry;
+pub use commands::{apply_count as feedback_apply_count, registry};
 
 /// Undo steps kept per session.
 pub const MAX_HISTORY: usize = 200;
@@ -127,6 +127,10 @@ fn verify_course_header_isolation(before: &Course, after: &Course, label: &str) 
     assert_eq!(
         after.banks, before.banks,
         "scope isolation violation ({label}): CourseHeader command mutated banks"
+    );
+    assert_eq!(
+        after.feedback_layouts, before.feedback_layouts,
+        "scope isolation violation ({label}): CourseHeader command mutated feedback layouts"
     );
 }
 
@@ -306,6 +310,7 @@ impl Session {
             }],
             masters: Vec::new(),
             templates: Vec::new(),
+            feedback_layouts: None,
             banks: Vec::new(),
             start_slide: None,
             quiz: None,
@@ -978,6 +983,8 @@ mod m29_state_commands_tests;
 mod m39_t_tests;
 #[cfg(test)]
 mod m41_cursor_tests;
+#[cfg(test)]
+mod m41_feedback_layouts_tests;
 #[cfg(test)]
 mod m41_placeholder_tests;
 #[cfg(test)]

@@ -292,6 +292,9 @@ slide.set_player_overrides -                  -          {"slide": id, "next_req
 slide.add_cue        -                        -          {"slide": id, "layer"?: id, "at_ms"?: number, "name"?: string, "id"?: id}
 slide.set_cue        -                        -          {"slide": id, "layer"?: id, "cue": id, "patch": {"at_ms"?: number, "name"?: string}}
 slide.remove_cue     -                        -          {"slide": id, "layer"?: id, "cue": id}
+feedback_layouts.init -                       -          {}
+feedback_layouts.reset -                      -          {"kind": "correct"|"incorrect"|"try_again"}
+feedback_layouts.apply -                      -          {"kind": "correct"|"incorrect"|"try_again"}
 master.add           -                        -          {"title"?: string}
 master.delete        -                        -          {"master": id}
 master.update        -                        -          {"master": id, "preserve": bool}

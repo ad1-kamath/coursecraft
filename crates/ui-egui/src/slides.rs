@@ -704,6 +704,10 @@ pub fn slide_thumbnail_rect(course: &Course, panel_rect: Rect, slide_id: &str) -
 /// Thumbnails scroll inside a vertical `ScrollArea` while the "+ New slide" footer is pinned
 /// to the panel bottom with a hairline above.
 pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
+    if editor.ui.feedback_layouts_view {
+        crate::feedback_layouts::show_panel(editor, ui);
+        return;
+    }
     if editor.ui.master_view {
         show_masters_panel(editor, ui, panel_rect);
         return;

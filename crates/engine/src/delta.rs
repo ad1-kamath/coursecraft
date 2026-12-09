@@ -33,10 +33,18 @@ pub(crate) enum UndoScope {
 /// Identifies one slide anywhere inside a [`Course`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SlideLoc {
-    SceneSlide { scene: usize, slide: usize },
+    SceneSlide {
+        scene: usize,
+        slide: usize,
+    },
     Master(usize),
     Template(usize),
-    BankSlide { bank: usize, slide: usize },
+    BankSlide {
+        bank: usize,
+        slide: usize,
+    },
+    /// The hidden feedback layouts slide.
+    FeedbackLayouts,
 }
 
 impl SlideLoc {
@@ -66,6 +74,13 @@ impl SlideLoc {
                 });
             }
         }
+        if course
+            .feedback_layouts
+            .as_ref()
+            .is_some_and(|s| s.id == slide_id)
+        {
+            return Some(Self::FeedbackLayouts);
+        }
         None
     }
 
@@ -92,6 +107,13 @@ impl SlideLoc {
         if let Some(idx) = course.masters.iter().position(|s| s.id == slide_id) {
             return Some(Self::Master(idx));
         }
+        if course
+            .feedback_layouts
+            .as_ref()
+            .is_some_and(|s| s.id == slide_id)
+        {
+            return Some(Self::FeedbackLayouts);
+        }
         None
     }
 }
@@ -105,6 +127,7 @@ pub(crate) fn slide_at(course: &Course, loc: SlideLoc) -> Option<&Slide> {
         }
         SlideLoc::Master(idx) => course.masters.get(idx),
         SlideLoc::Template(idx) => course.templates.get(idx),
+        SlideLoc::FeedbackLayouts => course.feedback_layouts.as_ref(),
         SlideLoc::BankSlide { bank, slide } => {
             course.banks.get(bank).and_then(|b| b.slides.get(slide))
         }
@@ -121,6 +144,7 @@ pub(crate) fn slide_at_mut(course: &mut Course, loc: SlideLoc) -> Option<&mut Sl
             .and_then(|s| s.slides.get_mut(slide)),
         SlideLoc::Master(idx) => course.masters.get_mut(idx),
         SlideLoc::Template(idx) => course.templates.get_mut(idx),
+        SlideLoc::FeedbackLayouts => course.feedback_layouts.as_mut(),
         SlideLoc::BankSlide { bank, slide } => course
             .banks
             .get_mut(bank)
@@ -795,6 +819,7 @@ impl CourseHeaderSnapshot {
             masters: _,
             templates: _,
             banks: _,
+            feedback_layouts: _,
             start_slide,
             quiz,
             tracking,
@@ -866,6 +891,7 @@ impl CourseHeaderSnapshot {
             masters: _,
             templates: _,
             banks: _,
+            feedback_layouts: _,
             start_slide,
             quiz,
             tracking,
@@ -963,6 +989,7 @@ impl CourseHeaderPatch {
             masters: _,
             templates: _,
             banks: _,
+            feedback_layouts: _,
             start_slide: a_start_slide,
             quiz: a_quiz,
             tracking: a_tracking,
@@ -1037,6 +1064,7 @@ impl CourseHeaderPatch {
             masters: _,
             templates: _,
             banks: _,
+            feedback_layouts: _,
             start_slide,
             quiz,
             tracking,
@@ -1801,6 +1829,11 @@ impl CourseDelta {
         if before == *after {
             return None;
         }
+        // The feedback layouts slide is created, reset or removed as a whole: the exact
+        // fallback keeps those rare edits simple. Edits inside it are `SlideChange`s.
+        if before.feedback_layouts != after.feedback_layouts {
+            return Some(Self::FullCourse(Box::new(before)));
+        }
 
         let scenes_plan = plan_group_collection(&before.scenes, &after.scenes);
         let masters_plan = plan_flat_list(&before.masters, &after.masters, |s| s.id.as_str());
@@ -1841,6 +1874,7 @@ impl CourseDelta {
             masters: b_masters,
             templates: b_templates,
             banks: b_banks,
+            feedback_layouts: _,
             start_slide: b_start_slide,
             quiz: b_quiz,
             tracking: b_tracking,

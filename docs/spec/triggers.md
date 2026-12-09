@@ -603,6 +603,8 @@ The runtime provides pure text reference replacement via `Player::display_text(&
 
 **Blocked base questions.** While a visible layer has `prevent_base_clicks`, the base slide's question inputs are ignored silently, with no warning and no state change: `select_choice`, `text_entered`, `sequence_moved`, `match_selected`, `word_bank_placed`, `hotspot_clicked`, `hotspot_marker_removed` and `drag_dropped`. The same rule hides the base question's controls from keyboard focus and the accessibility tree, switches off their hover cursor, and stops a drag from picking up a drag item. `Player::base_clicks_prevented()` reports the rule. The inputs work again when the layer hides. This is the same rule as for base objects (see Clicks and Input objects).
 
+**Feedback layouts.** `Course.feedback_layouts` is authoring-only: the player never plays it, the published `course.json` drops it, and no trigger may target it (`jump_to_slide` to `feedback_layouts` is a validation error). It changes what generation produces, not how feedback runs: a feedback layer copied from a layout behaves exactly as one built from the default, with the same `correct_layer` / `incorrect_layer` / `try_again_layer` rules above.
+
 Learner choices live in runtime state and are cleared on slide entry, together with `selected`:
 
 - `text_entry` (string) — fill-in and numeric text.

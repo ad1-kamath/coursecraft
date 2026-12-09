@@ -111,6 +111,9 @@ macro_rules! define_walk {
             for slide in & $($m)? course.templates {
                 $slide_fn(slide, f);
             }
+            for slide in & $($m)? course.feedback_layouts {
+                $slide_fn(slide, f);
+            }
             for bank in & $($m)? course.banks {
                 for slide in & $($m)? bank.slides {
                     $slide_fn(slide, f);

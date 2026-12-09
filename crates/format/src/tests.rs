@@ -45,6 +45,7 @@ fn minimal_course(title: &str) -> Course {
         }],
         masters: Vec::new(),
         templates: Vec::new(),
+        feedback_layouts: None,
         banks: Vec::new(),
         start_slide: None,
         quiz: None,

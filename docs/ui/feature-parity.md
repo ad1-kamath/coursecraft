@@ -14,18 +14,18 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 10 | 2 | 1 | 2 |
-| Structure: scenes, slides, masters | 16 | 2 | 1 | 0 |
+| Structure: scenes, slides, masters | 17 | 2 | 0 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 18 | 3 | 1 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
-| Questions and quizzes | 12 | 2 | 3 | 0 |
+| Questions and quizzes | 13 | 2 | 2 | 0 |
 | Player, preview, publish | 27 | 2 | 0 | 2 |
 | Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **203** | **28** | **13** | **12** |
+| **Total** | **205** | **28** | **11** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -65,7 +65,7 @@ Counted from the tables below; recount when a row changes.
 | Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | `master.update` `{preserve}` (Slide Master ribbon toggle, lock mark in the masters panel, **Delete unused masters** asking first with the count); `master.set_title_placeholder` (Title checkbox); `master.add_placeholder` (Insert Placeholder ▾ Text, Picture, Media, Content); `slide.fill_placeholder` (clicking a dashed hint on a slide fills it with a same-id object at the placeholder's frame — text keeps its formatting, a title is prefilled with the slide's title, content offers text or picture; placeholders never draw or play on a slide) | ✅ | M41 |
 | Hide background graphics | `slide.update` `{hide_master_graphics}`: Design › Background checkbox and the Slide inspector's Hide background graphics checkbox (both disabled with a reason when the slide has no master); the master's objects and the master triggers that use them leave the slide, its background still applies (`docs/spec/triggers.md` › Slide masters); PowerPoint `showMasterSp="0"` imports as hiding | ✅ | M41 |
-| Feedback layouts | — | ⛔ | M41 |
+| Feedback layouts | `feedback_layouts.init`, `.reset`, `.apply`; the Feedback Layouts view (Slides, View and Question Tools buttons) and tab | ✅ | M41 |
 | Slide layers (new, duplicate, delete, dim, properties) | `layer.*` | ✅ | — |
 | Slide properties: advance, revisit, prev/next/submit | `slide.update`, `slide.set_player_overrides` | ✅ | — |
 | Hide slide from navigation (menu) | `slide.update` `{hide_from_menu}`: Slide inspector checkbox; the player menu skips the slide; imported from `.story` | ✅ | — |
@@ -245,7 +245,7 @@ Counted from the tables below; recount when a row changes.
 | Scoring by choice | | 🟡 | M41 |
 | Insert Question dialog with filters and preview | new-slide popup | 🟡 | M38 |
 | Question form view (grid editor) | inspector | ⛔ | M41 |
-| Feedback layouts | — | ⛔ | M41 |
+| Feedback layouts | course-wide layouts copied into new questions; Apply to Existing Questions | ✅ | M41 |
 | Media in question form (per choice / feedback) | — | ⛔ | M41 |
 
 ## Player, preview, publish

@@ -35,6 +35,11 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
             collect_object_faces(&mut out, obj);
         }
     }
+    for layer in course.feedback_layouts.iter().flat_map(|s| s.layers.iter()) {
+        for obj in &layer.objects {
+            collect_object_faces(&mut out, obj);
+        }
+    }
     for bank in &course.banks {
         for slide in &bank.slides {
             for obj in &slide.objects {

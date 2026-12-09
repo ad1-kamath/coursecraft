@@ -105,6 +105,7 @@ pub fn save_template(
         scenes: Vec::new(),
         masters: Vec::new(),
         templates: vec![slide.clone()],
+        feedback_layouts: None,
         banks: Vec::new(),
         start_slide: None,
         quiz: None,

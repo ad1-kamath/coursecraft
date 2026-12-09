@@ -680,6 +680,14 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
+        UiAction::FeedbackLayouts | UiAction::CloseFeedbackLayouts => Ok(()),
+        UiAction::ResetFeedbackLayout | UiAction::ApplyFeedbackLayout => {
+            if editor.current_feedback_kind().is_some() {
+                Ok(())
+            } else {
+                Err("Pick a feedback layout first")
+            }
+        }
         UiAction::PreserveMaster | UiAction::MasterTitle | UiAction::InsertPlaceholder(_) => {
             master_edit_available(editor)
         }
@@ -893,8 +901,27 @@ fn run_ui(
         UiAction::ImportOutline => editor.open_outline_dialog(),
         UiAction::SlideMaster => {
             editor.flush_pending_edits();
-            editor.toggle_master_view();
+            if editor.ui.feedback_layouts_view {
+                // From the layouts to the masters: stay in Master View.
+                editor.ui.feedback_layouts_view = false;
+                editor.ui.pending_apply_feedback = None;
+                editor.selection.slide = editor
+                    .session
+                    .course
+                    .masters
+                    .first()
+                    .map(|master| master.id.clone())
+                    .unwrap_or_default();
+                editor.selection.layer = None;
+                editor.selection.clear_objects();
+            } else {
+                editor.toggle_master_view();
+            }
         }
+        UiAction::FeedbackLayouts => editor.enter_feedback_layouts_view(),
+        UiAction::CloseFeedbackLayouts => editor.leave_feedback_layouts_view(),
+        UiAction::ResetFeedbackLayout => editor.reset_feedback_layout(),
+        UiAction::ApplyFeedbackLayout => editor.ask_apply_feedback_layout(),
         UiAction::CourseMap => {
             editor.flush_pending_edits();
             editor.ui.story_view = true;
@@ -1102,7 +1129,8 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
             }),
         UiAction::CourseMap => editor.ui.story_view,
         UiAction::SlideView => !editor.ui.story_view && !editor.ui.master_view,
-        UiAction::SlideMaster => editor.ui.master_view,
+        UiAction::SlideMaster => editor.ui.master_view && !editor.ui.feedback_layouts_view,
+        UiAction::FeedbackLayouts => editor.ui.feedback_layouts_view,
         UiAction::ZoomFit => editor.ui.zoom == crate::ZoomLevel::Fit,
         UiAction::Zoom100 => editor.ui.zoom == crate::ZoomLevel::Percent100,
         UiAction::Rulers => view.show_rulers,
@@ -1177,21 +1205,42 @@ fn follow_master_view(editor: &mut Editor) {
     let was = editor.ui.ribbon.in_master;
     let now = editor.ui.master_view;
     editor.ui.ribbon.in_master = now;
+    let feedback = editor.ui.feedback_layouts_view;
     if now {
-        let shown = tab == spec::MASTER_TAB.id
-            || spec::MASTER_STRIP.contains(&tab)
-            || spec::context_tab_of(tab).is_some();
-        if !was || !shown {
-            editor.ui.ribbon.tab = spec::MASTER_TAB.id;
+        let (first, strip) = if feedback {
+            (spec::FEEDBACK_TAB.id, spec::FEEDBACK_STRIP)
+        } else {
+            (spec::MASTER_TAB.id, spec::MASTER_STRIP)
+        };
+        let shown = tab == first || strip.contains(&tab) || spec::context_tab_of(tab).is_some();
+        if !was || !shown || tab == other_mode_tab(feedback) {
+            editor.ui.ribbon.tab = first;
         }
-    } else if tab == spec::MASTER_TAB.id {
+    } else if tab == spec::MASTER_TAB.id || tab == spec::FEEDBACK_TAB.id {
         editor.ui.ribbon.tab = "home";
+    }
+}
+
+/// The first tab of the mode that is not open: it must not stay selected.
+fn other_mode_tab(feedback: bool) -> &'static str {
+    if feedback {
+        spec::MASTER_TAB.id
+    } else {
+        spec::FEEDBACK_TAB.id
     }
 }
 
 /// The main tabs of the strip now, in order.
 fn main_tabs(editor: &Editor) -> Vec<&'static Tab> {
-    if editor.ui.master_view {
+    if editor.ui.feedback_layouts_view {
+        std::iter::once(&spec::FEEDBACK_TAB)
+            .chain(
+                spec::TABS
+                    .iter()
+                    .filter(|t| spec::FEEDBACK_STRIP.contains(&t.id)),
+            )
+            .collect()
+    } else if editor.ui.master_view {
         std::iter::once(&spec::MASTER_TAB)
             .chain(
                 spec::TABS

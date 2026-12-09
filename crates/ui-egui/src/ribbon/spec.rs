@@ -298,6 +298,14 @@ pub enum UiAction {
     ImportDocument,
     ImportOutline,
     SlideMaster,
+    /// Slides and View › Feedback Layouts: open the Feedback Layouts view.
+    FeedbackLayouts,
+    /// Feedback Layouts › Reset layout: the selected layout back to the built-in default.
+    ResetFeedbackLayout,
+    /// Feedback Layouts › Apply to existing questions (asks first).
+    ApplyFeedbackLayout,
+    /// Feedback Layouts › Close Feedback Layouts.
+    CloseFeedbackLayouts,
     // View
     CourseMap,
     SlideView,
@@ -1853,7 +1861,7 @@ const SLIDES: &[Group] = &[
                 "Feedback Layouts",
                 Icon::Layout,
                 Large,
-                NotYet("feedback layouts"),
+                Ui(UiAction::FeedbackLayouts),
             ),
         ],
     },
@@ -1899,7 +1907,7 @@ const VIEW: &[Group] = &[
                 "Feedback Layouts",
                 Icon::Layout,
                 Large,
-                NotYet("feedback layouts"),
+                Ui(UiAction::FeedbackLayouts),
             ),
         ],
     },
@@ -3869,8 +3877,8 @@ const QUESTION_DESIGN: &[Group] = &[
             "question_design.feedback_layouts",
             "Feedback Layouts",
             Icon::Layout,
-            LargeSplit,
-            NotYet("feedback layouts"),
+            Large,
+            Ui(UiAction::FeedbackLayouts),
         )],
     },
     Group {
@@ -4125,6 +4133,63 @@ const SLIDE_MASTER: &[Group] = &[
     },
 ];
 
+const FEEDBACK_LAYOUTS: &[Group] = &[
+    Group {
+        id: "feedback.edit",
+        label: "Edit Layout",
+        launcher: None,
+        items: &[
+            helped(
+                item(
+                    "feedback.reset",
+                    "Reset Layout",
+                    Icon::ArrowCounterClockwise,
+                    Large,
+                    Ui(UiAction::ResetFeedbackLayout),
+                ),
+                "Put the selected layout back to the built-in design.",
+            ),
+            helped(
+                item(
+                    "feedback.apply",
+                    "Apply to Existing Questions",
+                    Icon::Check,
+                    Large,
+                    Ui(UiAction::ApplyFeedbackLayout),
+                ),
+                "Replace the same feedback layer of every question with this layout.",
+            ),
+        ],
+    },
+    Group {
+        id: "feedback.close",
+        label: "Close",
+        launcher: None,
+        items: &[helped(
+            item(
+                "feedback.close_view",
+                "Close Feedback Layouts",
+                Icon::XCircle,
+                Large,
+                Ui(UiAction::CloseFeedbackLayouts),
+            ),
+            "Go back to the slides.",
+        )],
+    },
+];
+
+/// The Feedback Layouts tab, first in the strip while that view is open.
+pub const FEEDBACK_TAB: Tab = Tab {
+    id: "feedback_layouts",
+    label: "Feedback Layouts",
+    when: TabWhen::Always,
+    groups: FEEDBACK_LAYOUTS,
+    map_groups: None,
+};
+
+/// The main tabs drawn next to Feedback Layouts, in order.
+pub const FEEDBACK_STRIP: &[&str] = &["home", "insert", "view", "help"];
+
 /// The Slide Master tab, first in the strip while Master View is open.
 pub const MASTER_TAB: Tab = Tab {
     id: "slide_master",
@@ -4269,6 +4334,7 @@ pub const TABS: &[Tab] = &[
 pub fn tab(id: &str) -> Option<&'static Tab> {
     TABS.iter()
         .chain(std::iter::once(&MASTER_TAB))
+        .chain(std::iter::once(&FEEDBACK_TAB))
         .chain(CONTEXT_TABS.iter().map(|c| &c.tab))
         .find(|t| t.id == id)
 }
@@ -4290,6 +4356,7 @@ pub fn all_items() -> impl Iterator<Item = &'static Item> {
     }
     TABS.iter()
         .chain(std::iter::once(&MASTER_TAB))
+        .chain(std::iter::once(&FEEDBACK_TAB))
         .chain(CONTEXT_TABS.iter().map(|c| &c.tab))
         .flat_map(|t| t.groups.iter().chain(t.map_groups.unwrap_or(&[]).iter()))
         .flat_map(|g| g.items.iter())

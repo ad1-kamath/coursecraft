@@ -188,6 +188,7 @@ fn all_slides_mut(course: &mut Course) -> impl Iterator<Item = &mut Slide> {
         .flat_map(|scene| scene.slides.iter_mut())
         .chain(course.masters.iter_mut())
         .chain(course.templates.iter_mut())
+        .chain(course.feedback_layouts.iter_mut())
         .chain(
             course
                 .banks

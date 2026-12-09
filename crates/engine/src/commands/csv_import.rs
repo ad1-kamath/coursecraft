@@ -740,20 +740,14 @@ pub(super) fn bank_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
     let bank_id = target_bank(s, name.as_deref())?;
     let mut taken: BTreeSet<String> = s.course.all_slide_ids().map(str::to_owned).collect();
     let mut next_id = 1u64;
-    let theme = &s.course.theme;
-    let slide_size = s.course.slide_size;
     let mut ids = Vec::with_capacity(parsed.len());
     let mut new_slides = Vec::with_capacity(parsed.len());
     for item in &parsed {
         let id = next_fresh_id("slide", &mut taken, &mut next_id);
-        let mut slide = new_bank_slide_with_id(
-            theme,
-            slide_size,
-            id,
-            item.kind,
-            slide_title(&item.prompt),
-            &|q| fill_question(q, item),
-        )?;
+        let mut slide =
+            new_bank_slide_with_id(&s.course, id, item.kind, slide_title(&item.prompt), &|q| {
+                fill_question(q, item)
+            })?;
         let (correct, incorrect) = slide
             .question
             .as_ref()

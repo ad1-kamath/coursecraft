@@ -242,6 +242,7 @@ fn clear_links_to_slides(course: &mut Course, gone: &BTreeSet<&str>) {
         .flat_map(|scene| scene.slides.iter_mut())
         .chain(course.masters.iter_mut())
         .chain(course.templates.iter_mut())
+        .chain(course.feedback_layouts.iter_mut())
         .chain(
             course
                 .banks
@@ -1729,19 +1730,36 @@ fn new_bank_slide(
     customise: &dyn Fn(&mut Question),
 ) -> Result<Slide> {
     let id = fresh_id("slide", course.all_slide_ids());
-    new_bank_slide_with_id(&course.theme, course.slide_size, id, kind, title, customise)
+    new_bank_slide_with_id(course, id, kind, title, customise)
 }
 
+/// A new question slide for a bank, its feedback layers taken from the course's feedback
+/// layouts when it has them.
 pub(super) fn new_bank_slide_with_id(
-    theme: &Theme,
-    slide_size: Size,
+    course: &Course,
     id: String,
     kind: QuestionKind,
     title: String,
     customise: &dyn Fn(&mut Question),
 ) -> Result<Slide> {
-    coursecraft_course::scaffold::question_slide(theme, slide_size, id, kind, title, customise)
-        .map_err(EngineError::Invalid)
+    let mut slide = coursecraft_course::scaffold::question_slide(
+        &course.theme,
+        course.slide_size,
+        id,
+        kind,
+        title,
+        customise,
+    )
+    .map_err(EngineError::Invalid)?;
+    super::feedback_layouts::fill_detached(
+        course,
+        &mut slide,
+        &[
+            coursecraft_course::FeedbackKind::Correct,
+            coursecraft_course::FeedbackKind::Incorrect,
+        ],
+    );
+    Ok(slide)
 }
 
 pub(super) fn bank_add_question(s: &mut Session, p: &Json) -> Result<Json> {
@@ -2331,7 +2349,14 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
             if first_slide.is_none() {
                 first_slide = Some(id.clone());
             }
-            slides.push(outline_slide(os, &id, &theme, size, anchor_master.clone()));
+            slides.push(outline_slide(
+                os,
+                &id,
+                &s.course,
+                &theme,
+                size,
+                anchor_master.clone(),
+            ));
             imported_slides += 1;
         }
         if slides.is_empty() {
@@ -2402,6 +2427,7 @@ fn insertion_point(s: &Session, after: Option<&str>) -> Result<usize> {
 fn outline_slide(
     os: &OutlineSlide,
     id: &str,
+    course: &Course,
     theme: &Theme,
     size: Size,
     master: Option<String>,
@@ -2486,6 +2512,14 @@ fn outline_slide(
     if let Some(q) = &os.question {
         slide.question = Some(outline_question(q));
         add_feedback_layers(&mut slide, theme, size);
+        super::feedback_layouts::fill_detached(
+            course,
+            &mut slide,
+            &[
+                coursecraft_course::FeedbackKind::Correct,
+                coursecraft_course::FeedbackKind::Incorrect,
+            ],
+        );
         add_submit_button(&mut slide, theme, size);
     }
     slide
