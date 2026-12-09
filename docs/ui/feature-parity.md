@@ -21,11 +21,11 @@
 | Interactivity | 15 | 3 | 2 | 0 |
 | Animation, transitions, timeline | 25 | 2 | 4 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
-| Player, preview, publish | 20 | 4 | 5 | 2 |
+| Player, preview, publish | 26 | 2 | 1 | 2 |
 | Editor shell and panels | 15 | 9 | 3 | 0 |
-| AI | 3 | 1 | 6 | 0 |
+| AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **176** | **34** | **31** | **12** |
+| **Total** | **187** | **32** | **22** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -268,7 +268,7 @@ Counted from the tables below; recount when a row changes.
 | Player Properties dialog with its own ribbon and live preview | Course settings | 🟡 | M38 |
 | Publish dialog: list on the left, property links | `publish.rs` | 🟡 | M38 |
 | Preview: Replay slide / scene / course | `preview.rs` (Replay ▾: Slide, Scene, Course) | ✅ | M43 |
-| Save player / import player | | ✅ | M43 |
+| Save player / import player | `course.export_player`, `course.import_player` (`course_settings.rs`) | ✅ | M43 |
 | Preview device sizes (desktop, tablet, phone; both orientations) | `preview.rs`, `player_frame.rs` (`PreviewDevice`, Rotate, responsive sidebar/classic fallback) | ✅ | M43 |
 | Preview: Edit Slide | `preview.rs` (Edit Slide) | ✅ | M43 |
 | Preview: Inspect (variables, trigger log) | `preview.rs`, `preview_why.rs` (Variables `F3`, Effect log `F2`, "Why?" `F4`) | ✅ | M51 |
