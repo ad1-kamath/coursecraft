@@ -162,6 +162,9 @@ fn make_empty_question(kind: QuestionKind, prompt: &str) -> Question {
         accepted: Vec::new(),
         case_sensitive: false,
         numeric_answers: Vec::new(),
+        word_bank_text: String::new(),
+        word_bank_distractors: Vec::new(),
+        word_bank_reuse: false,
         pairs: Vec::new(),
         hotspot_image: None,
         regions: Vec::new(),
@@ -925,6 +928,12 @@ fn fixture_session() -> Session {
     ];
     slide_q_num.question = Some(q_num);
 
+    let mut slide_q_wb = make_empty_slide("slide_q_wb", "Word Bank");
+    let mut q_wb = make_empty_question(QuestionKind::WordBank, "Fill in.");
+    q_wb.word_bank_text = "The cat {sat} and the dog {ran}.".into();
+    q_wb.word_bank_distractors = vec!["slept".into(), "jumped".into()];
+    slide_q_wb.question = Some(q_wb);
+
     let mut slide_q_match = make_empty_slide("slide_q_match", "Matching");
     let mut q_match = make_empty_question(QuestionKind::Matching, "Match");
     q_match.pairs = vec![
@@ -1084,6 +1093,7 @@ fn fixture_session() -> Session {
         slide_q_mc,
         slide_q_fib,
         slide_q_num,
+        slide_q_wb,
         slide_q_match,
         slide_q_seq,
         slide_q_hotspot,
@@ -1892,6 +1902,38 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "question.update_numeric_answer",
             json!({ "slide": "slide_q_num", "index": 0, "value": 43 }),
+        ),
+        (
+            "question.set_word_bank_text",
+            json!({ "slide": "slide_q_wb", "text": "The dog {ran}." }),
+        ),
+        (
+            "question.insert_word_bank_blank",
+            json!({ "slide": "slide_q_wb", "word": "slept" }),
+        ),
+        (
+            "question.update_word_bank_blank",
+            json!({ "slide": "slide_q_wb", "index": 0, "word": "jumped" }),
+        ),
+        (
+            "question.remove_word_bank_blank",
+            json!({ "slide": "slide_q_wb", "index": 1 }),
+        ),
+        (
+            "question.add_word_bank_distractor",
+            json!({ "slide": "slide_q_wb", "word": "leapt" }),
+        ),
+        (
+            "question.update_word_bank_distractor",
+            json!({ "slide": "slide_q_wb", "index": 0, "word": "dug" }),
+        ),
+        (
+            "question.remove_word_bank_distractor",
+            json!({ "slide": "slide_q_wb", "index": 1 }),
+        ),
+        (
+            "question.set_word_bank_reuse",
+            json!({ "slide": "slide_q_wb", "reuse": true }),
         ),
         (
             "question.add_pair",

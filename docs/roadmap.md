@@ -483,6 +483,7 @@ Built:
   Previous always goes to the adjacent slide),
   the Course Map Start Section ribbon toggle, Set as Start Slide in the navigator and Course Map
   slide menus, and a start flag on the start slide (and the course start slide) in both.
+- Word Bank question (the last graded kind): `word_bank` with a sentence whose blanks are written as the correct word in braces, extra bank words and a reuse option (`question.set_word_bank_text`, `question.insert_word_bank_blank`, `question.update_word_bank_blank`, `question.remove_word_bank_blank`, `question.add_word_bank_distractor`, `question.update_word_bank_distractor`, `question.remove_word_bank_distractor`, `question.set_word_bank_reuse`); the player draws the sentence with inline blanks and the shuffled bank, by drag, click-then-click or keyboard alone, grading every blank exact; LMS reports it as fill-in (SCORM 1.2, SCORM 2004, xAPI), CSV import takes a `word_bank` type, and `.story` word bank questions import as a one-blank word bank.
 
 ## M42 Animation and timeline depth ✅
 

@@ -192,6 +192,8 @@ impl<'c> Player<'c> {
         self.st.focused_object = None;
         self.st.sequence.clear();
         self.st.matches.clear();
+        self.st.word_bank.clear();
+        self.st.word_bank_order.clear();
         self.st.hotspot_markers.clear();
         self.st.drops.clear();
         self.st.marker_open = None;
@@ -271,6 +273,8 @@ impl<'c> Player<'c> {
                 self.st.text_entry = snapshot.text_entry;
                 self.st.sequence = snapshot.sequence;
                 self.st.matches = snapshot.matches;
+                self.st.word_bank = snapshot.word_bank;
+                self.st.word_bank_order = snapshot.word_bank_order;
                 self.st.hotspot_markers = snapshot.hotspot_markers;
                 self.st.drops = snapshot.drops;
                 // Items dropped freely rest where the learner left them.
@@ -299,6 +303,7 @@ impl<'c> Player<'c> {
             return;
         }
         self.seed_sequence(slide);
+        self.seed_word_bank(slide);
         // Starting at a restored clock already past 0 must not replay the
         // start cue or autoplay cues that are behind the learner.
         if self.st.base.ms == 0 {
@@ -385,6 +390,8 @@ impl<'c> Player<'c> {
                 base_text_entry: self.st.text_entry.clone(),
                 base_sequence: self.st.sequence.clone(),
                 base_matches: self.st.matches.clone(),
+                base_word_bank: self.st.word_bank.clone(),
+                base_word_bank_order: self.st.word_bank_order.clone(),
                 base_hotspot_markers: self.st.hotspot_markers.clone(),
                 base_drops: self.st.drops.clone(),
                 base_marker_open: self.st.marker_open.clone(),
@@ -497,6 +504,8 @@ impl<'c> Player<'c> {
         self.st.focused_object = None;
         self.st.sequence.clear();
         self.st.matches.clear();
+        self.st.word_bank.clear();
+        self.st.word_bank_order.clear();
         self.st.hotspot_markers.clear();
         self.st.drops.clear();
         self.st.marker_open = None;
@@ -535,6 +544,7 @@ impl<'c> Player<'c> {
             seed_slide_states(slide, states);
         }
         self.seed_sequence(slide);
+        self.seed_word_bank(slide);
         out.push(Effect::LightboxOpened {
             slide: slide.id.clone(),
         });
@@ -584,6 +594,8 @@ impl<'c> Player<'c> {
         self.st.focused_object = None;
         self.st.sequence = lb.base_sequence;
         self.st.matches = lb.base_matches;
+        self.st.word_bank = lb.base_word_bank;
+        self.st.word_bank_order = lb.base_word_bank_order;
         self.st.hotspot_markers = lb.base_hotspot_markers;
         self.st.drops = lb.base_drops;
         self.st.marker_open = lb.base_marker_open;

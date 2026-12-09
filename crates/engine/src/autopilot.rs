@@ -1498,6 +1498,52 @@ fn build_question_inputs(
                 }
             })
             .collect(),
+        QuestionKind::WordBank => {
+            let blanks = question.word_bank_blanks().len();
+            let bank = question.word_bank_words();
+            if want_correct {
+                // The bank starts with each blank's correct word, in order.
+                (0..blanks)
+                    .map(|blank| Input::WordBankPlaced {
+                        blank,
+                        word: Some(blank),
+                    })
+                    .collect()
+            } else if blanks == 0 {
+                Vec::new()
+            } else if let Some(idx) = (blanks..bank.len()).next() {
+                // A distractor, when the bank has one beyond the correct words.
+                let mut inputs: Vec<Input> = (0..blanks)
+                    .map(|blank| Input::WordBankPlaced {
+                        blank,
+                        word: Some(blank),
+                    })
+                    .collect();
+                if let Some(first) = inputs.first_mut() {
+                    *first = Input::WordBankPlaced {
+                        blank: 0,
+                        word: Some(idx),
+                    };
+                }
+                inputs
+            } else if blanks >= 2 {
+                vec![
+                    Input::WordBankPlaced {
+                        blank: 0,
+                        word: Some(1),
+                    },
+                    Input::WordBankPlaced {
+                        blank: 1,
+                        word: Some(0),
+                    },
+                ]
+            } else {
+                vec![Input::WordBankPlaced {
+                    blank: 0,
+                    word: Some(0),
+                }]
+            }
+        }
         QuestionKind::Freeform => Vec::new(),
     }
 }

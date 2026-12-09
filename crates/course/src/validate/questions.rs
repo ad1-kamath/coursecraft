@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     Action, Course, Event, NumericCondition, Object, ObjectKind, QuestionKind, Scoring, Slide,
+    word_bank_segments,
 };
 
 use super::objects::check_animations;
@@ -205,9 +206,10 @@ fn check_scoring(cx: &mut Ctx<'_>, q: &crate::Question) {
                     | QuestionKind::Matching
                     | QuestionKind::Hotspot
                     | QuestionKind::DragDrop
+                    | QuestionKind::WordBank
             ) {
                 cx.err(
-                    "partial scoring is only allowed for multiple_response, sequence, matching, hotspot and drag_drop questions",
+                    "partial scoring is only allowed for multiple_response, sequence, matching, hotspot, drag_drop and word_bank questions",
                 );
             }
         }
@@ -268,6 +270,93 @@ fn check_numeric(cx: &mut Ctx<'_>, q: &crate::Question) {
     }
 }
 
+/// Most characters in one bank word (a blank's correct word or a distractor),
+/// after trimming.
+const WORD_BANK_WORD_MAX: usize = 500;
+/// Most characters in a word bank sentence.
+const WORD_BANK_TEXT_MAX: usize = 4000;
+
+fn check_word_bank(cx: &mut Ctx<'_>, q: &crate::Question) {
+    if !q.choices.is_empty() {
+        cx.err("word_bank must not have choices");
+    }
+    if !q.accepted.is_empty() {
+        cx.err("word_bank must not have accepted answers");
+    }
+    if q.word_bank_text.chars().count() > WORD_BANK_TEXT_MAX {
+        cx.err(format!(
+            "word_bank sentence must be at most {WORD_BANK_TEXT_MAX} characters"
+        ));
+    }
+    let blanks = match word_bank_segments(&q.word_bank_text) {
+        Ok(segments) => segments
+            .into_iter()
+            .filter_map(|segment| match segment {
+                crate::WordBankSegment::Blank(word) => Some(word),
+                crate::WordBankSegment::Text(_) => None,
+            })
+            .collect::<Vec<String>>(),
+        Err(problem) => {
+            cx.err(format!("word_bank sentence: {problem}"));
+            Vec::new()
+        }
+    };
+    if cx.should_stop() {
+        return;
+    }
+    let n = blanks.len();
+    if !(1..=20).contains(&n) {
+        cx.err(format!(
+            "word_bank needs 1 to 20 blanks, found {n} (write each correct word in braces in the sentence)"
+        ));
+    }
+    if cx.should_stop() {
+        return;
+    }
+    for (i, word) in blanks.iter().enumerate() {
+        let len = word.chars().count();
+        if !(1..=WORD_BANK_WORD_MAX).contains(&len) {
+            cx.with_field_index("word_bank_text", i, |cx| {
+                cx.err(format!(
+                    "a blank's word must be 1 to {WORD_BANK_WORD_MAX} characters"
+                ));
+            });
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+    let distractors = q.word_bank_distractors.len();
+    let bank = n.saturating_add(distractors);
+    if bank > 40 {
+        cx.err(format!(
+            "word_bank bank must have at most 40 words ({n} correct and {distractors} extra), found {bank}"
+        ));
+    }
+    if cx.should_stop() {
+        return;
+    }
+    // Every blank's correct word is in the bank by construction (the bank is
+    // the correct words followed by the distractors); what validation can
+    // still refuse is an empty or over-long extra word.
+    for (i, word) in q.word_bank_distractors.iter().enumerate() {
+        let len = word.trim().chars().count();
+        if !(1..=WORD_BANK_WORD_MAX).contains(&len) {
+            cx.with_field_index("word_bank_distractors", i, |cx| {
+                cx.err(format!(
+                    "an extra bank word must be 1 to {WORD_BANK_WORD_MAX} characters after trimming"
+                ));
+            });
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+    if !cx.skip_warnings && q.shuffle {
+        cx.warn("shuffle is ignored for word_bank; the bank is shuffled every attempt");
+    }
+}
+
 fn check_text_answer(cx: &mut Ctx<'_>, q: &crate::Question) {
     if !q.choices.is_empty() {
         cx.err("short_answer and essay must not have choices");
@@ -309,14 +398,21 @@ fn check_freeform(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Q
     }
 }
 
-/// Fields only one kind may carry: `correct_when` (freeform) and
-/// `numeric_answers` (numeric).
+/// Fields only one kind may carry: `correct_when` (freeform),
+/// `numeric_answers` (numeric) and the word bank fields (word bank).
 fn check_kind_only_fields(cx: &mut Ctx<'_>, q: &crate::Question) {
     if q.kind != QuestionKind::Freeform && q.correct_when.is_some() {
         cx.err("correct_when is only allowed on freeform questions");
     }
     if q.kind != QuestionKind::Numeric && !q.numeric_answers.is_empty() {
         cx.err("numeric_answers is only allowed on numeric questions");
+    }
+    if q.kind != QuestionKind::WordBank
+        && (!q.word_bank_text.is_empty()
+            || !q.word_bank_distractors.is_empty()
+            || q.word_bank_reuse)
+    {
+        cx.err("word_bank fields are only allowed on word_bank questions");
     }
 }
 
@@ -417,6 +513,7 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
                 }
             }
             QuestionKind::Numeric => check_numeric(cx, q),
+            QuestionKind::WordBank => check_word_bank(cx, q),
             QuestionKind::Matching => check_matching(cx, q),
             QuestionKind::Hotspot => check_hotspot(cx, slide, q),
             QuestionKind::DragDrop => check_drag_drop(cx, slide, q),

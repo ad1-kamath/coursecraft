@@ -2602,6 +2602,103 @@ fn question_numeric_answers_add_update_remove_undo_and_reject_the_last_removal()
 }
 
 #[test]
+fn question_word_bank_commands_edit_undo_and_reject_the_last_blank() {
+    use coursecraft_course::QuestionKind;
+    let mut s = mc_session();
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "word_bank" }),
+    );
+    let q = quiz(&s);
+    assert_eq!(q.kind, QuestionKind::WordBank);
+    assert_eq!(q.word_bank_text, "The cat {sat} on the mat.");
+    assert_eq!(q.word_bank_distractors, ["ran", "slept"]);
+    assert!(!q.word_bank_reuse);
+
+    ok(
+        &mut s,
+        "question.set_word_bank_text",
+        json!({ "slide": "slide1", "text": "The cat {sat} on the mat." }),
+    );
+    ok(
+        &mut s,
+        "question.insert_word_bank_blank",
+        json!({ "slide": "slide1", "word": "ran" }),
+    );
+    assert_eq!(quiz(&s).word_bank_text, "The cat {sat} on the mat. {ran}");
+    ok(
+        &mut s,
+        "question.update_word_bank_blank",
+        json!({ "slide": "slide1", "index": 1, "word": "slept" }),
+    );
+    assert_eq!(quiz(&s).word_bank_blanks(), ["sat", "slept"]);
+
+    ok(
+        &mut s,
+        "question.add_word_bank_distractor",
+        json!({ "slide": "slide1", "word": "jumped" }),
+    );
+    ok(
+        &mut s,
+        "question.update_word_bank_distractor",
+        json!({ "slide": "slide1", "index": 2, "word": "leapt" }),
+    );
+    assert_eq!(quiz(&s).word_bank_distractors, ["ran", "slept", "leapt"]);
+    ok(
+        &mut s,
+        "question.set_word_bank_reuse",
+        json!({ "slide": "slide1", "reuse": true }),
+    );
+    assert!(quiz(&s).word_bank_reuse);
+
+    // Rejected edits leave the course untouched.
+    let snap = s.course.clone();
+    for (cmd, p) in [
+        (
+            "question.set_word_bank_text",
+            json!({ "slide": "slide1", "text": "The {cat sat." }),
+        ),
+        (
+            "question.update_word_bank_blank",
+            json!({ "slide": "slide1", "index": 9, "word": "x" }),
+        ),
+        (
+            "question.update_word_bank_blank",
+            json!({ "slide": "slide1", "index": 0, "word": "a{b" }),
+        ),
+        (
+            "question.add_word_bank_distractor",
+            json!({ "slide": "slide1", "word": "  " }),
+        ),
+        (
+            "question.remove_word_bank_blank",
+            json!({ "slide": "slide1", "index": 9 }),
+        ),
+    ] {
+        assert!(s.execute(cmd, &p).is_err(), "{cmd} accepted {p}");
+        assert_eq!(s.course, snap, "{cmd} changed the course");
+    }
+
+    ok(
+        &mut s,
+        "question.remove_word_bank_blank",
+        json!({ "slide": "slide1", "index": 1 }),
+    );
+    assert_eq!(quiz(&s).word_bank_blanks(), ["sat"]);
+    assert!(
+        s.execute(
+            "question.remove_word_bank_blank",
+            &json!({ "slide": "slide1", "index": 0 })
+        )
+        .is_err(),
+        "the last blank cannot be removed"
+    );
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(quiz(&s).word_bank_blanks(), ["sat", "slept"]);
+}
+
+#[test]
 fn question_set_kind_sequence_pads_when_fewer_than_two_choices_remain() {
     use coursecraft_course::QuestionKind;
     let mut s = mc_session();
@@ -3080,6 +3177,14 @@ fn question_kind_commands_reject_hostile_input() {
         "question.add_numeric_answer",
         "question.remove_numeric_answer",
         "question.update_numeric_answer",
+        "question.set_word_bank_text",
+        "question.insert_word_bank_blank",
+        "question.update_word_bank_blank",
+        "question.remove_word_bank_blank",
+        "question.add_word_bank_distractor",
+        "question.update_word_bank_distractor",
+        "question.remove_word_bank_distractor",
+        "question.set_word_bank_reuse",
         "question.add_pair",
         "question.remove_pair",
         "question.update_pair",
@@ -11971,7 +12076,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 226, "unexpected registry command count");
+    assert_eq!(cmds.len(), 234, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13495,7 +13600,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 226);
+    assert_eq!(reg.len(), 234);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13828,6 +13933,54 @@ fn r5_01_registry_golden_lock() {
             UndoScope::SingleSlide,
             false,
         ),
+        (
+            "question.set_word_bank_text",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.insert_word_bank_blank",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.update_word_bank_blank",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.remove_word_bank_blank",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.add_word_bank_distractor",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.update_word_bank_distractor",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.remove_word_bank_distractor",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
+        (
+            "question.set_word_bank_reuse",
+            true,
+            UndoScope::SingleSlide,
+            false,
+        ),
         ("question.add_pair", true, UndoScope::SingleSlide, false),
         ("question.remove_pair", true, UndoScope::SingleSlide, false),
         ("question.update_pair", true, UndoScope::SingleSlide, false),
@@ -13939,10 +14092,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 31_797, "registry golden table byte length");
+    assert_eq!(table.len(), 32_742, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        14_682_808_294_763_814_340,
+        4_624_371_388_794_325_913,
         "registry golden table FNV-1a hash"
     );
 }

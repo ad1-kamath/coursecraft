@@ -59,7 +59,7 @@ fn intr(tag: &str, extra: &str, props: &str, inner: &str) -> String {
 const TITLE: &str = r#"<textBox g="title" name="Title"><loc l="100" t="20" r="900" b="80" /><plain>Answer this</plain></textBox>"#;
 
 #[test]
-fn a_word_bank_is_multiple_choice_with_the_first_word_right() {
+fn a_word_bank_is_a_word_bank_question_with_the_first_word_right() {
     let shapes = format!(
         r#"{TITLE}{}<wordBankItem g="w2" name="Word" parentG="q">{}<plain>dog</plain></wordBankItem><wordBankItem g="w1" name="Word" parentG="q">{}<plain>cat</plain></wordBankItem>"#,
         intr("whichWordIntr", "", "", ""),
@@ -69,15 +69,15 @@ fn a_word_bank_is_multiple_choice_with_the_first_word_right() {
     let i = import(&shapes);
     clean(&i);
     let q = question(&i);
-    assert_eq!(q.kind, QuestionKind::MultipleChoice);
-    assert_eq!(texts(q), ["cat", "dog"], "top to bottom");
-    let right: Vec<&str> = q
-        .choices
-        .iter()
-        .filter(|c| c.correct)
-        .map(|c| c.text.as_str())
-        .collect();
-    assert_eq!(right, ["dog"], "the first word in the slide's order");
+    assert_eq!(q.kind, QuestionKind::WordBank);
+    assert!(q.choices.is_empty());
+    assert_eq!(
+        q.word_bank_blanks(),
+        ["dog"],
+        "the first word in the slide's order"
+    );
+    assert_eq!(q.word_bank_distractors, ["cat"]);
+    assert_eq!(q.word_bank_words(), ["dog", "cat"]);
     assert_eq!(q.prompt, "Answer this");
     assert!(q.prompt_object.is_some());
     assert_eq!(object_names(&i), ["Title"], "the words are the question's");

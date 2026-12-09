@@ -36,6 +36,11 @@ pub enum Hit {
     HotspotImage,
     /// A drag item, while the question is unlocked. A press starts a drag.
     DragItem(String),
+    /// A word bank blank, by its index in the sentence.
+    WordBankBlank(usize),
+    /// A word bank word chip, by its index in the authored bank (the correct
+    /// words in blank order, then the distractors).
+    WordBankWord(usize),
     /// A text link inside an object. A click runs the link instead of the
     /// object's own click triggers.
     TextLink {
@@ -563,6 +568,28 @@ pub enum Visual {
     SequenceButton {
         up: bool,
         enabled: bool,
+    },
+    /// One word of a word bank sentence, between its blanks.
+    WordBankText {
+        text: String,
+    },
+    /// One blank in a word bank sentence. `word` is the bank word the
+    /// learner put in it, or `None` while it is empty.
+    WordBankBlank {
+        blank: usize,
+        word: Option<String>,
+        /// Answer review mark, or `None` when not reviewing.
+        mark: Option<ReviewMark>,
+    },
+    /// One word in a word bank question's bank. `bank` is its index in the
+    /// authored bank; `used` is true when a blank already holds it (only
+    /// drawn then when words may be reused); `picked` is true while the
+    /// learner has picked it up to place with a click.
+    WordBankWord {
+        word: String,
+        bank: usize,
+        used: bool,
+        picked: bool,
     },
     /// One matching row. `value` is the chosen right-hand text, or [`MATCH_PLACEHOLDER`].
     MatchRow {
@@ -3049,6 +3076,10 @@ struct QuestionCompose<'a> {
     sequence: &'a [String],
     text_entry: &'a str,
     matches: &'a BTreeMap<String, String>,
+    /// Word bank: the bank index in each blank (`None` = empty).
+    word_bank_fills: &'a [Option<usize>],
+    /// Word bank: the bank indices in display order.
+    word_bank_order: &'a [usize],
     fill_placeholder: &'a str,
     match_placeholder: &'a str,
     /// Whether the answer review marks apply to this question.
@@ -3342,9 +3373,209 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                 }
             }
         }
+        QuestionKind::WordBank => push_word_bank(view, items, &grid),
         QuestionKind::Hotspot => push_hotspot_outlines(view, items),
         QuestionKind::DragDrop => mark_drag_items(view, items),
         QuestionKind::Freeform => {}
+    }
+}
+
+/// One flow token of a word bank sentence: a word of plain text, a break, or
+/// a blank by its index.
+#[derive(Debug, Clone, PartialEq)]
+enum WordBankToken {
+    Word(String),
+    Space,
+    Newline,
+    Blank(usize),
+}
+
+/// Lay out a word bank question: the sentence with its blanks inline, then
+/// the bank words in their shuffled order. Widths are estimated for the
+/// 22 px answer font the painter uses; each token paints at its own rect, so
+/// only a token's own length can be off, never the blanks after it by more
+/// than the accumulated estimate.
+fn push_word_bank(
+    view: &QuestionCompose<'_>,
+    items: &mut Vec<DrawItem>,
+    grid: &coursecraft_course::question_layout::QuestionGrid,
+) {
+    let question = view.question;
+    let bank_words = question.word_bank_words();
+    let blanks = question.word_bank_blanks();
+    if blanks.is_empty() {
+        // An invalid sentence (validation refuses it): draw the text plainly.
+        return;
+    }
+    const CHAR_W: f32 = 12.5;
+    const SPACE_W: f32 = 8.0;
+    const LINE_H: f32 = 48.0;
+    let est = |text: &str| (text.chars().count() as f32 * CHAR_W).max(1.0);
+
+    let mut tokens: Vec<WordBankToken> = Vec::new();
+    let mut blank_index = 0usize;
+    let segments =
+        coursecraft_course::word_bank_segments(&question.word_bank_text).unwrap_or_else(|_| {
+            vec![coursecraft_course::WordBankSegment::Text(
+                question.word_bank_text.clone(),
+            )]
+        });
+    for segment in segments {
+        match segment {
+            coursecraft_course::WordBankSegment::Blank(_) => {
+                tokens.push(WordBankToken::Blank(blank_index));
+                blank_index += 1;
+            }
+            coursecraft_course::WordBankSegment::Text(text) => {
+                let mut word = String::new();
+                for ch in text.chars() {
+                    if ch == '\n' {
+                        if !word.is_empty() {
+                            tokens.push(WordBankToken::Word(std::mem::take(&mut word)));
+                        }
+                        tokens.push(WordBankToken::Newline);
+                    } else if ch.is_whitespace() {
+                        if !word.is_empty() {
+                            tokens.push(WordBankToken::Word(std::mem::take(&mut word)));
+                        }
+                        tokens.push(WordBankToken::Space);
+                    } else {
+                        word.push(ch);
+                    }
+                }
+                if !word.is_empty() {
+                    tokens.push(WordBankToken::Word(word));
+                }
+            }
+        }
+    }
+
+    let filled_word = |blank: usize| -> Option<String> {
+        view.word_bank_fills
+            .get(blank)
+            .copied()
+            .flatten()
+            .and_then(|idx| bank_words.get(idx))
+            .cloned()
+    };
+
+    let x0 = grid.row_x;
+    let right = x0 + grid.row_w.max(0.0);
+    let mut x = x0;
+    let mut y = grid.row_top;
+    let mut line_has_content = false;
+    for token in tokens {
+        match &token {
+            WordBankToken::Newline => {
+                x = x0;
+                y += LINE_H;
+                line_has_content = false;
+            }
+            WordBankToken::Space => {
+                if line_has_content {
+                    x += SPACE_W;
+                }
+            }
+            WordBankToken::Word(word) => {
+                let w = est(word);
+                if line_has_content && x + w > right {
+                    x = x0;
+                    y += LINE_H;
+                }
+                let rect = egui::Rect::from_min_size(
+                    egui::pos2(x, y),
+                    egui::vec2(w.min((right - x).max(0.0)), 40.0),
+                );
+                push_item(
+                    items,
+                    Hit::None,
+                    rect,
+                    Visual::WordBankText { text: word.clone() },
+                    view.dimmed,
+                );
+                x += w;
+                line_has_content = true;
+            }
+            WordBankToken::Blank(blank) => {
+                let word = filled_word(*blank);
+                let w = word
+                    .as_ref()
+                    .map_or(110.0, |text| (est(text) + 24.0).max(90.0));
+                if line_has_content && x + w > right {
+                    x = x0;
+                    y += LINE_H;
+                }
+                let rect = egui::Rect::from_min_size(
+                    egui::pos2(x, y),
+                    egui::vec2(w.min((right - x).max(0.0)), 40.0),
+                );
+                let mark = view.reviewing.then(|| {
+                    if word.as_deref() == blanks.get(*blank).map(String::as_str) {
+                        ReviewMark::Correct
+                    } else {
+                        ReviewMark::Incorrect
+                    }
+                });
+                push_item(
+                    items,
+                    Hit::WordBankBlank(*blank),
+                    rect,
+                    Visual::WordBankBlank {
+                        blank: *blank,
+                        word,
+                        mark,
+                    },
+                    view.dimmed,
+                );
+                x += w;
+                line_has_content = true;
+            }
+        }
+    }
+
+    // The bank, in display order (the authored order when the state order is
+    // not a permutation of the bank).
+    let authored: Vec<usize> = (0..bank_words.len()).collect();
+    let is_permutation = view.word_bank_order.len() == authored.len()
+        && authored
+            .iter()
+            .all(|idx| view.word_bank_order.contains(idx));
+    let order: &[usize] = if is_permutation {
+        view.word_bank_order
+    } else {
+        &authored
+    };
+    let used: std::collections::BTreeSet<usize> =
+        view.word_bank_fills.iter().copied().flatten().collect();
+    let mut bx = x0;
+    let mut by = y + LINE_H + 16.0;
+    for &bank_idx in order {
+        let Some(word) = bank_words.get(bank_idx) else {
+            continue;
+        };
+        let is_used = used.contains(&bank_idx);
+        if is_used && !question.word_bank_reuse {
+            continue;
+        }
+        let w = est(word) + 28.0;
+        if bx > x0 && bx + w > right {
+            bx = x0;
+            by += 56.0;
+        }
+        let rect = egui::Rect::from_min_size(egui::pos2(bx, by), egui::vec2(w, 44.0));
+        push_item(
+            items,
+            Hit::WordBankWord(bank_idx),
+            rect,
+            Visual::WordBankWord {
+                word: word.clone(),
+                bank: bank_idx,
+                used: is_used,
+                picked: false,
+            },
+            view.dimmed,
+        );
+        bx += w + 12.0;
     }
 }
 
@@ -4057,6 +4288,8 @@ fn push_question_items(
             sequence: player.sequence_order(),
             text_entry: player.text_entry(),
             matches: &player.state().matches,
+            word_bank_fills: &player.state().word_bank,
+            word_bank_order: player.word_bank_order(),
             fill_placeholder: player.course().chrome_string("fillInPlaceholder"),
             match_placeholder: player.course().chrome_string("choosePlaceholder"),
             reviewing,
@@ -4501,6 +4734,13 @@ fn fill_item_variables(player: &Player<'_>, item: &mut DrawItem) {
             *left = player.display_text(left);
             *value = player.display_text(value);
         }
+        Visual::WordBankText { text } => *text = player.display_text(text),
+        Visual::WordBankWord { word, .. } => *word = player.display_text(word),
+        Visual::WordBankBlank {
+            word: Some(word), ..
+        } => {
+            *word = player.display_text(word);
+        }
         // Fill-in keeps the learner's raw entry. Sequence buttons have no text.
         _ => {}
     }
@@ -4761,6 +5001,8 @@ fn retarget_review_hits(player: &Player<'_>, items: &mut [DrawItem]) {
     for item in items {
         item.hit = match &item.hit {
             Hit::Choice(id) | Hit::DragItem(id) => Hit::QuestionChrome(id.clone()),
+            Hit::WordBankBlank(blank) => Hit::QuestionChrome(format!("word-bank-blank-{blank}")),
+            Hit::WordBankWord(bank) => Hit::QuestionChrome(format!("word-bank-word-{bank}")),
             Hit::SequenceMove { choice, .. } => Hit::QuestionChrome(choice.clone()),
             Hit::HotspotImage => Hit::QuestionChrome("hotspot".to_owned()),
             Hit::Object(id) if Some(id) == hotspot_image.as_ref() => {
@@ -5005,6 +5247,8 @@ pub fn compose_authoring_layers_with_override(
     {
         let no_selection = BTreeSet::new();
         let no_matches = BTreeMap::new();
+        let no_word_bank: Vec<Option<usize>> = Vec::new();
+        let no_word_bank_order: Vec<usize> = Vec::new();
         let authored: Vec<String> = q.choices.iter().map(|c| c.id.clone()).collect();
         compose_question(
             &QuestionCompose {
@@ -5017,6 +5261,8 @@ pub fn compose_authoring_layers_with_override(
                 sequence: &authored,
                 text_entry: "",
                 matches: &no_matches,
+                word_bank_fills: &no_word_bank,
+                word_bank_order: &no_word_bank_order,
                 fill_placeholder: course.chrome_string("fillInPlaceholder"),
                 match_placeholder: course.chrome_string("choosePlaceholder"),
                 reviewing: false,

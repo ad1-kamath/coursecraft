@@ -371,8 +371,9 @@ pub fn dom_key_action(
     let control_key = arrow
         || matches!(key, Key::Enter | Key::Space | Key::Escape)
         || (key == Key::Tab && drag_held);
-    let match_key =
-        matches!(target, FocusTarget::MatchRow(_)) && matches!(key, Key::ArrowUp | Key::ArrowDown);
+    let match_key = (matches!(target, FocusTarget::MatchRow(_))
+        && matches!(key, Key::ArrowUp | Key::ArrowDown))
+        || (matches!(target, FocusTarget::WordBankWord(_)) && arrow);
     let scroll_key = node_key.starts_with("scroll:")
         && matches!(
             key,
@@ -1465,6 +1466,8 @@ fn is_question_control(target: &FocusTarget) -> bool {
             | FocusTarget::SequenceMove { .. }
             | FocusTarget::FillIn
             | FocusTarget::MatchRow(_)
+            | FocusTarget::WordBankBlank(_)
+            | FocusTarget::WordBankWord(_)
             | FocusTarget::Hotspot
             | FocusTarget::HotspotChoice(_)
             | FocusTarget::DragItem(_)
@@ -2421,6 +2424,86 @@ fn target_node(
                 screen: false,
             })
         }
+        FocusTarget::WordBankBlank(blank) => {
+            let question = slide.question.as_ref()?;
+            let item = items.iter().find(|item| match &item.visual {
+                Visual::WordBankBlank {
+                    blank: hit_blank, ..
+                } => *hit_blank == *blank,
+                _ => false,
+            });
+            let filled = item.and_then(|item| match &item.visual {
+                Visual::WordBankBlank { word, .. } => word.clone(),
+                _ => None,
+            });
+            let mark = item.and_then(|item| match &item.visual {
+                Visual::WordBankBlank { mark, .. } => *mark,
+                _ => None,
+            });
+            let label = match &filled {
+                Some(word) => fill(
+                    player.course().chrome_string("wordBankBlankContains"),
+                    &[("n", &blank.saturating_add(1).to_string()), ("word", word)],
+                ),
+                None => fill(
+                    player.course().chrome_string("wordBankBlankEmpty"),
+                    &[("n", &blank.saturating_add(1).to_string())],
+                ),
+            };
+            let _ = question;
+            Some(AccessNode {
+                key: format!("word-bank-blank:{}:{blank}", slide.id),
+                role: AccessRole::Button,
+                label,
+                value: Some(filled.clone().unwrap_or_default()),
+                options: Vec::new(),
+                checked: None,
+                pressed: None,
+                expanded: None,
+                hint: mark_value(player, mark),
+                parent: None,
+                labelled_by: None,
+                radio_group: None,
+                disabled: false,
+                current: false,
+                target: Some(target.clone()),
+                rect: item.map_or(Rect::NOTHING, |i| i.rect),
+                screen: false,
+            })
+        }
+        FocusTarget::WordBankWord(bank) => {
+            let question = slide.question.as_ref()?;
+            let item = items.iter().find(|item| match &item.visual {
+                Visual::WordBankWord { bank: hit_bank, .. } => *hit_bank == *bank,
+                _ => false,
+            });
+            let word = item
+                .and_then(|item| match &item.visual {
+                    Visual::WordBankWord { word, .. } => Some(word.clone()),
+                    _ => None,
+                })
+                .or_else(|| question.word_bank_words().get(*bank).cloned())
+                .unwrap_or_default();
+            Some(AccessNode {
+                key: format!("word-bank-word:{}:{bank}", slide.id),
+                role: AccessRole::Button,
+                label: player.display_text(&word),
+                value: None,
+                options: Vec::new(),
+                checked: None,
+                pressed: None,
+                expanded: None,
+                hint: None,
+                parent: None,
+                labelled_by: None,
+                radio_group: None,
+                disabled: false,
+                current: false,
+                target: Some(target.clone()),
+                rect: item.map_or(Rect::NOTHING, |i| i.rect),
+                screen: false,
+            })
+        }
         FocusTarget::Hotspot => {
             let question = slide.question.as_ref()?;
             let item = question
@@ -3039,6 +3122,9 @@ fn item_text(item: &DrawItem) -> Option<String> {
             }
             (!lines.is_empty()).then(|| lines.join("\n"))
         }
+        Visual::WordBankText { text } => Some(text.clone()),
+        Visual::WordBankWord { word, .. } => Some(word.clone()),
+        Visual::WordBankBlank { word, .. } => word.clone(),
         Visual::TextEntry { text, .. } => (!text.is_empty()).then(|| text.clone()),
         Visual::Checkbox { label, .. } => (!label.is_empty()).then(|| label.clone()),
         Visual::RadioGroup { options } => {

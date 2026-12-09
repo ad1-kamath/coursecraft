@@ -12,7 +12,7 @@ use egui::{Color32, Event, Id, Key, Modifiers, Rect, Stroke, StrokeKind, Ui, pos
 
 use crate::chrome::{play_pause_inputs, player_nav_limits, replay_inputs};
 use crate::color::parse_color;
-use crate::compose::{DrawItem, Hit, validate_frame};
+use crate::compose::{DrawItem, Hit, Visual, validate_frame};
 use crate::design::relative_luminance;
 use crate::drawer::{DrawerTab, DrawerView, available_tabs, visible_glossary};
 use crate::layout::SlideTransform;
@@ -177,6 +177,10 @@ pub enum FocusTarget {
     },
     FillIn,
     MatchRow(String),
+    /// A word bank blank, by its index in the sentence.
+    WordBankBlank(usize),
+    /// A word bank word, by its index in the authored bank.
+    WordBankWord(usize),
     Hotspot,
     HotspotChoice(String),
     DragItem(String),
@@ -725,6 +729,32 @@ fn question_controls(player: &Player<'_>, slide: &Slide) -> Vec<FocusTarget> {
             .iter()
             .map(|p| FocusTarget::MatchRow(p.id.clone()))
             .collect(),
+        QuestionKind::WordBank => {
+            // Blanks first (sentence order), then the bank words in display
+            // order. A used word leaves the bank unless words may be reused.
+            let mut controls: Vec<FocusTarget> = (0..question.word_bank_blanks().len())
+                .map(FocusTarget::WordBankBlank)
+                .collect();
+            let bank_len = question.word_bank_words().len();
+            let authored: Vec<usize> = (0..bank_len).collect();
+            let shown = player.word_bank_order();
+            let order: &[usize] =
+                if shown.len() == bank_len && authored.iter().all(|idx| shown.contains(idx)) {
+                    shown
+                } else {
+                    &authored
+                };
+            let used: std::collections::BTreeSet<usize> =
+                player.word_bank_fills().iter().copied().flatten().collect();
+            controls.extend(
+                order
+                    .iter()
+                    .copied()
+                    .filter(|idx| question.word_bank_reuse || !used.contains(idx))
+                    .map(FocusTarget::WordBankWord),
+            );
+            controls
+        }
         QuestionKind::Hotspot => {
             let labelled: Vec<FocusTarget> = question
                 .regions
@@ -849,6 +879,10 @@ pub struct FocusManager {
     video_window_return: Option<FocusTarget>,
     /// One-shot announcement queued by keyboard activation (e.g. marker cap reached).
     pending_announcement: Option<String>,
+    /// Word bank: a bank word picked up with Enter/Space, waiting for a blank.
+    word_bank_pick: Option<usize>,
+    /// Word bank: the blank focused most recently, waiting for a bank word.
+    word_bank_blank: Option<usize>,
 }
 
 /// Which chrome controls the caller allows this frame.
@@ -1203,6 +1237,10 @@ impl FocusManager {
             Some(FocusTarget::MatchRow(_)) => {
                 matches!(key, Key::ArrowUp | Key::ArrowDown)
             }
+            Some(FocusTarget::WordBankWord(_)) => matches!(
+                key,
+                Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight
+            ),
             Some(FocusTarget::DragItem(_)) => matches!(
                 key,
                 Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight
@@ -1530,6 +1568,8 @@ impl FocusManager {
         } else if slide_changed {
             self.focused = new_list.first().cloned();
             self.auto_first = true;
+            self.word_bank_pick = None;
+            self.word_bank_blank = None;
             self.drag = None;
             self.hotspot_cursor = None;
             self.hovered = None;
@@ -1848,6 +1888,25 @@ impl FocusManager {
             // A reviewed answer is read-only.
             if (up || down) && !player.is_reviewing() {
                 self.cycle_match(player, &left, down, inputs);
+            }
+            return;
+        }
+
+        if let Some(FocusTarget::WordBankBlank(blank)) = self.focused.clone() {
+            if (consume(ui, Key::Enter) || consume(ui, Key::Space)) && !player.is_reviewing() {
+                self.activate_word_bank_blank(player, blank, inputs);
+            }
+            return;
+        }
+
+        if let Some(FocusTarget::WordBankWord(bank)) = self.focused.clone() {
+            let forwards = consume(ui, Key::ArrowDown) || consume(ui, Key::ArrowRight);
+            let backwards = consume(ui, Key::ArrowUp) || consume(ui, Key::ArrowLeft);
+            if forwards || backwards {
+                self.move_among_word_bank_words(forwards);
+            } else if (consume(ui, Key::Enter) || consume(ui, Key::Space)) && !player.is_reviewing()
+            {
+                self.activate_word_bank_word(player, bank, inputs);
             }
             return;
         }
@@ -2275,6 +2334,8 @@ impl FocusManager {
                         | FocusTarget::SequenceMove { .. }
                         | FocusTarget::FillIn
                         | FocusTarget::MatchRow(_)
+                        | FocusTarget::WordBankBlank(_)
+                        | FocusTarget::WordBankWord(_)
                         | FocusTarget::Hotspot
                         | FocusTarget::HotspotChoice(_)
                         | FocusTarget::DragItem(_)
@@ -2429,11 +2490,88 @@ impl FocusManager {
             Some(FocusTarget::Chrome(ChromeButton::CloseVideoWindow)) => {
                 inputs.push(Input::CloseVideoWindow);
             }
+            Some(FocusTarget::WordBankBlank(blank)) => {
+                self.activate_word_bank_blank(player, blank, inputs);
+            }
+            Some(FocusTarget::WordBankWord(bank)) => {
+                self.activate_word_bank_word(player, bank, inputs);
+            }
             Some(FocusTarget::FillIn)
             | Some(FocusTarget::MatchRow(_))
             | Some(FocusTarget::Hotspot)
             | Some(FocusTarget::DragItem(_))
             | None => {}
+        }
+    }
+
+    /// Enter/Space on a word bank blank: place the picked-up word when there
+    /// is one, clear a filled blank (its word goes back to the bank), or
+    /// remember this blank as the target for the next bank word picked.
+    fn activate_word_bank_blank(
+        &mut self,
+        player: &Player<'_>,
+        blank: usize,
+        inputs: &mut Vec<Input>,
+    ) {
+        if let Some(word) = self.word_bank_pick.take() {
+            self.word_bank_blank = None;
+            inputs.push(Input::WordBankPlaced {
+                blank,
+                word: Some(word),
+            });
+        } else if player.word_bank_fill(blank).is_some() {
+            inputs.push(Input::WordBankPlaced { blank, word: None });
+        } else {
+            self.word_bank_blank = Some(blank);
+        }
+    }
+
+    /// Enter/Space on a bank word: place it in the remembered blank when
+    /// there is one, put it down again when it is already picked up, or pick
+    /// it up for the next blank the learner activates.
+    fn activate_word_bank_word(
+        &mut self,
+        _player: &Player<'_>,
+        bank: usize,
+        inputs: &mut Vec<Input>,
+    ) {
+        if let Some(blank) = self.word_bank_blank.take() {
+            inputs.push(Input::WordBankPlaced {
+                blank,
+                word: Some(bank),
+            });
+        } else if self.word_bank_pick == Some(bank) {
+            self.word_bank_pick = None;
+        } else {
+            self.word_bank_pick = Some(bank);
+        }
+    }
+
+    fn move_among_word_bank_words(&mut self, forwards: bool) {
+        let words: Vec<usize> = self
+            .list
+            .iter()
+            .filter_map(|target| match target {
+                FocusTarget::WordBankWord(bank) => Some(*bank),
+                _ => None,
+            })
+            .collect();
+        if words.len() < 2 {
+            return;
+        }
+        let Some(FocusTarget::WordBankWord(current)) = self.focused else {
+            return;
+        };
+        let Some(index) = words.iter().position(|bank| *bank == current) else {
+            return;
+        };
+        let next = if forwards {
+            (index + 1) % words.len()
+        } else {
+            (index + words.len() - 1) % words.len()
+        };
+        if let Some(bank) = words.get(next).copied() {
+            self.focused = Some(FocusTarget::WordBankWord(bank));
         }
     }
 
@@ -2884,6 +3022,16 @@ fn target_rect(player: &Player<'_>, target: &FocusTarget, items: &[DrawItem]) ->
         }),
         FocusTarget::MatchRow(left) => items.iter().find_map(|item| match &item.hit {
             Hit::QuestionChrome(id) if id == left => Some(item.rect),
+            _ => None,
+        }),
+        FocusTarget::WordBankBlank(blank) => items.iter().find_map(|item| match &item.visual {
+            Visual::WordBankBlank {
+                blank: hit_blank, ..
+            } if *hit_blank == *blank => Some(item.rect),
+            _ => None,
+        }),
+        FocusTarget::WordBankWord(bank) => items.iter().find_map(|item| match &item.visual {
+            Visual::WordBankWord { bank: hit_bank, .. } if *hit_bank == *bank => Some(item.rect),
             _ => None,
         }),
         FocusTarget::Hotspot | FocusTarget::HotspotChoice(_) => hotspot_rect(player),

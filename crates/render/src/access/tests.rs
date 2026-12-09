@@ -4036,3 +4036,62 @@ fn m69_s8_disabled_radio_group_keeps_its_options() {
         ]
     );
 }
+
+#[test]
+fn word_bank_blanks_and_words_are_in_the_access_tree() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Word bank",
+        "objects": [],
+        "question": {
+            "kind": "word_bank",
+            "prompt": "Fill in the blanks.",
+            "choices": [],
+            "word_bank_text": "The cat {sat} and the dog {ran}.",
+            "word_bank_distractors": ["slept", "jumped"]
+        }
+    }]));
+    let mut player = player(&course);
+    let tree = tree_for(&player, false, false);
+    let blank = tree
+        .nodes
+        .iter()
+        .find(|n| n.target == Some(FocusTarget::WordBankBlank(1)))
+        .expect("blank 2 node");
+    assert_eq!(blank.label, "Blank 2, empty");
+    assert_eq!(blank.value.as_deref(), Some(""));
+
+    let mut words: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.target, Some(FocusTarget::WordBankWord(_))))
+        .map(|n| n.label.as_str())
+        .collect();
+    words.sort_unstable();
+    assert_eq!(words, ["jumped", "ran", "sat", "slept"]);
+
+    player.handle(&Input::WordBankPlaced {
+        blank: 0,
+        word: Some(0),
+    });
+    let tree = tree_for(&player, false, false);
+    let blank = tree
+        .nodes
+        .iter()
+        .find(|n| n.target == Some(FocusTarget::WordBankBlank(0)))
+        .expect("blank 1 node");
+    assert_eq!(blank.label, "Blank 1, contains sat");
+    assert_eq!(blank.value.as_deref(), Some("sat"));
+    // The used word leaves the bank (reuse off): its chip is no longer a stop.
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|n| n.target == Some(FocusTarget::WordBankWord(0))),
+        "used word still listed: {:?}",
+        tree.nodes
+            .iter()
+            .map(|n| n.label.clone())
+            .collect::<Vec<_>>()
+    );
+}

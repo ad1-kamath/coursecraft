@@ -226,6 +226,17 @@ pub fn hit_test(items: &[DrawItem], slide_pos: Pos2) -> Option<Hit> {
     None
 }
 
+/// The [`ItemDrag::item`] id word bank chip drags use (`wb:<bank index>`), so
+/// they can share the drag machinery with drag-and-drop items and objects.
+fn word_bank_drag_id(bank: usize) -> String {
+    format!("wb:{bank}")
+}
+
+/// The bank index a word bank chip drag names, if `item` is one.
+fn parse_word_bank_drag(item: &str) -> Option<usize> {
+    item.strip_prefix("wb:")?.parse::<usize>().ok()
+}
+
 /// A drag gesture that has not been released yet. Render-only; the runtime hears `drag_dropped` or `object_dropped`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemDrag {
@@ -280,6 +291,8 @@ pub struct PointerState {
     pub panel_drag: Option<PanelDrag>,
     /// Drop-target ids for the unlocked drag-and-drop question on this frame.
     pub drop_targets: Vec<String>,
+    /// Word bank: a bank word picked up with a click, waiting for a blank.
+    pub word_bank_pick: Option<usize>,
     /// Draggable object specs for objects that can be dragged: `(object_id, targets)`.
     pub draggable_specs: Vec<(String, Vec<String>)>,
     /// The slide rectangle in slide coordinates, if known.
@@ -322,6 +335,8 @@ impl PointerState {
                     matches!(&item.hit, Hit::Object(id) if id == &drag.item)
                 } else {
                     matches!(&item.hit, Hit::DragItem(id) if id == &drag.item)
+                        || matches!(&item.hit, Hit::WordBankWord(bank)
+                            if parse_word_bank_drag(&drag.item) == Some(*bank))
                 }
             });
             if !alive {
@@ -477,6 +492,8 @@ impl PointerState {
                         | Some(Hit::QuestionChrome(_))
                         | Some(Hit::HotspotImage)
                         | Some(Hit::DragItem(_))
+                        | Some(Hit::WordBankBlank(_))
+                        | Some(Hit::WordBankWord(_))
                         | Some(Hit::TextLink { .. })
                         | Some(Hit::None)
                         | None => {
@@ -535,6 +552,25 @@ impl PointerState {
                             bounds: self.slide_bounds,
                         });
                     }
+                    if let Some(Hit::WordBankWord(bank)) = &hit
+                        && !self.base_clicks_prevented
+                        && slide_pos.x.is_finite()
+                        && slide_pos.y.is_finite()
+                        && let Some(item) = items.iter().rev().find(|it| {
+                            !it.is_state_extra
+                                && matches!(&it.hit, Hit::WordBankWord(b) if b == bank)
+                        })
+                    {
+                        self.drag = Some(ItemDrag {
+                            item: word_bank_drag_id(*bank),
+                            origin: item.rect,
+                            press: slide_pos,
+                            current: slide_pos,
+                            is_draggable_object: false,
+                            targets: Vec::new(),
+                            bounds: self.slide_bounds,
+                        });
+                    }
                     if let Some(Hit::Object(id)) = &hit
                         && slide_pos.x.is_finite()
                         && slide_pos.y.is_finite()
@@ -576,6 +612,7 @@ impl PointerState {
                     }
                     let starts_control = match &hit {
                         Some(Hit::DragItem(_))
+                        | Some(Hit::WordBankWord(_))
                         | Some(Hit::Choice(_))
                         | Some(Hit::SequenceMove { .. }) => true,
                         Some(Hit::Object(id)) => items.iter().rev().any(|item| {
@@ -644,6 +681,36 @@ impl PointerState {
                                     y: new_min.y,
                                 });
                             }
+                        } else if let Some(bank) = parse_word_bank_drag(&drag.item) {
+                            if moved {
+                                // Drop on the blank under the chip's centre.
+                                let slide_pos = t.to_slide_pos(*pos);
+                                let delta = drag.current - drag.press;
+                                let centre = drag.origin.translate(delta).center();
+                                let outside = !t.slide_rect().contains(*pos) || covered(*pos);
+                                if !outside
+                                    && slide_pos.x.is_finite()
+                                    && slide_pos.y.is_finite()
+                                    && let Some(blank) =
+                                        items.iter().rev().find_map(|item| match &item.hit {
+                                            Hit::WordBankBlank(blank)
+                                                if crate::compose::item_hit_test(item, centre) =>
+                                            {
+                                                Some(*blank)
+                                            }
+                                            _ => None,
+                                        })
+                                {
+                                    out.push(Input::WordBankPlaced {
+                                        blank,
+                                        word: Some(bank),
+                                    });
+                                }
+                            } else if self.word_bank_pick == Some(bank) {
+                                self.word_bank_pick = None;
+                            } else {
+                                self.word_bank_pick = Some(bank);
+                            }
                         } else {
                             emit_drag_drop(drag, *pos, t, items, &self.drop_targets, covered, out);
                         }
@@ -693,6 +760,32 @@ impl PointerState {
                                         x: slide_pos.x,
                                         y: slide_pos.y,
                                     });
+                                }
+                            }
+                            Hit::WordBankBlank(blank) => {
+                                if !self.base_clicks_prevented {
+                                    if let Some(word) = self.word_bank_pick.take() {
+                                        out.push(Input::WordBankPlaced {
+                                            blank,
+                                            word: Some(word),
+                                        });
+                                    } else {
+                                        let filled = items.iter().rev().any(|item| {
+                                            matches!(&item.visual, Visual::WordBankBlank { blank: b, word: Some(_), .. } if *b == blank)
+                                        });
+                                        if filled {
+                                            out.push(Input::WordBankPlaced { blank, word: None });
+                                        }
+                                    }
+                                }
+                            }
+                            Hit::WordBankWord(bank) => {
+                                if !self.base_clicks_prevented {
+                                    if self.word_bank_pick == Some(bank) {
+                                        self.word_bank_pick = None;
+                                    } else {
+                                        self.word_bank_pick = Some(bank);
+                                    }
                                 }
                             }
                             Hit::DragItem(_) | Hit::QuestionChrome(_) | Hit::None => {}
@@ -965,6 +1058,8 @@ fn lifted_items(items: &[DrawItem], drag: &ItemDrag) -> Vec<DrawItem> {
             matches!(&item.hit, Hit::Object(id) if id == &drag.item)
         } else {
             matches!(&item.hit, Hit::DragItem(id) if id == &drag.item)
+                || matches!(&item.hit, Hit::WordBankWord(bank)
+                    if parse_word_bank_drag(&drag.item) == Some(*bank))
         };
         if is_target_item {
             let mut copy = item.clone();
@@ -1454,9 +1549,27 @@ impl SlideView {
                 .as_ref()
                 .map(|(lift, _)| lifted_items(&items, lift))
         };
+        let picked_items;
         let display: &[DrawItem] = match lifted.as_deref() {
             Some(list) => list,
-            None => &items,
+            None => match self.pointer.word_bank_pick {
+                Some(pick) => {
+                    picked_items = items
+                        .iter()
+                        .map(|item| {
+                            let mut item = item.clone();
+                            if let Visual::WordBankWord { bank, picked, .. } = &mut item.visual
+                                && *bank == pick
+                            {
+                                *picked = true;
+                            }
+                            item
+                        })
+                        .collect::<Vec<DrawItem>>();
+                    &picked_items
+                }
+                None => &items,
+            },
         };
         // A custom cursor picture to draw at the pointer once the slide is
         // painted (texture id, draw rect in screen points).
@@ -1538,12 +1651,23 @@ impl SlideView {
                 None
             } else {
                 let centre = drag.origin.translate(delta).center();
-                let targets = if drag.is_draggable_object {
-                    &drag.targets
+                if parse_word_bank_drag(&drag.item).is_some() {
+                    items
+                        .iter()
+                        .rev()
+                        .find(|item| {
+                            matches!(&item.hit, Hit::WordBankBlank(_))
+                                && crate::compose::item_hit_test(item, centre)
+                        })
+                        .map(crate::compose::item_bounds)
                 } else {
-                    &self.pointer.drop_targets
-                };
-                top_drop_target(&items, targets, centre).map(crate::compose::item_bounds)
+                    let targets = if drag.is_draggable_object {
+                        &drag.targets
+                    } else {
+                        &self.pointer.drop_targets
+                    };
+                    top_drop_target(&items, targets, centre).map(crate::compose::item_bounds)
+                }
             }
         } else {
             keyboard_drag.as_ref().and_then(|(_, target)| *target)
@@ -1941,15 +2065,20 @@ fn hover_cursor_icon(
 ) -> Option<egui::CursorIcon> {
     match hit_test(items, slide_pos)? {
         Hit::None | Hit::QuestionChrome(_) => None,
-        Hit::Choice(_) | Hit::SequenceMove { .. } | Hit::HotspotImage | Hit::DragItem(_)
+        Hit::Choice(_)
+        | Hit::SequenceMove { .. }
+        | Hit::HotspotImage
+        | Hit::DragItem(_)
+        | Hit::WordBankBlank(_)
+        | Hit::WordBankWord(_)
             if player.base_clicks_prevented() =>
         {
             None
         }
-        Hit::Choice(_) | Hit::SequenceMove { .. } | Hit::HotspotImage => {
+        Hit::Choice(_) | Hit::SequenceMove { .. } | Hit::HotspotImage | Hit::WordBankBlank(_) => {
             Some(egui::CursorIcon::PointingHand)
         }
-        Hit::DragItem(_) => Some(egui::CursorIcon::Grab),
+        Hit::DragItem(_) | Hit::WordBankWord(_) => Some(egui::CursorIcon::Grab),
         Hit::TextLink { object, .. } => {
             if is_object_disabled_or_hidden(player, &object)
                 || blocked_by_modal_layer(player, &object)
@@ -2285,6 +2414,7 @@ fn show_question_widgets(
         | QuestionKind::MultipleResponse
         | QuestionKind::TrueFalse
         | QuestionKind::Sequence
+        | QuestionKind::WordBank
         | QuestionKind::Hotspot
         | QuestionKind::DragDrop
         | QuestionKind::Likert

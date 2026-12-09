@@ -218,6 +218,10 @@ fn piece_1d_scoring_options_by_kind() {
         &[Scoring::AllOrNothing, Scoring::Partial]
     );
     assert_eq!(
+        crate::question::scoring_options(QuestionKind::WordBank),
+        &[Scoring::AllOrNothing, Scoring::Partial]
+    );
+    assert_eq!(
         crate::question::scoring_options(QuestionKind::FillIn),
         &[] as &[Scoring]
     );
@@ -7132,6 +7136,35 @@ fn switching_question_kind_to_numeric_shows_the_numeric_form() {
         harness.find_text("Shuffle choices").is_none(),
         "numeric has nothing to shuffle"
     );
+}
+
+#[test]
+fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
+    use coursecraft_course::QuestionKind;
+    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    harness.pick_combo("Multiple choice", "Word Bank");
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.kind, QuestionKind::WordBank);
+    assert!(q.choices.is_empty(), "word bank keeps no choices");
+    assert_eq!(q.word_bank_text, "The cat {sat} on the mat.");
+    assert_eq!(q.word_bank_distractors, ["ran", "slept"]);
+    assert!(!q.word_bank_reuse);
+    assert!(
+        harness.find_text("Sentence").is_some(),
+        "sentence editor shows"
+    );
+    assert!(harness.find_text("Insert blank").is_some());
+    assert!(harness.find_text("Blank 1: sat").is_some());
+    assert!(harness.find_text("Extra bank words").is_some());
+    assert!(harness.find_text("+ Add word").is_some());
+    assert!(
+        harness.find_text("Shuffled each attempt").is_some(),
+        "bank order note shows"
+    );
+    scroll_question_to_text(&mut harness, "Words can be reused");
+    assert!(harness.find_text("Words can be reused").is_some());
+    assert!(harness.find_text("+ Add choice").is_none());
 }
 
 #[test]

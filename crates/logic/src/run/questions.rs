@@ -303,6 +303,84 @@ impl<'c> Player<'c> {
         });
     }
 
+    pub(super) fn word_bank_placed(
+        &mut self,
+        blank: usize,
+        word: Option<usize>,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(slide) = self.slide() else { return };
+        // A base question under a `prevent_base_clicks` layer ignores input silently.
+        if self.base_clicks_prevented_on(slide) {
+            return;
+        }
+        let Some(question) = &slide.question else {
+            warn(out, "this slide has no question");
+            return;
+        };
+        if question.kind != QuestionKind::WordBank {
+            warn(out, "word_bank_placed does not apply to this question");
+            return;
+        }
+        if !self.question_on_screen(question) {
+            warn(out, "the question is not on screen yet");
+            return;
+        }
+        if self.question_locked_on_slide(slide) {
+            warn(out, "this question is already answered");
+            return;
+        }
+        let blanks = question.word_bank_blanks().len();
+        let bank = question.word_bank_words().len();
+        if blank >= blanks {
+            warn(out, format!("blank {blank} does not exist"));
+            return;
+        }
+        if word.is_some_and(|idx| idx >= bank) {
+            warn(out, "that word is not in the bank");
+            return;
+        }
+        if self.st.word_bank.len() != blanks {
+            self.st.word_bank = vec![None; blanks];
+        }
+        if let Some(idx) = word
+            && !question.word_bank_reuse
+        {
+            // A bank word used once leaves the bank: using it again moves it.
+            for (other, fill) in self.st.word_bank.iter_mut().enumerate() {
+                if other != blank && *fill == Some(idx) {
+                    *fill = None;
+                    out.push(Effect::WordBankChanged {
+                        blank: other,
+                        word: None,
+                    });
+                }
+            }
+        }
+        if let Some(slot) = self.st.word_bank.get_mut(blank) {
+            *slot = word;
+        }
+        out.push(Effect::WordBankChanged { blank, word });
+    }
+
+    pub(super) fn seed_word_bank(&mut self, slide: &Slide) {
+        let Some(question) = &slide.question else {
+            return;
+        };
+        if question.kind != QuestionKind::WordBank {
+            return;
+        }
+        let blanks = question.word_bank_blanks().len();
+        self.st.word_bank = vec![None; blanks];
+        let attempt = self
+            .st
+            .answers
+            .get(&slide.id)
+            .map(|a| a.attempts)
+            .unwrap_or(0);
+        self.st.word_bank_order = shuffled_bank_order(question, seed_for(&slide.id, attempt));
+    }
+
     pub(super) fn seed_sequence(&mut self, slide: &Slide) {
         let Some(question) = &slide.question else {
             return;
@@ -346,6 +424,7 @@ impl<'c> Player<'c> {
                 &self.st.text_entry,
                 &self.st.sequence,
                 &self.st.matches,
+                &self.st.word_bank,
                 &self.st.hotspot_markers,
                 &self.st.drops,
                 decimal_comma,
@@ -367,6 +446,7 @@ impl<'c> Player<'c> {
             &self.st.text_entry,
             &self.st.sequence,
             &self.st.matches,
+            &self.st.word_bank,
             &self.st.hotspot_markers,
             &self.st.drops,
         ));
@@ -392,6 +472,7 @@ impl<'c> Player<'c> {
             &self.st.selected,
             &self.st.sequence,
             &self.st.matches,
+            &self.st.word_bank,
             &self.st.hotspot_markers,
             &self.st.drops,
         );
@@ -412,6 +493,8 @@ impl<'c> Player<'c> {
                 text_entry: self.st.text_entry.clone(),
                 sequence: self.st.sequence.clone(),
                 matches: self.st.matches.clone(),
+                word_bank: self.st.word_bank.clone(),
+                word_bank_order: self.st.word_bank_order.clone(),
                 hotspot_markers: self.st.hotspot_markers.clone(),
                 drops: self.st.drops.clone(),
                 drop_offsets: self
@@ -436,6 +519,9 @@ impl<'c> Player<'c> {
         });
         if kind == QuestionKind::Sequence && still_open {
             self.st.sequence = sequence_order(&choice_ids, seed_for(&slide_id, attempts));
+        }
+        if kind == QuestionKind::WordBank && still_open {
+            self.st.word_bank_order = shuffled_bank_order(question, seed_for(&slide_id, attempts));
         }
         if kind == QuestionKind::DragDrop && question.drop_states_on_submit {
             let placed: Vec<(String, bool)> = question
@@ -534,6 +620,8 @@ impl<'c> Player<'c> {
         self.st.text_entry.clear();
         self.st.sequence.clear();
         self.st.matches.clear();
+        self.st.word_bank.clear();
+        self.st.word_bank_order.clear();
         self.st.hotspot_markers.clear();
         self.st.drops.clear();
         self.st.last_response = None;
@@ -759,6 +847,25 @@ impl SplitMix64 {
     }
 }
 
+/// Shuffled bank indices for a word bank question, seeded like the sequence
+/// and matching shuffles so a simulation is deterministic.
+pub(crate) fn shuffled_bank_order(
+    question: &coursecraft_course::Question,
+    seed: u64,
+) -> Vec<usize> {
+    let authored: Vec<String> = question
+        .word_bank_words()
+        .into_iter()
+        .enumerate()
+        .map(|(i, _)| i.to_string())
+        .collect();
+    shuffled_ids(&authored, seed)
+        .into_iter()
+        .map(|idx| idx.parse::<usize>().unwrap_or(usize::MAX))
+        .filter(|idx| *idx != usize::MAX)
+        .collect()
+}
+
 /// Fisher–Yates shuffle. `ids` stays in its original order; the result is a new vec.
 pub(crate) fn shuffled_ids(ids: &[String], seed: u64) -> Vec<String> {
     let mut order = ids.to_vec();
@@ -870,6 +977,7 @@ fn learner_response(
     text_entry: &str,
     sequence: &[String],
     matches: &std::collections::BTreeMap<String, String>,
+    word_bank: &[Option<usize>],
     markers: &[(f32, f32)],
     drops: &std::collections::BTreeMap<String, String>,
 ) -> LearnerResponse {
@@ -890,6 +998,25 @@ fn learner_response(
         | QuestionKind::ShortAnswer
         | QuestionKind::Essay => LearnerResponse::Text(text_entry.trim().to_owned()),
         QuestionKind::Sequence => LearnerResponse::Sequence(sequence.to_vec()),
+        QuestionKind::WordBank => {
+            let bank = question.word_bank_words();
+            LearnerResponse::Words(
+                question
+                    .word_bank_blanks()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| {
+                        word_bank
+                            .get(i)
+                            .copied()
+                            .flatten()
+                            .and_then(|idx| bank.get(idx))
+                            .cloned()
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+            )
+        }
         QuestionKind::Matching => LearnerResponse::Pairs(
             question
                 .pairs
@@ -935,6 +1062,7 @@ fn awarded_points(
     selected: &std::collections::BTreeSet<String>,
     sequence: &[String],
     matches: &std::collections::BTreeMap<String, String>,
+    word_bank: &[Option<usize>],
     markers: &[(f32, f32)],
     drops: &std::collections::BTreeMap<String, String>,
 ) -> u32 {
@@ -1035,6 +1163,23 @@ fn awarded_points(
                     let total = question.drag_items.len() as i64;
                     (right, total)
                 }
+                QuestionKind::WordBank => {
+                    let blanks = question.word_bank_blanks();
+                    let bank = question.word_bank_words();
+                    let mut right: i64 = 0;
+                    for (i, word) in blanks.iter().enumerate() {
+                        let held = word_bank
+                            .get(i)
+                            .copied()
+                            .flatten()
+                            .and_then(|idx| bank.get(idx));
+                        if held == Some(word) {
+                            right = right.saturating_add(1);
+                        }
+                    }
+                    let total = blanks.len() as i64;
+                    (right, total)
+                }
                 _ => (0, 0),
             };
             let right = right_raw.max(0);
@@ -1105,6 +1250,7 @@ fn grade_answer(
     text_entry: &str,
     sequence: &[String],
     matches: &std::collections::BTreeMap<String, String>,
+    word_bank: &[Option<usize>],
     markers: &[(f32, f32)],
     drops: &std::collections::BTreeMap<String, String>,
     decimal_comma: bool,
@@ -1147,6 +1293,30 @@ fn grade_answer(
             let authored: Vec<&str> = question.choices.iter().map(|c| c.id.as_str()).collect();
             let current: Vec<&str> = sequence.iter().map(String::as_str).collect();
             GradeCheck::Graded(authored == current)
+        }
+        QuestionKind::WordBank => {
+            let blanks = question.word_bank_blanks();
+            let bank = question.word_bank_words();
+            let complete = !blanks.is_empty()
+                && blanks
+                    .iter()
+                    .enumerate()
+                    .all(|(i, _)| word_bank.get(i).is_some_and(|fill| fill.is_some()));
+            if !complete {
+                GradeCheck::Required
+            } else {
+                // Exact word match, case as authored.
+                let correct = blanks.iter().enumerate().all(|(i, word)| {
+                    word_bank
+                        .get(i)
+                        .copied()
+                        .flatten()
+                        .and_then(|idx| bank.get(idx))
+                        .map(String::as_str)
+                        == Some(word.as_str())
+                });
+                GradeCheck::Graded(correct)
+            }
         }
         QuestionKind::Matching => {
             let complete = question

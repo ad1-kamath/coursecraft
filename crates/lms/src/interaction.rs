@@ -355,6 +355,7 @@ fn kind_of(kind: QuestionKind) -> InteractionKind {
         QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
             InteractionKind::FillIn
         }
+        QuestionKind::WordBank => InteractionKind::FillIn,
         QuestionKind::Numeric => InteractionKind::Numeric,
         QuestionKind::Sequence => InteractionKind::Sequencing,
         QuestionKind::Matching | QuestionKind::DragDrop => InteractionKind::Matching,
@@ -431,6 +432,9 @@ fn response_of(
         | LearnerResponse::Regions(ids) => {
             Response::Ids(ids.iter().map(|id| id_map.register(id)).collect())
         }
+        LearnerResponse::Words(words) => {
+            Response::Ids(words.iter().map(|w| id_map.register(w)).collect())
+        }
         LearnerResponse::Text(text) => Response::Text(text.clone()),
         LearnerResponse::Pairs(pairs) => Response::Pairs(
             pairs
@@ -475,6 +479,15 @@ fn correct_responses(question: &Question, id_map: &mut QuestionIds) -> Vec<Respo
             .iter()
             .filter_map(|answer| answer.pattern().map(Response::Text))
             .collect(),
+        // One fill-in pattern: the correct words in blank order, joined by
+        // the standard's separator (`[,]` in SCORM 2004 and xAPI).
+        QuestionKind::WordBank => vec![Response::Ids(
+            question
+                .word_bank_blanks()
+                .iter()
+                .map(|word| id_map.register(word))
+                .collect(),
+        )],
         QuestionKind::Sequence => vec![Response::Ids(
             question
                 .choices

@@ -18,6 +18,7 @@ pub fn question_kind_name(kind: QuestionKind) -> &'static str {
         QuestionKind::TrueFalse => "True / false",
         QuestionKind::FillIn => "Fill in",
         QuestionKind::Numeric => "Numeric",
+        QuestionKind::WordBank => "Word Bank",
         QuestionKind::Sequence => "Sequence",
         QuestionKind::Matching => "Matching",
         QuestionKind::Hotspot => "Hotspot",
@@ -29,12 +30,13 @@ pub fn question_kind_name(kind: QuestionKind) -> &'static str {
     }
 }
 
-pub const ALL_QUESTION_KINDS: [QuestionKind; 13] = [
+pub const ALL_QUESTION_KINDS: [QuestionKind; 14] = [
     QuestionKind::MultipleChoice,
     QuestionKind::MultipleResponse,
     QuestionKind::TrueFalse,
     QuestionKind::FillIn,
     QuestionKind::Numeric,
+    QuestionKind::WordBank,
     QuestionKind::Freeform,
     QuestionKind::Sequence,
     QuestionKind::Matching,
@@ -57,6 +59,7 @@ pub(crate) fn scoring_options(kind: QuestionKind) -> &'static [Scoring] {
         }
         QuestionKind::Sequence
         | QuestionKind::Matching
+        | QuestionKind::WordBank
         | QuestionKind::Hotspot
         | QuestionKind::DragDrop => &[Scoring::AllOrNothing, Scoring::Partial],
         QuestionKind::FillIn
@@ -116,6 +119,9 @@ pub struct QuestionState {
     pub accepted: Vec<String>,
     pub case_sensitive: bool,
     pub numeric_answers: Vec<NumericAnswer>,
+    pub word_bank_text: String,
+    pub word_bank_distractors: Vec<String>,
+    pub word_bank_reuse: bool,
     pub pairs: Vec<MatchPair>,
     pub hotspot_image: Option<String>,
     pub regions: Vec<HotspotRegion>,
@@ -177,6 +183,9 @@ impl Default for QuestionState {
             accepted: Vec::new(),
             case_sensitive: false,
             numeric_answers: Vec::new(),
+            word_bank_text: String::new(),
+            word_bank_distractors: Vec::new(),
+            word_bank_reuse: false,
             pairs: Vec::new(),
             hotspot_image: None,
             regions: Vec::new(),
@@ -246,6 +255,9 @@ impl QuestionState {
             self.accepted = q.accepted.clone();
             self.case_sensitive = q.case_sensitive;
             self.numeric_answers = q.numeric_answers.clone();
+            self.word_bank_text = q.word_bank_text.clone();
+            self.word_bank_distractors = q.word_bank_distractors.clone();
+            self.word_bank_reuse = q.word_bank_reuse;
             self.pairs = q.pairs.clone();
             self.hotspot_image = q.hotspot_image.clone();
             self.regions = q.regions.clone();
@@ -291,6 +303,9 @@ impl QuestionState {
             self.accepted.clear();
             self.case_sensitive = false;
             self.numeric_answers.clear();
+            self.word_bank_text.clear();
+            self.word_bank_distractors.clear();
+            self.word_bank_reuse = false;
             self.pairs.clear();
             self.hotspot_image = None;
             self.regions.clear();
@@ -331,6 +346,9 @@ impl QuestionState {
             accepted: self.accepted.clone(),
             case_sensitive: self.case_sensitive,
             numeric_answers: self.numeric_answers.clone(),
+            word_bank_text: self.word_bank_text.clone(),
+            word_bank_distractors: self.word_bank_distractors.clone(),
+            word_bank_reuse: self.word_bank_reuse,
             pairs: self.pairs.clone(),
             hotspot_image: self.hotspot_image.clone(),
             regions: self.regions.clone(),
@@ -1024,6 +1042,7 @@ fn show_prompt_and_choices(
         }
         QuestionKind::FillIn => show_fill_in(editor, ui, slide, &mut committed, structural),
         QuestionKind::Numeric => show_numeric(editor, ui, slide, &mut committed, structural),
+        QuestionKind::WordBank => show_word_bank(editor, ui, slide, &mut committed, structural),
         QuestionKind::Sequence => show_sequence(editor, ui, slide, &mut committed, structural),
         QuestionKind::Matching => show_pairs(editor, ui, slide, &mut committed, structural),
         QuestionKind::Hotspot => show_hotspot(editor, ui, slide, &mut committed, structural),
@@ -1683,6 +1702,164 @@ fn show_numeric(
         structural.push((
             "question.remove_numeric_answer",
             serde_json::json!({ "slide": sid, "index": index }),
+        ));
+    }
+}
+
+fn show_word_bank(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    committed: &mut bool,
+    structural: &mut Vec<(&'static str, Json)>,
+) {
+    let sid = slide.id.as_str();
+    let p = coursecraft_render::palette(ui.ctx());
+    ui.label(RichText::new(crate::tl!("Sentence")).strong());
+    ui.label(
+        coursecraft_render::caption(crate::tl!(
+            "Write each blank's correct word between braces."
+        ))
+        .color(p.text_secondary),
+    );
+    let response = ui.add(
+        TextEdit::multiline(&mut editor.ui.question.word_bank_text)
+            .desired_rows(3)
+            .desired_width(f32::INFINITY)
+            .id_salt("word_bank_sentence_edit"),
+    );
+    let enter = response.has_focus()
+        && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
+    if (response.lost_focus() || enter)
+        && Some(&editor.ui.question.word_bank_text)
+            != slide.question.as_ref().map(|q| &q.word_bank_text)
+    {
+        *committed = true;
+    }
+
+    let blanks = coursecraft_course::word_bank_blanks_of(&editor.ui.question.word_bank_text);
+    ui.horizontal(|ui| {
+        if crate::quiet_button_enabled(
+            ui,
+            crate::tl!("Insert blank"),
+            crate::QuietTone::Accent,
+            blanks.len() < 20,
+            crate::tl!("Maximum 20 blanks reached"),
+        )
+        .clicked()
+        {
+            let text = &mut editor.ui.question.word_bank_text;
+            if text.is_empty() || text.ends_with(char::is_whitespace) {
+                text.push_str("{word}");
+            } else {
+                text.push_str(" {word}");
+            }
+            *committed = true;
+        }
+        for (i, word) in blanks.iter().enumerate() {
+            let n = (i + 1).to_string();
+            ui.label(coursecraft_render::caption(craft_i18n::fmt(
+                crate::tl!("Blank {n}: {word}"),
+                &[("n", n.as_str()), ("word", word.as_str())],
+            )));
+        }
+    });
+
+    ui.add_space(4.0);
+    let n_distractors = editor.ui.question.word_bank_distractors.len();
+    let bank_total = blanks.len().saturating_add(n_distractors);
+    ui.horizontal(|ui| {
+        ui.label(
+            coursecraft_render::caption(crate::tl!("Extra bank words")).color(p.text_secondary),
+        );
+        if crate::quiet_button_enabled(
+            ui,
+            crate::tl!("+ Add word"),
+            crate::QuietTone::Accent,
+            bank_total < 40,
+            crate::tl!("Maximum 40 bank words reached"),
+        )
+        .clicked()
+        {
+            structural.push((
+                "question.add_word_bank_distractor",
+                serde_json::json!({ "slide": sid }),
+            ));
+        }
+    });
+    let mut remove = None;
+    for idx in 0..n_distractors {
+        let stack = ui.available_width() - 48.0 < MIN_INLINE_TEXT_WIDTH;
+        let draw_remove = |ui: &mut Ui, remove: &mut Option<usize>| {
+            if icon_button_danger_reason(ui, Icon::Trash, true, crate::tl!("Remove word"), "")
+                .clicked()
+            {
+                *remove = Some(idx);
+            }
+        };
+        ui.horizontal(|ui| {
+            let text_w = if stack {
+                f32::INFINITY
+            } else {
+                (ui.available_width() - 48.0).clamp(100.0, 360.0)
+            };
+            let text_committed = {
+                let Some(slot) = editor.ui.question.word_bank_distractors.get_mut(idx) else {
+                    return;
+                };
+                show_singleline_text_field(
+                    ui,
+                    slot,
+                    text_w,
+                    format!("word_bank_distractor_{idx}"),
+                    stack,
+                )
+            };
+            let current = editor
+                .ui
+                .question
+                .word_bank_distractors
+                .get(idx)
+                .map(String::as_str);
+            let saved = slide
+                .question
+                .as_ref()
+                .and_then(|q| q.word_bank_distractors.get(idx))
+                .map(String::as_str);
+            if text_committed && current != saved {
+                *committed = true;
+            }
+            if !stack {
+                draw_remove(ui, &mut remove);
+            }
+        });
+        if stack {
+            ui.horizontal(|ui| {
+                draw_remove(ui, &mut remove);
+            });
+            ui.add_space(4.0);
+        }
+    }
+    if let Some(index) = remove {
+        structural.push((
+            "question.remove_word_bank_distractor",
+            serde_json::json!({ "slide": sid, "index": index }),
+        ));
+    }
+
+    if ui
+        .checkbox(
+            &mut editor.ui.question.word_bank_reuse,
+            crate::tl!("Words can be reused"),
+        )
+        .changed()
+    {
+        structural.push((
+            "question.set_word_bank_reuse",
+            serde_json::json!({
+                "slide": sid,
+                "reuse": editor.ui.question.word_bank_reuse,
+            }),
         ));
     }
 }
@@ -3078,7 +3255,7 @@ fn attempts_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed
 
 fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     match editor.ui.question.kind {
-        QuestionKind::Sequence | QuestionKind::Matching => {
+        QuestionKind::Sequence | QuestionKind::Matching | QuestionKind::WordBank => {
             ui.label(crate::tl!("Shuffled each attempt"));
         }
         QuestionKind::MultipleChoice | QuestionKind::MultipleResponse | QuestionKind::TrueFalse => {

@@ -740,6 +740,7 @@ impl LmsBridge {
                 | Effect::TextEntryChanged { .. }
                 | Effect::SequenceChanged { .. }
                 | Effect::MatchChanged { .. }
+                | Effect::WordBankChanged { .. }
                 | Effect::HotspotMarked { .. }
                 | Effect::ItemDropped { .. }
                 | Effect::ObjectMoved { .. }

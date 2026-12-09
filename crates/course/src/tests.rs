@@ -1310,6 +1310,122 @@ fn numeric_rules_check_answers_and_bounds() {
 }
 
 #[test]
+fn word_bank_rules_check_blanks_bank_and_words() {
+    let e = set_quiz(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in the blanks",
+        "choices": [],
+        "word_bank_text": "The cat {sat} on the mat and the dog {ran} home.",
+        "word_bank_distractors": ["slept", "jumped"]
+    }));
+    assert!(e.is_empty(), "{e:?}");
+
+    // No blank at all.
+    let e = set_quiz(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in",
+        "choices": [],
+        "word_bank_text": "Nothing to fill.",
+        "word_bank_distractors": ["slept"]
+    }));
+    assert!(e.iter().any(|m| m.contains("1 to 20 blanks")), "{e:?}");
+
+    // An unclosed, empty and stray-braced blank.
+    for text in ["The {cat sat.", "The {} sat.", "The cat} sat."] {
+        let e = set_quiz(serde_json::json!({
+            "kind": "word_bank",
+            "prompt": "Fill in",
+            "choices": [],
+            "word_bank_text": text,
+            "word_bank_distractors": ["slept"]
+        }));
+        assert!(!e.is_empty(), "{text}: {e:?}");
+    }
+
+    // Choices and accepted answers do not belong on a word bank.
+    let e = set_quiz(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in",
+        "choices": [{ "id": "a", "text": "A", "correct": true }],
+        "word_bank_text": "The cat {sat}.",
+        "word_bank_distractors": ["ran"]
+    }));
+    assert!(
+        e.iter().any(|m| m.contains("must not have choices")),
+        "{e:?}"
+    );
+
+    // An empty extra word.
+    let e = set_quiz(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in",
+        "choices": [],
+        "word_bank_text": "The cat {sat}.",
+        "word_bank_distractors": ["  "]
+    }));
+    assert!(e.iter().any(|m| m.contains("extra bank word")), "{e:?}");
+
+    // More bank words than 40 in all.
+    let many: Vec<String> = (0..41).map(|i| format!("w{i}")).collect();
+    let e = set_quiz(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in",
+        "choices": [],
+        "word_bank_text": "The cat {sat}.",
+        "word_bank_distractors": many
+    }));
+    assert!(e.iter().any(|m| m.contains("at most 40 words")), "{e:?}");
+
+    // Word bank fields on another kind are refused.
+    let e = set_quiz(serde_json::json!({
+        "kind": "fill_in",
+        "prompt": "Fill in",
+        "choices": [],
+        "accepted": ["cat"],
+        "word_bank_text": "The cat {sat}."
+    }));
+    assert!(
+        e.iter().any(|m| m.contains("only allowed on word_bank")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn word_bank_serde_round_trip_and_old_files_still_load() {
+    let q: crate::Question = serde_json::from_value(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in",
+        "choices": [],
+        "word_bank_text": "The {big} cat {sat} down.",
+        "word_bank_distractors": ["small", "ran"],
+        "word_bank_reuse": true
+    }))
+    .unwrap();
+    assert_eq!(q.word_bank_blanks(), ["big", "sat"]);
+    assert_eq!(q.word_bank_words(), ["big", "sat", "small", "ran"]);
+    let text = serde_json::to_string(&q).unwrap();
+    assert!(text.contains("\"word_bank_text\""), "{text}");
+    assert!(text.contains("\"word_bank_reuse\":true"), "{text}");
+    let back: crate::Question = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, q);
+
+    // A question without the fields (every file before word bank existed)
+    // loads with an empty sentence and serializes without them again.
+    let plain: crate::Question = serde_json::from_value(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Pick?",
+        "choices": [
+            { "id": "a", "text": "A", "correct": true },
+            { "id": "b", "text": "B" }
+        ]
+    }))
+    .unwrap();
+    assert!(plain.word_bank_text.is_empty() && !plain.word_bank_reuse);
+    let text = serde_json::to_string(&plain).unwrap();
+    assert!(!text.contains("word_bank"), "{text}");
+}
+
+#[test]
 fn numeric_answers_serde_round_trip_and_old_files_still_load() {
     let e = set_quiz(serde_json::json!({
         "kind": "numeric",

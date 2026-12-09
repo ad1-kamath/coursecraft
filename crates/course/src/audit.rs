@@ -888,6 +888,25 @@ impl Audit<'_> {
                     },
                 );
             }
+            crate::QuestionKind::WordBank => {
+                for word in question.word_bank_words() {
+                    if word.trim().is_empty() {
+                        continue;
+                    }
+                    let subject = format!("Word bank word {:?}", snippet(&word));
+                    self.push_contrast(
+                        slide,
+                        None,
+                        ContrastSpec {
+                            subject: &subject,
+                            foreground: text,
+                            background: QUESTION_BOX,
+                            size: 22.0,
+                            bold: false,
+                        },
+                    );
+                }
+            }
             crate::QuestionKind::DragDrop
             | crate::QuestionKind::Hotspot
             | crate::QuestionKind::Freeform => {}

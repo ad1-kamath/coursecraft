@@ -125,8 +125,8 @@ pub use model::{
     TextStyle, Theme, TimelineTarget, TimerFormat, Timing, TrackingSettings, Transition,
     TransitionEffect, Trigger, Trim, VALID_TRIGGER_KEYS, VAlign, Value, ValueKind, ValueSource,
     VarOp, VariableDef, VideoHost, WEB_DEFAULT_ENTRY, WEB_MAX_BYTES, WEB_MAX_FILES, WebSource,
-    chrome_string_default, clamp_frame_thickness, clamp_letter_spacing, clamp_lottie_speed,
-    clamp_opacity, clamp_panel_offset, clamp_soft_edge, clamp_state_scale,
+    WordBankSegment, chrome_string_default, clamp_frame_thickness, clamp_letter_spacing,
+    clamp_lottie_speed, clamp_opacity, clamp_panel_offset, clamp_soft_edge, clamp_state_scale,
     clamp_state_transition_ms, d500, d1000, default_accent_color, default_background_color,
     default_bar_color, default_bar_text_color, default_theme_font, default_theme_text_color,
     effective_weight, embed_referrer_policy, fill, format_numeric_value, format_timer_text,
@@ -138,7 +138,7 @@ pub use model::{
     script_unsupported, snap_to_step, sort_and_repair_cues, table_cell_is_visible,
     table_cell_owners, table_fraction_offsets, timer_id_for_remaining_variable,
     timer_remaining_seconds, timer_remaining_variable, video_host, video_watch_url,
-    web_folder_within_caps, youtube_embed_id,
+    web_folder_within_caps, word_bank_blanks_of, word_bank_segments, youtube_embed_id,
 };
 pub use outline::{
     CourseOutline, MAX_BODY_LINES, MAX_CHOICES, MAX_LINE_BYTES, MAX_OUTLINE_SLIDES, OutlineChoice,

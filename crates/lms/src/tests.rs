@@ -1804,6 +1804,86 @@ fn numeric_interaction_record_uses_numeric_patterns() {
     );
 }
 
+fn word_bank_showcase_course() -> Course {
+    let mut course = showcase_course();
+    let question: coursecraft_course::Question = serde_json::from_value(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in the blanks.",
+        "choices": [],
+        "points": 10,
+        "word_bank_text": "The cat {sat} and the dog {ran}.",
+        "word_bank_distractors": ["slept", "jumped"]
+    }))
+    .expect("word bank question");
+    course.slide_mut("s-q-fi").expect("slide").question = Some(question);
+    course
+}
+
+#[test]
+fn word_bank_reports_as_fill_in_with_one_word_per_blank() {
+    let course = word_bank_showcase_course();
+    let state = answered_state(
+        "s-q-fi",
+        LearnerResponse::Words(vec!["sat".into(), "slept".into()]),
+        1,
+        false,
+    );
+    let record = interaction_record(&course, "s-q-fi", &state).expect("word bank record");
+    assert_eq!(record.kind, InteractionKind::FillIn);
+    assert_eq!(record.kind.as_cmi_type(), "fill-in");
+    assert_eq!(
+        record.correct,
+        vec![Response::Ids(vec!["sat".to_owned(), "ran".to_owned()])]
+    );
+    assert_eq!(
+        record.learner,
+        Response::Ids(vec!["sat".to_owned(), "slept".to_owned()])
+    );
+    // SCORM 2004 / xAPI join the blanks with `[,]`.
+    assert_eq!(
+        crate::interaction::format_response_2004(&record.correct[0], true, record.case_sensitive),
+        "sat[,]ran"
+    );
+    assert_eq!(
+        crate::interaction::format_response_2004(&record.learner, false, record.case_sensitive),
+        "sat[,]slept"
+    );
+
+    let (api, warnings) = write_2004(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(
+        api.store.get("cmi.interactions.0.type").map(String::as_str),
+        Some("fill-in")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.0.pattern")
+            .map(String::as_str),
+        Some("sat[,]ran")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.learner_response")
+            .map(String::as_str),
+        Some("sat[,]slept")
+    );
+
+    let (api, warnings) = write_12(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.0.pattern")
+            .map(String::as_str),
+        Some("sat,ran")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.student_response")
+            .map(String::as_str),
+        Some("sat,slept")
+    );
+}
+
 #[test]
 fn numeric_writes_scorm2004_and_scorm12_interactions() {
     let course = numeric_showcase_course();

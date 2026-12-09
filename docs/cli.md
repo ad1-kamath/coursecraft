@@ -140,7 +140,7 @@ courses/old.ccraft     failed: step 0 (course.recolor): ...
 
 **Recipes** for agents are in `docs/recipes/`: [build-from-pdf](recipes/build-from-pdf.md), [accessibility-fix](recipes/accessibility-fix.md), [translate-and-check](recipes/translate-and-check.md), [rebrand-many](recipes/rebrand-many.md).
 
-**`import-questions`** reads a CSV with a header row (case-insensitive, any order): `type` (`multiple_choice`, `multiple_response`, `true_false`, `fill_in`, `numeric`), `question`, `choice1` to `choice10`, `correct` (choice numbers such as `2` or `1;3`; `true` or `false`; accepted answers separated by `;` for fill-in; or, for numeric, accepted answers separated by `;`, each a plain number for an exact answer, `10:20` for a range with both ends included, or `>5`, `>=5`, `<5`, `<=5`, `!=5` — numbers use a point, as a comma would start a new column outside quotes), and optional `feedback_correct`, `feedback_incorrect`, `points`. Each row becomes a question slide in a new bank, or in the bank named by `--bank`. If any row is wrong nothing is imported and every problem is listed with its row number (the header is row 1). The file may be up to 5 MB and 2,000 rows. The app has File, Import, Questions from spreadsheet (CSV)…
+**`import-questions`** reads a CSV with a header row (case-insensitive, any order): `type` (`multiple_choice`, `multiple_response`, `true_false`, `fill_in`, `numeric`, `word_bank`), `question`, `choice1` to `choice10`, `correct` (choice numbers such as `2` or `1;3`; `true` or `false`; accepted answers separated by `;` for fill-in; for numeric, accepted answers separated by `;`, each a plain number for an exact answer, `10:20` for a range with both ends included, or `>5`, `>=5`, `<5`, `<=5`, `!=5` — numbers use a point, as a comma would start a new column outside quotes; or, for word_bank, the extra bank words (distractors) separated by `;`, where `question` is the sentence with each blank's correct word in braces, like `The cat {sat} on the mat {ran}.` — at most 20 blanks and 40 bank words in all), and optional `feedback_correct`, `feedback_incorrect`, `points`, and (word bank only) `reuse` (`true` lets one bank word fill more than one blank; default false). Each row becomes a question slide in a new bank, or in the bank named by `--bank`. If any row is wrong nothing is imported and every problem is listed with its row number (the header is row 1). The file may be up to 5 MB and 2,000 rows. The app has File, Import, Questions from spreadsheet (CSV)…
 
 **`diff`** lists one line per change, grouped by slide in course order. It matches slides, objects, layers, variables and the rest by id, so moving a slide shows as a move. When both sides have media (a `.ccraft`, or a `media/` folder beside `course.json`) it also reports files added, removed or with different content.
 
@@ -449,6 +449,14 @@ question.set_case_sensitive -                        -          {"slide": id, "c
 question.add_numeric_answer -                        -          {"slide": id, "condition"?: NumericCondition, "value"?: number, "upper"?: number}
 question.remove_numeric_answer -                        -          {"slide": id, "index": number}
 question.update_numeric_answer -                        -          {"slide": id, "index": number, "condition"?: NumericCondition, "value"?: number, "upper"?: number}
+question.set_word_bank_text -                        -          {"slide": id, "text": string}
+question.insert_word_bank_blank -                        -          {"slide": id, "word"?: string}
+question.update_word_bank_blank -                        -          {"slide": id, "index": number, "word": string}
+question.remove_word_bank_blank -                        -          {"slide": id, "index": number}
+question.add_word_bank_distractor -                        -          {"slide": id, "word"?: string}
+question.update_word_bank_distractor -                        -          {"slide": id, "index": number, "word": string}
+question.remove_word_bank_distractor -                        -          {"slide": id, "index": number}
+question.set_word_bank_reuse -                        -          {"slide": id, "reuse": bool}
 question.add_pair    -                        -          {"slide": id, "left"?: string, "right"?: string}
 question.remove_pair -                        -          {"slide": id, "id": string}
 question.update_pair -                        -          {"slide": id, "id": string, "left"?: string, "right"?: string}

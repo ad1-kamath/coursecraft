@@ -617,6 +617,195 @@ pub(super) fn question_update_numeric_answer(s: &mut Session, p: &Json) -> Resul
     Ok(Json::Null)
 }
 
+/// Byte range (braces included) of the `index`th blank in a word bank
+/// sentence, or `None` when there is no such blank.
+fn word_bank_blank_span(text: &str, index: usize) -> Option<(usize, usize)> {
+    let mut seen = 0usize;
+    let mut rest_start = 0usize;
+    loop {
+        let rest = text.get(rest_start..)?;
+        let open = rest.find('{')? + rest_start;
+        let close = text.get(open + 1..)?.find('}')? + open + 1;
+        if seen == index {
+            return Some((open, close + 1));
+        }
+        seen += 1;
+        rest_start = close + 1;
+    }
+}
+
+/// A word bank word from command params: trimmed, non-empty, and without
+/// braces (a brace would read as a blank).
+fn word_bank_word(cmd: &str, word: String) -> Result<String> {
+    let word = text(cmd, word, "word")?.trim().to_owned();
+    if word.is_empty() {
+        return Err(bad(cmd, "`word` must not be empty"));
+    }
+    if word.contains(['{', '}']) {
+        return Err(bad(cmd, "`word` must not contain braces"));
+    }
+    Ok(word)
+}
+
+pub(super) fn question_set_word_bank_text(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_word_bank_text";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let value: String = req(C, p, "text")?;
+    if value.chars().count() > 4000 {
+        return Err(bad(C, "`text` must be at most 4000 characters"));
+    }
+    if let Err(problem) = coursecraft_course::word_bank_segments(&value) {
+        return Err(bad(C, format!("`text`: {problem}")));
+    }
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        q.word_bank_text = value;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_insert_word_bank_blank(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.insert_word_bank_blank";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let word = match opt::<String>(C, p, "word")? {
+        Some(w) => word_bank_word(C, w)?,
+        None => "word".to_owned(),
+    };
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        let blanks = q.word_bank_blanks().len();
+        if blanks >= 20 {
+            return Err(bad(C, "word_bank questions take at most 20 blanks"));
+        }
+        if blanks.saturating_add(q.word_bank_distractors.len()) >= 40 {
+            return Err(bad(C, "a word_bank bank takes at most 40 words in all"));
+        }
+        if q.word_bank_text.is_empty() || q.word_bank_text.ends_with(char::is_whitespace) {
+            q.word_bank_text.push_str(&format!("{{{word}}}"));
+        } else {
+            q.word_bank_text.push_str(&format!(" {{{word}}}"));
+        }
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_update_word_bank_blank(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.update_word_bank_blank";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let word = word_bank_word(C, req(C, p, "word")?)?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        let idx = index_of(C, p, q.word_bank_blanks().len())?;
+        let Some((open, close)) = word_bank_blank_span(&q.word_bank_text, idx) else {
+            return Err(bad(C, "`index` is out of range"));
+        };
+        q.word_bank_text = format!(
+            "{}{{{}}}{}",
+            &q.word_bank_text[..open],
+            word,
+            &q.word_bank_text[close..]
+        );
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_remove_word_bank_blank(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.remove_word_bank_blank";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        let blanks = q.word_bank_blanks().len();
+        let idx = index_of(C, p, blanks)?;
+        if blanks <= 1 {
+            return Err(bad(C, "word_bank needs at least one blank"));
+        }
+        let Some((open, close)) = word_bank_blank_span(&q.word_bank_text, idx) else {
+            return Err(bad(C, "`index` is out of range"));
+        };
+        let mut text = q.word_bank_text.clone();
+        text.replace_range(open..close, "word");
+        q.word_bank_text = text;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_add_word_bank_distractor(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.add_word_bank_distractor";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let word = match opt::<String>(C, p, "word")? {
+        Some(w) => word_bank_word(C, w)?,
+        None => "word".to_owned(),
+    };
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        if q.word_bank_words().len() >= 40 {
+            return Err(bad(C, "a word_bank bank takes at most 40 words"));
+        }
+        q.word_bank_distractors.push(word);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_update_word_bank_distractor(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.update_word_bank_distractor";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let word = word_bank_word(C, req(C, p, "word")?)?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        let idx = index_of(C, p, q.word_bank_distractors.len())?;
+        if let Some(slot) = q.word_bank_distractors.get_mut(idx) {
+            *slot = word;
+        }
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_remove_word_bank_distractor(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.remove_word_bank_distractor";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        let idx = index_of(C, p, q.word_bank_distractors.len())?;
+        q.word_bank_distractors.remove(idx);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_set_word_bank_reuse(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_word_bank_reuse";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let reuse: bool = req(C, p, "reuse")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::WordBank, C)?;
+        q.word_bank_reuse = reuse;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
 pub(super) fn question_add_pair(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.add_pair";
     let was_valid = s.is_playable();
