@@ -4047,8 +4047,42 @@ pub struct StateDef {
     pub flip_h: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip_v: Option<bool>,
+    /// Size factor about the object's centre while the state is active
+    /// (1.0 = unchanged), clamped to [`MIN_STATE_SCALE`]`..=`[`MAX_STATE_SCALE`].
+    /// Text, outline, shadow and state extras scale with the frame.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_opt_state_scale",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scale: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<StateExtra>,
+}
+
+/// Smallest state scale factor.
+pub const MIN_STATE_SCALE: f32 = 0.1;
+/// Largest state scale factor.
+pub const MAX_STATE_SCALE: f32 = 5.0;
+
+/// Clamp a state scale factor into [`MIN_STATE_SCALE`]`..=`[`MAX_STATE_SCALE`].
+/// A non-finite value is 1.0 (unchanged).
+#[must_use]
+pub fn clamp_state_scale(scale: f32) -> f32 {
+    if scale.is_finite() {
+        scale.clamp(MIN_STATE_SCALE, MAX_STATE_SCALE)
+    } else {
+        1.0
+    }
+}
+
+fn deserialize_opt_state_scale<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<f32>::deserialize(deserializer)?
+        .filter(|v| v.is_finite())
+        .map(clamp_state_scale))
 }
 
 /// Visual-only child item rendered relative to the parent object while a state is active.

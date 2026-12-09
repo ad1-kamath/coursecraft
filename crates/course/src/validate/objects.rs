@@ -2001,6 +2001,15 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
             "rotation must be a finite number of degrees in 0..360",
         );
     }
+    if let Some(scale) = s.scale
+        && (!scale.is_finite()
+            || !(crate::MIN_STATE_SCALE..=crate::MAX_STATE_SCALE).contains(&scale))
+    {
+        cx.err_at(
+            "scale",
+            "scale must be a finite number in 0.1..=5 (1 = unchanged)",
+        );
+    }
 }
 
 fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::StateExtraKind) {

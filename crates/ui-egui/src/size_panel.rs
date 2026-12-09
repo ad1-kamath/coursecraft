@@ -9,7 +9,7 @@ use egui::Ui;
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
-use crate::grid_panel::{committed_number, committed_value};
+use crate::grid_panel::{committed_drag, committed_number, committed_value};
 use crate::panels::{Section, section_header};
 use crate::properties::{inspector_row, inspector_separator};
 
@@ -62,6 +62,7 @@ struct StateOverrides {
     rotation: Option<f32>,
     flip_h: Option<bool>,
     flip_v: Option<bool>,
+    scale: Option<f32>,
 }
 
 /// Runs `add` in a disabled area with the Edit-State Mode tooltip when `locked`, else plainly.
@@ -125,6 +126,7 @@ fn target(editor: &Editor) -> Option<Target> {
                 rotation: def.rotation,
                 flip_h: def.flip_h,
                 flip_v: def.flip_v,
+                scale: def.scale,
             })
         });
     Some(Target {
@@ -462,6 +464,58 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
             }
         }
     });
+
+    if let Some(state) = &t.state {
+        // The state's size factor about the object's centre, in percent (M87).
+        let percent = state.scale.unwrap_or(1.0) * 100.0;
+        inspector_row(ui, tl!("Scale"), |ui| {
+            let (resp, committed) = committed_drag(
+                ui,
+                egui::Id::unique("size_panel_state_scale"),
+                percent,
+                |drag| {
+                    drag.range(
+                        coursecraft_course::MIN_STATE_SCALE * 100.0
+                            ..=coursecraft_course::MAX_STATE_SCALE * 100.0,
+                    )
+                    .speed(5.0)
+                    .max_decimals(0)
+                    .suffix(" %")
+                },
+            );
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tl!("Scale"))
+            });
+            if let Some(percent) = committed {
+                actions.push((
+                    "object.patch_state",
+                    json!({
+                        "slide": t.slide,
+                        "object": t.ids[0],
+                        "name": state.name,
+                        "patch": { "scale": (percent / 100.0).clamp(
+                            coursecraft_course::MIN_STATE_SCALE,
+                            coursecraft_course::MAX_STATE_SCALE,
+                        ) },
+                    }),
+                ));
+            }
+            if ui
+                .add_enabled(state.scale.is_some(), egui::Button::new(tl!("Reset")))
+                .clicked()
+            {
+                actions.push((
+                    "object.patch_state",
+                    json!({
+                        "slide": t.slide,
+                        "object": t.ids[0],
+                        "name": state.name,
+                        "patch": { "scale": Json::Null },
+                    }),
+                ));
+            }
+        });
+    }
 
     inspector_separator(ui);
     section_header(&mut editor.ui.panels, ui, Section::Position);

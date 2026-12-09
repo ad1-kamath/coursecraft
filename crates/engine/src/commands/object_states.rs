@@ -227,6 +227,7 @@ pub(super) fn object_patch_state(s: &mut Session, p: &Json) -> Result<Json> {
         "rotation",
         "flip_h",
         "flip_v",
+        "scale",
     ];
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
@@ -350,6 +351,13 @@ pub(super) fn object_patch_state(s: &mut Session, p: &Json) -> Result<Json> {
     }
     patch_opt(C, patch_map, "flip_h", &mut target.flip_h)?;
     patch_opt(C, patch_map, "flip_v", &mut target.flip_v)?;
+    patch_opt(C, patch_map, "scale", &mut target.scale)?;
+    if let Some(scale) = target.scale {
+        if !scale.is_finite() {
+            return Err(EngineError::Invalid(format!("{C}: scale must be finite")));
+        }
+        target.scale = Some(coursecraft_course::clamp_state_scale(scale));
+    }
 
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

@@ -876,6 +876,7 @@ pub(crate) fn state_has_overrides(state: &StateDef) -> bool {
         || state.rotation.is_some()
         || state.flip_h.is_some()
         || state.flip_v.is_some()
+        || state.scale.is_some()
 }
 
 fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {

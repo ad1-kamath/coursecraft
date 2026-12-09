@@ -141,6 +141,48 @@ fn video_window_close_rect(stage: Rect, video: Rect) -> Option<Rect> {
     lightbox_close_rect(video)
 }
 
+/// The object whose hover a shrinking state keeps, if any.
+///
+/// An object whose state scale is below 1 hit-tests at its smaller box. So that it does not lose
+/// the hover (and grow back, and gain it again) while the pointer sits in the ring the shrink
+/// uncovered, the hover stays while the pointer is inside the larger of the base and state boxes
+/// and nothing drawn above the object takes the pointer. Something drawn below it, such as a
+/// background shape, does not.
+fn hover_held_object(
+    hovered: Option<&Hit>,
+    items: &[DrawItem],
+    slide_pos: Pos2,
+    hit: &Option<Hit>,
+) -> Option<String> {
+    let Some(Hit::Object(old)) = hovered else {
+        return None;
+    };
+    if hit.as_ref() == Some(&Hit::Object(old.clone())) {
+        return None;
+    }
+    let held_idx = items.iter().rposition(|item| {
+        !item.is_state_extra
+            && item.opacity > 0.0
+            && item.anim.state_scale < 1.0
+            && item.hit == Hit::Object(old.clone())
+    })?;
+    let item = &items[held_idx];
+    let scale = item.anim.state_scale.max(f32::MIN_POSITIVE);
+    let hold = Rect::from_center_size(item.rect.center(), item.rect.size() / scale);
+    let local = crate::compose::item_local_point(item, slide_pos);
+    if !hold.contains(local) {
+        return None;
+    }
+    let steals = match hit {
+        None => false,
+        Some(other) => items
+            .iter()
+            .rposition(|candidate| candidate.hit != Hit::None && candidate.hit == *other)
+            .is_some_and(|idx| idx > held_idx),
+    };
+    (!steals).then(|| old.clone())
+}
+
 /// Find the topmost hit target under `slide_pos` in slide coordinates.
 ///
 /// Returns `None` if `slide_pos` contains non-finite numbers, or if no item
@@ -399,7 +441,12 @@ impl PointerState {
                 }
                 if t.slide_rect().contains(*pos) && !covered(*pos) {
                     let slide_pos = t.to_slide_pos(*pos);
-                    let hit = hit_test(items, slide_pos);
+                    let mut hit = hit_test(items, slide_pos);
+                    if let Some(held) =
+                        hover_held_object(self.hovered.as_ref(), items, slide_pos, &hit)
+                    {
+                        hit = Some(Hit::Object(held));
+                    }
                     match hit {
                         Some(Hit::Object(id)) => {
                             let held_by_keyboard =
@@ -1548,6 +1595,7 @@ impl SlideView {
                     scale: (1.0, 1.0),
                     tint: None,
                     mask: None,
+                    state_scale: 1.0,
                 };
                 paint::paint_items(
                     &painter,

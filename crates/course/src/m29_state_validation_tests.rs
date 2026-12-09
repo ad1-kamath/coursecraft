@@ -304,6 +304,7 @@ fn tri_state_overrides_and_clear_flags_round_trip_json() {
         rotation: Some(45.0),
         flip_h: Some(true),
         flip_v: Some(false),
+        scale: None,
         ..Default::default()
     };
     let full_json = serde_json::to_string(&full).unwrap();
@@ -1276,5 +1277,57 @@ fn m31_13_empty_state_src_warns_without_blocking_playback() {
                 && i.message.contains("Photo")
         }),
         "expected warning on /states/0/src for empty state.src: {issues:?}"
+    );
+}
+
+#[test]
+fn m87_state_scale_is_clamped_on_load_and_validation_rejects_out_of_range() {
+    let deser: crate::StateDef = serde_json::from_value(serde_json::json!({
+        "name": "hover",
+        "scale": 9.0
+    }))
+    .unwrap();
+    assert_eq!(deser.scale, Some(5.0));
+    let small: crate::StateDef =
+        serde_json::from_value(serde_json::json!({ "name": "h", "scale": 0.0 })).unwrap();
+    assert_eq!(small.scale, Some(0.1));
+    // Unset scale is omitted from the JSON.
+    let none: crate::StateDef = serde_json::from_value(serde_json::json!({ "name": "h" })).unwrap();
+    assert!(!serde_json::to_string(&none).unwrap().contains("scale"));
+    let kept: crate::StateDef =
+        serde_json::from_value(serde_json::json!({ "name": "h", "scale": 1.25 })).unwrap();
+    assert!(
+        serde_json::to_string(&kept)
+            .unwrap()
+            .contains("\"scale\":1.25")
+    );
+
+    let mut course = course_with_slide_object(serde_json::json!({
+        "id": "btn-1",
+        "name": "Button 1",
+        "frame": { "x": 100, "y": 100, "w": 200, "h": 60 },
+        "kind": { "type": "button", "label": "Next" },
+        "states": [{ "name": "hover" }]
+    }));
+    course.scenes[0].slides[0].objects[0].states[0].scale = Some(f32::NAN);
+    assert!(
+        course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.path.ends_with("/scale"))
+    );
+    course.scenes[0].slides[0].objects[0].states[0].scale = Some(50.0);
+    assert!(
+        course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.path.ends_with("/scale"))
+    );
+    course.scenes[0].slides[0].objects[0].states[0].scale = Some(1.5);
+    assert!(
+        !course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.path.ends_with("/scale"))
     );
 }

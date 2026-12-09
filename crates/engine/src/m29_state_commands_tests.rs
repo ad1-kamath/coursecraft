@@ -1363,3 +1363,51 @@ fn m69_update_state_accepts_a_100_char_extra_id_and_a_hidden_named_state() {
         json!({ "slide": "slide1", "object": "btn", "state": { "name": "hidden", "fill": "#112233" } }),
     );
 }
+
+#[test]
+fn m87_patch_state_sets_clamps_and_resets_scale_with_undo() {
+    let mut s = Session::blank("Scale State");
+    add_button(&mut s, "btn");
+    ok(
+        &mut s,
+        "object.add_state",
+        json!({ "slide": "slide1", "object": "btn", "state": { "name": "hover" } }),
+    );
+    let scale_of = |s: &Session| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .states[0]
+            .scale
+    };
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": 1.25 } }),
+    );
+    assert_eq!(scale_of(&s), Some(1.25));
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": 99.0 } }),
+    );
+    assert_eq!(scale_of(&s), Some(5.0));
+    s.undo().unwrap();
+    assert_eq!(scale_of(&s), Some(1.25));
+    ok(
+        &mut s,
+        "object.patch_state",
+        json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": null } }),
+    );
+    assert_eq!(scale_of(&s), None);
+    assert!(
+        s.execute(
+            "object.patch_state",
+            &json!({ "slide": "slide1", "object": "btn", "name": "hover", "patch": { "scale": "big" } }),
+        )
+        .is_err()
+    );
+}

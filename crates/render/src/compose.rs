@@ -659,6 +659,9 @@ pub struct AnimLook {
     pub tint: Option<coursecraft_logic::Tint>,
     /// Shaped reveal, placed on the animated object's frame.
     pub mask: Option<PlacedMask>,
+    /// The object state's scale factor already in `rect` and `scale` (1.0 = none). The pointer
+    /// uses it to keep a hover on an object that shrinks under the pointer.
+    pub state_scale: f32,
 }
 
 /// A [`coursecraft_logic::Mask`] placed on the slide: its polygons are fractions of `frame`,
@@ -701,6 +704,7 @@ impl AnimLook {
         scale: (1.0, 1.0),
         tint: None,
         mask: None,
+        state_scale: 1.0,
     };
 
     /// Whether the painter has anything to do.
@@ -1657,6 +1661,7 @@ struct ResolvedStateOverrides<'a> {
     rotation: Option<f32>,
     flip_h: Option<bool>,
     flip_v: Option<bool>,
+    scale: Option<f32>,
 }
 
 fn resolve_state_text_runs(
@@ -1915,6 +1920,9 @@ fn resolve_state_overrides<'a>(
         }
         if let Some(flip_v) = state.flip_v {
             out.flip_v = Some(flip_v);
+        }
+        if let Some(scale) = state.scale {
+            out.scale = Some(coursecraft_course::clamp_state_scale(scale));
         }
     };
     if current_state != "normal"
@@ -2725,7 +2733,31 @@ fn compose_object_items_opts(
         }
     }
 
+    if let Some(scale) = resolve_state_overrides(object, current_state, opts.pointer).scale {
+        apply_state_scale(&mut items, scale);
+    }
     items
+}
+
+/// Grow or shrink an object's items (the object and its state extras) about the object's
+/// centre by a state's scale factor. Text, outline and shadow scale with the frame, as an
+/// animation's scale does, and the frame is the box that takes pointer hits. Call this before an
+/// animation sample is applied: the two compose.
+pub fn apply_state_scale(items: &mut [DrawItem], scale: f32) {
+    let scale = coursecraft_course::clamp_state_scale(scale);
+    if (scale - 1.0).abs() <= f32::EPSILON || items.is_empty() {
+        return;
+    }
+    apply_sample_to_items(
+        items,
+        &coursecraft_logic::ObjectSample {
+            scale: coursecraft_logic::ObjectSample::uniform(scale),
+            ..coursecraft_logic::ObjectSample::IDENTITY
+        },
+    );
+    for item in items {
+        item.anim.state_scale *= scale;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3865,18 +3897,26 @@ pub fn apply_sample_to_items(items: &mut [DrawItem], sample: &coursecraft_logic:
     // The mesh pass rotates first and mirrors after, so a mirrored item needs the
     // opposite sign to turn clockwise on screen, like its orbiting state extras.
     first.rotation += if mirrored { -turn } else { turn };
+    // An earlier scale (a state's) is already in `rect`: the painter lays the content out at
+    // `rect / scale`, so the scales multiply.
+    let prior = first.anim.clone();
     let look = AnimLook {
-        scale: (scale.x, scale.y),
-        tint: sample.tint,
-        mask: sample.mask.clone().map(|mask| PlacedMask {
-            mask,
-            frame: first.rect,
-            rotation: if mirrored {
-                -first.rotation
-            } else {
-                first.rotation
-            },
-        }),
+        scale: (prior.scale.0 * scale.x, prior.scale.1 * scale.y),
+        tint: sample.tint.or(prior.tint),
+        mask: sample
+            .mask
+            .clone()
+            .map(|mask| PlacedMask {
+                mask,
+                frame: first.rect,
+                rotation: if mirrored {
+                    -first.rotation
+                } else {
+                    first.rotation
+                },
+            })
+            .or(prior.mask),
+        state_scale: prior.state_scale,
     };
     first.anim = look.clone();
 
