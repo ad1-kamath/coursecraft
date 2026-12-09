@@ -345,6 +345,28 @@ pub(crate) fn format_response_2004(
     }
 }
 
+/// Most items one SCORM 2004 / xAPI fill-in pattern or learner response may
+/// carry joined by `[,]`: the standards' smallest permitted maximum (SPM)
+/// for a fill-in array. A word bank with more blanks than this reports only
+/// its first blanks there; SCORM 1.2 has no item limit (its 255-character
+/// value limit truncates instead).
+pub(crate) const FILL_IN_MAX_ITEMS: usize = 10;
+
+/// `response` with an id list cut to [`FILL_IN_MAX_ITEMS`] items, for a
+/// standards dialect whose fill-in array is capped there. Other response
+/// shapes pass through unchanged.
+pub(crate) fn cap_fill_in_items(response: &Response) -> Response {
+    match response {
+        Response::Ids(ids) => Response::Ids(
+            ids.iter()
+                .take(FILL_IN_MAX_ITEMS)
+                .cloned()
+                .collect::<Vec<_>>(),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn kind_of(kind: QuestionKind) -> InteractionKind {
     match kind {
         QuestionKind::TrueFalse => InteractionKind::TrueFalse,

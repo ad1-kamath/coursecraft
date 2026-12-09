@@ -92,6 +92,27 @@ pub fn web_cursor_css(resolved: Option<&coursecraft_render::ResolvedCursor>) -> 
     }
 }
 
+/// Id of the `<style>` element carrying [`WEB_CURSOR_STYLE_RULE`], in the
+/// player shell (`index.html`) or injected lazily for older shells.
+#[cfg(any(target_arch = "wasm32", test))]
+pub const WEB_CURSOR_STYLE_ID: &str = "coursecraft_cursor_style";
+
+/// Stylesheet rule that puts the slide cursor over the canvas eframe
+/// manages. It must live in a stylesheet, not the canvas's inline style:
+/// eframe rewrites the inline `cursor` property after every frame with
+/// `setProperty("cursor", …)` (no priority), which replaces the value and
+/// clears any inline `!important` flag on the same declaration. A
+/// stylesheet `!important` rule instead beats eframe's plain inline write,
+/// and the custom property it reads is one eframe never touches.
+#[cfg(any(target_arch = "wasm32", test))]
+pub const WEB_CURSOR_STYLE_RULE: &str =
+    "#coursecraft_canvas[data-cc-cursor] { cursor: var(--cc-cursor) !important; }";
+
+/// Attribute marking the canvas as carrying a slide cursor (see
+/// [`WEB_CURSOR_STYLE_RULE`]).
+#[cfg(any(target_arch = "wasm32", test))]
+pub const WEB_CURSOR_ATTR: &str = "data-cc-cursor";
+
 /// Active player state holding the runtime, compositor, and effect log.
 pub struct Playing {
     /// Runtime player owning course state.
@@ -188,6 +209,26 @@ impl std::fmt::Debug for Playing {
             .field("has_a11y", &self.a11y.is_some())
             .field("start_ms", &self.start_ms);
         d.finish()
+    }
+}
+
+/// Make sure the stylesheet rule carrying the slide cursor exists.
+///
+/// New shells ship it in `index.html` under [`WEB_CURSOR_STYLE_ID`];
+/// published shells from before that rule existed get it injected here,
+/// so a rebuilt player keeps its picture cursors in an old shell.
+#[cfg(target_arch = "wasm32")]
+fn ensure_web_cursor_style(document: &web_sys::Document) {
+    if document.get_element_by_id(WEB_CURSOR_STYLE_ID).is_some() {
+        return;
+    }
+    let Ok(element) = document.create_element("style") else {
+        return;
+    };
+    let _ = element.set_attribute("id", WEB_CURSOR_STYLE_ID);
+    element.set_text_content(Some(WEB_CURSOR_STYLE_RULE));
+    if let Some(body) = document.body() {
+        let _ = body.append_child(&element);
     }
 }
 
@@ -751,26 +792,37 @@ impl Playing {
 
     /// Set the canvas CSS cursor from the slide cursor resolved this frame.
     ///
-    /// eframe writes its own `cursor` style on the canvas after every
-    /// frame, so a slide cursor is written with `!important`, which that
-    /// plain write cannot replace. With no slide cursor the property is
-    /// removed and egui's hand/arrow handling runs as before.
+    /// eframe writes its own inline `cursor` on the canvas after every
+    /// frame (`setProperty("cursor", …)` with no priority, which would
+    /// replace an inline `!important` value too), so the slide cursor
+    /// rides on the `--cc-cursor` custom property under the stylesheet
+    /// rule in [`WEB_CURSOR_STYLE_RULE`], gated by the `data-cc-cursor`
+    /// attribute. With no slide cursor both are removed and egui's
+    /// hand/arrow handling runs as before.
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn apply_web_cursor_css(&self) {
         use eframe::wasm_bindgen::JsCast as _;
         let css = web_cursor_css(self.view.last_resolved_cursor());
-        let Some(canvas) = web_sys::window()
-            .and_then(|w| w.document())
-            .and_then(|d| d.get_element_by_id("coursecraft_canvas"))
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        let Some(canvas) = document
+            .get_element_by_id("coursecraft_canvas")
             .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
         else {
             return;
         };
+        ensure_web_cursor_style(&document);
         let style = canvas.style();
         if css.is_empty() {
+            let _ = canvas.remove_attribute(WEB_CURSOR_ATTR);
+            let _ = style.remove_property("--cc-cursor");
+            // Clear any legacy inline cursor from older shells; eframe
+            // rewrites its own after the frame regardless.
             let _ = style.remove_property("cursor");
         } else {
-            let _ = style.set_property_with_priority("cursor", &css, "important");
+            let _ = style.set_property("--cc-cursor", &css);
+            let _ = canvas.set_attribute(WEB_CURSOR_ATTR, "1");
         }
     }
 

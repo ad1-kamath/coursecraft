@@ -7139,6 +7139,112 @@ fn switching_question_kind_to_numeric_shows_the_numeric_form() {
 }
 
 #[test]
+fn numeric_between_bounds_stay_ordered_while_editing() {
+    use coursecraft_course::{NumericAnswer, NumericCondition, QuestionKind};
+    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    harness.pick_combo("Multiple choice", "Numeric");
+    harness.idle_frame();
+    harness.pick_combo("Equal to", "Between");
+    harness.idle_frame();
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.kind, QuestionKind::Numeric);
+    assert_eq!(
+        q.numeric_answers,
+        vec![NumericAnswer {
+            condition: NumericCondition::Between,
+            value: 0.0,
+            upper: Some(0.0),
+        }],
+        "switching to Between starts at 0 and 0"
+    );
+
+    // Typing the lower bound past the upper (0) lifts the upper with it
+    // instead of committing a range validation refuses.
+    scroll_question_to_text(&mut harness, "Accepted answers");
+    harness.idle_frame();
+    let value_pos = harness
+        .editor
+        .ui
+        .question
+        .numeric_value_rects
+        .first()
+        .copied()
+        .flatten()
+        .expect("lower bound field painted")
+        .center();
+    harness.type_field_then_enter(value_pos, "10");
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(
+        quiz_question(&harness).numeric_answers,
+        vec![NumericAnswer {
+            condition: NumericCondition::Between,
+            value: 10.0,
+            upper: Some(10.0),
+        }],
+        "lower bound 10 commits as the ordered range 10 to 10"
+    );
+
+    // Dragging or typing the upper bound below the lower pulls the lower
+    // down with it; typing 20 over the matching upper commits 10 to 20.
+    scroll_question_to_text(&mut harness, "Accepted answers");
+    harness.idle_frame();
+    let upper_pos = harness
+        .editor
+        .ui
+        .question
+        .numeric_upper_rects
+        .first()
+        .copied()
+        .flatten()
+        .expect("upper bound field painted")
+        .center();
+    harness.type_field_then_enter(upper_pos, "20");
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(
+        quiz_question(&harness).numeric_answers,
+        vec![NumericAnswer {
+            condition: NumericCondition::Between,
+            value: 10.0,
+            upper: Some(20.0),
+        }]
+    );
+
+    // Add a second answer and remove it again.
+    let add = harness.find_text("+ Add answer").expect("+ Add answer");
+    harness.click_at(add);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(quiz_question(&harness).numeric_answers.len(), 2);
+    scroll_question_to_text(&mut harness, "Accepted answers");
+    harness.idle_frame();
+    let remove_pos = harness
+        .editor
+        .ui
+        .question
+        .numeric_remove_rects
+        .get(1)
+        .copied()
+        .flatten()
+        .expect("second answer's remove button painted")
+        .center();
+    harness.click_at(remove_pos);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(
+        quiz_question(&harness).numeric_answers,
+        vec![NumericAnswer {
+            condition: NumericCondition::Between,
+            value: 10.0,
+            upper: Some(20.0),
+        }],
+        "removing the added answer leaves the between range"
+    );
+}
+
+#[test]
 fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
     use coursecraft_course::QuestionKind;
     let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);

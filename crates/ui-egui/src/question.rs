@@ -153,6 +153,12 @@ pub struct QuestionState {
 
     /// Prompt field rect for headless tests.
     pub prompt_edit_rect: Option<egui::Rect>,
+    /// Numeric answers' value field rects, rebuilt each frame (test hook).
+    pub numeric_value_rects: Vec<Option<egui::Rect>>,
+    /// Numeric answers' upper-bound field rects, rebuilt each frame (test hook).
+    pub numeric_upper_rects: Vec<Option<egui::Rect>>,
+    /// Numeric answers' remove button rects, rebuilt each frame (test hook).
+    pub numeric_remove_rects: Vec<Option<egui::Rect>>,
     /// Vertical scroll offset of the panel's scroll area (tracked for tests).
     pub scroll_offset_y: f32,
     /// Content height beyond the visible area of the scroll area (tracked for tests).
@@ -207,6 +213,9 @@ impl Default for QuestionState {
             selected_item: None,
             region_label_edits: std::collections::BTreeMap::new(),
             prompt_edit_rect: None,
+            numeric_value_rects: Vec::new(),
+            numeric_upper_rects: Vec::new(),
+            numeric_remove_rects: Vec::new(),
             scroll_offset_y: 0.0,
             scroll_overflow_y: 0.0,
             scroll_inner_rect: egui::Rect::NOTHING,
@@ -1624,6 +1633,9 @@ fn show_numeric(
         }
     });
 
+    editor.ui.question.numeric_value_rects.clear();
+    editor.ui.question.numeric_upper_rects.clear();
+    editor.ui.question.numeric_remove_rects.clear();
     let mut remove = None;
     for idx in 0..n {
         let saved = slide
@@ -1632,6 +1644,9 @@ fn show_numeric(
             .and_then(|q| q.numeric_answers.get(idx))
             .copied();
         let mut changed = false;
+        let mut value_rect = None;
+        let mut upper_rect = None;
+        let mut remove_rect = None;
         ui.horizontal_wrapped(|ui| {
             let Some(answer) = editor.ui.question.numeric_answers.get_mut(idx) else {
                 return;
@@ -1667,32 +1682,55 @@ fn show_numeric(
                 }
             });
             let value_response = ui.add(DragValue::new(&mut answer.value).speed(0.1));
+            value_rect = Some(value_response.rect);
+            // Keep a between range ordered while either bound is edited:
+            // raising the lower bound past the upper lifts the upper with
+            // it (a fresh between answer starts as `0 and 0`), instead of
+            // committing a range validation would refuse.
+            if answer.condition == NumericCondition::Between
+                && value_response.changed()
+                && answer.upper.is_some_and(|upper| upper < answer.value)
+            {
+                answer.upper = Some(answer.value);
+            }
             let enter = value_response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if value_response.drag_stopped() || value_response.lost_focus() || enter {
                 changed = true;
             }
             if answer.condition == NumericCondition::Between {
                 ui.label(crate::tl!("and"));
-                let upper = answer.upper.get_or_insert(answer.value);
-                let upper_response = ui.add(DragValue::new(upper).speed(0.1));
+                let upper_response = {
+                    let upper = answer.upper.get_or_insert(answer.value);
+                    ui.add(DragValue::new(upper).speed(0.1))
+                };
+                upper_rect = Some(upper_response.rect);
+                if upper_response.changed()
+                    && let Some(upper) = answer.upper
+                    && upper < answer.value
+                {
+                    answer.value = upper;
+                }
                 let enter =
                     upper_response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if upper_response.drag_stopped() || upper_response.lost_focus() || enter {
                     changed = true;
                 }
             }
-            if icon_button_danger_reason(
+            let remove_response = icon_button_danger_reason(
                 ui,
                 Icon::Trash,
                 n > 1,
                 crate::tl!("Remove answer"),
                 crate::tl!("At least one answer is required"),
-            )
-            .clicked()
-            {
+            );
+            remove_rect = Some(remove_response.rect);
+            if remove_response.clicked() {
                 remove = Some(idx);
             }
         });
+        editor.ui.question.numeric_value_rects.push(value_rect);
+        editor.ui.question.numeric_upper_rects.push(upper_rect);
+        editor.ui.question.numeric_remove_rects.push(remove_rect);
         let current = editor.ui.question.numeric_answers.get(idx).copied();
         if changed && current != saved {
             *committed = true;

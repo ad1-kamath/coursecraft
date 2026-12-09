@@ -212,6 +212,7 @@ pub fn show_cursor_window(
                                 } else {
                                     editor.ui.cursor_dialog.hotspot_x = 0;
                                     editor.ui.cursor_dialog.hotspot_y = 0;
+                                    editor.ui.cursor_dialog.preview_texture_size = None;
                                     (0, 0)
                                 };
                                 apply = Some(json!({
@@ -314,13 +315,22 @@ fn show_hotspot_picker(editor: &mut Editor, ui: &mut Ui, src: &str) {
         coursecraft_render::MediaView::Ready { texture, size } => Some((texture.id(), size)),
         coursecraft_render::MediaView::Pending | coursecraft_render::MediaView::Failed(_) => None,
     };
+    // An SVG texture reports its rasterised target box, not its natural
+    // size; hotspots are authored in natural picture pixels, so resolve
+    // those (the borrow of the texture ended with the match above).
+    let loaded = loaded.map(|(texture_id, size)| {
+        (
+            texture_id,
+            coursecraft_render::cursor_natural_size(&editor.media_cache, src, size),
+        )
+    });
     let mut dest = rect;
     let mut tex_size: Option<(u32, u32)> = None;
     if let Some((texture_id, size)) = loaded {
-        editor.ui.cursor_dialog.preview_texture_size = Some((size[0], size[1]));
-        tex_size = Some((size[0], size[1]));
+        editor.ui.cursor_dialog.preview_texture_size = Some(size);
+        tex_size = Some(size);
         if let Some(fit) =
-            coursecraft_render::paint::image_dest_rect(rect, (size[0] as f32, size[1] as f32), None)
+            coursecraft_render::paint::image_dest_rect(rect, (size.0 as f32, size.1 as f32), None)
         {
             dest = fit;
             ui.painter().image(
@@ -333,7 +343,7 @@ fn show_hotspot_picker(editor: &mut Editor, ui: &mut Ui, src: &str) {
     }
     editor.ui.cursor_dialog.preview_rect = Some(dest);
 
-    if let Some((tex_w, tex_h)) = tex_size {
+    if let Some((tex_w, tex_h)) = tex_size.filter(|(w, h)| *w > 0 && *h > 0) {
         let hx = editor
             .ui
             .cursor_dialog

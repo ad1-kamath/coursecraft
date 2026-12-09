@@ -909,11 +909,16 @@ pub(super) fn show_slide_properties(
         // Below the swipe switches for the same reason: the notes stay in
         // the first screenful.
         inspector_row(ui, "Mouse cursor", |ui| {
-            ui.horizontal(|ui| {
-                ui.label(crate::cursor_dialog::cursor_summary(slide.cursor.as_ref()));
+            // The button stays pinned to the right edge; a long picture
+            // name truncates (full text on hover) instead of pushing it
+            // out of the clipped control column.
+            let summary = crate::cursor_dialog::cursor_summary(slide.cursor.as_ref());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(crate::tl!("Change…")).clicked() {
                     *mouse_requested = true;
                 }
+                ui.add(egui::Label::new(summary.as_str()).truncate())
+                    .on_hover_text(summary);
             });
         });
     }

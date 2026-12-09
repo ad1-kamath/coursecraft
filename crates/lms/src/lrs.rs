@@ -15,7 +15,9 @@ use coursecraft_xapi::{AnsweredInput, Flavor, LaunchParams, StatementContext, ac
 use serde_json::{Map, Value, json};
 
 use crate::bridge::StartPlan;
-use crate::interaction::{format_response_2004, interaction_record};
+use crate::interaction::{
+    InteractionKind, cap_fill_in_items, format_response_2004, interaction_record,
+};
 use crate::time::format_session_time_iso;
 
 /// How long the handshake may take before play starts fresh.
@@ -1292,16 +1294,31 @@ fn build_answered_input(
     slide: &str,
 ) -> Option<AnsweredInput> {
     let record = interaction_record(course, slide, state)?;
+    // xAPI patterns follow the SCORM 2004 formats, fill-in SPM included:
+    // a word bank's response and pattern carry at most 10 items.
+    let cap_items = record.kind == InteractionKind::FillIn;
+    let learner = if cap_items {
+        cap_fill_in_items(&record.learner)
+    } else {
+        record.learner.clone()
+    };
     Some(AnsweredInput {
         question_id: record.question_id,
         attempt: record.attempt,
         interaction_type: record.kind.as_cmi_type().to_owned(),
         description: record.description,
-        response: format_response_2004(&record.learner, false, record.case_sensitive),
+        response: format_response_2004(&learner, false, record.case_sensitive),
         correct_patterns: record
             .correct
             .iter()
-            .map(|correct| format_response_2004(correct, true, record.case_sensitive))
+            .map(|correct| {
+                let capped = if cap_items {
+                    cap_fill_in_items(correct)
+                } else {
+                    correct.clone()
+                };
+                format_response_2004(&capped, true, record.case_sensitive)
+            })
             .collect(),
         success: record.is_correct,
         points: record.weighting,

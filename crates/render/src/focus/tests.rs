@@ -3,7 +3,8 @@ use coursecraft_logic::{Input, Player};
 use serde_json::{Value, json};
 
 use super::{
-    ChromeButton, ExternalFocus, FocusManager, FocusTarget, build_list, focus_order_candidates,
+    ChromeButton, ExternalFocus, FocusManager, FocusTarget, build_list, fill_in_id,
+    focus_order_candidates,
 };
 
 fn course(slides: Value) -> Course {
@@ -1156,6 +1157,157 @@ fn enter_in_a_numeric_field_submits_the_question() {
         );
     });
     full.drop_without_applying_deltas();
+}
+
+#[test]
+fn enter_in_a_pointer_focused_numeric_field_submits_not_the_keyboard_focus() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Number",
+        "objects": [button("btn-other"), button("btn-submit")],
+        "question": {
+            "kind": "numeric",
+            "prompt": "How many?",
+            "choices": [],
+            "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+        },
+        "triggers": [{
+            "action": { "action": "submit_question" },
+            "when": { "event": "click", "object": "btn-submit" }
+        }]
+    }]));
+    let player = player(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    // Keyboard focus sits on an unrelated button, then the learner clicks
+    // into the numeric field: the click turns keyboard mode off and gives
+    // the field egui focus, without moving the keyboard focus identity.
+    focus_on(
+        &ctx,
+        &mut focus,
+        &player,
+        FocusTarget::Object("btn-other".into()),
+    );
+    let _ = update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![egui::Event::PointerButton {
+            pos: egui::pos2(10.0, 10.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("btn-other".into())),
+        "a pointer click does not move keyboard focus"
+    );
+    ctx.memory_mut(|m| m.request_focus(fill_in_id()));
+    // Draw the field once, as the slide view does, so egui registers the
+    // focus as a text edit's (this is what lets Enter reach the field
+    // instead of only revealing the keyboard ring).
+    let mut dummy = String::new();
+    let mut drawer = false;
+    let full = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(800.0, 450.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            let _ = focus.update(ui, &player, true, false, &mut drawer, None);
+            let _ = egui::TextEdit::singleline(&mut dummy)
+                .id(fill_in_id())
+                .show(ui);
+        },
+    );
+    full.drop_without_applying_deltas();
+    assert!(
+        ctx.text_edit_focused(),
+        "the numeric field holds egui focus"
+    );
+
+    let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Enter)]);
+    assert_eq!(
+        inputs,
+        vec![Input::Click {
+            object: "btn-submit".into()
+        }],
+        "Enter in the clicked numeric field presses submit, not the other button"
+    );
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("btn-other".into())),
+        "submitting does not steal the keyboard focus identity"
+    );
+}
+
+#[test]
+fn enter_in_a_numeric_field_ignores_a_submit_trigger_on_a_hidden_layer() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Number",
+        "objects": [button("btn-open")],
+        "question": {
+            "kind": "numeric",
+            "prompt": "How many?",
+            "choices": [],
+            "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+        },
+        "layers": [{
+            "id": "l-submit",
+            "name": "Submit layer",
+            "objects": [button("btn-layer-submit")],
+            "triggers": [{
+                "action": { "action": "submit_question" },
+                "when": { "event": "click", "object": "btn-layer-submit" }
+            }]
+        }],
+        "triggers": [{
+            "action": { "action": "show_layer", "layer": "l-submit" },
+            "when": { "event": "click", "object": "btn-open" }
+        }]
+    }]));
+    let mut player = player(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    focus_on(&ctx, &mut focus, &player, FocusTarget::FillIn);
+
+    // The layer is hidden: its submit button cannot be pressed, so Enter
+    // falls back to submitting the question directly.
+    let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Enter)]);
+    assert_eq!(
+        inputs,
+        vec![Input::Submit],
+        "a hidden layer's submit trigger is not pressed"
+    );
+
+    // Once the layer shows, the same Enter presses its submit button.
+    player.handle(&Input::Click {
+        object: "btn-open".into(),
+    });
+    assert!(
+        player
+            .state()
+            .visible_layers
+            .contains(&"l-submit".to_owned())
+    );
+    // Showing the layer moves keyboard focus to its first item; put focus
+    // back in the numeric field (a settle frame also absorbs the hover
+    // bookkeeping showing the layer caused).
+    focus_on(&ctx, &mut focus, &player, FocusTarget::FillIn);
+    let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Enter)]);
+    assert_eq!(
+        inputs,
+        vec![Input::Click {
+            object: "btn-layer-submit".into()
+        }],
+        "a visible layer's submit trigger is pressed"
+    );
 }
 
 #[test]

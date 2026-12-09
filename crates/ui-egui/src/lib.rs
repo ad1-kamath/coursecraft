@@ -2371,6 +2371,14 @@ impl Editor {
                 self.media.retain(|(name, _)| name != &src);
                 return None;
             }
+            // Keep an open Mouse dialog in step with the imported picture:
+            // its hotspot fields and preview size seed from the new
+            // picture, not the previous cursor's.
+            if self.ui.cursor_dialog.slide_id == slide_id {
+                self.ui.cursor_dialog.hotspot_x = hotspot_x;
+                self.ui.cursor_dialog.hotspot_y = hotspot_y;
+                self.ui.cursor_dialog.preview_texture_size = None;
+            }
             if let Some(shrunk) = shrunk.as_ref() {
                 self.note_shrunk_picture(file_name, shrunk);
             }

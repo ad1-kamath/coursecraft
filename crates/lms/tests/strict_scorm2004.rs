@@ -171,7 +171,7 @@ fn a2_6_suspend_and_location_limits() {
 }
 
 #[test]
-fn a2_7_a2_8_all_12_question_kinds_and_readback() {
+fn a2_7_a2_8_all_question_kinds_and_readback() {
     let mut course = hello_course();
     let kinds: &[(&str, serde_json::Value, LearnerResponse)] = &[
         (
@@ -319,6 +319,20 @@ fn a2_7_a2_8_all_12_question_kinds_and_readback() {
             }),
             LearnerResponse::Text("long answer".into()),
         ),
+        (
+            "q-num",
+            serde_json::json!({
+                "kind": "numeric",
+                "prompt": "Num?",
+                "choices": [],
+                "numeric_answers": [
+                    { "condition": "equal_to", "value": 42.5 },
+                    { "condition": "between", "value": 10, "upper": 20 }
+                ],
+                "points": 10
+            }),
+            LearnerResponse::Text("42.5".into()),
+        ),
     ];
 
     let mut api = StrictScorm2004Adapter::from_strict(StrictScorm2004::new());
@@ -366,7 +380,7 @@ fn a2_7_a2_8_all_12_question_kinds_and_readback() {
         assert!(w.is_empty(), "slide {id} warnings: {w:?}");
     }
 
-    assert_eq!(api.borrow_mut().get_value("cmi.interactions._count"), "12");
+    assert_eq!(api.borrow_mut().get_value("cmi.interactions._count"), "13");
     assert_eq!(
         api.borrow_mut().get_value("cmi.interactions.0.id"),
         "q-tf_a1"
@@ -387,6 +401,29 @@ fn a2_7_a2_8_all_12_question_kinds_and_readback() {
     assert_eq!(
         api.borrow_mut().get_value("cmi.interactions.9.result"),
         "neutral"
+    );
+    // Numeric (index 12): an exact answer is the collapsed range
+    // `42.5[:]42.5`, and SCORM 2004 allows only one numeric pattern, so
+    // the between answer is not written as a second pattern.
+    assert_eq!(
+        api.borrow_mut().get_value("cmi.interactions.12.type"),
+        "numeric"
+    );
+    assert_eq!(
+        api.borrow_mut()
+            .get_value("cmi.interactions.12.correct_responses.0.pattern"),
+        "42.5[:]42.5"
+    );
+    assert_eq!(
+        api.borrow_mut()
+            .get_value("cmi.interactions.12.correct_responses.1.pattern"),
+        "",
+        "SCORM 2004 numeric writes a single correct_responses pattern (SPM 1)"
+    );
+    assert_eq!(
+        api.borrow_mut()
+            .get_value("cmi.interactions.12.learner_response"),
+        "42.5"
     );
     assert!(
         api.borrow().violations().is_empty(),
@@ -489,6 +526,93 @@ fn a2_11_description_and_text_escaping() {
             .count(),
         250
     );
+    assert!(
+        api.borrow().violations().is_empty(),
+        "{:?}",
+        api.borrow().violations()
+    );
+}
+
+#[test]
+fn a2_12_word_bank_over_ten_blanks_follows_the_fill_in_spm() {
+    // A word bank may hold up to 20 blanks, but a SCORM 2004 fill-in
+    // pattern and learner response carry at most 10 items: a 12-blank
+    // word bank reports its first ten blanks and passes strict.
+    let mut course = hello_course();
+    let words = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+        "twelve",
+    ];
+    let sentence = words
+        .iter()
+        .map(|w| format!("{{{w}}}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut slide = course.scenes[0].slides[0].clone();
+    slide.id = "q-wb".to_owned();
+    slide.question = Some(
+        serde_json::from_value(serde_json::json!({
+            "kind": "word_bank",
+            "prompt": "Fill?",
+            "choices": [],
+            "word_bank_text": sentence,
+            "word_bank_distractors": ["other"],
+            "points": 10
+        }))
+        .expect("word_bank"),
+    );
+    course.scenes[0].slides.push(slide);
+
+    let mut state = PlayerState {
+        last_response: Some(LearnerResponse::Words(
+            words.iter().map(|w| (*w).to_owned()).collect(),
+        )),
+        ..PlayerState::default()
+    };
+    state.answers.insert(
+        "q-wb".to_owned(),
+        Answer {
+            attempts: 1,
+            correct: true,
+            points: 10,
+        },
+    );
+
+    let mut api = StrictScorm2004Adapter::from_strict(StrictScorm2004::new());
+    let mut bridge = LmsBridge::for_standard(Standard::Scorm2004);
+    let _ = bridge.start(&mut api, &course);
+    let w = bridge.after_input(
+        &mut api,
+        &course,
+        &state,
+        &[Effect::QuestionAnswered {
+            slide: "q-wb".to_owned(),
+            correct: true,
+            points: 10,
+            attempts_left: None,
+        }],
+        100,
+    );
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(
+        api.borrow_mut().get_value("cmi.interactions.0.type"),
+        "fill-in"
+    );
+    let pattern = api
+        .borrow_mut()
+        .get_value("cmi.interactions.0.correct_responses.0.pattern");
+    assert_eq!(pattern.split("[,]").count(), 10, "{pattern}");
+    assert!(pattern.ends_with("ten"), "{pattern}");
+    assert_eq!(
+        api.borrow_mut()
+            .get_value("cmi.interactions.0.correct_responses.1.pattern"),
+        "",
+        "a word bank pattern is one entry holding the blank items"
+    );
+    let learner = api
+        .borrow_mut()
+        .get_value("cmi.interactions.0.learner_response");
+    assert_eq!(learner.split("[,]").count(), 10, "{learner}");
     assert!(
         api.borrow().violations().is_empty(),
         "{:?}",

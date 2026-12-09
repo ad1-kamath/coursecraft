@@ -7,7 +7,8 @@ use coursecraft_lms::{ReportingStandard, Standard, reporting_from_marker};
 use coursecraft_logic::{Effect, Input};
 
 use crate::app::{
-    Playing, capped_push_log, compute_session_ms, format_issues, push_log_entry, web_cursor_css,
+    Playing, WEB_CURSOR_ATTR, WEB_CURSOR_STYLE_ID, WEB_CURSOR_STYLE_RULE, capped_push_log,
+    compute_session_ms, format_issues, push_log_entry, web_cursor_css,
 };
 use crate::load::{learner_name_from_query, parse_args, parse_course};
 
@@ -3176,4 +3177,36 @@ fn web_cursor_css_agrees_with_resolve_cursor() {
     };
     let resolved = resolve_cursor(Some(&hidden), true);
     assert_eq!(web_cursor_css(Some(&resolved)), "none");
+}
+
+#[test]
+fn web_cursor_override_rides_a_stylesheet_custom_property() {
+    // eframe rewrites the canvas inline `cursor` after every frame with a
+    // priority-less `setProperty`, which replaces the value and clears an
+    // inline `!important`. The override therefore lives in a stylesheet
+    // rule (which beats a plain inline write) reading a custom property
+    // eframe never touches, gated by the data attribute the player sets.
+    assert_eq!(WEB_CURSOR_ATTR, "data-cc-cursor");
+    assert!(
+        WEB_CURSOR_STYLE_RULE.starts_with("#coursecraft_canvas[data-cc-cursor]"),
+        "{WEB_CURSOR_STYLE_RULE}"
+    );
+    assert!(
+        WEB_CURSOR_STYLE_RULE.contains("cursor: var(--cc-cursor) !important"),
+        "{WEB_CURSOR_STYLE_RULE}"
+    );
+    // The shipped shell carries the same rule under the same id the
+    // player looks up (and injects when an older shell lacks it).
+    let shell = include_str!("../index.html");
+    assert!(
+        shell.contains(&format!("id=\"{WEB_CURSOR_STYLE_ID}\"")),
+        "index.html carries the cursor style element"
+    );
+    assert!(
+        shell.contains(WEB_CURSOR_STYLE_RULE),
+        "index.html carries the exact cursor rule"
+    );
+    // The values written to the custom property are the cursor CSS values.
+    assert_eq!(web_cursor_css(None), "");
+    assert!(WEB_CURSOR_STYLE_RULE.contains("var(--cc-cursor)"));
 }

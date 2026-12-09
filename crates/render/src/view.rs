@@ -1608,6 +1608,9 @@ impl SlideView {
                         // (picture `url()` with a built-in fallback) after
                         // this frame; drawing it here too would double it.
                     } else {
+                        // The rasterisation target follows the display DPI
+                        // so an SVG stays sharp; the drawn size and hotspot
+                        // come from the picture's natural size (1 px = 1 pt).
                         let ppp = ui.ctx().pixels_per_point();
                         let target = (
                             ((coursecraft_course::CURSOR_MAX_DRAW_PX as f32) * ppp)
@@ -1624,10 +1627,12 @@ impl SlideView {
                             }
                         });
                         match texture.and_then(|(id, size)| {
-                            crate::cursor::cursor_picture_layout(
-                                size[0], size[1], hotspot_x, hotspot_y, ppp,
-                            )
-                            .map(|layout| (id, layout))
+                            let (nat_w, nat_h) =
+                                media.as_ref().map_or((size[0], size[1]), |(cache, _)| {
+                                    crate::cursor::cursor_natural_size(cache, &src, size)
+                                });
+                            crate::cursor::cursor_picture_layout(nat_w, nat_h, hotspot_x, hotspot_y)
+                                .map(|layout| (id, layout))
                         }) {
                             Some((id, layout)) => {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::None);
@@ -1931,6 +1936,19 @@ impl SlideView {
         {
             inputs.extend(show_question_widgets(ui, player, &active_t, &items, theme));
             inputs.extend(self.show_text_entry_widgets(ui, player, &active_t, &items, theme));
+        }
+
+        // Text fields set their own I-beam cursor on hover, over the hidden
+        // slide cursor (and over a drawn cursor picture, whose OS cursor is
+        // hidden too): put the hiding back last so it wins the frame.
+        if matches!(
+            self.last_resolved_cursor,
+            Some(crate::cursor::ResolvedCursor::Builtin(
+                coursecraft_course::BuiltinCursor::None
+            ))
+        ) || cursor_picture_draw.is_some()
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
         }
 
         // A custom cursor picture rides at the pointer, over the slide

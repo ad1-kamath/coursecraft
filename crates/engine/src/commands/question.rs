@@ -600,13 +600,11 @@ pub(super) fn question_update_numeric_answer(s: &mut Session, p: &Json) -> Resul
         // without one starts from the value itself.
         let merged_upper = if merged_condition == NumericCondition::Between {
             upper.or(current.upper).or(Some(merged_value))
-        } else if matches!(
-            (condition, current.condition),
-            (Some(NumericCondition::Between), NumericCondition::Between)
-        ) {
-            upper.or(current.upper)
         } else {
-            None
+            // Forward a caller-supplied `upper` so `numeric_answer_from`
+            // refuses it for a non-between answer; switching away from
+            // `between` without one (`upper` is `None`) still clears it.
+            upper
         };
         let answer = numeric_answer_from(C, merged_condition, merged_value, merged_upper)?;
         if let Some(slot) = q.numeric_answers.get_mut(idx) {

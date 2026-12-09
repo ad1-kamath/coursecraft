@@ -1514,7 +1514,7 @@ fn numeric_answers_match_at_their_edges() {
 fn numeric_answer_patterns_and_shown_text() {
     use crate::NumericCondition;
     let eq = numeric_answer(NumericCondition::EqualTo, 42.0, None);
-    assert_eq!(eq.pattern().as_deref(), Some("42"));
+    assert_eq!(eq.pattern().as_deref(), Some("42[:]42"));
     assert_eq!(eq.shown(), "= 42");
 
     let between = numeric_answer(NumericCondition::Between, 10.0, Some(20.0));

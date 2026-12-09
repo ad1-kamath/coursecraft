@@ -20,6 +20,8 @@
 use coursecraft_course::{BuiltinCursor, CURSOR_MAX_DRAW_PX, SlideCursor};
 use egui::{CursorIcon, Vec2};
 
+use crate::media::MediaCache;
+
 /// What the pointer over the slide should show this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolvedCursor {
@@ -89,37 +91,55 @@ pub struct CursorPictureLayout {
     pub hotspot_offset: Vec2,
 }
 
-/// Lay out a cursor picture of `tex_w`×`tex_h` pixels at `pixels_per_point`.
-/// `None` for an empty picture.
+/// The picture size a cursor layout and hotspot picker must use for `src`:
+/// its natural size in picture pixels. For an SVG the cached texture size
+/// is only the rasterised target box (a 32×32 SVG rasterised at 256×256
+/// reports 256×256), so the parsed natural size wins when the cache has
+/// one; a raster picture's texture size already is its natural size. An
+/// unusable natural size falls back to `texture_size`.
+#[must_use]
+pub fn cursor_natural_size(cache: &MediaCache, src: &str, texture_size: [u32; 2]) -> (u32, u32) {
+    cache
+        .natural_size(src)
+        .filter(|(w, h)| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
+        .map(|(w, h)| {
+            (
+                w.round().clamp(1.0, u32::MAX as f32) as u32,
+                h.round().clamp(1.0, u32::MAX as f32) as u32,
+            )
+        })
+        .unwrap_or((texture_size[0], texture_size[1]))
+}
+
+/// Lay out a cursor picture of `tex_w`×`tex_h` natural picture pixels.
+/// Natural pixels map 1:1 to egui points (as a CSS `url()` cursor's pixels
+/// map 1:1 to CSS pixels on the web), scaled down only when a side would
+/// exceed [`CURSOR_MAX_DRAW_PX`] points — display DPI never shrinks the
+/// picture or its hotspot; callers rasterise an SVG at a DPI-aware target
+/// so it stays sharp. `None` for an empty picture.
 #[must_use]
 pub fn cursor_picture_layout(
     tex_w: u32,
     tex_h: u32,
     hotspot_x: u32,
     hotspot_y: u32,
-    pixels_per_point: f32,
 ) -> Option<CursorPictureLayout> {
     if tex_w == 0 || tex_h == 0 {
         return None;
     }
-    let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
-        pixels_per_point
-    } else {
-        1.0
-    };
-    let max_px = CURSOR_MAX_DRAW_PX as f32 * ppp;
-    let scale = (max_px / tex_w as f32)
-        .min(max_px / tex_h as f32)
+    let max_pt = CURSOR_MAX_DRAW_PX as f32;
+    let scale = (max_pt / tex_w as f32)
+        .min(max_pt / tex_h as f32)
         .clamp(0.0, 1.0);
     if !scale.is_finite() || scale <= 0.0 {
         return None;
     }
     let clamp = |v: u32, max: u32| v.min(max.saturating_sub(1)) as f32;
     Some(CursorPictureLayout {
-        size: Vec2::new(tex_w as f32 * scale / ppp, tex_h as f32 * scale / ppp),
+        size: Vec2::new(tex_w as f32 * scale, tex_h as f32 * scale),
         hotspot_offset: Vec2::new(
-            clamp(hotspot_x, tex_w) * scale / ppp,
-            clamp(hotspot_y, tex_h) * scale / ppp,
+            clamp(hotspot_x, tex_w) * scale,
+            clamp(hotspot_y, tex_h) * scale,
         ),
     })
 }
@@ -219,17 +239,23 @@ mod tests {
 
     #[test]
     fn picture_layout_scales_down_to_64_and_clamps_hotspot() {
-        // 256×128 at 1×: scaled to 64×32, hotspot 999 clamped to 255 then scaled.
-        let layout = cursor_picture_layout(256, 128, 999, 64, 1.0).expect("layout");
+        // 256×128: scaled to 64×32, hotspot 999 clamped to 255 then scaled.
+        let layout = cursor_picture_layout(256, 128, 999, 64).expect("layout");
         assert_eq!(layout.size, Vec2::new(64.0, 32.0));
         assert_eq!(layout.hotspot_offset.x, 255.0 * 0.25);
         assert_eq!(layout.hotspot_offset.y, 16.0);
-        // Small pictures keep their size; retina (2×) keeps 64 points max.
-        let small = cursor_picture_layout(16, 16, 4, 4, 2.0).expect("layout");
-        assert_eq!(small.size, Vec2::new(8.0, 8.0));
-        assert_eq!(small.hotspot_offset, Vec2::new(2.0, 2.0));
-        let retina = cursor_picture_layout(256, 256, 0, 0, 2.0).expect("layout");
-        assert_eq!(retina.size, Vec2::new(64.0, 64.0));
-        assert!(cursor_picture_layout(0, 10, 0, 0, 1.0).is_none());
+        // Small pictures keep their natural size (1 picture px = 1 point),
+        // whatever the display DPI: 32×32 stays 32×32, never 16×16 on a
+        // retina screen.
+        let small = cursor_picture_layout(32, 32, 8, 4).expect("layout");
+        assert_eq!(small.size, Vec2::new(32.0, 32.0));
+        assert_eq!(small.hotspot_offset, Vec2::new(8.0, 4.0));
+        let tiny = cursor_picture_layout(16, 16, 4, 4).expect("layout");
+        assert_eq!(tiny.size, Vec2::new(16.0, 16.0));
+        assert_eq!(tiny.hotspot_offset, Vec2::new(4.0, 4.0));
+        let big = cursor_picture_layout(256, 256, 0, 0).expect("layout");
+        assert_eq!(big.size, Vec2::new(64.0, 64.0));
+        assert!(cursor_picture_layout(0, 10, 0, 0).is_none());
+        assert!(cursor_picture_layout(10, 0, 0, 0).is_none());
     }
 }

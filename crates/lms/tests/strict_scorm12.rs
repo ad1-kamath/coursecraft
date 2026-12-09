@@ -190,7 +190,7 @@ fn a1_8_decimal_score_resume_high_water() {
 }
 
 #[test]
-fn a1_9_all_12_question_kinds_through_bridge() {
+fn a1_9_all_question_kinds_through_bridge() {
     let mut course = hello_course();
     let kinds: &[(&str, serde_json::Value, LearnerResponse)] = &[
         (
@@ -337,6 +337,20 @@ fn a1_9_all_12_question_kinds_through_bridge() {
             }),
             LearnerResponse::Text("long answer".into()),
         ),
+        (
+            "q-num",
+            serde_json::json!({
+                "kind": "numeric",
+                "prompt": "Num?",
+                "choices": [],
+                "numeric_answers": [
+                    { "condition": "equal_to", "value": 42.5 },
+                    { "condition": "between", "value": 10, "upper": 20 }
+                ],
+                "points": 10
+            }),
+            LearnerResponse::Text("42.5".into()),
+        ),
     ];
 
     let mut api = StrictScorm12Adapter::from_strict(StrictScorm12::new());
@@ -387,10 +401,19 @@ fn a1_9_all_12_question_kinds_through_bridge() {
 
     assert_eq!(
         api.borrow_mut().lms_get_value("cmi.interactions._count"),
-        "12"
+        "13"
     );
     let snap = api.borrow().snapshot();
     assert_eq!(snap["interactions"][8]["kind"], "performance");
+    // Numeric (index 12): SCORM 1.2 leaves patterns as feedback text, so
+    // both range patterns ride along, the exact one collapsed. (1.2
+    // interactions are write-only, so read them from the snapshot.)
+    assert_eq!(snap["interactions"][12]["kind"], "numeric");
+    assert_eq!(
+        snap["interactions"][12]["correct_responses"],
+        serde_json::json!(["42.5[:]42.5", "10[:]20"])
+    );
+    assert_eq!(snap["interactions"][12]["student_response"], "42.5");
     assert!(
         api.borrow().violations().is_empty(),
         "violations: {:?}",
