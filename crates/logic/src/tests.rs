@@ -12957,6 +12957,7 @@ fn gb_03_course() -> Course {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "s1".into(),
         uid: String::new(),
         title: "Interactive groups".into(),
@@ -13408,6 +13409,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "s1".into(),
         uid: String::new(),
         title: "Keyboard order".into(),
@@ -13780,6 +13782,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "s1".into(),
         uid: String::new(),
         title: "Suspend groups".into(),

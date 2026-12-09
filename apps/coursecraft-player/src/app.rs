@@ -65,6 +65,33 @@ pub fn compute_session_ms(start_ms: f64, now_ms: f64) -> u64 {
     elapsed.floor() as u64
 }
 
+/// The CSS `cursor` for a resolved slide cursor on the web player, or ""
+/// when egui's own cursor handling should stay in charge (no slide cursor,
+/// or the pointer is not over the slide). A picture cursor uses `url()`
+/// with its hotspot and the normal arrow as the built-in fallback.
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+pub fn web_cursor_css(resolved: Option<&coursecraft_render::ResolvedCursor>) -> String {
+    use coursecraft_render::ResolvedCursor;
+    match resolved {
+        None | Some(ResolvedCursor::HoverDefault) => String::new(),
+        Some(ResolvedCursor::Builtin(kind)) => kind.css_keyword().to_owned(),
+        Some(ResolvedCursor::Picture {
+            src,
+            hotspot_x,
+            hotspot_y,
+        }) => {
+            if !coursecraft_course::is_safe_media_path(src) {
+                return "default".to_owned();
+            }
+            format!(
+                "url({}) {hotspot_x} {hotspot_y}, default",
+                coursecraft_course::media_url(src)
+            )
+        }
+    }
+}
+
 /// Active player state holding the runtime, compositor, and effect log.
 pub struct Playing {
     /// Runtime player owning course state.
@@ -255,9 +282,13 @@ impl Playing {
         coursecraft_render::set_render_profile(&ctx, &profile);
         let media_source =
             crate::media::WebMediaSource::with_max_bytes(ctx, profile.web_media_cache_bytes);
+        // The web player shows a custom cursor picture through CSS (see
+        // `apply_web_cursor_css`), so the view must not draw it too.
+        let mut view = SlideView::new();
+        view.set_web_css_cursor(true);
         Self {
             player,
-            view: SlideView::new(),
+            view,
             frame,
             ticker: Ticker::new(),
             swipe_tracker: crate::swipe::SwipeTracker::new(),
@@ -716,6 +747,31 @@ impl Playing {
         let hide = should_hide_dom_overlays(&self.player, &self.frame, self.ended);
         self.media
             .layout_videos_with_visibility(&self.player, &self.view, hide);
+    }
+
+    /// Set the canvas CSS cursor from the slide cursor resolved this frame.
+    ///
+    /// eframe writes its own `cursor` style on the canvas after every
+    /// frame, so a slide cursor is written with `!important`, which that
+    /// plain write cannot replace. With no slide cursor the property is
+    /// removed and egui's hand/arrow handling runs as before.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn apply_web_cursor_css(&self) {
+        use eframe::wasm_bindgen::JsCast as _;
+        let css = web_cursor_css(self.view.last_resolved_cursor());
+        let Some(canvas) = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.get_element_by_id("coursecraft_canvas"))
+            .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+        else {
+            return;
+        };
+        let style = canvas.style();
+        if css.is_empty() {
+            let _ = style.remove_property("cursor");
+        } else {
+            let _ = style.set_property_with_priority("cursor", &css, "important");
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -1239,6 +1295,8 @@ impl eframe::App for PlayerApp {
             }
             State::Playing(ref mut playing) => {
                 playing.show_ui(ui);
+                #[cfg(target_arch = "wasm32")]
+                playing.apply_web_cursor_css();
             }
         }
     }

@@ -47,7 +47,7 @@ Course
 ├─ build_id?        identity of the build being played (omitted when unset; authoring files do not carry it).
 │                   The player sets it from a hash of the package's course.json text; a value in the file pins it.
 ├─ scenes[] {id, title, start_slide?}
-   └─ slides[] {id, uid?, title, duration_ms=5000, background?, background_fill?, transition?, notes?, master?, hide_master_graphics?, revisit=auto, draw?, player?}
+   └─ slides[] {id, uid?, title, duration_ms=5000, background?, background_fill?, transition?, notes?, master?, hide_master_graphics?, cursor?, revisit=auto, draw?, player?}
       ├─ objects[]      base layer, bottom → top (timing, states, entrance?, exit?, motion_paths[])
       ├─ groups[]?      {id, name?, interactive?, initial_state?="normal", focus_order?, description?} (omitted when empty)
       ├─ layers[] {id, name, duration_ms, hide_other_layers=true,   (back → front)
@@ -111,7 +111,7 @@ Colours are `#RRGGBB` or `#RRGGBBAA`. `style.font`, a run's `font` and `theme.fo
 { "type": "button", "label": "Continue", "fill": "#2F6FEB", "style": { "font": "Inter", "size": 20, "color": "#FFFFFF", "bold": true, "align": "center", "valign": "middle" } }
 ```
 
-A state `src` is trimmed of leading and trailing spaces everywhere it is read (drawing, publishing, save, the media list); a blank one is the same as none. Saving a course writes only the media the course references (objects, masters, templates, banks, states, resources, fonts, background audio, the player logo and cover, and web folders); other files are not written. `verify_project_report` reports referenced media missing from a `.ccraft` as `VerifyReport.missing_media`; `verify_project` does not check it, so a save never fails for it.
+A state `src` is trimmed of leading and trailing spaces everywhere it is read (drawing, publishing, save, the media list); a blank one is the same as none. Saving a course writes only the media the course references (objects, masters, templates, banks, states, resources, fonts, background audio, the player logo and cover, slide cursor pictures, and web folders); other files are not written. `verify_project_report` reports referenced media missing from a `.ccraft` as `VerifyReport.missing_media`; `verify_project` does not check it, so a save never fails for it.
 
 Audio and video may set `captions` to a WebVTT file path relative to `media/` (the editor converts an imported SRT file to WebVTT first), for example `"captions": "intro.vtt"`. The path follows the same safe-relative-path rule as `src` and must end in `.vtt` (case-insensitive); validation rejects anything else and names the object. The field is omitted when unset, so existing courses stay byte-identical. Captions are presentational: they are never part of `coursecraft-logic` state and never send inputs.
 
@@ -647,6 +647,21 @@ Validation rules for `Group` records and interactive groups:
 - `slide.set_background` takes `{slide, background?: color|null, fill_style?: FillStyle|null}`,
   at least one of the two. Setting `background` without `fill_style` clears the fill; setting
   only `fill_style` keeps the colour.
+
+### Mouse cursor
+
+A slide may set the mouse cursor shown over it (`cursor`, omitted when unset, so a course without one loads and saves byte-identical). There is no course-wide default cursor; the setting is per slide. It is a built-in kind or a picture:
+
+```json
+{ "cursor": { "type": "builtin", "kind": "crosshair" } }
+{ "cursor": { "type": "picture", "src": "cursors/pointer.png", "hotspot_x": 3, "hotspot_y": 1 } }
+```
+
+- Built-in kinds are `pointer` (the normal arrow), `hand`, `crosshair`, `text`, `help`, `wait`, `not_allowed` and `none` (the pointer is hidden over the slide). Any other kind is rejected when the file loads.
+- A picture cursor names a PNG or SVG under `media/` (`src` follows the same safe-relative-path rule as every other media source; any other extension is a validation error under `cursor/src`). `hotspot_x` and `hotspot_y` are in picture pixels (default 0, at most 8192); every host clamps the hotspot inside the picture it draws (`SlideCursor::clamped_hotspot`).
+- A picture cursor is a media reference (`MediaRole::CursorPicture`, owner `MediaOwner::SlideCursor`), so save, copy between courses and publish keep the file, a missing file is reported like other missing media, and publish never re-encodes it (a re-encode would lose its transparency and move its hotspot). In the native player and the editor Preview the picture is drawn at the pointer at most 64×64 (larger pictures are scaled down, keeping their proportions), with the OS cursor hidden; while it has not loaded yet, the normal arrow shows. The published web player instead passes the picture to the CSS `cursor` (`url("media/…") x y, default`, with the hotspot and the arrow as fallback), so the browser sizes cursor images itself.
+- `slide.update {slide, cursor}` sets it in one undo step; `cursor: null` clears it (back to the normal arrow and the usual hover cursors) and an absent `cursor` keeps it. The editor's Insert › Mouse dialog and the Slide inspector's Mouse cursor row dispatch the same command.
+- Play-time rules (what shows over clickable objects, while dragging, and in Preview) are in [triggers.md](triggers.md#pointer-cursor).
 
 ### Question banks and random draw
 

@@ -107,6 +107,11 @@ pub(crate) enum Kind {
 
 /// The kind a role is re-encoded as; `None` for roles that always ship as they are.
 pub(crate) fn kind_of(role: MediaRole) -> Option<Kind> {
+    // A cursor picture always ships as it is: re-encoding it (to JPEG, or
+    // at another size) would lose its transparency and move its hotspot.
+    if role == MediaRole::CursorPicture {
+        return None;
+    }
     if role.is_player_image() || matches!(role, MediaRole::PlayerLogo | MediaRole::PlayerCover) {
         Some(Kind::Picture)
     } else {

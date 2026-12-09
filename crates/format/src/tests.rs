@@ -21,6 +21,7 @@ fn minimal_course(title: &str) -> Course {
             slides: vec![Slide {
                 hide_from_menu: false,
                 hide_master_graphics: false,
+                cursor: None,
                 id: "slide1".into(),
                 uid: String::new(),
                 title: "Slide 1".into(),

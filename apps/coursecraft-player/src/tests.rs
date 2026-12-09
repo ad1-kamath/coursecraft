@@ -6,7 +6,9 @@ use coursecraft_course::Course;
 use coursecraft_lms::{ReportingStandard, Standard, reporting_from_marker};
 use coursecraft_logic::{Effect, Input};
 
-use crate::app::{Playing, capped_push_log, compute_session_ms, format_issues, push_log_entry};
+use crate::app::{
+    Playing, capped_push_log, compute_session_ms, format_issues, push_log_entry, web_cursor_css,
+};
 use crate::load::{learner_name_from_query, parse_args, parse_course};
 
 #[test]
@@ -3107,4 +3109,71 @@ fn m74_s2_player_app_next_slide_starts_at_zero() {
         Some("s1")
     );
     assert_eq!(playing.player.seek_info().elapsed_ms, saved_s1_ms);
+}
+
+#[test]
+fn web_cursor_css_maps_resolved_cursors() {
+    use coursecraft_course::BuiltinCursor;
+    use coursecraft_render::ResolvedCursor;
+
+    // No slide cursor (or pointer off the slide): egui keeps charge.
+    assert_eq!(web_cursor_css(None), "");
+    assert_eq!(web_cursor_css(Some(&ResolvedCursor::HoverDefault)), "");
+    // Built-ins map to their CSS keywords.
+    assert_eq!(
+        web_cursor_css(Some(&ResolvedCursor::Builtin(BuiltinCursor::Crosshair))),
+        "crosshair"
+    );
+    assert_eq!(
+        web_cursor_css(Some(&ResolvedCursor::Builtin(BuiltinCursor::Hand))),
+        "pointer"
+    );
+    assert_eq!(
+        web_cursor_css(Some(&ResolvedCursor::Builtin(BuiltinCursor::None))),
+        "none"
+    );
+    assert_eq!(
+        web_cursor_css(Some(&ResolvedCursor::Builtin(BuiltinCursor::NotAllowed))),
+        "not-allowed"
+    );
+    // A picture becomes url() with its hotspot and the default fallback.
+    assert_eq!(
+        web_cursor_css(Some(&ResolvedCursor::Picture {
+            src: "cursors/my pointer.png".into(),
+            hotspot_x: 3,
+            hotspot_y: 1,
+        })),
+        "url(media/cursors/my%20pointer.png) 3 1, default"
+    );
+    // An unsafe path never reaches CSS.
+    assert_eq!(
+        web_cursor_css(Some(&ResolvedCursor::Picture {
+            src: "../evil.png".into(),
+            hotspot_x: 0,
+            hotspot_y: 0,
+        })),
+        "default"
+    );
+}
+
+#[test]
+fn web_cursor_css_agrees_with_resolve_cursor() {
+    use coursecraft_course::{BuiltinCursor, SlideCursor};
+    use coursecraft_render::{ResolvedCursor, resolve_cursor};
+
+    let picture = SlideCursor::Picture {
+        src: "p.png".into(),
+        hotspot_x: 1,
+        hotspot_y: 2,
+    };
+    // Clickable wins the hand (CSS `pointer`) over the picture...
+    let resolved = resolve_cursor(Some(&picture), true);
+    assert_eq!(resolved, ResolvedCursor::Builtin(BuiltinCursor::Hand));
+    assert_eq!(web_cursor_css(Some(&resolved)), "pointer");
+    // ...except a hidden cursor stays hidden.
+    let hidden = SlideCursor::Builtin {
+        kind: BuiltinCursor::None,
+    };
+    let resolved = resolve_cursor(Some(&hidden), true);
+    assert_eq!(web_cursor_css(Some(&resolved)), "none");
 }

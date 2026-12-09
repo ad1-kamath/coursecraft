@@ -42,6 +42,7 @@ pub mod course_map_view;
 pub mod course_report_ui;
 pub mod course_settings;
 pub mod crop;
+pub mod cursor_dialog;
 pub mod dialog;
 pub mod document;
 pub mod elevenlabs;
@@ -299,6 +300,8 @@ mod m39_l_triggers_layers_tests;
 mod m39_p_paste_focus_tests;
 #[cfg(test)]
 mod m39_t_text_tests;
+#[cfg(test)]
+mod m41_cursor_tests;
 
 #[cfg(test)]
 mod m42_anim_panels_tests;
@@ -2322,6 +2325,51 @@ impl Editor {
                 self.set_status(
                     "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
                 );
+            }
+            if let Some(shrunk) = shrunk.as_ref() {
+                self.note_shrunk_picture(file_name, shrunk);
+            }
+            return Some(src);
+        }
+
+        if let Some(PendingImagePick::SlideCursor { slide: slide_id }) = pending_pick {
+            let slide_exists = self.session.course.play_slide(&slide_id).is_some();
+            if !slide_exists {
+                return None;
+            }
+            let src = sanitize_media_src(file_name, &self.media);
+            // Keep the hotspot when the same picture is re-imported.
+            let (hotspot_x, hotspot_y) = self
+                .session
+                .course
+                .play_slide(&slide_id)
+                .and_then(|slide| slide.cursor.as_ref())
+                .and_then(|cursor| match cursor {
+                    coursecraft_course::SlideCursor::Picture {
+                        src: current,
+                        hotspot_x,
+                        hotspot_y,
+                    } if *current == src => Some((*hotspot_x, *hotspot_y)),
+                    _ => None,
+                })
+                .unwrap_or((0, 0));
+            let arc_bytes: std::sync::Arc<[u8]> = bytes.into();
+            self.media.push(src.clone(), arc_bytes);
+            if self
+                .run(
+                    "slide.update",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "cursor": {
+                            "type": "picture", "src": src,
+                            "hotspot_x": hotspot_x, "hotspot_y": hotspot_y,
+                        },
+                    }),
+                )
+                .is_none()
+            {
+                self.media.retain(|(name, _)| name != &src);
+                return None;
             }
             if let Some(shrunk) = shrunk.as_ref() {
                 self.note_shrunk_picture(file_name, shrunk);
@@ -4485,6 +4533,9 @@ impl Editor {
 
         // Insert ▸ Web object dialog.
         web_insert::show_web_insert_window(self, ui.ctx(), &mut requests);
+
+        // Insert ▸ Mouse dialog.
+        cursor_dialog::show_cursor_window(self, ui.ctx(), &mut requests);
 
         // Insert ▸ Symbol and Reference windows.
         insert_text::show_symbol_window(self, ui.ctx());

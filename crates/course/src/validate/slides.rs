@@ -9,6 +9,50 @@ use super::questions::check_question;
 use super::triggers::check_trigger;
 use super::{Ctx, valid_name};
 
+/// A picture cursor names a safe PNG or SVG under `media/`; a built-in
+/// cursor needs no check (serde rejects unknown kinds). The hotspot is in
+/// picture pixels and is clamped inside the picture by the hosts that draw
+/// it, so validation only bounds it to the largest picture the decoder
+/// accepts on a side.
+fn check_cursor(cx: &mut Ctx<'_>, slide: &Slide) {
+    let Some(cursor) = &slide.cursor else { return };
+    let crate::SlideCursor::Picture {
+        src,
+        hotspot_x,
+        hotspot_y,
+    } = cursor
+    else {
+        return;
+    };
+    cx.with_field("cursor", |cx| {
+        if src.trim().is_empty() {
+            cx.err_at("src", "cursor picture path is empty");
+        } else if !crate::is_safe_media_path(src) {
+            cx.err_at(
+                "src",
+                format!("cursor picture path {src:?} is not a safe relative media path"),
+            );
+        } else {
+            let extension = src
+                .rsplit_once('.')
+                .map(|(_, ext)| ext.to_ascii_lowercase())
+                .unwrap_or_default();
+            if !matches!(extension.as_str(), "png" | "svg") {
+                cx.err_at(
+                    "src",
+                    format!("cursor picture {src:?} must be a PNG or SVG"),
+                );
+            }
+        }
+        if *hotspot_x > 8192 || *hotspot_y > 8192 {
+            cx.err_at(
+                "hotspot",
+                "cursor hotspot must be within the picture (at most 8192 px)",
+            );
+        }
+    });
+}
+
 pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     if slide.duration_ms > crate::MAX_TIMELINE_DURATION_MS {
         cx.err_at(
@@ -30,6 +74,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     if let Some(ref fill) = slide.background_fill {
         check_fill_style_at(cx, "background_fill", fill);
     }
+    check_cursor(cx, slide);
     if let Some(ref tr) = slide.transition {
         if tr.duration_ms == 0 || tr.duration_ms > 60000 {
             cx.err_at(
@@ -516,6 +561,7 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
     if let Some(ref fill) = master.background_fill {
         check_fill_style_at(cx, "background_fill", fill);
     }
+    check_cursor(cx, master);
     if cx.should_stop() {
         return;
     }

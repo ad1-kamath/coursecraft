@@ -1407,6 +1407,107 @@ pub struct Slide {
     /// picture) still applies. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_master_graphics: bool,
+    /// The mouse cursor over this slide, when the author set one. `None` is
+    /// the normal arrow (and the hand over clickable objects). Omitted when
+    /// unset, so existing courses stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<SlideCursor>,
+}
+
+/// A picture cursor is drawn at most this many pixels across (scaled down
+/// when larger) in the native player and Preview.
+pub const CURSOR_MAX_DRAW_PX: u32 = 64;
+
+/// The mouse cursor shown over a slide.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SlideCursor {
+    /// A built-in cursor kind.
+    Builtin {
+        /// Which built-in cursor.
+        kind: BuiltinCursor,
+    },
+    /// A picture from the course media (PNG or SVG), with its hotspot in
+    /// picture pixels. The hotspot is clamped inside the picture by every
+    /// host that draws it.
+    Picture {
+        /// Safe relative path under `media/`, ending in `.png` or `.svg`.
+        src: String,
+        /// Hotspot x in picture pixels (default 0).
+        #[serde(default)]
+        hotspot_x: u32,
+        /// Hotspot y in picture pixels (default 0).
+        #[serde(default)]
+        hotspot_y: u32,
+    },
+}
+
+impl SlideCursor {
+    /// The media path of a picture cursor, if this is one.
+    #[must_use]
+    pub fn picture_src(&self) -> Option<&str> {
+        match self {
+            Self::Builtin { .. } => None,
+            Self::Picture { src, .. } => Some(src),
+        }
+    }
+
+    /// The hotspot clamped inside a picture of `w` by `h` pixels. A zero
+    /// dimension clamps that axis to 0.
+    #[must_use]
+    pub fn clamped_hotspot(&self, w: u32, h: u32) -> (u32, u32) {
+        match self {
+            Self::Builtin { .. } => (0, 0),
+            Self::Picture {
+                hotspot_x,
+                hotspot_y,
+                ..
+            } => (
+                (*hotspot_x).min(w.saturating_sub(1)),
+                (*hotspot_y).min(h.saturating_sub(1)),
+            ),
+        }
+    }
+}
+
+/// A built-in mouse cursor kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BuiltinCursor {
+    /// The normal arrow.
+    #[default]
+    Pointer,
+    /// The pointing hand.
+    Hand,
+    /// A crosshair.
+    Crosshair,
+    /// The text (I-beam) cursor.
+    Text,
+    /// A help cursor (`?`).
+    Help,
+    /// A waiting cursor.
+    Wait,
+    /// A not-allowed cursor.
+    NotAllowed,
+    /// No cursor at all: the pointer is hidden over the slide.
+    None,
+}
+
+impl BuiltinCursor {
+    /// The CSS `cursor` keyword for this kind.
+    #[must_use]
+    pub const fn css_keyword(self) -> &'static str {
+        match self {
+            Self::Pointer => "default",
+            Self::Hand => "pointer",
+            Self::Crosshair => "crosshair",
+            Self::Text => "text",
+            Self::Help => "help",
+            Self::Wait => "wait",
+            Self::NotAllowed => "not-allowed",
+            Self::None => "none",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
