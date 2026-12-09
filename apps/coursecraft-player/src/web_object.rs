@@ -18,7 +18,43 @@ struct WebFrame {
     sandbox: Option<&'static str>,
     allow: Option<&'static str>,
     is_pdf: bool,
+    card: Option<VideoCard>,
     pdf_link: Option<web_sys::HtmlElement>,
+}
+
+/// What a video embed shows instead of the iframe when the course is opened
+/// from disk (`file:`), where no referrer exists and the video host refuses it.
+#[derive(Clone, PartialEq, Eq)]
+struct VideoCard {
+    watch_url: String,
+    thumbnail: Option<String>,
+    notice: String,
+    label: String,
+}
+
+fn video_card(course: &Course, src: &str) -> Option<VideoCard> {
+    let on_disk = web_sys::window()
+        .and_then(|window| window.location().protocol().ok())
+        .is_some_and(|protocol| protocol == "file:");
+    if !on_disk {
+        return None;
+    }
+    let host = coursecraft_course::video_host(src)?;
+    let watch_url = coursecraft_course::video_watch_url(src)?;
+    let (label_key, thumbnail) = match host {
+        coursecraft_course::VideoHost::YouTube => (
+            "watchOnYouTube",
+            coursecraft_course::youtube_embed_id(src)
+                .map(|id| format!("https://img.youtube.com/vi/{id}/hqdefault.jpg")),
+        ),
+        coursecraft_course::VideoHost::Vimeo => ("watchOnVimeo", None),
+    };
+    Some(VideoCard {
+        watch_url,
+        thumbnail,
+        notice: course.chrome_string("videoFileNotice").to_owned(),
+        label: course.chrome_string(label_key).to_owned(),
+    })
 }
 
 struct WebFrameSpec {
@@ -28,6 +64,7 @@ struct WebFrameSpec {
     sandbox: Option<&'static str>,
     allow: Option<&'static str>,
     is_pdf: bool,
+    card: Option<VideoCard>,
 }
 
 /// One iframe per visible web object on the current slide, keyed by `(slide_id, object_id)`.
@@ -93,6 +130,7 @@ impl WebObjects {
                     let sandbox = crate::web_object_sandbox(source, *trusted, *single_file);
                     let allow = crate::web_object_allow(source);
                     let is_pdf = crate::web_object_is_pdf(source);
+                    let card = video_card(player.course(), &src);
                     current.push(WebFrameSpec {
                         key: crate::web_object_key(&slide.id, &object.id),
                         src,
@@ -100,6 +138,7 @@ impl WebObjects {
                         sandbox,
                         allow,
                         is_pdf,
+                        card,
                     });
                 }
             }
@@ -144,6 +183,7 @@ impl WebObjects {
             sandbox,
             allow,
             is_pdf,
+            card,
         } in current
         {
             let needs_frame = self.frames.get(&key).is_none_or(|frame| {
@@ -151,6 +191,7 @@ impl WebObjects {
                     || frame.sandbox != sandbox
                     || frame.allow != allow
                     || frame.is_pdf != is_pdf
+                    || frame.card != card
             });
             if needs_frame {
                 if let Some(old) = self.frames.remove(&key) {
@@ -159,7 +200,7 @@ impl WebObjects {
                         remove(&link);
                     }
                 }
-                if let Some(frame) = create_frame(&src, &title, sandbox, allow, is_pdf) {
+                if let Some(frame) = create_frame(&src, &title, sandbox, allow, is_pdf, card) {
                     self.frames.insert(key.clone(), frame);
                 } else {
                     continue;
@@ -196,8 +237,21 @@ fn create_frame(
     sandbox: Option<&'static str>,
     allow: Option<&'static str>,
     is_pdf: bool,
+    card: Option<VideoCard>,
 ) -> Option<WebFrame> {
     let document = web_sys::window()?.document()?;
+    if let Some(video) = card {
+        let element = create_video_card(&document, &video, src, title)?;
+        return Some(WebFrame {
+            element,
+            source: src.to_owned(),
+            sandbox,
+            allow,
+            is_pdf,
+            card: Some(video),
+            pdf_link: None,
+        });
+    }
     let element = document
         .create_element("iframe")
         .ok()?
@@ -217,7 +271,10 @@ fn create_frame(
         let _ = element.set_attribute("allow", allow_value);
         let _ = element.set_attribute("allowfullscreen", "");
     }
-    let _ = element.set_attribute("referrerpolicy", "no-referrer");
+    let _ = element.set_attribute(
+        "referrerpolicy",
+        coursecraft_course::embed_referrer_policy(src),
+    );
     let _ = element.set_attribute("loading", "lazy");
     let _ = element.set_attribute("title", title);
     document.body()?.append_child(&element).ok()?;
@@ -232,8 +289,74 @@ fn create_frame(
         sandbox,
         allow,
         is_pdf,
+        card: None,
         pdf_link,
     })
+}
+
+/// The disk-mode stand-in for a video embed: thumbnail, a short line and a
+/// link to the normal watch page.
+fn create_video_card(
+    document: &web_sys::Document,
+    card: &VideoCard,
+    src: &str,
+    title: &str,
+) -> Option<web_sys::HtmlElement> {
+    let make = |tag: &str| {
+        document
+            .create_element(tag)
+            .ok()
+            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+    };
+    let element = make("div")?;
+    let style = element.style();
+    let _ = style.set_property("position", "absolute");
+    let _ = style.set_property("z-index", "10");
+    let _ = style.set_property("display", "none");
+    let _ = style.set_property("box-sizing", "border-box");
+    let _ = style.set_property("overflow", "hidden");
+    let _ = style.set_property("background", "#111111");
+    if let Some(thumb) = &card.thumbnail {
+        let _ = style.set_property("background-image", &format!("url('{thumb}')"));
+        let _ = style.set_property("background-size", "cover");
+        let _ = style.set_property("background-position", "center");
+    }
+    let _ = element.set_attribute("role", "group");
+    let _ = element.set_attribute("aria-label", title);
+    let _ = element.set_attribute("data-video-source", src);
+    let overlay = make("div")?;
+    let overlay_style = overlay.style();
+    let _ = overlay_style.set_property("position", "absolute");
+    let _ = overlay_style.set_property("inset", "0");
+    let _ = overlay_style.set_property("display", "flex");
+    let _ = overlay_style.set_property("flex-direction", "column");
+    let _ = overlay_style.set_property("align-items", "center");
+    let _ = overlay_style.set_property("justify-content", "center");
+    let _ = overlay_style.set_property("gap", "12px");
+    let _ = overlay_style.set_property("padding", "16px");
+    let _ = overlay_style.set_property("text-align", "center");
+    let _ = overlay_style.set_property("background", "rgba(0, 0, 0, 0.62)");
+    let _ = overlay_style.set_property("color", "#FFFFFF");
+    let _ = overlay_style.set_property("font", "14px/1.4 system-ui, sans-serif");
+    let notice = make("div")?;
+    notice.set_text_content(Some(&card.notice));
+    let link = make("a")?;
+    let _ = link.set_attribute("href", &card.watch_url);
+    let _ = link.set_attribute("target", "_blank");
+    let _ = link.set_attribute("rel", "noopener noreferrer");
+    link.set_text_content(Some(&card.label));
+    let link_style = link.style();
+    let _ = link_style.set_property("padding", "8px 16px");
+    let _ = link_style.set_property("border-radius", "6px");
+    let _ = link_style.set_property("background", "#FFFFFF");
+    let _ = link_style.set_property("color", "#1a56db");
+    let _ = link_style.set_property("font-weight", "600");
+    let _ = link_style.set_property("text-decoration", "none");
+    overlay.append_child(&notice).ok()?;
+    overlay.append_child(&link).ok()?;
+    element.append_child(&overlay).ok()?;
+    document.body()?.append_child(&element).ok()?;
+    Some(element)
 }
 
 fn create_pdf_link(document: &web_sys::Document, src: &str) -> Option<web_sys::HtmlElement> {

@@ -30,6 +30,100 @@ pub fn normalize_web_url(input: &str) -> Option<String> {
     is_valid_web_url(&out).then_some(out)
 }
 
+/// The video host a web-object address points at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoHost {
+    /// `youtube.com` or `youtube-nocookie.com` (and their `www.` forms).
+    YouTube,
+    /// `vimeo.com` or `player.vimeo.com`.
+    Vimeo,
+}
+
+/// Splits an `https://` address into its lowercase host and the path, query and
+/// fragment that follow. A host with user info or a port is not recognised.
+fn split_https_host(url: &str) -> Option<(String, &str)> {
+    let rest = strip_https_prefix(url.trim())?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    if authority.is_empty() || authority.contains(['@', ':']) {
+        return None;
+    }
+    Some((authority.to_ascii_lowercase(), tail))
+}
+
+/// Which known video host `url` points at, matching the exact host names only
+/// (look-alikes such as `youtube.com.evil.test` are not video hosts).
+#[must_use]
+pub fn video_host(url: &str) -> Option<VideoHost> {
+    let (host, _) = split_https_host(url)?;
+    match host.as_str() {
+        "youtube.com" | "www.youtube.com" | "youtube-nocookie.com" | "www.youtube-nocookie.com" => {
+            Some(VideoHost::YouTube)
+        }
+        "vimeo.com" | "www.vimeo.com" | "player.vimeo.com" => Some(VideoHost::Vimeo),
+        _ => None,
+    }
+}
+
+/// The `referrerpolicy` the player gives a web-object iframe. Video hosts need
+/// to see where they are embedded (YouTube refuses embeds with no referrer), so
+/// they get `strict-origin-when-cross-origin`; every other address keeps
+/// `no-referrer`.
+#[must_use]
+pub fn embed_referrer_policy(url: &str) -> &'static str {
+    if video_host(url).is_some() {
+        "strict-origin-when-cross-origin"
+    } else {
+        "no-referrer"
+    }
+}
+
+/// The YouTube video id of an embed address (`/embed/<id>`), if it has one.
+#[must_use]
+pub fn youtube_embed_id(url: &str) -> Option<String> {
+    if video_host(url) != Some(VideoHost::YouTube) {
+        return None;
+    }
+    let (_, tail) = split_https_host(url)?;
+    let path = tail.split(['?', '#']).next()?;
+    let id = path.strip_prefix("/embed/")?.split('/').next()?;
+    (is_valid_youtube_id(id) && !id.eq_ignore_ascii_case("videoseries")).then(|| id.to_owned())
+}
+
+/// The normal watch page for a video embed address, used when the embed cannot
+/// play (a course opened from disk has no referrer). `None` for anything that
+/// is not a recognised YouTube or Vimeo embed.
+#[must_use]
+pub fn video_watch_url(embed_url: &str) -> Option<String> {
+    let (host, tail) = split_https_host(embed_url)?;
+    match video_host(embed_url)? {
+        VideoHost::YouTube => {
+            let id = youtube_embed_id(embed_url)?;
+            let query = tail
+                .split_once('?')
+                .map(|(_, q)| q.split('#').next().unwrap_or(q));
+            let start = query
+                .and_then(|q| find_query_param(q, "start"))
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|&s| s > 0);
+            Some(match start {
+                Some(s) => format!("https://www.youtube.com/watch?v={id}&t={s}s"),
+                None => format!("https://www.youtube.com/watch?v={id}"),
+            })
+        }
+        VideoHost::Vimeo => {
+            let path = tail.split(['?', '#']).next()?;
+            let id = if host == "player.vimeo.com" {
+                path.strip_prefix("/video/")?.split('/').next()?
+            } else {
+                path.strip_prefix('/')?.split('/').next()?
+            };
+            (!id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| format!("https://vimeo.com/{id}"))
+        }
+    }
+}
+
 fn contains_ascii_ignore_case(haystack: &str, needle: &str) -> bool {
     let h = haystack.as_bytes();
     let n = needle.as_bytes();

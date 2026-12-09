@@ -128,6 +128,12 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("webObject", "Web object"),
     ("animation", "Animation"),
     ("scrollPanel", "Scroll panel"),
+    (
+        "videoFileNotice",
+        "This video plays when the course runs from an LMS, a web server or Preview in browser.",
+    ),
+    ("watchOnYouTube", "Watch on YouTube"),
+    ("watchOnVimeo", "Watch on Vimeo"),
 ];
 
 /// Look up the English default for a player chrome string key in [`CHROME_STRINGS`].

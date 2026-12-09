@@ -10872,3 +10872,80 @@ fn static_checks_count_master_triggers() {
     );
     assert!(errors(&c).is_empty(), "{:?}", errors(&c));
 }
+
+#[test]
+fn m87_s1_embed_referrer_policy_video_hosts_only() {
+    let send = "strict-origin-when-cross-origin";
+    for url in [
+        "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+        "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90",
+        "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        "https://youtube.com/embed/dQw4w9WgXcQ",
+        "https://youtube-nocookie.com/embed/dQw4w9WgXcQ",
+        "https://player.vimeo.com/video/123456789",
+        "https://vimeo.com/123456789",
+        "HTTPS://WWW.YouTube.com/embed/abc",
+    ] {
+        assert_eq!(crate::embed_referrer_policy(url), send, "{url}");
+    }
+    for url in [
+        "https://example.com/page",
+        "https://youtube.com.evil.test/embed/dQw4w9WgXcQ",
+        "https://evil.test/youtube.com/embed/dQw4w9WgXcQ",
+        "https://notyoutube.com/embed/x",
+        "https://youtube.com@evil.test/embed/x",
+        "https://vimeo.com.evil.test/123",
+        "https://drive.google.com/file/d/abc/preview",
+        "http://www.youtube.com/embed/x",
+        "",
+    ] {
+        assert_eq!(crate::embed_referrer_policy(url), "no-referrer", "{url}");
+    }
+}
+
+#[test]
+fn m87_s1_video_watch_url_maps_embeds_to_watch_pages() {
+    assert_eq!(
+        crate::video_watch_url("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ").as_deref(),
+        Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    );
+    assert_eq!(
+        crate::video_watch_url("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90")
+            .as_deref(),
+        Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s")
+    );
+    assert_eq!(
+        crate::video_watch_url("https://www.youtube.com/embed/dQw4w9WgXcQ?start=0").as_deref(),
+        Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    );
+    assert_eq!(
+        crate::video_watch_url("https://player.vimeo.com/video/123456789").as_deref(),
+        Some("https://vimeo.com/123456789")
+    );
+    assert_eq!(
+        crate::youtube_embed_id("https://www.youtube-nocookie.com/embed/abc_-1?start=3").as_deref(),
+        Some("abc_-1")
+    );
+    assert_eq!(
+        crate::youtube_embed_id("https://player.vimeo.com/video/1"),
+        None
+    );
+    for url in [
+        "https://example.com/embed/abc",
+        "https://youtube.com.evil.test/embed/abc",
+        "https://www.youtube.com/embed/videoseries?list=PL1",
+        "https://www.youtube.com/watch?v=abc",
+        "https://player.vimeo.com/video/abc",
+        "https://player.vimeo.com/other/12",
+        "not a url",
+    ] {
+        assert_eq!(crate::video_watch_url(url), None, "{url}");
+    }
+}
+
+#[test]
+fn m87_s1_video_chrome_strings_have_defaults() {
+    for key in ["videoFileNotice", "watchOnYouTube", "watchOnVimeo"] {
+        assert!(crate::chrome_string_default(key).is_some(), "{key}");
+    }
+}
