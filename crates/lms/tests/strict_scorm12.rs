@@ -405,13 +405,13 @@ fn a1_9_all_question_kinds_through_bridge() {
     );
     let snap = api.borrow().snapshot();
     assert_eq!(snap["interactions"][8]["kind"], "performance");
-    // Numeric (index 12): SCORM 1.2 leaves patterns as feedback text, so
-    // both range patterns ride along, the exact one collapsed. (1.2
+    // Numeric (index 12): a SCORM 1.2 pattern is a plain decimal, so the
+    // exact answer is written as `42.5` and the range is left out. (1.2
     // interactions are write-only, so read them from the snapshot.)
     assert_eq!(snap["interactions"][12]["kind"], "numeric");
     assert_eq!(
         snap["interactions"][12]["correct_responses"],
-        serde_json::json!(["42.5[:]42.5", "10[:]20"])
+        serde_json::json!(["42.5"])
     );
     assert_eq!(snap["interactions"][12]["student_response"], "42.5");
     assert!(

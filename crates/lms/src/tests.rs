@@ -1998,20 +1998,14 @@ fn numeric_writes_scorm2004_and_scorm12_interactions() {
         api.store
             .get("cmi.interactions.0.correct_responses.0.pattern")
             .map(String::as_str),
-        Some("10[:]20")
+        Some("42.5")
     );
-    // SCORM 1.2 keeps up to five numeric patterns (feedback text there).
-    assert_eq!(
-        api.store
-            .get("cmi.interactions.0.correct_responses.1.pattern")
-            .map(String::as_str),
-        Some("5[:]")
-    );
-    assert_eq!(
-        api.store
-            .get("cmi.interactions.0.correct_responses.2.pattern")
-            .map(String::as_str),
-        Some("42.5[:]42.5")
+    // A SCORM 1.2 pattern is a plain decimal: only the exact answer is
+    // written (as `42.5`); the range and the open range are left out.
+    assert!(
+        !api.store
+            .contains_key("cmi.interactions.0.correct_responses.1.pattern"),
+        "SCORM 1.2 numeric writes only exact values"
     );
     assert_eq!(
         api.store

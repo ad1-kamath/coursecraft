@@ -334,7 +334,22 @@ impl CmiMapping {
         // with more blanks reports its first ones); see `cap_fill_in_items`.
         let cap_items =
             self.standard == Standard::Scorm2004 && record.kind == InteractionKind::FillIn;
-        for (m, correct) in record.correct.iter().take(cap).enumerate() {
+        // A SCORM 1.2 numeric pattern is a plain decimal (CMIDecimal): it has
+        // no range syntax, so an exact answer (`42[:]42`) is written as `42`
+        // and a true range, greater/less than or other answers are left out.
+        let scorm12_numeric: Vec<Response>;
+        let correct_list: &[Response] =
+            if self.standard == Standard::Scorm12 && record.kind == InteractionKind::Numeric {
+                scorm12_numeric = record
+                    .correct
+                    .iter()
+                    .filter_map(scorm12_numeric_pattern)
+                    .collect();
+                &scorm12_numeric
+            } else {
+                &record.correct
+            };
+        for (m, correct) in correct_list.iter().take(cap).enumerate() {
             let capped = if cap_items {
                 cap_fill_in_items(correct)
             } else {
@@ -1107,4 +1122,22 @@ fn set_cmi(api: &mut impl CmiApi, key: &str, val: &str, warnings: &mut Vec<Strin
     if !api.set_value(key, val) {
         warnings.push(format!("set_value {key} failed: {}", api.last_error()));
     }
+}
+
+/// The SCORM 1.2 form of a numeric correct pattern: an exact value
+/// (`v[:]v`, or a bare number) as a plain decimal, anything else `None`.
+fn scorm12_numeric_pattern(response: &Response) -> Option<Response> {
+    let Response::Text(text) = response else {
+        return None;
+    };
+    let value = match text.split_once("[:]") {
+        Some((low, high)) if low == high => low,
+        Some(_) => return None,
+        None => text.as_str(),
+    };
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|_| Response::Text(value.to_owned()))
 }
