@@ -279,6 +279,7 @@ pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
     let new = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: id.clone(),
         uid: String::new(),
         title,
@@ -352,6 +353,36 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
     let notes = notes.map(|n| text(C, n, "notes")).transpose()?;
     let hide_from_menu: Option<bool> = opt(C, p, "hide_from_menu")?;
     let hide_master_graphics: Option<bool> = opt(C, p, "hide_master_graphics")?;
+    // `cursor`: absent keeps it, `null` clears it, a value sets it (one undo step).
+    let cursor: Option<Option<coursecraft_course::SlideCursor>> = match obj(C, p)?.get("cursor") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(value) => {
+            let parsed: coursecraft_course::SlideCursor = serde_json::from_value(value.clone())
+                .map_err(|e| bad(C, format!("`cursor`: {e}")))?;
+            if let coursecraft_course::SlideCursor::Picture {
+                src,
+                hotspot_x,
+                hotspot_y,
+            } = &parsed
+            {
+                if src.trim().is_empty() || !coursecraft_course::is_safe_media_path(src) {
+                    return Err(bad(C, "`cursor.src`: not a safe media path"));
+                }
+                let extension = src
+                    .rsplit_once('.')
+                    .map(|(_, ext)| ext.to_ascii_lowercase())
+                    .unwrap_or_default();
+                if !matches!(extension.as_str(), "png" | "svg") {
+                    return Err(bad(C, "`cursor.src`: must be a PNG or SVG picture"));
+                }
+                if *hotspot_x > 8192 || *hotspot_y > 8192 {
+                    return Err(bad(C, "`cursor`: hotspot is outside the picture"));
+                }
+            }
+            Some(Some(parsed))
+        }
+    };
     if hide_master_graphics.is_some() {
         // Hiding is per using slide: the slide must name a master that exists.
         let target = s
@@ -371,6 +402,9 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     let slide = slide_mut(s, &sid)?;
+    if let Some(value) = cursor {
+        slide.cursor = value;
+    }
     if let Some(hide) = hide_master_graphics {
         slide.hide_master_graphics = hide;
     }
@@ -703,6 +737,7 @@ pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
     s.course.masters.push(Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: id.clone(),
         uid: String::new(),
         title,
@@ -1313,6 +1348,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: id.clone(),
         uid: String::new(),
         title: bank_title,
@@ -1850,6 +1886,7 @@ fn outline_slide(
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: id.to_owned(),
         uid: String::new(),
         title: os.title.clone(),
@@ -2882,6 +2919,7 @@ fn build_results_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: id.to_owned(),
         uid: String::new(),
         title: "Results".to_owned(),
@@ -3132,6 +3170,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let mut slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: id.to_owned(),
         uid: String::new(),
         title: "Certificate".to_owned(),

@@ -2747,6 +2747,7 @@ fn describe_covers_all_action_and_event_variants() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "s1".to_owned(),
         uid: String::new(),
         title: "Slide 1".to_owned(),

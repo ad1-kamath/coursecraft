@@ -18,14 +18,14 @@
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
-| Interactivity | 17 | 3 | 2 | 0 |
+| Interactivity | 18 | 3 | 1 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 27 | 2 | 0 | 2 |
 | Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **200** | **29** | **15** | **12** |
+| **Total** | **201** | **29** | **14** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -185,7 +185,7 @@ Counted from the tables below; recount when a row changes.
 | Copy and paste triggers | `triggers.rs` | ✅ | — |
 | Trigger dialog (Action / When / Conditions form) | inline editor | 🟡 | M38 |
 | Built-in states for every input | M29 | 🟡 check the 5 button states | M40 |
-| Custom mouse cursor | — | ⛔ | M41 |
+| Custom mouse cursor | `slide.update` `{cursor}`: Insert › Mouse dialog (`cursor_dialog.rs`) and the Slide Properties Mouse cursor row; built-in kinds (including Hidden) or a PNG/SVG picture with a clickable hotspot, drawn at most 64×64 in the native player and Preview (hand over clickable objects unless Hidden), and as a CSS `url()` cursor with a built-in fallback in the published web player (`docs/spec/triggers.md` › Pointer cursor) | ✅ | M41 |
 | Convert slide to custom question | — | ⛔ | M41 |
 | Scale in object states | States tab override bar › Scale (10 to 500 %, Reset) through `object.patch_state` `{scale}`; the object and its state extras grow or shrink about the centre, text follows, the scaled frame takes hits, and a shrinking hover keeps its hold (`docs/spec/triggers.md` › State scale) | ✅ | M87 |
 | Smooth state changes | States tab › state edit bar › Transition (Instant, 0.1 s, 0.2 s, 0.3 s, 0.5 s) through `object.set_state_transition`; scale, rotation, opacity and flat fill ease with an ease-out curve, hover and press included, instant under reduced motion (`coursecraft_logic::state_tween`) | ✅ | M87 |

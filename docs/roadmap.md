@@ -475,6 +475,7 @@ swipe gestures (editor and player), custom mouse cursor, convert slide to custom
 form view, feedback and scoring by choice, media per choice and feedback.
 
 Built:
+- Custom mouse cursor: `Slide.cursor` (a built-in kind — pointer, hand, crosshair, text, help, wait, not-allowed or hidden — or a PNG/SVG picture with a hotspot), set or cleared by `slide.update {cursor}` in one undo step; the native player and Preview draw the picture at most 64×64 at the pointer (hand over clickable objects, unless the cursor is Hidden) and the published web player uses a CSS `url()` cursor with a built-in fallback, publishing the picture like other media; Insert › Mouse dialog (built-ins, pick from media or import, clickable hotspot picker) and a Mouse cursor row in Slide Properties.
 - Hide background graphics: `hide_master_graphics` on a slide (set by `slide.update {hide_master_graphics}`, one undo step), the Design ribbon and Slide inspector checkboxes (disabled with a reason when the slide has no master), the master's background still applying while its objects and its object triggers leave the slide (slide-level master triggers still play), and PowerPoint `showMasterSp="0"` importing as hiding.
 - Start section: `scene.start_slide` (set or cleared by `scene.update {start_slide}`), the player
   landing on it when a scene is entered from outside (jump to scene, Next across the

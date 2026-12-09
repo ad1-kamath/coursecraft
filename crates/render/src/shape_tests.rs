@@ -380,6 +380,7 @@ fn outline_text_slide() -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "shapes-outline-text".to_owned(),
         uid: String::new(),
         title: "Shapes: outline, dash, no fill and text".to_owned(),
@@ -444,6 +445,7 @@ fn adjust_slide(text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "shapes-adjust".to_owned(),
         uid: String::new(),
         title: "Shapes: adjustment handles at non-default values".to_owned(),
@@ -562,6 +564,7 @@ fn category_slide(category: ShapeCategory, text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: format!("shapes-{}", category_slug(category)),
         uid: String::new(),
         title: format!("Shapes: {}", category.label()),
@@ -986,6 +989,7 @@ fn draw_slide(text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        cursor: None,
         id: "shapes-draw".to_owned(),
         uid: String::new(),
         title: "Shapes: draw tools".to_owned(),

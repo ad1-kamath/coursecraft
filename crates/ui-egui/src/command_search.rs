@@ -242,6 +242,7 @@ fn ribbon_covered_command_id(action: UiAction) -> Option<&'static str> {
         UiAction::NewScene => Some("scene.add"),
         UiAction::StartSection => Some("scene.update"),
         UiAction::HideMasterGraphics => Some("slide.update"),
+        UiAction::MouseCursor => Some("slide.update"),
         UiAction::SlideLayer => Some("layer.add"),
         UiAction::Question => Some("question.insert"),
         UiAction::ResultsSlide => Some("results.insert"),

@@ -59,15 +59,16 @@ pub use triggers::{
     RandomRange, SlideTarget, TimelineTarget, Trigger, ValueSource, VarOp,
 };
 pub use types::{
-    BACKGROUND_AUDIO_ID, BUILTIN_STATES, BackgroundAudio, BankDraw, BaseSlideView, CHROME_STRINGS,
-    Course, CropRect, EditorSettings, ExternalLrsSettings, FontFace, FontStyle, GlossaryEntry,
-    Group, Guide, Layer, LmsStatus, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MIN_IMAGE_QUALITY,
-    NavMode, NextRequirement, PlayerLayout, PlayerSettings, PublishSettings, QuestionBank,
-    QuizSettings, QuizTracking, Rect, Resource, ResourceTarget, RevisitMode, SCHEMA_VERSION, Scene,
-    SeekMode, SeekbarBehaviour, Size, Slide, SlideCue, SlidePlayerOverrides, SlidesViewedTracking,
-    TrackingSettings, Transition, TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind,
-    VariableDef, chrome_string_default, fill, is_language_tag_valid, is_valid_trigger_key,
-    placeholders, script_unsupported,
+    BACKGROUND_AUDIO_ID, BUILTIN_STATES, BackgroundAudio, BankDraw, BaseSlideView, BuiltinCursor,
+    CHROME_STRINGS, CURSOR_MAX_DRAW_PX, Course, CropRect, EditorSettings, ExternalLrsSettings,
+    FontFace, FontStyle, GlossaryEntry, Group, Guide, Layer, LmsStatus, MAX_FONT_FACES,
+    MAX_FONT_FAMILY_CHARS, MIN_IMAGE_QUALITY, NavMode, NextRequirement, PlayerLayout,
+    PlayerSettings, PublishSettings, QuestionBank, QuizSettings, QuizTracking, Rect, Resource,
+    ResourceTarget, RevisitMode, SCHEMA_VERSION, Scene, SeekMode, SeekbarBehaviour, Size, Slide,
+    SlideCue, SlideCursor, SlidePlayerOverrides, SlidesViewedTracking, TrackingSettings,
+    Transition, TransitionEffect, VALID_TRIGGER_KEYS, Value, ValueKind, VariableDef,
+    chrome_string_default, fill, is_language_tag_valid, is_valid_trigger_key, placeholders,
+    script_unsupported,
 };
 pub use web_url::{
     VideoHost, embed_referrer_policy, normalize_web_url, video_host, video_watch_url,

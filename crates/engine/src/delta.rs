@@ -14,7 +14,7 @@ use std::mem::size_of;
 use coursecraft_course::{
     BackgroundAudio, BankDraw, Color, Course, EditorSettings, FillStyle, FontFace, GlossaryEntry,
     Group, Layer, MotionPath, NamedTextStyle, Object, ObjectKind, PlayerSettings, Question,
-    QuestionBank, QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue,
+    QuestionBank, QuizSettings, Resource, RevisitMode, Scene, Size, Slide, SlideCue, SlideCursor,
     SlidePlayerOverrides, StateDef, Theme, TrackingSettings, Transition, Trigger, VariableDef,
 };
 
@@ -143,7 +143,7 @@ fn diff_field<T: PartialEq>(before: T, after: &T, changed: &mut bool) -> Option<
     }
 }
 
-/// Sparse reversible patch over the 16 non-`objects`, non-`layers` fields of [`Slide`].
+/// Sparse reversible patch over the non-`objects`, non-`layers` fields of [`Slide`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SlideFieldPatch {
     pub(crate) id: Option<String>,
@@ -164,6 +164,7 @@ pub(crate) struct SlideFieldPatch {
     pub(crate) player: Option<Option<SlidePlayerOverrides>>,
     pub(crate) hide_from_menu: Option<bool>,
     pub(crate) hide_master_graphics: Option<bool>,
+    pub(crate) cursor: Option<Option<SlideCursor>>,
 }
 
 impl SlideFieldPatch {
@@ -188,6 +189,7 @@ impl SlideFieldPatch {
             player: p_player,
             hide_from_menu: p_hide_from_menu,
             hide_master_graphics: p_hide_master_graphics,
+            cursor: p_cursor,
         } = self;
         let Slide {
             id,
@@ -210,6 +212,7 @@ impl SlideFieldPatch {
             player,
             hide_from_menu,
             hide_master_graphics,
+            cursor,
         } = slide;
         swap_if_some(p_id, id);
         swap_if_some(p_uid, uid);
@@ -229,6 +232,7 @@ impl SlideFieldPatch {
         swap_if_some(p_player, player);
         swap_if_some(p_hide_from_menu, hide_from_menu);
         swap_if_some(p_hide_master_graphics, hide_master_graphics);
+        swap_if_some(p_cursor, cursor);
     }
 
     #[must_use]
@@ -272,6 +276,11 @@ impl SlideFieldPatch {
         }
         if let Some(Some(master)) = &self.master {
             total = total.saturating_add(master.capacity());
+        }
+        if let Some(Some(cursor)) = &self.cursor
+            && let Some(src) = cursor.picture_src()
+        {
+            total = total.saturating_add(src.len());
         }
         total
     }
@@ -335,6 +344,7 @@ impl SlideDelta {
             player: b_player,
             hide_from_menu: b_hide_from_menu,
             hide_master_graphics: b_hide_master_graphics,
+            cursor: b_cursor,
         } = before;
         let Slide {
             id: a_id,
@@ -357,6 +367,7 @@ impl SlideDelta {
             player: a_player,
             hide_from_menu: a_hide_from_menu,
             hide_master_graphics: a_hide_master_graphics,
+            cursor: a_cursor,
         } = after;
 
         let meta_changed = b_id != *a_id
@@ -376,7 +387,8 @@ impl SlideDelta {
             || b_revisit != *a_revisit
             || b_player != *a_player
             || b_hide_from_menu != *a_hide_from_menu
-            || b_hide_master_graphics != *a_hide_master_graphics;
+            || b_hide_master_graphics != *a_hide_master_graphics
+            || b_cursor != *a_cursor;
         let objects_eq = b_objects == *a_objects;
         let layers_eq = b_layers == *a_layers;
 
@@ -409,6 +421,7 @@ impl SlideDelta {
                     a_hide_master_graphics,
                     &mut any,
                 ),
+                cursor: diff_field(b_cursor, a_cursor, &mut any),
             };
             return Some(Self::Fields(Box::new(patch)));
         }
@@ -434,6 +447,7 @@ impl SlideDelta {
             background_fill: b_background_fill,
             hide_from_menu: b_hide_from_menu,
             hide_master_graphics: b_hide_master_graphics,
+            cursor: b_cursor,
             id: b_id,
             uid: b_uid,
             title: b_title,
@@ -3185,6 +3199,7 @@ mod tests {
         Slide {
             hide_from_menu: false,
             hide_master_graphics: false,
+            cursor: None,
             id: "slide1".to_owned(),
             uid: String::new(),
             title: "Slide 1".to_owned(),
@@ -4150,6 +4165,7 @@ mod tests {
         let valid_slide_delta = SlideDelta::Fields(Box::new(SlideFieldPatch {
             hide_from_menu: None,
             hide_master_graphics: None,
+            cursor: None,
             id: None,
             uid: None,
             title: Some("Mutated Slide".to_owned()),

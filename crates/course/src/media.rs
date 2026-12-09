@@ -66,6 +66,7 @@ pub enum MediaRole {
     PlayerLogo,
     PlayerCover,
     ResourceFile,
+    CursorPicture,
 }
 
 impl MediaRole {
@@ -79,6 +80,7 @@ impl MediaRole {
                 | Self::StateImage
                 | Self::StateExtraImage
                 | Self::VideoPoster
+                | Self::CursorPicture
         )
     }
 
@@ -121,6 +123,11 @@ pub enum MediaOwner<'a> {
     },
     /// A slide's (or master's) picture `background_fill`.
     SlideBackground {
+        container: SlideContainer<'a>,
+        slide: &'a Slide,
+    },
+    /// A slide's custom cursor picture.
+    SlideCursor {
         container: SlideContainer<'a>,
         slide: &'a Slide,
     },
@@ -306,6 +313,18 @@ fn visit_slide_with_container<'a>(
             src,
             role: MediaRole::PictureFill,
             owner: MediaOwner::SlideBackground { container, slide },
+            web_entry: None,
+        });
+    }
+    if let Some(src) = slide
+        .cursor
+        .as_ref()
+        .and_then(crate::SlideCursor::picture_src)
+    {
+        visit(MediaRef {
+            src,
+            role: MediaRole::CursorPicture,
+            owner: MediaOwner::SlideCursor { container, slide },
             web_entry: None,
         });
     }

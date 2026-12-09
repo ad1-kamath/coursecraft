@@ -284,6 +284,8 @@ pub enum UiAction {
     /// Insert › Spotlight: link the selected objects, or pick a shape to draw.
     Spotlight,
     ScrollPanel,
+    /// Insert ▸ Mouse: the per-slide cursor dialog.
+    MouseCursor,
     Trigger,
     Interaction,
     // Slides
@@ -1680,12 +1682,15 @@ const INSERT: &[Group] = &[
                 Small,
                 Ui(UiAction::ScrollPanel),
             ),
-            item(
-                "insert.mouse",
-                "Mouse",
-                Icon::Cursor,
-                Small,
-                NotYet("a custom cursor per slide"),
+            helped(
+                item(
+                    "insert.mouse",
+                    "Mouse",
+                    Icon::Cursor,
+                    Small,
+                    Ui(UiAction::MouseCursor),
+                ),
+                "Choose the mouse cursor for this slide: a built-in cursor or a picture.",
             ),
             helped(
                 item(

@@ -91,21 +91,21 @@ pub use logic_guard::{LogicFix, suggest_logic_fix};
 pub use model::{
     Action, Align, AnimEffect, Animation, Autofit, BACKGROUND_AUDIO_ID, BUILTIN_STATES,
     BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN, BUTTON_SET_MAX_NAME, BackgroundAudio,
-    BankDraw, BaseSlideView, Baseline, BulletIcon, ButtonIcon, ButtonIconPosition, CHROME_STRINGS,
-    CellBorders, Choice, ChromeMode, CmpOp, Color, CompletionStatus, Condition, ConnectorStyle,
-    Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE, DEFAULT_TIMER_DURATION_MS, DashStyle,
-    Direction, DragItem, DragSpec, Easing, EditorSettings, Emphasis, EmphasisEffect, Event,
-    ExternalLrsSettings, FRAME_THICKNESS_RANGE, FillStyle, FontFace, FontStyle, FrameKind,
-    GlossaryEntry, Glow, Glue, GradientStop, Group, Guide, HotspotRegion, HotspotShape,
-    ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground,
-    IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR,
-    LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd, LineHeight, LineJoin, Link, ListKind,
-    LmsStatus, MAX_CELL_MARGIN, MAX_CUES, MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT,
-    MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS,
-    MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH,
-    MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS, MAX_REFLECTION_BLUR,
-    MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET,
-    MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS, MAX_STATE_SCALE,
+    BankDraw, BaseSlideView, Baseline, BuiltinCursor, BulletIcon, ButtonIcon, ButtonIconPosition,
+    CHROME_STRINGS, CURSOR_MAX_DRAW_PX, CellBorders, Choice, ChromeMode, CmpOp, Color,
+    CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE,
+    DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec, Easing, EditorSettings,
+    Emphasis, EmphasisEffect, Event, ExternalLrsSettings, FRAME_THICKNESS_RANGE, FillStyle,
+    FontFace, FontStyle, FrameKind, GlossaryEntry, Glow, Glue, GradientStop, Group, Guide,
+    HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX,
+    IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind, LIGHT_BAR_COLOR,
+    LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd, LineHeight, LineJoin,
+    Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES, MAX_EMPHASIS_PER_OBJECT,
+    MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_GLOW_SIZE, MAX_GRADIENT_STOPS,
+    MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING, MAX_OBJECT_FRAME_SIZE,
+    MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING, MAX_RADIO_OPTIONS,
+    MAX_REFLECTION_BLUR, MAX_REFLECTION_GAP, MAX_SCROLL_CONTENT_HEIGHT, MAX_SHADOW_BLUR,
+    MAX_SHADOW_OFFSET, MAX_SOFT_EDGE, MAX_STATE_EXTRAS, MAX_STATE_NAME_CHARS, MAX_STATE_SCALE,
     MAX_STATE_TRANSITION_MS, MAX_STATES_PER_OBJECT, MAX_TEXT_SIZE, MAX_TEXT_STYLES,
     MAX_TIMELINE_DURATION_MS, MAX_TIMER_DURATION_MS, MAX_TRIM_MS, MIN_IMAGE_QUALITY,
     MIN_LETTER_SPACING, MIN_RADIO_OPTIONS, MIN_STATE_SCALE, MOTION_CURVE_STEPS, MarkerIcon,
@@ -118,7 +118,7 @@ pub use model::{
     REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor, Rect, Reflection, Resource,
     ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, SPOTLIGHT_DEFAULT_OPACITY,
     SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring, ScrollBar, SeekMode,
-    SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue,
+    SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide, SlideCue, SlideCursor,
     SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole, StateDef, StateExtra,
     StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS, TABLE_MIN_FRACTION,
     TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextDirection, TextInsets, TextRun,
@@ -230,6 +230,24 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                 };
                 (
                     format!("{place} ▸ Background"),
+                    Some(slide.id.clone()),
+                    None,
+                )
+            }
+            MediaOwner::SlideCursor { container, slide } => {
+                let name = slide_place_name(&slide.title, &slide.id);
+                let place = match container {
+                    SlideContainer::SceneSlide { number } => format!("Slide {number}"),
+                    SlideContainer::Master => format!("Master \"{name}\""),
+                    SlideContainer::Template => format!("Template \"{name}\""),
+                    SlideContainer::Bank { bank } => {
+                        let bank_name = slide_place_name(&bank.title, &bank.id);
+                        format!("Bank \"{bank_name}\" ▸ {name}")
+                    }
+                    SlideContainer::Detached => name.to_owned(),
+                };
+                (
+                    format!("{place} ▸ Mouse cursor"),
                     Some(slide.id.clone()),
                     None,
                 )
@@ -998,6 +1016,8 @@ mod icon_tests;
 mod m29_state_validation_tests;
 #[cfg(test)]
 mod m39_t_tests;
+#[cfg(test)]
+mod m41_cursor_tests;
 #[cfg(test)]
 mod m51_logic_guard_tests;
 #[cfg(test)]

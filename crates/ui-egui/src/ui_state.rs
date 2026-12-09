@@ -538,6 +538,9 @@ pub struct CourseUiState {
     pub interaction_gallery_rects: Vec<(&'static str, egui::Rect)>,
     /// Insert ▸ Web object window and its URL field.
     pub show_web_window: bool,
+    /// Insert ▸ Mouse window (per-slide cursor) and its hotspot edit state.
+    pub show_cursor_window: bool,
+    pub cursor_dialog: crate::cursor_dialog::CursorDialogState,
     /// Pending folder awaiting an entry HTML file choice in the web insert dialog.
     pub web_pending_folder: Option<PendingWebFolder>,
     /// Insert ▸ Symbol and Reference windows (M39 package I).
@@ -736,6 +739,8 @@ impl Default for CourseUiState {
             show_interaction_gallery: false,
             interaction_gallery_rects: Vec::new(),
             show_web_window: false,
+            show_cursor_window: false,
+            cursor_dialog: crate::cursor_dialog::CursorDialogState::default(),
             web_pending_folder: None,
             insert_text: insert_text::InsertTextState::default(),
             web_url: String::new(),

@@ -415,4 +415,9 @@ pub enum PendingImagePick {
         state: String,
         extra: String,
     },
+    /// Import a picture as a slide's custom cursor (`slide.update {cursor}`).
+    SlideCursor {
+        /// The slide whose cursor the picture becomes.
+        slide: String,
+    },
 }

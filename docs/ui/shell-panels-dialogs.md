@@ -56,6 +56,7 @@ slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In t
 | Slide advances | By user / Automatically | `slide.update` `{advance}` | ✅ |
 | When revisiting | Automatically decide / Resume saved state / Reset to initial state | `slide.update` `{revisit}` | ✅ |
 | Hide slide from navigation | checkbox | `slide.update` `{hide_from_menu}` | ✅ |
+| Mouse cursor | current cursor + Change… (opens the Mouse dialog: built-ins, picture from media or import, hotspot picker) | `slide.update` `{cursor}` | ✅ Slide inspector row; editor canvas keeps the authoring cursor, Preview shows the slide's |
 | Buttons: Prev, Next, Submit | checkboxes | `slide.set_player_overrides` | ✅ |
 | Swipe: Prev, Next | checkboxes (Course default / On / Off, like the other player rows) | `slide.set_player_overrides` | ✅ Slide inspector, "Player on this slide" rows |
 | Player features | Player defaults / Custom | `slide.set_player_overrides` | ✅ |

@@ -23,6 +23,7 @@ pub(crate) fn minimal_course(title: &str) -> Course {
             slides: vec![Slide {
                 hide_from_menu: false,
                 hide_master_graphics: false,
+                cursor: None,
                 id: "slide1".into(),
                 uid: String::new(),
                 title: "Slide 1".into(),
@@ -182,6 +183,64 @@ fn missing_background_audio_is_reported() {
         PublishError::MissingMedia {
             object: BACKGROUND_AUDIO_ID.into(),
             src: "music.mp3".into(),
+        }
+    );
+}
+
+#[test]
+fn cursor_picture_is_packaged_and_missing_cursor_picture_is_reported() {
+    let mut course = minimal_course("Cursor picture");
+    course.scenes[0].slides[0].cursor = Some(coursecraft_course::SlideCursor::Picture {
+        src: "cursor.png".into(),
+        hotspot_x: 2,
+        hotspot_y: 1,
+    });
+    let player_files = fake_player();
+    let course_json = course.to_json().expect("course json");
+
+    // Present: the picture ships like other media.
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "cursor.png").then(|| Arc::from(b"png bytes".as_slice()))
+    };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let files = build_package(&input).expect("package builds");
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(
+        paths.contains(&"media/cursor.png"),
+        "cursor picture missing from {paths:?}"
+    );
+    let published_json = files
+        .iter()
+        .find(|file| file.path == "course.json")
+        .expect("course.json in package");
+    let text = String::from_utf8_lossy(&published_json.bytes);
+    assert!(text.contains("\"cursor.png\""), "{text}");
+
+    // Missing: publish fails naming the slide and the picture.
+    let missing = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &missing,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let error = build_package(&input).expect_err("missing cursor picture must fail");
+    assert_eq!(
+        error,
+        PublishError::MissingMedia {
+            object: "slide1".into(),
+            src: "cursor.png".into(),
         }
     );
 }

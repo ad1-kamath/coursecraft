@@ -564,6 +564,7 @@ pub(super) fn show_slide_tab(
 
     // The pinned inspector header already reads "Slide"; don't repeat it as a caption.
     let mut narrate_requested = false;
+    let mut mouse_requested = false;
     let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
     let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
     let has_master = slide
@@ -577,6 +578,7 @@ pub(super) fn show_slide_tab(
         is_master,
         has_master,
         &mut narrate_requested,
+        &mut mouse_requested,
         &bool_names,
         show_notes,
     ) {
@@ -584,6 +586,9 @@ pub(super) fn show_slide_tab(
     }
     if narrate_requested {
         editor.open_narration_from_notes(&slide_id);
+    }
+    if mouse_requested {
+        crate::cursor_dialog::open_cursor_dialog(editor);
     }
 }
 
@@ -658,6 +663,7 @@ pub(super) fn show_slide_properties(
     is_master: bool,
     has_master: bool,
     narrate_requested: &mut bool,
+    mouse_requested: &mut bool,
     bool_names: &[String],
     show_notes: bool,
 ) -> Option<(&'static str, Json)> {
@@ -900,6 +906,16 @@ pub(super) fn show_slide_properties(
                 &mut action_to_run,
             );
         }
+        // Below the swipe switches for the same reason: the notes stay in
+        // the first screenful.
+        inspector_row(ui, "Mouse cursor", |ui| {
+            ui.horizontal(|ui| {
+                ui.label(crate::cursor_dialog::cursor_summary(slide.cursor.as_ref()));
+                if ui.button(crate::tl!("Change…")).clicked() {
+                    *mouse_requested = true;
+                }
+            });
+        });
     }
 
     action_to_run

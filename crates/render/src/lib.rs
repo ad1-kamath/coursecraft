@@ -19,6 +19,7 @@ pub mod button_icon;
 pub mod chrome;
 pub mod color;
 pub mod compose;
+pub mod cursor;
 pub mod design;
 pub mod drawer;
 pub mod focus;
@@ -58,6 +59,8 @@ mod m29_state_extras_tests;
 mod m29_state_resolver_tests;
 #[cfg(test)]
 mod m39_t_tests;
+#[cfg(test)]
+mod m41_cursor_tests;
 #[cfg(test)]
 mod m46_anim_render_tests;
 #[cfg(test)]
@@ -132,6 +135,9 @@ pub use compose::{
     item_bounds, item_corners, item_hit_test, item_hit_test_scaled, item_link_at, item_local_point,
     overlay_screen_rect, question_prompt_rect, question_prompt_rect_in, resolve_text_runs,
     rotate_point, slide_background_with_override,
+};
+pub use cursor::{
+    CursorPictureLayout, ResolvedCursor, builtin_cursor_icon, cursor_picture_layout, resolve_cursor,
 };
 pub use design::{
     CONTROL_COMPACT, CONTROL_PRIMARY, CONTROL_TOOLBAR, ICON_SM, ICON_TOOLBAR, PANEL_MARGIN,

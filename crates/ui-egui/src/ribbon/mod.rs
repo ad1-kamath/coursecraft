@@ -362,6 +362,24 @@ fn hide_master_graphics_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Mouse needs a play slide outside Master View and state editing.
+fn mouse_cursor_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else if editor
+        .session
+        .course
+        .play_slide(&editor.selection.slide)
+        .is_some()
+    {
+        Ok(())
+    } else {
+        Err("Select a slide first")
+    }
+}
+
 /// Start Section needs a selected scene slide outside Master View.
 fn start_section_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
@@ -488,6 +506,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             }
         }
         UiAction::ResetSlideToMaster => reset_slide_available(editor),
+        UiAction::MouseCursor => mouse_cursor_available(editor),
         UiAction::HideMasterGraphics => hide_master_graphics_available(editor),
         UiAction::StartSection => start_section_available(editor),
         UiAction::Arrange => {
@@ -785,6 +804,7 @@ fn run_ui(
                 json!({ "slide": slide_id, "hide_master_graphics": hide }),
             );
         }
+        UiAction::MouseCursor => crate::cursor_dialog::open_cursor_dialog(editor),
         UiAction::StartSection => {
             let slide = editor.selection.slide.clone();
             crate::slides::set_scene_start_slide(editor, &slide);

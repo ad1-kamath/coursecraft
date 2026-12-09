@@ -1072,6 +1072,14 @@ pub struct SlideView {
     reduced_motion: bool,
     /// Objects easing between state looks (M87 S3).
     state_tweens: std::cell::RefCell<coursecraft_logic::state_tween::StateTweens>,
+    /// The published web player sets the CSS cursor itself (its canvas
+    /// cursor supports a picture `url()`), so the view leaves a custom
+    /// picture cursor to CSS instead of drawing it. Off in the native
+    /// player and the editor Preview, which draw the picture here.
+    web_css_cursor: bool,
+    /// The cursor resolved for the pointer in the most recent frame, when
+    /// it is over the slide. The web player reads it to set its CSS cursor.
+    last_resolved_cursor: Option<crate::cursor::ResolvedCursor>,
 }
 
 impl SlideView {
@@ -1098,6 +1106,19 @@ impl SlideView {
     /// Respect the player's reduced-motion preference: no marker pulse.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         self.reduced_motion = reduced;
+    }
+
+    /// Let the published web player own the cursor through CSS (see the
+    /// field docs). Callers on native targets leave this off.
+    pub fn set_web_css_cursor(&mut self, on: bool) {
+        self.web_css_cursor = on;
+    }
+
+    /// The cursor resolved for the pointer over the slide in the most
+    /// recent frame, if any slide cursor applies there.
+    #[must_use]
+    pub fn last_resolved_cursor(&self) -> Option<&crate::cursor::ResolvedCursor> {
+        self.last_resolved_cursor.as_ref()
     }
 
     /// The object the pointer currently hovers, if any.
@@ -1186,6 +1207,7 @@ impl SlideView {
     ) -> Vec<Input> {
         // Entrances, exits and emphasis sample with the same preference as the rest of the view.
         player.set_reduced_motion(self.reduced_motion);
+        self.last_resolved_cursor = None;
         let size = ui.available_size();
         if !size.x.is_finite() || !size.y.is_finite() || size.x <= 0.0 || size.y <= 0.0 {
             self.last_items.clear();
@@ -1436,6 +1458,9 @@ impl SlideView {
             Some(list) => list,
             None => &items,
         };
+        // A custom cursor picture to draw at the pointer once the slide is
+        // painted (texture id, draw rect in screen points).
+        let mut cursor_picture_draw: Option<(egui::TextureId, Rect)> = None;
         if self.pointer.drag.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         } else if zoom.is_none()
@@ -1445,10 +1470,66 @@ impl SlideView {
             && !covered(pos)
         {
             let slide_pos = active_t.to_slide_pos(pos);
-            if let Some(icon) =
-                hover_cursor_icon(player, display, &self.pointer.draggable_specs, slide_pos)
-            {
-                ui.ctx().set_cursor_icon(icon);
+            let hover_icon =
+                hover_cursor_icon(player, display, &self.pointer.draggable_specs, slide_pos);
+            let slide_cursor = player.current_slide().and_then(|s| s.cursor.as_ref());
+            let resolved = crate::cursor::resolve_cursor(slide_cursor, hover_icon.is_some());
+            self.last_resolved_cursor = Some(resolved.clone());
+            match resolved {
+                crate::cursor::ResolvedCursor::HoverDefault => {
+                    if let Some(icon) = hover_icon {
+                        ui.ctx().set_cursor_icon(icon);
+                    }
+                }
+                crate::cursor::ResolvedCursor::Builtin(kind) => {
+                    ui.ctx()
+                        .set_cursor_icon(crate::cursor::builtin_cursor_icon(kind));
+                }
+                crate::cursor::ResolvedCursor::Picture {
+                    src,
+                    hotspot_x,
+                    hotspot_y,
+                } => {
+                    if self.web_css_cursor {
+                        // The published web player sets the CSS cursor
+                        // (picture `url()` with a built-in fallback) after
+                        // this frame; drawing it here too would double it.
+                    } else {
+                        let ppp = ui.ctx().pixels_per_point();
+                        let target = (
+                            ((coursecraft_course::CURSOR_MAX_DRAW_PX as f32) * ppp)
+                                .ceil()
+                                .clamp(1.0, 4096.0) as u32,
+                            ((coursecraft_course::CURSOR_MAX_DRAW_PX as f32) * ppp)
+                                .ceil()
+                                .clamp(1.0, 4096.0) as u32,
+                        );
+                        let texture = media.as_mut().and_then(|(cache, source)| {
+                            match cache.texture_for(ui.ctx(), &src, *source, target) {
+                                MediaView::Ready { texture, size } => Some((texture.id(), size)),
+                                MediaView::Pending | MediaView::Failed(_) => None,
+                            }
+                        });
+                        match texture.and_then(|(id, size)| {
+                            crate::cursor::cursor_picture_layout(
+                                size[0], size[1], hotspot_x, hotspot_y, ppp,
+                            )
+                            .map(|layout| (id, layout))
+                        }) {
+                            Some((id, layout)) => {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+                                cursor_picture_draw = Some((
+                                    id,
+                                    Rect::from_min_size(pos - layout.hotspot_offset, layout.size),
+                                ));
+                            }
+                            None => {
+                                // No picture (yet): keep a visible pointer.
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
+                            }
+                        }
+                    }
+                }
             }
         }
         let drop_outline = if let Some(drag) = self.pointer.drag.as_ref() {
@@ -1726,6 +1807,17 @@ impl SlideView {
         {
             inputs.extend(show_question_widgets(ui, player, &active_t, &items, theme));
             inputs.extend(self.show_text_entry_widgets(ui, player, &active_t, &items, theme));
+        }
+
+        // A custom cursor picture rides at the pointer, over the slide
+        // (the OS cursor is hidden for this frame; see the cursor block).
+        if let Some((texture_id, dest)) = cursor_picture_draw {
+            painter.with_clip_rect(active_t.slide_rect()).image(
+                texture_id,
+                dest,
+                paint::FULL_UV,
+                Color32::WHITE,
+            );
         }
 
         self.last_items = items;
