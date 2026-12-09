@@ -165,6 +165,10 @@ impl Default for FrameOutput {
 /// Presentational state of the learner player chrome.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerFrame {
+    /// Optional logical viewport size used for responsive layout decisions
+    /// (for example, device preview frames where the rendered rect may be scaled).
+    /// When `None`, the actual available frame size is used.
+    pub layout_size: Option<Vec2>,
     /// Respect the platform's reduced-motion preference: no fades, always shown.
     pub reduced_motion: bool,
     /// Float the control strip over the slide and auto-hide when idle.
@@ -246,6 +250,7 @@ pub struct PlayerFrame {
 impl Default for PlayerFrame {
     fn default() -> Self {
         Self {
+            layout_size: None,
             reduced_motion: false,
             overlay_strip: false,
             ended: false,
@@ -578,17 +583,26 @@ impl PlayerFrame {
         let show_nav = settings.nav_available() && started;
         // The sidebar layout keeps the menu open in a column at the left once
         // the course runs; the strip then has no menu button.
-        let docked = settings.layout == coursecraft_course::PlayerLayout::Sidebar
+        let logical_opt = self
+            .layout_size
+            .filter(|s| s.x.is_finite() && s.y.is_finite() && s.x > 0.0 && s.y > 0.0);
+        let logical = logical_opt.unwrap_or(full.size());
+        let docked = layout_docks_sidebar(settings.layout, logical)
             && show_bar
             && show_menu
             && !self.ended
-            && !(self.awaiting_start && !self.ended)
-            && full.width() >= DOCK_MIN_WIDTH
-            && full.height() >= DOCK_MIN_HEIGHT;
+            && !(self.awaiting_start && !self.ended);
         if docked {
             self.drawer_open = false;
         }
-        let dock = drawer_rect(full, 1.0);
+        let dock_width = match logical_opt {
+            Some(log) if full.width() < log.x => {
+                let scale = (full.width() / log.x).clamp(0.25, 1.0);
+                (DRAWER_WIDTH * scale).min(full.width() * 0.45)
+            }
+            _ => DRAWER_WIDTH,
+        };
+        let dock = drawer_rect_with_width(full, 1.0, dock_width);
         let stage = if docked {
             Rect::from_min_max(Pos2::new(dock.right(), full.top()), full.max)
         } else {
@@ -3338,8 +3352,25 @@ fn ended_layout(
     })
 }
 
+/// Whether `layout` at `viewport` keeps the sidebar menu column docked open.
+///
+/// Returns `false` if `viewport` has non-finite components or is smaller than
+/// [`DOCK_MIN_WIDTH`] × [`DOCK_MIN_HEIGHT`].
+#[must_use]
+pub fn layout_docks_sidebar(layout: coursecraft_course::PlayerLayout, viewport: Vec2) -> bool {
+    layout == coursecraft_course::PlayerLayout::Sidebar
+        && viewport.x.is_finite()
+        && viewport.y.is_finite()
+        && viewport.x >= DOCK_MIN_WIDTH
+        && viewport.y >= DOCK_MIN_HEIGHT
+}
+
 fn drawer_rect(full: Rect, progress: f32) -> Rect {
-    let width = DRAWER_WIDTH.min(full.width());
+    drawer_rect_with_width(full, progress, DRAWER_WIDTH)
+}
+
+fn drawer_rect_with_width(full: Rect, progress: f32, drawer_width: f32) -> Rect {
+    let width = drawer_width.min(full.width());
     let eased = ease_out(progress.clamp(0.0, 1.0));
     let x = full.left() - width + width * eased;
     Rect::from_min_size(Pos2::new(x, full.top()), vec2(width, full.height()))

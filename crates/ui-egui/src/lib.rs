@@ -516,7 +516,7 @@ pub use menu::{
     parse_shortcut, reorder_params, shortcut_label, show_menu_bar,
 };
 pub use outline::show_outline_dialog;
-pub use preview::Preview;
+pub use preview::{Preview, PreviewDevice, ReplayScope, fit_device_frame, replay_start_slide};
 pub use properties::{
     InspectorTab, PROPERTIES_PANEL_WIDTH, PropertiesState, show_properties_panel,
 };
@@ -3096,6 +3096,14 @@ impl Editor {
         crate::dock::request_bottom_tab(self, crate::BottomTab::Triggers);
     }
 
+    /// Set the preview device viewport used when opening Preview.
+    pub fn set_preview_device(&mut self, device: PreviewDevice) {
+        self.ui.preview_device = device;
+        if let Some(preview) = self.preview.as_mut() {
+            preview.set_device(device);
+        }
+    }
+
     /// Open the in-editor course preview window starting at the selected slide.
     pub fn open_preview(&mut self) {
         let slide = if self.selection.slide.is_empty() {
@@ -3116,6 +3124,7 @@ impl Editor {
         let mut preview = Preview::new(&self.session.course, slide);
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
+        preview.set_device(self.ui.preview_device);
         self.preview = Some(preview);
     }
 
@@ -3135,6 +3144,7 @@ impl Editor {
         };
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
+        preview.set_device(self.ui.preview_device);
         self.preview = Some(preview);
     }
 
@@ -3155,6 +3165,7 @@ impl Editor {
         };
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
+        preview.set_device(self.ui.preview_device);
         self.preview = Some(preview);
     }
 
@@ -4527,11 +4538,21 @@ impl Editor {
         if self.preview.is_some() {
             let mut open = true;
             let mut trigger_link = None;
+            let mut edit_slide = None;
             if let Some(ref mut preview) = self.preview {
                 let source = MemoryMediaSource::from_store(&self.media);
                 preview.show(ui.ctx(), &mut open, Some((&mut self.media_cache, &source)));
                 if let Some(size) = preview.remembered_size() {
                     self.ui.preview_size = Some(size);
+                }
+                if preview.device_changed {
+                    preview.device_changed = false;
+                    self.ui.preview_device = preview.device;
+                    requests.push(EditorRequest::SetPreviewDevice(preview.device));
+                }
+                if let Some(slide_id) = preview.pending_edit_slide.take() {
+                    edit_slide = Some(slide_id);
+                    open = false;
                 }
                 requests.append(&mut preview.requests);
                 trigger_link = preview.pending_trigger_link.take();
@@ -4541,6 +4562,12 @@ impl Editor {
             }
             if !open {
                 self.preview = None;
+            }
+            if let Some(slide_id) = edit_slide {
+                crate::doc_tabs::open_slide(self, &slide_id);
+                self.ui.slides_scrolled_to = None;
+                self.ui.slides_scroll_stalled = 0;
+                self.ui.slides_scroll_gap = f32::NAN;
             }
         }
 

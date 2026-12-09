@@ -267,10 +267,10 @@ Counted from the tables below; recount when a row changes.
 | Text labels (edit the player's own strings) | — | ⛔ verify | M43 |
 | Player Properties dialog with its own ribbon and live preview | Course settings | 🟡 | M38 |
 | Publish dialog: list on the left, property links | `publish.rs` | 🟡 | M38 |
-| Preview: Replay slide / scene / course | | 🟡 | M43 |
+| Preview: Replay slide / scene / course | `preview.rs` (Replay ▾: Slide, Scene, Course) | ✅ | M43 |
 | Save player / import player | | 🟡 verify | M43 |
-| Preview device sizes (desktop, tablet, phone; both orientations) | — | ⛔ | M43 |
-| Preview: Edit Slide | — | ⛔ | M43 |
+| Preview device sizes (desktop, tablet, phone; both orientations) | `preview.rs`, `player_frame.rs` (`PreviewDevice`, Rotate, responsive sidebar/classic fallback) | ✅ | M43 |
+| Preview: Edit Slide | `preview.rs` (Edit Slide) | ✅ | M43 |
 | Preview: Inspect (variables, trigger log) | `preview.rs`, `preview_why.rs` (Variables `F3`, Effect log `F2`, "Why?" `F4`) | ✅ | M51 |
 | Preview: LMS test panel (SCORM 1.2, SCORM 2004, cmi5, xAPI, Close and reopen) | `preview_lms.rs` (`F6`) | ✅ | M51 |
 | Logic Guard pre-flight checks and one-click fixes | Check Course (`status.rs`) and Publish pre-flight (`publish.rs`) | ✅ | M51 |

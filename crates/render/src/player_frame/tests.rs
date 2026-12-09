@@ -4108,3 +4108,57 @@ fn m74_s2_seek_bar_draws_zero_on_next_slide_and_drops_previous_drag() {
         "only the background track rect (no progress fill rect) should be drawn at 0:00"
     );
 }
+
+#[test]
+fn m43_s1_layout_docks_sidebar_per_device_size() {
+    use super::layout_docks_sidebar;
+    use coursecraft_course::PlayerLayout;
+
+    // Tablet landscape (1024x768) & portrait (768x1024) dock sidebar.
+    assert!(layout_docks_sidebar(
+        PlayerLayout::Sidebar,
+        vec2(1024.0, 768.0)
+    ));
+    assert!(layout_docks_sidebar(
+        PlayerLayout::Sidebar,
+        vec2(768.0, 1024.0)
+    ));
+    // Phone landscape (844x390) & portrait (390x844) fall back to classic.
+    assert!(!layout_docks_sidebar(
+        PlayerLayout::Sidebar,
+        vec2(844.0, 390.0)
+    ));
+    assert!(!layout_docks_sidebar(
+        PlayerLayout::Sidebar,
+        vec2(390.0, 844.0)
+    ));
+    // Classic layout never docks; non-finite viewports never dock.
+    assert!(!layout_docks_sidebar(
+        PlayerLayout::Classic,
+        vec2(1024.0, 768.0)
+    ));
+    assert!(!layout_docks_sidebar(
+        PlayerLayout::Sidebar,
+        vec2(f32::NAN, 768.0)
+    ));
+
+    // Scaled Tablet layout_size still docks sidebar in a smaller frame.
+    let mut course = Course::from_json(HELLO_JSON).expect("hello course");
+    course.player.layout = PlayerLayout::Sidebar;
+    let resolved = course.for_play().into_owned();
+    let mut player = Player::new(&resolved).expect("player");
+    player.handle(&Input::Start);
+
+    let mut harness = Harness::new(600.0, 450.0);
+    harness.frame.layout_size = Some(vec2(1024.0, 768.0));
+    harness.run(&player, vec![]);
+    let dock = harness
+        .frame
+        .drawer_rect()
+        .expect("scaled tablet docks sidebar");
+    assert!(
+        dock.width() <= 600.0 * 0.45 + 0.5,
+        "scaled dock width {} should stay proportional",
+        dock.width()
+    );
+}

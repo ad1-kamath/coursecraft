@@ -194,13 +194,178 @@ fn default_lms_standard(course: &Course) -> LmsTestStandard {
         .unwrap_or_default()
 }
 
+/// Target device viewport for in-editor preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewDevice {
+    #[default]
+    Desktop,
+    TabletLandscape,
+    TabletPortrait,
+    PhoneLandscape,
+    PhonePortrait,
+}
+
+impl PreviewDevice {
+    /// Logical viewport size for responsive player layout, or `None` for Desktop
+    /// (which fills the available preview area).
+    #[must_use]
+    pub const fn logical_size(self) -> Option<egui::Vec2> {
+        match self {
+            Self::Desktop => None,
+            Self::TabletLandscape => Some(egui::vec2(1024.0, 768.0)),
+            Self::TabletPortrait => Some(egui::vec2(768.0, 1024.0)),
+            Self::PhoneLandscape => Some(egui::vec2(844.0, 390.0)),
+            Self::PhonePortrait => Some(egui::vec2(390.0, 844.0)),
+        }
+    }
+
+    /// Whether this device has a landscape/portrait orientation toggle.
+    #[must_use]
+    pub const fn is_rotatable(self) -> bool {
+        !matches!(self, Self::Desktop)
+    }
+
+    /// Swap landscape and portrait orientations for Tablet/Phone; `Desktop` is unchanged.
+    #[must_use]
+    pub const fn rotated(self) -> Self {
+        match self {
+            Self::Desktop => Self::Desktop,
+            Self::TabletLandscape => Self::TabletPortrait,
+            Self::TabletPortrait => Self::TabletLandscape,
+            Self::PhoneLandscape => Self::PhonePortrait,
+            Self::PhonePortrait => Self::PhoneLandscape,
+        }
+    }
+
+    /// Human-readable device label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Desktop => "Desktop",
+            Self::TabletLandscape => "Tablet (Landscape)",
+            Self::TabletPortrait => "Tablet (Portrait)",
+            Self::PhoneLandscape => "Phone (Landscape)",
+            Self::PhonePortrait => "Phone (Portrait)",
+        }
+    }
+}
+
+/// Fit `device`'s logical frame inside `available`, scaling down proportionally
+/// (never above `1.0`) and centering the result.
+#[must_use]
+pub fn fit_device_frame(device: PreviewDevice, available: egui::Rect) -> (egui::Rect, f32) {
+    let Some(logical) = device.logical_size() else {
+        return (available, 1.0);
+    };
+    if !available.width().is_finite()
+        || !available.height().is_finite()
+        || available.width() <= 0.0
+        || available.height() <= 0.0
+        || !logical.x.is_finite()
+        || !logical.y.is_finite()
+        || logical.x <= 0.0
+        || logical.y <= 0.0
+    {
+        return (egui::Rect::ZERO, 1.0);
+    }
+    let scale = (available.width() / logical.x)
+        .min(available.height() / logical.y)
+        .clamp(0.0, 1.0);
+    let drawn = logical * scale;
+    let rect = egui::Rect::from_center_size(available.center(), drawn);
+    (rect, scale)
+}
+
+/// Which scope to restart when clicking Replay in preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplayScope {
+    Slide,
+    Scene,
+    Course,
+}
+
+fn first_course_start_slide(course: &Course) -> Option<String> {
+    if let Some(start) = course.start_slide.as_deref()
+        && !start.is_empty()
+        && course.bank_slide(start).is_none()
+        && course.play_slide(start).is_some()
+    {
+        return Some(start.to_owned());
+    }
+    course
+        .scenes
+        .iter()
+        .flat_map(|sc| sc.slides.iter())
+        .next()
+        .map(|s| s.id.clone())
+}
+
+fn first_subset_slide(subset: Option<&[String]>) -> Option<String> {
+    subset.and_then(|ids| ids.iter().find(|id| !id.is_empty()).cloned())
+}
+
+/// Compute the target start slide ID for a replay `scope`.
+#[must_use]
+pub fn replay_start_slide(
+    course: &Course,
+    current_slide: Option<&str>,
+    subset: Option<&[String]>,
+    scope: ReplayScope,
+) -> Option<String> {
+    let current = current_slide.filter(|s| !s.is_empty());
+    match scope {
+        ReplayScope::Slide => {
+            if let Some(cur) = current {
+                if let Some(ids) = subset {
+                    if ids.iter().any(|id| id == cur) {
+                        return Some(cur.to_owned());
+                    }
+                    return first_subset_slide(Some(ids))
+                        .or_else(|| first_course_start_slide(course));
+                }
+                return Some(cur.to_owned());
+            }
+            first_subset_slide(subset).or_else(|| first_course_start_slide(course))
+        }
+        ReplayScope::Scene => {
+            let scene = current.and_then(|cur| {
+                course
+                    .scenes
+                    .iter()
+                    .find(|sc| sc.slides.iter().any(|s| s.id == cur))
+            });
+            if let Some(ids) = subset {
+                if let Some(sc) = scene
+                    && let Some(found) = sc.slides.iter().find(|s| ids.iter().any(|id| id == &s.id))
+                {
+                    return Some(found.id.clone());
+                }
+                first_subset_slide(Some(ids)).or_else(|| first_course_start_slide(course))
+            } else {
+                if let Some(sc) = scene
+                    && let Some(first) = sc.slides.first()
+                {
+                    return Some(first.id.clone());
+                }
+                first_course_start_slide(course)
+            }
+        }
+        ReplayScope::Course => {
+            first_subset_slide(subset).or_else(|| first_course_start_slide(course))
+        }
+    }
+}
+
 /// State for the in-editor course preview window.
 pub struct Preview {
     /// Owned copy of the course being previewed, resolved for play with
     /// [`Course::for_play`] (master triggers and playing master objects in each slide).
     pub course: Course,
-    /// The course's own start slide, which Restart goes back to.
+    /// The course's own start slide, which Replay Course goes back to.
     course_start: Option<String>,
+    /// The start slide this preview session was opened with (for Restart / Preview from here).
+    initial_start_slide: Option<String>,
     /// Player state machine, re-instantiated into a transient [`Player`] each frame.
     pub state: Option<PlayerState>,
     /// Validation errors encountered when initializing or resuming the course.
@@ -275,6 +440,12 @@ pub struct Preview {
     preview_subset: Option<Vec<String>>,
     /// Whether the "This is the end of the preview" popup is currently visible.
     pub end_of_preview_popup: bool,
+    /// Selected device viewport size/orientation for preview.
+    pub device: PreviewDevice,
+    /// Set to `true` when the user changes `device` from the preview toolbar.
+    pub device_changed: bool,
+    /// Slide ID requested to open in the editor when "Edit Slide" is clicked.
+    pub pending_edit_slide: Option<String>,
 }
 
 impl Drop for Preview {
@@ -684,6 +855,7 @@ impl Preview {
     /// starts from the course's normal start slide.
     #[must_use]
     pub fn new_from_slide(course: &Course, slide_id: &str) -> Self {
+        let original_start = course.start_slide.clone();
         let mut course_clone = course.clone();
         if !slide_id.is_empty()
             && course.bank_slide(slide_id).is_none()
@@ -691,13 +863,16 @@ impl Preview {
         {
             course_clone.start_slide = Some(slide_id.to_owned());
         }
-        Self::new_subset(&course_clone, None)
+        let mut preview = Self::new_subset(&course_clone, None);
+        preview.course_start = original_start;
+        preview
     }
 
     /// Create a new preview for the given course, optionally restricted to a subset of slide IDs.
     #[must_use]
     pub fn new_subset(course: &Course, subset: Option<&[String]>) -> Self {
         let course_start = course.start_slide.clone();
+        let initial_start_slide = course.start_slide.clone();
         // Errors are the authored course's; the preview plays the resolved one, with master
         // triggers and playing master objects in each slide (M76).
         let errors: Vec<Issue> = course
@@ -722,6 +897,7 @@ impl Preview {
             return Self {
                 course: course_clone,
                 course_start,
+                initial_start_slide,
                 state: None,
                 errors,
                 view: SlideView::new(),
@@ -759,6 +935,9 @@ impl Preview {
                 play_plan: None,
                 preview_subset: subset_owned,
                 end_of_preview_popup: false,
+                device: PreviewDevice::Desktop,
+                device_changed: false,
+                pending_edit_slide: None,
             };
         }
 
@@ -808,6 +987,7 @@ impl Preview {
                 Self {
                     course: course_clone,
                     course_start,
+                    initial_start_slide,
                     state: Some(state),
                     errors: Vec::new(),
                     view: SlideView::new(),
@@ -845,11 +1025,15 @@ impl Preview {
                     play_plan: Some(plan),
                     preview_subset: actual_subset,
                     end_of_preview_popup,
+                    device: PreviewDevice::Desktop,
+                    device_changed: false,
+                    pending_edit_slide: None,
                 }
             }
             Err(issues) => Self {
                 course: course_clone,
                 course_start,
+                initial_start_slide,
                 state: None,
                 errors: issues,
                 view: SlideView::new(),
@@ -887,6 +1071,9 @@ impl Preview {
                 play_plan: None,
                 preview_subset: subset_owned,
                 end_of_preview_popup: false,
+                device: PreviewDevice::Desktop,
+                device_changed: false,
+                pending_edit_slide: None,
             },
         }
     }
@@ -928,19 +1115,74 @@ impl Preview {
         self.errors.is_empty() && self.state.is_some()
     }
 
-    /// Restart playback from the first slide (or the first slide of the subset in partial preview).
+    /// Set the preview device viewport.
+    pub fn set_device(&mut self, device: PreviewDevice) {
+        self.device = device;
+    }
+
+    /// Current preview device viewport.
+    #[must_use]
+    pub fn device(&self) -> PreviewDevice {
+        self.device
+    }
+
+    /// Restart playback from the slide this preview was opened on (or the first slide of the subset).
     pub fn restart(&mut self) {
+        let start = self.initial_start_slide.clone();
+        self.restart_with_start(start, None);
+    }
+
+    /// Restart playback according to `scope` while preserving any active preview subset.
+    pub fn restart_scope(&mut self, scope: ReplayScope) {
+        if !self.errors.is_empty() {
+            self.media.stop_all();
+            self.end_of_preview_popup = false;
+            return;
+        }
+        let current_slide = self.state.as_ref().and_then(|st| {
+            resume_with_plan(&self.course, st.clone(), self.play_plan.as_ref())
+                .ok()
+                .and_then(|p| p.current_slide().map(|s| s.id.clone()))
+        });
+        let target = replay_start_slide(
+            &self.course,
+            current_slide.as_deref(),
+            self.preview_subset.as_deref(),
+            scope,
+        );
+        let start = match scope {
+            ReplayScope::Course => self.course_start.clone(),
+            ReplayScope::Slide | ReplayScope::Scene => {
+                target.clone().or_else(|| self.course_start.clone())
+            }
+        };
+        self.restart_with_start(start, target);
+    }
+
+    fn restart_with_start(&mut self, start_slide: Option<String>, target: Option<String>) {
         self.media.stop_all();
         self.end_of_preview_popup = false;
         if !self.errors.is_empty() {
             return;
         }
-        self.course.start_slide.clone_from(&self.course_start);
+        self.course.start_slide = start_slide;
         let player_res = match self.preview_subset.as_deref() {
             Some(ids) => Player::with_preview_subset(&self.course, clock_seed(), ids),
             None => Player::with_draw_seed(&self.course, clock_seed()),
         };
         if let Ok(mut player) = player_res {
+            if self.preview_subset.is_some()
+                && let Some(ref target_id) = target
+                && let Some(idx) = player.play_order().iter().position(|s| s.id == *target_id)
+                && idx != player.state().slide
+            {
+                let plan = player.play_plan();
+                let mut st = player.state().clone();
+                st.slide = idx;
+                if let Ok(resumed) = Player::resume_trusted(&self.course, st, &plan) {
+                    player = resumed;
+                }
+            }
             self.log.clear();
             self.why_entries.clear();
             self.requests.clear();
@@ -1290,6 +1532,9 @@ impl Preview {
                                 let var_changed_at = &mut self.var_changed_at;
                                 let ended = &mut self.ended;
                                 let partial_count = self.preview_subset.as_ref().map(Vec::len);
+                                let device = &mut self.device;
+                                let device_changed = &mut self.device_changed;
+                                let pending_edit_slide = &mut self.pending_edit_slide;
 
                                 let mut player = match resume_with_plan(
                                     course,
@@ -1344,17 +1589,11 @@ impl Preview {
                                 }
 
                                 // Top controls bar
-                                let mut should_restart = false;
-                                ui.horizontal(|ui| {
-                                    if crate::widgets::icon_button(
-                                        ui,
-                                        coursecraft_render::Icon::ArrowClockwise,
-                                        "Restart preview from the first slide",
-                                    )
-                                    .clicked()
-                                    {
-                                        should_restart = true;
-                                    }
+                                let mut do_restart = false;
+                                let mut replay_scope: Option<ReplayScope> = None;
+                                let current_slide_id = player.current_slide().map(|s| s.id.clone());
+                                let narrow_bar = ui.available_width() < 660.0;
+                                let mut show_panel_toggles = |ui: &mut egui::Ui| {
                                     if crate::widgets::icon_toggle(
                                         ui,
                                         coursecraft_render::Icon::Notepad,
@@ -1406,6 +1645,107 @@ impl Preview {
                                             coursecraft_render::palette(ui.ctx()).text_secondary,
                                         ));
                                     }
+                                };
+                                ui.horizontal(|ui| {
+                                    if crate::widgets::icon_button(
+                                        ui,
+                                        coursecraft_render::Icon::ArrowClockwise,
+                                        crate::tl!("Restart preview"),
+                                    )
+                                    .clicked()
+                                    {
+                                        do_restart = true;
+                                    }
+                                    let replay_menu_btn =
+                                        ui.button(format!("{} ▾", crate::tl!("Replay")));
+                                    egui::Popup::menu(&replay_menu_btn).show(|ui| {
+                                        if ui.button(crate::tl!("Replay Slide")).clicked() {
+                                            replay_scope = Some(ReplayScope::Slide);
+                                            ui.close();
+                                        }
+                                        if ui.button(crate::tl!("Replay Scene")).clicked() {
+                                            replay_scope = Some(ReplayScope::Scene);
+                                            ui.close();
+                                        }
+                                        if ui.button(crate::tl!("Replay Course")).clicked() {
+                                            replay_scope = Some(ReplayScope::Course);
+                                            ui.close();
+                                        }
+                                    });
+                                    ui.separator();
+                                    let prev_device = *device;
+                                    egui::ComboBox::from_id_salt("preview_device")
+                                        .selected_text(crate::tl!(device.label()))
+                                        .show_ui(ui, |ui| {
+                                            if ui
+                                                .selectable_label(
+                                                    *device == PreviewDevice::Desktop,
+                                                    crate::tl!("Desktop"),
+                                                )
+                                                .clicked()
+                                            {
+                                                *device = PreviewDevice::Desktop;
+                                            }
+                                            let is_tablet = matches!(
+                                                *device,
+                                                PreviewDevice::TabletLandscape
+                                                    | PreviewDevice::TabletPortrait
+                                            );
+                                            if ui
+                                                .selectable_label(is_tablet, crate::tl!("Tablet"))
+                                                .clicked()
+                                                && !is_tablet
+                                            {
+                                                *device = PreviewDevice::TabletLandscape;
+                                            }
+                                            let is_phone = matches!(
+                                                *device,
+                                                PreviewDevice::PhoneLandscape
+                                                    | PreviewDevice::PhonePortrait
+                                            );
+                                            if ui
+                                                .selectable_label(is_phone, crate::tl!("Phone"))
+                                                .clicked()
+                                                && !is_phone
+                                            {
+                                                *device = PreviewDevice::PhoneLandscape;
+                                            }
+                                        });
+                                    let rotatable = device.is_rotatable();
+                                    if crate::widgets::icon_button_enabled_reason(
+                                        ui,
+                                        coursecraft_render::Icon::ArrowsDownUp,
+                                        rotatable,
+                                        crate::tl!("Rotate device"),
+                                        crate::tl!("Only available for Tablet or Phone"),
+                                    )
+                                    .clicked()
+                                    {
+                                        *device = device.rotated();
+                                    }
+                                    if *device != prev_device {
+                                        *device_changed = true;
+                                    }
+                                    if ui
+                                        .add_enabled(
+                                            current_slide_id.is_some(),
+                                            egui::Button::new(crate::tl!("Edit Slide")),
+                                        )
+                                        .on_hover_text(crate::tl!(
+                                            "Edit the current slide in the editor"
+                                        ))
+                                        .on_disabled_hover_text(crate::tl!(
+                                            "No active slide to edit"
+                                        ))
+                                        .clicked()
+                                    {
+                                        *pending_edit_slide = current_slide_id.clone();
+                                        close_requested = true;
+                                    }
+                                    if !narrow_bar {
+                                        ui.separator();
+                                        show_panel_toggles(ui);
+                                    }
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         if crate::widgets::icon_button(
                                             ui,
@@ -1439,11 +1779,21 @@ impl Preview {
                                         }
                                     });
                                 });
+                                if narrow_bar {
+                                    ui.horizontal(|ui| {
+                                        show_panel_toggles(ui);
+                                    });
+                                }
                                 ui.separator();
 
-                                if should_restart {
+                                if do_restart {
                                     drop(player);
                                     self.restart();
+                                    return;
+                                }
+                                if let Some(scope) = replay_scope {
+                                    drop(player);
+                                    self.restart_scope(scope);
                                     return;
                                 }
 
@@ -1525,8 +1875,40 @@ impl Preview {
                                                 }
                                                 None => None,
                                             };
+                                            frame.layout_size = device.logical_size();
                                             let out: FrameOutput =
-                                                frame.show(ui, &player, view, media_arg);
+                                                if *device == PreviewDevice::Desktop {
+                                                    frame.show(ui, &player, view, media_arg)
+                                                } else {
+                                                    let avail_rect = ui.available_rect_before_wrap();
+                                                    let (frame_rect, _scale) =
+                                                        fit_device_frame(*device, avail_rect);
+                                                    let p = coursecraft_render::palette(ui.ctx());
+                                                    ui.painter().rect_filled(
+                                                        avail_rect,
+                                                        egui::CornerRadius::ZERO,
+                                                        p.canvas,
+                                                    );
+                                                    ui.painter().rect_stroke(
+                                                        frame_rect.expand(2.0),
+                                                        egui::CornerRadius::same(8),
+                                                        egui::Stroke::new(2.0, p.border),
+                                                        egui::StrokeKind::Outside,
+                                                    );
+                                                    let mut child_ui = ui.new_child(
+                                                        egui::UiBuilder::new()
+                                                            .max_rect(frame_rect)
+                                                            .layout(Layout::top_down(Align::Min)),
+                                                    );
+                                                    child_ui.spacing_mut().item_spacing =
+                                                        egui::Vec2::ZERO;
+                                                    frame.show(
+                                                        &mut child_ui,
+                                                        &player,
+                                                        view,
+                                                        media_arg,
+                                                    )
+                                                };
                                             if out.fullscreen_toggle {
                                                 *fullscreen = !*fullscreen;
                                             }

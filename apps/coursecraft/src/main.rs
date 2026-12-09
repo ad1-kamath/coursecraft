@@ -1592,6 +1592,10 @@ impl EditorApp {
                             }
                         }
                     }
+                    EditorRequest::SetPreviewDevice(device) => {
+                        self.editor.set_preview_device(device);
+                        wasm_app::persist_web_preview_device(device);
+                    }
                     EditorRequest::SetRecentCommands(_)
                     | EditorRequest::SetPreviewOnHover(_)
                     | EditorRequest::SetTextUnit(_) => {}

@@ -365,6 +365,8 @@ pub enum EditorRequest {
     CopySystemInfo,
     /// Persist recently used Command Search action IDs (MRU order).
     SetRecentCommands(Vec<String>),
+    /// Persist the selected preview device viewport.
+    SetPreviewDevice(crate::PreviewDevice),
 }
 
 /// What the next picked file is for, if not inserting a new object on the canvas.

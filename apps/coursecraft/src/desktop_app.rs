@@ -218,6 +218,7 @@ impl EditorApp {
         editor.set_updates_available(true);
         editor.set_auto_check_updates(prefs.auto_check_updates);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
+        editor.set_preview_device(prefs.preview_device);
         editor.set_text_unit(prefs.text_unit);
         editor.set_renderer(prefs.renderer);
         editor.set_agent_exe_path(
@@ -1626,6 +1627,11 @@ impl EditorApp {
             EditorRequest::CheckForUpdates => self.check_for_updates(),
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
+            EditorRequest::SetPreviewDevice(device) => {
+                self.prefs.preview_device = device;
+                self.editor.set_preview_device(device);
+                self.save_prefs();
+            }
             EditorRequest::SetTextUnit(unit) => self.set_text_unit(unit),
             EditorRequest::SetRenderer(renderer) => {
                 self.prefs.renderer = renderer;
