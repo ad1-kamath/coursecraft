@@ -9856,6 +9856,8 @@ fn effective_player_applies_every_slide_override() {
         show_nav: Some(false),
         show_seekbar: Some(false),
         show_menu: Some(false),
+        swipe_prev: Some(false),
+        swipe_next: Some(false),
     });
     let mut p = Player::new(&course).unwrap();
     p.handle(&Input::Start);
@@ -9864,6 +9866,8 @@ fn effective_player_applies_every_slide_override() {
     assert!(!settings.show_nav);
     assert!(!settings.show_seekbar);
     assert!(!settings.show_menu);
+    assert!(!settings.swipe_prev);
+    assert!(!settings.swipe_next);
     assert_eq!(settings.next_requires, NextRequirement::TimelineEnds);
     let differing = course.slides_overriding(PlayerOverrideField::NextRequires);
     assert_eq!(differing.len(), 1);

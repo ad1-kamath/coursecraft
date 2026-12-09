@@ -32,7 +32,8 @@ Course
 │                    layout=classic (classic|sidebar; omitted when classic),
 │                    navigation=free (free|restricted|locked),
 │                    next_requires={"kind":"nothing"} (nothing|timeline_ends|variable{name}),
-│                    seekbar=free (free|locked|until_timeline_ends; omitted when free)}
+│                    seekbar=free (free|locked|until_timeline_ends; omitted when free),
+│                    swipe_prev, swipe_next (default true; touch swipe to previous/next, omitted when true)}
 ├─ resources[]?     {id, title, target: {kind:"url", url (http|https|mailto)} | {kind:"file", src}}
 │                   (omitted when empty; a file is a project-relative path packaged under media/)
 ├─ glossary[]?      {id, term, definition} (omitted when empty; shown A to Z, stored in author order)
@@ -542,7 +543,7 @@ Layer options beyond the basic flags are omitted from JSON when default, so exis
 - `allow_seek` is `auto` (default), `yes` or `no`, and decides whether the learner's seekbar moves this layer's clock.
 - `revisit` is `auto` (default), `reset` or `resume`, and decides what showing the layer again does to its clock and object states.
 
-`Slide.player` is an optional struct of per-slide player overrides, omitted when unset. Its `next_requires` (same shape as `player.next_requires`) replaces the course rule on that slide. Its `show_bar`, `show_nav`, `show_seekbar` and `show_menu` (each true, false or unset) replace the course flags of the same name on that slide. On a draw slide they also apply to every question it draws; a bank slide's own overrides win over them. A `variable` rule must name a true/false variable. `PlayerSettings::for_slide` is the one resolver of these overrides; `course.clear_slide_player_overrides` removes one (or all) on every slide. See "Player navigation modes" in `triggers.md`.
+`Slide.player` is an optional struct of per-slide player overrides, omitted when unset. Its `next_requires` (same shape as `player.next_requires`) replaces the course rule on that slide. Its `show_bar`, `show_nav`, `show_seekbar`, `show_menu`, `swipe_prev` and `swipe_next` (each true, false or unset) replace the course flags of the same name on that slide. `player.swipe_prev` / `player.swipe_next` default to true and are omitted when true, so old files load with swipe navigation on and stay byte-identical; `course.set_player {swipe_to_navigate}` sets both. A swipe still needs the navigation availability and the Next rule, exactly like the buttons (see `triggers.md`). On a draw slide they also apply to every question it draws; a bank slide's own overrides win over them. A `variable` rule must name a true/false variable. `PlayerSettings::for_slide` is the one resolver of these overrides; `course.clear_slide_player_overrides` removes one (or all) on every slide. See "Player navigation modes" in `triggers.md`.
 
 `Slide.revisit` uses the same `auto | reset | resume` values and applies when entering an already-visited slide. See `triggers.md` for the runtime rules.
 

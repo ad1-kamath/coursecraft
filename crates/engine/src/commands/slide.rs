@@ -576,6 +576,8 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
         flag_override(C, map, "show_nav")?,
         flag_override(C, map, "show_seekbar")?,
         flag_override(C, map, "show_menu")?,
+        flag_override(C, map, "swipe_prev")?,
+        flag_override(C, map, "swipe_next")?,
     ];
     let sl = slide_mut(s, &sid)?;
     let mut overrides = sl.player.take().unwrap_or_default();
@@ -593,6 +595,12 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
     }
     if let Some(value) = flags[3] {
         overrides.show_menu = value;
+    }
+    if let Some(value) = flags[4] {
+        overrides.swipe_prev = value;
+    }
+    if let Some(value) = flags[5] {
+        overrides.swipe_next = value;
     }
     sl.player = if overrides == coursecraft_course::SlidePlayerOverrides::default() {
         None

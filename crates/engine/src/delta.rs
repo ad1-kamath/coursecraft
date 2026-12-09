@@ -3494,6 +3494,8 @@ mod tests {
                 show_nav: Some(false),
                 show_seekbar: None,
                 show_menu: None,
+                swipe_prev: Some(false),
+                swipe_next: None,
             });
         });
     }

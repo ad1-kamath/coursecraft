@@ -528,6 +528,9 @@ pub struct CourseSettingsState {
     pub show_title: bool,
     pub show_volume: bool,
     pub show_captions: bool,
+    /// The course-wide "Swipe to navigate" switch: on only when both swipe
+    /// directions are on (a slide may still part them).
+    pub swipe_to_navigate: bool,
     pub logo: Option<String>,
     pub resources: crate::resources_ui::ResourceBuffers,
     pub open_resources: bool,
@@ -564,6 +567,7 @@ impl CourseSettingsState {
         self.show_title = course.player.show_title;
         self.show_volume = course.player.show_volume;
         self.show_captions = course.player.show_captions;
+        self.swipe_to_navigate = course.player.swipe_prev && course.player.swipe_next;
         self.logo = course.player.logo.clone();
         self.cover = course.player.cover.clone();
         self.layout = course.player.layout;
@@ -895,6 +899,29 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             ));
                             if ui
                                 .checkbox(
+                                    &mut editor.ui.course_settings.swipe_to_navigate,
+                                    crate::tl!("Swipe to navigate"),
+                                )
+                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+                                .on_hover_text(crate::tl!(
+                                    "Learners can swipe left for Next and right for Previous. A swipe still needs the navigation buttons and the Next rule, and slides can turn one direction off."
+                                ))
+                                .changed()
+                            {
+                                update_player = true;
+                            }
+                            clear_override = clear_override.or(slide_override_note(
+                                ui,
+                                &editor.session.course,
+                                PlayerOverrideField::SwipePrev,
+                            ));
+                            clear_override = clear_override.or(slide_override_note(
+                                ui,
+                                &editor.session.course,
+                                PlayerOverrideField::SwipeNext,
+                            ));
+                            if ui
+                                .checkbox(
                                     &mut editor.ui.course_settings.show_menu,
                                     "Show slide menu (outline)",
                                 )
@@ -1181,6 +1208,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                 "show_title": editor.ui.course_settings.show_title,
                 "show_volume": editor.ui.course_settings.show_volume,
                 "show_captions": editor.ui.course_settings.show_captions,
+                "swipe_to_navigate": editor.ui.course_settings.swipe_to_navigate,
                 "navigation": editor.ui.course_settings.navigation,
                 "next_requires": editor.ui.course_settings.next_requires,
                 "seekbar": editor.ui.course_settings.seekbar,

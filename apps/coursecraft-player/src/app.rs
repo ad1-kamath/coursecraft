@@ -75,6 +75,8 @@ pub struct Playing {
     pub frame: PlayerFrame,
     /// Clock accumulator ticking real time.
     pub ticker: Ticker,
+    /// Touch-swipe tracker for the current frame's touch events.
+    swipe_tracker: crate::swipe::SwipeTracker,
     /// Last egui frame timestamp (`InputState::time`), used to compute real
     /// elapsed wall time across delayed wakes without losing precision to
     /// `stable_dt`'s 100 ms cap.
@@ -187,6 +189,7 @@ impl Playing {
             view: SlideView::new(),
             frame: PlayerFrame::new(),
             ticker: Ticker::new(),
+            swipe_tracker: crate::swipe::SwipeTracker::new(),
             last_frame_time: None,
             media_cache: coursecraft_render::MediaCache::new(),
             media_source,
@@ -257,6 +260,7 @@ impl Playing {
             view: SlideView::new(),
             frame,
             ticker: Ticker::new(),
+            swipe_tracker: crate::swipe::SwipeTracker::new(),
             last_frame_time: None,
             media_cache,
             media_source,
@@ -396,6 +400,7 @@ impl Playing {
             self.player = player;
             self.ended = false;
             self.ticker = Ticker::new();
+            self.swipe_tracker = crate::swipe::SwipeTracker::new();
             self.last_frame_time = None;
             self.view = SlideView::new();
             self.frame.restart();
@@ -620,6 +625,64 @@ impl Playing {
         if matches!(input, Input::SetSpeed { .. }) {
             self.media.set_rate(self.player.speed());
         }
+    }
+
+    /// Whether a touch starting at `pos` (screen coordinates) may become a
+    /// swipe: the course must be running (no start gate, end card or open
+    /// drawer), no modal overlay (lightbox, enlarged picture, video window)
+    /// may cover the slide, the touch must start on the slide itself, and it
+    /// must not start on an interactive object (see
+    /// [`crate::swipe::starts_on_interactive`]). The runtime re-checks the
+    /// course and slide swipe switches when the swipe input arrives.
+    fn swipe_start_blocked(&self, pos: egui::Pos2) -> bool {
+        if self.frame.awaiting_start
+            || self.ended
+            || self.frame.drawer_open()
+            || self.player.lightbox_open()
+            || self.player.zoomed_object().is_some()
+            || self.player.video_window_object().is_some()
+        {
+            return true;
+        }
+        let Some(transform) = self.view.last_transform() else {
+            return true;
+        };
+        if !transform.slide_rect().contains(pos) {
+            return true;
+        }
+        let slide_pos = transform.to_slide_pos(pos);
+        crate::swipe::starts_on_interactive(self.view.last_items(), slide_pos, &|id| {
+            self.player
+                .current_slide()
+                .and_then(|slide| slide.object(id))
+                .is_some_and(|(object, _)| object.drag.is_some())
+        })
+    }
+
+    /// Feed this frame's egui events to the swipe tracker and return the
+    /// swipe input to dispatch, if a touch ended as a swipe. Only touch
+    /// events count, so mouse and trackpad drags never navigate.
+    fn poll_swipe(&mut self, now: f64, events: &[egui::Event]) -> Option<Input> {
+        let mut direction = None;
+        for event in events {
+            // The blocked check reads the view and player, so it runs before
+            // the tracker (mutably borrowed) sees the event.
+            let blocked = match event {
+                egui::Event::Touch {
+                    phase: egui::TouchPhase::Start,
+                    pos,
+                    ..
+                } => self.swipe_start_blocked(*pos),
+                _ => false,
+            };
+            if let Some(found) = self.swipe_tracker.handle_event(event, now, &|_| blocked) {
+                direction = Some(found);
+            }
+        }
+        direction.map(|direction| match direction {
+            crate::swipe::SwipeDirection::Next => Input::SwipeNext,
+            crate::swipe::SwipeDirection::Previous => Input::SwipePrevious,
+        })
     }
 
     /// Poll media events, resolve pending media fetches, and update video layouts.
@@ -1398,6 +1461,14 @@ impl Playing {
         }
         for input in frame_output.inputs {
             playing.handle_input(&input, Some(ui.ctx()));
+        }
+        // A completed touch swipe dispatches after this frame's own inputs,
+        // so a release that both clicks and swipes cannot do both: a swipe
+        // travels off whatever it pressed, which already sent no click.
+        let (now, events) = ui.input(|i| (i.time, i.events.clone()));
+        if let Some(swipe) = playing.poll_swipe(now, &events) {
+            playing.handle_input(&swipe, Some(ui.ctx()));
+            post_paint_dispatched = true;
         }
         #[cfg(all(target_arch = "wasm32", feature = "conformance-hook"))]
         {

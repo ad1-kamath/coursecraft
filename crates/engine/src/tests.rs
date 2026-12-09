@@ -10440,6 +10440,123 @@ fn slide_set_player_overrides_sets_and_clears_show_bar_with_undo() {
     );
 }
 
+#[test]
+fn slide_set_player_overrides_sets_and_clears_swipe_with_undo() {
+    let mut s = Session::blank("Title");
+    let slide = s.course.slides().next().unwrap().id.clone();
+    assert!(s.course.player.swipe_prev && s.course.player.swipe_next);
+    ok(
+        &mut s,
+        "slide.set_player_overrides",
+        json!({ "slide": slide, "swipe_prev": false, "swipe_next": true }),
+    );
+    let player = s.course.slide(&slide).unwrap().player.clone().unwrap();
+    assert_eq!(
+        (player.swipe_prev, player.swipe_next),
+        (Some(false), Some(true))
+    );
+    // Clearing one direction leaves the other; clearing both drops the record.
+    ok(
+        &mut s,
+        "slide.set_player_overrides",
+        json!({ "slide": slide, "swipe_prev": null }),
+    );
+    let player = s.course.slide(&slide).unwrap().player.clone().unwrap();
+    assert_eq!(player.swipe_prev, None);
+    assert_eq!(player.swipe_next, Some(true));
+    ok(
+        &mut s,
+        "slide.set_player_overrides",
+        json!({ "slide": slide, "swipe_next": null }),
+    );
+    assert!(s.course.slide(&slide).unwrap().player.is_none());
+    // A non-bool value is refused and changes nothing.
+    let before = s.course.clone();
+    assert!(
+        s.execute(
+            "slide.set_player_overrides",
+            &json!({ "slide": slide, "swipe_next": "yes" })
+        )
+        .is_err()
+    );
+    assert_eq!(s.course, before);
+    // Undo walks back through both clears.
+    s.undo().unwrap();
+    assert_eq!(
+        s.course
+            .slide(&slide)
+            .unwrap()
+            .player
+            .as_ref()
+            .and_then(|o| o.swipe_next),
+        Some(true)
+    );
+    s.undo().unwrap();
+    assert_eq!(
+        s.course
+            .slide(&slide)
+            .unwrap()
+            .player
+            .as_ref()
+            .and_then(|o| o.swipe_prev),
+        Some(false)
+    );
+    s.undo().unwrap();
+    assert!(s.course.slide(&slide).unwrap().player.is_none());
+}
+
+#[test]
+fn course_set_player_swipe_to_navigate_sets_both_directions_with_undo() {
+    let mut s = Session::blank("Title");
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "swipe_to_navigate": false }),
+    );
+    assert!(!s.course.player.swipe_prev);
+    assert!(!s.course.player.swipe_next);
+    // One direction at a time.
+    ok(&mut s, "course.set_player", json!({ "swipe_next": true }));
+    assert!(!s.course.player.swipe_prev);
+    assert!(s.course.player.swipe_next);
+    s.undo().unwrap();
+    assert!(!s.course.player.swipe_next);
+    s.undo().unwrap();
+    assert!(s.course.player.swipe_prev && s.course.player.swipe_next);
+    // A slide override beats the course switch, and clearing it on every
+    // slide is one undo step.
+    let slide = s.course.slides().next().unwrap().id.clone();
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "swipe_to_navigate": false }),
+    );
+    ok(
+        &mut s,
+        "slide.set_player_overrides",
+        json!({ "slide": slide, "swipe_next": true }),
+    );
+    let resolved = s.course.player.for_slide(s.course.slide(&slide));
+    assert!(resolved.swipe_next);
+    assert!(!resolved.swipe_prev);
+    ok(
+        &mut s,
+        "course.clear_slide_player_overrides",
+        json!({ "field": "swipe_next" }),
+    );
+    assert!(s.course.slide(&slide).unwrap().player.is_none());
+    s.undo().unwrap();
+    assert_eq!(
+        s.course
+            .slide(&slide)
+            .unwrap()
+            .player
+            .as_ref()
+            .and_then(|o| o.swipe_next),
+        Some(true)
+    );
+}
+
 /// Flip cards keep one text colour for both sides, so it must read on the
 /// front fill and on the back state's fill (composited over the slide), for
 /// the default theme and a dark-accent theme.
@@ -13710,10 +13827,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 31_558, "registry golden table byte length");
+    assert_eq!(table.len(), 31_706, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        7_812_680_517_889_233_430,
+        11_922_712_145_978_255_993,
         "registry golden table FNV-1a hash"
     );
 }

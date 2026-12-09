@@ -1015,6 +1015,17 @@ pub struct PlayerSettings {
     /// Whether the learner may move the seekbar.
     #[serde(default, skip_serializing_if = "is_default_seekbar")]
     pub seekbar: SeekbarBehaviour,
+    /// Swipe right (touch) to go to the previous slide. The course-wide
+    /// "Swipe to navigate" switch sets this and `swipe_next` together; a
+    /// slide's `swipe_prev` override replaces it on that slide. A swipe still
+    /// needs the navigation buttons' availability (the bar and `show_nav`)
+    /// and, for Next, the `next_requires` rule. Omitted when true, so
+    /// existing courses stay byte-identical.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub swipe_prev: bool,
+    /// Swipe left (touch) to go to the next slide. See `swipe_prev`.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub swipe_next: bool,
 }
 
 impl Default for PlayerSettings {
@@ -1036,6 +1047,8 @@ impl Default for PlayerSettings {
             navigation: NavMode::Free,
             next_requires: NextRequirement::Nothing,
             seekbar: SeekbarBehaviour::Free,
+            swipe_prev: true,
+            swipe_next: true,
         }
     }
 }
@@ -1119,6 +1132,16 @@ pub struct SlidePlayerOverrides {
     /// Replaces `player.show_menu` on this slide.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_menu: Option<bool>,
+    /// Replaces `player.swipe_prev` on this slide: swipe right to go back.
+    /// Unset follows the course setting (on unless the course turns swipe
+    /// navigation off); it never bypasses the navigation availability or
+    /// Next rules the buttons respect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swipe_prev: Option<bool>,
+    /// Replaces `player.swipe_next` on this slide: swipe left to go on.
+    /// See `swipe_prev`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swipe_next: Option<bool>,
 }
 
 fn is_false_bool(value: &bool) -> bool {
