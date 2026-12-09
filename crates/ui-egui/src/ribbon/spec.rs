@@ -230,6 +230,8 @@ pub enum UiAction {
     AnimationPainter,
     NewSlide,
     NewScene,
+    /// Course Map › Start Section: make the selected slide its scene's start slide.
+    StartSection,
     DuplicateSlide,
     /// Reset the current slide to its master (`slide.reset_to_master`).
     ResetSlideToMaster,
@@ -1159,7 +1161,7 @@ const HOME_MAP: &[Group] = &[
                 "Start Section",
                 Icon::Flag,
                 Small,
-                NotYet("a start section other than the first"),
+                Ui(UiAction::StartSection),
             ),
             item(
                 "map.question_banks",

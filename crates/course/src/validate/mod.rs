@@ -597,6 +597,17 @@ impl Course {
                             cx.warn_at("title", "scene title is empty");
                         }
                     }
+                    if let Some(start) = &scene.start_slide
+                        && !scene.slides.iter().any(|slide| slide.id == *start)
+                    {
+                        cx.err_at(
+                            "start_slide",
+                            format!("scene start_slide {start:?} does not exist in this scene"),
+                        );
+                        if cx.should_stop() {
+                            return;
+                        }
+                    }
                     cx.with_field("slides", |cx| {
                         for (li, slide) in scene.slides.iter().enumerate() {
                             slide_count += 1;

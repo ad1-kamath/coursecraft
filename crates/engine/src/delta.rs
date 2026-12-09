@@ -1209,6 +1209,9 @@ pub(crate) enum StructuralOp {
         scene: usize,
         id: Option<String>,
         title: Option<String>,
+        /// Outer `None` = start slide unchanged; `Some(inner)` swaps the
+        /// scene's start slide with `inner` (`None` inner = cleared).
+        start_slide: Option<Option<String>>,
     },
     MasterOp(ListOp<Slide>),
     TemplateOp(ListOp<Slide>),
@@ -1239,11 +1242,21 @@ trait SlideGroup: PartialEq + Sized {
     const KIND: &'static str;
     fn id(&self) -> &str;
     fn title(&self) -> &str;
+    /// The group's start-slide field when it has one (scenes): outer `Some`
+    /// wraps the stored value. Banks have no such field.
+    fn start_field(&self) -> Option<Option<&str>> {
+        None
+    }
     fn slides(&self) -> &[Slide];
     fn slides_mut(&mut self) -> &mut Vec<Slide>;
     fn into_parts(self) -> (String, String, Vec<Slide>);
     fn slide_loc(group: usize, slide: usize) -> SlideLoc;
-    fn meta_op(group: usize, id: Option<String>, title: Option<String>) -> StructuralOp;
+    fn meta_op(
+        group: usize,
+        id: Option<String>,
+        title: Option<String>,
+        start_slide: Option<Option<String>>,
+    ) -> StructuralOp;
     fn list_op(op: ListOp<Self>) -> StructuralOp;
     fn slide_insert_op(group: usize, index: usize) -> StructuralOp;
     fn slide_remove_op(group: usize, index: usize, slide: Box<Slide>) -> StructuralOp;
@@ -1263,6 +1276,9 @@ impl SlideGroup for Scene {
     fn title(&self) -> &str {
         &self.title
     }
+    fn start_field(&self) -> Option<Option<&str>> {
+        Some(self.start_slide.as_deref())
+    }
     fn slides(&self) -> &[Slide] {
         &self.slides
     }
@@ -1270,7 +1286,12 @@ impl SlideGroup for Scene {
         &mut self.slides
     }
     fn into_parts(self) -> (String, String, Vec<Slide>) {
-        let Self { id, title, slides } = self;
+        let Self {
+            id,
+            title,
+            start_slide: _,
+            slides,
+        } = self;
         (id, title, slides)
     }
     fn slide_loc(group: usize, slide: usize) -> SlideLoc {
@@ -1279,11 +1300,17 @@ impl SlideGroup for Scene {
             slide,
         }
     }
-    fn meta_op(group: usize, id: Option<String>, title: Option<String>) -> StructuralOp {
+    fn meta_op(
+        group: usize,
+        id: Option<String>,
+        title: Option<String>,
+        start_slide: Option<Option<String>>,
+    ) -> StructuralOp {
         StructuralOp::SceneMeta {
             scene: group,
             id,
             title,
+            start_slide,
         }
     }
     fn list_op(op: ListOp<Self>) -> StructuralOp {
@@ -1338,7 +1365,12 @@ impl SlideGroup for QuestionBank {
     fn slide_loc(group: usize, slide: usize) -> SlideLoc {
         SlideLoc::BankSlide { bank: group, slide }
     }
-    fn meta_op(group: usize, id: Option<String>, title: Option<String>) -> StructuralOp {
+    fn meta_op(
+        group: usize,
+        id: Option<String>,
+        title: Option<String>,
+        _start_slide: Option<Option<String>>,
+    ) -> StructuralOp {
         StructuralOp::BankMeta {
             bank: group,
             id,
@@ -1514,6 +1546,7 @@ impl StructuralOp {
                 scene,
                 id: p_id,
                 title: p_title,
+                start_slide: p_start_slide,
             } => {
                 let scenes_len = course.scenes.len();
                 let s = course.scenes.get_mut(*scene).ok_or_else(|| {
@@ -1524,10 +1557,14 @@ impl StructuralOp {
                 let Scene {
                     id,
                     title,
+                    start_slide,
                     slides: _,
                 } = s;
                 swap_if_some(p_id, id);
                 swap_if_some(p_title, title);
+                if let Some(p_start) = p_start_slide {
+                    std::mem::swap(p_start, start_slide);
+                }
                 Ok(())
             }
             Self::MasterOp(op) => op.apply(&mut course.masters),
@@ -2255,10 +2292,9 @@ fn plan_group_collection<G: SlideGroup>(before: &[G], after: &[G]) -> GroupColle
 }
 
 fn plan_same_len_groups<G: SlideGroup>(before: &[G], after: &[G]) -> GroupCollectionPlan {
-    let meta_changed = before
-        .iter()
-        .zip(after.iter())
-        .any(|(b, a)| b.id() != a.id() || b.title() != a.title());
+    let meta_changed = before.iter().zip(after.iter()).any(|(b, a)| {
+        b.id() != a.id() || b.title() != a.title() || b.start_field() != a.start_field()
+    });
 
     let mut grew = Vec::new();
     let mut shrank = Vec::new();
@@ -2519,6 +2555,7 @@ fn emit_group_meta<G: SlideGroup>(
     group_idx: usize,
     b_id: String,
     b_title: String,
+    b_start: Option<Option<String>>,
     a_group: &G,
     steps: &mut Vec<CourseDelta>,
 ) {
@@ -2535,11 +2572,24 @@ fn emit_group_meta<G: SlideGroup>(
     } else {
         None
     };
+    let start_patch = match &b_start {
+        None => None,
+        Some(bv) => {
+            let av = a_group.start_field().and_then(|v| v);
+            if bv.as_deref() != av {
+                meta_changed = true;
+                Some(bv.clone())
+            } else {
+                None
+            }
+        }
+    };
     if meta_changed {
         steps.push(CourseDelta::Structural(Box::new(G::meta_op(
             group_idx,
             id_patch,
             title_patch,
+            start_patch,
         ))));
     }
 }
@@ -2550,8 +2600,9 @@ fn emit_group_meta_and_slides<G: SlideGroup>(
     a_group: &G,
     steps: &mut Vec<CourseDelta>,
 ) {
+    let b_start = b_group.start_field().map(|v| v.map(str::to_owned));
     let (b_id, b_title, b_slides) = b_group.into_parts();
-    emit_group_meta(group_idx, b_id, b_title, a_group, steps);
+    emit_group_meta(group_idx, b_id, b_title, b_start, a_group, steps);
     for (si, (b, a)) in b_slides
         .into_iter()
         .zip(a_group.slides().iter())
@@ -2578,8 +2629,9 @@ fn emit_group_slide_insert<G: SlideGroup>(
             emit_group_meta_and_slides(gi, b_g, a_g, steps);
             continue;
         }
+        let b_start = b_g.start_field().map(|v| v.map(str::to_owned));
         let (b_id, b_title, b_slides) = b_g.into_parts();
-        emit_group_meta(gi, b_id, b_title, a_g, steps);
+        emit_group_meta(gi, b_id, b_title, b_start, a_g, steps);
         for (i, b) in b_slides.into_iter().enumerate() {
             let ai = if i < index { i } else { i.saturating_add(1) };
             if let Some(a) = a_g.slides().get(ai)
@@ -2610,8 +2662,9 @@ fn emit_group_slide_remove<G: SlideGroup>(
             emit_group_meta_and_slides(gi, b_g, a_g, steps);
             continue;
         }
+        let b_start = b_g.start_field().map(|v| v.map(str::to_owned));
         let (b_id, b_title, b_slides) = b_g.into_parts();
-        emit_group_meta(gi, b_id, b_title, a_g, steps);
+        emit_group_meta(gi, b_id, b_title, b_start, a_g, steps);
         for (i, b) in b_slides.into_iter().enumerate() {
             if i == index {
                 removed = Some(b);
@@ -2651,8 +2704,9 @@ fn emit_group_slide_move<G: SlideGroup>(
             emit_group_meta_and_slides(gi, b_g, a_g, steps);
             continue;
         }
+        let b_start = b_g.start_field().map(|v| v.map(str::to_owned));
         let (b_id, b_title, b_slides) = b_g.into_parts();
-        emit_group_meta(gi, b_id, b_title, a_g, steps);
+        emit_group_meta(gi, b_id, b_title, b_start, a_g, steps);
         for (i, b) in b_slides.into_iter().enumerate() {
             let target = if from_group == to_group {
                 a_g.slides()
@@ -3767,6 +3821,7 @@ mod tests {
             Scene {
                 id: "sc1".to_owned(),
                 title: "Scene 1".to_owned(),
+                start_slide: None,
                 slides: vec![
                     named_slide("s1", "Slide 1"),
                     named_slide("s2", "Slide 2"),
@@ -3776,6 +3831,7 @@ mod tests {
             Scene {
                 id: "sc2".to_owned(),
                 title: "Scene 2".to_owned(),
+                start_slide: None,
                 slides: vec![named_slide("s4", "Slide 4"), named_slide("s5", "Slide 5")],
             },
         ];
@@ -3899,6 +3955,7 @@ mod tests {
             c.scenes.push(Scene {
                 id: "sc3".to_owned(),
                 title: "Scene 3".to_owned(),
+                start_slide: None,
                 slides: vec![named_slide("s6", "Slide 6")],
             });
         });
@@ -4046,6 +4103,7 @@ mod tests {
         let dummy_scene = Box::new(Scene {
             id: "hostile_sc".to_owned(),
             title: "Hostile Scene".to_owned(),
+            start_slide: None,
             slides: Vec::new(),
         });
         let dummy_bank = Box::new(QuestionBank {
@@ -4182,6 +4240,7 @@ mod tests {
                 scene: 99,
                 id: None,
                 title: Some("X".to_owned()),
+                start_slide: None,
             })),
             CourseDelta::Structural(Box::new(StructuralOp::MasterOp(ListOp::Insert {
                 index: 99,

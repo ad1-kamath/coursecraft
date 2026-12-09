@@ -1228,8 +1228,32 @@ impl Value {
 pub struct Scene {
     pub id: String,
     pub title: String,
+    /// The slide entering this scene from outside lands on: a slide id in
+    /// this scene, or `None` for the scene's first slide. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_slide: Option<String>,
     #[serde(default)]
     pub slides: Vec<Slide>,
+}
+
+impl Scene {
+    /// The effective start slide: [`Scene::start_slide`] when it names a
+    /// slide in this scene, else the scene's first slide.
+    #[must_use]
+    pub fn start_slide_id(&self) -> Option<&str> {
+        if let Some(id) = &self.start_slide
+            && self.slides.iter().any(|slide| slide.id == *id)
+        {
+            return Some(id.as_str());
+        }
+        self.slides.first().map(|slide| slide.id.as_str())
+    }
+
+    /// Whether `slide_id` is this scene's effective start slide.
+    #[must_use]
+    pub fn is_start_slide(&self, slide_id: &str) -> bool {
+        self.start_slide_id() == Some(slide_id)
+    }
 }
 
 /// A named bank of question slides, kept outside play order like masters.

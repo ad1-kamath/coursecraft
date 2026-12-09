@@ -1257,6 +1257,7 @@ fn shape_gallery_course_is_written_for_review() {
         scenes: vec![Scene {
             id: "shapes".to_owned(),
             title: "Shapes".to_owned(),
+            start_slide: None,
             slides,
         }],
         masters: Vec::new(),

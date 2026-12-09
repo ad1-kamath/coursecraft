@@ -240,6 +240,7 @@ fn ribbon_covered_command_id(action: UiAction) -> Option<&'static str> {
     match action {
         UiAction::NewSlide => Some("slide.add"),
         UiAction::NewScene => Some("scene.add"),
+        UiAction::StartSection => Some("scene.update"),
         UiAction::SlideLayer => Some("layer.add"),
         UiAction::Question => Some("question.insert"),
         UiAction::ResultsSlide => Some("results.insert"),

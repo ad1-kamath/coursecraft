@@ -273,9 +273,8 @@ fn unreachable_from_edges(
     let mut reachable: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut queue: std::collections::VecDeque<&str> = std::collections::VecDeque::new();
     let seed = course
-        .start_slide
-        .as_deref()
-        .filter(|start| course.slide_index(start).is_some())
+        .start_index()
+        .and_then(|index| play_ids.get(index).map(String::as_str))
         .or_else(|| play_ids.first().map(String::as_str));
     if let Some(start) = seed
         && reachable.insert(start)
@@ -298,21 +297,53 @@ fn unreachable_from_edges(
         .collect()
 }
 
+/// The scene (by course order) holding play slide `index` and that slide's id.
+fn scene_of_play_index(course: &Course, index: usize) -> Option<(usize, String)> {
+    let mut base = 0usize;
+    for (si, scene) in course.scenes.iter().enumerate() {
+        let len = scene.slides.len();
+        if index < base.saturating_add(len)
+            && let Some(slide) = scene.slides.get(index.saturating_sub(base))
+        {
+            return Some((si, slide.id.clone()));
+        }
+        base = base.saturating_add(len);
+    }
+    None
+}
+
+/// Where entering `dest_scene` from outside lands: its start slide.
+fn scene_entry_slide(course: &Course, dest_scene: usize) -> Option<String> {
+    course
+        .scenes
+        .get(dest_scene)
+        .and_then(|scene| scene.start_slide_id())
+        .map(str::to_owned)
+}
+
 /// Resolve a `jump_to_slide` target to a play slide id, in course order.
+/// Entering a scene from outside (a scene jump, or Next crossing into
+/// another scene) lands on that scene's start slide, as the player does.
+/// Previous never uses the scene start rule: it is always the adjacent
+/// slide in play order.
 fn resolve_target(course: &Course, index: usize, target: &SlideTarget) -> Option<String> {
     match target {
-        SlideTarget::Next => course
-            .slides()
-            .nth(index.saturating_add(1))
-            .map(|slide| slide.id.clone()),
+        SlideTarget::Next => {
+            let dest = index.saturating_add(1);
+            let (dest_scene, dest_id) = scene_of_play_index(course, dest)?;
+            match scene_of_play_index(course, index) {
+                Some((src_scene, _)) if src_scene != dest_scene => {
+                    scene_entry_slide(course, dest_scene).or(Some(dest_id))
+                }
+                _ => Some(dest_id),
+            }
+        }
         SlideTarget::Previous => {
             if index == 0 {
                 None
             } else {
-                course
-                    .slides()
-                    .nth(index.saturating_sub(1))
-                    .map(|slide| slide.id.clone())
+                let dest = index.saturating_sub(1);
+                scene_of_play_index(course, dest).map(|(_, dest_id)| dest_id)
             }
         }
         SlideTarget::LastVisited => None,
@@ -327,8 +358,8 @@ fn resolve_target(course: &Course, index: usize, target: &SlideTarget) -> Option
             .scenes
             .iter()
             .find(|s| s.id == *id)
-            .and_then(|s| s.slides.first())
-            .map(|s| s.id.clone()),
+            .and_then(|s| s.start_slide_id())
+            .map(str::to_owned),
     }
 }
 
@@ -1053,6 +1084,85 @@ mod tests {
         let map = course_map(&c);
         assert!(!map.scenes[0].slides[0].unreachable);
         assert!(map.scenes[0].slides[1].unreachable);
+    }
+
+    #[test]
+    fn scene_start_slide_seeds_reachability_and_scene_jumps_land_there() {
+        let c = course(
+            r##"{
+            "schema_version": 1, "id": "map_scene_start", "title": "Map Scene Start",
+            "slide_size": { "w": 1280, "h": 720 },
+            "player": { "show_nav": false, "show_menu": false, "show_seekbar": false },
+            "scenes": [
+                { "id": "sc1", "title": "Scene 1", "start_slide": "s2", "slides": [
+                    { "id": "s1", "title": "One", "duration_ms": 5000,
+                      "objects": [{ "id": "b1", "frame": { "x": 10, "y": 10, "w": 100, "h": 40 },
+                                    "kind": { "type": "button", "label": "Go", "fill": "#000000" } }],
+                      "triggers": [{ "when": { "event": "click", "object": "b1" },
+                                     "action": { "action": "jump_to_slide", "target": { "scene": "sc2" } } }] },
+                    { "id": "s2", "title": "Two", "duration_ms": 5000 }
+                ] },
+                { "id": "sc2", "title": "Scene 2", "start_slide": "s4", "slides": [
+                    { "id": "s3", "title": "Three", "duration_ms": 5000 },
+                    { "id": "s4", "title": "Four", "duration_ms": 5000 }
+                ] }
+            ]
+        }"##,
+        );
+        let map = course_map(&c);
+        // No course start_slide: the first scene's start slide (s2) is the entry.
+        assert!(map.scenes[0].slides[0].unreachable, "{map:?}");
+        assert!(!map.scenes[0].slides[1].unreachable);
+        // The jump-to-scene edge lands on sc2's start slide (s4), not its first.
+        assert!(
+            map.edges.iter().any(|e| e.from == "s1" && e.to == "s4"),
+            "{:?}",
+            map.edges
+        );
+    }
+
+    #[test]
+    fn previous_target_crossing_a_scene_is_the_adjacent_slide_not_the_start() {
+        let mut c = course(
+            r##"{
+            "schema_version": 1, "id": "map_prev_adjacent", "title": "Map Previous Adjacent",
+            "slide_size": { "w": 1280, "h": 720 },
+            "player": { "show_nav": false, "show_menu": false, "show_seekbar": false },
+            "scenes": [
+                { "id": "sc1", "title": "Scene 1", "start_slide": "s1", "slides": [
+                    { "id": "s1", "title": "One", "duration_ms": 5000 },
+                    { "id": "s2", "title": "Two", "duration_ms": 5000 }
+                ] },
+                { "id": "sc2", "title": "Scene 2", "start_slide": "s4", "slides": [
+                    { "id": "s3", "title": "Three", "duration_ms": 5000 },
+                    { "id": "s4", "title": "Four", "duration_ms": 5000 }
+                ] }
+            ]
+        }"##,
+        );
+        // Next from sc1's last slide (index 1) crosses into sc2 at its start
+        // slide; Previous from sc2's first slide (index 2) is the adjacent
+        // slide (sc1's last, s2), not sc1's start slide (s1).
+        assert_eq!(
+            resolve_target(&c, 1, &SlideTarget::Next),
+            Some("s4".to_owned())
+        );
+        assert_eq!(
+            resolve_target(&c, 2, &SlideTarget::Previous),
+            Some("s2".to_owned())
+        );
+        // With no start slide set anywhere the same targets are adjacent:
+        // Next to sc2's first slide, Previous to sc1's last slide.
+        c.scenes[0].start_slide = None;
+        c.scenes[1].start_slide = None;
+        assert_eq!(
+            resolve_target(&c, 1, &SlideTarget::Next),
+            Some("s3".to_owned())
+        );
+        assert_eq!(
+            resolve_target(&c, 2, &SlideTarget::Previous),
+            Some("s2".to_owned())
+        );
     }
 
     #[test]

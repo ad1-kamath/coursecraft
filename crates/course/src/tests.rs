@@ -244,6 +244,69 @@ fn catches_broken_references() {
 }
 
 #[test]
+fn scene_start_slide_defaults_to_first_slide_and_validates() {
+    // Old files (HELLO has no scene start_slide) load with None and the
+    // effective start is the scene's first slide, which is also the course
+    // start when no course start_slide is set.
+    let c = Course::from_json(HELLO).unwrap();
+    assert_eq!(c.scenes[0].start_slide, None);
+    assert_eq!(c.scenes[0].start_slide_id(), Some("s-intro"));
+    assert!(c.scenes[0].is_start_slide("s-intro"));
+    assert!(!c.scenes[0].is_start_slide("s-tabs"));
+    assert_eq!(c.start_index(), Some(0));
+    // And it is omitted again when saved, so old files stay byte-stable.
+    assert!(
+        !c.to_json()
+            .unwrap()
+            .contains("\"start_slide\": \"s-intro\"")
+    );
+
+    // A slide in the scene is a valid effective start and drives the
+    // course start when the course has no start_slide.
+    let e = mutate(|c| c.scenes[0].start_slide = Some("s-quiz".into()));
+    assert!(e.is_empty(), "{e:?}");
+    let mut c = Course::from_json(HELLO).unwrap();
+    c.scenes[0].start_slide = Some("s-quiz".into());
+    assert_eq!(c.scenes[0].start_slide_id(), Some("s-quiz"));
+    assert_eq!(c.start_index(), Some(2));
+    // A course start_slide still wins over the scene start.
+    c.start_slide = Some("s-tabs".into());
+    assert_eq!(c.start_index(), Some(1));
+
+    // A start slide that is not in this scene is a validation error, even
+    // when it names a slide elsewhere (here: nowhere at all).
+    let e = mutate(|c| c.scenes[0].start_slide = Some("nowhere".into()));
+    assert!(
+        e.iter()
+            .any(|m| m.contains("start_slide") && m.contains("nowhere")),
+        "{e:?}"
+    );
+    // A slide in another scene is not a valid start for this scene.
+    let e = mutate(|c| {
+        let mut other = c.scenes[0].slides[0].clone();
+        other.id = "s-other".into();
+        other.triggers.clear();
+        c.scenes.push(crate::Scene {
+            id: "sc-other".into(),
+            title: "Other".into(),
+            start_slide: None,
+            slides: vec![other],
+        });
+        c.scenes[0].start_slide = Some("s-other".into());
+    });
+    assert!(
+        e.iter()
+            .any(|m| m.contains("start_slide") && m.contains("s-other")),
+        "{e:?}"
+    );
+
+    // An invalid stored start falls back to the first slide for display.
+    let mut c = Course::from_json(HELLO).unwrap();
+    c.scenes[0].start_slide = Some("nowhere".into());
+    assert_eq!(c.scenes[0].start_slide_id(), Some("s-intro"));
+}
+
+#[test]
 fn catches_type_errors() {
     let e = mutate(|c| {
         let s = c.slide_mut("s-tabs").unwrap();

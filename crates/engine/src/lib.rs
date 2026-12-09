@@ -278,6 +278,7 @@ impl Session {
             scenes: vec![Scene {
                 id: "scene1".into(),
                 title: "Scene 1".into(),
+                start_slide: None,
                 slides: vec![Slide {
                     hide_from_menu: false,
                     id: "slide1".into(),

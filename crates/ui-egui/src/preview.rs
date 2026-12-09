@@ -295,10 +295,9 @@ fn first_course_start_slide(course: &Course) -> Option<String> {
     }
     course
         .scenes
-        .iter()
-        .flat_map(|sc| sc.slides.iter())
-        .next()
-        .map(|s| s.id.clone())
+        .first()
+        .and_then(|scene| scene.start_slide_id())
+        .map(str::to_owned)
 }
 
 fn first_subset_slide(subset: Option<&[String]>) -> Option<String> {
@@ -344,9 +343,9 @@ pub fn replay_start_slide(
                 first_subset_slide(Some(ids)).or_else(|| first_course_start_slide(course))
             } else {
                 if let Some(sc) = scene
-                    && let Some(first) = sc.slides.first()
+                    && let Some(start) = sc.start_slide_id()
                 {
-                    return Some(first.id.clone());
+                    return Some(start.to_owned());
                 }
                 first_course_start_slide(course)
             }

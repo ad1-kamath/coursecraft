@@ -1112,6 +1112,118 @@ fn scene_update_refuses_unknown_scene() {
 }
 
 #[test]
+fn scene_update_sets_and_clears_start_slide_with_undo() {
+    let mut s = Session::blank("Starts");
+    ok(
+        &mut s,
+        "slide.add",
+        json!({ "id": "slide2", "scene": "scene1", "after": "slide1" }),
+    );
+    ok(
+        &mut s,
+        "slide.add",
+        json!({ "id": "slide3", "scene": "scene1", "after": "slide2" }),
+    );
+    ok(
+        &mut s,
+        "scene.update",
+        json!({ "scene": "scene1", "start_slide": "slide3" }),
+    );
+    assert_eq!(s.course.scenes[0].start_slide.as_deref(), Some("slide3"));
+    // One undo step takes it back to unset.
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course.scenes[0].start_slide, None);
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.course.scenes[0].start_slide.as_deref(), Some("slide3"));
+    // Null clears, and that is undoable too.
+    ok(
+        &mut s,
+        "scene.update",
+        json!({ "scene": "scene1", "start_slide": null }),
+    );
+    assert_eq!(s.course.scenes[0].start_slide, None);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course.scenes[0].start_slide.as_deref(), Some("slide3"));
+
+    // A slide in another scene, an unknown slide, and an empty id are refused
+    // and leave the stored start alone.
+    ok(&mut s, "scene.add", json!({ "id": "sc2", "title": "Two" }));
+    ok(
+        &mut s,
+        "slide.add",
+        json!({ "id": "other1", "scene": "sc2" }),
+    );
+    for bad in ["other1", "nowhere", ""] {
+        assert!(
+            s.execute(
+                "scene.update",
+                &json!({ "scene": "scene1", "start_slide": bad })
+            )
+            .is_err(),
+            "{bad:?} must be refused"
+        );
+    }
+    assert!(
+        s.execute(
+            "scene.update",
+            &json!({ "scene": "scene1", "start_slide": 3 })
+        )
+        .is_err()
+    );
+    assert_eq!(s.course.scenes[0].start_slide.as_deref(), Some("slide3"));
+}
+
+#[test]
+fn deleting_a_scenes_start_slide_clears_it_in_the_same_undo_step() {
+    let mut s = Session::blank("Starts");
+    ok(
+        &mut s,
+        "slide.add",
+        json!({ "id": "slide2", "scene": "scene1", "after": "slide1" }),
+    );
+    ok(
+        &mut s,
+        "scene.update",
+        json!({ "scene": "scene1", "start_slide": "slide2" }),
+    );
+    ok(&mut s, "slide.delete", json!({ "slide": "slide2" }));
+    assert_eq!(s.course.scenes[0].start_slide, None);
+    assert!(s.course.slide("slide2").is_none());
+    // Undoing the delete brings both the slide and the start flag back.
+    ok(&mut s, "edit.undo", json!({}));
+    assert!(s.course.slide("slide2").is_some());
+    assert_eq!(s.course.scenes[0].start_slide.as_deref(), Some("slide2"));
+}
+
+#[test]
+fn moving_a_scenes_start_slide_to_another_scene_clears_the_source_start() {
+    let mut s = Session::blank("Starts");
+    ok(
+        &mut s,
+        "slide.add",
+        json!({ "id": "slide2", "scene": "scene1", "after": "slide1" }),
+    );
+    ok(&mut s, "scene.add", json!({ "id": "sc2", "title": "Two" }));
+    ok(
+        &mut s,
+        "scene.update",
+        json!({ "scene": "scene1", "start_slide": "slide2" }),
+    );
+    ok(
+        &mut s,
+        "slide.move",
+        json!({ "slide": "slide2", "scene": "sc2", "index": 0 }),
+    );
+    assert_eq!(s.course.scenes[0].start_slide, None);
+    assert_eq!(s.course.scenes[0].slides.len(), 1);
+    assert_eq!(s.course.scenes[1].slides.len(), 1);
+    // Undo puts the slide and the source scene's start flag back together.
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course.scenes[0].start_slide.as_deref(), Some("slide2"));
+    assert_eq!(s.course.scenes[0].slides.len(), 2);
+}
+
+#[test]
 fn scene_delete_removes_the_scene() {
     let mut s = Session::blank("Title");
     ok(&mut s, "scene.add", json!({ "id": "sc2" }));
@@ -13827,10 +13939,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 31_706, "registry golden table byte length");
+    assert_eq!(table.len(), 31_737, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        11_922_712_145_978_255_993,
+        11_261_244_110_540_783_755,
         "registry golden table FNV-1a hash"
     );
 }

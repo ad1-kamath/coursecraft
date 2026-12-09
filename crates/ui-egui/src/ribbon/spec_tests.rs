@@ -214,6 +214,40 @@ fn slide_tabs_are_disabled_in_the_course_map() {
 }
 
 #[test]
+fn start_section_toggle_makes_the_selected_slide_the_scene_start() {
+    let mut h = harness_with_ribbon();
+    h.editor.selection.slide = "s-intro".to_owned();
+    h.editor.ui.story_view = true;
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+    // The first slide is the effective scene start by default, so the
+    // toggle shows pressed for it.
+    assert!(super::ui_selected(&h.editor, spec::UiAction::StartSection));
+    assert_eq!(
+        super::availability(&h.editor, Action::Ui(spec::UiAction::StartSection), None),
+        Ok(())
+    );
+
+    h.editor.selection.slide = "s-tabs".to_owned();
+    h.idle_frame();
+    assert!(!super::ui_selected(&h.editor, spec::UiAction::StartSection));
+
+    let ribbon = h.editor.ui.ribbon.rect;
+    let pos = h
+        .find_text_in("Start\nSection", ribbon)
+        .or_else(|| h.find_text_in("Start Section", ribbon))
+        .expect("Start Section in the Course Map ribbon");
+    h.click_at(pos);
+    h.idle_frame();
+
+    assert_eq!(
+        h.editor.session.course.scenes[0].start_slide.as_deref(),
+        Some("s-tabs")
+    );
+    assert!(super::ui_selected(&h.editor, spec::UiAction::StartSection));
+}
+
+#[test]
 fn every_main_tab_is_built() {
     for tab in TABS {
         assert!(!tab.groups.is_empty(), "{} has no groups", tab.id);

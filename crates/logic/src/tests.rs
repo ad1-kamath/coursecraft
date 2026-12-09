@@ -11270,6 +11270,7 @@ fn jump_to_scene_and_last_visited_history_and_resume() {
     c.scenes.push(coursecraft_course::Scene {
         id: "sc2".into(),
         title: "Scene 2".into(),
+        start_slide: None,
         slides: vec![sc2_a, sc2_b],
     });
 
@@ -11327,6 +11328,200 @@ fn jump_to_scene_and_last_visited_history_and_resume() {
     let fx = resumed.handle(&click("btn-start"));
     // Previous slide before sc2-b in play order is sc2-a.
     assert!(has(&fx, &slide_entered("sc2-a")));
+}
+
+/// Two scenes over the hello slides: sc1 = [s-intro, s-tabs] starting at
+/// s-tabs, sc2 = [s-quiz, s-results] starting at s-results.
+fn two_scene_course_with_starts() -> Course {
+    let mut c = course();
+    let slides = c.scenes[0].slides.clone();
+    c.scenes[0].id = "sc1".into();
+    c.scenes[0].start_slide = Some("s-tabs".into());
+    c.scenes[0].slides = vec![slides[0].clone(), slides[1].clone()];
+    c.scenes.push(coursecraft_course::Scene {
+        id: "sc2".into(),
+        title: "Scene 2".into(),
+        start_slide: Some("s-results".into()),
+        slides: vec![slides[2].clone(), slides[3].clone()],
+    });
+    c
+}
+
+fn current_id(p: &Player<'_>) -> Option<String> {
+    p.current_slide().map(|s| s.id.clone())
+}
+
+#[test]
+fn course_start_uses_first_scene_start_slide_unless_course_start_slide_set() {
+    let c = two_scene_course_with_starts();
+    let mut p = Player::new(&c).expect("player");
+    assert_eq!(current_id(&p).as_deref(), Some("s-tabs"));
+    let fx = p.handle(&Input::Start);
+    assert!(has(&fx, &slide_entered("s-tabs")), "{fx:?}");
+
+    // The course start_slide still wins over the scene start.
+    let mut c = two_scene_course_with_starts();
+    c.start_slide = Some("s-intro".into());
+    let mut p = Player::new(&c).expect("player");
+    assert_eq!(current_id(&p).as_deref(), Some("s-intro"));
+    let fx = p.handle(&Input::Start);
+    assert!(has(&fx, &slide_entered("s-intro")), "{fx:?}");
+}
+
+#[test]
+fn jump_to_scene_lands_on_scene_start_slide() {
+    use coursecraft_course::SlideTarget;
+
+    let mut c = two_scene_course_with_starts();
+    let s0 = c.slide_mut("s-intro").unwrap();
+    s0.triggers.clear();
+    s0.triggers.push(Trigger {
+        action: Action::JumpToSlide {
+            target: SlideTarget::Scene("sc2".into()),
+        },
+        when: Event::Click {
+            object: "btn-start".into(),
+        },
+        condition: None,
+        disabled: false,
+    });
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&Input::Jump {
+        slide: "s-intro".into(),
+    });
+    p.handle(&Input::Tick { ms: 1000 });
+    let fx = p.handle(&click("btn-start"));
+    assert!(has(&fx, &slide_entered("s-results")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-results"));
+}
+
+#[test]
+fn next_crossing_a_scene_lands_on_the_start_slide_previous_is_always_adjacent() {
+    let c = two_scene_course_with_starts();
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    // Next within sc1 is the ordinary next slide.
+    p.handle(&Input::Jump {
+        slide: "s-intro".into(),
+    });
+    let fx = p.handle(&Input::Next);
+    assert!(has(&fx, &slide_entered("s-tabs")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-tabs"));
+    // Next from the last slide of sc1 enters sc2 at its start slide,
+    // skipping sc2's first slide (s-quiz).
+    let fx = p.handle(&Input::Next);
+    assert!(has(&fx, &slide_entered("s-results")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-results"));
+
+    // Previous from sc2's first slide goes to the adjacent slide in play
+    // order (sc1's last slide, s-tabs, which is also sc1's start slide in
+    // this fixture; the start-aware case is covered below).
+    p.handle(&Input::Jump {
+        slide: "s-quiz".into(),
+    });
+    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
+    let fx = p.handle(&Input::Previous);
+    assert!(has(&fx, &slide_entered("s-tabs")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-tabs"));
+    // Previous within a scene is the ordinary previous slide.
+    let fx = p.handle(&Input::Previous);
+    assert!(has(&fx, &slide_entered("s-intro")), "{fx:?}");
+}
+
+#[test]
+fn previous_and_next_crossing_a_scene_without_start_slides_are_adjacent() {
+    // Regression: with no start slide set anywhere, Previous from sc2's
+    // first slide must land on sc1's last slide (not sc1's first slide,
+    // which the effective-start fallback would give), and Next from sc1's
+    // last slide must land on sc2's first slide.
+    let mut c = two_scene_course_with_starts();
+    c.scenes[0].start_slide = None;
+    c.scenes[1].start_slide = None;
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    // Next from sc1's last slide (s-tabs) enters sc2 at its first slide.
+    p.handle(&Input::Jump {
+        slide: "s-tabs".into(),
+    });
+    let fx = p.handle(&Input::Next);
+    assert!(has(&fx, &slide_entered("s-quiz")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
+    // Previous from sc2's first slide (s-quiz) goes back to sc1's last
+    // slide (s-tabs), the adjacent slide in play order.
+    let fx = p.handle(&Input::Previous);
+    assert!(has(&fx, &slide_entered("s-tabs")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-tabs"));
+}
+
+#[test]
+fn previous_crossing_a_scene_ignores_the_destination_scenes_start_slide() {
+    // Regression: even when the destination scene has a start slide set,
+    // Previous (button or swipe) lands on the adjacent slide in play
+    // order, never on that scene's start slide. Here sc1's start slide is
+    // its first slide (s-intro), so the two rules differ observably.
+    let mut c = two_scene_course_with_starts();
+    c.scenes[0].start_slide = Some("s-intro".into());
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&Input::Jump {
+        slide: "s-quiz".into(),
+    });
+    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
+    // Previous button: adjacent slide is sc1's last (s-tabs), not its
+    // start slide (s-intro).
+    let fx = p.handle(&Input::Previous);
+    assert!(has(&fx, &slide_entered("s-tabs")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-tabs"));
+    // Swipe Previous is the same jump: same adjacent landing.
+    p.handle(&Input::Jump {
+        slide: "s-quiz".into(),
+    });
+    let fx = p.handle(&Input::SwipePrevious);
+    assert!(has(&fx, &slide_entered("s-tabs")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-tabs"));
+}
+
+#[test]
+fn menu_scene_entry_lands_on_start_but_specific_slide_jumps_are_unchanged() {
+    let c = two_scene_course_with_starts();
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&Input::Jump {
+        slide: "s-intro".into(),
+    });
+    // Menu scene entry: the first slide of sc2, picked from sc1.
+    let fx = p.handle(&Input::GoTo {
+        slide: "s-quiz".into(),
+    });
+    assert!(has(&fx, &slide_entered("s-results")), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-results"));
+    // A specific-slide jump to that same slide from outside is unchanged.
+    p.handle(&Input::Jump {
+        slide: "s-intro".into(),
+    });
+    let fx = p.handle(&Input::Jump {
+        slide: "s-quiz".into(),
+    });
+    assert!(has(&fx, &slide_entered("s-quiz")), "{fx:?}");
+    // The menu entry for a specific (non-first) slide is unchanged too:
+    // from inside sc2, its first slide is an ordinary menu pick.
+    let fx = p.handle(&Input::GoTo {
+        slide: "s-quiz".into(),
+    });
+    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
+    assert!(!warned(&fx), "{fx:?}");
+}
+
+#[test]
+fn scene_start_on_a_draw_slide_starts_at_its_first_question() {
+    let mut c = course_with_draw(5, 2, "s-draw");
+    c.scenes[0].start_slide = Some("s-draw".into());
+    let mut p = Player::new(&c).expect("player");
+    let ids = play_ids(&p);
+    let fx = p.handle(&Input::Start);
+    assert!(has(&fx, &slide_entered(&ids[2])), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some(ids[2].as_str()));
 }
 
 fn lightbox_quiz_course() -> Course {
@@ -12980,6 +13175,7 @@ fn gb_03_course() -> Course {
         scenes: vec![Scene {
             id: "sc1".into(),
             title: "Scene 1".into(),
+            start_slide: None,
             slides: vec![slide],
         }],
         masters: Vec::new(),
@@ -13423,6 +13619,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         scenes: vec![Scene {
             id: "sc1".into(),
             title: "Scene 1".into(),
+            start_slide: None,
             slides: vec![slide],
         }],
         masters: Vec::new(),
@@ -13723,6 +13920,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         scenes: vec![Scene {
             id: "sc1".into(),
             title: "Scene 1".into(),
+            start_slide: None,
             slides: vec![slide],
         }],
         masters: Vec::new(),

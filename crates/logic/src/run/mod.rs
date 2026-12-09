@@ -705,29 +705,7 @@ impl<'c> Player<'c> {
                 self.jump(&target, &mut q, out);
             }
             Input::GoTo { slide } => {
-                if !self.effective_player().menu_available() {
-                    if trace.is_some() {
-                        self.trace_block(
-                            &mut trace,
-                            Some(slide.clone()),
-                            crate::BlockReason::MenuDisabled,
-                        );
-                    }
-                    warn(out, "the slide menu is turned off on this slide");
-                    return;
-                }
-                if !self.can_go_to(slide) {
-                    if trace.is_some() {
-                        self.trace_block(
-                            &mut trace,
-                            Some(slide.clone()),
-                            crate::BlockReason::NavDisabled,
-                        );
-                    }
-                    warn(out, "that slide is locked in the slide menu");
-                    return;
-                }
-                self.jump(&SlideTarget::Id(slide.clone()), &mut q, out);
+                self.go_to_from_menu(slide, &mut q, out, &mut trace);
             }
             Input::TextEntered { text } => {
                 self.text_entered(text, out);
@@ -806,6 +784,47 @@ impl<'c> Player<'c> {
             Input::ExitReview => self.exit_review(&mut q, out),
         }
         self.process_with_budget(&mut q, out, trace, &mut budget);
+    }
+
+    /// The slide menu (`go_to`): refused while the menu is off on this slide
+    /// or the slide is locked there. The menu's scene entry lands on the
+    /// scene's start slide; a specific slide entry is unchanged.
+    fn go_to_from_menu(
+        &mut self,
+        slide: &str,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+        trace: &mut Option<&mut TraceSink<'_>>,
+    ) {
+        if !self.effective_player().menu_available() {
+            if trace.is_some() {
+                let target = slide.to_owned();
+                self.trace_block(trace, Some(target), crate::BlockReason::MenuDisabled);
+            }
+            warn(out, "the slide menu is turned off on this slide");
+            return;
+        }
+        if !self.can_go_to(slide) {
+            if trace.is_some() {
+                let target = slide.to_owned();
+                self.trace_block(trace, Some(target), crate::BlockReason::NavDisabled);
+            }
+            warn(out, "that slide is locked in the slide menu");
+            return;
+        }
+        let resolved = self.menu_go_to_slide(slide);
+        if resolved != slide && !self.can_go_to(&resolved) {
+            if trace.is_some() {
+                self.trace_block(
+                    trace,
+                    Some(resolved.clone()),
+                    crate::BlockReason::NavDisabled,
+                );
+            }
+            warn(out, "that slide is locked in the slide menu");
+            return;
+        }
+        self.jump(&SlideTarget::Id(resolved), q, out);
     }
 
     fn evaluate_tracking(&mut self, out_start: usize, attempts_before: u32, out: &mut Vec<Effect>) {

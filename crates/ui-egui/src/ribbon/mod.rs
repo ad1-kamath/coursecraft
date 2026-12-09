@@ -344,6 +344,19 @@ fn reset_slide_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Start Section needs a selected scene slide outside Master View.
+fn start_section_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if crate::slides::scene_of_slide(&editor.session.course, &editor.selection.slide)
+        .is_some()
+    {
+        Ok(())
+    } else {
+        Err("Select a slide first")
+    }
+}
+
 /// Help › Copy System Info needs the desktop host, which reads the graphics adapter.
 fn system_info_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.automation_available && !cfg!(target_arch = "wasm32") {
@@ -457,6 +470,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             }
         }
         UiAction::ResetSlideToMaster => reset_slide_available(editor),
+        UiAction::StartSection => start_section_available(editor),
         UiAction::Arrange => {
             if state {
                 // Order and alignment are shared across all states (`N95`).
@@ -740,6 +754,10 @@ fn run_ui(
             let slide = editor.selection.slide.clone();
             editor.run("slide.reset_to_master", json!({ "slide": slide }));
         }
+        UiAction::StartSection => {
+            let slide = editor.selection.slide.clone();
+            crate::slides::set_scene_start_slide(editor, &slide);
+        }
         UiAction::NarrationFromText => editor.open_speech_dialog(),
         UiAction::FindReplace => crate::find::open(editor),
         UiAction::SelectAll => editor.select_all_objects(),
@@ -968,6 +986,9 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
                     .iter()
                     .any(|info| info.kind == kind && info.category == coursecraft_course::ShapeCategory::Callouts)
         ),
+        UiAction::StartSection => {
+            crate::slides::slide_is_scene_start(&editor.session.course, &editor.selection.slide)
+        }
         UiAction::CourseMap => editor.ui.story_view,
         UiAction::SlideView => !editor.ui.story_view && !editor.ui.master_view,
         UiAction::SlideMaster => editor.ui.master_view,
