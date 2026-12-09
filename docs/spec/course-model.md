@@ -69,7 +69,7 @@ Course
    └─ slides[]   Slide (every slide has a question)
 ```
 
-A scene may name its start slide: `start_slide` on the scene is a slide id inside that scene, omitted when unset (the scene's first slide is then its start). Entering the scene from outside lands there — see "Start slides" in [triggers.md](triggers.md#start-slides); like the course `start_slide`, it is set or cleared by `scene.update {start_slide}` (null clears) in one undo step. Validation rejects a scene start slide that does not name a slide in the same scene. `scene.start_slide` is settable by agents and scripts through that command and appears on the scene in saved files (`"start_slide": "s2"`), while files without it load unchanged.
+A scene may name its start slide: `start_slide` on the scene is a slide id inside that scene, omitted when unset (the scene's first slide is then its start). Entering the scene from outside (course start, a scene jump, Next crossing the boundary, or the menu's scene entry) lands there, while Previous always goes to the adjacent slide — see "Start slides" in [triggers.md](triggers.md#start-slides); like the course `start_slide`, it is set or cleared by `scene.update {start_slide}` (null clears) in one undo step. Validation rejects a scene start slide that does not name a slide in the same scene. `scene.start_slide` is settable by agents and scripts through that command and appears on the scene in saved files (`"start_slide": "s2"`), while files without it load unchanged.
 
 ## Objects
 

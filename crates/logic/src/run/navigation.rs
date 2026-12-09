@@ -8,12 +8,14 @@ use super::{Queue, warn};
 use crate::{Clock, Effect, Lightbox, MediaOp, MediaPlaybackState, Player};
 
 impl<'c> Player<'c> {
-    /// Where stepping to play slide `dest` from play slide `from` lands:
-    /// when the step crosses into another scene, that scene's start slide
-    /// (through the draw expansion); otherwise `dest` itself. Falls back to
-    /// `dest` when the start slide is not in the (possibly partial) play
-    /// order, so sequential steps inside a preview subset still move.
-    fn scene_entry_position(&self, dest: usize, from: usize) -> usize {
+    /// Where stepping forward (Next only) to play slide `dest` from play
+    /// slide `from` lands: when the step crosses into another scene, that
+    /// scene's start slide (through the draw expansion); otherwise `dest`
+    /// itself. Falls back to `dest` when the start slide is not in the
+    /// (possibly partial) play order, so sequential steps inside a preview
+    /// subset still move. Previous never uses this: it always goes to the
+    /// adjacent slide in play order.
+    fn next_scene_entry_position(&self, dest: usize, from: usize) -> usize {
         let scenes = self.play_scenes();
         let dest_scene = scenes.get(dest).copied().flatten();
         let from_scene = scenes.get(from).copied().flatten();
@@ -87,10 +89,8 @@ impl<'c> Player<'c> {
             SlideTarget::Next => cur
                 .checked_add(1)
                 .filter(|i| *i < self.slides.len())
-                .map(|dest| self.scene_entry_position(dest, cur)),
-            SlideTarget::Previous => cur
-                .checked_sub(1)
-                .map(|dest| self.scene_entry_position(dest, cur)),
+                .map(|dest| self.next_scene_entry_position(dest, cur)),
+            SlideTarget::Previous => cur.checked_sub(1),
             SlideTarget::LastVisited => None,
             SlideTarget::Id(id) => {
                 let found = self.slide_position(id);

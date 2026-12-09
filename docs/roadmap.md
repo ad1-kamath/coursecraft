@@ -476,8 +476,9 @@ form view, feedback and scoring by choice, media per choice and feedback.
 
 Built:
 - Start section: `scene.start_slide` (set or cleared by `scene.update {start_slide}`), the player
-  landing on it when a scene is entered from outside (jump to scene, Next/Previous across the
-  boundary, the slide menu's scene entry, and course start when no course start slide is set),
+  landing on it when a scene is entered from outside (jump to scene, Next across the
+  boundary, the slide menu's scene entry, and course start when no course start slide is set;
+  Previous always goes to the adjacent slide),
   the Course Map Start Section ribbon toggle, Set as Start Slide in the navigator and Course Map
   slide menus, and a start flag on the start slide (and the course start slide) in both.
 

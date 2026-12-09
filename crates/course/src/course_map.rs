@@ -322,8 +322,10 @@ fn scene_entry_slide(course: &Course, dest_scene: usize) -> Option<String> {
 }
 
 /// Resolve a `jump_to_slide` target to a play slide id, in course order.
-/// Entering a scene from outside (a scene jump, or Next/Previous crossing
-/// into another scene) lands on that scene's start slide, as the player does.
+/// Entering a scene from outside (a scene jump, or Next crossing into
+/// another scene) lands on that scene's start slide, as the player does.
+/// Previous never uses the scene start rule: it is always the adjacent
+/// slide in play order.
 fn resolve_target(course: &Course, index: usize, target: &SlideTarget) -> Option<String> {
     match target {
         SlideTarget::Next => {
@@ -341,13 +343,7 @@ fn resolve_target(course: &Course, index: usize, target: &SlideTarget) -> Option
                 None
             } else {
                 let dest = index.saturating_sub(1);
-                let (dest_scene, dest_id) = scene_of_play_index(course, dest)?;
-                match scene_of_play_index(course, index) {
-                    Some((src_scene, _)) if src_scene != dest_scene => {
-                        scene_entry_slide(course, dest_scene).or(Some(dest_id))
-                    }
-                    _ => Some(dest_id),
-                }
+                scene_of_play_index(course, dest).map(|(_, dest_id)| dest_id)
             }
         }
         SlideTarget::LastVisited => None,
@@ -1122,6 +1118,50 @@ mod tests {
             map.edges.iter().any(|e| e.from == "s1" && e.to == "s4"),
             "{:?}",
             map.edges
+        );
+    }
+
+    #[test]
+    fn previous_target_crossing_a_scene_is_the_adjacent_slide_not_the_start() {
+        let mut c = course(
+            r##"{
+            "schema_version": 1, "id": "map_prev_adjacent", "title": "Map Previous Adjacent",
+            "slide_size": { "w": 1280, "h": 720 },
+            "player": { "show_nav": false, "show_menu": false, "show_seekbar": false },
+            "scenes": [
+                { "id": "sc1", "title": "Scene 1", "start_slide": "s1", "slides": [
+                    { "id": "s1", "title": "One", "duration_ms": 5000 },
+                    { "id": "s2", "title": "Two", "duration_ms": 5000 }
+                ] },
+                { "id": "sc2", "title": "Scene 2", "start_slide": "s4", "slides": [
+                    { "id": "s3", "title": "Three", "duration_ms": 5000 },
+                    { "id": "s4", "title": "Four", "duration_ms": 5000 }
+                ] }
+            ]
+        }"##,
+        );
+        // Next from sc1's last slide (index 1) crosses into sc2 at its start
+        // slide; Previous from sc2's first slide (index 2) is the adjacent
+        // slide (sc1's last, s2), not sc1's start slide (s1).
+        assert_eq!(
+            resolve_target(&c, 1, &SlideTarget::Next),
+            Some("s4".to_owned())
+        );
+        assert_eq!(
+            resolve_target(&c, 2, &SlideTarget::Previous),
+            Some("s2".to_owned())
+        );
+        // With no start slide set anywhere the same targets are adjacent:
+        // Next to sc2's first slide, Previous to sc1's last slide.
+        c.scenes[0].start_slide = None;
+        c.scenes[1].start_slide = None;
+        assert_eq!(
+            resolve_target(&c, 1, &SlideTarget::Next),
+            Some("s3".to_owned())
+        );
+        assert_eq!(
+            resolve_target(&c, 2, &SlideTarget::Previous),
+            Some("s2".to_owned())
         );
     }
 
