@@ -1411,3 +1411,48 @@ fn m87_patch_state_sets_clamps_and_resets_scale_with_undo() {
         .is_err()
     );
 }
+
+#[test]
+fn m87_set_state_transition_clamps_and_undoes() {
+    let mut s = Session::blank("Transition");
+    add_button(&mut s, "btn");
+    let ms_of = |s: &Session| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .state_transition_ms
+    };
+    assert_eq!(ms_of(&s), 0);
+    ok(
+        &mut s,
+        "object.set_state_transition",
+        json!({ "slide": "slide1", "object": "btn", "ms": 300 }),
+    );
+    assert_eq!(ms_of(&s), 300);
+    ok(
+        &mut s,
+        "object.set_state_transition",
+        json!({ "slide": "slide1", "objects": ["btn"], "ms": 99999 }),
+    );
+    assert_eq!(ms_of(&s), 2000);
+    s.undo().unwrap();
+    assert_eq!(ms_of(&s), 300);
+    // Setting the same value is not an undo step.
+    let depth = s.undo_len();
+    ok(
+        &mut s,
+        "object.set_state_transition",
+        json!({ "slide": "slide1", "object": "btn", "ms": 300 }),
+    );
+    assert_eq!(s.undo_len(), depth);
+    assert!(
+        s.execute(
+            "object.set_state_transition",
+            &json!({ "slide": "slide1", "object": "btn", "ms": -5 }),
+        )
+        .is_err()
+    );
+}

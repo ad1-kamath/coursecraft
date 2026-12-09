@@ -4,7 +4,9 @@ use coursecraft_course::{Color, Orientation, Question, QuestionKind, Transition,
 use coursecraft_logic::{Input, Player};
 use egui::{Color32, CornerRadius, Event, PointerButton, Pos2, Rect, Stroke, StrokeKind, Ui};
 
-use crate::compose::{DrawItem, Hit, Visual, compose_with_pointer};
+use crate::compose::{
+    DrawItem, Hit, TweenCtx, Visual, compose_with_pointer, compose_with_pointer_tween,
+};
 use crate::layout::SlideTransform;
 use crate::media::{MediaCache, MediaSource, MediaView};
 use crate::paint::{self, Highlight};
@@ -1068,6 +1070,8 @@ pub struct SlideView {
     text_buffers: std::collections::BTreeMap<(String, String), String>,
     /// Player preference: no marker pulse or other motion.
     reduced_motion: bool,
+    /// Objects easing between state looks (M87 S3).
+    state_tweens: std::cell::RefCell<coursecraft_logic::state_tween::StateTweens>,
 }
 
 impl SlideView {
@@ -1241,6 +1245,8 @@ impl SlideView {
             && Some(prev_id) != current_id.as_ref()
             && !lightbox_open
         {
+            // A new slide shows its objects' looks at once, not blended from the last slide's.
+            self.state_tweens.borrow_mut().clear();
             // A slide without a transition also ends one still running.
             self.active_transition = current_slide
                 .and_then(|slide| slide.transition.as_ref())
@@ -1288,11 +1294,20 @@ impl SlideView {
             (hovered, pressed)
         };
         let (initial_hovered, initial_pressed) = pointer_ids(self);
-        let mut items = compose_with_pointer(
-            player,
-            initial_hovered.as_deref(),
-            initial_pressed.as_deref(),
-        );
+        // Objects with a state transition ease between looks on the wall clock, which keeps
+        // running while the slide is paused. Reduced motion draws every state at once.
+        let tweens = &self.state_tweens;
+        let tween_motion = !self.reduced_motion;
+        let now_ms = now * 1000.0;
+        let compose_with_pointer = |hovered: Option<&str>, pressed: Option<&str>| {
+            if tween_motion {
+                compose_with_pointer_tween(player, hovered, pressed, TweenCtx { tweens, now_ms })
+            } else {
+                compose_with_pointer(player, hovered, pressed)
+            }
+        };
+        let mut items =
+            compose_with_pointer(initial_hovered.as_deref(), initial_pressed.as_deref());
         if self.reduced_motion {
             for item in &mut items {
                 if let Visual::Marker { pulse, .. } = &mut item.visual {
@@ -1361,7 +1376,7 @@ impl SlideView {
         }
         let (next_hovered, next_pressed) = pointer_ids(self);
         if next_hovered != initial_hovered || next_pressed != initial_pressed {
-            items = compose_with_pointer(player, next_hovered.as_deref(), next_pressed.as_deref());
+            items = compose_with_pointer(next_hovered.as_deref(), next_pressed.as_deref());
             if self.reduced_motion {
                 for item in &mut items {
                     if let Visual::Marker { pulse, .. } = &mut item.visual {
@@ -1370,6 +1385,15 @@ impl SlideView {
                 }
             }
             crate::text_layout::fill_item_links(ui.ctx(), &mut items);
+        }
+        // Drop the blends of objects that were not composed this frame, and keep painting
+        // while any blend is running: egui only repaints on input otherwise.
+        {
+            let mut blends = self.state_tweens.borrow_mut();
+            blends.sweep();
+            if blends.is_active(now_ms) {
+                ui.ctx().request_repaint();
+            }
         }
         for input in &inputs {
             if let Input::Click { object } = input {

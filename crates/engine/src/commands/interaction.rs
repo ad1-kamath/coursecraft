@@ -44,6 +44,7 @@ pub(super) fn interaction_text(
         emphasis: Vec::new(),
         states: Vec::new(),
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         focus_order: None,
         decorative: false,
         description: None,
@@ -99,6 +100,7 @@ pub(super) fn interaction_button(
         } else {
             "normal".into()
         },
+        state_transition_ms: 0,
         focus_order: None,
         decorative: false,
         description: None,
@@ -194,6 +196,7 @@ fn interaction_shape(
         emphasis: Vec::new(),
         states,
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         focus_order: None,
         decorative: false,
         description: None,
@@ -238,6 +241,7 @@ fn interaction_plain_button(
         emphasis: Vec::new(),
         states: Vec::new(),
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         focus_order: None,
         decorative: false,
         description: None,

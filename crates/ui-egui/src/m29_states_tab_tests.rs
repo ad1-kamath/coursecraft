@@ -774,3 +774,53 @@ fn u07_keyboard_navigation_and_accesskit_in_states_tab() {
         "state card must have a non-empty accesskit label"
     );
 }
+
+#[test]
+fn m87_states_tab_transition_control_sets_the_object_transition() {
+    let mut h = TestHarness::new(course_with_states(2));
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.editor.ui.bottom_tab = BottomTab::States;
+    h.idle_frame();
+    assert!(h.find_text("Transition").is_some(), "Transition label");
+    assert!(h.find_text("Instant").is_some(), "default is Instant");
+    h.pick_combo("Instant", "0.2 s");
+    h.idle_frame();
+    let ms = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .and_then(|s| s.object("btn1"))
+        .map(|(o, _)| o.state_transition_ms);
+    assert_eq!(ms, Some(200));
+    assert!(h.find_text("0.2 s").is_some(), "combo shows the choice");
+}
+
+#[test]
+fn m87_states_tab_scale_row_shows_for_the_edited_state() {
+    let mut h = TestHarness::new(course_with_states(2));
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.editor.ui.bottom_tab = BottomTab::States;
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text("Scale").is_some(),
+        "Scale row in the override bar"
+    );
+    h.editor
+        .session
+        .execute(
+            "object.patch_state",
+            &serde_json::json!({
+                "slide": "s1", "object": "btn1", "name": "hover", "patch": { "scale": 1.5 }
+            }),
+        )
+        .expect("patch");
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text("150").is_some(),
+        "shows the state's scale in percent"
+    );
+}

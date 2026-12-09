@@ -338,6 +338,7 @@ view.guides.add      -                        -          {"vertical": bool, "at"
 view.guides.move     -                        -          {"index": usize, "at": number}
 view.guides.remove   -                        -          {"index": usize}
 object.set_opacity   -                        -          {"slide": id, "object"?: id, "objects"?: id[], "opacity": number}
+object.set_state_transition -                 -          {"slide": id, "object"?: id, "objects"?: id[], "ms": number}
 object.set_outline_join -                       -          {"slide": id, "object"?: id, "objects"?: id[], "join": "miter"|"round"|"bevel"}
 object.set_fill_style -                       -          {"slide": id, "object"?: id, "objects"?: id[], "fill_style": FillStyle|null}
 object.set_shadow    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "shadow": Shadow|null}

@@ -148,6 +148,20 @@ Visual extras (`StateDef.extras`) draw immediately after their parent in list or
 
 **State scale (M87).** `scale` grows or shrinks the object's frame about its centre. The renderer applies it as an animation scale on the object's items (the object and its state extras, which move with it about the object's centre), before any entrance, exit or emphasis sample, and the two multiply. The painter lays the content out at the unscaled size and scales what it paints, so text, outline, shadow and glow follow the frame and text does not rewrap. The scaled frame is the box that takes pointer hits, clicks and drags. A scroll-panel child scales about its own centre inside the panel. A by-letter or by-word entrance splits the already scaled item, so every part keeps the state scale. **Hover hold:** so that an object that shrinks under the pointer does not lose its hover (and then grow back and gain it again), the hover stays while the pointer is inside the larger of the unscaled and the scaled box, unless something drawn above the object takes the pointer; something drawn below it, such as a background shape, does not. A press, click or drag uses the scaled box.
 
+### Smooth state changes (M87)
+
+An object may set `state_transition_ms` (`0..=2000`, default 0 = instant, as before). When above 0, a change of the object's resolved look eases instead of jumping. That covers a runtime state change (`change_state`, `selected`, `visited`), hover on and off, and press on and off.
+
+- **What blends.** The state's `scale`, `rotation`, `opacity` and, for a shape or button with a flat colour fill (no gradient, picture or pattern fill style), that solid fill colour. Rotation turns the shortest way (350 degrees to 10 degrees turns 20 degrees). Every other property (text, outline, shadow, glow, crop, picture, state extras) switches at once at the start of the change. A fill that appears or disappears (a flat colour to a gradient, or the reverse) also switches at once.
+- **Timing and curve.** The blend runs `state_transition_ms` from the moment the look changes, with an ease-out cubic curve (`1 - (1 - t)^3`). `coursecraft_logic::state_tween::StateTweens` holds it as pure maths on a caller-supplied clock: the first look an object shows is drawn at once (no blend), and a new target starts a blend from the look being drawn right now.
+- **Interruption.** A change before the blend ends (hover off early, a second state change) starts the next blend from the current blended look, never from the old state, so nothing jumps.
+- **Clock.** The view feeds `StateTweens` its wall clock (egui time), not the slide timeline, so hover blends keep running while the timeline is paused. The view asks the host to keep repainting while any blend runs.
+- **Animations.** Entrance, exit and emphasis samples apply on top of the blended look and are not part of the blended look, so a running entrance does not restart a blend.
+- **Slide changes and hiding.** A new slide shows each object's look at once; an object that is not composed for a frame (hidden, off the timeline, on another layer) drops its blend, so it reappears at once.
+- **Reduced motion.** With the player's reduced-motion preference on (`SlideView::set_reduced_motion`, the same switch that stops the marker pulse), every state change is instant.
+- **Triggers.** Triggers on a state change (`Event::StateChanges`) and conditions that read the state use the new state from the start of the change, exactly as before; the blend never delays or repeats them. Hit-testing, the hover hold and clicks use the blended frame.
+- **Authoring.** Set with `object.set_state_transition {slide, object|objects, ms}` (one undo step; the same value is no step). The States tab has a "Transition" choice (Instant, 0.1 s, 0.2 s, 0.3 s, 0.5 s). The editor's own canvas in Edit-State Mode shows the state at once.
+
 ## Interactive groups
 
 A group record in `slide.groups` or `layer.groups` with `interactive: true` turns its member objects into one interactive button at play time. Plain groups (without an interactive `Group` record) remain authoring-only and have no runtime effect.

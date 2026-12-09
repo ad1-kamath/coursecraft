@@ -69,7 +69,7 @@ Course
 
 ## Objects
 
-`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?}`
+`{id, name, kind, frame {x,y,w,h}, timing {start_ms, end_ms?}, states[], initial_state="normal", state_transition_ms?, group?, panel?, rotation?, flip_h?, flip_v?, opacity?, shadow?, glow?, locked?, editor_hidden?, button_set?}`
 
 `button_set` (`Option<String>`, omitted when unset, at most 64 bytes) names the radio set the object belongs to; see triggers.md, Built-in states after a click. It is separate from `group`.
 
@@ -832,6 +832,8 @@ Built-in names have player meaning:
 | `hover` / `down` | applied by the renderer while hovered or pressed, layered over the current runtime state (`down` wins over `hover`; skipped in `disabled` or `hidden`) |
 
 Any other name is a custom state you change with `change_state`.
+
+`Object.state_transition_ms` (omitted when 0, clamped `0..=2000` on load) is how long the object eases between looks when its state, hover or press changes; see "Smooth state changes" in `triggers.md`.
 
 Validation limits and warnings: an object may have at most 32 custom states (`MAX_STATES_PER_OBJECT`), and state names are trimmed, non-empty, and at most 64 characters (`MAX_STATE_NAME_CHARS`). Redefining `normal` is an error; a name with leading or trailing space (only possible in hand-edited JSON, since commands trim) is a warning because trigger targets compare names exactly; defining `hidden` as a `StateDef`, exceeding 32 states, exceeding 64 characters, or placing states on a master slide object produces a validation warning (so older courses still open), while authoring commands refuse to create them.
 

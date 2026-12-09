@@ -39,6 +39,7 @@ fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
         timing: Timing::default(),
         states: Vec::new(),
         initial_state: "normal".into(),
+        state_transition_ms: 0,
         entrance: None,
         exit: None,
         motion_paths: Vec::new(),

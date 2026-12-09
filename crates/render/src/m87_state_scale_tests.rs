@@ -214,3 +214,165 @@ fn an_object_drawn_above_takes_the_hover_from_the_ring() {
         "{inputs:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// S3: smooth state changes
+// ---------------------------------------------------------------------------
+
+fn smooth_button(ms: u32) -> serde_json::Value {
+    let mut b = button(serde_json::json!([{
+        "name": "hover",
+        "scale": 2.0,
+        "opacity": 0.5,
+        "fill": "#C86400",
+        "rotation": 90.0
+    }]));
+    b["state_transition_ms"] = serde_json::json!(ms);
+    b
+}
+
+fn button_item(view: &SlideView) -> &crate::compose::DrawItem {
+    view.last_items()
+        .iter()
+        .find(|i| i.hit == Hit::Object("btn".into()) && !i.is_state_extra)
+        .expect("button item")
+}
+
+fn fill_of(item: &crate::compose::DrawItem) -> egui::Color32 {
+    match &item.visual {
+        crate::compose::Visual::Button { fill, .. } => *fill,
+        other => panic!("not a button: {other:?}"),
+    }
+}
+
+#[test]
+fn state_transition_ms_is_clamped_when_read_and_omitted_at_zero() {
+    let course = course_with(serde_json::json!([smooth_button(99_999)]));
+    assert_eq!(
+        course.scenes[0].slides[0].objects[0].state_transition_ms,
+        2000
+    );
+    let json = serde_json::to_string(&course).expect("json");
+    assert!(json.contains("\"state_transition_ms\":2000"));
+    let course = course_with(serde_json::json!([button(serde_json::json!([]))]));
+    assert_eq!(course.scenes[0].slides[0].objects[0].state_transition_ms, 0);
+    assert!(
+        !serde_json::to_string(&course)
+            .expect("json")
+            .contains("state_transition_ms")
+    );
+}
+
+#[test]
+fn hover_eases_scale_opacity_rotation_and_fill_over_the_transition() {
+    let course = course_with(serde_json::json!([smooth_button(200)]));
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700.0, 500.0), 1.0);
+    let rest_fill = fill_of(button_item(&view));
+    assert_eq!(button_item(&view).anim.state_scale, 1.0);
+
+    // The pointer enters: this frame still shows the resting look, and hover starts.
+    let inputs = frame(&ctx, &mut view, &player, (180.0, 224.0), 2.0);
+    assert!(inputs.iter().any(|i| matches!(i, Input::HoverStart { .. })));
+    assert!((button_item(&view).anim.state_scale - 1.0).abs() < 1e-3);
+    assert!((button_item(&view).opacity - 1.0).abs() < 1e-3);
+
+    // Half way in time is 87.5 % of the way by the ease-out curve.
+    frame(&ctx, &mut view, &player, (180.0, 224.0), 2.1);
+    let mid = button_item(&view);
+    assert!(
+        (mid.anim.state_scale - 1.875).abs() < 1e-3,
+        "{}",
+        mid.anim.state_scale
+    );
+    assert!((mid.opacity - 0.5625).abs() < 1e-3);
+    assert!((mid.rotation - 78.75).abs() < 0.01);
+    assert!((mid.rect.width() - 160.0 * 1.875).abs() < 0.1);
+    let mid_fill = fill_of(mid);
+    assert_ne!(mid_fill, rest_fill);
+
+    // After the duration the hover look is complete.
+    frame(&ctx, &mut view, &player, (180.0, 224.0), 2.3);
+    let done = button_item(&view);
+    assert!((done.anim.state_scale - 2.0).abs() < 1e-3);
+    assert!((done.opacity - 0.5).abs() < 1e-3);
+    assert!((done.rotation - 90.0).abs() < 0.01);
+}
+
+#[test]
+fn leaving_mid_blend_goes_on_from_the_current_look_without_a_jump() {
+    let course = course_with(serde_json::json!([smooth_button(200)]));
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700.0, 500.0), 1.0);
+    frame(&ctx, &mut view, &player, (180.0, 224.0), 2.0);
+    frame(&ctx, &mut view, &player, (180.0, 224.0), 2.05);
+    let before = button_item(&view).anim.state_scale;
+    assert!(before > 1.0 && before < 2.0);
+    // The pointer leaves in the same frame: the scale carries on from `before`, not from 2.
+    let inputs = frame(&ctx, &mut view, &player, (700.0, 500.0), 2.05);
+    assert!(inputs.iter().any(|i| matches!(i, Input::HoverEnd { .. })));
+    let after = button_item(&view).anim.state_scale;
+    assert!((after - before).abs() < 1e-3, "{before} -> {after}");
+    // And it settles back to 1.
+    frame(&ctx, &mut view, &player, (700.0, 500.0), 2.4);
+    assert!((button_item(&view).anim.state_scale - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn zero_transition_and_reduced_motion_change_at_once() {
+    for (ms, reduced) in [(0u32, false), (200, true)] {
+        let course = course_with(serde_json::json!([smooth_button(ms)]));
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let ctx = egui::Context::default();
+        let mut view = SlideView::new();
+        view.set_reduced_motion(reduced);
+        frame(&ctx, &mut view, &player, (700.0, 500.0), 1.0);
+        frame(&ctx, &mut view, &player, (180.0, 224.0), 2.0);
+        let item = button_item(&view);
+        assert!(
+            (item.anim.state_scale - 2.0).abs() < 1e-3,
+            "ms={ms} reduced={reduced}"
+        );
+        assert!((item.opacity - 0.5).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn a_blend_keeps_repainting_until_it_settles() {
+    let course = course_with(serde_json::json!([smooth_button(200)]));
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut view = SlideView::new();
+    frame(&ctx, &mut view, &player, (700.0, 500.0), 1.0);
+    let repaint_after = |ctx: &egui::Context, view: &mut SlideView, pos: (f32, f32), t: f64| {
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0))),
+            events: vec![Event::PointerMoved(egui::pos2(pos.0, pos.1))],
+            time: Some(t),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(raw, |ui| {
+            let _ = view.show(ui, &player, None);
+        });
+        out.viewport_output
+            .values()
+            .map(|v| v.repaint_delay)
+            .min()
+            .unwrap_or(std::time::Duration::MAX)
+    };
+    let _ = repaint_after(&ctx, &mut view, (180.0, 224.0), 2.0);
+    let during = repaint_after(&ctx, &mut view, (180.0, 224.0), 2.05);
+    assert_eq!(
+        during,
+        std::time::Duration::ZERO,
+        "keeps repainting mid blend"
+    );
+}

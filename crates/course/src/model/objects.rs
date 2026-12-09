@@ -23,6 +23,14 @@ pub struct Object {
     /// State on first visit. `hidden` = starts invisible.
     #[serde(default = "normal_state")]
     pub initial_state: String,
+    /// Milliseconds the object takes to ease from one look to another when its state changes
+    /// (also for hover and press). 0 = instant. Clamped to `0..=`[`MAX_STATE_TRANSITION_MS`].
+    #[serde(
+        default,
+        deserialize_with = "deserialize_state_transition_ms",
+        skip_serializing_if = "is_zero_u32"
+    )]
+    pub state_transition_ms: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entrance: Option<Animation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4058,6 +4066,22 @@ pub struct StateDef {
     pub scale: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<StateExtra>,
+}
+
+/// Longest state transition, in milliseconds.
+pub const MAX_STATE_TRANSITION_MS: u32 = 2000;
+
+/// Clamp a state transition length to `0..=`[`MAX_STATE_TRANSITION_MS`].
+#[must_use]
+pub fn clamp_state_transition_ms(ms: u32) -> u32 {
+    ms.min(MAX_STATE_TRANSITION_MS)
+}
+
+fn deserialize_state_transition_ms<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(clamp_state_transition_ms(u32::deserialize(deserializer)?))
 }
 
 /// Smallest state scale factor.

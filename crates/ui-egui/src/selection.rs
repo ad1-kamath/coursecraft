@@ -484,6 +484,7 @@ mod tests {
             emphasis: Vec::new(),
             states: Vec::new(),
             initial_state: "normal".into(),
+            state_transition_ms: 0,
             focus_order: None,
             decorative: false,
             description: None,

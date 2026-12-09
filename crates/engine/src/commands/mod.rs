@@ -1062,6 +1062,17 @@ static REGISTRY: &[Command] = &[
         run: object::object_set_opacity,
     },
     Command {
+        id: "object.set_state_transition",
+        label: "Set state transition",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "ms": number}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::object_set_state_transition,
+    },
+    Command {
         id: "object.set_outline_join",
         label: "Set outline corners",
         menu: "",
