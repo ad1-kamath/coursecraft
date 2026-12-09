@@ -248,6 +248,79 @@ fn start_section_toggle_makes_the_selected_slide_the_scene_start() {
 }
 
 #[test]
+fn hide_background_graphics_toggle_needs_a_master_and_flips_the_slide_flag() {
+    for id in ["design.hide_background", "master.hide_background"] {
+        let item = spec::all_items()
+            .find(|item| item.id == id)
+            .unwrap_or_else(|| panic!("{id} in the spec"));
+        assert_eq!(
+            item.action,
+            Action::Ui(spec::UiAction::HideMasterGraphics),
+            "{id} is wired"
+        );
+    }
+
+    let mut h = harness_with_ribbon();
+    h.editor.selection.slide = "s-intro".to_owned();
+    // The hello course has no masters: disabled with the reason, not selected.
+    assert_eq!(
+        super::availability(
+            &h.editor,
+            Action::Ui(spec::UiAction::HideMasterGraphics),
+            None,
+        ),
+        Err("This slide has no master".to_owned())
+    );
+    assert!(!super::ui_selected(
+        &h.editor,
+        spec::UiAction::HideMasterGraphics
+    ));
+
+    let master = h
+        .editor
+        .run("master.add", serde_json::json!({ "title": "Brand" }))
+        .expect("master added")["id"]
+        .as_str()
+        .expect("master id")
+        .to_owned();
+    h.editor.run(
+        "slide.set_master",
+        serde_json::json!({ "slides": ["s-intro"], "master": master }),
+    );
+    assert_eq!(
+        super::availability(
+            &h.editor,
+            Action::Ui(spec::UiAction::HideMasterGraphics),
+            None,
+        ),
+        Ok(())
+    );
+
+    let mut requests = Vec::new();
+    super::dispatch_action(
+        &mut h.editor,
+        Action::Ui(spec::UiAction::HideMasterGraphics),
+        &h.ctx,
+        &mut requests,
+    );
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    assert!(slide.hide_master_graphics);
+    assert!(super::ui_selected(
+        &h.editor,
+        spec::UiAction::HideMasterGraphics
+    ));
+
+    // The Slide inspector carries the same choice as a checkbox.
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.idle_frame();
+    assert!(
+        h.find_text("Hide background graphics").is_some(),
+        "Slide Properties has the Hide background graphics checkbox"
+    );
+}
+
+#[test]
 fn every_main_tab_is_built() {
     for tab in TABS {
         assert!(!tab.groups.is_empty(), "{} has no groups", tab.id);

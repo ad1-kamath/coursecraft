@@ -2605,6 +2605,9 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn sample_master_object(&self, object_id: &str) -> Option<ObjectSample> {
         let slide = self.current_slide()?;
+        if slide.hide_master_graphics {
+            return None;
+        }
         let master = self.course.master(slide.master.as_deref()?)?;
         let obj = master.objects.iter().find(|o| o.id == object_id)?;
         if master
@@ -2639,6 +2642,9 @@ impl<'c> Player<'c> {
         parts: usize,
     ) -> Option<Vec<ObjectSample>> {
         let slide = self.current_slide()?;
+        if slide.hide_master_graphics {
+            return None;
+        }
         let master = self.course.master(slide.master.as_deref()?)?;
         let obj = master.objects.iter().find(|o| o.id == object_id)?;
         if master
@@ -2673,6 +2679,9 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn sample_master_group(&self, group_id: &str) -> Option<ObjectSample> {
         let slide = self.current_slide()?;
+        if slide.hide_master_graphics {
+            return None;
+        }
         let master = self.course.master(slide.master.as_deref()?)?;
         let group = master.groups.iter().find(|g| g.id == group_id)?;
         let timing = master.group_timing(group_id, None)?;

@@ -318,6 +318,7 @@ mod tests {
             revisit: crate::RevisitMode::Auto,
             player: Some(overrides),
             hide_from_menu: false,
+            hide_master_graphics: false,
             uid: String::new(),
         }
     }

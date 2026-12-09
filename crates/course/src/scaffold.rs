@@ -864,6 +864,7 @@ pub fn question_slide(
 ) -> Result<Slide, String> {
     let mut slide = Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id,
         uid: String::new(),
         title,

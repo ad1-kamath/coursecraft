@@ -90,6 +90,7 @@ fn thumbnail_fingerprint(course: &Course, slide: &Slide, course_visual_fp: u64) 
     fnv_hash_json!(h, 13, &slide.question);
     fnv_hash_json!(h, 14, &slide.draw);
     fnv_hash_json!(h, 19, &slide.background_fill);
+    fnv_hash_json!(h, 20, &slide.hide_master_graphics);
     if let Some(draw) = slide.draw.as_ref() {
         h.write_sep(15);
         if let Some(bank) = course.bank(&draw.bank) {

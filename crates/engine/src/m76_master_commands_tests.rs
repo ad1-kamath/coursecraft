@@ -471,3 +471,37 @@ fn reset_to_master_skips_an_id_match_with_a_different_kind() {
     let (object, _) = slide.object("title1").unwrap();
     assert_eq!(object.frame.x, 200.0);
 }
+
+#[test]
+fn slide_update_hide_master_graphics_sets_one_undo_step_and_refuses_no_master() {
+    let mut s = setup();
+    let before = s.course.clone();
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": "slide1", "hide_master_graphics": true }),
+    );
+    assert!(s.course.scenes[0].slides[0].hide_master_graphics);
+    s.undo().unwrap();
+    assert_eq!(s.course, before, "one undo step restores the slide");
+    s.redo().unwrap();
+    assert!(s.course.scenes[0].slides[0].hide_master_graphics);
+    s.undo().unwrap();
+
+    // Without a master there is nothing to hide: refused, course unchanged.
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": null }),
+    );
+    let before = s.course.clone();
+    let err = s
+        .execute(
+            "slide.update",
+            &json!({ "slide": "slide1", "hide_master_graphics": true }),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("has no master"), "{err}");
+    assert_eq!(s.course, before);
+}

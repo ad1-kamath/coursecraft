@@ -3451,6 +3451,13 @@ fn push_master_items(
     mut filled: Option<&mut Vec<std::ops::Range<usize>>>,
 ) {
     let master_id = master_override.unwrap_or(slide.master.as_deref());
+    // A slide that hides its master's graphics draws none of the master's
+    // objects (its background still applies; see `background_item`). A preview
+    // override naming a different master still shows that master.
+    if slide.hide_master_graphics && slide.master.is_some() && master_id == slide.master.as_deref()
+    {
+        return;
+    }
     let Some(master) = master_id.and_then(|id| course.master(id)) else {
         return;
     };

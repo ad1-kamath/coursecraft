@@ -1403,6 +1403,10 @@ pub struct Slide {
     /// reached by navigation and triggers. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_from_menu: bool,
+    /// Hide the master's objects on this slide; the master's background (fill and
+    /// picture) still applies. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hide_master_graphics: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

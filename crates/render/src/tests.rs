@@ -6722,6 +6722,39 @@ fn master_objects_draw_under_slide_objects_and_never_take_a_hit() {
 }
 
 #[test]
+fn hidden_master_graphics_are_not_drawn_but_master_background_still_applies() {
+    let mut course = course_with_master();
+    course.scenes[0].slides[0].hide_master_graphics = true;
+    let slide = course.scenes[0].slides[0].clone();
+    // The master's background colour still applies to the hiding slide.
+    assert_eq!(course.slide_background(&slide).0, "#123456");
+
+    let items = compose_authoring(&course, &slide, None);
+    assert_eq!(items[0].hit, Hit::Object(slide.objects[0].id.clone()));
+
+    let mut plain = course.clone();
+    plain.scenes[0].slides[0].master = None;
+    plain.scenes[0].slides[0].hide_master_graphics = false;
+    let plain_items = compose_authoring(&plain, &plain.scenes[0].slides[0].clone(), None);
+    let hits: Vec<Hit> = items.iter().map(|item| item.hit.clone()).collect();
+    let plain_hits: Vec<Hit> = plain_items.iter().map(|item| item.hit.clone()).collect();
+    assert_eq!(
+        hits, plain_hits,
+        "no master object draws on the hiding slide"
+    );
+
+    let mut player = Player::new(&course).expect("valid");
+    player.handle(&Input::Start);
+    let played = compose(&player);
+    let mut plain_player = Player::new(&plain).expect("valid");
+    plain_player.handle(&Input::Start);
+    let plain_played = compose(&plain_player);
+    let played_hits: Vec<Hit> = played.iter().map(|item| item.hit.clone()).collect();
+    let plain_played_hits: Vec<Hit> = plain_played.iter().map(|item| item.hit.clone()).collect();
+    assert_eq!(played_hits, plain_played_hits);
+}
+
+#[test]
 fn master_objects_dim_with_base_objects_when_a_layer_is_focused() {
     let course = course_with_master();
     let slide = course.scenes[0].slides[0].clone();

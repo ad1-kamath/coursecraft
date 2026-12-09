@@ -257,6 +257,7 @@ fn collect_slide_media_srcs(
     };
     coursecraft_course::visit_slide_media(slide, &mut collect);
     if let Some(master_id) = &slide.master
+        && !slide.hide_master_graphics
         && let Some(master) = course.master(master_id)
     {
         coursecraft_course::visit_slide_media(master, &mut collect);

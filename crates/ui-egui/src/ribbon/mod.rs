@@ -344,6 +344,24 @@ fn reset_slide_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Hide Background Graphics needs a play slide with a master that exists,
+/// outside Master View and state editing.
+fn hide_master_graphics_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view {
+        Err("Hide background graphics on a slide, not in Master View")
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else if let Some(slide) = editor.session.course.play_slide(&editor.selection.slide) {
+        match slide.master.as_deref() {
+            Some(master) if editor.session.course.master(master).is_some() => Ok(()),
+            Some(_) => Err("This slide's master does not exist"),
+            None => Err("This slide has no master"),
+        }
+    } else {
+        Err("Select a slide first")
+    }
+}
+
 /// Start Section needs a selected scene slide outside Master View.
 fn start_section_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
@@ -470,6 +488,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             }
         }
         UiAction::ResetSlideToMaster => reset_slide_available(editor),
+        UiAction::HideMasterGraphics => hide_master_graphics_available(editor),
         UiAction::StartSection => start_section_available(editor),
         UiAction::Arrange => {
             if state {
@@ -754,6 +773,18 @@ fn run_ui(
             let slide = editor.selection.slide.clone();
             editor.run("slide.reset_to_master", json!({ "slide": slide }));
         }
+        UiAction::HideMasterGraphics => {
+            let slide_id = editor.selection.slide.clone();
+            let hide = editor
+                .session
+                .course
+                .play_slide(&slide_id)
+                .is_some_and(|slide| !slide.hide_master_graphics);
+            editor.run(
+                "slide.update",
+                json!({ "slide": slide_id, "hide_master_graphics": hide }),
+            );
+        }
         UiAction::StartSection => {
             let slide = editor.selection.slide.clone();
             crate::slides::set_scene_start_slide(editor, &slide);
@@ -989,6 +1020,11 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::StartSection => {
             crate::slides::slide_is_scene_start(&editor.session.course, &editor.selection.slide)
         }
+        UiAction::HideMasterGraphics => editor
+            .session
+            .course
+            .play_slide(&editor.selection.slide)
+            .is_some_and(|slide| slide.hide_master_graphics),
         UiAction::CourseMap => editor.ui.story_view,
         UiAction::SlideView => !editor.ui.story_view && !editor.ui.master_view,
         UiAction::SlideMaster => editor.ui.master_view,

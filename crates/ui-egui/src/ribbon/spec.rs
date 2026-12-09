@@ -324,6 +324,9 @@ pub enum UiAction {
     Themes,
     /// Design › Fonts (the main part): the Create New Theme Fonts window.
     ThemeFonts,
+    /// Design (and Slide Master) › Background › Hide Background Graphics: toggle
+    /// whether the selected slide hides its master's objects.
+    HideMasterGraphics,
     SlideInspector,
     AnimateInspector,
     AddMotionPath,
@@ -2157,7 +2160,7 @@ const DESIGN: &[Group] = &[
                 "Hide Background Graphics",
                 Icon::EyeSlash,
                 Small,
-                NotYet("hiding the master's graphics on one slide"),
+                Ui(UiAction::HideMasterGraphics),
             ),
         ],
     },
@@ -4048,7 +4051,7 @@ const SLIDE_MASTER: &[Group] = &[
                 "Hide Background Graphics",
                 Icon::EyeSlash,
                 Small,
-                NotYet("hiding the master's graphics on one slide"),
+                Ui(UiAction::HideMasterGraphics),
             ),
         ],
     },

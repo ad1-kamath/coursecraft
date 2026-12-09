@@ -840,7 +840,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 .course
                 .slide(&editor.selection.slide)
                 .map(|slide| {
-                    let master = (!hide_base_view)
+                    let master = (!hide_base_view && !slide.hide_master_graphics)
                         .then_some(slide.master.as_deref())
                         .flatten()
                         .and_then(|id| editor.session.course.master(id));
@@ -1021,8 +1021,12 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 .course
                 .slide(&editor.selection.slide)
                 .map(|slide| {
-                    let master = (!hide_base_view)
-                        .then_some(paint_ov.master.unwrap_or(slide.master.as_deref()))
+                    let effective_master = paint_ov.master.unwrap_or(slide.master.as_deref());
+                    let master_hidden = slide.hide_master_graphics
+                        && slide.master.is_some()
+                        && effective_master == slide.master.as_deref();
+                    let master = (!hide_base_view && !master_hidden)
+                        .then_some(effective_master)
                         .flatten()
                         .and_then(|id| editor.session.course.master(id));
                     timeline_animated_items(
