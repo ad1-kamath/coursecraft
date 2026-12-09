@@ -43,7 +43,8 @@ pub use objects::{
     web_folder_within_caps,
 };
 pub use questions::{
-    Choice, DragItem, HotspotRegion, HotspotShape, MatchPair, Question, QuestionKind, Scoring,
+    Choice, DragItem, HotspotRegion, HotspotShape, MatchPair, NumericAnswer, NumericCondition,
+    Question, QuestionKind, Scoring, format_numeric_value, language_uses_decimal_comma,
 };
 pub use theme::{
     Baseline, ChromeMode, Color, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, MAX_LETTER_SPACING,

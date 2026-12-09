@@ -495,6 +495,34 @@ fn fill_in_is_a_text_box_with_the_prompt_and_value() {
 }
 
 #[test]
+fn numeric_is_a_text_box_with_the_prompt_and_value() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Number",
+        "objects": [],
+        "question": {
+            "kind": "numeric",
+            "prompt": "How many?",
+            "choices": [],
+            "numeric_answers": [{ "condition": "between", "value": 10, "upper": 20 }]
+        }
+    }]));
+    let mut player = player(&course);
+    player.handle(&Input::TextEntered {
+        text: "15".to_owned(),
+    });
+    let tree = tree_for(&player, false, false);
+    let node = tree
+        .nodes
+        .iter()
+        .find(|n| n.target == Some(FocusTarget::FillIn))
+        .expect("numeric text box");
+    assert_eq!(node.role, AccessRole::TextBox);
+    assert_eq!(node.label, "How many?");
+    assert_eq!(node.value.as_deref(), Some("15"));
+}
+
+#[test]
 fn matching_rows_are_selects_with_options() {
     let course = course(json!([{
         "id": "s1",

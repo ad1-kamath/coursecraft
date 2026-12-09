@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use coursecraft_course::{Choice, Question, QuestionKind, Slide};
+use coursecraft_course::{Choice, NumericAnswer, NumericCondition, Question, QuestionKind, Slide};
 use serde_json::{Value as Json, json};
 
 use super::{bad, bank_create, keep_valid, new_bank_slide_with_id, next_fresh_id, opt, req};
@@ -107,6 +107,7 @@ pub struct ParsedQuestion {
     pub prompt: String,
     pub choices: Vec<Choice>,
     pub accepted: Vec<String>,
+    pub numeric_answers: Vec<NumericAnswer>,
     pub points: u32,
     pub feedback_correct: Option<String>,
     pub feedback_incorrect: Option<String>,
@@ -172,6 +173,7 @@ fn kind_of(raw: &str) -> Option<QuestionKind> {
         "multiple_response" => Some(QuestionKind::MultipleResponse),
         "true_false" => Some(QuestionKind::TrueFalse),
         "fill_in" => Some(QuestionKind::FillIn),
+        "numeric" => Some(QuestionKind::Numeric),
         _ => None,
     }
 }
@@ -287,7 +289,7 @@ fn parse_row(
             format!("{kind_text:?} is not known")
         };
         problems.push(format!(
-            "row {row}: type {shown}; use multiple_choice, multiple_response, true_false or fill_in"
+            "row {row}: type {shown}; use multiple_choice, multiple_response, true_false, fill_in or numeric"
         ));
         return None;
     };
@@ -302,6 +304,7 @@ fn parse_row(
         prompt,
         choices: Vec::new(),
         accepted: Vec::new(),
+        numeric_answers: Vec::new(),
         points,
         feedback_correct: cols
             .feedback_correct
@@ -322,6 +325,7 @@ fn parse_row(
     match kind {
         QuestionKind::TrueFalse => true_false(&mut question, correct, row, problems),
         QuestionKind::FillIn => fill_in(&mut question, correct, row, problems),
+        QuestionKind::Numeric => numeric(&mut question, correct, row, problems),
         _ => choice_question(&mut question, cols, cells, correct, row, problems),
     }
     (problems.len() == before).then_some(question)
@@ -381,6 +385,90 @@ fn fill_in(q: &mut ParsedQuestion, correct: &str, row: usize, problems: &mut Vec
         check_len(row, "accepted answer", answer, problems);
     }
     q.accepted = accepted;
+}
+
+/// One `correct` part of a numeric row: a plain number is an exact answer,
+/// `10:20` a range (both ends included), and `>`, `>=`, `<`, `<=`, `!=` (or
+/// `=`) prefix the compared number. Numbers are plain decimals with a
+/// point; a comma would be a CSV column separator outside quotes.
+fn numeric_part(raw: &str, row: usize, problems: &mut Vec<String>) -> Option<NumericAnswer> {
+    let mut number = |text: &str| -> Option<f64> {
+        let text = text.trim();
+        match coursecraft_logic::parse_numeric_entry(text, false) {
+            Some(value) => Some(value),
+            None => {
+                problems.push(format!(
+                    "row {row}: numeric answer {raw:?} needs plain numbers (for example 42, 2.5, >5, 10:20)"
+                ));
+                None
+            }
+        }
+    };
+    let (condition, rest) = if let Some(rest) = raw.strip_prefix(">=") {
+        (NumericCondition::GreaterThanOrEqual, rest)
+    } else if let Some(rest) = raw.strip_prefix("<=") {
+        (NumericCondition::LessThanOrEqual, rest)
+    } else if let Some(rest) = raw.strip_prefix("!=") {
+        (NumericCondition::NotEqualTo, rest)
+    } else if let Some(rest) = raw.strip_prefix('>') {
+        (NumericCondition::GreaterThan, rest)
+    } else if let Some(rest) = raw.strip_prefix('<') {
+        (NumericCondition::LessThan, rest)
+    } else if let Some(rest) = raw.strip_prefix('=') {
+        (NumericCondition::EqualTo, rest)
+    } else {
+        (NumericCondition::EqualTo, raw)
+    };
+    if condition == NumericCondition::EqualTo
+        && let Some((low, high)) = raw.split_once(':')
+    {
+        let low = number(low)?;
+        let high = number(high)?;
+        if low > high {
+            problems.push(format!(
+                "row {row}: numeric range {raw:?} starts above its end"
+            ));
+            return None;
+        }
+        return Some(NumericAnswer {
+            condition: NumericCondition::Between,
+            value: low,
+            upper: Some(high),
+        });
+    }
+    let value = number(rest)?;
+    Some(NumericAnswer {
+        condition,
+        value,
+        upper: None,
+    })
+}
+
+fn numeric(q: &mut ParsedQuestion, correct: &str, row: usize, problems: &mut Vec<String>) {
+    let parts: Vec<&str> = correct
+        .split(';')
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .collect();
+    if parts.is_empty() {
+        problems.push(format!(
+            "row {row}: a numeric question needs at least one accepted answer in correct (a number, >5, 10:20, …)"
+        ));
+        return;
+    }
+    if parts.len() > MAX_ACCEPTED {
+        problems.push(format!(
+            "row {row}: a numeric question takes at most {MAX_ACCEPTED} accepted answers"
+        ));
+        return;
+    }
+    let mut answers = Vec::new();
+    for part in parts {
+        if let Some(answer) = numeric_part(part, row, problems) {
+            answers.push(answer);
+        }
+    }
+    q.numeric_answers = answers;
 }
 
 fn choice_question(
@@ -515,6 +603,7 @@ fn fill_question(q: &mut Question, parsed: &ParsedQuestion) {
     q.points = parsed.points;
     q.choices.clone_from(&parsed.choices);
     q.accepted.clone_from(&parsed.accepted);
+    q.numeric_answers.clone_from(&parsed.numeric_answers);
     q.shuffle = false;
 }
 

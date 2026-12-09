@@ -94,6 +94,7 @@ impl<'c> Player<'c> {
             return;
         };
         if question.kind != QuestionKind::FillIn
+            && question.kind != QuestionKind::Numeric
             && question.kind != QuestionKind::ShortAnswer
             && question.kind != QuestionKind::Essay
         {
@@ -337,6 +338,8 @@ impl<'c> Player<'c> {
                     .is_some_and(|condition| self.eval(condition, 0)),
             )
         } else {
+            let decimal_comma =
+                coursecraft_course::language_uses_decimal_comma(self.course.language.as_deref());
             grade_answer(
                 question,
                 &self.st.selected,
@@ -345,6 +348,7 @@ impl<'c> Player<'c> {
                 &self.st.matches,
                 &self.st.hotspot_markers,
                 &self.st.drops,
+                decimal_comma,
             )
         };
         let correct = match verdict {
@@ -881,9 +885,10 @@ fn learner_response(
                 .map(|c| c.id.clone())
                 .collect(),
         ),
-        QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
-            LearnerResponse::Text(text_entry.trim().to_owned())
-        }
+        QuestionKind::FillIn
+        | QuestionKind::Numeric
+        | QuestionKind::ShortAnswer
+        | QuestionKind::Essay => LearnerResponse::Text(text_entry.trim().to_owned()),
         QuestionKind::Sequence => LearnerResponse::Sequence(sequence.to_vec()),
         QuestionKind::Matching => LearnerResponse::Pairs(
             question
@@ -1047,6 +1052,53 @@ fn awarded_points(
     }
 }
 
+/// Parse a learner's numeric entry: surrounding spaces, one leading `+` or
+/// `-`, digits with at most one decimal point (`.5` and `5.` count), and —
+/// only when `decimal_comma` — one decimal comma instead of the point when
+/// no point is present. Anything else (letters, exponents, a second
+/// separator, thousands separators, a lone sign or point, a value too large
+/// to stay finite) is `None`: not a number, graded incorrect, never a panic.
+#[must_use]
+pub fn parse_numeric_entry(text: &str, decimal_comma: bool) -> Option<f64> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (sign, digits) = match trimmed.strip_prefix(['+', '-']) {
+        Some(rest) => {
+            let sign = if trimmed.starts_with('-') { "-" } else { "" };
+            (sign, rest)
+        }
+        None => ("", trimmed),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    let points = digits.matches('.').count();
+    let commas = digits.matches(',').count();
+    let separator = if points == 1 && commas == 0 {
+        '.'
+    } else if points == 0 && commas == 1 && decimal_comma {
+        ','
+    } else if points == 0 && commas == 0 {
+        '.'
+    } else {
+        return None;
+    };
+    if !digits.chars().all(|c| c.is_ascii_digit() || c == separator) {
+        return None;
+    }
+    if !digits.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let normalized = format!("{sign}{}", digits.replace(',', "."));
+    normalized
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn grade_answer(
     question: &coursecraft_course::Question,
     selected: &std::collections::BTreeSet<String>,
@@ -1055,6 +1107,7 @@ fn grade_answer(
     matches: &std::collections::BTreeMap<String, String>,
     markers: &[(f32, f32)],
     drops: &std::collections::BTreeMap<String, String>,
+    decimal_comma: bool,
 ) -> GradeCheck {
     match question.kind {
         QuestionKind::MultipleChoice | QuestionKind::MultipleResponse | QuestionKind::TrueFalse => {
@@ -1077,6 +1130,16 @@ fn grade_answer(
                     .accepted
                     .iter()
                     .any(|answer| answers_equal(entry, answer.trim(), question.case_sensitive));
+                GradeCheck::Graded(correct)
+            }
+        }
+        QuestionKind::Numeric => {
+            let entry = text_entry.trim();
+            if entry.is_empty() {
+                GradeCheck::Required
+            } else {
+                let correct = parse_numeric_entry(entry, decimal_comma)
+                    .is_some_and(|value| question.numeric_answers.iter().any(|a| a.matches(value)));
                 GradeCheck::Graded(correct)
             }
         }

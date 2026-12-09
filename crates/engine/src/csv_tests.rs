@@ -64,6 +64,65 @@ fn the_template_imports_one_question_of_each_type() {
 }
 
 #[test]
+fn numeric_rows_import_their_conditions() {
+    use coursecraft_course::{NumericAnswer, NumericCondition};
+    let mut s = session();
+    let csv = "type,question,correct,points\nnumeric,How many legs?,8,10\nnumeric,Temperature?,>5;<=100;10:20;!=7,5\n";
+    import(&mut s, csv).unwrap();
+    let bank = s.course.banks.last().unwrap();
+    assert_eq!(bank.slides.len(), 2);
+    let q = |i: usize| bank.slides[i].question.as_ref().unwrap();
+    assert_eq!(q(0).kind, QuestionKind::Numeric);
+    assert_eq!(
+        q(0).numeric_answers,
+        [NumericAnswer {
+            condition: NumericCondition::EqualTo,
+            value: 8.0,
+            upper: None,
+        }]
+    );
+    assert_eq!(
+        q(1).numeric_answers,
+        [
+            NumericAnswer {
+                condition: NumericCondition::GreaterThan,
+                value: 5.0,
+                upper: None,
+            },
+            NumericAnswer {
+                condition: NumericCondition::LessThanOrEqual,
+                value: 100.0,
+                upper: None,
+            },
+            NumericAnswer {
+                condition: NumericCondition::Between,
+                value: 10.0,
+                upper: Some(20.0),
+            },
+            NumericAnswer {
+                condition: NumericCondition::NotEqualTo,
+                value: 7.0,
+                upper: None,
+            },
+        ]
+    );
+    assert_eq!(q(1).points, 5);
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.severity == Severity::Error)
+    );
+
+    // A reversed range is a row problem and imports nothing.
+    let mut s = session();
+    let before = s.course.clone();
+    let err = import(&mut s, "type,question,correct\nnumeric,Range?,20:10\n").unwrap_err();
+    assert!(err.contains("starts above its end"), "{err}");
+    assert_eq!(s.course, before);
+}
+
+#[test]
 fn a_named_bank_is_reused_by_title() {
     let mut s = session();
     let params = json!({"csv": TEMPLATE, "bank": "Quiz A"});

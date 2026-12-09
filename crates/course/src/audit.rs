@@ -873,6 +873,7 @@ impl Audit<'_> {
                 }
             }
             crate::QuestionKind::FillIn
+            | crate::QuestionKind::Numeric
             | crate::QuestionKind::ShortAnswer
             | crate::QuestionKind::Essay => {
                 self.push_contrast(

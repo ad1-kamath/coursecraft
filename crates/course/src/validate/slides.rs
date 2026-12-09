@@ -929,6 +929,7 @@ fn check_draggable_object(cx: &mut Ctx<'_>, slide: &Slide, o: &Object) {
         | QuestionKind::MultipleResponse
         | QuestionKind::TrueFalse
         | QuestionKind::FillIn
+        | QuestionKind::Numeric
         | QuestionKind::Sequence
         | QuestionKind::Matching
         | QuestionKind::Likert

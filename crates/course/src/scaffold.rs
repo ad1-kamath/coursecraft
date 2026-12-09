@@ -3,8 +3,9 @@
 
 use crate::{
     Action, Align, Autofit, Choice, CmpOp, Color, Condition, DragItem, Event, HotspotRegion,
-    HotspotShape, Layer, MatchPair, Object, ObjectKind, Question, QuestionKind, Rect, RevisitMode,
-    Scoring, SeekMode, ShapeKind, Size, Slide, Theme, Timing, Trigger, VAlign, Value,
+    HotspotShape, Layer, MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question,
+    QuestionKind, Rect, RevisitMode, Scoring, SeekMode, ShapeKind, Size, Slide, Theme, Timing,
+    Trigger, VAlign, Value,
 };
 
 /// The first `prefix<N>` not in `taken`.
@@ -54,6 +55,7 @@ pub fn default_multiple_choice_question() -> Question {
         try_again_layer: None,
         accepted: Vec::new(),
         case_sensitive: false,
+        numeric_answers: Vec::new(),
         pairs: Vec::new(),
         hotspot_image: None,
         regions: Vec::new(),
@@ -404,6 +406,7 @@ pub fn feedback_text_frame(slide_size: Size, question: Option<&Question>) -> Rec
             | QuestionKind::Sequence
             | QuestionKind::Likert => q.choices.len(),
             QuestionKind::FillIn
+            | QuestionKind::Numeric
             | QuestionKind::Matching
             | QuestionKind::ShortAnswer
             | QuestionKind::Essay => q.pairs.len().max(1),
@@ -544,6 +547,7 @@ fn push_choice(choices: &mut Vec<Choice>, label: &str, correct: bool) {
 
 fn clear_kind_payload(q: &mut Question) {
     q.accepted.clear();
+    q.numeric_answers.clear();
     q.pairs.clear();
     q.case_sensitive = false;
     q.hotspot_image = None;
@@ -619,6 +623,16 @@ pub fn apply_question_kind(
             q.choices.clear();
             clear_kind_payload(q);
             q.accepted = vec!["answer".into()];
+            q.shuffle = false;
+        }
+        QuestionKind::Numeric => {
+            q.choices.clear();
+            clear_kind_payload(q);
+            q.numeric_answers = vec![NumericAnswer {
+                condition: NumericCondition::EqualTo,
+                value: 0.0,
+                upper: None,
+            }];
             q.shuffle = false;
         }
         QuestionKind::Sequence => {
@@ -892,6 +906,7 @@ mod tests {
             QuestionKind::MultipleResponse,
             QuestionKind::TrueFalse,
             QuestionKind::FillIn,
+            QuestionKind::Numeric,
             QuestionKind::Matching,
             QuestionKind::Sequence,
             QuestionKind::Likert,

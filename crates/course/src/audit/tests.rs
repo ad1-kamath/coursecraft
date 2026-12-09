@@ -206,6 +206,7 @@ fn question(kind: QuestionKind, prompt: &str, choices: Vec<Choice>) -> Question 
         try_again_layer: None,
         accepted: Vec::new(),
         case_sensitive: false,
+        numeric_answers: Vec::new(),
         pairs: Vec::new(),
         hotspot_image: None,
         regions: Vec::new(),

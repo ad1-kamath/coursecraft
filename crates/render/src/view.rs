@@ -2178,9 +2178,10 @@ fn show_question_widgets(
     );
     host.set_clip_rect(t.slide_rect());
     match question.kind {
-        QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
-            show_fill_in(&mut host, player, t, items, &style, &mut inputs)
-        }
+        QuestionKind::FillIn
+        | QuestionKind::Numeric
+        | QuestionKind::ShortAnswer
+        | QuestionKind::Essay => show_fill_in(&mut host, player, t, items, &style, &mut inputs),
         QuestionKind::Matching => {
             show_matching(&mut host, player, t, items, question, &style, &mut inputs);
         }

@@ -623,6 +623,7 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
         try_again_layer: None,
         accepted: vec![],
         case_sensitive: false,
+        numeric_answers: vec![],
         pairs: vec![],
         hotspot_image: None,
         regions: vec![],

@@ -1157,6 +1157,215 @@ fn fill_in_rules_reject_choices_and_bad_answers() {
 }
 
 #[test]
+fn numeric_rules_check_answers_and_bounds() {
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [
+            { "condition": "equal_to", "value": 42 },
+            { "condition": "between", "value": 10, "upper": 20 },
+            { "condition": "greater_than", "value": 5 },
+            { "condition": "less_than_or_equal", "value": 100 }
+        ]
+    }));
+    assert!(e.is_empty(), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [{ "id": "a", "text": "A", "correct": true }],
+        "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+    }));
+    assert!(
+        e.iter().any(|m| m.contains("must not have choices")),
+        "{e:?}"
+    );
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": []
+    }));
+    assert!(e.iter().any(|m| m.contains("1 to 50 accepted")), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [{ "condition": "between", "value": 20, "upper": 10 }]
+    }));
+    assert!(e.iter().any(|m| m.contains("lower bound")), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [{ "condition": "between", "value": 10 }]
+    }));
+    assert!(e.iter().any(|m| m.contains("upper bound")), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [{ "condition": "equal_to", "value": 10, "upper": 20 }]
+    }));
+    assert!(e.iter().any(|m| m.contains("only a between")), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "fill_in",
+        "prompt": "How many?",
+        "choices": [],
+        "accepted": ["42"],
+        "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+    }));
+    assert!(
+        e.iter().any(|m| m.contains("only allowed on numeric")),
+        "{e:?}"
+    );
+
+    // A non-finite bound cannot come from a JSON file, so set it directly.
+    let mut c = Course::from_json(HELLO).unwrap();
+    let mut q: crate::Question = serde_json::from_value(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+    }))
+    .unwrap();
+    q.numeric_answers[0].value = f64::NAN;
+    c.slide_mut("s-quiz").unwrap().question = Some(q);
+    let e: Vec<String> = c
+        .validate()
+        .into_iter()
+        .filter(|i| i.severity == crate::Severity::Error)
+        .map(|i| i.message)
+        .collect();
+    assert!(e.iter().any(|m| m.contains("finite number")), "{e:?}");
+}
+
+#[test]
+fn numeric_answers_serde_round_trip_and_old_files_still_load() {
+    let e = set_quiz(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [{ "condition": "between", "value": 10, "upper": 20.5 }]
+    }));
+    assert!(e.is_empty(), "{e:?}");
+
+    let mut c = Course::from_json(HELLO).unwrap();
+    let q: crate::Question = serde_json::from_value(serde_json::json!({
+        "kind": "numeric",
+        "prompt": "How many?",
+        "choices": [],
+        "numeric_answers": [{ "condition": "between", "value": 10, "upper": 20.5 }]
+    }))
+    .unwrap();
+    c.slide_mut("s-quiz").unwrap().question = Some(q);
+    let text = serde_json::to_string(&c.slide("s-quiz").unwrap().question).unwrap();
+    assert!(text.contains("\"numeric_answers\""), "{text}");
+
+    // A question without the field (every file before numeric existed)
+    // loads with no answers, and serializes without the field again.
+    let plain: crate::Question = serde_json::from_value(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Pick?",
+        "choices": [
+            { "id": "a", "text": "A", "correct": true },
+            { "id": "b", "text": "B" }
+        ]
+    }))
+    .unwrap();
+    assert!(plain.numeric_answers.is_empty());
+    let text = serde_json::to_string(&plain).unwrap();
+    assert!(!text.contains("numeric_answers"), "{text}");
+}
+
+fn numeric_answer(
+    condition: crate::NumericCondition,
+    value: f64,
+    upper: Option<f64>,
+) -> crate::NumericAnswer {
+    crate::NumericAnswer {
+        condition,
+        value,
+        upper,
+    }
+}
+
+#[test]
+fn numeric_answers_match_at_their_edges() {
+    use crate::NumericCondition;
+    let eq = numeric_answer(NumericCondition::EqualTo, 42.0, None);
+    assert!(eq.matches(42.0));
+    assert!(!eq.matches(41.9));
+    assert!(!eq.matches(f64::NAN));
+
+    let between = numeric_answer(NumericCondition::Between, 10.0, Some(20.0));
+    assert!(between.matches(10.0));
+    assert!(between.matches(20.0));
+    assert!(between.matches(15.0));
+    assert!(!between.matches(9.9));
+    assert!(!between.matches(20.1));
+
+    let gt = numeric_answer(NumericCondition::GreaterThan, 5.0, None);
+    assert!(!gt.matches(5.0));
+    assert!(gt.matches(5.1));
+    let ge = numeric_answer(NumericCondition::GreaterThanOrEqual, 5.0, None);
+    assert!(ge.matches(5.0));
+    assert!(!ge.matches(4.9));
+
+    let lt = numeric_answer(NumericCondition::LessThan, 5.0, None);
+    assert!(!lt.matches(5.0));
+    assert!(lt.matches(4.9));
+    let le = numeric_answer(NumericCondition::LessThanOrEqual, 5.0, None);
+    assert!(le.matches(5.0));
+    assert!(!le.matches(5.1));
+
+    let ne = numeric_answer(NumericCondition::NotEqualTo, 7.0, None);
+    assert!(!ne.matches(7.0));
+    assert!(ne.matches(8.0));
+    assert!(!numeric_answer(NumericCondition::EqualTo, f64::INFINITY, None).matches(1.0));
+}
+
+#[test]
+fn numeric_answer_patterns_and_shown_text() {
+    use crate::NumericCondition;
+    let eq = numeric_answer(NumericCondition::EqualTo, 42.0, None);
+    assert_eq!(eq.pattern().as_deref(), Some("42"));
+    assert_eq!(eq.shown(), "= 42");
+
+    let between = numeric_answer(NumericCondition::Between, 10.0, Some(20.0));
+    assert_eq!(between.pattern().as_deref(), Some("10[:]20"));
+    assert_eq!(between.shown(), "10\u{2013}20");
+
+    let gt = numeric_answer(NumericCondition::GreaterThan, 5.0, None);
+    assert_eq!(gt.pattern().as_deref(), Some("5[:]"));
+    assert_eq!(gt.shown(), "> 5");
+    let ge = numeric_answer(NumericCondition::GreaterThanOrEqual, 5.0, None);
+    assert_eq!(ge.pattern().as_deref(), Some("5[:]"));
+
+    let lt = numeric_answer(NumericCondition::LessThan, 5.0, None);
+    assert_eq!(lt.pattern().as_deref(), Some("[:]5"));
+    let le = numeric_answer(NumericCondition::LessThanOrEqual, 5.0, None);
+    assert_eq!(le.pattern().as_deref(), Some("[:]5"));
+
+    let ne = numeric_answer(NumericCondition::NotEqualTo, 7.0, None);
+    assert_eq!(ne.pattern(), None, "no single range pattern exists");
+    assert_eq!(ne.shown(), "\u{2260} 7");
+
+    assert_eq!(crate::format_numeric_value(-0.0), "0");
+    assert_eq!(crate::format_numeric_value(2.5), "2.5");
+    assert!(crate::language_uses_decimal_comma(Some("de-DE")));
+    assert!(crate::language_uses_decimal_comma(Some("fr")));
+    assert!(!crate::language_uses_decimal_comma(Some("en-US")));
+    assert!(!crate::language_uses_decimal_comma(None));
+}
+
+#[test]
 fn sequence_warns_on_correct_flags_and_shuffle() {
     let issues = issues_of(serde_json::json!({
         "kind": "sequence",

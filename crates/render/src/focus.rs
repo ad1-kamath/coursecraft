@@ -685,7 +685,10 @@ fn question_controls(player: &Player<'_>, slide: &Slide) -> Vec<FocusTarget> {
             };
             order.into_iter().map(FocusTarget::Choice).collect()
         }
-        QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
+        QuestionKind::FillIn
+        | QuestionKind::Numeric
+        | QuestionKind::ShortAnswer
+        | QuestionKind::Essay => {
             vec![FocusTarget::FillIn]
         }
         QuestionKind::Sequence => {
@@ -1792,11 +1795,45 @@ impl FocusManager {
         if matches!(self.focused, Some(FocusTarget::FillIn)) {
             // Enter does nothing in the fill-in field; Space is typing, so leave it.
             // In an essay, Enter adds a new line: leave it for the text box.
-            let essay = player
+            // In a numeric field, Enter submits the question.
+            let (essay, numeric) = player
                 .current_slide()
-                .and_then(|slide| slide.question.as_ref())
-                .is_some_and(|question| question.kind == QuestionKind::Essay);
-            if !essay {
+                .and_then(|slide| {
+                    slide.question.as_ref().map(|question| {
+                        (
+                            question.kind == QuestionKind::Essay,
+                            question.kind == QuestionKind::Numeric,
+                        )
+                    })
+                })
+                .unwrap_or_default();
+            if numeric {
+                if consume(ui, Key::Enter)
+                    && !player.question_locked()
+                    && !player.is_reviewing()
+                    && let Some(slide) = player.current_slide()
+                {
+                    let submit_object = slide
+                        .triggers
+                        .iter()
+                        .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
+                        .find_map(|trigger| {
+                            if trigger.disabled
+                                || trigger.action != coursecraft_course::Action::SubmitQuestion
+                            {
+                                return None;
+                            }
+                            match &trigger.when {
+                                coursecraft_course::Event::Click { object } => Some(object.clone()),
+                                _ => None,
+                            }
+                        });
+                    match submit_object {
+                        Some(object) => inputs.push(Input::Click { object }),
+                        None => inputs.push(Input::Submit),
+                    }
+                }
+            } else if !essay {
                 let _ = consume(ui, Key::Enter);
             }
             if self.keyboard_mode && !self.dom_focus_owner && !ui.ctx().text_edit_focused() {

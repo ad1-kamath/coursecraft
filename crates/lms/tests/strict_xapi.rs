@@ -108,6 +108,11 @@ fn a3_1_full_cmi5_launch_pass_terminate() {
             LearnerResponse::Text("Rust".into()),
         ),
         (
+            "q-num",
+            json!({"kind":"numeric","prompt":"Num","choices":[],"numeric_answers":[{"condition":"between","value":10,"upper":20}],"points":10}),
+            LearnerResponse::Text("15".into()),
+        ),
+        (
             "q-seq",
             json!({"kind":"sequence","prompt":"Seq","choices":[{"id":"s1","text":"1"},{"id":"s2","text":"2"}],"points":10}),
             LearnerResponse::Sequence(vec!["s1".into(), "s2".into()]),
@@ -213,7 +218,22 @@ fn a3_1_full_cmi5_launch_pass_terminate() {
         .filter_map(|v| v.rsplit('/').next())
         .collect();
     assert_eq!(verbs.first().copied(), Some("initialized"));
-    assert_eq!(verbs.iter().filter(|&&v| v == "answered").count(), 12);
+    assert_eq!(verbs.iter().filter(|&&v| v == "answered").count(), 13);
+    let numeric = lrs_ref
+        .statements()
+        .iter()
+        .find(|s| {
+            s["object"]["id"]
+                .as_str()
+                .is_some_and(|id| id.contains("q-num"))
+        })
+        .expect("numeric answered statement");
+    let rendered = serde_json::to_string(numeric).expect("statement renders");
+    assert!(
+        rendered.contains("\"interactionType\":\"numeric\""),
+        "{rendered}"
+    );
+    assert!(rendered.contains("10[:]20"), "{rendered}");
     assert_eq!(
         verbs[verbs.len() - 3..],
         ["passed", "completed", "terminated"]

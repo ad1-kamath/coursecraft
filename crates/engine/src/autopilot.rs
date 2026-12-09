@@ -1279,6 +1279,49 @@ fn has_timed_trigger(player: &Player<'_>, slide: &Slide) -> bool {
     !base_paused && triggers_have_timed(&slide.triggers)
 }
 
+/// Text the autopilot learner types into a numeric question: for a correct
+/// run a number satisfying the first accepted answer that has one, for a
+/// wrong run a number satisfying none (or plain text when every candidate
+/// is accepted).
+fn numeric_sample(question: &Question, want_correct: bool) -> String {
+    use coursecraft_course::format_numeric_value;
+    let candidates = |answer: &coursecraft_course::NumericAnswer| {
+        let mut values = vec![
+            answer.value,
+            answer.value + 1.0,
+            answer.value - 1.0,
+            answer.value + 0.5,
+            answer.value - 0.5,
+        ];
+        if let Some(upper) = answer.upper {
+            values.push(upper);
+            values.push(answer.value + (upper - answer.value) * 0.5);
+        }
+        values
+    };
+    if want_correct {
+        for answer in &question.numeric_answers {
+            if let Some(value) = candidates(answer)
+                .into_iter()
+                .find(|value| answer.matches(*value))
+            {
+                return format_numeric_value(value);
+            }
+        }
+        return "0".to_owned();
+    }
+    for value in [0.0, 1.0, -1.0, 42.0, -42.0, 2.5, 100.0, -100.0] {
+        if question
+            .numeric_answers
+            .iter()
+            .all(|answer| !answer.matches(value))
+        {
+            return format_numeric_value(value);
+        }
+    }
+    "__wrong_answer__".to_owned()
+}
+
 fn build_question_inputs(
     player: &Player<'_>,
     slide: &Slide,
@@ -1346,6 +1389,11 @@ fn build_question_inputs(
                 "__wrong_answer__".to_owned()
             };
             vec![Input::TextEntered { text }]
+        }
+        QuestionKind::Numeric => {
+            vec![Input::TextEntered {
+                text: numeric_sample(question, want_correct),
+            }]
         }
         QuestionKind::ShortAnswer | QuestionKind::Essay => vec![Input::TextEntered {
             text: "Sample response".to_owned(),

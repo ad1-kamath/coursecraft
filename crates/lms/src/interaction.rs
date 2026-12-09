@@ -18,6 +18,7 @@ pub enum InteractionKind {
     TrueFalse,
     Choice,
     FillIn,
+    Numeric,
     Matching,
     Sequencing,
     Likert,
@@ -32,6 +33,7 @@ impl InteractionKind {
             Self::TrueFalse => "true-false",
             Self::Choice => "choice",
             Self::FillIn => "fill-in",
+            Self::Numeric => "numeric",
             Self::Matching => "matching",
             Self::Sequencing => "sequencing",
             Self::Likert => "likert",
@@ -93,6 +95,24 @@ pub fn interaction_record(
     let mut id_map = QuestionIds::from_question(question);
     let correct = correct_responses(question, &mut id_map);
     let learner = response_of(question, learner, &mut id_map);
+    // A numeric learner response is reported as a plain decimal in every
+    // standard (`42.5`, never `42,5` or `+42`); text that is not a number
+    // stays as typed.
+    let learner = if question.kind == QuestionKind::Numeric {
+        match learner {
+            Response::Text(text) => {
+                let decimal_comma =
+                    coursecraft_course::language_uses_decimal_comma(course.language.as_deref());
+                match coursecraft_logic::parse_numeric_entry(&text, decimal_comma) {
+                    Some(value) => Response::Text(coursecraft_course::format_numeric_value(value)),
+                    None => Response::Text(text),
+                }
+            }
+            other => other,
+        }
+    } else {
+        learner
+    };
 
     Some(InteractionRecord {
         id: format!("{}_a{}", sanitize_identifier(&slide.id), answer.attempts),
@@ -105,7 +125,9 @@ pub fn interaction_record(
             .into_iter()
             .map(|r| readable(question, r, &id_map))
             .collect(),
-        case_sensitive: question.case_sensitive,
+        // Case never matters for a number; the flag would otherwise add a
+        // `{case_matters=true}` prefix to its patterns.
+        case_sensitive: question.case_sensitive && question.kind != QuestionKind::Numeric,
         is_correct: answer.correct,
         weighting: question.max_points(),
         awarded: answer.points,
@@ -333,6 +355,7 @@ fn kind_of(kind: QuestionKind) -> InteractionKind {
         QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
             InteractionKind::FillIn
         }
+        QuestionKind::Numeric => InteractionKind::Numeric,
         QuestionKind::Sequence => InteractionKind::Sequencing,
         QuestionKind::Matching | QuestionKind::DragDrop => InteractionKind::Matching,
         QuestionKind::Freeform => InteractionKind::Other,
@@ -446,6 +469,11 @@ fn correct_responses(question: &Question, id_map: &mut QuestionIds) -> Vec<Respo
             .accepted
             .iter()
             .map(|answer| Response::Text(answer.trim().to_owned()))
+            .collect(),
+        QuestionKind::Numeric => question
+            .numeric_answers
+            .iter()
+            .filter_map(|answer| answer.pattern().map(Response::Text))
             .collect(),
         QuestionKind::Sequence => vec![Response::Ids(
             question

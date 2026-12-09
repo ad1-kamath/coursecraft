@@ -8,10 +8,11 @@ use std::collections::HashSet;
 use coursecraft_course::{
     Action, BackgroundAudio, BankDraw, Choice, Color, Course, Cue, DragItem, Event, FontFace,
     FontStyle, GlossaryEntry, Group, Guide, HotspotRegion, HotspotShape, Layer, MatchPair,
-    MotionPath, NamedTextStyle, Object, ObjectKind, Outline, PaletteColor, Path, PathPoint, Point,
-    Question, QuestionBank, QuestionKind, Rect, Resource, ResourceTarget, Scene, Scoring, Severity,
-    ShapeKind, Slide, SlideCue, StateDef, StateExtra, StateExtraKind, TableBorders, TableCell,
-    TableRow, TextStyle, Timing, Trigger, Value, VariableDef,
+    MotionPath, NamedTextStyle, NumericAnswer, NumericCondition, Object, ObjectKind, Outline,
+    PaletteColor, Path, PathPoint, Point, Question, QuestionBank, QuestionKind, Rect, Resource,
+    ResourceTarget, Scene, Scoring, Severity, ShapeKind, Slide, SlideCue, StateDef, StateExtra,
+    StateExtraKind, TableBorders, TableCell, TableRow, TextStyle, Timing, Trigger, Value,
+    VariableDef,
 };
 use serde_json::{Value as Json, json};
 
@@ -158,6 +159,7 @@ fn make_empty_question(kind: QuestionKind, prompt: &str) -> Question {
         try_again_layer: None,
         accepted: Vec::new(),
         case_sensitive: false,
+        numeric_answers: Vec::new(),
         pairs: Vec::new(),
         hotspot_image: None,
         regions: Vec::new(),
@@ -886,6 +888,22 @@ fn fixture_session() -> Session {
     q_fib.accepted = vec!["rust".into(), "Rust".into()];
     slide_q_fib.question = Some(q_fib);
 
+    let mut slide_q_num = make_empty_slide("slide_q_num", "Numeric");
+    let mut q_num = make_empty_question(QuestionKind::Numeric, "How many?");
+    q_num.numeric_answers = vec![
+        NumericAnswer {
+            condition: NumericCondition::EqualTo,
+            value: 42.0,
+            upper: None,
+        },
+        NumericAnswer {
+            condition: NumericCondition::Between,
+            value: 1.0,
+            upper: Some(3.0),
+        },
+    ];
+    slide_q_num.question = Some(q_num);
+
     let mut slide_q_match = make_empty_slide("slide_q_match", "Matching");
     let mut q_match = make_empty_question(QuestionKind::Matching, "Match");
     q_match.pairs = vec![
@@ -1044,6 +1062,7 @@ fn fixture_session() -> Session {
         slide2,
         slide_q_mc,
         slide_q_fib,
+        slide_q_num,
         slide_q_match,
         slide_q_seq,
         slide_q_hotspot,
@@ -1838,6 +1857,18 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "question.set_case_sensitive",
             json!({ "slide": "slide_q_fib", "case_sensitive": true }),
+        ),
+        (
+            "question.add_numeric_answer",
+            json!({ "slide": "slide_q_num", "condition": "greater_than", "value": 5 }),
+        ),
+        (
+            "question.remove_numeric_answer",
+            json!({ "slide": "slide_q_num", "index": 1 }),
+        ),
+        (
+            "question.update_numeric_answer",
+            json!({ "slide": "slide_q_num", "index": 0, "value": 43 }),
         ),
         (
             "question.add_pair",

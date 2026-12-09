@@ -40,6 +40,13 @@ pub struct Question {
     /// Fill-in comparison is case-sensitive when true. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub case_sensitive: bool,
+    /// Accepted answers for a numeric question. Omitted when empty.
+    #[serde(
+        default,
+        alias = "number_answers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub numeric_answers: Vec<NumericAnswer>,
     /// Left/right pairs for a matching question. Omitted when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pairs: Vec<MatchPair>,
@@ -129,6 +136,8 @@ pub enum QuestionKind {
     TrueFalse,
     /// The learner types an answer matched against `accepted`.
     FillIn,
+    /// The learner types a number matched against `numeric_answers`.
+    Numeric,
     /// `choices` are listed in the correct order and shown shuffled.
     Sequence,
     /// Each `pairs` left is matched to that pair's right.
@@ -145,6 +154,191 @@ pub enum QuestionKind {
     Essay,
     /// The author's own slide design, graded by `correct_when`.
     Freeform,
+}
+
+/// How a numeric question compares the learner's number with an accepted answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NumericCondition {
+    /// The number must equal `value`.
+    #[serde(alias = "eq")]
+    EqualTo,
+    /// The number must lie between `value` and `upper`, both inclusive.
+    #[serde(alias = "btwn")]
+    Between,
+    /// The number must be greater than `value`.
+    #[serde(alias = "gt")]
+    GreaterThan,
+    /// The number must be greater than or equal to `value`.
+    #[serde(alias = "ge")]
+    GreaterThanOrEqual,
+    /// The number must be less than `value`.
+    #[serde(alias = "lt")]
+    LessThan,
+    /// The number must be less than or equal to `value`.
+    #[serde(alias = "le")]
+    LessThanOrEqual,
+    /// The number must differ from `value`.
+    #[serde(alias = "ne")]
+    NotEqualTo,
+}
+
+/// One accepted answer of a numeric question: a condition on the learner's
+/// number. `upper` is the second bound of a `between` answer and is absent
+/// for every other condition.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NumericAnswer {
+    pub condition: NumericCondition,
+    /// The number compared with, or the lower bound of a `between` answer.
+    #[serde(alias = "number")]
+    pub value: f64,
+    /// The upper bound of a `between` answer. Omitted when absent.
+    #[serde(
+        default,
+        alias = "value2",
+        alias = "max",
+        alias = "high",
+        alias = "b",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub upper: Option<f64>,
+}
+
+impl NumericAnswer {
+    /// Whether the finite number `value` satisfies this accepted answer.
+    /// A non-finite number or bound never matches.
+    #[must_use]
+    pub fn matches(&self, value: f64) -> bool {
+        if !value.is_finite() || !self.value.is_finite() {
+            return false;
+        }
+        match self.condition {
+            NumericCondition::EqualTo => value == self.value,
+            NumericCondition::Between => self
+                .upper
+                .is_some_and(|upper| upper.is_finite() && value >= self.value && value <= upper),
+            NumericCondition::GreaterThan => value > self.value,
+            NumericCondition::GreaterThanOrEqual => value >= self.value,
+            NumericCondition::LessThan => value < self.value,
+            NumericCondition::LessThanOrEqual => value <= self.value,
+            NumericCondition::NotEqualTo => value != self.value,
+        }
+    }
+
+    /// The SCORM 2004 / xAPI numeric correct-response pattern for this
+    /// answer (`10[:]20` for a range, `10[:]` for at least 10, `[:]10` for
+    /// at most 10, a plain number for an exact answer), or `None` when the
+    /// standards have no pattern for it (`not_equal_to` is two open ranges).
+    /// Bounds in a pattern are inclusive, so `greater_than` and
+    /// `greater_than_or_equal` share one pattern, as do the two `less`
+    /// conditions. A non-finite bound gives no pattern.
+    #[must_use]
+    pub fn pattern(&self) -> Option<String> {
+        if !self.value.is_finite() {
+            return None;
+        }
+        let value = format_numeric_value(self.value);
+        match self.condition {
+            NumericCondition::EqualTo => Some(value),
+            NumericCondition::Between => {
+                let upper = self.upper.filter(|u| u.is_finite())?;
+                Some(format!(
+                    "{value}[:]{upper}",
+                    upper = format_numeric_value(upper)
+                ))
+            }
+            NumericCondition::GreaterThan | NumericCondition::GreaterThanOrEqual => {
+                Some(format!("{value}[:]"))
+            }
+            NumericCondition::LessThan | NumericCondition::LessThanOrEqual => {
+                Some(format!("[:]{value}"))
+            }
+            NumericCondition::NotEqualTo => None,
+        }
+    }
+
+    /// How this answer reads in answer review (for example `= 42`, `10–20`,
+    /// `> 5`). Numbers use plain decimal notation.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        let value = format_numeric_value(self.value);
+        match self.condition {
+            NumericCondition::EqualTo => format!("= {value}"),
+            NumericCondition::Between => match self.upper {
+                Some(upper) => format!("{value}\u{2013}{}", format_numeric_value(upper)),
+                None => value,
+            },
+            NumericCondition::GreaterThan => format!("> {value}"),
+            NumericCondition::GreaterThanOrEqual => format!("\u{2265} {value}"),
+            NumericCondition::LessThan => format!("< {value}"),
+            NumericCondition::LessThanOrEqual => format!("\u{2264} {value}"),
+            NumericCondition::NotEqualTo => format!("\u{2260} {value}"),
+        }
+    }
+}
+
+/// A finite number in plain decimal notation (`42`, `2.5`, `-3`), with no
+/// exponent and no signed zero. A non-finite value renders as its Rust
+/// display (`inf`, `NaN`); callers check finiteness before reporting it.
+#[must_use]
+pub fn format_numeric_value(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_owned();
+    }
+    format!("{value}")
+}
+
+/// Whether courses in `language` (a BCP-47 tag such as `de-DE`, or `None`)
+/// write numbers with a decimal comma.
+#[must_use]
+pub fn language_uses_decimal_comma(language: Option<&str>) -> bool {
+    let Some(tag) = language else { return false };
+    let primary = tag
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(
+        primary.as_str(),
+        "af" | "be"
+            | "bg"
+            | "bs"
+            | "ca"
+            | "cs"
+            | "da"
+            | "de"
+            | "el"
+            | "es"
+            | "et"
+            | "eu"
+            | "fi"
+            | "fr"
+            | "gl"
+            | "hr"
+            | "hu"
+            | "id"
+            | "it"
+            | "lt"
+            | "lv"
+            | "mk"
+            | "nb"
+            | "nl"
+            | "nn"
+            | "no"
+            | "pl"
+            | "pt"
+            | "ro"
+            | "ru"
+            | "sk"
+            | "sl"
+            | "sq"
+            | "sr"
+            | "sv"
+            | "tr"
+            | "uk"
+            | "vi"
+    )
 }
 
 /// How a question awards points.

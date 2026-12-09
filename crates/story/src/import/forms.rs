@@ -387,8 +387,9 @@ fn sequence(
 /// - Fill-in (`textEntryIntr`): the accepted answers are the `choices/intrFreeChoice`
 ///   words; `@case="true"` compares them case-sensitively.
 /// - Numeric (`numericIntr`): each `intrFreeChoice` compares the answer with `@numA`
-///   (`@compType`); "equal to" answers become accepted answers, the other comparisons
-///   (ranges, greater than…) are reported and left out.
+///   (`@compType`); "equal to" (`eq`) and "between" (`btwn`, `@numA` to `@numB`)
+///   answers become a `numeric` question's accepted answers, and any other
+///   comparison is reported and left out.
 /// - Short answer and how many (`shortAnswerIntr`, `howManyIntr`) have no right answer:
 ///   a `short_answer`, or an `essay` when the entry box takes several lines (`@multi`).
 ///   A fill-in without accepted answers becomes the same, and is reported.
@@ -420,28 +421,51 @@ fn typed_answer(
             .filter(|w| !w.trim().is_empty())
             .map(|w| clip(w.trim(), 500))
             .collect(),
-        "numericIntr" => {
-            if free
-                .iter()
-                .any(|c| c.attr("compType").is_some_and(|t| t != "eq"))
-            {
-                note(
-                    cx,
-                    scx,
-                    "numeric answer that is a range or comparison, left out",
-                );
-            }
-            free.iter()
-                .filter(|c| c.attr("compType").is_none_or(|t| t == "eq"))
-                .filter_map(|c| num(c, "numA"))
-                .filter(|v| v.is_finite())
-                .map(number_text)
-                .collect()
-        }
         _ => Vec::new(),
     };
+    let mut numeric_answers: Vec<Value> = Vec::new();
+    if intr.local() == "numericIntr" {
+        let mut left_out = false;
+        for c in &free {
+            match c.attr("compType") {
+                None | Some("eq") => match num(c, "numA").filter(|v| v.is_finite()) {
+                    Some(value) => numeric_answers.push(json!({
+                        "condition": "equal_to",
+                        "value": value,
+                    })),
+                    None => left_out = true,
+                },
+                Some("btwn") => {
+                    let bounds = match (num(c, "numA"), num(c, "numB")) {
+                        (Some(low), Some(high))
+                            if low.is_finite() && high.is_finite() && low <= high =>
+                        {
+                            Some((low, high))
+                        }
+                        _ => None,
+                    };
+                    match bounds {
+                        Some((low, high)) => numeric_answers.push(json!({
+                            "condition": "between",
+                            "value": low,
+                            "upper": high,
+                        })),
+                        None => left_out = true,
+                    }
+                }
+                Some(_) => left_out = true,
+            }
+        }
+        if left_out {
+            note(
+                cx,
+                scx,
+                "numeric answer with a comparison CourseCraft cannot read, left out; check the correct answer",
+            );
+        }
+    }
     let graded = matches!(intr.local(), "textEntryIntr" | "numericIntr");
-    if graded && accepted.is_empty() {
+    if graded && accepted.is_empty() && numeric_answers.is_empty() {
         note(
             cx,
             scx,
@@ -452,7 +476,11 @@ fn typed_answer(
     let mut q = Map::new();
     place(cx, scx, intr, shapes, base, &rows, &mut q);
     q.insert("choices".into(), json!([]));
-    if accepted.is_empty() {
+    if !numeric_answers.is_empty() {
+        q.insert("kind".into(), json!("numeric"));
+        q.insert("numeric_answers".into(), json!(numeric_answers));
+        finish(scx, intr, false, false, &mut q);
+    } else if accepted.is_empty() {
         let essay = entry.and_then(|e| flag(e, "multi")) == Some(true);
         q.insert(
             "kind".into(),
@@ -842,13 +870,4 @@ fn words_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> String {
         .map(|e| words_at(scx, e, depth.saturating_add(1)))
         .find(|w| !w.is_empty())
         .unwrap_or_default()
-}
-
-/// A number as an accepted answer: whole numbers without a decimal point.
-fn number_text(v: f64) -> String {
-    if v.fract() == 0.0 && v.abs() < 1.0e15 {
-        format!("{}", v as i64)
-    } else {
-        format!("{v}")
-    }
 }

@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use coursecraft_course::{
     Action, Autofit, CmpOp, Condition, Course, DragItem, Event, HotspotRegion, HotspotShape, Layer,
-    MatchPair, Object, ObjectKind, Question, QuestionKind, Rect, RevisitMode, SeekMode, Size,
-    Slide, Theme, Timing, Trigger, Value,
+    MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question, QuestionKind, Rect,
+    RevisitMode, SeekMode, Size, Slide, Theme, Timing, Trigger, Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -492,6 +492,126 @@ pub(super) fn question_set_case_sensitive(s: &mut Session, p: &Json) -> Result<J
         let q = question_of(s, &sid)?;
         require_kind(q, QuestionKind::FillIn, C)?;
         q.case_sensitive = flag;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+/// A numeric accepted answer from command params, checked before it can
+/// reach the course: finite numbers, an upper bound only (and always) for
+/// `between`, and its lower bound no greater than the upper.
+fn numeric_answer_from(
+    cmd: &str,
+    condition: NumericCondition,
+    value: f64,
+    upper: Option<f64>,
+) -> Result<NumericAnswer> {
+    if !value.is_finite() {
+        return Err(bad(cmd, "`value` must be a finite number"));
+    }
+    let upper = match condition {
+        NumericCondition::Between => {
+            let upper = upper.unwrap_or(value);
+            if !upper.is_finite() {
+                return Err(bad(cmd, "`upper` must be a finite number"));
+            }
+            if value > upper {
+                return Err(bad(
+                    cmd,
+                    "a between answer needs `value` no greater than `upper`",
+                ));
+            }
+            Some(upper)
+        }
+        _ => {
+            if upper.is_some() {
+                return Err(bad(cmd, "`upper` is only allowed for a between answer"));
+            }
+            None
+        }
+    };
+    Ok(NumericAnswer {
+        condition,
+        value,
+        upper,
+    })
+}
+
+pub(super) fn question_add_numeric_answer(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.add_numeric_answer";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let condition: NumericCondition = opt(C, p, "condition")?.unwrap_or(NumericCondition::EqualTo);
+    let value: f64 = opt(C, p, "value")?.unwrap_or(0.0);
+    let upper: Option<f64> = opt(C, p, "upper")?;
+    let answer = numeric_answer_from(C, condition, value, upper)?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::Numeric, C)?;
+        if q.numeric_answers.len() >= 50 {
+            return Err(bad(C, "numeric questions take at most 50 accepted answers"));
+        }
+        q.numeric_answers.push(answer);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_remove_numeric_answer(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.remove_numeric_answer";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::Numeric, C)?;
+        let idx = index_of(C, p, q.numeric_answers.len())?;
+        if q.numeric_answers.len() <= 1 {
+            return Err(bad(C, "numeric needs at least one accepted answer"));
+        }
+        q.numeric_answers.remove(idx);
+    }
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
+pub(super) fn question_update_numeric_answer(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.update_numeric_answer";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let condition: Option<NumericCondition> = opt(C, p, "condition")?;
+    let value: Option<f64> = opt(C, p, "value")?;
+    let upper: Option<f64> = opt(C, p, "upper")?;
+    if condition.is_none() && value.is_none() && upper.is_none() {
+        return Err(bad(
+            C,
+            "give `condition`, `value`, `upper`, or some of them",
+        ));
+    }
+    {
+        let q = question_of(s, &sid)?;
+        require_kind(q, QuestionKind::Numeric, C)?;
+        let idx = index_of(C, p, q.numeric_answers.len())?;
+        let Some(current) = q.numeric_answers.get(idx).copied() else {
+            return Err(bad(C, "`index` is out of range"));
+        };
+        let merged_condition = condition.unwrap_or(current.condition);
+        let merged_value = value.unwrap_or(current.value);
+        // Changing away from `between` drops the upper bound; changing to it
+        // without one starts from the value itself.
+        let merged_upper = if merged_condition == NumericCondition::Between {
+            upper.or(current.upper).or(Some(merged_value))
+        } else if matches!(
+            (condition, current.condition),
+            (Some(NumericCondition::Between), NumericCondition::Between)
+        ) {
+            upper.or(current.upper)
+        } else {
+            None
+        };
+        let answer = numeric_answer_from(C, merged_condition, merged_value, merged_upper)?;
+        if let Some(slot) = q.numeric_answers.get_mut(idx) {
+            *slot = answer;
+        }
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
