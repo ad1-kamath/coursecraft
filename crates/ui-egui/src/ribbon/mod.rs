@@ -2053,6 +2053,10 @@ fn control(
                 | UiAction::Effect(spec::EffectOp::Options(_) | spec::EffectOp::PathOptions)
                 | UiAction::Context(
                     spec::ContextOp::TableMargins
+                        | spec::ContextOp::QuestionFeedback
+                        | spec::ContextOp::QuestionResults
+                        | spec::ContextOp::QuestionScore
+                        | spec::ContextOp::QuestionAttempts
                         | spec::ContextOp::SpotlightTargets
                         | spec::ContextOp::SpotlightVeil
                         | spec::ContextOp::SpotlightShape
@@ -2693,6 +2697,10 @@ fn menu(
                 }
             }
         }
+        Menu::Ui(UiMenu::QuestionFeedback) => contextual::question_feedback_menu(editor, ui),
+        Menu::Ui(UiMenu::QuestionResults) => contextual::question_results_menu(editor, ui),
+        Menu::Ui(UiMenu::QuestionScore) => contextual::question_score_menu(editor, ui),
+        Menu::Ui(UiMenu::QuestionAttempts) => contextual::question_attempts_menu(editor, ui),
         Menu::Ui(UiMenu::EffectOptions(motion)) => {
             gallery::effect_options_menu(editor, ui, motion);
         }

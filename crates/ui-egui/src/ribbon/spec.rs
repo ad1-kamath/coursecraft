@@ -540,6 +540,16 @@ pub enum ContextOp {
     /// Open the Question panel.
     QuestionPanel,
     QuestionShuffle,
+    /// Form View (true) or Slide View (false) of the question slide.
+    QuestionView(bool),
+    /// Feedback ▾ (By question, By choice, None).
+    QuestionFeedback,
+    /// Results Slide ▾ (insert one, go to one).
+    QuestionResults,
+    /// Score ▾ (By question, By choice, Partial credit).
+    QuestionScore,
+    /// Attempts ▾ (1, 2, 3, 5, Unlimited).
+    QuestionAttempts,
     /// Spotlight Tools › Link Selected: add the other selected objects (whole groups by their
     /// group id) to the selected spotlight's targets.
     SpotlightLink,
@@ -594,6 +604,14 @@ pub enum UiMenu {
     Callouts,
     /// Question ▾ (the question kinds).
     Questions,
+    /// Question Tools › Feedback ▾.
+    QuestionFeedback,
+    /// Question Tools › Results Slide ▾.
+    QuestionResults,
+    /// Question Tools › Score ▾.
+    QuestionScore,
+    /// Question Tools › Attempts ▾.
+    QuestionAttempts,
     /// Effect Options ▾ of the Transitions, Entrance or Exit gallery, built from the registries
     /// (`gallery::effect_options_menu`).
     EffectOptions(Motion),
@@ -2642,7 +2660,6 @@ const HELP: &[Group] = &[
 
 /// Why a contextual control whose feature exists is still in the Format panel.
 const WIRING_MEDIA: &str = "ribbon wiring (use the Format inspector's media rows)";
-const WIRING_QUESTION: &str = "ribbon wiring (use the Question panel)";
 
 const fn ctx(op: ContextOp) -> Action {
     Ui(UiAction::Context(op))
@@ -3891,12 +3908,13 @@ const QUESTION_DESIGN: &[Group] = &[
         label: "Display",
         launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Question, None))),
         items: &[
-            item(
+            split(
                 "question_design.feedback",
                 "Feedback",
                 Icon::Notepad,
                 SmallSplit,
-                NotYet(WIRING_QUESTION),
+                ctx(ContextOp::QuestionFeedback),
+                Menu::Ui(UiMenu::QuestionFeedback),
             ),
             helped(
                 item(
@@ -3908,12 +3926,13 @@ const QUESTION_DESIGN: &[Group] = &[
                 ),
                 "Show the choices in a new order each time.",
             ),
-            item(
+            split(
                 "question_design.results",
                 "Results Slide",
                 Icon::Trophy,
                 SmallSplit,
-                NotYet(WIRING_QUESTION),
+                ctx(ContextOp::QuestionResults),
+                Menu::Ui(UiMenu::QuestionResults),
             ),
         ],
     },
@@ -3922,19 +3941,48 @@ const QUESTION_DESIGN: &[Group] = &[
         label: "Scoring",
         launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Question, None))),
         items: &[
-            item(
+            split(
                 "question_design.score",
                 "Score",
                 Icon::Target,
                 SmallSplit,
-                NotYet(WIRING_QUESTION),
+                ctx(ContextOp::QuestionScore),
+                Menu::Ui(UiMenu::QuestionScore),
             ),
-            item(
+            split(
                 "question_design.attempts",
                 "Attempts",
                 Icon::ArrowClockwise,
                 SmallSplit,
-                NotYet(WIRING_QUESTION),
+                ctx(ContextOp::QuestionAttempts),
+                Menu::Ui(UiMenu::QuestionAttempts),
+            ),
+        ],
+    },
+    Group {
+        id: "question_view",
+        label: "View",
+        launcher: None,
+        items: &[
+            helped(
+                item(
+                    "question_design.form_view",
+                    "Form View",
+                    Icon::Notepad,
+                    Toggle,
+                    ctx(ContextOp::QuestionView(true)),
+                ),
+                "Edit the question's text, answers, feedback and scoring in one form.",
+            ),
+            helped(
+                item(
+                    "question_design.slide_view",
+                    "Slide View",
+                    Icon::Layout,
+                    Toggle,
+                    ctx(ContextOp::QuestionView(false)),
+                ),
+                "Back to the slide canvas.",
             ),
         ],
     },

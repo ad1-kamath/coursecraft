@@ -293,7 +293,13 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             _ => Err("The selected icon has no such style"),
         },
         ContextOp::IconBackground(_) => need(!icon_names(editor).is_empty(), "Select an icon"),
-        ContextOp::QuestionPanel | ContextOp::QuestionShuffle => need(
+        ContextOp::QuestionPanel
+        | ContextOp::QuestionShuffle
+        | ContextOp::QuestionView(_)
+        | ContextOp::QuestionFeedback
+        | ContextOp::QuestionResults
+        | ContextOp::QuestionScore
+        | ContextOp::QuestionAttempts => need(
             !editor.ui.master_view
                 && editor
                     .session
@@ -384,6 +390,7 @@ pub fn selected(editor: &Editor, op: ContextOp) -> bool {
         }
         ContextOp::PictureZoom => one(editor)
             .is_some_and(|(_, o)| matches!(o.kind, ObjectKind::Image { zoomable: true, .. })),
+        ContextOp::QuestionView(form) => editor.ui.question_form_view == form,
         ContextOp::QuestionShuffle => editor
             .session
             .course
@@ -820,6 +827,129 @@ pub fn spotlight_easing_menu(editor: &mut Editor, ui: &mut Ui, motion: Motion) {
     }
 }
 
+/// The selected slide's question.
+fn selected_question(editor: &Editor) -> Option<coursecraft_course::Question> {
+    editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .and_then(|s| s.question.clone())
+}
+
+/// Question Tools › Feedback ▾: By question, By choice (pick-one questions), None.
+pub fn question_feedback_menu(editor: &mut Editor, ui: &mut Ui) {
+    use coursecraft_course::FeedbackMode;
+    let Some(q) = selected_question(editor) else {
+        return;
+    };
+    let now = q.feedback_mode();
+    for mode in [
+        FeedbackMode::ByQuestion,
+        FeedbackMode::ByChoice,
+        FeedbackMode::None,
+    ] {
+        let allowed = mode != FeedbackMode::ByChoice || q.takes_choice_feedback();
+        let label = crate::tl!(crate::question_form::feedback_mode_label(mode));
+        let resp = ui.add_enabled(allowed, egui::Button::selectable(now == mode, label));
+        let resp = if allowed {
+            resp
+        } else {
+            resp.on_disabled_hover_text(crate::tl!(
+                "Only multiple choice and true/false questions have feedback by choice"
+            ))
+        };
+        if resp.clicked() {
+            crate::question_form::apply_feedback_mode(editor, mode);
+            ui.close();
+        }
+    }
+}
+
+/// Question Tools › Score ▾: By question, By choice, Partial credit, as the kind allows.
+pub fn question_score_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some(q) = selected_question(editor) else {
+        return;
+    };
+    let options = coursecraft_course::Question::scoring_options(q.kind);
+    if options.is_empty() {
+        ui.add_enabled(
+            false,
+            egui::Button::new(crate::tl!("This question is not scored")),
+        );
+        return;
+    }
+    for &scoring in options {
+        let label = crate::tl!(crate::question_form::score_mode_label(scoring));
+        if ui
+            .add(egui::Button::selectable(q.scoring == scoring, label))
+            .clicked()
+        {
+            crate::question_form::apply_scoring(editor, scoring);
+            ui.close();
+        }
+    }
+}
+
+/// Question Tools › Attempts ▾.
+pub fn question_attempts_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some(q) = selected_question(editor) else {
+        return;
+    };
+    for (label, n) in [
+        ("1 attempt", 1_u32),
+        ("2 attempts", 2),
+        ("3 attempts", 3),
+        ("5 attempts", 5),
+        ("Unlimited", 0),
+    ] {
+        if ui
+            .add(egui::Button::selectable(q.attempts == n, crate::tl!(label)))
+            .clicked()
+        {
+            crate::question_form::apply_attempts(editor, n);
+            ui.close();
+        }
+    }
+}
+
+/// Question Tools › Results Slide ▾: insert a results slide after this one, or go to one.
+pub fn question_results_menu(editor: &mut Editor, ui: &mut Ui) {
+    if ui
+        .button(crate::tl!("Insert results slide"))
+        .on_hover_text(crate::tl!("Add a results slide after this slide"))
+        .clicked()
+    {
+        crate::toolbar::insert_results_slide(editor);
+        ui.close();
+    }
+    let results: Vec<(String, String)> = editor
+        .session
+        .course
+        .slides()
+        .filter(|s| {
+            s.triggers
+                .iter()
+                .chain(s.layers.iter().flat_map(|l| l.triggers.iter()))
+                .any(|t| t.action == coursecraft_course::Action::SubmitResults)
+        })
+        .map(|s| (s.id.clone(), s.title.clone()))
+        .collect();
+    if !results.is_empty() {
+        ui.separator();
+    }
+    for (id, title) in results {
+        if ui
+            .button(format!("{} {title}", crate::tl!("Go to")))
+            .clicked()
+        {
+            editor.selection.slide = id;
+            editor.selection.layer = None;
+            editor.selection.clear_objects();
+            ui.close();
+        }
+    }
+}
+
 /// The selected icons of the current slide.
 fn selected_icons(editor: &Editor) -> Vec<&Object> {
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
@@ -1157,6 +1287,12 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         ContextOp::QuestionPanel => {
             crate::dock::request_bottom_tab(editor, crate::BottomTab::Question);
         }
+        ContextOp::QuestionView(form) => crate::question_form::set_form_view(editor, form),
+        // The menus act on their own.
+        ContextOp::QuestionFeedback
+        | ContextOp::QuestionResults
+        | ContextOp::QuestionScore
+        | ContextOp::QuestionAttempts => {}
         ContextOp::QuestionShuffle => {
             let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
                 return;

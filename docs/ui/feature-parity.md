@@ -20,12 +20,12 @@
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 19 | 3 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
-| Questions and quizzes | 13 | 2 | 2 | 0 |
+| Questions and quizzes | 15 | 1 | 1 | 0 |
 | Player, preview, publish | 27 | 2 | 0 | 2 |
 | Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **206** | **28** | **10** | **12** |
+| **Total** | **208** | **27** | **9** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -242,9 +242,9 @@ Counted from the tables below; recount when a row changes.
 | Feedback by choice | `question.set` with `Choice.feedback_layer`: the question form's Feedback list (By question / By choice) shows a layer picker per choice; played and imported from `.story` | ✅ | M41 |
 | Practice question (not scored) | `question.set` with `practice`: question form checkbox; left out of score and results; imported from `.story` | ✅ | — |
 | Place question text and choices freely | `question.set_prompt_frame`, `question.set_choice_frame`, `question.set_choice_object`, `question.reset_layout`: on the canvas the question text and each answer row are picked, dragged and resized (one undo step per drag); the Question panel has Reset layout and a "Use text box…" picker per answer that makes a text or button object draw the answer's text; played, read and hit at the placed positions | ✅ | M77 |
-| Scoring by choice | | 🟡 | M41 |
+| Scoring by choice | `Choice.points` with `scoring: per_answer` (multiple choice, multiple response, true/false): the runtime awards the picked choices' points (negative ones allowed, never below 0, never above `max_points()`), the results slide, `Course.ScorePoints` and LMS scores and interactions use them; the Question panel, the form's Points column and Design › Score ▾ set it, and choosing By choice prices the correct choices (`Question::set_scoring`) so the question is not worth 0; validation warns when it still is. Not for fill-in, numeric, word bank or the other kinds (they grade as a whole; partial credit covers sequence, matching, hotspot, drag and drop, word bank and multiple response) | ✅ | M41 |
 | Insert Question dialog with filters and preview | new-slide popup | 🟡 | M38 |
-| Question form view (grid editor) | inspector | ⛔ | M41 |
+| Question form view (grid editor) | Form View \| Slide View in the Question panel and Question Tools › Design: a full-canvas form with the question text, a choices grid (Correct, Choice text, Feedback layer, Points), a feedback-and-branching grid (Feedback text, Go to, Points) and the Display and Scoring settings; the panel's own rows for sequence, matching, fill-in, numeric and word bank; a note for hotspot, drag and drop and freeform (`question_form.rs`) | ✅ | M41 |
 | Feedback layouts | course-wide layouts copied into new questions; Apply to Existing Questions | ✅ | M41 |
 | Media in question form (per choice / feedback) | — | ⛔ | M41 |
 

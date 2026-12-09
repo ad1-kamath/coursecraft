@@ -437,7 +437,79 @@ pub enum Scoring {
     Partial,
 }
 
+/// Which feedback layers a question plays after it is graded (the Question Tools
+/// "Feedback" choice). Derived from the layer references; there is no stored field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedbackMode {
+    /// A correct layer and an incorrect layer for the whole question.
+    ByQuestion,
+    /// One layer per choice (multiple choice and true/false).
+    ByChoice,
+    /// No feedback layer at all.
+    None,
+}
+
 impl Question {
+    /// The feedback mode the layer references describe: a layer on any choice is by
+    /// choice, a correct, incorrect or try again layer is by question, otherwise none.
+    #[must_use]
+    pub fn feedback_mode(&self) -> FeedbackMode {
+        if self.choices.iter().any(|c| c.feedback_layer.is_some()) {
+            FeedbackMode::ByChoice
+        } else if self.correct_layer.is_some()
+            || self.incorrect_layer.is_some()
+            || self.try_again_layer.is_some()
+        {
+            FeedbackMode::ByQuestion
+        } else {
+            FeedbackMode::None
+        }
+    }
+
+    /// Whether the kind can give each choice its own feedback layer.
+    #[must_use]
+    pub fn takes_choice_feedback(&self) -> bool {
+        matches!(
+            self.kind,
+            QuestionKind::MultipleChoice | QuestionKind::TrueFalse
+        )
+    }
+
+    /// Point the layer references at `mode`. By choice gives each choice the correct
+    /// layer (the right one) or the incorrect layer (the others), when there are any, and
+    /// is ignored for kinds that cannot; by question takes the layers off the choices;
+    /// none clears every reference. No layer is deleted.
+    pub fn set_feedback_mode(&mut self, mode: FeedbackMode) {
+        match mode {
+            FeedbackMode::ByChoice => {
+                if !self.takes_choice_feedback() {
+                    return;
+                }
+                let (right, wrong) = (self.correct_layer.clone(), self.incorrect_layer.clone());
+                for c in &mut self.choices {
+                    c.feedback_layer = if c.correct {
+                        right.clone()
+                    } else {
+                        wrong.clone()
+                    };
+                }
+            }
+            FeedbackMode::ByQuestion => {
+                for c in &mut self.choices {
+                    c.feedback_layer = None;
+                }
+            }
+            FeedbackMode::None => {
+                for c in &mut self.choices {
+                    c.feedback_layer = None;
+                }
+                self.correct_layer = None;
+                self.incorrect_layer = None;
+                self.try_again_layer = None;
+            }
+        }
+    }
+
     /// The correct word of each word bank blank, in sentence order. Empty for
     /// other kinds and for an unparsable sentence.
     #[must_use]
@@ -477,6 +549,69 @@ impl Question {
     #[must_use]
     pub fn counts_toward_score(&self) -> bool {
         !self.practice && self.max_points() > 0
+    }
+
+    /// The scoring modes that make sense for `kind`, "all or nothing" first. Survey and
+    /// ungraded kinds have none.
+    #[must_use]
+    pub fn scoring_options(kind: QuestionKind) -> &'static [Scoring] {
+        match kind {
+            QuestionKind::MultipleChoice | QuestionKind::TrueFalse => {
+                &[Scoring::AllOrNothing, Scoring::PerAnswer]
+            }
+            QuestionKind::MultipleResponse => {
+                &[Scoring::AllOrNothing, Scoring::PerAnswer, Scoring::Partial]
+            }
+            QuestionKind::Sequence
+            | QuestionKind::Matching
+            | QuestionKind::WordBank
+            | QuestionKind::Hotspot
+            | QuestionKind::DragDrop => &[Scoring::AllOrNothing, Scoring::Partial],
+            QuestionKind::FillIn
+            | QuestionKind::Numeric
+            | QuestionKind::Likert
+            | QuestionKind::ShortAnswer
+            | QuestionKind::Essay
+            | QuestionKind::Freeform => &[],
+        }
+    }
+
+    /// Switch how the question is scored. Moving to `PerAnswer` while every choice is
+    /// worth 0 points gives the correct choices the question's `points` (shared among
+    /// them for multiple response, the first taking the remainder), so the question is
+    /// not silently worth nothing; choices an author already priced are left alone. A mode
+    /// the kind does not offer is ignored.
+    pub fn set_scoring(&mut self, scoring: Scoring) {
+        if scoring != Scoring::AllOrNothing && !Self::scoring_options(self.kind).contains(&scoring)
+        {
+            return;
+        }
+        self.scoring = scoring;
+        if scoring != Scoring::PerAnswer || self.choices.iter().any(|c| c.points != 0) {
+            return;
+        }
+        let total = i64::from(self.points).min(1000);
+        let correct = self.choices.iter().filter(|c| c.correct).count();
+        let Ok(count) = i64::try_from(correct) else {
+            return;
+        };
+        if count == 0 {
+            return;
+        }
+        let (share, remainder) = if self.kind == QuestionKind::MultipleResponse {
+            (total / count, total % count)
+        } else {
+            (total, 0)
+        };
+        let mut first = true;
+        for choice in self.choices.iter_mut().filter(|c| c.correct) {
+            let value = share + if first { remainder } else { 0 };
+            choice.points = i32::try_from(value).unwrap_or(0);
+            first = false;
+            if self.kind != QuestionKind::MultipleResponse {
+                break;
+            }
+        }
     }
 
     /// The most points this question can award.
