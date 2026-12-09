@@ -235,6 +235,21 @@ fn make_table_obj(id: &str) -> Object {
 /// Builds a valid fixture course containing every object kind, layer, master,
 /// template, bank, draw, question kind, table, path, video cue, variable,
 /// resource, glossary, font, text style, palette, and guide.
+/// The fixture, plus the state `id` needs to do anything: applying a feedback layout needs
+/// layouts to exist.
+fn fixture_for(id: &str) -> Session {
+    let mut s = fixture_session();
+    if id == "feedback_layouts.apply" {
+        s.execute("question.insert", &json!({ "slide": "slide2" }))
+            .expect("question for the layout");
+        s.execute("feedback_layouts.init", &json!({}))
+            .expect("feedback layouts init");
+        // Start with an empty history, as the other cases do.
+        s = Session::new(s.course.clone());
+    }
+    s
+}
+
 fn fixture_session() -> Session {
     let mut s = Session::blank("M27 Sweep");
     let c = &mut s.course;
@@ -1282,6 +1297,9 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             "slide.set_player_overrides",
             json!({ "slide": "slide1", "show_nav": false }),
         ),
+        ("feedback_layouts.init", json!({})),
+        ("feedback_layouts.reset", json!({ "kind": "correct" })),
+        ("feedback_layouts.apply", json!({ "kind": "correct" })),
         ("master.add", json!({ "title": "Master 2" })),
         ("master.delete", json!({ "master": "master1" })),
         (
@@ -2076,7 +2094,7 @@ fn d5_1_all_mutating_commands_undo_redo_round_trip() {
 
     let mut failures = Vec::new();
     for (id, params) in &cases {
-        let mut s = fixture_session();
+        let mut s = fixture_for(id);
         let before = s.course.clone();
 
         let res = s.execute(id, params);
@@ -2191,7 +2209,7 @@ fn df_01_all_mutating_commands_byte_identical_delta_oracle() {
             .map(|c| c.label)
             .expect("command registered");
 
-        let mut s = fixture_session();
+        let mut s = fixture_for(id);
         let before = s.course.clone();
         let before_json = before.to_json().expect("before json");
         let base_rev = s.revision;
@@ -2355,7 +2373,7 @@ fn sc_01_all_annotated_commands_isolated_and_zero_full_clones() {
             .expect("command registered");
         let scope = cmd.scope();
 
-        let mut s = fixture_session();
+        let mut s = fixture_for(id);
         let before = s.course.clone();
         let before_json = before.to_json().expect("before json");
 

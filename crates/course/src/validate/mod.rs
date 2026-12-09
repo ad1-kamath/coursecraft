@@ -17,7 +17,7 @@ mod slides;
 mod triggers;
 
 use objects::{check_paragraphs, is_safe_relative_path};
-use slides::{check_master, check_slide};
+use slides::{check_feedback_layouts, check_master, check_slide};
 
 /// Conditions nested deeper than this are rejected (and the player refuses them).
 pub const MAX_CONDITION_DEPTH: usize = 32;
@@ -277,6 +277,10 @@ impl Course {
             }
             return cx.issues.into_iter().next();
         }
+        if prefix == "/feedback_layouts" {
+            check_feedback_layouts(self, &mut cx, slide);
+            return cx.issues.into_iter().next();
+        }
         if prefix.starts_with("/templates/") || prefix == "/templates" {
             if !valid_name(&slide.id) {
                 cx.err(format!(
@@ -415,6 +419,25 @@ impl Course {
         check_masters_and_templates(self, cx, &all_slide_ids);
         if cx.should_stop() {
             return;
+        }
+        if let Some(layouts) = &self.feedback_layouts {
+            cx.with_field("feedback_layouts", |cx| {
+                let clash = all_slide_ids.contains(layouts.id.as_str())
+                    || self.masters.iter().any(|m| m.id == layouts.id)
+                    || self.templates.iter().any(|t| t.id == layouts.id);
+                if clash {
+                    cx.err(format!(
+                        "feedback layouts id {:?} is also a slide, master or template id",
+                        layouts.id
+                    ));
+                }
+                if !cx.should_stop() {
+                    check_feedback_layouts(self, cx, layouts);
+                }
+            });
+            if cx.should_stop() {
+                return;
+            }
         }
         if slide_count == 0 {
             cx.err_at("scenes", "course has no slides");
@@ -1590,6 +1613,11 @@ fn check_unknown_variable_refs(course: &Course, cx: &mut Ctx<'_>) {
                     check_slide_unknown_variable_refs(course, cx, master);
                 });
             }
+        });
+    }
+    if let Some(layouts) = &course.feedback_layouts {
+        cx.with_field("feedback_layouts", |cx| {
+            check_slide_unknown_variable_refs(course, cx, layouts);
         });
     }
     if !course.templates.is_empty() {

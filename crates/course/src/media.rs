@@ -42,9 +42,9 @@ pub fn media_url(src: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaScope {
     /// Publishable containers only: course-level media, scenes, masters, and
-    /// banks. Templates are authoring-only and excluded.
+    /// banks. Templates and the feedback layouts are authoring-only and excluded.
     Publishable,
-    /// All containers, including authoring-only templates.
+    /// All containers, including authoring-only templates and feedback layouts.
     AllIncludingTemplates,
 }
 
@@ -102,6 +102,8 @@ pub enum SlideContainer<'a> {
     Master,
     /// An authoring-only slide template.
     Template,
+    /// The authoring-only feedback layouts slide.
+    FeedbackLayouts,
     /// A question slide inside a question bank.
     Bank { bank: &'a QuestionBank },
     /// A slide or object visited standalone outside a course walk.
@@ -225,6 +227,9 @@ pub fn visit_course_media<'a>(
     if scope == MediaScope::AllIncludingTemplates {
         for template in &course.templates {
             visit_slide_with_container(template, SlideContainer::Template, visit);
+        }
+        if let Some(layouts) = &course.feedback_layouts {
+            visit_slide_with_container(layouts, SlideContainer::FeedbackLayouts, visit);
         }
     }
     for bank in &course.banks {

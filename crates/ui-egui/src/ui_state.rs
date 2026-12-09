@@ -641,6 +641,8 @@ pub struct CourseUiState {
     pub group_focus: Option<String>,
     /// Slide selected before entering Master View, restored when leaving.
     pub master_view_return_slide: Option<String>,
+    /// Feedback layout waiting for an apply-to-existing-questions confirmation.
+    pub pending_apply_feedback: Option<coursecraft_course::FeedbackKind>,
     /// Master waiting for a delete confirmation.
     pub pending_delete_master: Option<String>,
     /// Awaiting confirmation before deleting every unused, unpreserved master.
@@ -810,6 +812,7 @@ impl Default for CourseUiState {
             spacing_guides: Vec::new(),
             group_focus: None,
             master_view_return_slide: None,
+            pending_apply_feedback: None,
             pending_delete_master: None,
             pending_delete_unused_masters: false,
             placeholder_choice: None,
@@ -929,6 +932,8 @@ pub struct UiState {
     pub inspector_tab: InspectorTab,
     /// Navigator and canvas show slide masters instead of scenes and slides.
     pub master_view: bool,
+    /// Master View is showing the feedback layouts (only with `master_view`).
+    pub feedback_layouts_view: bool,
     /// Point-editing mode for a path object.
     pub path_edit: Option<canvas::PathEdit>,
     pub preview_state: Option<String>,
@@ -994,6 +999,7 @@ impl Default for UiState {
             inline_edit_selection: None,
             inspector_tab: InspectorTab::Slide,
             master_view: false,
+            feedback_layouts_view: false,
             path_edit: None,
             preview_state: None,
             properties: PropertiesState::default(),
@@ -1025,6 +1031,7 @@ impl UiState {
         self.inline_edit_selection = None;
         self.inspector_tab = InspectorTab::Slide;
         self.master_view = false;
+        self.feedback_layouts_view = false;
         self.path_edit = None;
         self.preview_state = None;
         self.properties = PropertiesState::default();

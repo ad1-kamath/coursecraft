@@ -1281,6 +1281,7 @@ fn shape_gallery_course_is_written_for_review() {
         }],
         masters: Vec::new(),
         templates: Vec::new(),
+        feedback_layouts: None,
         banks: Vec::new(),
         start_slide: None,
         quiz: None,

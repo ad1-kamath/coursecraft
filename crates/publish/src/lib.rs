@@ -418,7 +418,7 @@ fn build_package_entries(
         return Err(PublishError::MissingIndexHtml);
     }
 
-    // 2. course.json. Templates are authoring-only and never published. It is added after the
+    // 2. course.json. Templates and feedback layouts are authoring-only and never published. It is added after the
     // media, which may rename files. External LRS settings are kept only for SCORM 1.2,
     // SCORM 2004, and Web when enabled and valid (with activity_id_base filled in if empty),
     // and stripped otherwise.
@@ -847,11 +847,12 @@ fn prepare_published_course_json(
                 || lrs.activity_id_base.trim() != lrs.activity_id_base
                 || lrs.activity_id_base.trim().is_empty()
         });
-    if course.templates.is_empty() && !needs_lrs_change {
+    if course.templates.is_empty() && course.feedback_layouts.is_none() && !needs_lrs_change {
         return input_course_json.to_owned();
     }
     let mut published = course.clone();
     published.templates.clear();
+    published.feedback_layouts = None;
     if let Some(lp) = published.editor.last_publish.as_mut()
         && let Some(lrs) = lp.external_lrs.as_mut()
     {

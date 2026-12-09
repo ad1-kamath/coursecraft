@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 
 use coursecraft_course::{
-    Action, Autofit, CmpOp, Condition, Course, DragItem, Event, HotspotRegion, HotspotShape, Layer,
-    MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question, QuestionKind, Rect,
-    RevisitMode, SeekMode, Size, Slide, Theme, Timing, Trigger, Value,
+    Action, Autofit, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, HotspotRegion,
+    HotspotShape, Layer, MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question,
+    QuestionKind, Rect, RevisitMode, SeekMode, Size, Slide, Theme, Timing, Trigger, Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -122,7 +122,7 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
 
 /// Add a hidden Try Again layer with a message and a "Try Again" button wired
 /// to hide the layer, and point the question's `try_again_layer` at it.
-fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: Size) -> String {
+pub(super) fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: Size) -> String {
     let text_frame = feedback_text_frame(slide_size, slide.question.as_ref());
     let button_w = 160.0_f32.min(text_frame.w.max(80.0));
     let button_h = 44.0;
@@ -230,6 +230,11 @@ pub(super) fn question_add_feedback_layers(s: &mut Session, p: &Json) -> Result<
         )));
     }
     let (correct, incorrect) = add_feedback_layers(slide, &theme, slide_size);
+    super::feedback_layouts::fill_generated(
+        s,
+        &sid,
+        &[FeedbackKind::Correct, FeedbackKind::Incorrect],
+    )?;
     keep_valid(s, was_valid)?;
     Ok(json!({ "correct": correct, "incorrect": incorrect }))
 }
@@ -247,6 +252,7 @@ pub(super) fn question_add_try_again_layer(s: &mut Session, p: &Json) -> Result<
         )));
     }
     let layer = add_try_again_layer(slide, &theme, slide_size);
+    super::feedback_layouts::fill_generated(s, &sid, &[FeedbackKind::TryAgain])?;
     keep_valid(s, was_valid)?;
     Ok(json!({ "layer": layer }))
 }
@@ -305,6 +311,11 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
     slide.question = Some(question);
     add_feedback_layers(slide, &theme, slide_size);
     let button = add_submit_button(slide, &theme, slide_size);
+    super::feedback_layouts::fill_generated(
+        s,
+        &sid,
+        &[FeedbackKind::Correct, FeedbackKind::Incorrect],
+    )?;
     keep_valid(s, was_valid)?;
     Ok(json!({ "button": button }))
 }
@@ -1487,6 +1498,10 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.delete";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
+    let layouts = [
+        s.course.feedback_layout(FeedbackKind::Correct).cloned(),
+        s.course.feedback_layout(FeedbackKind::Incorrect).cloned(),
+    ];
     let slide = slide_mut(s, &sid)?;
     if slide.question.is_none() {
         return Err(EngineError::NotFound(format!(
@@ -1551,7 +1566,7 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
     let unused_feedback: Vec<String> = slide
         .layers
         .iter()
-        .filter(|layer| is_untouched_feedback_layer(layer))
+        .filter(|layer| is_untouched_feedback_layer(layer, &layouts))
         .map(|layer| layer.id.clone())
         .filter(|id| {
             !slide
@@ -1580,12 +1595,18 @@ pub(super) fn question_delete(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// A `Correct` or `Incorrect` layer still exactly as `add_feedback_layers` made it.
-fn is_untouched_feedback_layer(layer: &Layer) -> bool {
-    let expected = match layer.name.as_str() {
-        "Correct" => "Correct!",
-        "Incorrect" => "Not quite.",
+///
+/// Also a layer made from the course's feedback layout and not changed since (`layouts` holds
+/// the Correct and Incorrect layout layers, when the course has them).
+fn is_untouched_feedback_layer(layer: &Layer, layouts: &[Option<Layer>; 2]) -> bool {
+    let (expected, layout) = match layer.name.as_str() {
+        "Correct" => ("Correct!", layouts[0].as_ref()),
+        "Incorrect" => ("Not quite.", layouts[1].as_ref()),
         _ => return false,
     };
+    if layout.is_some_and(|layout| super::feedback_layouts::same_design(layer, layout)) {
+        return true;
+    }
     layer.triggers.is_empty()
         && matches!(
             layer.objects.as_slice(),

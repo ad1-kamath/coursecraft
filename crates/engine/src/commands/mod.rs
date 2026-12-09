@@ -11,6 +11,8 @@ use crate::{Command, EngineError, Result, Session};
 
 mod course;
 mod csv_import;
+mod feedback_layouts;
+pub use feedback_layouts::apply_count;
 mod icon;
 #[cfg(test)]
 pub(crate) use csv_import::{MAX_CSV_BYTES, MAX_CSV_ROWS, parse_csv};
@@ -554,6 +556,39 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::SingleSlide,
         slide_validation: true,
         run: slide::slide_set_player_overrides,
+    },
+    Command {
+        id: "feedback_layouts.init",
+        label: "Create feedback layouts",
+        menu: "",
+        shortcut: None,
+        params: "{}",
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: feedback_layouts::feedback_layouts_init,
+    },
+    Command {
+        id: "feedback_layouts.reset",
+        label: "Reset feedback layout",
+        menu: "",
+        shortcut: None,
+        params: r#"{"kind": "correct"|"incorrect"|"try_again"}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: feedback_layouts::feedback_layouts_reset,
+    },
+    Command {
+        id: "feedback_layouts.apply",
+        label: "Apply feedback layout to existing questions",
+        menu: "",
+        shortcut: None,
+        params: r#"{"kind": "correct"|"incorrect"|"try_again"}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: feedback_layouts::feedback_layouts_apply,
     },
     Command {
         id: "master.add",
@@ -2799,6 +2834,7 @@ fn slide_loc_path_prefix(loc: crate::delta::SlideLoc) -> String {
         }
         crate::delta::SlideLoc::Master(idx) => format!("/masters/{idx}"),
         crate::delta::SlideLoc::Template(idx) => format!("/templates/{idx}"),
+        crate::delta::SlideLoc::FeedbackLayouts => "/feedback_layouts".to_owned(),
         crate::delta::SlideLoc::BankSlide { bank, slide } => {
             format!("/banks/{bank}/slides/{slide}")
         }

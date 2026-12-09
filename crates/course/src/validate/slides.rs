@@ -1117,3 +1117,62 @@ fn check_slide_draggable_objects(cx: &mut Ctx<'_>, slide: &Slide) {
         }
     }
 }
+
+/// Check the hidden feedback layouts slide: the fixed id, only the layers `correct`,
+/// `incorrect` and `try_again` (each at most once), and nothing else on the slide. Each
+/// layer then gets the ordinary slide checks, as a layer of any slide would.
+pub(super) fn check_feedback_layouts(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    let name = crate::FEEDBACK_LAYOUTS_ID;
+    if slide.id != name {
+        cx.err(format!(
+            "feedback layouts slide id must be {name:?}, not {:?}",
+            slide.id
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for (i, layer) in slide.layers.iter().enumerate() {
+        if crate::FeedbackKind::from_layer_id(&layer.id).is_none() {
+            cx.with_field_index("layers", i, |cx| {
+                cx.err_at(
+                    "id",
+                    format!(
+                        "feedback layouts hold only the layers correct, incorrect and try_again, not {:?}",
+                        layer.id
+                    ),
+                );
+            });
+        } else if !seen.insert(layer.id.as_str()) {
+            cx.with_field_index("layers", i, |cx| {
+                cx.err_at("id", format!("duplicate feedback layout {:?}", layer.id));
+            });
+        }
+        if cx.should_stop() {
+            return;
+        }
+    }
+    let message = if !slide.objects.is_empty() {
+        Some(("objects", "feedback layouts must not have base objects"))
+    } else if !slide.triggers.is_empty() {
+        Some(("triggers", "feedback layouts must not have slide triggers"))
+    } else if slide.question.is_some() {
+        Some(("question", "feedback layouts must not have a question"))
+    } else if slide.draw.is_some() {
+        Some(("draw", "feedback layouts must not have draw"))
+    } else if slide.master.is_some() {
+        Some(("master", "feedback layouts must not have a master"))
+    } else if slide.preserve {
+        Some(("preserve", "feedback layouts cannot be preserved"))
+    } else if !slide.groups.is_empty() || !slide.cue_points.is_empty() {
+        Some((
+            "groups",
+            "feedback layouts must not have base groups or cue points",
+        ))
+    } else {
+        None
+    };
+    if let Some((field, message)) = message {
+        cx.err_at(field, message);
+        return;
+    }
+    check_slide(course, cx, slide);
+}

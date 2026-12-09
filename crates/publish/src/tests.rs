@@ -47,6 +47,7 @@ pub(crate) fn minimal_course(title: &str) -> Course {
         }],
         masters: Vec::new(),
         templates: Vec::new(),
+        feedback_layouts: None,
         banks: Vec::new(),
         start_slide: None,
         quiz: None,
@@ -2044,6 +2045,99 @@ fn master_media_is_packaged_templates_are_stripped_and_their_media_is_not() {
         Course::from_json(std::str::from_utf8(&published.bytes).expect("utf8")).expect("parses");
     assert!(published.templates.is_empty());
     assert_eq!(published.masters.len(), 1);
+}
+
+#[test]
+fn feedback_layouts_are_stripped_from_the_published_course_and_their_media_is_not_packaged() {
+    let mut course = minimal_course("Layouts");
+    let mut layouts = course.scenes[0].slides[0].clone();
+    layouts.id = coursecraft_course::FEEDBACK_LAYOUTS_ID.into();
+    layouts.title = "Feedback layouts".into();
+    layouts.layers = vec![coursecraft_course::Layer {
+        id: "correct".into(),
+        name: "Correct".into(),
+        duration_ms: 5000,
+        objects: vec![Object {
+            button_set: None,
+            id: "li".into(),
+            name: String::new(),
+            kind: ObjectKind::Image {
+                zoomable: false,
+                adjust: None,
+                reflection: None,
+                soft_edge: None,
+                frame: None,
+                crop: None,
+                src: "layout.png".to_owned(),
+                alt: String::new(),
+                outline: None,
+                shape: None,
+            },
+            frame: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 10.0,
+                h: 10.0,
+            },
+            timing: Timing::default(),
+            states: Vec::new(),
+            initial_state: "normal".into(),
+            state_transition_ms: 0,
+            entrance: None,
+            exit: None,
+            motion_paths: Vec::new(),
+            emphasis: Vec::new(),
+            focus_order: None,
+            decorative: false,
+            description: None,
+            group: None,
+            panel: None,
+            rotation: 0.0,
+            flip_h: false,
+            flip_v: false,
+            opacity: 1.0,
+            shadow: None,
+            glow: None,
+            drag: None,
+            locked: false,
+            editor_hidden: false,
+            placeholder: None,
+        }],
+        triggers: Vec::new(),
+        hide_other_layers: true,
+        pause_base_timeline: false,
+        prevent_base_clicks: false,
+        hide_base_objects: false,
+        hide_when_timeline_ends: false,
+        allow_seek: coursecraft_course::SeekMode::Auto,
+        revisit: coursecraft_course::RevisitMode::Auto,
+        cue_points: Vec::new(),
+        groups: Vec::new(),
+    }];
+    course.feedback_layouts = Some(layouts);
+    let course_json = course.to_json().expect("serialise");
+    assert!(course_json.contains("\"feedback_layouts\""));
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "layout.png").then(|| Arc::from(src.as_bytes()))
+    };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &fake_player(),
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let files = build_package(&input).expect("package builds");
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(!paths.contains(&"media/layout.png"), "{paths:?}");
+    let published = files
+        .iter()
+        .find(|file| file.path == "course.json")
+        .expect("course.json");
+    let text = std::str::from_utf8(&published.bytes).expect("utf8");
+    assert!(!text.contains("feedback_layouts"), "{text}");
 }
 
 #[test]

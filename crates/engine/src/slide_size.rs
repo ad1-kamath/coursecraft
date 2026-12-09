@@ -553,7 +553,12 @@ fn scale_course(course: &mut Course, m: ResizeMap) {
             scale_slide(slide, m);
         }
     }
-    for slide in course.masters.iter_mut().chain(course.templates.iter_mut()) {
+    for slide in course
+        .masters
+        .iter_mut()
+        .chain(course.templates.iter_mut())
+        .chain(course.feedback_layouts.iter_mut())
+    {
         scale_slide(slide, m);
     }
     for bank in &mut course.banks {

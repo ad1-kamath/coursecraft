@@ -13,8 +13,8 @@ use serde_json::json;
 
 use crate::dock::Panel;
 use crate::ribbon::spec::{
-    Action, CONTEXT_TABS, ContextOp, EffectOp, Item, MASTER_TAB, Menu, TABS, TabWhen, TextOp,
-    UiAction,
+    Action, CONTEXT_TABS, ContextOp, EffectOp, FEEDBACK_TAB, Item, MASTER_TAB, Menu, TABS, TabWhen,
+    TextOp, UiAction,
 };
 use crate::{Editor, EditorRequest, tl};
 
@@ -242,6 +242,9 @@ fn ribbon_covered_command_id(action: UiAction) -> Option<&'static str> {
         UiAction::NewScene => Some("scene.add"),
         UiAction::StartSection => Some("scene.update"),
         UiAction::HideMasterGraphics => Some("slide.update"),
+        UiAction::FeedbackLayouts => Some("feedback_layouts.init"),
+        UiAction::ResetFeedbackLayout => Some("feedback_layouts.reset"),
+        UiAction::ApplyFeedbackLayout => Some("feedback_layouts.apply"),
         UiAction::MouseCursor => Some("slide.update"),
         UiAction::SlideLayer => Some("layer.add"),
         UiAction::Question => Some("question.insert"),
@@ -541,6 +544,7 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
     let all_tabs = TABS
         .iter()
         .chain(std::iter::once(&MASTER_TAB))
+        .chain(std::iter::once(&FEEDBACK_TAB))
         .chain(CONTEXT_TABS.iter().map(|ct| &ct.tab));
 
     for tab in all_tabs {

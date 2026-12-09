@@ -239,7 +239,7 @@ Shown when the Course Map view tab is active.
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |
 | Masters | Slide Master | L | `ui:view.master` | ✅ |
-| | Feedback Layouts | L | — | ⛔ |
+| | Feedback Layouts | L | `ui:view.feedback_layouts` | ✅ opens the Feedback Layouts view |
 | Publish | Preview | LS | | ✅ |
 
 ## Design
@@ -289,7 +289,7 @@ Shown when the Course Map view tab is active.
 | Views | Course Map | L | `ui:view.map` | ✅ (built in `spec.rs`, as is the rest of this tab) |
 | | Slide | L | `ui:view.slide` | ✅ |
 | | Slide Master | L | `ui:view.master` | ✅ |
-| | Feedback Layouts | L | — | ⛔ |
+| | Feedback Layouts | L | `ui:view.feedback_layouts` | ✅ opens the Feedback Layouts view |
 | Zoom | Zoom | L | `ui:zoom.dialog` | 🟡 (Zoom In, Zoom Out, 100% for now) |
 | | Fit in Window | L | `ui:zoom.fit` | ✅ |
 | Show | Rulers | K | `view.set` `{rulers}` | ✅ |

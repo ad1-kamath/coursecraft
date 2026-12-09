@@ -399,6 +399,12 @@ pub struct Course {
     /// Reusable slides the editor can add to the course. Omitted when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<Slide>,
+    /// Course-wide feedback layouts: one hidden slide whose layers (`correct`,
+    /// `incorrect`, `try_again`) are the designs new feedback layers start from.
+    /// Never played, published or listed. Omitted when unset, so existing courses
+    /// stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback_layouts: Option<Slide>,
     /// Named banks of question slides, kept outside play order. Omitted when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub banks: Vec<QuestionBank>,

@@ -48,6 +48,7 @@ pub mod document;
 pub mod elevenlabs;
 pub mod export_dialog;
 pub(crate) mod eyedropper;
+pub mod feedback_layouts;
 pub mod find;
 pub mod fonts;
 #[cfg(test)]
@@ -303,6 +304,8 @@ mod m39_p_paste_focus_tests;
 mod m39_t_text_tests;
 #[cfg(test)]
 mod m41_cursor_tests;
+#[cfg(test)]
+mod m41_feedback_layouts_tests;
 #[cfg(test)]
 mod m41_master_placeholder_tests;
 
@@ -3209,6 +3212,8 @@ impl Editor {
         }
         self.flush_pending_edits();
         self.ui.master_view = false;
+        self.ui.feedback_layouts_view = false;
+        self.ui.pending_apply_feedback = None;
         let remembered = self.ui.master_view_return_slide.take();
         let target = remembered
             .filter(|id| self.session.course.play_slide(id).is_some())
@@ -3995,7 +4000,9 @@ impl Editor {
                     active.selected_extra = None;
                 }
             }
-            if self.ui.master_view {
+            if self.ui.feedback_layouts_view {
+                self.repair_feedback_layouts_selection();
+            } else if self.ui.master_view {
                 if self.session.course.master(&self.selection.slide).is_none() {
                     let first = self
                         .session
@@ -4638,6 +4645,7 @@ impl Editor {
         // Delete-master confirmation
         slides::show_master_delete_dialog(self, ui.ctx());
         slides::show_delete_unused_masters_dialog(self, ui.ctx());
+        feedback_layouts::show_apply_dialog(self, ui.ctx());
 
         // Delete-cue confirmation (kept top-level so switching tabs never orphans modal_dialog_open)
         timeline::show_cue_delete_confirm_window(self, ui.ctx());
