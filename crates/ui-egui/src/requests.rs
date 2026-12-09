@@ -47,6 +47,10 @@ pub enum AiPurpose {
     WriteEditText,
     /// AI › Write › Summary.
     WriteSummary,
+    /// AI › Assess › Quiz.
+    AssessQuiz,
+    /// AI › Assess › Question.
+    AssessQuestion,
 }
 
 impl AiPurpose {
@@ -63,6 +67,8 @@ impl AiPurpose {
                 | Self::WriteInsertText
                 | Self::WriteEditText
                 | Self::WriteSummary
+                | Self::AssessQuiz
+                | Self::AssessQuestion
         )
     }
 }

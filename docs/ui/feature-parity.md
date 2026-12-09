@@ -322,8 +322,8 @@ Counted from the tables below; recount when a row changes.
 | Alt text suggestions | `alt_text.rs` | ✅ | — |
 | Translate course | `translate_ai.rs` | ✅ | — |
 | Course from document | File › Import | 🟡 outline, not a quiz | M43 |
-| Generate quiz from content | — | ⛔ | M43 |
-| Generate one question | — | ⛔ | M43 |
+| Generate quiz from content | `ai_assess.rs` | ✅ | M43 |
+| Generate one question | `ai_assess.rs` | ✅ | M43 |
 | Summary slide | `ai_write.rs` | ✅ | M43 |
 | Insert / edit text with AI | `ai_write.rs` | ✅ | M43 |
 | Generate image | — (left out of M43, 2026-12-09) | ⛔ | later |

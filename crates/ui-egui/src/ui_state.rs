@@ -7,7 +7,7 @@
 //! state in one assignment (`self.ui.course = CourseUiState::default()`).
 
 use crate::{
-    AiSettingsState, AiWriteState, AltTextState, CaptionsState, CourseMapState,
+    AiAssessState, AiSettingsState, AiWriteState, AltTextState, CaptionsState, CourseMapState,
     CourseSettingsState, DocumentDialogState, ElevenLabsState, ExportJobView, InspectorTab,
     LayerSettingsState, LayersState, PropertiesState, PublishState, QuestionState, ReviewFormat,
     ReviewOptionsView, SpeechSource, SpeechState, StatesState, ThemeDialogState, TimelineState,
@@ -564,6 +564,8 @@ pub struct CourseUiState {
     pub alt: AltTextState,
     /// AI Write dialogs (Insert Text, Edit Text).
     pub ai_write: AiWriteState,
+    /// AI Assess dialogs (Quiz, Question).
+    pub ai_assess: AiAssessState,
     /// Captions from audio window.
     pub captions: CaptionsState,
     /// Narration from text window.
@@ -707,6 +709,7 @@ impl Default for CourseUiState {
             outline_warning: None,
             document: DocumentDialogState::default(),
             ai_write: AiWriteState::default(),
+            ai_assess: AiAssessState::default(),
             find: find::FindState::default(),
             spell_check: spell_check::SpellingState::default(),
             spell_ignored: Vec::new(),

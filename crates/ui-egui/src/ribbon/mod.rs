@@ -448,6 +448,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             .map(|_| ())
             .map_err(|_| "Select a text box or shape with text first"),
         UiAction::AiSummary => ai_summary_available(editor),
+        UiAction::AiQuiz => Ok(()),
+        UiAction::AiQuestion => ai_insert_text_available(editor),
         UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText
@@ -701,6 +703,8 @@ fn run_ui(
         UiAction::AiInsertText => crate::ai_write::open_insert_text(editor),
         UiAction::AiEditText => crate::ai_write::open_edit_text(editor),
         UiAction::AiSummary => crate::ai_write::open_summary(editor),
+        UiAction::AiQuiz => crate::ai_assess::open_quiz(editor),
+        UiAction::AiQuestion => crate::ai_assess::open_question(editor),
         UiAction::Spelling => crate::spell_check::open(editor),
         UiAction::FormatInspector => {
             crate::dock::request_inspector_tab(editor, InspectorTab::Format)

@@ -315,6 +315,9 @@ impl Editor {
             AiPurpose::WriteInsertText | AiPurpose::WriteEditText | AiPurpose::WriteSummary => {
                 crate::ai_write::set_result(self, purpose, result);
             }
+            AiPurpose::AssessQuiz | AiPurpose::AssessQuestion => {
+                crate::ai_assess::set_result(self, purpose, result);
+            }
             AiPurpose::Captions { .. }
             | AiPurpose::Speech { .. }
             | AiPurpose::ElevenLabsVoices { .. }
@@ -336,6 +339,9 @@ impl Editor {
             AiPurpose::Translate { batch } => crate::translate_ai::set_cancelled(self, batch),
             AiPurpose::WriteInsertText | AiPurpose::WriteEditText | AiPurpose::WriteSummary => {
                 crate::ai_write::set_cancelled(self, purpose);
+            }
+            AiPurpose::AssessQuiz | AiPurpose::AssessQuestion => {
+                crate::ai_assess::set_cancelled(self, purpose);
             }
             AiPurpose::Captions { .. } | AiPurpose::Speech { .. } => {
                 self.set_audio_cancelled(purpose);
