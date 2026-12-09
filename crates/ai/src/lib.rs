@@ -25,6 +25,7 @@ pub mod alt_prompt;
 pub mod elevenlabs;
 pub mod outline_prompt;
 pub mod translate_prompt;
+pub mod write_prompt;
 
 pub use agent_chat::{
     AgentImage, AgentPrompt, AiSource, REPLY_RULE, build_prompt as build_agent_prompt, chat_argv,
@@ -52,6 +53,12 @@ pub use outline_prompt::{
 pub use translate_prompt::{
     MAX_BATCH_CHARS, MAX_BATCH_UNITS, TranslationBatch, TranslationOutcome, TranslationResult,
     UnitIn, batch_units, parse_translations, translate_request, translation_problem,
+};
+pub use write_prompt::{
+    EditTextMode, MAX_EDIT_INPUT_CHARS, MAX_PROMPT_CHARS, MAX_SLIDE_CONTEXT_CHARS,
+    MAX_SUMMARY_BULLET_CHARS, MAX_SUMMARY_BULLETS, MAX_SUMMARY_INPUT_CHARS, MAX_WRITE_REPLY_CHARS,
+    SlideTextContext, WriteReply, edit_text_request, insert_text_request, parse_summary_bullets,
+    parse_write_reply, summary_request,
 };
 
 /// Largest response body this crate will read: 16 MiB.

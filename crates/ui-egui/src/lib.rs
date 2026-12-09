@@ -21,6 +21,7 @@ pub use coursecraft_render::SystemFontProvider;
 
 // First, so `tl!` reads as defined before every other module.
 pub mod ai_settings;
+pub mod ai_write;
 pub mod alt_text;
 pub mod anim_panel;
 pub mod anim_preview;
@@ -476,6 +477,7 @@ pub use ai_settings::{
     AgentRow, AiProvider, AiSettingsState, AiSettingsTab, AiTestState, show_ai_not_ready,
     show_ai_settings_window, test_connection_request,
 };
+pub use ai_write::{AiWriteState, show_ai_write_windows};
 pub use alt_text::{AltTextState, show_alt_text_window};
 pub use audio_ai::{CaptionsState, SpeechState, show_captions_window, show_speech_window};
 pub use canvas::{
@@ -4251,6 +4253,7 @@ impl Editor {
             export_dialog::show_export_dialog(self, ui.ctx(), &mut requests);
             export_dialog::show_export_review_dialog(self, ui.ctx(), &mut requests);
             ai_settings::show_ai_settings_window(self, ui.ctx(), &mut requests);
+            ai_write::show_ai_write_windows(self, ui.ctx(), &mut requests);
             alt_text::show_alt_text_window(self, ui.ctx(), &mut requests);
             audio_ai::show_captions_window(self, ui.ctx(), &mut requests);
             audio_ai::show_speech_window(self, ui.ctx(), &mut requests);
@@ -4508,6 +4511,9 @@ impl Editor {
 
         // Optional AI endpoint settings
         ai_settings::show_ai_settings_window(self, ui.ctx(), &mut requests);
+
+        // AI Write dialogs (Insert Text, Edit Text)
+        ai_write::show_ai_write_windows(self, ui.ctx(), &mut requests);
 
         // Suggest alt text for images
         alt_text::show_alt_text_window(self, ui.ctx(), &mut requests);

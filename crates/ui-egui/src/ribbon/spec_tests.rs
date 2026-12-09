@@ -170,10 +170,10 @@ fn disabled_control_explains_and_does_nothing() {
     let mut h = harness_with_ribbon();
     h.editor.ui.ribbon.tab = "ai";
     h.idle_frame();
-    let pos = h.find_text("Insert\nText").expect("Insert Text");
+    let pos = h.find_text("Insert\nImage").expect("Insert Image");
     let tip = h.probe_tooltip(pos).unwrap_or_default();
     assert!(
-        tip.contains("Not available yet: AI text drafting"),
+        tip.contains("Not available yet: AI media generation"),
         "tooltip was {tip:?}"
     );
     let before = h.editor.session.course.clone();

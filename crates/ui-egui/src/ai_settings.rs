@@ -199,6 +199,8 @@ pub struct AiSettingsState {
     pub agents_detected: bool,
     /// Whether a detection pass is in flight.
     pub detection_running: bool,
+    /// Optional inline banner shown when opened from a disabled AI feature.
+    pub notice: Option<String>,
 }
 
 impl Default for AiSettingsState {
@@ -216,6 +218,7 @@ impl Default for AiSettingsState {
             agents: AgentId::ALL.into_iter().map(AgentRow::new).collect(),
             agents_detected: false,
             detection_running: false,
+            notice: None,
         }
     }
 }
@@ -246,7 +249,14 @@ impl Editor {
         self.ui.ai.source = self.ui.ai.saved_source;
         self.ui.ai.provider = AiProvider::from_url(&self.ui.ai.config.base_url);
         self.ui.ai.test = AiTestState::Idle;
+        self.ui.ai.notice = None;
         self.ui.ai.open = true;
+    }
+
+    /// Open AI Settings on the AI features tab with a short inline notice.
+    pub fn open_ai_settings_with_notice(&mut self, msg: &str) {
+        self.open_ai_settings();
+        self.ui.ai.notice = Some(msg.to_string());
     }
 
     /// Open AI Settings on the Agents tab.
@@ -302,6 +312,9 @@ impl Editor {
             AiPurpose::Translate { batch } => {
                 crate::translate_ai::set_result(self, batch, result);
             }
+            AiPurpose::WriteInsertText | AiPurpose::WriteEditText | AiPurpose::WriteSummary => {
+                crate::ai_write::set_result(self, purpose, result);
+            }
             AiPurpose::Captions { .. }
             | AiPurpose::Speech { .. }
             | AiPurpose::ElevenLabsVoices { .. }
@@ -321,6 +334,9 @@ impl Editor {
             AiPurpose::Outline => crate::document::set_cancelled(self),
             AiPurpose::AltText { src } => crate::alt_text::set_cancelled(self, &src),
             AiPurpose::Translate { batch } => crate::translate_ai::set_cancelled(self, batch),
+            AiPurpose::WriteInsertText | AiPurpose::WriteEditText | AiPurpose::WriteSummary => {
+                crate::ai_write::set_cancelled(self, purpose);
+            }
             AiPurpose::Captions { .. } | AiPurpose::Speech { .. } => {
                 self.set_audio_cancelled(purpose);
             }
@@ -495,6 +511,7 @@ pub fn show_ai_settings_window(
     if save {
         editor.ui.ai.saved = editor.ui.ai.config.clone();
         editor.ui.ai.saved_source = editor.ui.ai.source;
+        editor.ui.ai.notice = None;
         editor.ui.ai.open = false;
         cancel_running(editor, requests);
         requests.push(EditorRequest::SaveAiConfig(Some(
@@ -507,12 +524,17 @@ pub fn show_ai_settings_window(
         editor.ui.ai.source = editor.ui.ai.saved_source;
         editor.ui.ai.provider = AiProvider::from_url(&editor.ui.ai.config.base_url);
         editor.ui.ai.test = AiTestState::Idle;
+        editor.ui.ai.notice = None;
         editor.ui.ai.open = false;
     }
 }
 
 fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) {
     let p = coursecraft_render::palette(ui.ctx());
+    if let Some(notice) = &editor.ui.ai.notice {
+        ui.label(RichText::new(notice).color(p.accent_text));
+        ui.add_space(coursecraft_render::SPACE_SM);
+    }
     ui.label(
         "Optional. CourseCraft works fully without this. Your content is only \
          sent when you ask for an AI feature.",

@@ -41,6 +41,12 @@ pub enum AiPurpose {
     ElevenLabsModels,
     /// A lookup of one ElevenLabs voice by id.
     ElevenLabsVoiceLookup,
+    /// AI › Write › Insert Text.
+    WriteInsertText,
+    /// AI › Write › Edit Text.
+    WriteEditText,
+    /// AI › Write › Summary.
+    WriteSummary,
 }
 
 impl AiPurpose {
@@ -54,6 +60,9 @@ impl AiPurpose {
                 | Self::Translate { .. }
                 | Self::Captions { .. }
                 | Self::Speech { .. }
+                | Self::WriteInsertText
+                | Self::WriteEditText
+                | Self::WriteSummary
         )
     }
 }
