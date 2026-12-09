@@ -8,6 +8,58 @@ use super::{Queue, warn};
 use crate::{Clock, Effect, Lightbox, MediaOp, MediaPlaybackState, Player};
 
 impl<'c> Player<'c> {
+    /// Where stepping to play slide `dest` from play slide `from` lands:
+    /// when the step crosses into another scene, that scene's start slide
+    /// (through the draw expansion); otherwise `dest` itself. Falls back to
+    /// `dest` when the start slide is not in the (possibly partial) play
+    /// order, so sequential steps inside a preview subset still move.
+    fn scene_entry_position(&self, dest: usize, from: usize) -> usize {
+        let scenes = self.play_scenes();
+        let dest_scene = scenes.get(dest).copied().flatten();
+        let from_scene = scenes.get(from).copied().flatten();
+        if dest_scene.is_some()
+            && dest_scene != from_scene
+            && let Some(start) = dest_scene
+                .and_then(|si| self.course.scenes.get(si))
+                .and_then(|scene| scene.start_slide_id())
+            && let Some(pos) = self.slide_position(start)
+        {
+            return pos;
+        }
+        dest
+    }
+
+    /// The slide a player-menu entry for `slide` lands on: the menu's scene
+    /// entry (the first play slide of a scene, entered from another scene)
+    /// lands on that scene's start slide; every other menu entry is the
+    /// specific slide it names, unchanged.
+    pub(super) fn menu_go_to_slide(&self, slide: &str) -> String {
+        let Some(pos) = self.slide_position(slide) else {
+            return slide.to_owned();
+        };
+        let scenes = self.play_scenes();
+        let dest_scene = scenes.get(pos).copied().flatten();
+        let from_scene = scenes.get(self.st.slide).copied().flatten();
+        let Some(dest_scene) = dest_scene else {
+            return slide.to_owned();
+        };
+        if from_scene == Some(dest_scene) {
+            return slide.to_owned();
+        }
+        let first_in_scene = scenes
+            .iter()
+            .position(|scene| *scene == Some(dest_scene))
+            .unwrap_or(pos);
+        if pos != first_in_scene {
+            return slide.to_owned();
+        }
+        self.course
+            .scenes
+            .get(dest_scene)
+            .and_then(|scene| scene.start_slide_id())
+            .map_or_else(|| slide.to_owned(), str::to_owned)
+    }
+
     pub(super) fn jump(&mut self, target: &SlideTarget, q: &mut Queue, out: &mut Vec<Effect>) {
         let cur = self.st.slide;
         if matches!(target, SlideTarget::LastVisited) {
@@ -32,8 +84,13 @@ impl<'c> Player<'c> {
             return;
         }
         let idx = match target {
-            SlideTarget::Next => cur.checked_add(1).filter(|i| *i < self.slides.len()),
-            SlideTarget::Previous => cur.checked_sub(1),
+            SlideTarget::Next => cur
+                .checked_add(1)
+                .filter(|i| *i < self.slides.len())
+                .map(|dest| self.scene_entry_position(dest, cur)),
+            SlideTarget::Previous => cur
+                .checked_sub(1)
+                .map(|dest| self.scene_entry_position(dest, cur)),
             SlideTarget::LastVisited => None,
             SlideTarget::Id(id) => {
                 let found = self.slide_position(id);
@@ -48,8 +105,11 @@ impl<'c> Player<'c> {
                     .scenes
                     .iter()
                     .find(|s| s.id == *id)
-                    .and_then(|s| s.slides.first())
-                    .and_then(|first| self.slide_position(&first.id));
+                    .and_then(|scene| {
+                        scene
+                            .start_slide_id()
+                            .and_then(|start| self.slide_position(start))
+                    });
                 if found.is_none() && self.preview_subset.is_none() {
                     warn(out, format!("scene {id:?} does not exist"));
                 }

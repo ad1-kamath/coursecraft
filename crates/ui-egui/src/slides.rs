@@ -250,6 +250,10 @@ struct SlideSummary {
     title: String,
     is_question: bool,
     has_master: bool,
+    /// This slide is its scene's effective start slide.
+    is_start: bool,
+    /// This slide is the course's effective start slide.
+    is_course_start: bool,
 }
 
 struct SceneSummary {
@@ -288,6 +292,10 @@ pub(crate) struct NavigatorIndex {
 impl NavigatorIndex {
     fn snapshot(&mut self, revision: u64, course: &Course) -> Arc<NavigatorData> {
         if !self.revision.is(revision) {
+            let course_start = course
+                .start_index()
+                .and_then(|index| course.slides().nth(index))
+                .map(|slide| slide.id.clone());
             let scenes: Vec<SceneSummary> = course
                 .scenes
                 .iter()
@@ -305,6 +313,8 @@ impl NavigatorIndex {
                                 .master
                                 .as_deref()
                                 .is_some_and(|m| course.master(m).is_some()),
+                            is_start: scene.is_start_slide(&slide.id),
+                            is_course_start: course_start.as_deref() == Some(slide.id.as_str()),
                         })
                         .collect(),
                 })
@@ -415,6 +425,64 @@ pub(crate) enum SlideNav {
     Next,
     First,
     Last,
+}
+
+/// The scene holding `slide_id`, when it is a scene slide.
+#[must_use]
+pub(crate) fn scene_of_slide<'a>(
+    course: &'a Course,
+    slide_id: &str,
+) -> Option<&'a coursecraft_course::Scene> {
+    course
+        .scenes
+        .iter()
+        .find(|scene| scene.slides.iter().any(|slide| slide.id == slide_id))
+}
+
+/// Whether `slide_id` is its scene's effective start slide (the scene's
+/// first slide when no start slide is stored).
+#[must_use]
+pub(crate) fn slide_is_scene_start(course: &Course, slide_id: &str) -> bool {
+    scene_of_slide(course, slide_id).is_some_and(|scene| scene.is_start_slide(slide_id))
+}
+
+/// Make `slide_id` its scene's start slide through `scene.update` (one undo
+/// step). A slide in no scene (a master, template or bank slide) does nothing.
+pub(crate) fn set_scene_start_slide(editor: &mut Editor, slide_id: &str) {
+    let Some(scene_id) = scene_of_slide(&editor.session.course, slide_id).map(|s| s.id.clone())
+    else {
+        return;
+    };
+    editor.run(
+        "scene.update",
+        serde_json::json!({ "scene": scene_id, "start_slide": slide_id }),
+    );
+}
+
+/// Draw the small start flag at `center` of a slide thumbnail: an accent
+/// disc with a white flag. A course start slide is flagged too.
+pub(crate) fn paint_start_flag(ui: &Ui, slide_id: &str, center: egui::Pos2, is_course_start: bool) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let chip = Rect::from_center_size(center, vec2(20.0, 20.0));
+    ui.painter().circle_filled(center, 10.0, p.accent);
+    ui.painter().text(
+        center,
+        Align2::CENTER_CENTER,
+        coursecraft_render::Icon::Flag.codepoint().to_string(),
+        FontId::new(12.0, egui::FontFamily::Name("phosphor".into())),
+        egui::Color32::WHITE,
+    );
+    let label = if is_course_start {
+        crate::tl!("Course start slide")
+    } else {
+        crate::tl!("Scene start slide")
+    };
+    ui.interact(
+        chip,
+        ui.scope_id().with("start_flag").with(slide_id),
+        Sense::hover(),
+    )
+    .on_hover_text(label);
 }
 
 /// A slide menu acts on the whole selection when its slide is part of it, and on
@@ -1461,6 +1529,7 @@ fn show_slide_menu_items(
     can_paste: bool,
     has_question: bool,
     has_master: bool,
+    is_start: bool,
     banks: &[(String, String)],
     action_to_run: &mut Option<(&'static str, Json)>,
     slide_action: &mut Option<SlideMenuAction>,
@@ -1519,6 +1588,22 @@ fn show_slide_menu_items(
         *action_to_run = Some((
             "slide.reset_to_master",
             serde_json::json!({ "slide": slide_id }),
+        ));
+        ui.close();
+    }
+    if ui
+        .add_enabled(
+            !is_start,
+            egui::Button::new(crate::tl!("Set as Start Slide")),
+        )
+        .on_disabled_hover_text(crate::tl!(
+            "This slide is already the start slide of its scene"
+        ))
+        .clicked()
+    {
+        *action_to_run = Some((
+            "scene.update",
+            serde_json::json!({ "scene": scene_id, "start_slide": slide_id }),
         ));
         ui.close();
     }
@@ -2200,6 +2285,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     can_paste,
                     slide.is_question,
                     slide.has_master,
+                    slide.is_start,
                     &nav.bank_menu,
                     &mut action_to_run,
                     &mut slide_action,
@@ -2239,6 +2325,17 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     CornerRadius::same((coursecraft_render::RADIUS_MD + 2.0) as u8),
                     Stroke::new(2.0, p.accent),
                     StrokeKind::Outside,
+                );
+            }
+
+            // Start flag at the thumbnail's top-left: its scene's start slide
+            // (the course start slide gets it too).
+            if slide.is_start || slide.is_course_start {
+                paint_start_flag(
+                    ui,
+                    &slide.id,
+                    pos2(thumb_rect.min.x + 12.0, thumb_rect.min.y + 12.0),
+                    slide.is_course_start,
                 );
             }
 
@@ -2320,6 +2417,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         can_paste,
                         slide.is_question,
                         slide.has_master,
+                        slide.is_start,
                         &nav.bank_menu,
                         &mut action_to_run,
                         &mut slide_action,
@@ -2374,6 +2472,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         can_paste,
                         slide.is_question,
                         slide.has_master,
+                        slide.is_start,
                         &nav.bank_menu,
                         &mut action_to_run,
                         &mut slide_action,

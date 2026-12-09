@@ -823,6 +823,13 @@ fn show_map_thumbnail(
     };
     let slide_title = slide.title.clone();
     let is_selected = selected == slide_id;
+    let is_scene_start = crate::slides::slide_is_scene_start(&editor.session.course, slide_id);
+    let is_course_start = editor
+        .session
+        .course
+        .start_index()
+        .and_then(|index| editor.session.course.slides().nth(index))
+        .is_some_and(|start| start.id == slide_id);
 
     // Shared revision/fingerprint-keyed thumbnail cache, as in the navigator.
     let (thumb_bg, items) = editor.ui.thumbnail_cache.get_or_compose(
@@ -863,6 +870,26 @@ fn show_map_thumbnail(
         egui::WidgetInfo::selected(egui::Role::Button, true, is_selected, thumb_label.clone())
     });
     let resp = resp.on_hover_text(slide_title.clone());
+    if let Some(scene_id) = find_slide_position(&editor.session.course, slide_id).0 {
+        resp.context_menu(|ui| {
+            if ui
+                .add_enabled(
+                    !is_scene_start,
+                    egui::Button::new(crate::tl!("Set as Start Slide")),
+                )
+                .on_disabled_hover_text(crate::tl!(
+                    "This slide is already the start slide of its scene"
+                ))
+                .clicked()
+            {
+                editor.run(
+                    "scene.update",
+                    serde_json::json!({ "scene": scene_id, "start_slide": slide_id }),
+                );
+                ui.close();
+            }
+        });
+    }
     if editor.ui.course_map.drag.is_none() && resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
@@ -962,6 +989,17 @@ fn show_map_thumbnail(
             Sense::hover(),
         )
         .on_hover_text(crate::tl!("Unreachable: nothing leads to this slide"));
+    }
+
+    // Start flag at the thumbnail's top-right (the unreachable mark sits at
+    // the top-left): the scene's start slide, and the course's too.
+    if is_scene_start || is_course_start {
+        crate::slides::paint_start_flag(
+            ui,
+            slide_id,
+            pos2(thumb_rect.max.x - 12.0, thumb_rect.min.y + 12.0),
+            is_course_start,
+        );
     }
 
     let title_color = if is_selected || resp.hovered() || pressed {

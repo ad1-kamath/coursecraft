@@ -484,7 +484,19 @@ On entry the runtime does the following:
 
 Variables, answers and visited slides are never reset by any of these.
 
-`jump_to_slide next` on the last slide and `previous` on the first slide do nothing. `jump_to_slide last_visited` pops entries from the runtime-only `visit_history` (at most 50 entries; never in `suspend_data`, so after a resume `visit_history` starts empty and `last_visited` acts like `previous`) until it finds a slide currently in play order different from the current slide — discarding any missing or same-slide entries along the way — and enters it without pushing the current slide back onto `visit_history`, falling back to `previous` if none remain. `jump_to_slide { scene }` jumps to the first slide of that scene.
+`jump_to_slide next` on the last slide and `previous` on the first slide do nothing. `jump_to_slide last_visited` pops entries from the runtime-only `visit_history` (at most 50 entries; never in `suspend_data`, so after a resume `visit_history` starts empty and `last_visited` acts like `previous`) until it finds a slide currently in play order different from the current slide — discarding any missing or same-slide entries along the way — and enters it without pushing the current slide back onto `visit_history`, falling back to `previous` if none remain. `jump_to_slide { scene }` jumps to that scene's start slide (see Start slides).
+
+## Start slides
+
+A scene may name a start slide (`Scene.start_slide`, a slide in that scene; unset means the scene's first slide). The course also has its own `start_slide`. Entering a scene from outside lands on its start slide; everything within a scene is unchanged. No slide becomes unreachable: slides before a scene's start slide still play when reached in order inside the scene, or by a jump to them.
+
+- **Course start.** `Input::Start` (and `restart_course`) opens on `course.start_slide` when set (the older rule, unchanged); when it is not set, on the first scene's start slide; the first slide only when the first scene has none. `course.start_slide` always wins over a scene start.
+- **Jump to a scene.** `jump_to_slide { scene }` lands on that scene's start slide.
+- **Next and Previous across a scene boundary.** The Next and Previous buttons, swipes, and the `jump_to_slide next` / `previous` actions when their step crosses from one scene into another land on the destination scene's start slide instead of the adjacent slide. A step that stays inside a scene, and `last_visited`, behave exactly as before.
+- **The slide menu.** A menu entry (`go_to`) naming the first play slide of a scene, picked from a different scene, is the menu's scene entry and lands on that scene's start slide. Locked and restricted menus still gate the landing slide as well as the named one.
+- **Unchanged ways in.** A jump to a specific slide (`jump_to_slide { id }`), a text slide link, `CourseCraft.jump`, a lightbox (which opens the specific slide it names), and answer-review navigation all go to the slide they name.
+- **Draw slides.** A course or scene start naming a draw slide lands on its first drawn question, computed from the expanded play order — the same resolution as a jump to that draw slide, including in a partial preview, where a scene jump whose start slide drew nothing in the subset sets the preview boundary signal instead of moving. A drawn question belongs to the scene of the draw slide that drew it for the crossing and menu rules above.
+- **Partial previews.** A Next/Previous step crossing into a scene whose start slide is outside the preview subset falls back to the adjacent slide in the subset, so sequential preview steps still move.
 
 ## Variables
 
@@ -770,7 +782,8 @@ draws what exists and never panics, and the runtime never crashes on it.
   state's seed before checking the saved slide index. `simulate` uses seed 0.
 - **Start slide.** The start index is computed from the expanded order, not
   from the scene order. When `start_slide` names a draw slide, the learner
-  starts on its first drawn question.
+  starts on its first drawn question. The same resolution applies when a
+  scene's start slide names a draw slide (see [Start slides](#start-slides)).
 - **Jumps and lightboxes.** A jump, the slide menu and `CourseCraft.jump` to a
   draw slide land on its first drawn question; the same resolution applies to
   lightboxes opening on a draw slide. A jump to a bank slide that was not drawn

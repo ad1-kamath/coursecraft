@@ -14,7 +14,7 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 10 | 2 | 1 | 2 |
-| Structure: scenes, slides, masters | 13 | 3 | 3 | 0 |
+| Structure: scenes, slides, masters | 14 | 2 | 3 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **198** | **30** | **16** | **12** |
+| **Total** | **199** | **29** | **16** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -54,7 +54,7 @@ Counted from the tables below; recount when a row changes.
 | Feature | CourseCraft | Status | Milestone |
 |---|---|---|---|
 | Scenes; new scene; rename | `scene.*` | ✅ | — |
-| Start section (start flag) | `course.update {start_slide}` sets the start slide and the player honours it; no scene-level start, map flag or ribbon control | 🟡 | M41 |
+| Start section (start flag) | `scene.start_slide` through `scene.update {start_slide}` (set or clear): the player lands on a scene's start slide when entering it from outside (jump to scene, Next/Previous across the boundary, the menu's scene entry) and at course start when no course `start_slide` is set (`course.update {start_slide}` still wins and is honoured); Course Map › Start Section toggle (pressed on the start slide), **Set as Start Slide** in the navigator and Course Map slide menus, and a start flag on the start slide (and the course start slide) in both | ✅ | M41 |
 | Course Map: cards, zoom, fit | `course_map.rs`, `course_map_view.rs`: cards in a scrolling area; − / + buttons, Ctrl/⌘ + wheel and pinch (25% to 200%), Fit and Zoom 100%, kept as editor state (not in `course.json`) | ✅ | — |
 | Course Map: collapse scene cards, branch lines between scenes | ▾ arrow on each scene card (first slide and slide count when collapsed), Collapse All / Expand All in the map's right-click menu, arrows and drag skip hidden slides; lines between scene cards for jumps and the player's Next across scenes (deduped, hover a scene to light its lines, "Scene lines" switch) | ✅ | — |
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |

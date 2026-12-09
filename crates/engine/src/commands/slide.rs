@@ -40,6 +40,7 @@ pub(super) fn scene_add(s: &mut Session, p: &Json) -> Result<Json> {
     s.course.scenes.push(Scene {
         id: id.clone(),
         title,
+        start_slide: None,
         slides: Vec::new(),
     });
     keep_valid(s, was_valid)?;
@@ -49,8 +50,34 @@ pub(super) fn scene_add(s: &mut Session, p: &Json) -> Result<Json> {
 pub(super) fn scene_update(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "scene.update";
     let was_valid = s.is_playable();
+    let map = obj(C, p)?;
     let sid: String = req(C, p, "scene")?;
     let title: Option<String> = opt(C, p, "title")?;
+    // Validate a new start slide against the scene before mutating anything:
+    // it must name a slide in this scene (`null` clears it, absent keeps it).
+    let new_start: Option<Option<String>> = match map.get("start_slide") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(Json::String(id)) => {
+            if id.trim().is_empty() {
+                return Err(bad(C, "start_slide cannot be empty"));
+            }
+            let scene = s
+                .course
+                .scenes
+                .iter()
+                .find(|sc| sc.id == sid)
+                .ok_or_else(|| EngineError::NotFound(format!("scene {sid:?} does not exist")))?;
+            if !scene.slides.iter().any(|slide| slide.id == *id) {
+                return Err(bad(
+                    C,
+                    format!("start_slide {id:?} does not exist in scene {sid:?}"),
+                ));
+            }
+            Some(Some(id.clone()))
+        }
+        Some(_) => return Err(bad(C, "`start_slide`: expected string or null")),
+    };
     let scene = s
         .course
         .scenes
@@ -63,6 +90,9 @@ pub(super) fn scene_update(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(bad(C, "title is empty"));
         }
         scene.title = t;
+    }
+    if let Some(start) = new_start {
+        scene.start_slide = start;
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
@@ -95,8 +125,9 @@ pub(super) fn scene_delete(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// Remove everything that pointed at slides (or a scene) that are gone, in the
-/// same undo step: jump and lightbox triggers, text links, `start_slide` and
-/// the quiz tracking slide. Returns how many triggers were removed.
+/// same undo step: jump and lightbox triggers, text links, the course and
+/// per-scene `start_slide`s and the quiz tracking slide. Returns how many
+/// triggers were removed.
 fn clean_after_slides_removed(
     s: &mut Session,
     was_valid: bool,
@@ -110,6 +141,15 @@ fn clean_after_slides_removed(
         .is_some_and(|id| gone.contains(id))
     {
         s.course.start_slide = None;
+    }
+    for scene in &mut s.course.scenes {
+        if scene
+            .start_slide
+            .as_deref()
+            .is_some_and(|id| gone.contains(id))
+        {
+            scene.start_slide = None;
+        }
     }
     if let Some(quiz) = s.course.tracking.quiz.as_mut()
         && quiz.slide.as_deref().is_some_and(|id| gone.contains(id))
@@ -397,6 +437,18 @@ pub(super) fn slide_move(s: &mut Session, p: &Json) -> Result<Json> {
 
     let at = index.min(target_scene.slides.len());
     target_scene.slides.insert(at, slide);
+    // Moving the scene's start slide to another scene clears that scene's
+    // start slide in the same undo step (it falls back to its first slide).
+    if target_id != source_scene_id
+        && let Some(source) = s
+            .course
+            .scenes
+            .iter_mut()
+            .find(|sc| sc.id == source_scene_id)
+        && source.start_slide.as_deref() == Some(sid.as_str())
+    {
+        source.start_slide = None;
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -1697,6 +1749,7 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
         new_scenes.push(Scene {
             id: scene_id,
             title: scene.title.clone(),
+            start_slide: None,
             slides,
         });
     }

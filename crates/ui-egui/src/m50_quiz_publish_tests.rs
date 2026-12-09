@@ -114,6 +114,7 @@ fn m50_s4_check_course_shows_readable_slide_titles_instead_of_json_pointers() {
     multi.scenes.push(coursecraft_course::Scene {
         id: "sc2".into(),
         title: "Part 2".into(),
+        start_slide: None,
         slides: vec![coursecraft_course::Slide {
             id: "s2".into(),
             title: "Summary".into(),

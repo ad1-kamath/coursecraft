@@ -163,6 +163,7 @@ fn multi_scene_course(counts: &[usize]) -> Course {
         course.scenes.push(Scene {
             id: format!("scene{}", si + 1),
             title: format!("Scene {}", si + 1),
+            start_slide: None,
             slides,
         });
     }

@@ -638,12 +638,16 @@ impl Course {
             })
     }
 
-    /// The slide the player opens on: `start_slide`, else the first slide.
+    /// The slide the player opens on: `start_slide`, else the first scene's
+    /// start slide (its [`Scene::start_slide_id`]), else the first slide.
     #[must_use]
     pub fn start_index(&self) -> Option<usize> {
         match &self.start_slide {
             Some(id) => self.slide_index(id),
-            None => self.slides().next().map(|_| 0),
+            None => match self.scenes.first().and_then(|scene| scene.start_slide_id()) {
+                Some(id) => self.slide_index(id),
+                None => self.slides().next().map(|_| 0),
+            },
         }
     }
 }

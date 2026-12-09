@@ -50,7 +50,7 @@ fn percent(part: usize, total: usize) -> Value {
 impl Player<'_> {
     /// Scene index (course order) of each play-order slide. A drawn bank
     /// question belongs to the scene it is drawn into.
-    fn play_scenes(&self) -> Vec<Option<usize>> {
+    pub(crate) fn play_scenes(&self) -> Vec<Option<usize>> {
         let scene_of = |id: &str| {
             self.course
                 .scenes

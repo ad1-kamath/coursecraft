@@ -46,7 +46,7 @@ Course
 ├─ editor?          {last_publish?: {standard, lms_status?="auto", output?, image_quality? (legacy)}} (omitted when default)
 ├─ build_id?        identity of the build being played (omitted when unset; authoring files do not carry it).
 │                   The player sets it from a hash of the package's course.json text; a value in the file pins it.
-├─ scenes[] {id, title}
+├─ scenes[] {id, title, start_slide?}
    └─ slides[] {id, uid?, title, duration_ms=5000, background?, background_fill?, transition?, notes?, master?, revisit=auto, draw?, player?}
       ├─ objects[]      base layer, bottom → top (timing, states, entrance?, exit?, motion_paths[])
       ├─ groups[]?      {id, name?, interactive?, initial_state?="normal", focus_order?, description?} (omitted when empty)
@@ -68,6 +68,8 @@ Course
 └─ banks[]?      {id, title} (omitted when empty)
    └─ slides[]   Slide (every slide has a question)
 ```
+
+A scene may name its start slide: `start_slide` on the scene is a slide id inside that scene, omitted when unset (the scene's first slide is then its start). Entering the scene from outside lands there — see "Start slides" in [triggers.md](triggers.md#start-slides); like the course `start_slide`, it is set or cleared by `scene.update {start_slide}` (null clears) in one undo step. Validation rejects a scene start slide that does not name a slide in the same scene. `scene.start_slide` is settable by agents and scripts through that command and appears on the scene in saved files (`"start_slide": "s2"`), while files without it load unchanged.
 
 ## Objects
 
@@ -919,7 +921,7 @@ Animation window warnings (never errors). An object's window runs from `timing.s
 
 Further checks. Errors: a `Text` or `Image` object's `outline` (colour and width, like a shape outline); a `Path`'s `fill_style`, `subpaths` (each 2..=2000 finite points) and `text`; non-finite text insets. Warnings (so older files still open): text insets outside `0..=100000`; an `Image`, `Video`, `Audio` or `Lottie` `src` that is not a safe relative path; a scene id that is not a valid name or a scene title that is empty; merged table cells whose spans overlap (`table.merge` refuses to create this); a state `src` on an object that is not an image, video, audio or Lottie object; unknown `%Name%` variable references in slide, layer, bank, master or template text (object text and rich-text runs, shape and path text, button labels, marker titles and bodies, table cells, state text and extras, and question prompts, choices and matching pairs) where `Name` is not a declared course variable, a built-in variable or `Timer.<id>.Remaining` for a timer on that slide (`%%` escapes a literal percent sign and lone `%` signs such as `"80%"` do not warn). A disabled `submit_results`, `complete_course` or `submit_question` trigger never counts as reporting a result or submitting a question. A `decorative` object (base or layer) that an enabled `click`, `hover_start`, `hover_end` or object `key_pressed` trigger targets also warns, because keyboard and screen-reader learners cannot reach it; the playable state does not change, and disabled triggers never warn.
 
-Deleting things cleans up what pointed at them, in the same undo step. `object.delete` removes triggers that use the object (including a timer's `Timer.<id>.Remaining` variable) and drops it from every `drag.targets` list. `layer.delete` does the same for the objects and group records on the layer and clears a question's feedback layer that named it. `slide.delete` and `scene.delete` remove jump and lightbox triggers, text links to the slides, `start_slide`, and `tracking.quiz.slide` (so the graded quiz is evaluated on submit). `course.set_background_audio {"src": null}` removes the triggers that act on `Course.BackgroundAudio`. A reference that only a question holds still makes the command fail with a message that names it. `slide.duplicate`, `slide.paste` and `layer.duplicate` keep `Timer.<id>.Remaining` conditions and `Course.BackgroundAudio` triggers working on the copy, and re-point slide links inside states (and their extras) at the copy.
+Deleting things cleans up what pointed at them, in the same undo step. `object.delete` removes triggers that use the object (including a timer's `Timer.<id>.Remaining` variable) and drops it from every `drag.targets` list. `layer.delete` does the same for the objects and group records on the layer and clears a question's feedback layer that named it. `slide.delete` and `scene.delete` remove jump and lightbox triggers, text links to the slides, the course and per-scene `start_slide`s that named a deleted slide, and `tracking.quiz.slide` (so the graded quiz is evaluated on submit). `slide.move` to another scene likewise clears the source scene's `start_slide` when the moved slide was it, in the same undo step. `course.set_background_audio {"src": null}` removes the triggers that act on `Course.BackgroundAudio`. A reference that only a question holds still makes the command fail with a message that names it. `slide.duplicate`, `slide.paste` and `layer.duplicate` keep `Timer.<id>.Remaining` conditions and `Course.BackgroundAudio` triggers working on the copy, and re-point slide links inside states (and their extras) at the copy.
 
 ## Localisation
 

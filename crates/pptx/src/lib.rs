@@ -1011,6 +1011,7 @@ pub fn import_pptx_with_limits(
         scenes: vec![Scene {
             id: "imported".to_string(),
             title: "Imported".to_string(),
+            start_slide: None,
             slides: imported_slides,
         }],
         masters: Vec::new(),

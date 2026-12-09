@@ -465,6 +465,35 @@ impl Differ {
                         let text = format!("moved to position {}", index + 1);
                         self.add(&cx, ChangeKind::Moved, text, None, None);
                     }
+                    if old.start_slide != scene.start_slide {
+                        let label = |course: &Course, id: &Option<String>, sc: &Scene| {
+                            id.as_ref().map_or_else(
+                                || {
+                                    sc.slides.first().map_or_else(
+                                        || "no slides".to_owned(),
+                                        |s| quoted(&s.title),
+                                    )
+                                },
+                                |id| {
+                                    course
+                                        .slide(id)
+                                        .map_or_else(|| quoted(id), |s| quoted(&s.title))
+                                },
+                            )
+                        };
+                        let text = format!(
+                            "start slide changed from {} to {}",
+                            label(a, &old.start_slide, old),
+                            label(b, &scene.start_slide, scene)
+                        );
+                        self.add(
+                            &cx,
+                            ChangeKind::Changed,
+                            text,
+                            old.start_slide.clone(),
+                            scene.start_slide.clone(),
+                        );
+                    }
                 }
             }
         }

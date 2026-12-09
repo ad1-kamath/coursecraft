@@ -19912,6 +19912,7 @@ fn scene_header_plus_adds_a_slide_to_that_scene() {
     course.scenes.push(coursecraft_course::Scene {
         id: "scene2".into(),
         title: "Scene 2".into(),
+        start_slide: None,
         slides: Vec::new(),
     });
     let mut harness = TestHarness::new(course);

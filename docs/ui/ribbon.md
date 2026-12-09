@@ -116,7 +116,7 @@ Shown when the Course Map view tab is active.
 | | Cut | S | `ui:edit.cut` | ✅ | |
 | | Copy | S | `ui:edit.copy` | ✅ | |
 | Scenes | New Scene | L | `scene.add` | ✅ | `toolbar::add_new_scene` |
-| | Start Section | T | `course.update` `{start_slide}` | ⛔ | drawn disabled ("a start section other than the first"). The model has `start_slide` (`course.update` sets or clears it, the player starts there); what is missing is a scene-level start, a flag in the map and the ribbon control. |
+| | Start Section | T | `scene.update` `{start_slide}` | ✅ | the selected slide becomes its scene's start slide (one undo step); pressed while it already is the scene's start slide (the scene's first slide when no start is stored). The same choice is **Set as Start Slide** in the slide right-click menus in the navigator and the Course Map, and a small flag marks the start slide (and the course start slide) in both. Disabled in Master View and with no scene slide selected. |
 | | Question Banks | LS | `bank.create`, `ui:banks.manage` | ⛔ | drawn disabled: ribbon wiring (use Question banks in the slides panel). ▾ New Question Bank, Manage Banks…, Import Questions from CSV… are in the panel |
 | Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `template.add_slide` | 🟡 | ▾ menu below |
 | | Apply Layout | SS | `slide.set_master` | ⛔ | drawn disabled: ribbon wiring (use the Slide inspector) |

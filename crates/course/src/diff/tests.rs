@@ -127,6 +127,7 @@ fn moving_a_slide_to_another_scene_is_a_move() {
     b.scenes.push(Scene {
         id: "sc-end".into(),
         title: "End".into(),
+        start_slide: None,
         slides: vec![slide],
     });
     let lines = sentences(&diff(&hello(), &b));

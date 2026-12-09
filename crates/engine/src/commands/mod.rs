@@ -417,7 +417,7 @@ static REGISTRY: &[Command] = &[
         label: "Scene properties",
         menu: "",
         shortcut: None,
-        params: r#"{"scene": id, "title"?: string}"#,
+        params: r#"{"scene": id, "title"?: string, "start_slide"?: slide id|null}"#,
         mutates: true,
         scope: UndoScope::FullCourse,
         slide_validation: false,

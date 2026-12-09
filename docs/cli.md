@@ -276,7 +276,7 @@ edit.undo            Edit/Undo                Ctrl+Z     {}
 edit.redo            Edit/Redo                Ctrl+Y     {}
 edit.history         Edit/History…            -          {}
 scene.add            Insert/New scene         -          {"id"?: id, "title"?: string}
-scene.update         -                        -          {"scene": id, "title"?: string}
+scene.update         -                        -          {"scene": id, "title"?: string, "start_slide"?: slide id|null}
 scene.delete         Edit/Delete scene        -          {"scene": id}
 slide.add            Insert/New slide         Ctrl+M     {"id"?: id, "scene"?: id, "after"?: slide id, "title"?: string}
 slide.update         -                        -          {"slide": id, "title"?: string, "duration_ms"?: u32, "revisit"?: "auto"|"reset"|"resume", "notes"?: string}

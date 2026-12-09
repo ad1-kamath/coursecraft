@@ -1092,6 +1092,7 @@ fn fixture_session() -> Session {
     c.scenes.push(Scene {
         id: "scene2".into(),
         title: "Scene 2".into(),
+        start_slide: None,
         slides: vec![make_empty_slide("scene2_s1", "Scene 2 Slide 1")],
     });
 
