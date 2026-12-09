@@ -324,8 +324,8 @@ Counted from the tables below; recount when a row changes.
 | Course from document | File › Import | 🟡 outline, not a quiz | M43 |
 | Generate quiz from content | — | ⛔ | M43 |
 | Generate one question | — | ⛔ | M43 |
-| Summary slide | — | ⛔ | M43 |
-| Insert / edit text with AI | — | ⛔ | M43 |
+| Summary slide | `ai_write.rs` | ✅ | M43 |
+| Insert / edit text with AI | `ai_write.rs` | ✅ | M43 |
 | Generate image | — (left out of M43, 2026-12-09) | ⛔ | later |
 | AI panel (chat with the connected agent) | — | ⛔ | M43 |
 

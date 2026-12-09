@@ -369,6 +369,15 @@ fn ai_insert_text_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// AI › Write › Summary needs at least one slide in the course.
+fn ai_summary_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.session.course.slides().next().is_none() {
+        Err("Add a slide first")
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -438,6 +447,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::AiEditText => crate::text_format::targets(editor)
             .map(|_| ())
             .map_err(|_| "Select a text box or shape with text first"),
+        UiAction::AiSummary => ai_summary_available(editor),
         UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText
@@ -690,6 +700,7 @@ fn run_ui(
         UiAction::AltText => editor.open_alt_text_dialog(),
         UiAction::AiInsertText => crate::ai_write::open_insert_text(editor),
         UiAction::AiEditText => crate::ai_write::open_edit_text(editor),
+        UiAction::AiSummary => crate::ai_write::open_summary(editor),
         UiAction::Spelling => crate::spell_check::open(editor),
         UiAction::FormatInspector => {
             crate::dock::request_inspector_tab(editor, InspectorTab::Format)

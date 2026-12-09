@@ -237,6 +237,7 @@ pub enum UiAction {
     AltText,
     AiInsertText,
     AiEditText,
+    AiSummary,
     Spelling,
     FormatInspector,
     Arrange,
@@ -2368,7 +2369,7 @@ const AI: &[Group] = &[
                 "Summary",
                 Icon::Article,
                 Large,
-                NotYet("AI summaries"),
+                Ui(UiAction::AiSummary),
             ),
             helped(
                 item(

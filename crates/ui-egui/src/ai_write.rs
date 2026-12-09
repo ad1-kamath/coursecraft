@@ -1,19 +1,22 @@
-//! AI Write dialogs: Insert Text and Edit Text (§ M43 step s6).
+//! AI Write dialogs: Insert Text, Edit Text, and Summary (§ M43 steps s6–s7).
 //!
-//! Both flows run one background `EditorRequest::AiChat` at a time, show the
-//! result for review before applying, and dispatch a single `coursecraft-engine`
-//! command (`object.add` or `text.set`) so each apply is one undo step.
+//! Each flow runs one background `EditorRequest::AiChat` at a time, shows the
+//! result for review before applying, and dispatches `coursecraft-engine`
+//! commands (`object.add`, `text.set`, or `slide.add` + `object.add` in one
+//! batch) so each apply is one undo step.
 
 use crate::dialog::Dialog;
 use crate::{AiPurpose, Editor, EditorRequest, text_format};
 use coursecraft_ai::{
-    ChatReply, EditTextMode, MAX_PROMPT_CHARS, MAX_SLIDE_CONTEXT_CHARS, SlideTextContext,
-    edit_text_request, insert_text_request, parse_write_reply,
+    ChatReply, EditTextMode, MAX_PROMPT_CHARS, MAX_SLIDE_CONTEXT_CHARS, MAX_SUMMARY_INPUT_CHARS,
+    SlideTextContext, edit_text_request, insert_text_request, parse_summary_bullets,
+    parse_write_reply, summary_request,
 };
-use coursecraft_course::{ObjectKind, Paragraph, TextRun};
+use coursecraft_course::{Course, ListKind, ObjectKind, Paragraph, Slide, TextRun};
 use coursecraft_render::{SPACE_MD, SPACE_SM, palette};
 use egui::{Button, RichText, TextEdit};
 use serde_json::json;
+use std::collections::BTreeSet;
 
 /// Engine `text.set` (`MAX_TEXT`) rejects text longer than 4096 UTF-8 bytes.
 const MAX_ENGINE_TEXT_BYTES: usize = 4096;
@@ -119,11 +122,33 @@ pub struct EditTextDialogState {
     pub course_epoch: u64,
 }
 
+/// Scope of slides included in an AI Summary slide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SummaryScope {
+    #[default]
+    ThisScene,
+    WholeCourse,
+}
+
+/// State for the AI › Write › Summary dialog.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SummaryDialogState {
+    pub open: bool,
+    pub slide_id: String,
+    pub scope: SummaryScope,
+    pub reply_text: String,
+    pub has_reply: bool,
+    pub running: bool,
+    pub error: Option<String>,
+    pub course_epoch: u64,
+}
+
 /// Combined per-course state for AI Write dialogs.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AiWriteState {
     pub insert: InsertTextDialogState,
     pub edit: EditTextDialogState,
+    pub summary: SummaryDialogState,
 }
 
 /// Open the Insert Text dialog, or AI Settings with a notice if not configured.
@@ -215,7 +240,34 @@ pub fn open_edit_text(editor: &mut Editor) {
     };
 }
 
-/// Route a finished AI reply to Insert Text or Edit Text.
+/// Open the Summary dialog, or AI Settings with a notice if not configured.
+pub fn open_summary(editor: &mut Editor) {
+    if !editor.ai_ready() {
+        editor.open_ai_settings_with_notice(crate::tl!(
+            "Set up an AI source to create a summary slide."
+        ));
+        return;
+    }
+    if editor.session.course.slides().next().is_none() {
+        editor.set_status(crate::tl!("Add a slide first."));
+        return;
+    }
+    if editor.ui.ai_write.summary.running {
+        editor.request(EditorRequest::CancelAi(AiPurpose::WriteSummary));
+    }
+    editor.ui.ai_write.summary = SummaryDialogState {
+        open: true,
+        slide_id: editor.selection.slide.clone(),
+        scope: SummaryScope::ThisScene,
+        reply_text: String::new(),
+        has_reply: false,
+        running: false,
+        error: None,
+        course_epoch: editor.course_epoch,
+    };
+}
+
+/// Route a finished AI reply to Insert Text, Edit Text, or Summary.
 pub fn set_result(editor: &mut Editor, purpose: AiPurpose, result: Result<ChatReply, String>) {
     match purpose {
         AiPurpose::WriteInsertText => {
@@ -268,6 +320,28 @@ pub fn set_result(editor: &mut Editor, purpose: AiPurpose, result: Result<ChatRe
                 }
             }
         }
+        AiPurpose::WriteSummary => {
+            let state = &mut editor.ui.ai_write.summary;
+            if !state.running || state.course_epoch != editor.course_epoch {
+                return;
+            }
+            state.running = false;
+            match result {
+                Ok(chat) => match parse_summary_bullets(&chat.text) {
+                    Ok(bullets) => {
+                        state.reply_text = bullets.join("\n");
+                        state.has_reply = true;
+                        state.error = None;
+                    }
+                    Err(msg) => {
+                        state.error = Some(crate::tl!(msg).to_string());
+                    }
+                },
+                Err(msg) => {
+                    state.error = Some(msg);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -280,6 +354,9 @@ pub fn set_cancelled(editor: &mut Editor, purpose: AiPurpose) {
         }
         AiPurpose::WriteEditText => {
             editor.ui.ai_write.edit.running = false;
+        }
+        AiPurpose::WriteSummary => {
+            editor.ui.ai_write.summary.running = false;
         }
         _ => {}
     }
@@ -296,15 +373,7 @@ fn course_language(editor: &Editor) -> Option<String> {
         .map(str::to_string)
 }
 
-fn collect_slide_context(editor: &Editor, slide_id: &str) -> SlideTextContext {
-    let language = course_language(editor);
-    let Some(slide) = editor.session.course.slide(slide_id) else {
-        return SlideTextContext {
-            title: String::new(),
-            text: String::new(),
-            language,
-        };
-    };
+fn collect_slide_object_text(slide: &Slide, include_question: bool) -> Vec<String> {
     let mut parts = Vec::new();
     for obj in &slide.objects {
         match &obj.kind {
@@ -337,6 +406,25 @@ fn collect_slide_context(editor: &Editor, slide_id: &str) -> SlideTextContext {
             _ => {}
         }
     }
+    if include_question
+        && let Some(q) = &slide.question
+        && !q.prompt.trim().is_empty()
+    {
+        parts.push(q.prompt.clone());
+    }
+    parts
+}
+
+fn collect_slide_context(editor: &Editor, slide_id: &str) -> SlideTextContext {
+    let language = course_language(editor);
+    let Some(slide) = editor.session.course.slide(slide_id) else {
+        return SlideTextContext {
+            title: String::new(),
+            text: String::new(),
+            language,
+        };
+    };
+    let parts = collect_slide_object_text(slide, false);
     let combined: String = parts
         .join("\n\n")
         .chars()
@@ -347,6 +435,210 @@ fn collect_slide_context(editor: &Editor, slide_id: &str) -> SlideTextContext {
         text: combined,
         language,
     }
+}
+
+fn push_capped(out: &mut String, out_chars: &mut usize, chunk: &str, max_chars: usize) -> bool {
+    if *out_chars >= max_chars {
+        return false;
+    }
+    let remaining = max_chars.saturating_sub(*out_chars);
+    for ch in chunk.chars().take(remaining) {
+        out.push(ch);
+        *out_chars = out_chars.saturating_add(1);
+    }
+    *out_chars < max_chars
+}
+
+/// Collect slide titles, visible text, question prompts, and notes for AI Summary,
+/// capped cleanly at `max_chars` characters on char boundaries.
+#[must_use]
+pub fn collect_summary_source(
+    course: &Course,
+    current_slide: &str,
+    scope: SummaryScope,
+    max_chars: usize,
+) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let slides: Vec<&Slide> = match scope {
+        SummaryScope::ThisScene => {
+            let scene = course
+                .scenes
+                .iter()
+                .find(|sc| sc.slides.iter().any(|s| s.id == current_slide))
+                .or_else(|| course.scenes.first());
+            scene
+                .map(|sc| sc.slides.iter().collect())
+                .unwrap_or_default()
+        }
+        SummaryScope::WholeCourse => course.slides().collect(),
+    };
+
+    let mut out = String::new();
+    let mut out_chars = 0usize;
+    let mut first_slide = true;
+
+    for slide in slides {
+        let mut slide_parts = Vec::new();
+        if !slide.title.trim().is_empty() {
+            slide_parts.push(format!("Slide: {}", slide.title.trim()));
+        }
+        slide_parts.extend(collect_slide_object_text(slide, true));
+        if !slide.notes.trim().is_empty() {
+            slide_parts.push(format!("Notes: {}", slide.notes.trim()));
+        }
+        if slide_parts.is_empty() {
+            continue;
+        }
+        if !first_slide && !push_capped(&mut out, &mut out_chars, "\n\n", max_chars) {
+            break;
+        }
+        first_slide = false;
+        let block = slide_parts.join("\n");
+        if !push_capped(&mut out, &mut out_chars, &block, max_chars) {
+            break;
+        }
+    }
+
+    out
+}
+
+/// Determine which slide the Summary slide should be inserted after.
+#[must_use]
+pub fn summary_insert_after(
+    course: &Course,
+    current_slide: &str,
+    scope: SummaryScope,
+) -> Option<String> {
+    match scope {
+        SummaryScope::ThisScene => {
+            let scene = course
+                .scenes
+                .iter()
+                .find(|sc| sc.slides.iter().any(|s| s.id == current_slide))
+                .or_else(|| course.scenes.first())?;
+            scene.slides.last().map(|s| s.id.clone())
+        }
+        SummaryScope::WholeCourse => {
+            course
+                .slide(current_slide)
+                .map(|s| s.id.clone())
+                .or_else(|| {
+                    course
+                        .scenes
+                        .iter()
+                        .rev()
+                        .find_map(|sc| sc.slides.last())
+                        .map(|s| s.id.clone())
+                })
+        }
+    }
+}
+
+/// Insert a new `"Summary"` slide with a title and bulleted body in one undo step.
+pub fn apply_summary_slide(
+    editor: &mut Editor,
+    current_slide: &str,
+    scope: SummaryScope,
+    bullets_text: &str,
+) -> bool {
+    let bullets: Vec<String> = bullets_text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect();
+    if bullets.is_empty() {
+        return false;
+    }
+    let body_text = bullets.join("\n");
+    if body_text.len() > MAX_ENGINE_TEXT_BYTES {
+        return false;
+    }
+
+    let taken: BTreeSet<&str> = editor.session.course.all_slide_ids().collect();
+    let mut n = 1usize;
+    let new_slide_id = loop {
+        let candidate = format!("slide{n}");
+        if !taken.contains(candidate.as_str()) {
+            break candidate;
+        }
+        n = n.saturating_add(1);
+    };
+
+    let after = summary_insert_after(&editor.session.course, current_slide, scope);
+    let mut slide_params = json!({
+        "id": new_slide_id,
+        "title": "Summary",
+    });
+    if let Some(after_id) = after {
+        slide_params["after"] = json!(after_id);
+    }
+
+    let size = editor.session.course.slide_size;
+    let margin = 60.0_f32.min(size.w as f32 * 0.1);
+    let content_w = (size.w as f32 - margin * 2.0).max(120.0);
+    let title_y = 40.0_f32.min(size.h as f32 * 0.1);
+    let title_h = 60.0_f32.min(size.h as f32 * 0.2);
+    let body_y = title_y + title_h + 16.0;
+    let body_h = (size.h as f32 - body_y - margin).max(100.0);
+
+    let theme = &editor.session.course.theme;
+    let title_params = json!({
+        "slide": new_slide_id,
+        "kind": {
+            "type": "text",
+            "text": "Summary",
+            "style": {
+                "font": theme.heading_font_or_body(),
+                "color": theme.text.0,
+                "size": 36.0,
+            },
+            "autofit": "grow",
+        },
+        "frame": { "x": margin, "y": title_y, "w": content_w, "h": title_h },
+    });
+
+    let paragraphs = vec![
+        Paragraph {
+            list: ListKind::Bullet,
+            ..Paragraph::default()
+        };
+        bullets.len()
+    ];
+    let body_params = json!({
+        "slide": new_slide_id,
+        "kind": {
+            "type": "text",
+            "text": body_text,
+            "style": {
+                "font": theme.font,
+                "color": theme.text.0,
+                "size": 20.0,
+            },
+            "paragraphs": paragraphs,
+            "autofit": "grow",
+        },
+        "frame": { "x": margin, "y": body_y, "w": content_w, "h": body_h },
+    });
+
+    let steps = [
+        ("slide.add".to_owned(), slide_params),
+        ("object.add".to_owned(), title_params),
+        ("object.add".to_owned(), body_params),
+    ];
+    if editor.run_batch(&steps).is_some() {
+        editor.ui.story_view = false;
+        editor.ui.master_view = false;
+        editor.ui.editing_state = None;
+        editor.selection.slide = new_slide_id;
+        editor.selection.layer = None;
+        editor.selection.object = None;
+        editor.selection.also.clear();
+        return true;
+    }
+    false
 }
 
 /// Apply the reviewed Insert Text reply as one `object.add` undo step.
@@ -558,7 +850,35 @@ fn try_edit_text_from_dialog(editor: &mut Editor) {
     }
 }
 
-/// Draw any open AI Write dialogs (`Insert Text`, `Edit Text`).
+fn try_summary_from_dialog(editor: &mut Editor) {
+    let slide_id = editor.ui.ai_write.summary.slide_id.clone();
+    let scope = editor.ui.ai_write.summary.scope;
+    let reply_text = editor.ui.ai_write.summary.reply_text.clone();
+    if apply_summary_slide(editor, &slide_id, scope, &reply_text) {
+        editor.ui.ai_write.summary.open = false;
+        editor.ui.ai_write.summary.error = None;
+    } else {
+        let trimmed = reply_text.trim();
+        let msg = if trimmed.is_empty() {
+            crate::tl!("Enter at least one bullet point before inserting.").to_owned()
+        } else if trimmed.len() > MAX_ENGINE_TEXT_BYTES {
+            crate::tl!(
+                "Summary text is too long (maximum 4,096 bytes). Shorten it before inserting."
+            )
+            .to_owned()
+        } else {
+            editor
+                .ui
+                .last_error
+                .as_ref()
+                .map(|(err, _)| err.clone())
+                .unwrap_or_else(|| crate::tl!("Could not insert summary slide.").to_owned())
+        };
+        editor.ui.ai_write.summary.error = Some(msg);
+    }
+}
+
+/// Draw any open AI Write dialogs (`Insert Text`, `Edit Text`, `Summary`).
 pub fn show_ai_write_windows(
     editor: &mut Editor,
     ctx: &egui::Context,
@@ -566,6 +886,7 @@ pub fn show_ai_write_windows(
 ) {
     show_insert_text_window(editor, ctx, requests);
     show_edit_text_window(editor, ctx, requests);
+    show_summary_window(editor, ctx, requests);
 }
 
 fn show_insert_text_window(
@@ -864,6 +1185,156 @@ fn show_edit_text_window(
         }
         editor.ui.ai_write.edit.running = false;
         editor.ui.ai_write.edit.open = false;
+    }
+}
+
+fn show_summary_window(
+    editor: &mut Editor,
+    ctx: &egui::Context,
+    requests: &mut Vec<EditorRequest>,
+) {
+    if !editor.ui.ai_write.summary.open {
+        return;
+    }
+    let p = palette(ctx);
+    let mut open = true;
+    let mut close = false;
+    let mut generate = false;
+    let mut insert = false;
+    let mut cancel_request = false;
+
+    Dialog::new(crate::tl!("Summary Slide with AI"))
+        .width(500.0)
+        .open(&mut open)
+        .resizable(true)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body(|ui| {
+                let state = &mut editor.ui.ai_write.summary;
+                ui.label(crate::tl!("What should the summary cover?"));
+                ui.add_space(SPACE_SM);
+                ui.horizontal(|ui| {
+                    ui.add_enabled_ui(!state.running, |ui| {
+                        ui.radio_value(
+                            &mut state.scope,
+                            SummaryScope::ThisScene,
+                            crate::tl!("This scene"),
+                        );
+                        ui.radio_value(
+                            &mut state.scope,
+                            SummaryScope::WholeCourse,
+                            crate::tl!("Whole course"),
+                        );
+                    })
+                    .response
+                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+                });
+
+                ui.add_space(SPACE_SM);
+                ui.horizontal(|ui| {
+                    let can_generate = !state.running;
+                    let label = if state.has_reply {
+                        crate::tl!("Try Again")
+                    } else {
+                        crate::tl!("Generate")
+                    };
+                    if ui
+                        .add_enabled(can_generate, Button::new(label))
+                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
+                        .clicked()
+                    {
+                        generate = true;
+                    }
+                    if state.running {
+                        ui.add(egui::Spinner::new());
+                        ui.label(crate::tl!("Generating summary…"));
+                        if ui.button(crate::tl!("Cancel")).clicked() {
+                            cancel_request = true;
+                        }
+                    }
+                });
+
+                if let Some(err) = &state.error {
+                    ui.add_space(SPACE_SM);
+                    ui.label(RichText::new(err).color(p.danger));
+                }
+
+                if state.has_reply {
+                    ui.add_space(SPACE_MD);
+                    ui.label(crate::tl!("Review bullet points (one per line):"));
+                    ui.add_space(SPACE_SM);
+                    ui.add(
+                        TextEdit::multiline(&mut state.reply_text)
+                            .desired_rows(8)
+                            .desired_width(f32::INFINITY),
+                    );
+                }
+            });
+
+            dialog.footer(|ui| {
+                let state = &editor.ui.ai_write.summary;
+                ui.add_space(SPACE_SM);
+                ui.horizontal(|ui| {
+                    let can_insert =
+                        state.has_reply && !state.running && !state.reply_text.trim().is_empty();
+                    if ui
+                        .add_enabled(can_insert, Button::new(crate::tl!("Insert Slide")))
+                        .on_disabled_hover_text(crate::tl!("Generate summary first"))
+                        .clicked()
+                    {
+                        insert = true;
+                    }
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        });
+
+    if !open {
+        close = true;
+    }
+
+    if cancel_request {
+        editor.ui.ai_write.summary.running = false;
+        requests.push(EditorRequest::CancelAi(AiPurpose::WriteSummary));
+    }
+    if generate {
+        let slide_id = editor.ui.ai_write.summary.slide_id.clone();
+        let scope = editor.ui.ai_write.summary.scope;
+        let source = collect_summary_source(
+            &editor.session.course,
+            &slide_id,
+            scope,
+            MAX_SUMMARY_INPUT_CHARS,
+        );
+        if source.trim().is_empty() {
+            editor.ui.ai_write.summary.error =
+                Some(crate::tl!("No text found to summarize.").to_owned());
+        } else {
+            let scope_label = match scope {
+                SummaryScope::ThisScene => "this scene",
+                SummaryScope::WholeCourse => "the whole course",
+            };
+            let lang = course_language(editor);
+            let request = summary_request(&source, scope_label, lang.as_deref());
+            let state = &mut editor.ui.ai_write.summary;
+            state.running = true;
+            state.error = None;
+            state.course_epoch = editor.course_epoch;
+            requests.push(EditorRequest::AiChat {
+                purpose: AiPurpose::WriteSummary,
+                request,
+            });
+        }
+    }
+    if insert {
+        try_summary_from_dialog(editor);
+    } else if close {
+        if editor.ui.ai_write.summary.running {
+            requests.push(EditorRequest::CancelAi(AiPurpose::WriteSummary));
+        }
+        editor.ui.ai_write.summary.running = false;
+        editor.ui.ai_write.summary.open = false;
     }
 }
 
@@ -1337,5 +1808,212 @@ mod m43_s6_ai_write_tests {
             availability(&h.editor, Action::Ui(UiAction::AiEditText), None),
             Err("⟦Select a text box or shape with text first⟧".to_string())
         );
+    }
+
+    #[test]
+    fn m43_s7_collect_summary_source_respects_scope_includes_notes_and_caps_length() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+
+        // Add a second scene with its own slide and notes.
+        let scene2_id = h
+            .editor
+            .run("scene.add", json!({ "title": "Scene Two" }))
+            .expect("scene.add")["id"]
+            .as_str()
+            .expect("scene2 id")
+            .to_string();
+        let scene2_slide_id = h
+            .editor
+            .run(
+                "slide.add",
+                json!({ "scene": scene2_id, "title": "Second Scene Slide" }),
+            )
+            .expect("slide.add")["id"]
+            .as_str()
+            .expect("slide id")
+            .to_string();
+        assert!(apply_insert_text(
+            &mut h.editor,
+            &scene2_slide_id,
+            "Scene two body text"
+        ));
+        assert!(
+            h.editor
+                .run(
+                    "slide.update",
+                    json!({ "slide": scene2_slide_id, "notes": "Scene two speaker notes" }),
+                )
+                .is_some()
+        );
+
+        let first_slide_id = h.editor.session.course.scenes[0].slides[0].id.clone();
+        assert!(apply_insert_text(
+            &mut h.editor,
+            &first_slide_id,
+            "Scene one body text"
+        ));
+        assert!(
+            h.editor
+                .run(
+                    "slide.update",
+                    json!({ "slide": first_slide_id, "notes": "Scene one speaker notes" }),
+                )
+                .is_some()
+        );
+
+        let this_scene = collect_summary_source(
+            &h.editor.session.course,
+            &first_slide_id,
+            SummaryScope::ThisScene,
+            MAX_SUMMARY_INPUT_CHARS,
+        );
+        assert!(this_scene.contains("Scene one body text"));
+        assert!(this_scene.contains("Notes: Scene one speaker notes"));
+        assert!(!this_scene.contains("Scene two body text"));
+        assert!(!this_scene.contains("Scene two speaker notes"));
+
+        let whole_course = collect_summary_source(
+            &h.editor.session.course,
+            &first_slide_id,
+            SummaryScope::WholeCourse,
+            MAX_SUMMARY_INPUT_CHARS,
+        );
+        assert!(whole_course.contains("Scene one body text"));
+        assert!(whole_course.contains("Notes: Scene one speaker notes"));
+        assert!(whole_course.contains("Scene two body text"));
+        assert!(whole_course.contains("Notes: Scene two speaker notes"));
+
+        let capped = collect_summary_source(
+            &h.editor.session.course,
+            &first_slide_id,
+            SummaryScope::WholeCourse,
+            40,
+        );
+        assert_eq!(capped.chars().count(), 40);
+    }
+
+    #[test]
+    fn m43_s7_summary_insert_adds_bullet_slide_in_one_undo_step() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor.set_ai_config(Some(ready_config()));
+        let slides_before = h.editor.session.course.slides().count();
+
+        open_summary(&mut h.editor);
+        assert!(h.editor.ui.ai_write.summary.open);
+        h.editor.ui.ai_write.summary.running = true;
+        h.editor.ui.ai_write.summary.course_epoch = h.editor.course_epoch;
+
+        h.editor.set_ai_result(
+            AiPurpose::WriteSummary,
+            Ok(ChatReply {
+                text: "- Point one\n- Point two".to_string(),
+                truncated: false,
+            }),
+        );
+        assert!(h.editor.ui.ai_write.summary.has_reply);
+        assert_eq!(
+            h.editor.ui.ai_write.summary.reply_text,
+            "Point one\nPoint two"
+        );
+
+        try_summary_from_dialog(&mut h.editor);
+        assert!(!h.editor.ui.ai_write.summary.open);
+        assert_eq!(h.editor.session.course.slides().count(), slides_before + 1);
+
+        let new_slide_id = h.editor.selection.slide.clone();
+        let summary_slide = h
+            .editor
+            .session
+            .course
+            .slide(&new_slide_id)
+            .expect("summary slide");
+        assert_eq!(summary_slide.title, "Summary");
+        assert_eq!(summary_slide.objects.len(), 2);
+
+        match &summary_slide.objects[0].kind {
+            ObjectKind::Text { text, style, .. } => {
+                assert_eq!(text, "Summary");
+                assert_eq!(
+                    style.font,
+                    h.editor.session.course.theme.heading_font_or_body()
+                );
+                assert!((style.size - 36.0).abs() < f32::EPSILON);
+            }
+            other => panic!("expected title Text object, got {other:?}"),
+        }
+
+        match &summary_slide.objects[1].kind {
+            ObjectKind::Text {
+                text,
+                style,
+                paragraphs,
+                ..
+            } => {
+                assert_eq!(text, "Point one\nPoint two");
+                assert_eq!(style.font, h.editor.session.course.theme.font);
+                assert!((style.size - 20.0).abs() < f32::EPSILON);
+                assert_eq!(paragraphs.len(), 2);
+                assert!(paragraphs.iter().all(|p| p.list == ListKind::Bullet));
+            }
+            other => panic!("expected bullets Text object, got {other:?}"),
+        }
+
+        assert!(h.editor.session.undo().is_ok());
+        assert_eq!(h.editor.session.course.slides().count(), slides_before);
+        assert!(h.editor.session.course.slide(&new_slide_id).is_none());
+    }
+
+    #[test]
+    fn m43_s7_summary_handles_empty_or_bad_reply_without_mutating() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor.set_ai_config(Some(ready_config()));
+
+        let rev_before = h.editor.session.revision;
+        let slides_before = h.editor.session.course.slides().count();
+        let slide_id = h.editor.selection.slide.clone();
+
+        open_summary(&mut h.editor);
+        h.editor.ui.ai_write.summary.running = true;
+        h.editor.ui.ai_write.summary.course_epoch = h.editor.course_epoch;
+        h.editor.set_ai_result(
+            AiPurpose::WriteSummary,
+            Ok(ChatReply {
+                text: "   \n- \n  ".to_string(),
+                truncated: false,
+            }),
+        );
+        assert!(!h.editor.ui.ai_write.summary.has_reply);
+        assert!(h.editor.ui.ai_write.summary.error.is_some());
+        assert_eq!(h.editor.session.revision, rev_before);
+        assert_eq!(h.editor.session.course.slides().count(), slides_before);
+
+        h.editor.ui.ai_write.summary.running = true;
+        h.editor
+            .set_ai_result(AiPurpose::WriteSummary, Err("timeout".to_string()));
+        assert!(!h.editor.ui.ai_write.summary.has_reply);
+        assert_eq!(
+            h.editor.ui.ai_write.summary.error.as_deref(),
+            Some("timeout")
+        );
+        assert_eq!(h.editor.session.revision, rev_before);
+
+        assert!(!apply_summary_slide(
+            &mut h.editor,
+            &slide_id,
+            SummaryScope::ThisScene,
+            "   \n  "
+        ));
+        let oversized = "x".repeat(MAX_ENGINE_TEXT_BYTES + 1);
+        assert!(!apply_summary_slide(
+            &mut h.editor,
+            &slide_id,
+            SummaryScope::ThisScene,
+            &oversized
+        ));
+        assert_eq!(h.editor.session.revision, rev_before);
+        assert_eq!(h.editor.session.course.slides().count(), slides_before);
     }
 }

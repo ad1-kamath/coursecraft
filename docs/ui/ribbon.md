@@ -309,9 +309,9 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Write | Insert Text | L | — | ⛔ | draft text on the slide |
-| | Edit Text | L | — | ⛔ | rewrite selected text |
-| | Summary | L | `ui:ai.summary` (new) | ⛔ | |
+| Write | Insert Text | L | `ui:ai.insertText` | ✅ | draft text on the slide (`ai_write.rs`) |
+| | Edit Text | L | `ui:ai.editText` | ✅ | rewrite selected text (`ai_write.rs`) |
+| | Summary | L | `ui:ai.summary` | ✅ | generate a bulleted summary slide for this scene or the whole course (`ai_write.rs`) |
 | Media | Insert Image | L | — | ⛔ | |
 | | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔, Music ⛔ |
 | Assess | Quiz | L | `ui:ai.quiz` (new) | ⛔ | draft a quiz from the course text through the user's agent |
