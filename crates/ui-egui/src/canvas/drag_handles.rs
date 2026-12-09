@@ -242,7 +242,11 @@ pub(super) fn compute_drag_frame(
     }
 }
 
-fn scale_frames(orig_bbox: Rect, new_bbox: Rect, frames: &[(String, Rect)]) -> Vec<(String, Rect)> {
+pub(super) fn scale_frames(
+    orig_bbox: Rect,
+    new_bbox: Rect,
+    frames: &[(String, Rect)],
+) -> Vec<(String, Rect)> {
     let bw = orig_bbox.width();
     let bh = orig_bbox.height();
     if !bw.is_finite() || !bh.is_finite() || bw.abs() < 0.001 || bh.abs() < 0.001 {
@@ -1331,13 +1335,29 @@ pub(super) fn start_drag_if_pressed(
         Some(acc.map_or(bounds, |current| current.union(bounds)))
     });
     let bbox = bbox.or_else(|| frames_bbox(&frames));
+    // A selected master placeholder has no item (it composes to nothing):
+    // synthesize its geometry so rotate/resize handles use its own
+    // rotation instead of the axis-aligned selection box.
+    let mut placeholder_item: Option<DrawItem> = None;
     let primary_item = if editor.selection.is_multi() {
         None
     } else {
         editor.selection.object.as_ref().and_then(|id| {
-            items
+            match items
                 .iter()
                 .find(|item| item.hit == Hit::Object(id.clone()))
+            {
+                Some(item) => Some(item),
+                None => {
+                    placeholder_item = editor
+                        .session
+                        .course
+                        .slide(&editor.selection.slide)
+                        .and_then(|slide| slide.object(id))
+                        .and_then(|(object, _)| super::hit_test::placeholder_item(object));
+                    placeholder_item.as_ref()
+                }
+            }
         })
     };
     let mut handle_hit = None;
@@ -2154,6 +2174,25 @@ pub(super) fn process_active_drag(
                             && !ids.contains(id)
                         {
                             ids.push(id.clone());
+                        }
+                    }
+                    // Master placeholders compose to no item, so the loop
+                    // above cannot marquee-select them in Master View.
+                    if editor.ui.master_view && editor.selection.layer.is_none() {
+                        for object in &slide.objects {
+                            let frame = object.frame;
+                            let rect =
+                                Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
+                            if object.is_placeholder()
+                                && !object.editor_hidden
+                                && !object.locked
+                                && frame.w.is_finite()
+                                && frame.h.is_finite()
+                                && rect.intersects(slide_rect)
+                                && !ids.contains(&object.id)
+                            {
+                                ids.push(object.id.clone());
+                            }
                         }
                     }
                 }

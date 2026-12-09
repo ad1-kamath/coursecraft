@@ -265,10 +265,10 @@ fn adding_a_master_video_cue_within_all_using_slides_succeeds() {
 }
 
 // ---------------------------------------------------------------------------
-// M41: slide.reset_to_master. CourseCraft has no placeholders linking a
-// slide to its master, so the reset matches base-layer objects by id (same
-// kind only), restores their frame and formatting, keeps their content, and
-// clears the slide's own background override.
+// M41: slide.reset_to_master. The reset matches base-layer objects by id
+// (same kind, or a filled placeholder of the matching kind), restores
+// their frame and formatting, keeps their content, and clears the slide's
+// own background override and hidden-master-graphics flag.
 
 /// Master `m1` with text object `title1`, used by `slide1`, which carries its
 /// own `title1` (moved and restyled, with slide text) plus an unrelated
@@ -504,4 +504,179 @@ fn slide_update_hide_master_graphics_sets_one_undo_step_and_refuses_no_master() 
         .to_string();
     assert!(err.contains("has no master"), "{err}");
     assert_eq!(s.course, before);
+}
+
+#[test]
+fn reset_to_master_clears_run_formatting_but_keeps_text_and_links() {
+    // The editor formats text through `text.style_range`, which writes
+    // per-run overrides instead of changing `style`: reset must strip
+    // those, or the slide keeps its overridden look.
+    let mut s = reset_setup();
+    ok(
+        &mut s,
+        "text.style_range",
+        json!({
+            "slide": "slide1", "object": "title1", "start": 0, "end": 0,
+            "size": 12, "color": "#FF0000", "bold": false
+        }),
+    );
+    ok(
+        &mut s,
+        "text.set_link",
+        json!({
+            "slide": "slide1", "object": "title1", "start": 0, "end": 2,
+            "link": { "type": "url", "url": "https://example.com" }
+        }),
+    );
+    ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let (object, _) = slide.object("title1").unwrap();
+    match &object.kind {
+        coursecraft_course::ObjectKind::Text {
+            text, style, runs, ..
+        } => {
+            assert_eq!(text, "My slide title", "reset keeps the slide text");
+            assert_eq!(style.size, 32.0, "reset restores the master style");
+            assert_eq!(style.color.0, "#112233");
+            assert!(
+                runs.iter()
+                    .all(|r| r.size.is_none() && r.color.is_none() && r.bold.is_none()),
+                "no run keeps a formatting override: {runs:?}"
+            );
+            assert!(
+                runs.iter().any(|r| r.link.is_some()),
+                "the link survives the reset: {runs:?}"
+            );
+        }
+        other => panic!("title1 is not text: {other:?}"),
+    }
+}
+
+#[test]
+fn reset_to_master_keeps_the_slide_icons_own_glyph_tuple() {
+    // `name`/`style`/`path`/`even_odd` are coupled (the winding rule
+    // belongs to the path): reset copies only appearance formatting.
+    let mut s = setup();
+    let m = master_id(&s);
+    let icon = |name: &str, path: &str, style: &str, even_odd: bool, fill: &str| {
+        json!({
+            "type": "icon", "name": name, "path": path, "style": style,
+            "even_odd": even_odd, "fill": fill
+        })
+    };
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": m, "id": "ic1",
+            "kind": icon("home", "M0 0h10v10z", "outlined", true, "#112233"),
+            "frame": { "x": 40, "y": 30, "w": 48, "h": 48 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1", "id": "ic1",
+            "kind": icon("star", "M1 1h9v9z", "filled", false, "#FF0000"),
+            "frame": { "x": 200, "y": 200, "w": 20, "h": 20 }
+        }),
+    );
+    ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let (object, _) = slide.object("ic1").unwrap();
+    assert_eq!(object.frame.x, 40.0, "frame resets to the master's");
+    match &object.kind {
+        coursecraft_course::ObjectKind::Icon {
+            name,
+            style,
+            path,
+            even_odd,
+            fill,
+            ..
+        } => {
+            assert_eq!(fill.0, "#112233", "fill resets to the master's");
+            assert_eq!(name, "star", "the slide icon keeps its own glyph");
+            assert_eq!(path, "M1 1h9v9z");
+            assert_eq!(*style, coursecraft_course::IconStyle::Filled);
+            assert!(!even_odd, "the winding rule stays with the slide path");
+        }
+        other => panic!("ic1 is not an icon: {other:?}"),
+    }
+}
+
+#[test]
+fn reset_to_master_also_unhides_master_graphics() {
+    // Owner decision: reset means "back to the layout", so a hiding slide
+    // shows its master's graphics again (one undo step restores both).
+    let mut s = reset_setup();
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": "slide1", "hide_master_graphics": true }),
+    );
+    ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(!slide.hide_master_graphics);
+    assert_eq!(slide.background, None);
+    s.undo().unwrap();
+    assert!(
+        s.course.slide("slide1").unwrap().hide_master_graphics,
+        "undo restores the hide flag with the rest of the slide"
+    );
+}
+
+#[test]
+fn clearing_a_master_clears_the_stale_hide_flag_with_undo() {
+    let mut s = setup();
+    let m = master_id(&s);
+    ok(
+        &mut s,
+        "slide.update",
+        json!({ "slide": "slide1", "hide_master_graphics": true }),
+    );
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": null }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert_eq!(slide.master, None);
+    assert!(
+        !slide.hide_master_graphics,
+        "no stale hide flag without a master"
+    );
+    s.undo().unwrap();
+    let slide = s.course.slide("slide1").unwrap();
+    assert_eq!(slide.master.as_deref(), Some(m.as_str()));
+    assert!(
+        slide.hide_master_graphics,
+        "undo restores master and flag together"
+    );
+
+    ok(&mut s, "master.delete", json!({ "master": m }));
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(s.course.master(&m).is_none());
+    assert_eq!(slide.master, None);
+    assert!(
+        !slide.hide_master_graphics,
+        "deleting the master clears the flag"
+    );
+    s.undo().unwrap();
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(s.course.master(&m).is_some());
+    assert_eq!(slide.master.as_deref(), Some(m.as_str()));
+    assert!(slide.hide_master_graphics, "undo restores both again");
 }

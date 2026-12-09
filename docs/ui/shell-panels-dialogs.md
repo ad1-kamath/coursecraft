@@ -42,12 +42,12 @@ Top to bottom:
 | Scene combo; mouse wheel switches scenes | ⛔ | `slides.rs` lists scenes as headers; no combo box or wheel switching |
 | Thumbnails numbered `scene.slide Title` | ✅ | |
 | Flow arrows between slides; link icon at the end | ⛔ | from slide navigation triggers |
-| Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as Start Slide | 🟡 | |
+| Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as start slide | 🟡 | |
 | Undock | ⛔ | |
 
 ### Course Map
 
-✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as Start Slide** in the slide right-click menus of both sets it),
+✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
 zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In the Course Map the right panel shows **Slide Properties**:
 

@@ -661,6 +661,41 @@ fn spotlight_outline_hit(
     })
 }
 
+/// A geometry-only item for a master placeholder: placeholders compose to
+/// no draw item (the canvas paints their dashed hint instead), but the
+/// selection outline, resize/rotate handles and marquee tests need the
+/// rect/rotation answers a real item would give. Never painted.
+pub(super) fn placeholder_item(object: &Object) -> Option<DrawItem> {
+    if !object.is_placeholder() || object.editor_hidden {
+        return None;
+    }
+    let frame = object.frame;
+    if !frame.w.is_finite() || !frame.h.is_finite() {
+        return None;
+    }
+    Some(DrawItem {
+        hit: Hit::Object(object.id.clone()),
+        rect: Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h)),
+        visual: Visual::HotspotMarker,
+        dimmed: false,
+        opacity: 1.0,
+        clip: None,
+        rotation: coursecraft_course::normalize_rotation(object.rotation),
+        flip_h: object.flip_h,
+        flip_v: object.flip_v,
+        shadow: None,
+        glow: None,
+        media_time_ms: None,
+        links: Vec::new(),
+        show_table_overflow: false,
+        clip_rect: None,
+        mark: None,
+        is_state_extra: false,
+        anim: coursecraft_render::AnimLook::IDENTITY,
+        group_anim: None,
+    })
+}
+
 pub(super) fn pick_object(
     course: &Course,
     selection: &crate::Selection,
@@ -669,6 +704,31 @@ pub(super) fn pick_object(
     scale: f32,
 ) -> Option<(String, Rect)> {
     let slide = course.slide(&selection.slide)?;
+    // In Master View a placeholder keeps its place in the master's object
+    // order: note the topmost one under the point so the item loop below
+    // can let it win over lower base objects (but never over layer or
+    // question items, which draw above the base).
+    let placeholder_hit: Option<(usize, String, Rect)> =
+        if course.master(&selection.slide).is_some() && selection.layer.is_none() {
+            slide
+                .objects
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(index, object)| {
+                    let frame = object.frame;
+                    let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
+                    (object.is_placeholder()
+                        && !object.editor_hidden
+                        && !object.locked
+                        && frame.w.is_finite()
+                        && frame.h.is_finite()
+                        && rect.contains(slide_pos))
+                    .then(|| (index, object.id.clone(), rect))
+                })
+        } else {
+            None
+        };
     for item in items.iter().rev() {
         // The veil passes clicks to what is below; only a selected spotlight's hole
         // outline, in its place in the drawing order, picks it.
@@ -691,36 +751,41 @@ pub(super) fn pick_object(
             && !slide.object(id).is_some_and(|(o, _)| o.locked)
             && coursecraft_render::item_hit_test_scaled(item, slide_pos, scale)
         {
+            // A placeholder above this base object in the master's order
+            // wins the click; layer/question items draw above the base
+            // and keep theirs.
+            if let Some((ph_index, ph_id, ph_rect)) = &placeholder_hit {
+                let item_index = slide
+                    .objects
+                    .iter()
+                    .position(|object| &object.id == id)
+                    .unwrap_or(usize::MAX);
+                if *ph_index > item_index {
+                    return Some((ph_id.clone(), *ph_rect));
+                }
+            }
             return Some((id.clone(), item.rect));
         }
     }
-    // A placeholder on the master being edited composes to no draw item (the
-    // canvas draws its dashed hint instead), so pick it by its frame here:
-    // in Master View it stays selectable, movable and formattable.
-    if course.master(&selection.slide).is_some()
-        && let Some(slide) = course.slide(&selection.slide)
-    {
-        for object in slide.objects.iter().rev() {
-            let frame = object.frame;
-            let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
-            if object.placeholder.is_some()
-                && !object.locked
-                && frame.w.is_finite()
-                && frame.h.is_finite()
-                && rect.contains(slide_pos)
-            {
-                return Some((object.id.clone(), rect));
-            }
-        }
-    }
-    None
+    // No item took the click: a placeholder on the master being edited
+    // composes to no draw item (the canvas draws its dashed hint
+    // instead), so pick it by its frame here: in Master View it stays
+    // selectable, movable and formattable.
+    placeholder_hit.map(|(_, id, rect)| (id, rect))
 }
 
 /// The topmost unfilled master placeholder under `slide_pos` on the slide being
 /// edited (never in Master View, never when the slide hides its master's
 /// graphics). A placeholder is filled when the slide has an object with its id.
 fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, PlaceholderKind)> {
-    if editor.ui.master_view || !slide_pos.x.is_finite() || !slide_pos.y.is_finite() {
+    // Editing a slide layer: master placeholder hints are not click
+    // targets there (a fill would strand `selection.object` on the base
+    // layer while `selection.layer` stays set).
+    if editor.ui.master_view
+        || editor.selection.layer.is_some()
+        || !slide_pos.x.is_finite()
+        || !slide_pos.y.is_finite()
+    {
         return None;
     }
     let slide = editor.session.course.play_slide(&editor.selection.slide)?;
@@ -735,6 +800,9 @@ fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, 
         let Some(kind) = object.placeholder else {
             continue;
         };
+        if object.editor_hidden {
+            continue;
+        }
         let frame = object.frame;
         let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
         if frame.w.is_finite()

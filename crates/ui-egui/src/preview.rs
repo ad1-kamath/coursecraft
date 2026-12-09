@@ -295,8 +295,8 @@ fn first_course_start_slide(course: &Course) -> Option<String> {
     }
     course
         .scenes
-        .first()
-        .and_then(|scene| scene.start_slide_id())
+        .iter()
+        .find_map(|scene| scene.start_slide_id())
         .map(str::to_owned)
 }
 

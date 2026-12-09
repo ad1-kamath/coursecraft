@@ -779,18 +779,21 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
         for slide in &mut scene.slides {
             if slide.master.as_deref() == Some(id.as_str()) {
                 slide.master = None;
+                slide.hide_master_graphics = false;
             }
         }
     }
     for template in &mut s.course.templates {
         if template.master.as_deref() == Some(id.as_str()) {
             template.master = None;
+            template.hide_master_graphics = false;
         }
     }
     for bank in &mut s.course.banks {
         for slide in &mut bank.slides {
             if slide.master.as_deref() == Some(id.as_str()) {
                 slide.master = None;
+                slide.hide_master_graphics = false;
             }
         }
     }
@@ -824,13 +827,7 @@ pub(super) fn master_update(s: &mut Session, p: &Json) -> Result<Json> {
 pub(super) fn master_delete_unused(s: &mut Session, p: &Json) -> Result<Json> {
     let _ = p;
     let was_valid = s.is_playable();
-    let removed: Vec<String> = s
-        .course
-        .masters
-        .iter()
-        .filter(|master| !master.preserve && !s.course.master_used(&master.id))
-        .map(|master| master.id.clone())
-        .collect();
+    let removed: Vec<String> = s.course.unused_master_ids();
     if !removed.is_empty() {
         s.course
             .masters
@@ -1081,11 +1078,37 @@ pub(super) fn master_set_title_placeholder(s: &mut Session, p: &Json) -> Result<
         keep_valid(s, was_valid)?;
         return Ok(json!({ "id": id }));
     }
-    if let Some(master) = s.course.masters.get_mut(pos) {
+    let removed_ids: Vec<String> = {
+        let Some(master) = s.course.masters.get_mut(pos) else {
+            return Err(EngineError::NotFound(format!(
+                "master {mid:?} does not exist"
+            )));
+        };
+        let removed_ids: Vec<String> = master
+            .objects
+            .iter()
+            .filter(|object| object.placeholder == Some(PlaceholderKind::Title))
+            .map(|object| object.id.clone())
+            .collect();
         master
             .objects
             .retain(|object| object.placeholder != Some(PlaceholderKind::Title));
-    }
+        // Removing an object leaves no dangling group record or drop target
+        // behind, exactly as `object.delete` cleans up.
+        let _ = super::remove_empty_group_records(master);
+        for object in master.objects.iter_mut().chain(
+            master
+                .layers
+                .iter_mut()
+                .flat_map(|layer| layer.objects.iter_mut()),
+        ) {
+            if let Some(drag) = object.drag.as_mut() {
+                drag.targets.retain(|target| !removed_ids.contains(target));
+            }
+        }
+        removed_ids
+    };
+    let _ = removed_ids;
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": Option::<String>::None }))
 }
@@ -1133,10 +1156,10 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     })?;
     if s.course
         .play_slide(&sid)
-        .is_some_and(|slide| slide.object(&phid).is_some())
+        .is_some_and(|slide| slide.local_ids().any(|id| id == phid))
     {
         return Err(EngineError::Invalid(format!(
-            "slide {sid:?} already has an object {phid:?}"
+            "slide {sid:?} already has an object, layer or group {phid:?}"
         )));
     }
     // The placeholder's own text formatting, when it holds a text box.
@@ -1362,6 +1385,9 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
         .chain(banks)
     {
         if slides.iter().any(|id| id == &slide.id) {
+            if master.is_none() {
+                slide.hide_master_graphics = false;
+            }
             slide.master = master.clone();
         }
     }
@@ -1374,10 +1400,18 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
 /// Content stays the slide object's own (text, labels, sources, choices, table
 /// cells, path points and the like); only geometry (frame, rotation, flips)
 /// and appearance (opacity, shadow, glow, and the formatting fields handled
-/// below) come from the master. Returns `false` when the kinds differ, so a
+/// below) come from the master. Returns `false` when the kinds differ and
+/// the slide object is not a valid fill of a master placeholder, so a
 /// slide object that merely reuses a master id is left alone.
 fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
-    if std::mem::discriminant(&object.kind) != std::mem::discriminant(&master.kind) {
+    // A filled content placeholder may hold the other kind (a picture on a
+    // text-shaped master placeholder, or text on a picture one): it is
+    // still this object, so its shared geometry and appearance reset too.
+    let same_kind = std::mem::discriminant(&object.kind) == std::mem::discriminant(&master.kind);
+    let fills_placeholder = master
+        .placeholder
+        .is_some_and(|pk| pk.matches_kind(&object.kind));
+    if !same_kind && !fills_placeholder {
         return false;
     }
     object.frame = master.frame;
@@ -1390,6 +1424,8 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
     match (&mut object.kind, &master.kind) {
         (
             ObjectKind::Text {
+                text,
+                runs,
                 style,
                 autofit,
                 outline,
@@ -1411,6 +1447,12 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             outline.clone_from(m_outline);
             text_style.clone_from(m_text_style);
             *point_text = *m_point;
+            // Editor formatting lives in per-run overrides, not `style`:
+            // clear them so the master's formatting shows, keeping the
+            // text itself and any links.
+            if !runs.is_empty() {
+                *runs = coursecraft_course::clear_formatting_in_range(runs, text, (0, 0));
+            }
         }
         (
             ObjectKind::Shape {
@@ -1492,24 +1534,21 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
         }
         (
             ObjectKind::Icon {
-                style,
-                even_odd,
                 fill,
                 outline,
                 background,
                 ..
             },
             ObjectKind::Icon {
-                style: m_style,
-                even_odd: m_even_odd,
                 fill: m_fill,
                 outline: m_outline,
                 background: m_background,
                 ..
             },
         ) => {
-            *style = *m_style;
-            *even_odd = *m_even_odd;
+            // `name`, `style`, `path` and `even_odd` are one coupled glyph
+            // tuple (the winding rule belongs to the slide icon's own
+            // path); only pure appearance formatting resets.
             fill.clone_from(m_fill);
             outline.clone_from(m_outline);
             background.clone_from(m_background);
@@ -1585,16 +1624,16 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
 }
 
 /// Reset a slide to its master: the slide-level background override is
-/// cleared, and each base-layer object sharing an id with a master object
-/// gets the master's frame and formatting back while keeping its own
-/// content.
+/// cleared, hidden master graphics are unhidden again, and each base-layer
+/// object sharing an id with a master object gets the master's frame and
+/// formatting back while keeping its own content.
 ///
-/// CourseCraft has no placeholder objects linking a slide to its master:
-/// master objects are drawn under the slide, not copied onto it, so the
-/// only slide objects that can be "from the master" are id matches, and
-/// only when both objects have the same kind. Objects on slide layers,
-/// timing, states, triggers and everything else on the slide are untouched.
-/// One undo step; a slide with no master (or a missing one) is an error.
+/// Master objects are drawn under the slide, not copied onto it, so the
+/// only slide objects that can be "from the master" are id matches: the
+/// same kind, or a filled placeholder of the matching kind. Objects on
+/// slide layers, timing, states, triggers and everything else on the
+/// slide are untouched. One undo step; a slide with no master (or a
+/// missing one) is an error.
 pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "slide.reset_to_master";
     let was_valid = s.is_playable();
@@ -1617,6 +1656,10 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
     let slide = slide_mut(s, &sid)?;
     slide.background = None;
     slide.background_fill = None;
+    // Reset means "back to the layout": master graphics show again.
+    // (`keep_valid` re-runs the master media cue check for this slide, so
+    // unhiding past a cue limit is refused like any other invalid edit.)
+    slide.hide_master_graphics = false;
     let mut reset = 0usize;
     for object in &mut slide.objects {
         if let Some(master_object) = master.objects.iter().find(|m| m.id == object.id)

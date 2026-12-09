@@ -396,6 +396,10 @@ impl Audit<'_> {
     }
 
     fn check_object(&mut self, slide: &Slide, object: &Object, below: &[&Object]) {
+        // A master placeholder never draws and has no accessibility node.
+        if object.is_placeholder() {
+            return;
+        }
         if object.decorative {
             if needs_keyboard_access(slide, object) {
                 self.push(

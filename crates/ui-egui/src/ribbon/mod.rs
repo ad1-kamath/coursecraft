@@ -1122,11 +1122,20 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::StartSection => {
             crate::slides::slide_is_scene_start(&editor.session.course, &editor.selection.slide)
         }
-        UiAction::HideMasterGraphics => editor
-            .session
-            .course
-            .play_slide(&editor.selection.slide)
-            .is_some_and(|slide| slide.hide_master_graphics),
+        UiAction::HideMasterGraphics => {
+            !editor.ui.master_view
+                && editor
+                    .session
+                    .course
+                    .play_slide(&editor.selection.slide)
+                    .is_some_and(|slide| {
+                        slide.hide_master_graphics
+                            && slide
+                                .master
+                                .as_deref()
+                                .is_some_and(|id| editor.session.course.master(id).is_some())
+                    })
+        }
         UiAction::PreserveMaster => editor
             .session
             .course

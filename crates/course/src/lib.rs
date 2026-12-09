@@ -418,6 +418,48 @@ impl Course {
             .any(|slide| slide.master.as_deref() == Some(id))
     }
 
+    /// The masters nothing keeps: unpreserved, and not reached from any
+    /// preserved master, slide, bank slide or template — following each kept
+    /// master's own `master` link to a fixed point, so a chain or cycle of
+    /// unused masters all come back at once (in `masters` order).
+    #[must_use]
+    pub fn unused_master_ids(&self) -> Vec<String> {
+        let mut kept: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for master in &self.masters {
+            if master.preserve {
+                kept.insert(master.id.as_str());
+            }
+        }
+        for slide in self
+            .slides()
+            .chain(self.banks.iter().flat_map(|bank| bank.slides.iter()))
+            .chain(self.templates.iter())
+        {
+            if let Some(id) = slide.master.as_deref() {
+                kept.insert(id);
+            }
+        }
+        loop {
+            let mut grown = false;
+            for master in &self.masters {
+                if kept.contains(master.id.as_str())
+                    && let Some(parent) = master.master.as_deref()
+                    && kept.insert(parent)
+                {
+                    grown = true;
+                }
+            }
+            if !grown {
+                break;
+            }
+        }
+        self.masters
+            .iter()
+            .filter(|master| !master.preserve && !kept.contains(master.id.as_str()))
+            .map(|master| master.id.clone())
+            .collect()
+    }
+
     /// A reusable template by id.
     #[must_use]
     pub fn template(&self, id: &str) -> Option<&Slide> {
@@ -715,13 +757,14 @@ impl Course {
             })
     }
 
-    /// The slide the player opens on: `start_slide`, else the first scene's
-    /// start slide (its [`Scene::start_slide_id`]), else the first slide.
+    /// The slide the player opens on: `start_slide`, else the first
+    /// non-empty scene's start slide (its [`Scene::start_slide_id`]), else
+    /// the first slide.
     #[must_use]
     pub fn start_index(&self) -> Option<usize> {
         match &self.start_slide {
             Some(id) => self.slide_index(id),
-            None => match self.scenes.first().and_then(|scene| scene.start_slide_id()) {
+            None => match self.scenes.iter().find_map(|scene| scene.start_slide_id()) {
                 Some(id) => self.slide_index(id),
                 None => self.slides().next().map(|_| 0),
             },

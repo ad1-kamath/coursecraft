@@ -1644,10 +1644,14 @@ impl<'c> Player<'c> {
 
         if !base_held {
             let base_has_seekbar = show_seekbar && matches!(seek_target, SeekTarget::Base);
-            let master = slide
-                .master
-                .as_deref()
-                .and_then(|id| self.course.master(id));
+            let master = (!slide.hide_master_graphics)
+                .then(|| {
+                    slide
+                        .master
+                        .as_deref()
+                        .and_then(|id| self.course.master(id))
+                })
+                .flatten();
             if let Some(delta) = clock_next_wake(
                 self.st.base,
                 slide.duration_ms,
@@ -3035,7 +3039,7 @@ fn clock_next_wake(
         && let Some(master) = master
     {
         for obj in &master.objects {
-            if obj.start_state() == "hidden" {
+            if obj.is_placeholder() || obj.start_state() == "hidden" {
                 continue;
             }
             if let Some(wake) = inspect_anim(
@@ -3052,7 +3056,9 @@ fn clock_next_wake(
                 continue;
             }
             if !master.objects.iter().any(|o| {
-                o.group.as_deref() == Some(group.id.as_str()) && o.start_state() != "hidden"
+                !o.is_placeholder()
+                    && o.group.as_deref() == Some(group.id.as_str())
+                    && o.start_state() != "hidden"
             }) {
                 continue;
             }

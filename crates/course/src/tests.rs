@@ -307,6 +307,88 @@ fn scene_start_slide_defaults_to_first_slide_and_validates() {
 }
 
 #[test]
+fn empty_first_scene_does_not_hide_the_next_scenes_start_slide() {
+    // sc1 is empty (`scene.add` makes such scenes); the course start
+    // resolves through the first non-empty scene's start slide.
+    let c: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "empty-first",
+        "title": "Empty First",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            { "id": "sc1", "title": "Scene 1", "slides": [] },
+            { "id": "sc2", "title": "Scene 2", "start_slide": "s2", "slides": [
+                { "id": "s1", "title": "One", "duration_ms": 5000 },
+                { "id": "s2", "title": "Two", "duration_ms": 5000 }
+            ] }
+        ]
+    }))
+    .unwrap();
+    assert!(
+        c.validate()
+            .iter()
+            .all(|i| !matches!(i.severity, crate::Severity::Error)),
+        "{:?}",
+        c.validate()
+    );
+    assert_eq!(c.start_index(), Some(1));
+}
+
+#[test]
+fn master_placeholders_contribute_no_media_references() {
+    // A master Picture/Media placeholder carries an (empty) src on its
+    // underlying kind, but it never draws or plays: no media reference
+    // may be emitted for it, even with a non-empty src.
+    let c: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "ph-media",
+        "title": "Placeholders",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1", "title": "Master 1",
+            "objects": [
+                { "id": "ph_pic", "placeholder": "picture",
+                  "kind": { "type": "image", "src": "", "alt": "" },
+                  "frame": { "x": 0, "y": 0, "w": 100, "h": 100 } },
+                { "id": "ph_media", "placeholder": "media",
+                  "kind": { "type": "video", "src": "clip.mp4" },
+                  "frame": { "x": 0, "y": 120, "w": 100, "h": 100 } },
+                { "id": "ph_text", "placeholder": "text",
+                  "kind": { "type": "text", "text": "" },
+                  "frame": { "x": 0, "y": 240, "w": 100, "h": 60 } }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1", "title": "Scene 1",
+            "slides": [{ "id": "s1", "title": "One", "duration_ms": 5000, "master": "m1" }]
+        }]
+    }))
+    .unwrap();
+    assert!(
+        c.validate()
+            .iter()
+            .all(|i| !matches!(i.severity, crate::Severity::Error)),
+        "{:?}",
+        c.validate()
+    );
+    let refs = crate::media_references(&c);
+    assert!(
+        refs.iter().all(|r| !r.src.is_empty()),
+        "no empty-src media references: {refs:?}"
+    );
+    assert!(
+        refs.iter().all(|r| r.src != "clip.mp4"),
+        "placeholder src is never packaged: {refs:?}"
+    );
+    let mut visited: Vec<String> = Vec::new();
+    crate::visit_course_media(&c, crate::MediaScope::Publishable, &mut |r| {
+        visited.push(r.src.to_owned());
+    });
+    assert!(visited.iter().all(|src| !src.is_empty()), "{visited:?}");
+    assert!(!visited.iter().any(|src| src == "clip.mp4"), "{visited:?}");
+}
+
+#[test]
 fn catches_type_errors() {
     let e = mutate(|c| {
         let s = c.slide_mut("s-tabs").unwrap();

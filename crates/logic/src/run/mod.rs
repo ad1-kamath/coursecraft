@@ -791,8 +791,10 @@ impl<'c> Player<'c> {
     }
 
     /// The slide menu (`go_to`): refused while the menu is off on this slide
-    /// or the slide is locked there. The menu's scene entry lands on the
-    /// scene's start slide; a specific slide entry is unchanged.
+    /// or the slide is locked there. A menu row names a specific slide and
+    /// lands on that slide; the scene start slide applies only to entering
+    /// a scene from outside (a scene jump, Next across the boundary, course
+    /// start), never to a menu pick.
     fn go_to_from_menu(
         &mut self,
         slide: &str,
@@ -816,19 +818,7 @@ impl<'c> Player<'c> {
             warn(out, "that slide is locked in the slide menu");
             return;
         }
-        let resolved = self.menu_go_to_slide(slide);
-        if resolved != slide && !self.can_go_to(&resolved) {
-            if trace.is_some() {
-                self.trace_block(
-                    trace,
-                    Some(resolved.clone()),
-                    crate::BlockReason::NavDisabled,
-                );
-            }
-            warn(out, "that slide is locked in the slide menu");
-            return;
-        }
-        self.jump(&SlideTarget::Id(resolved), q, out);
+        self.jump(&SlideTarget::Id(slide.to_owned()), q, out);
     }
 
     fn evaluate_tracking(&mut self, out_start: usize, attempts_before: u32, out: &mut Vec<Effect>) {

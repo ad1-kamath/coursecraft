@@ -758,3 +758,267 @@ fn object_add_update_and_paste_refuse_placeholders_off_masters() {
     );
     assert!(s.course.is_playable());
 }
+
+#[test]
+fn content_placeholder_filled_with_a_picture_resets_to_the_master() {
+    let (mut s, used, _) = setup();
+    let ph = ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({
+            "master": used, "kind": "content", "id": "ph_content",
+            "frame": { "x": 100, "y": 100, "w": 200, "h": 120 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("placeholder id")
+        .to_owned();
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({
+            "slide": "slide1", "placeholder": ph,
+            "kind": { "type": "image", "src": "p.png", "alt": "Photo" }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.set_frame",
+        json!({
+            "slide": "slide1", "object": ph,
+            "frame": { "x": 500, "y": 400, "w": 90, "h": 60 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.set_rotation",
+        json!({ "slide": "slide1", "object": ph, "degrees": 30 }),
+    );
+    let result = ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    assert_eq!(result["reset"], json!(1));
+    let object = slide_object(&s, "slide1", &ph);
+    assert_eq!(object.frame.x, 100.0);
+    assert_eq!(object.frame.y, 100.0);
+    assert_eq!(object.frame.w, 200.0);
+    assert_eq!(object.rotation, 0.0);
+    match &object.kind {
+        ObjectKind::Image { src, alt, .. } => {
+            assert_eq!(src, "p.png", "reset keeps the filled picture");
+            assert_eq!(alt, "Photo");
+        }
+        other => panic!("filled kind is {other:?}"),
+    }
+}
+
+fn push_master(s: &mut Session, from: &str, id: &str, parent: Option<&str>) {
+    let mut m = master(s, from).clone();
+    m.id = id.into();
+    m.title = id.into();
+    m.master = parent.map(str::to_owned);
+    m.objects.clear();
+    m.triggers.clear();
+    m.layers.clear();
+    m.groups.clear();
+    m.question = None;
+    m.preserve = false;
+    s.course.masters.push(m);
+}
+
+#[test]
+fn delete_unused_removes_chains_and_cycles_in_one_step() {
+    let (mut s, used, unused) = setup();
+    // m2 hangs off m1; m3 references itself. None is used or preserved.
+    push_master(&mut s, &used, "m1x", None);
+    push_master(&mut s, &used, "m2x", Some("m1x"));
+    push_master(&mut s, &used, "m3x", Some("m3x"));
+    let before = s.course.clone();
+    let removed = ok(&mut s, "master.delete_unused", json!({}))["removed"]
+        .as_array()
+        .expect("removed list")
+        .clone();
+    for id in ["m1x", "m2x", "m3x", unused.as_str()] {
+        assert!(
+            removed.iter().any(|r| r == id),
+            "{id} removed in the same run: {removed:?}"
+        );
+        assert!(s.course.master(id).is_none(), "{id} is gone");
+    }
+    assert!(s.course.master(&used).is_some());
+    s.undo().unwrap();
+    assert_eq!(s.course, before, "one undo restores every removed master");
+
+    // Preserving the child keeps its parent (the fixed point walks up).
+    ok(
+        &mut s,
+        "master.update",
+        json!({ "master": "m2x", "preserve": true }),
+    );
+    ok(&mut s, "master.delete_unused", json!({}));
+    assert!(s.course.master("m2x").is_some());
+    assert!(
+        s.course.master("m1x").is_some(),
+        "parent of a kept master is kept"
+    );
+    assert!(
+        s.course.master("m3x").is_none(),
+        "the self-cycle still goes"
+    );
+}
+
+#[test]
+fn fill_placeholder_refuses_a_layer_id_clash() {
+    let (mut s, used, _) = setup();
+    let ph = styled_text_placeholder(&mut s, &used);
+    let layer_id = ok(
+        &mut s,
+        "layer.add",
+        json!({ "slide": "slide1", "name": "Clash" }),
+    )["id"]
+        .as_str()
+        .expect("layer id")
+        .to_owned();
+    s.course
+        .slide_mut("slide1")
+        .expect("slide1")
+        .layers
+        .iter_mut()
+        .find(|l| l.id == layer_id)
+        .expect("layer")
+        .id = ph.clone();
+    let before = s.course.clone();
+    let e = err(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({ "slide": "slide1", "placeholder": ph }),
+    );
+    assert!(
+        matches!(e, crate::EngineError::Invalid(_)),
+        "layer clash is invalid, not a panic: {e}"
+    );
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn disabling_the_title_placeholder_cleans_up_groups_and_drag_targets() {
+    let (mut s, used, _) = setup();
+    let title_id = ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": used, "enabled": true }),
+    )["id"]
+        .as_str()
+        .expect("title id")
+        .to_owned();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": used, "id": "mate",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 10, "y": 10, "w": 80, "h": 40 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.group",
+        json!({ "slide": used, "objects": [title_id.clone(), "mate"] }),
+    );
+    ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": used, "enabled": false }),
+    );
+    let m = master(&s, &used);
+    assert!(
+        m.objects
+            .iter()
+            .all(|o| o.placeholder != Some(PlaceholderKind::Title)),
+        "title placeholder removed"
+    );
+    assert!(
+        m.groups.is_empty(),
+        "the emptied group record is gone: {:?}",
+        m.groups
+    );
+    assert!(
+        m.objects.iter().all(|o| o.group.is_none()),
+        "the surviving member is ungrouped"
+    );
+    assert!(s.course.is_playable(), "course still validates");
+
+    // A drop target naming the title placeholder is stripped too.
+    let (mut s, used, _) = setup();
+    let title_id = ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": used, "enabled": true }),
+    )["id"]
+        .as_str()
+        .expect("title id")
+        .to_owned();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": used, "id": "draggy",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 10, "y": 10, "w": 80, "h": 40 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.set_drag",
+        json!({
+            "slide": used, "object": "draggy",
+            "drag": { "targets": [title_id.clone()], "snap": true, "return_on_miss": true }
+        }),
+    );
+    ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": used, "enabled": false }),
+    );
+    let m = master(&s, &used);
+    let draggy = m.objects.iter().find(|o| o.id == "draggy").expect("draggy");
+    assert!(
+        draggy
+            .drag
+            .as_ref()
+            .is_none_or(|d| !d.targets.contains(&title_id)),
+        "drag targets no longer name the removed placeholder"
+    );
+    assert!(s.course.is_playable(), "course still validates");
+}
+
+#[test]
+fn duplicating_a_title_placeholder_on_a_master_is_refused() {
+    let (mut s, used, _) = setup();
+    let title_id = ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": used, "enabled": true }),
+    )["id"]
+        .as_str()
+        .expect("title id")
+        .to_owned();
+    let before = s.course.clone();
+    err(
+        &mut s,
+        "object.duplicate",
+        json!({ "slide": used, "object": title_id }),
+    );
+    assert_eq!(s.course, before);
+
+    // Also refused when the course is already invalid elsewhere
+    // (`keep_valid` alone would let the second title through).
+    s.course.slide_mut("slide1").expect("slide1").duration_ms = u32::MAX;
+    err(
+        &mut s,
+        "object.duplicate",
+        json!({ "slide": used, "object": title_id }),
+    );
+}

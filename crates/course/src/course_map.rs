@@ -146,7 +146,10 @@ fn build_map_edges(course: &Course) -> (Vec<String>, Vec<MapEdge>) {
             .map(|edge| (edge.from.clone(), edge.to.clone()))
             .collect();
         for (index, slide) in course.slides().enumerate() {
-            let Some(next) = play_ids.get(index.saturating_add(1)) else {
+            // Next crossing into another scene lands on that scene's start
+            // slide, exactly as `resolve_target` (and the player) resolves
+            // an explicit Next jump.
+            let Some(next) = resolve_target(course, index, &SlideTarget::Next) else {
                 continue;
             };
             let covered = covered.contains(&(slide.id.clone(), next.clone()));
@@ -154,7 +157,7 @@ fn build_map_edges(course: &Course) -> (Vec<String>, Vec<MapEdge>) {
             if !covered && nav {
                 edges.push(MapEdge {
                     from: slide.id.clone(),
-                    to: next.clone(),
+                    to: next,
                     kind: MapEdgeKind::Next,
                     via: "player_next".to_owned(),
                     condition: None,
@@ -1240,6 +1243,96 @@ mod tests {
             map.scenes[0].slides.iter().all(|s| !s.unreachable),
             "all linked slides should be reachable: {:?}",
             map.scenes[0].slides
+        );
+    }
+
+    #[test]
+    fn player_next_edge_lands_on_the_next_scenes_start_slide() {
+        // sc2 starts at s3; s2 itself hides navigation, so the only way
+        // in is Next from s1 — which must land on s3, not s2.
+        let c = course(
+            r##"{
+            "schema_version": 1, "id": "map-start", "title": "Map Start",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [
+              { "id": "sc1", "title": "Scene 1", "slides": [
+                { "id": "s1", "title": "One", "duration_ms": 5000 }
+              ] },
+              { "id": "sc2", "title": "Scene 2", "start_slide": "s3", "slides": [
+                { "id": "s2", "title": "Two", "duration_ms": 5000,
+                  "player": { "show_nav": false } },
+                { "id": "s3", "title": "Three", "duration_ms": 5000 }
+              ] }
+            ]
+        }"##,
+        );
+        let map = course_map(&c);
+        let got = edges(&map);
+        assert!(
+            got.contains(&(
+                "s1".into(),
+                "s3".into(),
+                MapEdgeKind::Next,
+                "player_next".into()
+            )),
+            "{got:?}"
+        );
+        assert!(
+            !got.iter().any(|(from, to, kind, _)| {
+                from == "s1" && to == "s2" && *kind == MapEdgeKind::Next
+            }),
+            "{got:?}"
+        );
+        let by_id: std::collections::HashMap<&str, bool> = map
+            .scenes
+            .iter()
+            .flat_map(|scene| scene.slides.iter())
+            .map(|slide| (slide.id.as_str(), slide.unreachable))
+            .collect();
+        assert_eq!(by_id.get("s3"), Some(&false), "s3 is where Next lands");
+        assert_eq!(by_id.get("s2"), Some(&true), "s2 is skipped by Next");
+
+        // With an explicit Next jump on s1 the trigger edge covers the
+        // landing slide, so no player_next edge is emitted at all.
+        let c = course(
+            r##"{
+            "schema_version": 1, "id": "map-start2", "title": "Map Start 2",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [
+              { "id": "sc1", "title": "Scene 1", "slides": [
+                { "id": "s1", "title": "One", "duration_ms": 5000,
+                  "objects": [
+                    { "id": "btn", "kind": { "type": "button", "label": "Go" },
+                      "frame": { "x": 0, "y": 0, "w": 100, "h": 40 } }
+                  ],
+                  "triggers": [
+                    { "when": { "event": "click", "object": "btn" },
+                      "action": { "action": "jump_to_slide", "target": "next" } }
+                  ] }
+              ] },
+              { "id": "sc2", "title": "Scene 2", "start_slide": "s3", "slides": [
+                { "id": "s2", "title": "Two", "duration_ms": 5000 },
+                { "id": "s3", "title": "Three", "duration_ms": 5000 }
+              ] }
+            ]
+        }"##,
+        );
+        let map = course_map(&c);
+        let got = edges(&map);
+        assert!(
+            got.contains(&(
+                "s1".into(),
+                "s3".into(),
+                MapEdgeKind::Jump,
+                "button:btn".into()
+            )),
+            "{got:?}"
+        );
+        assert!(
+            !got.iter().any(|(from, _, kind, via)| {
+                from == "s1" && *kind == MapEdgeKind::Next && via == "player_next"
+            }),
+            "no spurious player_next edge from s1: {got:?}"
         );
     }
 }
