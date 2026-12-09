@@ -326,6 +326,24 @@ fn slide_dialog_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Reset Slide needs a play slide with a master that exists, outside Master
+/// View and state editing.
+fn reset_slide_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else if let Some(slide) = editor.session.course.play_slide(&editor.selection.slide) {
+        match slide.master.as_deref() {
+            Some(master) if editor.session.course.master(master).is_some() => Ok(()),
+            Some(_) => Err("This slide's master does not exist"),
+            None => Err("This slide has no master"),
+        }
+    } else {
+        Err("Select a slide first")
+    }
+}
+
 /// Help › Copy System Info needs the desktop host, which reads the graphics adapter.
 fn system_info_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.automation_available && !cfg!(target_arch = "wasm32") {
@@ -438,6 +456,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
                 Err("Select a slide first")
             }
         }
+        UiAction::ResetSlideToMaster => reset_slide_available(editor),
         UiAction::Arrange => {
             if state {
                 // Order and alignment are shared across all states (`N95`).
@@ -716,6 +735,10 @@ fn run_ui(
         UiAction::DuplicateSlide => {
             let slide = editor.selection.slide.clone();
             editor.run("slide.duplicate", json!({ "slide": slide }));
+        }
+        UiAction::ResetSlideToMaster => {
+            let slide = editor.selection.slide.clone();
+            editor.run("slide.reset_to_master", json!({ "slide": slide }));
         }
         UiAction::NarrationFromText => editor.open_speech_dialog(),
         UiAction::FindReplace => crate::find::open(editor),

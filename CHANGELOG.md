@@ -11,6 +11,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Animations › Path Options: Relative, Orient to Path, Reverse and Play Back to Start for the selected object's motion path, from the ribbon.
 - Course Map: zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards with Collapse All and Expand All, and lines between scenes where a jump or Next leaves one.
 - Animation and Transition settings panels: the ↘ on the Animations groups and on Transitions › Timing opens them, docked or floating, and View › Panels lists them.
+- Reset slide to master: Course Map › Reset and the navigator's **Reset slide** put a slide back to its master — objects sharing a master object's id get their master frame and formatting back (their own text and content stay) and the slide's background override is cleared, in one undo step. Disabled with a reason when the slide has no master.
 
 **Preview and player customisation**
 - Preview device sizes and orientations: switch between Desktop, Tablet (landscape/portrait), and Phone (landscape/portrait) with Rotate (remembered in preferences); responsive player layout falls back to Classic on phones.

@@ -295,6 +295,7 @@ slide.remove_cue     -                        -          {"slide": id, "layer"?:
 master.add           -                        -          {"title"?: string}
 master.delete        -                        -          {"master": id}
 slide.set_master     -                        -          {"slides": id[], "master": id|null}
+slide.reset_to_master -                        -          {"slide": id}
 bank.create          -                        -          {"title"?: string}
 bank.update          -                        -          {"bank": id, "title"?: string}
 bank.delete          -                        -          {"bank": id}

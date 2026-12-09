@@ -249,6 +249,7 @@ struct SlideSummary {
     id: String,
     title: String,
     is_question: bool,
+    has_master: bool,
 }
 
 struct SceneSummary {
@@ -300,6 +301,10 @@ impl NavigatorIndex {
                             id: slide.id.clone(),
                             title: slide.title.clone(),
                             is_question: slide.question.is_some(),
+                            has_master: slide
+                                .master
+                                .as_deref()
+                                .is_some_and(|m| course.master(m).is_some()),
                         })
                         .collect(),
                 })
@@ -1455,6 +1460,7 @@ fn show_slide_menu_items(
     multi_move: Option<(bool, bool)>,
     can_paste: bool,
     has_question: bool,
+    has_master: bool,
     banks: &[(String, String)],
     action_to_run: &mut Option<(&'static str, Json)>,
     slide_action: &mut Option<SlideMenuAction>,
@@ -1503,6 +1509,17 @@ fn show_slide_menu_items(
     .clicked()
     {
         *slide_action = Some(SlideMenuAction::Rename(slide_id.to_owned()));
+        ui.close();
+    }
+    if ui
+        .add_enabled(has_master, egui::Button::new(crate::tl!("Reset slide")))
+        .on_disabled_hover_text(crate::tl!("This slide has no master"))
+        .clicked()
+    {
+        *action_to_run = Some((
+            "slide.reset_to_master",
+            serde_json::json!({ "slide": slide_id }),
+        ));
         ui.close();
     }
     ui.separator();
@@ -2182,6 +2199,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     multi_move,
                     can_paste,
                     slide.is_question,
+                    slide.has_master,
                     &nav.bank_menu,
                     &mut action_to_run,
                     &mut slide_action,
@@ -2301,6 +2319,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         multi_move,
                         can_paste,
                         slide.is_question,
+                        slide.has_master,
                         &nav.bank_menu,
                         &mut action_to_run,
                         &mut slide_action,
@@ -2354,6 +2373,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         multi_move,
                         can_paste,
                         slide.is_question,
+                        slide.has_master,
                         &nav.bank_menu,
                         &mut action_to_run,
                         &mut slide_action,

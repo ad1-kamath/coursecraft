@@ -255,6 +255,117 @@ fn add_motion_path_needs_an_object() {
     assert_eq!(state, Err("Select an object first".to_owned()));
 }
 
+/// A master with a `title` object and `s-intro` using it (with its own
+/// background override), selected in the Course Map.
+fn harness_with_resettable_slide() -> TestHarness {
+    let mut h = harness_with_ribbon();
+    let master = h
+        .editor
+        .run("master.add", serde_json::json!({ "title": "Brand" }))
+        .expect("master.add")["id"]
+        .as_str()
+        .expect("master id")
+        .to_owned();
+    h.editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": master, "id": "title",
+                "kind": { "type": "text", "text": "Master placeholder",
+                          "style": { "size": 32 } },
+                "frame": { "x": 40, "y": 30, "w": 500, "h": 80 }
+            }),
+        )
+        .expect("master object");
+    h.editor
+        .run(
+            "slide.set_master",
+            serde_json::json!({ "slides": ["s-intro"], "master": master }),
+        )
+        .expect("set_master");
+    h.editor
+        .run(
+            "slide.set_background",
+            serde_json::json!({ "slide": "s-intro", "background": "#ABCDEF" }),
+        )
+        .expect("set_background");
+    h.editor.selection.slide = "s-intro".to_owned();
+    h.editor.ui.story_view = true;
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+    h
+}
+
+#[test]
+fn reset_button_in_course_map_restores_the_slide_to_its_master() {
+    let mut h = harness_with_resettable_slide();
+    let state = super::availability(
+        &h.editor,
+        Action::Ui(spec::UiAction::ResetSlideToMaster),
+        None,
+    );
+    assert_eq!(state, Ok(()));
+
+    let ribbon = h.editor.ui.ribbon.rect;
+    let pos = h
+        .find_text_in("Reset", ribbon)
+        .expect("Reset in the Course Map ribbon");
+    h.click_at(pos);
+    h.idle_frame();
+
+    let slide = h.editor.session.course.slide("s-intro").expect("s-intro");
+    assert_eq!(slide.background, None, "background override cleared");
+    let (title, _) = slide.object("title").expect("title object");
+    assert_eq!(
+        title.frame,
+        coursecraft_course::Rect {
+            x: 40.0,
+            y: 30.0,
+            w: 500.0,
+            h: 80.0
+        },
+        "master frame restored"
+    );
+    match &title.kind {
+        coursecraft_course::ObjectKind::Text { text, style, .. } => {
+            assert_eq!(text, "Workplace Safety Basics", "slide text kept");
+            assert_eq!(style.size, 32.0, "master formatting restored");
+        }
+        other => panic!("title is not text: {other:?}"),
+    }
+}
+
+#[test]
+fn reset_button_without_a_master_is_disabled_with_a_reason() {
+    let mut h = harness_with_ribbon();
+    h.editor
+        .run(
+            "slide.set_background",
+            serde_json::json!({ "slide": "s-intro", "background": "#ABCDEF" }),
+        )
+        .expect("set_background");
+    h.editor.selection.slide = "s-intro".to_owned();
+    h.editor.ui.story_view = true;
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+
+    let state = super::availability(
+        &h.editor,
+        Action::Ui(spec::UiAction::ResetSlideToMaster),
+        None,
+    );
+    assert_eq!(state, Err("This slide has no master".to_owned()));
+
+    let ribbon = h.editor.ui.ribbon.rect;
+    let pos = h
+        .find_text_in("Reset", ribbon)
+        .expect("Reset in the Course Map ribbon");
+    let before = h.editor.session.course.clone();
+    h.click_at(pos);
+    h.idle_frame();
+    assert_eq!(h.editor.session.course, before, "a disabled Reset ran");
+}
+
 #[test]
 fn double_clicking_the_open_tab_collapses_the_ribbon() {
     let mut h = harness_with_ribbon();

@@ -231,6 +231,8 @@ pub enum UiAction {
     NewSlide,
     NewScene,
     DuplicateSlide,
+    /// Reset the current slide to its master (`slide.reset_to_master`).
+    ResetSlideToMaster,
     NarrationFromText,
     FindReplace,
     SelectAll,
@@ -1184,12 +1186,18 @@ const HOME_MAP: &[Group] = &[
                 SmallSplit,
                 NotYet(WIRING_SLIDE),
             ),
-            item(
-                "map.reset",
-                "Reset",
-                Icon::ArrowCounterClockwise,
-                Small,
-                NotYet("resetting a slide to its layout"),
+            helped(
+                item(
+                    "map.reset",
+                    "Reset",
+                    Icon::ArrowCounterClockwise,
+                    Small,
+                    Ui(UiAction::ResetSlideToMaster),
+                ),
+                "Put this slide back to its master: objects sharing a master \
+                 object's id get their master frame and formatting back \
+                 (their content stays), and the slide's background override \
+                 is cleared.",
             ),
             item(
                 "map.duplicate",

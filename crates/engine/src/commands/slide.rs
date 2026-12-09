@@ -719,6 +719,266 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+/// Restore one base-layer slide object from the master object sharing its id.
+///
+/// Content stays the slide object's own (text, labels, sources, choices, table
+/// cells, path points and the like); only geometry (frame, rotation, flips)
+/// and appearance (opacity, shadow, glow, and the formatting fields handled
+/// below) come from the master. Returns `false` when the kinds differ, so a
+/// slide object that merely reuses a master id is left alone.
+fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
+    if std::mem::discriminant(&object.kind) != std::mem::discriminant(&master.kind) {
+        return false;
+    }
+    object.frame = master.frame;
+    object.rotation = master.rotation;
+    object.flip_h = master.flip_h;
+    object.flip_v = master.flip_v;
+    object.opacity = master.opacity;
+    object.shadow.clone_from(&master.shadow);
+    object.glow.clone_from(&master.glow);
+    match (&mut object.kind, &master.kind) {
+        (
+            ObjectKind::Text {
+                style,
+                autofit,
+                outline,
+                text_style,
+                point_text,
+                ..
+            },
+            ObjectKind::Text {
+                style: m_style,
+                autofit: m_autofit,
+                outline: m_outline,
+                text_style: m_text_style,
+                point_text: m_point,
+                ..
+            },
+        ) => {
+            style.clone_from(m_style);
+            *autofit = *m_autofit;
+            outline.clone_from(m_outline);
+            text_style.clone_from(m_text_style);
+            *point_text = *m_point;
+        }
+        (
+            ObjectKind::Shape {
+                shape,
+                fill,
+                fill_style,
+                outline,
+                adjust,
+                ..
+            },
+            ObjectKind::Shape {
+                shape: m_shape,
+                fill: m_fill,
+                fill_style: m_fill_style,
+                outline: m_outline,
+                adjust: m_adjust,
+                ..
+            },
+        ) => {
+            *shape = *m_shape;
+            fill.clone_from(m_fill);
+            fill_style.clone_from(m_fill_style);
+            outline.clone_from(m_outline);
+            adjust.clone_from(m_adjust);
+        }
+        (
+            ObjectKind::Button {
+                fill,
+                fill_style,
+                style,
+                icon,
+                ..
+            },
+            ObjectKind::Button {
+                fill: m_fill,
+                fill_style: m_fill_style,
+                style: m_style,
+                icon: m_icon,
+                ..
+            },
+        ) => {
+            fill.clone_from(m_fill);
+            fill_style.clone_from(m_fill_style);
+            style.clone_from(m_style);
+            icon.clone_from(m_icon);
+        }
+        (
+            ObjectKind::Image {
+                crop,
+                outline,
+                shape,
+                adjust,
+                reflection,
+                soft_edge,
+                zoomable,
+                frame,
+                ..
+            },
+            ObjectKind::Image {
+                crop: m_crop,
+                outline: m_outline,
+                shape: m_shape,
+                adjust: m_adjust,
+                reflection: m_reflection,
+                soft_edge: m_soft_edge,
+                zoomable: m_zoomable,
+                frame: m_frame,
+                ..
+            },
+        ) => {
+            crop.clone_from(m_crop);
+            outline.clone_from(m_outline);
+            shape.clone_from(m_shape);
+            adjust.clone_from(m_adjust);
+            reflection.clone_from(m_reflection);
+            soft_edge.clone_from(m_soft_edge);
+            *zoomable = *m_zoomable;
+            frame.clone_from(m_frame);
+        }
+        (
+            ObjectKind::Icon {
+                style,
+                even_odd,
+                fill,
+                outline,
+                background,
+                ..
+            },
+            ObjectKind::Icon {
+                style: m_style,
+                even_odd: m_even_odd,
+                fill: m_fill,
+                outline: m_outline,
+                background: m_background,
+                ..
+            },
+        ) => {
+            *style = *m_style;
+            *even_odd = *m_even_odd;
+            fill.clone_from(m_fill);
+            outline.clone_from(m_outline);
+            background.clone_from(m_background);
+        }
+        (
+            ObjectKind::Marker { icon, color, .. },
+            ObjectKind::Marker {
+                icon: m_icon,
+                color: m_color,
+                ..
+            },
+        ) => {
+            *icon = *m_icon;
+            color.clone_from(m_color);
+        }
+        (
+            ObjectKind::Timer { format, style, .. },
+            ObjectKind::Timer {
+                format: m_format,
+                style: m_style,
+                ..
+            },
+        ) => {
+            *format = *m_format;
+            style.clone_from(m_style);
+        }
+        (
+            ObjectKind::ProgressMeter {
+                style, show_value, ..
+            },
+            ObjectKind::ProgressMeter {
+                style: m_style,
+                show_value: m_show,
+                ..
+            },
+        ) => {
+            *style = *m_style;
+            *show_value = *m_show;
+        }
+        (
+            ObjectKind::Table {
+                borders,
+                header_row,
+                banded_rows,
+                style,
+                ..
+            },
+            ObjectKind::Table {
+                borders: m_borders,
+                header_row: m_header,
+                banded_rows: m_banded,
+                style: m_style,
+                ..
+            },
+        ) => {
+            borders.clone_from(m_borders);
+            *header_row = *m_header;
+            *banded_rows = *m_banded;
+            style.clone_from(m_style);
+        }
+        (ObjectKind::Path { path }, ObjectKind::Path { path: m }) => {
+            path.style.clone_from(&m.style);
+            path.closed = m.closed;
+            path.fill.clone_from(&m.fill);
+            path.fill_style.clone_from(&m.fill_style);
+            path.outline.clone_from(&m.outline);
+            path.start_end = m.start_end;
+            path.end_end = m.end_end;
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Reset a slide to its master: the slide-level background override is
+/// cleared, and each base-layer object sharing an id with a master object
+/// gets the master's frame and formatting back while keeping its own
+/// content.
+///
+/// CourseCraft has no placeholder objects linking a slide to its master:
+/// master objects are drawn under the slide, not copied onto it, so the
+/// only slide objects that can be "from the master" are id matches, and
+/// only when both objects have the same kind. Objects on slide layers,
+/// timing, states, triggers and everything else on the slide are untouched.
+/// One undo step; a slide with no master (or a missing one) is an error.
+pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "slide.reset_to_master";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let master_id = {
+        let slide = s
+            .course
+            .play_slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        slide
+            .master
+            .clone()
+            .ok_or_else(|| EngineError::Invalid(format!("slide {sid:?} has no master")))?
+    };
+    let master = s
+        .course
+        .master(&master_id)
+        .cloned()
+        .ok_or_else(|| EngineError::NotFound(format!("master {master_id:?} does not exist")))?;
+    let slide = slide_mut(s, &sid)?;
+    slide.background = None;
+    slide.background_fill = None;
+    let mut reset = 0usize;
+    for object in &mut slide.objects {
+        if let Some(master_object) = master.objects.iter().find(|m| m.id == object.id)
+            && reset_object_to_master(object, master_object)
+        {
+            reset = reset.saturating_add(1);
+        }
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "master": master_id, "reset": reset }))
+}
+
 // ---------------------------------------------------------------- banks and draws
 
 fn bank_mut<'a>(s: &'a mut Session, id: &str) -> Result<&'a mut QuestionBank> {
