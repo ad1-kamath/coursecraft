@@ -37,6 +37,7 @@ pub mod coach;
 pub(crate) mod command_search;
 pub mod connect_agent;
 mod content_region;
+pub mod convert_question;
 pub mod course_map;
 pub mod course_map_view;
 pub mod course_report_ui;
@@ -302,6 +303,8 @@ mod m39_l_triggers_layers_tests;
 mod m39_p_paste_focus_tests;
 #[cfg(test)]
 mod m39_t_text_tests;
+#[cfg(test)]
+mod m41_convert_tests;
 #[cfg(test)]
 mod m41_cursor_tests;
 #[cfg(test)]
@@ -4632,6 +4635,9 @@ impl Editor {
 
         // Insert ▸ Mouse dialog.
         cursor_dialog::show_cursor_window(self, ui.ctx(), &mut requests);
+
+        // Insert ▸ Convert to Custom Question dialog.
+        convert_question::show_dialog(self, ui.ctx());
 
         // Insert ▸ Symbol and Reference windows.
         insert_text::show_symbol_window(self, ui.ctx());

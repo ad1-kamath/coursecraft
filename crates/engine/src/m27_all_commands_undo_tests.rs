@@ -247,6 +247,21 @@ fn fixture_for(id: &str) -> Session {
         // Start with an empty history, as the other cases do.
         s = Session::new(s.course.clone());
     }
+    if id == "question.convert_slide" {
+        for (i, label) in ["First", "Second"].into_iter().enumerate() {
+            s.execute(
+                "object.add",
+                &json!({
+                    "slide": "slide2",
+                    "id": format!("conv{i}"),
+                    "kind": { "type": "text", "text": label },
+                    "frame": { "x": 100, "y": 100 + 100 * i, "w": 300, "h": 60 }
+                }),
+            )
+            .expect("answer object");
+        }
+        s = Session::new(s.course.clone());
+    }
     s
 }
 
@@ -1878,6 +1893,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide2", "kind": "tabs" }),
         ),
         ("question.insert", json!({ "slide": "slide2" })),
+        (
+            "question.convert_slide",
+            json!({ "slide": "slide2", "type": "pick_one", "answers": ["conv0", "conv1"], "correct": ["conv1"] }),
+        ),
         ("results.insert", json!({ "after": "slide1" })),
         ("certificate.insert", json!({ "after": "slide1" })),
         (

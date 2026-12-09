@@ -24,6 +24,7 @@ use object::{all_group_ids, find_object_mut, objects_param, remove_empty_group_r
 mod object_states;
 use object_states::remove_dangling_triggers;
 mod question;
+mod question_convert;
 mod state_checks;
 use question::{
     add_feedback_layers, add_finish_button, add_submit_button, default_multiple_choice_question,
@@ -2228,6 +2229,17 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::SingleSlide,
         slide_validation: false,
         run: question::question_insert,
+    },
+    Command {
+        id: "question.convert_slide",
+        label: "Convert to custom question",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "type": "pick_one"|"pick_many"|"drag_drop"|"hotspot"|"text_entry"|"custom", "prompt"?: string, "prompt_object"?: id, "answers"?: [id], "correct"?: [id], "items"?: [{"item": id, "target": id}], "targets"?: [id], "picture"?: id, "input"?: id, "accepted"?: [string], "case_sensitive"?: bool, "condition"?: Condition, "feedback"?: bool, "submit_button"?: bool}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: false,
+        run: question_convert::question_convert_slide,
     },
     Command {
         id: "results.insert",

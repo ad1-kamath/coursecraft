@@ -554,6 +554,8 @@ pub struct CourseUiState {
     pub show_web_window: bool,
     /// Insert ▸ Mouse window (per-slide cursor) and its hotspot edit state.
     pub show_cursor_window: bool,
+    /// Insert ▸ Convert to Custom Question: the picks so far while the dialog is open.
+    pub convert_dialog: Option<crate::convert_question::ConvertDialogState>,
     pub cursor_dialog: crate::cursor_dialog::CursorDialogState,
     /// Pending folder awaiting an entry HTML file choice in the web insert dialog.
     pub web_pending_folder: Option<PendingWebFolder>,
@@ -760,6 +762,7 @@ impl Default for CourseUiState {
             interaction_gallery_rects: Vec::new(),
             show_web_window: false,
             show_cursor_window: false,
+            convert_dialog: None,
             cursor_dialog: crate::cursor_dialog::CursorDialogState::default(),
             web_pending_folder: None,
             insert_text: insert_text::InsertTextState::default(),

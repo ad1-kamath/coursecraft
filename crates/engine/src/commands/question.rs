@@ -259,7 +259,7 @@ pub(super) fn question_add_try_again_layer(s: &mut Session, p: &Json) -> Result<
 
 /// The condition a new freeform question starts with: the first user variable
 /// (if any) compared with zero, else the built-in score percent.
-fn freeform_default_condition(course: &Course) -> Condition {
+pub(super) fn freeform_default_condition(course: &Course) -> Condition {
     match course.variables.first() {
         Some(v) => match &v.value {
             Value::Bool(_) => Condition::Compare {
