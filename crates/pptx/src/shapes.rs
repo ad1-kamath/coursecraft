@@ -401,6 +401,7 @@ fn push_path_object(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     id
 }
@@ -1128,6 +1129,7 @@ pub(crate) fn process_shape(
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             });
         }
         (Some(sk), Some(fill)) => {
@@ -1190,6 +1192,7 @@ pub(crate) fn process_shape(
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             });
         }
         (Some(sk), None) => {
@@ -1242,6 +1245,7 @@ pub(crate) fn process_shape(
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
             } else {
                 // Non-rectangle shape (roundRect, ellipse) defaults to #D9D9D9
@@ -1302,6 +1306,7 @@ pub(crate) fn process_shape(
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
             }
         }
@@ -1354,6 +1359,7 @@ pub(crate) fn process_shape(
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 });
             }
         }

@@ -103,6 +103,7 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     slide.triggers.push(Trigger {
         action: Action::SubmitResults,
@@ -179,6 +180,7 @@ fn add_try_again_layer(slide: &mut Slide, theme: &Theme, slide_size: Size) -> St
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         },
         results_button(
             button_id.clone(),

@@ -2751,6 +2751,7 @@ fn describe_covers_all_action_and_event_variants() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "s1".to_owned(),
         uid: String::new(),
@@ -2795,6 +2796,7 @@ fn describe_covers_all_action_and_event_variants() {
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             },
             Object {
                 button_set: None,
@@ -2833,6 +2835,7 @@ fn describe_covers_all_action_and_event_variants() {
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             },
         ],
         layers: Vec::new(),
@@ -9198,6 +9201,7 @@ fn image_object(src: &str) -> Object {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -9252,6 +9256,7 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
 
     let mut harness = TestHarness::new(course);

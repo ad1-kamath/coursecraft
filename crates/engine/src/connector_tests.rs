@@ -666,6 +666,7 @@ fn big_slide_reroutes_quickly() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
     }
     for index in 0..200usize {
@@ -723,6 +724,7 @@ fn big_slide_reroutes_quickly() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         };
         slide.objects.push(connector);
     }

@@ -44,8 +44,9 @@ use self::inline_edit::{
 };
 use self::overlays::{
     draw_connector_sites, draw_crop_overlay, draw_draw_preview, draw_empty_slide_hint,
-    draw_handles_and_outline, draw_hotspot_regions, draw_marquee, draw_placement_preview,
-    draw_snap_guides, draw_spotlight_outlines, show_edit_state_banner, show_layer_bar,
+    draw_handles_and_outline, draw_hotspot_regions, draw_marquee, draw_placeholder_choice,
+    draw_placeholder_hints, draw_placement_preview, draw_snap_guides, draw_spotlight_outlines,
+    show_edit_state_banner, show_layer_bar,
 };
 use self::path_edit::process_draw_tool;
 use crate::{Editor, PlacementTool};
@@ -1129,6 +1130,11 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 slide_bg,
             );
         }
+
+        // Dashed master-placeholder hints (and the content choice menu) sit over
+        // the painted slide, under the selection handles drawn below.
+        draw_placeholder_hints(editor, &painter, &t, ui);
+        draw_placeholder_choice(editor, ui);
 
         // 1 px border outline around the slide
         painter.rect_stroke(

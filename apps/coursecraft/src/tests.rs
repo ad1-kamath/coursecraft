@@ -1195,6 +1195,7 @@ fn course_with_image() -> Course {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
     course
 }

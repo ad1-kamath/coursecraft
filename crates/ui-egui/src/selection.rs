@@ -499,6 +499,7 @@ mod tests {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         }
     }
 

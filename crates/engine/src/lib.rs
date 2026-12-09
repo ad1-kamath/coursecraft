@@ -282,6 +282,7 @@ impl Session {
                 slides: vec![Slide {
                     hide_from_menu: false,
                     hide_master_graphics: false,
+                    preserve: false,
                     cursor: None,
                     id: "slide1".into(),
                     uid: String::new(),
@@ -977,6 +978,8 @@ mod m29_state_commands_tests;
 mod m39_t_tests;
 #[cfg(test)]
 mod m41_cursor_tests;
+#[cfg(test)]
+mod m41_placeholder_tests;
 #[cfg(test)]
 mod m51_autopilot_tests;
 #[cfg(test)]

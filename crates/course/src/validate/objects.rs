@@ -1624,7 +1624,9 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             {
                 cx.err_at("kind/crop", message);
             }
-            if src.trim().is_empty() {
+            // A picture placeholder's empty src is the point: the slide that
+            // fills it supplies the picture.
+            if src.trim().is_empty() && o.placeholder.is_none() {
                 cx.err_at("kind/src", "media src is empty");
             }
             check_media_src(cx, src);
@@ -1638,7 +1640,9 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             trim,
             ..
         } => {
-            if src.trim().is_empty() {
+            // A media placeholder's empty src is the point: the slide that
+            // fills it supplies the video.
+            if src.trim().is_empty() && o.placeholder.is_none() {
                 cx.err_at("kind/src", "media src is empty");
             }
             check_media_src(cx, src);
@@ -1661,7 +1665,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             }
         }
         ObjectKind::Lottie { src, speed, .. } => {
-            if src.trim().is_empty() {
+            if src.trim().is_empty() && o.placeholder.is_none() {
                 cx.err_at("kind/src", "media src is empty");
             }
             check_media_src(cx, src);
@@ -1744,7 +1748,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             trim,
             ..
         } => {
-            if src.trim().is_empty() {
+            if src.trim().is_empty() && o.placeholder.is_none() {
                 cx.err_at("kind/src", "media src is empty");
             }
             check_media_src(cx, src);

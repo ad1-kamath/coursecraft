@@ -751,3 +751,202 @@ fn hidden_slide_is_exempt_from_master_video_cue_past_its_timeline() {
     assert!(errors(&p).is_empty(), "{:?}", errors(&p));
     assert!(p.scenes[0].slides[0].objects.is_empty());
 }
+
+/// M41 task 8: `preserve` on a master and `placeholder` on an object both omit
+/// from JSON when unset, round-trip when set, and a placeholder picture/media
+/// object with an empty `src` is valid only because it is a placeholder.
+#[test]
+fn preserve_and_placeholder_serde_and_master_validation() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    c.masters[m].preserve = true;
+    let mut pic = object(json!({
+        "id": "ph_pic",
+        "kind": {"type": "image", "src": "", "alt": ""},
+        "frame": {"x": 0.0, "y": 0.0, "w": 100.0, "h": 80.0}
+    }));
+    pic.placeholder = Some(crate::PlaceholderKind::Picture);
+    let mut vid = object(json!({
+        "id": "ph_media",
+        "kind": {"type": "video", "src": ""},
+        "frame": {"x": 0.0, "y": 0.0, "w": 100.0, "h": 80.0}
+    }));
+    vid.placeholder = Some(crate::PlaceholderKind::Media);
+    c.masters[m].objects = vec![pic, vid];
+    use_master(&mut c, 0, "m1");
+    assert!(errors(&c).is_empty(), "{:?}", errors(&c));
+
+    let value = serde_json::to_value(&c.masters[m]).expect("master json");
+    assert_eq!(value["preserve"], json!(true));
+    assert_eq!(value["objects"][0]["placeholder"], json!("picture"));
+    assert_eq!(value["objects"][1]["placeholder"], json!("media"));
+    let back: Slide = serde_json::from_value(value).expect("master round-trips");
+    assert!(back.preserve);
+    assert_eq!(
+        back.objects[0].placeholder,
+        Some(crate::PlaceholderKind::Picture)
+    );
+
+    // Unset: both fields omitted, so old courses stay byte-identical.
+    let plain = text("t");
+    let value = serde_json::to_value(&plain).expect("object json");
+    assert!(value.get("placeholder").is_none());
+    assert_eq!(crate::PlaceholderKind::from_id("chart"), None);
+    assert_eq!(
+        crate::PlaceholderKind::from_id("title"),
+        Some(crate::PlaceholderKind::Title)
+    );
+}
+
+/// M41 task 8: placeholders are master-only (a validation error on a slide or a
+/// layer), `preserve` is master-only, a master holds at most one title
+/// placeholder, the placeholder kind must match the object kind, and no master
+/// trigger may name a placeholder.
+#[test]
+fn placeholder_placement_and_title_rules_are_validation_errors() {
+    // On a scene slide.
+    let mut c = hello();
+    let mut ph = text("ph");
+    ph.placeholder = Some(crate::PlaceholderKind::Text);
+    c.scenes[0].slides[0].objects.push(ph);
+    assert!(
+        errors(&c).iter().any(|e| e.contains("placeholder")),
+        "{:?}",
+        errors(&c)
+    );
+
+    // On a slide layer.
+    let mut c = hello();
+    let mut ph = text("ph");
+    ph.placeholder = Some(crate::PlaceholderKind::Text);
+    c.scenes[0].slides[0].layers[0].objects.push(ph);
+    assert!(
+        errors(&c).iter().any(|e| e.contains("placeholder")),
+        "{:?}",
+        errors(&c)
+    );
+
+    // preserve on a slide.
+    let mut c = hello();
+    c.scenes[0].slides[0].preserve = true;
+    assert!(
+        errors(&c).iter().any(|e| e.contains("preserve")),
+        "{:?}",
+        errors(&c)
+    );
+
+    // Two title placeholders on one master.
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let mut t1 = text("t1");
+    t1.placeholder = Some(crate::PlaceholderKind::Title);
+    let mut t2 = text("t2");
+    t2.placeholder = Some(crate::PlaceholderKind::Title);
+    c.masters[m].objects = vec![t1, t2];
+    assert!(
+        errors(&c).iter().any(|e| e.contains("title placeholder")),
+        "{:?}",
+        errors(&c)
+    );
+
+    // Kind mismatch: a picture placeholder holding a text box.
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let mut bad = text("bad");
+    bad.placeholder = Some(crate::PlaceholderKind::Picture);
+    c.masters[m].objects = vec![bad];
+    assert!(
+        errors(&c).iter().any(|e| e.contains("placeholder")),
+        "{:?}",
+        errors(&c)
+    );
+
+    // A master trigger naming a placeholder.
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let mut ph = text("ph");
+    ph.placeholder = Some(crate::PlaceholderKind::Text);
+    c.masters[m].objects = vec![ph];
+    c.masters[m].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "click", "object": "ph"},
+            "action": {"action": "set_variable", "variable": "V", "value": true}
+        }))
+        .expect("trigger"),
+    );
+    assert!(
+        errors(&c).iter().any(|e| e.contains("placeholder")),
+        "{:?}",
+        errors(&c)
+    );
+}
+
+/// M41 task 8: placeholders never play. Even a media placeholder (a video, which
+/// would play by itself) is not copied onto a using slide, a trigger naming a
+/// placeholder does not copy either, and the resolved course validates cleanly.
+#[test]
+fn placeholders_never_play_and_never_move_onto_slides() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let mut vid = object(json!({
+        "id": "ph_media",
+        "kind": {"type": "video", "src": "assets/clip.mp4"},
+        "frame": {"x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0}
+    }));
+    vid.placeholder = Some(crate::PlaceholderKind::Media);
+    // A playing object alongside, so resolution runs.
+    c.masters[m].objects = vec![vid, button("b")];
+    c.masters[m].triggers.push(
+        serde_json::from_value(json!({
+            "when": {"event": "click", "object": "ph_media"},
+            "action": {"action": "set_variable", "variable": "V", "value": true}
+        }))
+        .expect("trigger"),
+    );
+    use_master(&mut c, 0, "m1");
+    // The authored course is invalid (trigger names a placeholder), but the
+    // resolved play course drops it and keeps only the playing button copy.
+    let p = c.for_play();
+    let ids: Vec<&str> = p.scenes[0].slides[0]
+        .objects
+        .iter()
+        .map(|o| o.id.as_str())
+        .collect();
+    assert_eq!(ids, ["b"], "the placeholder stays on the master only");
+    assert!(p.scenes[0].slides[0].triggers.is_empty());
+    let master_ids: Vec<&str> = p.masters[0].objects.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(master_ids, ["ph_media"]);
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+}
+
+/// M41 task 8: `Course::master_used` counts scene slides, bank slides and
+/// templates (what `master.delete_unused` keeps).
+#[test]
+fn master_used_counts_scene_bank_and_template_slides() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    c.masters[m].objects.clear();
+    assert!(!c.master_used("m1"));
+    c.scenes[0].slides[0].master = Some("m1".into());
+    assert!(c.master_used("m1"));
+
+    let mut c = hello();
+    let _ = with_master(&mut c, "m1");
+    let mut template = c.scenes[0].slides[0].clone();
+    template.id = "tpl".into();
+    template.master = Some("m1".into());
+    c.templates.push(template);
+    assert!(c.master_used("m1"));
+
+    let mut c = hello();
+    let _ = with_master(&mut c, "m1");
+    let mut bank_slide = c.scenes[0].slides[0].clone();
+    bank_slide.id = "bank_q".into();
+    bank_slide.master = Some("m1".into());
+    c.banks.push(crate::QuestionBank {
+        id: "bank1".into(),
+        title: "Bank".into(),
+        slides: vec![bank_slide],
+    });
+    assert!(c.master_used("m1"));
+}

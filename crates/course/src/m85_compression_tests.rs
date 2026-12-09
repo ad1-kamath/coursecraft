@@ -53,6 +53,7 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
         button_set: None,
     });
     slide.objects.push(crate::Object {
@@ -97,6 +98,7 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
         button_set: None,
     });
 

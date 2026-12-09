@@ -70,8 +70,9 @@ pub mod size_panel;
 pub mod ui_state;
 pub use ui_state::{
     ActiveArea, AuditFindingSummary, CourseUiState, CropSession, DrawTool, InlineEditSelection,
-    MediaRefsCache, PendingWebFolder, PlacementTool, PropertiesListCache, RESTRICTED_FONT_NOTE,
-    StateEditSession, SyncRevision, SystemFontChoice, UiState, ValidationIssueSummary,
+    MediaRefsCache, PendingWebFolder, PlaceholderChoice, PlacementTool, PropertiesListCache,
+    RESTRICTED_FONT_NOTE, StateEditSession, SyncRevision, SystemFontChoice, UiState,
+    ValidationIssueSummary,
 };
 #[allow(unused_imports)]
 pub(crate) use ui_state::{CanvasComposeCache, InlineEditTargetRef, NudgeBurst};
@@ -302,6 +303,8 @@ mod m39_p_paste_focus_tests;
 mod m39_t_text_tests;
 #[cfg(test)]
 mod m41_cursor_tests;
+#[cfg(test)]
+mod m41_master_placeholder_tests;
 
 #[cfg(test)]
 mod m42_anim_panels_tests;
@@ -2142,6 +2145,33 @@ impl Editor {
         Some(src)
     }
 
+    /// Run `slide.fill_placeholder` for a picked picture or video file and select
+    /// the filled object. The caller has already stored the file under `src`;
+    /// on refusal the stored file is dropped again.
+    fn run_placeholder_fill(
+        &mut self,
+        slide_id: &str,
+        placeholder: &str,
+        kind: serde_json::Value,
+    ) -> bool {
+        if self
+            .run(
+                "slide.fill_placeholder",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "placeholder": placeholder,
+                    "kind": kind,
+                }),
+            )
+            .is_none()
+        {
+            return false;
+        }
+        self.ui.placeholder_choice = None;
+        self.selection.set_many([placeholder.to_owned()]);
+        true
+    }
+
     /// Import an image from raw bytes, validating with the decoder and learning natural dimensions.
     ///
     /// Stores the bytes under a sanitized, unique `src` key. If an image object is queued for replacement,
@@ -2378,6 +2408,34 @@ impl Editor {
                 self.ui.cursor_dialog.hotspot_x = hotspot_x;
                 self.ui.cursor_dialog.hotspot_y = hotspot_y;
                 self.ui.cursor_dialog.preview_texture_size = None;
+            }
+            if let Some(shrunk) = shrunk.as_ref() {
+                self.note_shrunk_picture(file_name, shrunk);
+            }
+            return Some(src);
+        }
+
+        if let Some(PendingImagePick::PlaceholderFill {
+            slide: slide_id,
+            placeholder,
+            video: false,
+        }) = pending_pick
+        {
+            let src = sanitize_media_src(file_name, &self.media);
+            let arc_bytes: std::sync::Arc<[u8]> = bytes.into();
+            self.media.push(src.clone(), arc_bytes);
+            if !self.run_placeholder_fill(
+                &slide_id,
+                &placeholder,
+                serde_json::json!({ "type": "image", "src": src.clone(), "alt": "" }),
+            ) {
+                self.media.retain(|(name, _)| name != &src);
+                return None;
+            }
+            if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
+                self.set_status(
+                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
+                );
             }
             if let Some(shrunk) = shrunk.as_ref() {
                 self.note_shrunk_picture(file_name, shrunk);
@@ -2710,6 +2768,29 @@ impl Editor {
         };
         let src = self.store_media(kind, file_name, bytes)?;
 
+        if matches!(
+            self.pending_image_pick,
+            Some(PendingImagePick::PlaceholderFill { video: true, .. })
+        ) && let Some(PendingImagePick::PlaceholderFill {
+            slide: slide_id,
+            placeholder,
+            ..
+        }) = self.pending_image_pick.take()
+        {
+            if !self.run_placeholder_fill(
+                &slide_id,
+                &placeholder,
+                serde_json::json!({
+                    "type": label,
+                    "src": src.clone(),
+                    "autoplay": false,
+                }),
+            ) {
+                self.media.retain(|(name, _)| name != &src);
+                return None;
+            }
+            return Some(src);
+        }
         if matches!(
             self.pending_image_pick,
             Some(PendingImagePick::ReplaceObject(_))
@@ -4556,6 +4637,7 @@ impl Editor {
 
         // Delete-master confirmation
         slides::show_master_delete_dialog(self, ui.ctx());
+        slides::show_delete_unused_masters_dialog(self, ui.ctx());
 
         // Delete-cue confirmation (kept top-level so switching tabs never orphans modal_dialog_open)
         timeline::show_cue_delete_confirm_window(self, ui.ctx());

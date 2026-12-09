@@ -41,6 +41,20 @@ pub struct PendingWebFolder {
     pub files: Vec<(String, Vec<u8>)>,
 }
 
+/// A content placeholder clicked on a slide, waiting for its text-or-picture choice.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceholderChoice {
+    /// The slide being edited.
+    pub slide: String,
+    /// The master placeholder object id.
+    pub placeholder: String,
+    /// Where the choice menu opens (screen space).
+    pub pos: egui::Pos2,
+    /// The egui pass that opened the menu (0 until the canvas stamps it), so the
+    /// opening click does not itself count as a click-away.
+    pub pass: u64,
+}
+
 /// Summary of a validation issue parsed from `course.validate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationIssueSummary {
@@ -629,6 +643,10 @@ pub struct CourseUiState {
     pub master_view_return_slide: Option<String>,
     /// Master waiting for a delete confirmation.
     pub pending_delete_master: Option<String>,
+    /// Awaiting confirmation before deleting every unused, unpreserved master.
+    pub pending_delete_unused_masters: bool,
+    /// Content placeholder choice (text or picture) open on the canvas.
+    pub placeholder_choice: Option<PlaceholderChoice>,
     /// Shared library template waiting for a delete confirmation.
     pub confirm_delete_library_template: Option<String>,
     /// In-place rename of a master in the navigator.
@@ -793,6 +811,8 @@ impl Default for CourseUiState {
             group_focus: None,
             master_view_return_slide: None,
             pending_delete_master: None,
+            pending_delete_unused_masters: false,
+            placeholder_choice: None,
             confirm_delete_library_template: None,
             master_rename: None,
             bank_rename: None,

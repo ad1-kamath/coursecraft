@@ -54,6 +54,12 @@ fn check_cursor(cx: &mut Ctx<'_>, slide: &Slide) {
 }
 
 pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    if slide.preserve {
+        cx.err_at(
+            "preserve",
+            "preserve is only for a master; a slide or template cannot be preserved",
+        );
+    }
     if slide.duration_ms > crate::MAX_TIMELINE_DURATION_MS {
         cx.err_at(
             "duration_ms",
@@ -126,7 +132,16 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         cx.with_field("objects", |cx| {
             for (i, o) in slide.objects.iter().enumerate() {
                 cx.with_index(i, |cx| {
-                    check_object(course, cx, o, slide.duration_ms, &slide.id)
+                    check_object(course, cx, o, slide.duration_ms, &slide.id);
+                    if o.placeholder.is_some() {
+                        cx.err_at(
+                            "placeholder",
+                            format!(
+                                "object {:?} is a placeholder; placeholders are only allowed on a master",
+                                o.id
+                            ),
+                        );
+                    }
                 });
                 if cx.should_stop() {
                     return;
@@ -376,7 +391,16 @@ fn check_slide_layers<'a>(
                     cx.with_field("objects", |cx| {
                         for (i, o) in layer.objects.iter().enumerate() {
                             cx.with_index(i, |cx| {
-                                check_object(course, cx, o, layer.duration_ms, &slide.id)
+                                check_object(course, cx, o, layer.duration_ms, &slide.id);
+                                if o.placeholder.is_some() {
+                                    cx.err_at(
+                                        "placeholder",
+                                        format!(
+                                            "object {:?} is a placeholder; placeholders are only allowed on a master",
+                                            o.id
+                                        ),
+                                    );
+                                }
                             });
                             if cx.should_stop() {
                                 return;
@@ -546,6 +570,65 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
                 }
             }
         });
+    }
+    if cx.should_stop() {
+        return;
+    }
+    // Placeholders are master-only authoring hints. A master holds at most one
+    // title placeholder, each placeholder's object kind must match its declared
+    // kind, and no master trigger may name a placeholder (they never play).
+    {
+        let label = master_label(master);
+        let mut titles = 0usize;
+        cx.with_field("objects", |cx| {
+            for (i, object) in master.objects.iter().enumerate() {
+                if let Some(kind) = object.placeholder {
+                    if kind == crate::PlaceholderKind::Title {
+                        titles = titles.saturating_add(1);
+                    }
+                    if !kind.matches_kind(&object.kind) {
+                        cx.with_index(i, |cx| {
+                            cx.err_at(
+                                "placeholder",
+                                format!(
+                                    "{label}: placeholder {:?} is a {} placeholder but its object is not the matching kind",
+                                    object.id,
+                                    kind.id()
+                                ),
+                            );
+                        });
+                        if cx.should_stop() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        if titles > 1 && !cx.should_stop() {
+            cx.err_at(
+                "objects",
+                format!("{label} has {titles} title placeholders; a master holds at most one"),
+            );
+        }
+        if !cx.should_stop() {
+            cx.with_field("triggers", |cx| {
+                for (i, trigger) in master.triggers.iter().enumerate() {
+                    if master.master_trigger_names_placeholder(trigger) {
+                        cx.with_index(i, |cx| {
+                            cx.err_at(
+                                "when",
+                                format!(
+                                    "{label}: a trigger naming a placeholder is not allowed; placeholders never play"
+                                ),
+                            );
+                        });
+                        if cx.should_stop() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
     }
     if cx.should_stop() {
         return;

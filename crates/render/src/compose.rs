@@ -3694,6 +3694,11 @@ fn push_master_items(
     };
     if authoring {
         for obj in &master.objects {
+            // Placeholders are authoring hints drawn by the editor canvas only:
+            // the compositor never draws one under a slide.
+            if obj.is_placeholder() {
+                continue;
+            }
             let Some(mut item) = compose_object_with_value(
                 obj,
                 &obj.initial_state,
@@ -3718,7 +3723,7 @@ fn push_master_items(
     > = std::collections::HashMap::new();
 
     for obj in &master.objects {
-        if obj.start_state() == "hidden" {
+        if obj.is_placeholder() || obj.start_state() == "hidden" {
             continue;
         }
         let Some(player) = player else {
@@ -5144,6 +5149,11 @@ fn compose_authoring_object(
     theme: Option<&coursecraft_course::Theme>,
     text_style: Option<(&coursecraft_course::NamedTextStyle, &[String])>,
 ) -> Vec<DrawItem> {
+    // A placeholder object composes to nothing: the editor canvas draws its
+    // dashed hint (and, in Master View, its kind label) itself.
+    if obj.is_placeholder() {
+        return Vec::new();
+    }
     // The veil keeps its place but draws only on the timeline, and never takes a hit.
     if matches!(obj.kind, ObjectKind::Spotlight { .. }) {
         if obj.editor_hidden {

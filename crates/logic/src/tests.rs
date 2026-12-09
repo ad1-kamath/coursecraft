@@ -3764,6 +3764,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                     drag: None,
                     locked: false,
                     editor_hidden: false,
+                    placeholder: None,
                 }],
                 triggers: Vec::new(),
                 hide_other_layers: true,
@@ -6630,6 +6631,7 @@ fn input_course(kind: coursecraft_course::ObjectKind) -> Course {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     slide.triggers.push(Trigger {
         action: Action::SetVariable {
@@ -7318,6 +7320,7 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
         slide.triggers.push(Trigger {
             action: Action::LightboxSlide {
@@ -11039,6 +11042,7 @@ fn hello_with_try_again() -> Course {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         }],
         triggers: vec![Trigger {
             when: Event::Click {
@@ -13074,6 +13078,7 @@ fn gb_03_course() -> Course {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
 
     let mut label = make_obj("m-label", Some("g-btn"), Vec::new());
@@ -13096,6 +13101,7 @@ fn gb_03_course() -> Course {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "s1".into(),
         uid: String::new(),
@@ -13512,6 +13518,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
 
     let mut btn_before = shape("btn-before", None, 20.0, None);
@@ -13548,6 +13555,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "s1".into(),
         uid: String::new(),
@@ -13912,6 +13920,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
     let st = |name: &str| StateDef {
         name: name.into(),
@@ -13921,6 +13930,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "s1".into(),
         uid: String::new(),

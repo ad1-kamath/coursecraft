@@ -352,6 +352,12 @@ pub enum UiAction {
     InsertMaster,
     DeleteMaster,
     RenameMaster,
+    /// Slide Master › Preserve: keep the master being edited when unused masters are deleted.
+    PreserveMaster,
+    /// Slide Master › Insert Placeholder ▾: add a placeholder of the chosen kind to the master.
+    InsertPlaceholder(coursecraft_course::PlaceholderKind),
+    /// Slide Master › Title: add or remove the master's title placeholder.
+    MasterTitle,
     /// A gallery's options: effect direction, duration, apply to all.
     Effect(EffectOp),
 }
@@ -3941,6 +3947,45 @@ const QUESTION_DESIGN: &[Group] = &[
 // Slide Master (contextual-tabs.md › Slide Master tab)
 // ---------------------------------------------------------------------------
 
+const PLACEHOLDER_MENU: &[Item] = &[
+    item(
+        "master.placeholder.text",
+        "Text",
+        Icon::TextT,
+        Small,
+        Ui(UiAction::InsertPlaceholder(
+            coursecraft_course::PlaceholderKind::Text,
+        )),
+    ),
+    item(
+        "master.placeholder.picture",
+        "Picture",
+        Icon::Image,
+        Small,
+        Ui(UiAction::InsertPlaceholder(
+            coursecraft_course::PlaceholderKind::Picture,
+        )),
+    ),
+    item(
+        "master.placeholder.media",
+        "Media",
+        Icon::VideoCamera,
+        Small,
+        Ui(UiAction::InsertPlaceholder(
+            coursecraft_course::PlaceholderKind::Media,
+        )),
+    ),
+    item(
+        "master.placeholder.content",
+        "Content",
+        Icon::FrameCorners,
+        Small,
+        Ui(UiAction::InsertPlaceholder(
+            coursecraft_course::PlaceholderKind::Content,
+        )),
+    ),
+];
+
 const SLIDE_MASTER: &[Group] = &[
     Group {
         id: "master.edit",
@@ -3983,7 +4028,7 @@ const SLIDE_MASTER: &[Group] = &[
                 "Preserve",
                 Icon::Lock,
                 Small,
-                NotYet("keeping an unused master"),
+                Ui(UiAction::PreserveMaster),
             ),
         ],
     },
@@ -3992,19 +4037,22 @@ const SLIDE_MASTER: &[Group] = &[
         label: "Master Layout",
         launcher: None,
         items: &[
-            item(
+            split(
                 "master.placeholder",
                 "Insert Placeholder",
                 Icon::FrameCorners,
                 LargeSplit,
-                NotYet("placeholders on a master"),
+                Ui(UiAction::InsertPlaceholder(
+                    coursecraft_course::PlaceholderKind::Content,
+                )),
+                Menu::Items(PLACEHOLDER_MENU),
             ),
             item(
                 "master.title",
                 "Title",
                 Icon::TextT,
                 Small,
-                NotYet("placeholders on a master"),
+                Ui(UiAction::MasterTitle),
             ),
         ],
     },

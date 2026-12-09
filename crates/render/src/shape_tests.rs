@@ -252,6 +252,7 @@ fn shape_object(id: &str, kind: ShapeKind, frame: ModelRect) -> Object {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -318,6 +319,7 @@ fn shape_with_text(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -380,6 +382,7 @@ fn outline_text_slide() -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "shapes-outline-text".to_owned(),
         uid: String::new(),
@@ -445,6 +448,7 @@ fn adjust_slide(text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "shapes-adjust".to_owned(),
         uid: String::new(),
@@ -510,6 +514,7 @@ fn label_object(id: &str, text: &str, frame: ModelRect, color: Color) -> Object 
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -564,6 +569,7 @@ fn category_slide(category: ShapeCategory, text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: format!("shapes-{}", category_slug(category)),
         uid: String::new(),
@@ -829,6 +835,7 @@ fn draw_slide(text_color: Color) -> Slide {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
         objects.push(label_object(
             &format!("draw-label{index}"),
@@ -896,6 +903,7 @@ fn draw_slide(text_color: Color) -> Slide {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
     }
     let connector_start = ModelRect {
@@ -974,6 +982,7 @@ fn draw_slide(text_color: Color) -> Slide {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     objects.push(label_object(
         "connected-label",
@@ -989,6 +998,7 @@ fn draw_slide(text_color: Color) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
+        preserve: false,
         cursor: None,
         id: "shapes-draw".to_owned(),
         uid: String::new(),
@@ -1153,6 +1163,7 @@ fn no_fill_is_a_transparent_colour() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
     let item = crate::compose_object(&object, "normal").expect("compose shape");
     let crate::Visual::Shape {

@@ -59,6 +59,7 @@ pub(super) fn interaction_text(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -115,6 +116,7 @@ pub(super) fn interaction_button(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -211,6 +213,7 @@ fn interaction_shape(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -256,6 +259,7 @@ fn interaction_plain_button(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 

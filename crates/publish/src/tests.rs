@@ -23,6 +23,7 @@ pub(crate) fn minimal_course(title: &str) -> Course {
             slides: vec![Slide {
                 hide_from_menu: false,
                 hide_master_graphics: false,
+                preserve: false,
                 cursor: None,
                 id: "slide1".into(),
                 uid: String::new(),
@@ -124,6 +125,7 @@ fn web_object(id: &str, path: &str, entry: &str) -> Object {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -434,6 +436,7 @@ fn course_with_image_packaged_under_media() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let fake_png: Arc<[u8]> = Arc::from([0x89, 0x50, 0x4e, 0x47].as_slice());
@@ -518,6 +521,7 @@ fn course_with_svg_image_packaged_under_media() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let svg: Arc<[u8]> = Arc::from(
@@ -644,6 +648,7 @@ fn missing_media_errors() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
@@ -733,6 +738,7 @@ fn each_unsafe_path_case_errors() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
 
         let dummy_media =
@@ -925,6 +931,7 @@ fn dedupes_identical_media_sources() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course.scenes[0].slides[0].objects.push(Object {
         button_set: None,
@@ -970,6 +977,7 @@ fn dedupes_identical_media_sources() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let resolve_count = std::sync::atomic::AtomicUsize::new(0);
@@ -1050,6 +1058,7 @@ fn skips_remote_http_and_https_sources() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course.scenes[0].slides[0].objects.push(Object {
         button_set: None,
@@ -1094,6 +1103,7 @@ fn skips_remote_http_and_https_sources() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
@@ -1195,6 +1205,7 @@ fn distinct_sources_never_collide_in_package() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
     }
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -1267,6 +1278,7 @@ fn editor_saved_project_roundtrips_to_publish_package() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let media_bytes = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -1347,6 +1359,7 @@ fn course_with_audio_and_video_packaged_under_media() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course.scenes[0].slides[0].objects.push(Object {
         button_set: None,
@@ -1391,6 +1404,7 @@ fn course_with_audio_and_video_packaged_under_media() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let wav_bytes: Arc<[u8]> = Arc::from([b'R', b'I', b'F', b'F', 0, 0, 0, 0].as_slice());
@@ -1479,6 +1493,7 @@ fn course_with_a_lottie_animation_packages_its_file() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     let lottie_bytes: Arc<[u8]> = Arc::from(b"PK\x03\x04fake lottie".as_slice());
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -1827,6 +1842,7 @@ fn media_object(id: &str, kind: ObjectKind) -> Object {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     }
 }
 
@@ -1982,6 +1998,7 @@ fn master_media_is_packaged_templates_are_stripped_and_their_media_is_not() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
 
     let mut master = course.scenes[0].slides[0].clone();
@@ -2097,6 +2114,7 @@ fn a_picture_shape_fill_is_packaged_as_media() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -2200,6 +2218,7 @@ fn media_used_only_on_a_bank_slide_is_packaged() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course.banks.push(coursecraft_course::QuestionBank {
         id: "bank1".into(),
@@ -2913,6 +2932,7 @@ fn m31_12_empty_state_src_builds_and_zips_with_base_image() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     assert!(
         course.is_playable(),
@@ -3069,6 +3089,7 @@ fn r2_03_zero_copy_publish_shares_media_web_and_player_arcs() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course.scenes[0].slides[0]
         .objects
@@ -3611,6 +3632,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
 
     {
@@ -3861,6 +3883,7 @@ fn r2_01_shared_package_zipper_matches_zip_package_across_chunk_sizes() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     course.background_audio = Some(BackgroundAudio {
         src: "audio.mp3".into(),
@@ -4702,6 +4725,7 @@ fn m66_publish_collects_button_only_font_face() {
             drag: None,
             locked: false,
             editor_hidden: false,
+            placeholder: None,
         });
     let faces = collect_used_font_faces(&course);
     assert!(

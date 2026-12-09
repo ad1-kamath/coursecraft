@@ -438,6 +438,7 @@ pub(crate) fn process_picture(
                 drag: None,
                 locked: false,
                 editor_hidden: false,
+                placeholder: None,
             });
             return;
         }
@@ -506,5 +507,6 @@ pub(crate) fn process_picture(
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
 }

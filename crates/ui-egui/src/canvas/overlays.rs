@@ -1318,6 +1318,157 @@ pub(super) fn draw_spotlight_outlines(
     }
 }
 
+/// Dashed placeholder hints: in Master View each placeholder on the master being
+/// edited shows its kind label; on a slide using a master, each placeholder the
+/// slide has not filled shows its click hint. Placeholders the slide has filled
+/// (an object with the same id) draw nothing here — the filled object draws.
+pub(super) fn draw_placeholder_hints(
+    editor: &Editor,
+    painter: &Painter,
+    t: &SlideTransform,
+    ui: &Ui,
+) {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return;
+    };
+    let p = coursecraft_render::palette(ui.ctx());
+    let stroke = Stroke::new(1.5, p.accent);
+    let font = FontId::new(
+        coursecraft_render::SIZE_BODY,
+        egui::FontFamily::Name("inter".into()),
+    );
+    let draw_one = |frame: coursecraft_course::Rect, label: &str| {
+        let slide_rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
+        let rect = t.to_screen_rect(slide_rect);
+        if !rect.is_positive() {
+            return;
+        }
+        draw_dashed_rect(painter, rect, stroke);
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            font.clone(),
+            p.text,
+        );
+    };
+    if editor.ui.master_view {
+        for object in &slide.objects {
+            if let Some(kind) = object.placeholder {
+                let label = match kind {
+                    coursecraft_course::PlaceholderKind::Text => tl!("Text placeholder"),
+                    coursecraft_course::PlaceholderKind::Picture => tl!("Picture placeholder"),
+                    coursecraft_course::PlaceholderKind::Media => tl!("Media placeholder"),
+                    coursecraft_course::PlaceholderKind::Content => tl!("Content placeholder"),
+                    coursecraft_course::PlaceholderKind::Title => tl!("Title placeholder"),
+                };
+                draw_one(object.frame, label);
+            }
+        }
+        return;
+    }
+    if slide.hide_master_graphics {
+        return;
+    }
+    let Some(master) = slide
+        .master
+        .as_deref()
+        .and_then(|id| editor.session.course.master(id))
+    else {
+        return;
+    };
+    for object in &master.objects {
+        let Some(kind) = object.placeholder else {
+            continue;
+        };
+        if slide.object(&object.id).is_some() {
+            continue;
+        }
+        let label = match kind {
+            coursecraft_course::PlaceholderKind::Text => tl!("Click to add text"),
+            coursecraft_course::PlaceholderKind::Picture => tl!("Click to add picture"),
+            coursecraft_course::PlaceholderKind::Media => tl!("Click to add media"),
+            coursecraft_course::PlaceholderKind::Content => tl!("Click to add content"),
+            coursecraft_course::PlaceholderKind::Title => tl!("Click to add title"),
+        };
+        draw_one(object.frame, label);
+    }
+}
+
+/// The open content-placeholder choice (text or picture) as a small menu at the
+/// click point. Choosing runs the fill (text now, picture through the picker);
+/// clicking away or pressing Escape closes it without filling.
+pub(super) fn draw_placeholder_choice(editor: &mut Editor, ui: &Ui) {
+    let Some(choice) = editor.ui.placeholder_choice.clone() else {
+        return;
+    };
+    // Stale choices (slide changed, placeholder filled or gone) close quietly.
+    let still_open = editor.selection.slide == choice.slide
+        && !editor.ui.master_view
+        && editor
+            .session
+            .course
+            .play_slide(&choice.slide)
+            .is_some_and(|slide| {
+                slide.object(&choice.placeholder).is_none()
+                    && slide
+                        .master
+                        .as_deref()
+                        .and_then(|id| editor.session.course.master(id))
+                        .is_some_and(|master| {
+                            master.objects.iter().any(|object| {
+                                object.id == choice.placeholder && object.is_placeholder()
+                            })
+                        })
+            });
+    if !still_open {
+        editor.ui.placeholder_choice = None;
+        return;
+    }
+    let mut picked: Option<coursecraft_course::PlaceholderKind> = None;
+    let mut cancel = false;
+    let inner = egui::Area::new(Id::unique("placeholder_choice"))
+        .fixed_pos(choice.pos)
+        .order(egui::Order::Foreground)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                if ui.button(tl!("Add text")).clicked() {
+                    picked = Some(coursecraft_course::PlaceholderKind::Text);
+                }
+                if ui.button(tl!("Add picture")).clicked() {
+                    picked = Some(coursecraft_course::PlaceholderKind::Picture);
+                }
+            });
+        });
+    let pass = ui.ctx().cumulative_pass_nr();
+    if choice.pass == 0 && pass != 0 {
+        if let Some(open) = editor.ui.placeholder_choice.as_mut() {
+            open.pass = pass;
+        }
+    } else if ui.input(|i| {
+        i.pointer.primary_pressed()
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|pos| !inner.response.rect.contains(pos))
+    }) {
+        cancel = true;
+    }
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        cancel = true;
+    }
+    if let Some(kind) = picked {
+        editor.ui.placeholder_choice = None;
+        super::hit_test::start_placeholder_fill_choice(
+            editor,
+            &choice.slide,
+            &choice.placeholder,
+            kind,
+        );
+    } else if cancel {
+        editor.ui.placeholder_choice = None;
+    }
+}
+
 pub(super) fn draw_dashed_rect(painter: &Painter, rect: Rect, stroke: Stroke) {
     draw_dashed_line(painter, rect.left_top(), rect.right_top(), stroke, 6.0, 4.0);
     draw_dashed_line(

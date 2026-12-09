@@ -3793,6 +3793,7 @@ fn plain_text_renders_as_one_run() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
     let item = compose_object(&obj, "normal").expect("composed item");
     match item.visual {
@@ -6721,6 +6722,89 @@ fn master_objects_draw_under_slide_objects_and_never_take_a_hit() {
     assert_eq!(items[1].hit, Hit::Object(first_slide_object.id.clone()));
 }
 
+/// M41 task 8: a master placeholder is an authoring hint only — on a slide
+/// using the master it is never drawn and never hit-tested, in the authoring
+/// compositor and in the player alike, and the runtime never samples it.
+#[test]
+fn master_placeholders_are_never_drawn_or_hit_on_a_slide() {
+    let mut course = course_with_master();
+    let text_template = course.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+        .expect("hello slide has text")
+        .clone();
+    let mut ph_text = text_template.clone();
+    ph_text.id = "ph-text".to_owned();
+    ph_text.placeholder = Some(coursecraft_course::PlaceholderKind::Text);
+    ph_text.frame = coursecraft_course::Rect {
+        x: 600.0,
+        y: 500.0,
+        w: 300.0,
+        h: 80.0,
+    };
+    let mut ph_pic = text_template;
+    ph_pic.id = "ph-pic".to_owned();
+    ph_pic.placeholder = Some(coursecraft_course::PlaceholderKind::Picture);
+    ph_pic.kind = coursecraft_course::ObjectKind::Image {
+        src: String::new(),
+        alt: String::new(),
+        crop: None,
+        outline: None,
+        shape: None,
+        adjust: None,
+        reflection: None,
+        soft_edge: None,
+        zoomable: false,
+        frame: None,
+    };
+    course.masters[0].objects.push(ph_text);
+    course.masters[0].objects.push(ph_pic);
+
+    let mut plain = course.clone();
+    plain.masters[0].objects = vec![plain.masters[0].objects[0].clone()];
+    plain.scenes[0].slides[0].master = None;
+
+    // Authoring: only the master's real shape draws under the slide.
+    let slide = course.scenes[0].slides[0].clone();
+    let items = compose_authoring(&course, &slide, None);
+    assert!(
+        items
+            .iter()
+            .all(|item| !matches!(&item.hit, Hit::Object(id) if id == "ph-text" || id == "ph-pic")),
+        "placeholders take no hit in authoring"
+    );
+    let plain_slide = plain.scenes[0].slides[0].clone();
+    let plain_items = compose_authoring(&plain, &plain_slide, None);
+    let hits: Vec<Hit> = items.iter().map(|item| item.hit.clone()).collect();
+    let plain_hits: Vec<Hit> = plain_items.iter().map(|item| item.hit.clone()).collect();
+    // The plain course has no master at all, so its items are the slide's own;
+    // the placeholder course adds exactly the one real master shape item.
+    assert_eq!(hits.len(), plain_hits.len() + 1);
+
+    // The player: same items, no placeholder sampled.
+    let mut player = Player::new(&course).expect("valid with placeholders");
+    player.handle(&Input::Start);
+    assert!(player.sample_master_object("ph-text").is_none());
+    let played = compose(&player);
+    assert!(
+        played
+            .iter()
+            .all(|item| !matches!(&item.hit, Hit::Object(id) if id == "ph-text" || id == "ph-pic"))
+    );
+
+    // In Master View (authoring the master slide itself) a placeholder also
+    // composes to nothing; the editor canvas draws its dashed hint instead.
+    let master = course.masters[0].clone();
+    let master_items = compose_authoring(&course, &master, None);
+    assert!(
+        master_items
+            .iter()
+            .all(|item| !matches!(&item.hit, Hit::Object(id) if id == "ph-text" || id == "ph-pic")),
+        "placeholders compose to nothing"
+    );
+}
+
 #[test]
 fn hidden_master_graphics_are_not_drawn_but_master_background_still_applies() {
     let mut course = course_with_master();
@@ -7014,6 +7098,7 @@ fn a_diagonal_path_hits_its_line_not_its_bounding_box() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     });
     let player = Player::new(&course).expect("valid player");
     let items = compose(&player);
@@ -7094,6 +7179,7 @@ fn a_closed_filled_path_hits_inside_its_outline() {
         drag: None,
         locked: false,
         editor_hidden: false,
+        placeholder: None,
     };
     let item = compose_object(&object, "normal").expect("composed path");
     assert!(crate::compose::item_hit_test(&item, pos2(200.0, 200.0)));
