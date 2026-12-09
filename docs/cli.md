@@ -442,6 +442,7 @@ variable.change_type -                        -          {"name": string, "value
 variable.duplicate   -                        -          {"name": string, "new_name"?: string}
 variable.delete      -                        -          {"name": string}
 question.insert      Insert/Question          -          {"slide": id, "kind"?: QuestionKind}
+question.convert_slide -                        -          {"slide": id, "type": "pick_one"|"pick_many"|"drag_drop"|"hotspot"|"text_entry"|"custom", "prompt"?: string, "prompt_object"?: id, "answers"?: [id], "correct"?: [id], "items"?: [{"item": id, "target": id}], "targets"?: [id], "picture"?: id, "input"?: id, "accepted"?: [string], "case_sensitive"?: bool, "condition"?: Condition, "feedback"?: bool, "submit_button"?: bool}
 results.insert       Insert/Results slide     -          {"after"?: slide id}
 certificate.insert   Insert/Certificate slide -          {"after"?: slide id}
 question.add_submit_button -                        -          {"slide": id}

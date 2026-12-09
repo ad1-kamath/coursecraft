@@ -191,7 +191,7 @@ Shown when the Course Map view tab is active.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Slide | Slide Layer | L | `layer.add` | ✅ | `toolbar::add_new_layer`. **Insert is built in `spec.rs`**; the menu bar's Insert menu is hidden while the ribbon is on |
-| | Convert to Custom Question | L | `question.set_kind` | ⛔ | turn the slide's objects into a custom question |
+| | Convert to Custom Question | L | `question.convert_slide` | ✅ | dialog (`convert_question.rs`): pick one, pick many, drag and drop, hotspot, text entry or custom; disabled with a reason in Master View, inside a state, and on a slide that has a question or is not a normal slide |
 | | Camera Zoom | L | — | ⛔ | camera zoom on part of the slide; left out 2026-12-09, no milestone |
 | AI | Insert Text, Edit Text, Insert Image, Insert Audio, Quiz, Question, Summary | | on the AI tab | | |
 | Library | Characters | L | — | 🚫 | Not planned: characters |

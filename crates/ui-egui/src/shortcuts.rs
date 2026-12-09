@@ -577,6 +577,7 @@ impl Editor {
             || ui.show_export_translation
             || ui.show_web_window
             || ui.show_cursor_window
+            || ui.convert_dialog.is_some()
             || ui.insert_text.any_window_open()
             || ui.pending_delete_scene.is_some()
             || ui.pending_delete_master.is_some()

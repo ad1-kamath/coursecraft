@@ -286,6 +286,8 @@ pub enum UiAction {
     ScrollPanel,
     /// Insert ▸ Mouse: the per-slide cursor dialog.
     MouseCursor,
+    /// Insert › Slide › Convert to Custom Question.
+    ConvertToQuestion,
     Trigger,
     Interaction,
     // Slides
@@ -1407,12 +1409,15 @@ const INSERT: &[Group] = &[
                 ),
                 "Add a layer to the current slide.",
             ),
-            item(
-                "insert.convert_question",
-                "Convert to Custom Question",
-                Icon::Question,
-                Large,
-                NotYet("turning a slide's objects into a custom question"),
+            helped(
+                item(
+                    "insert.convert_question",
+                    "Convert to Custom Question",
+                    Icon::Question,
+                    Large,
+                    Ui(UiAction::ConvertToQuestion),
+                ),
+                "Turn this slide's own objects into a graded question.",
             ),
             item(
                 "insert.camera_zoom",

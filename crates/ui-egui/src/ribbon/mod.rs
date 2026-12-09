@@ -395,6 +395,18 @@ fn mouse_cursor_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Convert to Custom Question needs a normal slide without a question, outside Master View
+/// and state editing.
+fn convert_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else {
+        crate::convert_question::available(editor)
+    }
+}
+
 /// Start Section needs a selected scene slide outside Master View.
 fn start_section_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
@@ -522,6 +534,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         UiAction::ResetSlideToMaster => reset_slide_available(editor),
         UiAction::MouseCursor => mouse_cursor_available(editor),
+        UiAction::ConvertToQuestion => convert_available(editor),
         UiAction::HideMasterGraphics => hide_master_graphics_available(editor),
         UiAction::StartSection => start_section_available(editor),
         UiAction::Arrange => {
@@ -819,6 +832,7 @@ fn run_ui(
             );
         }
         UiAction::MouseCursor => crate::cursor_dialog::open_cursor_dialog(editor),
+        UiAction::ConvertToQuestion => crate::convert_question::open_dialog(editor),
         UiAction::StartSection => {
             let slide = editor.selection.slide.clone();
             crate::slides::set_scene_start_slide(editor, &slide);
