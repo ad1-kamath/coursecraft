@@ -1584,6 +1584,12 @@ impl ExternalLrsBridge {
         for statement in inflight.statements.into_iter().rev() {
             self.queue.push_front(statement);
         }
+        while self.queue.len() > MAX_QUEUE {
+            let Some(position) = self.queue.iter().position(|queued| !queued.initialized) else {
+                break;
+            };
+            self.queue.remove(position);
+        }
     }
 
     fn send_statements(&mut self, api: &mut impl LrsApi, now_ms: u64) {
@@ -1747,7 +1753,7 @@ impl ExternalLrsBridge {
     }
 
     fn enqueue_statement(&mut self, statement: QueuedStatement) {
-        if self.queue.len() >= MAX_QUEUE {
+        while self.queue.len() >= MAX_QUEUE {
             let position = self.queue.iter().position(|queued| !queued.initialized);
             if let Some(position) = position {
                 self.queue.remove(position);
@@ -1827,20 +1833,34 @@ mod tests {
     struct FakeLrs {
         requests: Vec<LrsRequest>,
         responses: Vec<LrsResponse>,
-        next_status: u16,
+        next_status: Option<u16>,
         counter: u64,
     }
 
     impl FakeLrs {
         fn with_status(status: u16) -> Self {
             Self {
-                next_status: status,
+                next_status: Some(status),
                 ..Self::default()
             }
         }
 
         fn set_status(&mut self, status: u16) {
-            self.next_status = status;
+            self.next_status = Some(status);
+        }
+
+        fn hold_responses(&mut self) {
+            self.next_status = None;
+        }
+
+        fn deliver_last(&mut self, status: u16) {
+            if let Some(last) = self.requests.last() {
+                self.responses.push(LrsResponse {
+                    id: last.id,
+                    status,
+                    body: String::new(),
+                });
+            }
         }
 
         fn all_statements(&self) -> Vec<Value> {
@@ -1860,45 +1880,13 @@ mod tests {
         fn send(&mut self, request: LrsRequest) {
             let id = request.id;
             self.requests.push(request);
-            if self.next_status != 0 || !self.responses.is_empty() {
+            if let Some(status) = self.next_status {
                 self.responses.push(LrsResponse {
                     id,
-                    status: self.next_status,
+                    status,
                     body: String::new(),
                 });
             }
-        }
-
-        fn poll(&mut self) -> Vec<LrsResponse> {
-            std::mem::take(&mut self.responses)
-        }
-
-        fn now_iso(&mut self) -> String {
-            "2026-01-01T00:00:00Z".to_owned()
-        }
-
-        fn new_uuid(&mut self) -> String {
-            self.counter += 1;
-            format!("uuid-{}", self.counter)
-        }
-    }
-
-    #[derive(Default)]
-    struct FakeNetworkErrorLrs {
-        requests: Vec<LrsRequest>,
-        responses: Vec<LrsResponse>,
-        counter: u64,
-    }
-
-    impl LrsApi for FakeNetworkErrorLrs {
-        fn send(&mut self, request: LrsRequest) {
-            let id = request.id;
-            self.requests.push(request);
-            self.responses.push(LrsResponse {
-                id,
-                status: 0,
-                body: String::new(),
-            });
         }
 
         fn poll(&mut self) -> Vec<LrsResponse> {
@@ -2014,47 +2002,97 @@ mod tests {
         baseline_lms.after_input(&mut baseline_cmi, &course, p1.state(), &start1, 100);
         for (idx, input) in inputs.iter().enumerate() {
             let effects = p1.handle(input);
-            baseline_lms.after_input(
-                &mut baseline_cmi,
-                &course,
-                p1.state(),
-                &effects,
-                200 + (idx as u64) * 50,
-            );
+            let now = 1500 + (idx as u64) * 2500;
+            baseline_lms.after_input(&mut baseline_cmi, &course, p1.state(), &effects, now);
         }
-        baseline_lms.finish_session(&mut baseline_cmi, 5000);
+        baseline_lms.finish_session(&mut baseline_cmi, 30_000);
 
-        // With external LRS failing with 500, 0 (network error), and 401
+        // With external LRS failing with 500, 0 (network error), and 401 across backoff windows
         let settings = valid_lrs_settings();
         let mut lrs_api = FakeLrs::with_status(500);
         let mut ext = ExternalLrsBridge::new(&settings, &course, Some("Ada"), &mut lrs_api)
             .expect("valid external LRS bridge");
-        let mut net_err_api = FakeNetworkErrorLrs::default();
 
         let mut cmi = FakeCmi::default();
         let mut lms = LmsBridge::for_standard(Standard::Scorm12);
         let _ = lms.start(&mut cmi, &course);
         let mut p2 = Player::new(&course).expect("valid player");
-        ext.start(&mut lrs_api, 0);
+        ext.start(&mut lrs_api, 0); // request #1 -> 500
         let start2 = p2.handle(&Input::Start);
         lms.after_input(&mut cmi, &course, p2.state(), &start2, 100);
+        // Polls 500, schedules retry at 100 + 1000 = 1100
         ext.after_input(&mut lrs_api, &course, p2.state(), &start2, 100, 100);
 
         for (idx, input) in inputs.iter().enumerate() {
             let effects = p2.handle(input);
-            let now = 200 + (idx as u64) * 50;
+            let now = 1500 + (idx as u64) * 2500;
             lms.after_input(&mut cmi, &course, p2.state(), &effects, now);
-            if idx == 0 {
-                ext.after_input(&mut net_err_api, &course, p2.state(), &effects, now, now);
-            } else {
-                lrs_api.set_status(401);
-                ext.after_input(&mut lrs_api, &course, p2.state(), &effects, now, now);
+            match idx {
+                // now = 1500 >= 1100: sends request #2 -> status 0 (network error)
+                0 => lrs_api.set_status(0),
+                // idx 1 (now = 4000) polls status 0 -> retry at 4000 + 2000 = 6000
+                // idx 2 (now = 6500 >= 6000): sends request #3 -> status 401
+                // idx 3 (now = 9000) polls 401 -> stops reporting silently
+                2 => lrs_api.set_status(401),
+                _ => {}
             }
+            ext.after_input(&mut lrs_api, &course, p2.state(), &effects, now, now);
         }
-        lms.finish_session(&mut cmi, 5000);
-        ext.finish_session(&mut lrs_api, 5000);
 
+        assert!(lrs_api.requests.len() >= 3);
+        assert!(!ext.has_pending());
+        let requests_before_finish = lrs_api.requests.len();
+
+        lms.finish_session(&mut cmi, 30_000);
+        ext.finish_session(&mut lrs_api, 30_000);
+
+        assert_eq!(lrs_api.requests.len(), requests_before_finish);
+        assert!(baseline_cmi.commits > 0 && baseline_cmi.finished);
         assert_eq!(cmi, baseline_cmi);
+    }
+
+    #[test]
+    fn m43_s5_external_lrs_403_stops_silently_and_other_4xx_drops_only_batch() {
+        let course = hello_course();
+        let settings = valid_lrs_settings();
+        let mut p = Player::new(&course).expect("valid player");
+        let _ = p.handle(&Input::Start);
+        let slide_effect = vec![Effect::SlideEntered {
+            slide: "s2".to_owned(),
+        }];
+
+        // 403 stops reporting silently and clears the queue
+        let mut api_403 = FakeLrs::with_status(403);
+        let mut bridge_403 = ExternalLrsBridge::new(&settings, &course, None, &mut api_403)
+            .expect("valid external LRS bridge");
+        bridge_403.start(&mut api_403, 0);
+        bridge_403.tick(&mut api_403, 100);
+        assert!(!bridge_403.has_pending());
+        assert_eq!(bridge_403.queued_len(), 0);
+        bridge_403.after_input(&mut api_403, &course, p.state(), &slide_effect, 200, 200);
+        bridge_403.finish_session(&mut api_403, 500);
+        assert_eq!(api_403.requests.len(), 1);
+
+        // Non-auth 4xx (e.g. 400) drops only the rejected batch and keeps reporting active
+        let mut api_400 = FakeLrs::with_status(400);
+        let mut bridge_400 = ExternalLrsBridge::new(&settings, &course, None, &mut api_400)
+            .expect("valid external LRS bridge");
+        bridge_400.start(&mut api_400, 0);
+        bridge_400.tick(&mut api_400, 100);
+        assert!(!bridge_400.has_pending());
+        assert_eq!(bridge_400.queued_len(), 0);
+
+        api_400.set_status(200);
+        bridge_400.after_input(&mut api_400, &course, p.state(), &slide_effect, 150, 150);
+        assert_eq!(api_400.requests.len(), 2);
+        bridge_400.tick(&mut api_400, 200);
+        assert!(!bridge_400.has_pending());
+        let stmts = api_400.all_statements();
+        assert!(
+            stmts
+                .iter()
+                .any(|s| s["verb"]["display"]["en-US"] == "progressed")
+        );
     }
 
     #[test]
@@ -2093,21 +2131,31 @@ mod tests {
             .expect("valid external LRS bridge");
 
         bridge.start(&mut api, 1000);
-        // Response is 500 -> put back in queue, retry scheduled at 1000 + 1000 = 2000ms
+        // First 500 -> put back in queue, retry scheduled at 1000 + 1000 = 2000ms
         bridge.tick(&mut api, 1000);
         assert_eq!(api.requests.len(), 1);
         assert!(bridge.has_pending());
 
-        // Before backoff expires, tick does not send
-        bridge.tick(&mut api, 1500);
+        // Before first backoff expires, tick does not send
+        bridge.tick(&mut api, 1999);
         assert_eq!(api.requests.len(), 1);
 
-        // After backoff expires, tick retries
-        api.set_status(200);
+        // After first backoff expires, retry #2 runs and also fails with 500
         bridge.tick(&mut api, 2000);
         assert_eq!(api.requests.len(), 2);
-        // Poll the 200 response
-        bridge.tick(&mut api, 2050);
+        // Second 500 -> exponential backoff schedules retry at 2000 + 2000 = 4000ms
+        bridge.tick(&mut api, 2000);
+        assert_eq!(api.requests.len(), 2);
+
+        // Before second backoff expires, tick does not send
+        bridge.tick(&mut api, 3999);
+        assert_eq!(api.requests.len(), 2);
+
+        // After second backoff expires, retry #3 succeeds with 200
+        api.set_status(200);
+        bridge.tick(&mut api, 4000);
+        assert_eq!(api.requests.len(), 3);
+        bridge.tick(&mut api, 4050);
         assert!(!bridge.has_pending());
 
         // Queue cap: enqueue more than MAX_QUEUE statements while failing
@@ -2119,8 +2167,71 @@ mod tests {
             let effects = vec![Effect::SlideEntered {
                 slide: slide.to_owned(),
             }];
-            bridge.after_input(&mut api, &course, p.state(), &effects, 3000 + i as u64, 100);
+            bridge.after_input(&mut api, &course, p.state(), &effects, 5000 + i as u64, 100);
         }
-        assert!(bridge.queued_len() <= MAX_QUEUE);
+        assert_eq!(bridge.queued_len(), MAX_QUEUE);
+
+        // Slow in-flight batch failing when the queue is already at MAX_QUEUE must still respect MAX_QUEUE
+        let mut slow_api = FakeLrs::with_status(500);
+        let mut slow_bridge = ExternalLrsBridge::new(&settings, &course, None, &mut slow_api)
+            .expect("valid external LRS bridge");
+        slow_bridge.start(&mut slow_api, 0);
+        slow_bridge.tick(&mut slow_api, 0); // 500 -> retry at 1000, launched back in queue
+        for i in 0..49 {
+            let slide = if i % 2 == 0 { "s1" } else { "s2" };
+            let effects = vec![Effect::SlideEntered {
+                slide: slide.to_owned(),
+            }];
+            slow_bridge.after_input(
+                &mut slow_api,
+                &course,
+                p.state(),
+                &effects,
+                10 + i as u64,
+                10,
+            );
+        }
+        assert_eq!(slow_bridge.queued_len(), 50);
+
+        // Send a full 50-statement batch and hold the response in flight
+        slow_api.hold_responses();
+        slow_bridge.tick(&mut slow_api, 1000);
+        assert_eq!(slow_bridge.queued_len(), 0);
+
+        // Fill the queue to MAX_QUEUE while the 50-statement batch is still in flight
+        for i in 0..MAX_QUEUE {
+            let slide = if i % 2 == 0 { "s2" } else { "s1" };
+            let effects = vec![Effect::SlideEntered {
+                slide: slide.to_owned(),
+            }];
+            slow_bridge.after_input(
+                &mut slow_api,
+                &course,
+                p.state(),
+                &effects,
+                1100 + i as u64,
+                100,
+            );
+        }
+        assert_eq!(slow_bridge.queued_len(), MAX_QUEUE);
+
+        // Now deliver HTTP 500 for the in-flight batch: re-queueing must trim back to MAX_QUEUE
+        slow_api.deliver_last(500);
+        slow_bridge.tick(&mut slow_api, 3000);
+        assert_eq!(slow_bridge.queued_len(), MAX_QUEUE);
+
+        // Subsequent enqueue still holds the exact cap and keeps the launched statement
+        let extra = vec![Effect::SlideEntered {
+            slide: "s3".to_owned(),
+        }];
+        slow_bridge.after_input(&mut slow_api, &course, p.state(), &extra, 3100, 100);
+        assert_eq!(slow_bridge.queued_len(), MAX_QUEUE);
+        assert_eq!(
+            slow_bridge
+                .queue
+                .front()
+                .map(|s| s.value["verb"]["display"]["en-US"].as_str()),
+            Some(Some("launched"))
+        );
     }
 }
