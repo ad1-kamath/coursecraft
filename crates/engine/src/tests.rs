@@ -2582,6 +2582,30 @@ fn question_numeric_answers_add_update_remove_undo_and_reject_the_last_removal()
         .is_err(),
         "moving the lower bound past the upper is refused"
     );
+    assert!(
+        s.execute(
+            "question.add_numeric_answer",
+            &json!({ "slide": "slide1", "condition": "equal_to", "value": 10, "upper": 20 })
+        )
+        .is_err(),
+        "an upper bound on a non-between add is refused"
+    );
+    assert!(
+        s.execute(
+            "question.update_numeric_answer",
+            &json!({ "slide": "slide1", "index": 0, "upper": 20 })
+        )
+        .is_err(),
+        "an upper bound on a non-between answer is refused, not dropped"
+    );
+    assert!(
+        s.execute(
+            "question.update_numeric_answer",
+            &json!({ "slide": "slide1", "index": 1, "condition": "equal_to", "upper": 20 })
+        )
+        .is_err(),
+        "switching away from between while passing an upper bound is refused"
+    );
     assert_eq!(s.course, snap);
     ok(
         &mut s,

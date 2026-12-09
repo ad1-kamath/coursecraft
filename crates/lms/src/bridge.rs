@@ -8,8 +8,8 @@ use coursecraft_scorm::{LessonStatus, Standard};
 
 use crate::api::CmiApi;
 use crate::interaction::{
-    InteractionKind, InteractionRecord, Response, deduplicate_id_list, deduplicate_pair_list,
-    interaction_record, truncate_utf16, unique_sanitized_id,
+    InteractionKind, InteractionRecord, Response, cap_fill_in_items, deduplicate_id_list,
+    deduplicate_pair_list, interaction_record, truncate_utf16, unique_sanitized_id,
 };
 use crate::time::{WallClock, format_scaled_score, format_session_time, format_session_time_iso};
 
@@ -311,17 +311,51 @@ impl CmiMapping {
             &record.weighting.to_string(),
             warnings,
         );
+        // SCORM 2004 allows only one numeric correct response (its SPM is
+        // 1; a second pattern is refused with error 351), so a numeric
+        // question writes its first pattern there and up to five in
+        // SCORM 1.2, whose pattern is plain feedback text.
         let cap = match record.kind {
             InteractionKind::FillIn
-            | InteractionKind::Numeric
             | InteractionKind::Matching
             | InteractionKind::Sequencing
             | InteractionKind::Likert => 5,
+            InteractionKind::Numeric => {
+                if self.standard == Standard::Scorm2004 {
+                    1
+                } else {
+                    5
+                }
+            }
             InteractionKind::Choice | InteractionKind::TrueFalse => 10,
             InteractionKind::Other => 1,
         };
-        for (m, correct) in record.correct.iter().take(cap).enumerate() {
-            let value = self.interaction_value(correct, true, record.case_sensitive);
+        // A SCORM 2004 fill-in array holds at most 10 items (a word bank
+        // with more blanks reports its first ones); see `cap_fill_in_items`.
+        let cap_items =
+            self.standard == Standard::Scorm2004 && record.kind == InteractionKind::FillIn;
+        // A SCORM 1.2 numeric pattern is a plain decimal (CMIDecimal): it has
+        // no range syntax, so an exact answer (`42[:]42`) is written as `42`
+        // and a true range, greater/less than or other answers are left out.
+        let scorm12_numeric: Vec<Response>;
+        let correct_list: &[Response] =
+            if self.standard == Standard::Scorm12 && record.kind == InteractionKind::Numeric {
+                scorm12_numeric = record
+                    .correct
+                    .iter()
+                    .filter_map(scorm12_numeric_pattern)
+                    .collect();
+                &scorm12_numeric
+            } else {
+                &record.correct
+            };
+        for (m, correct) in correct_list.iter().take(cap).enumerate() {
+            let capped = if cap_items {
+                cap_fill_in_items(correct)
+            } else {
+                correct.clone()
+            };
+            let value = self.interaction_value(&capped, true, record.case_sensitive);
             set_cmi(
                 api,
                 &format!("{base}.correct_responses.{m}.pattern"),
@@ -329,7 +363,12 @@ impl CmiMapping {
                 warnings,
             );
         }
-        let learner = self.interaction_value(&record.learner, false, record.case_sensitive);
+        let learner_capped = if cap_items {
+            cap_fill_in_items(&record.learner)
+        } else {
+            record.learner.clone()
+        };
+        let learner = self.interaction_value(&learner_capped, false, record.case_sensitive);
         set_cmi(
             api,
             &format!("{base}.{}", self.interaction.learner_key),
@@ -1083,4 +1122,22 @@ fn set_cmi(api: &mut impl CmiApi, key: &str, val: &str, warnings: &mut Vec<Strin
     if !api.set_value(key, val) {
         warnings.push(format!("set_value {key} failed: {}", api.last_error()));
     }
+}
+
+/// The SCORM 1.2 form of a numeric correct pattern: an exact value
+/// (`v[:]v`, or a bare number) as a plain decimal, anything else `None`.
+fn scorm12_numeric_pattern(response: &Response) -> Option<Response> {
+    let Response::Text(text) = response else {
+        return None;
+    };
+    let value = match text.split_once("[:]") {
+        Some((low, high)) if low == high => low,
+        Some(_) => return None,
+        None => text.as_str(),
+    };
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|_| Response::Text(value.to_owned()))
 }

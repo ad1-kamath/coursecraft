@@ -109,8 +109,26 @@ fn a3_1_full_cmi5_launch_pass_terminate() {
         ),
         (
             "q-num",
-            json!({"kind":"numeric","prompt":"Num","choices":[],"numeric_answers":[{"condition":"between","value":10,"upper":20}],"points":10}),
+            json!({"kind":"numeric","prompt":"Num","choices":[],"numeric_answers":[{"condition":"between","value":10,"upper":20},{"condition":"equal_to","value":42.5}],"points":10}),
             LearnerResponse::Text("15".into()),
+        ),
+        (
+            "q-wb",
+            json!({"kind":"word_bank","prompt":"Fill","choices":[],"word_bank_text":"{one} {two} {three} {four} {five} {six} {seven} {eight} {nine} {ten} {eleven} {twelve}","word_bank_distractors":["other"],"points":10}),
+            LearnerResponse::Words(vec![
+                "one".into(),
+                "two".into(),
+                "three".into(),
+                "four".into(),
+                "five".into(),
+                "six".into(),
+                "seven".into(),
+                "eight".into(),
+                "nine".into(),
+                "ten".into(),
+                "eleven".into(),
+                "twelve".into(),
+            ]),
         ),
         (
             "q-seq",
@@ -218,7 +236,7 @@ fn a3_1_full_cmi5_launch_pass_terminate() {
         .filter_map(|v| v.rsplit('/').next())
         .collect();
     assert_eq!(verbs.first().copied(), Some("initialized"));
-    assert_eq!(verbs.iter().filter(|&&v| v == "answered").count(), 13);
+    assert_eq!(verbs.iter().filter(|&&v| v == "answered").count(), 14);
     let numeric = lrs_ref
         .statements()
         .iter()
@@ -234,6 +252,32 @@ fn a3_1_full_cmi5_launch_pass_terminate() {
         "{rendered}"
     );
     assert!(rendered.contains("10[:]20"), "{rendered}");
+    assert!(
+        rendered.contains("42.5[:]42.5"),
+        "an exact numeric answer is a collapsed range in xAPI too: {rendered}"
+    );
+    // A 12-blank word bank follows the fill-in SPM in xAPI too (patterns
+    // follow the SCORM 2004 formats): its pattern and response carry the
+    // first ten blanks only.
+    let word_bank = lrs_ref
+        .statements()
+        .iter()
+        .find(|s| {
+            s["object"]["id"]
+                .as_str()
+                .is_some_and(|id| id.contains("q-wb"))
+        })
+        .expect("word bank answered statement");
+    let rendered = serde_json::to_string(word_bank).expect("statement renders");
+    assert!(
+        rendered.contains("\"interactionType\":\"fill-in\""),
+        "{rendered}"
+    );
+    assert!(rendered.contains("one[,]two"), "{rendered}");
+    assert!(
+        !rendered.contains("eleven"),
+        "blanks past the fill-in SPM of 10 are not reported: {rendered}"
+    );
     assert_eq!(
         verbs[verbs.len() - 3..],
         ["passed", "completed", "terminated"]

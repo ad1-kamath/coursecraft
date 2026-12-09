@@ -1792,9 +1792,9 @@ fn numeric_interaction_record_uses_numeric_patterns() {
         vec![
             Response::Text("10[:]20".into()),
             Response::Text("5[:]".into()),
-            Response::Text("42.5".into()),
+            Response::Text("42.5[:]42.5".into()),
         ],
-        "not_equal_to has no single range pattern"
+        "not_equal_to has no single range pattern; an exact answer is a collapsed range"
     );
     assert_eq!(record.learner, Response::Text("15".into()));
     assert!(!record.case_sensitive);
@@ -1885,6 +1885,73 @@ fn word_bank_reports_as_fill_in_with_one_word_per_blank() {
 }
 
 #[test]
+fn word_bank_over_ten_blanks_caps_items_for_scorm2004_only() {
+    // A word bank may hold up to 20 blanks, but a SCORM 2004 fill-in array
+    // (pattern and learner response alike) carries at most 10 items.
+    let mut course = showcase_course();
+    let words = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+        "twelve",
+    ];
+    let sentence = words
+        .iter()
+        .map(|w| format!("{{{w}}}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let question: coursecraft_course::Question = serde_json::from_value(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in the blanks.",
+        "choices": [],
+        "points": 10,
+        "word_bank_text": sentence,
+        "word_bank_distractors": ["other"]
+    }))
+    .expect("word bank question");
+    course.slide_mut("s-q-fi").expect("slide").question = Some(question);
+    let state = answered_state(
+        "s-q-fi",
+        LearnerResponse::Words(words.iter().map(|w| (*w).to_owned()).collect()),
+        1,
+        true,
+    );
+    // The standard-neutral record keeps every blank.
+    let record = interaction_record(&course, "s-q-fi", &state).expect("word bank record");
+    assert_eq!(record.correct.len(), 1);
+    assert_eq!(
+        crate::interaction::format_response_2004(&record.correct[0], true, false)
+            .split("[,]")
+            .count(),
+        12
+    );
+
+    let (api, warnings) = write_2004(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    let pattern = api
+        .store
+        .get("cmi.interactions.0.correct_responses.0.pattern")
+        .map(String::as_str)
+        .expect("2004 pattern");
+    assert_eq!(pattern.split("[,]").count(), 10, "{pattern}");
+    assert!(pattern.ends_with("ten"), "{pattern}");
+    let learner = api
+        .store
+        .get("cmi.interactions.0.learner_response")
+        .map(String::as_str)
+        .expect("2004 learner response");
+    assert_eq!(learner.split("[,]").count(), 10, "{learner}");
+
+    // SCORM 1.2 has no item limit: all twelve words ride in the pattern.
+    let (api, warnings) = write_12(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    let pattern = api
+        .store
+        .get("cmi.interactions.0.correct_responses.0.pattern")
+        .map(String::as_str)
+        .expect("1.2 pattern");
+    assert_eq!(pattern.split(',').count(), 12, "{pattern}");
+}
+
+#[test]
 fn numeric_writes_scorm2004_and_scorm12_interactions() {
     let course = numeric_showcase_course();
     let state = answered_state("s-q-fi", LearnerResponse::Text("15".into()), 1, true);
@@ -1901,11 +1968,12 @@ fn numeric_writes_scorm2004_and_scorm12_interactions() {
             .map(String::as_str),
         Some("10[:]20")
     );
-    assert_eq!(
-        api.store
-            .get("cmi.interactions.0.correct_responses.1.pattern")
-            .map(String::as_str),
-        Some("5[:]")
+    // SCORM 2004 allows one numeric correct response only (SPM 1): no
+    // second pattern is written, whatever answers the question accepts.
+    assert!(
+        !api.store
+            .contains_key("cmi.interactions.0.correct_responses.1.pattern"),
+        "SCORM 2004 numeric writes a single correct_responses pattern"
     );
     assert_eq!(
         api.store
@@ -1930,7 +1998,14 @@ fn numeric_writes_scorm2004_and_scorm12_interactions() {
         api.store
             .get("cmi.interactions.0.correct_responses.0.pattern")
             .map(String::as_str),
-        Some("10[:]20")
+        Some("42.5")
+    );
+    // A SCORM 1.2 pattern is a plain decimal: only the exact answer is
+    // written (as `42.5`); the range and the open range are left out.
+    assert!(
+        !api.store
+            .contains_key("cmi.interactions.0.correct_responses.1.pattern"),
+        "SCORM 1.2 numeric writes only exact values"
     );
     assert_eq!(
         api.store

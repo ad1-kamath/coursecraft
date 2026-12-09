@@ -1768,6 +1768,76 @@ impl FocusManager {
             return;
         }
 
+        // The fill-in field (fill-in, numeric and short answer; an essay is
+        // a text area) owns Enter while it holds egui focus — including a
+        // pointer click into it, which leaves keyboard focus on whatever
+        // control had it before. In a numeric field Enter then submits the
+        // question instead of activating that other control. The list
+        // check keeps the guards that remove the field from the list (a
+        // modal layer over the base slide, hidden base objects, a locked
+        // question).
+        let fill_in_focused = (matches!(self.focused, Some(FocusTarget::FillIn))
+            || ui.memory(|m| m.has_focus(fill_in_id())))
+            && self.list.contains(&FocusTarget::FillIn);
+        if fill_in_focused {
+            // Enter does nothing in the fill-in field; Space is typing, so leave it.
+            // In an essay, Enter adds a new line: leave it for the text box.
+            // In a numeric field, Enter submits the question.
+            let (essay, numeric) = player
+                .current_slide()
+                .and_then(|slide| {
+                    slide.question.as_ref().map(|question| {
+                        (
+                            question.kind == QuestionKind::Essay,
+                            question.kind == QuestionKind::Numeric,
+                        )
+                    })
+                })
+                .unwrap_or_default();
+            if numeric {
+                if consume(ui, Key::Enter)
+                    && !player.question_locked()
+                    && !player.is_reviewing()
+                    && let Some(slide) = player.current_slide()
+                {
+                    // Only a submit control on the base slide or a visible
+                    // layer can be pressed; a hidden layer's trigger would
+                    // click an object the runtime cannot reach.
+                    let submit_object = slide
+                        .triggers
+                        .iter()
+                        .chain(
+                            slide
+                                .layers
+                                .iter()
+                                .filter(|layer| player.state().visible_layers.contains(&layer.id))
+                                .flat_map(|layer| layer.triggers.iter()),
+                        )
+                        .find_map(|trigger| {
+                            if trigger.disabled
+                                || trigger.action != coursecraft_course::Action::SubmitQuestion
+                            {
+                                return None;
+                            }
+                            match &trigger.when {
+                                coursecraft_course::Event::Click { object } => Some(object.clone()),
+                                _ => None,
+                            }
+                        });
+                    match submit_object {
+                        Some(object) => inputs.push(Input::Click { object }),
+                        None => inputs.push(Input::Submit),
+                    }
+                }
+            } else if !essay {
+                let _ = consume(ui, Key::Enter);
+            }
+            if self.keyboard_mode && !self.dom_focus_owner && !ui.ctx().text_edit_focused() {
+                ui.memory_mut(|m| m.request_focus(fill_in_id()));
+            }
+            return;
+        }
+
         if let Some(FocusTarget::Object(id)) = self.focused.clone()
             && let Some((obj, _)) = player.current_slide().and_then(|s| s.object(&id))
         {
@@ -1830,56 +1900,6 @@ impl FocusManager {
                 }
                 _ => {}
             }
-        }
-
-        if matches!(self.focused, Some(FocusTarget::FillIn)) {
-            // Enter does nothing in the fill-in field; Space is typing, so leave it.
-            // In an essay, Enter adds a new line: leave it for the text box.
-            // In a numeric field, Enter submits the question.
-            let (essay, numeric) = player
-                .current_slide()
-                .and_then(|slide| {
-                    slide.question.as_ref().map(|question| {
-                        (
-                            question.kind == QuestionKind::Essay,
-                            question.kind == QuestionKind::Numeric,
-                        )
-                    })
-                })
-                .unwrap_or_default();
-            if numeric {
-                if consume(ui, Key::Enter)
-                    && !player.question_locked()
-                    && !player.is_reviewing()
-                    && let Some(slide) = player.current_slide()
-                {
-                    let submit_object = slide
-                        .triggers
-                        .iter()
-                        .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
-                        .find_map(|trigger| {
-                            if trigger.disabled
-                                || trigger.action != coursecraft_course::Action::SubmitQuestion
-                            {
-                                return None;
-                            }
-                            match &trigger.when {
-                                coursecraft_course::Event::Click { object } => Some(object.clone()),
-                                _ => None,
-                            }
-                        });
-                    match submit_object {
-                        Some(object) => inputs.push(Input::Click { object }),
-                        None => inputs.push(Input::Submit),
-                    }
-                }
-            } else if !essay {
-                let _ = consume(ui, Key::Enter);
-            }
-            if self.keyboard_mode && !self.dom_focus_owner && !ui.ctx().text_edit_focused() {
-                ui.memory_mut(|m| m.request_focus(fill_in_id()));
-            }
-            return;
         }
 
         if let Some(FocusTarget::MatchRow(left)) = self.focused.clone() {

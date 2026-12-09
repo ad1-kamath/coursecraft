@@ -137,7 +137,8 @@ pub use compose::{
     rotate_point, slide_background_with_override,
 };
 pub use cursor::{
-    CursorPictureLayout, ResolvedCursor, builtin_cursor_icon, cursor_picture_layout, resolve_cursor,
+    CursorPictureLayout, ResolvedCursor, builtin_cursor_icon, cursor_natural_size,
+    cursor_picture_layout, resolve_cursor,
 };
 pub use design::{
     CONTROL_COMPACT, CONTROL_PRIMARY, CONTROL_TOOLBAR, ICON_SM, ICON_TOOLBAR, PANEL_MARGIN,

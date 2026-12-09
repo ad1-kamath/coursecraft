@@ -243,7 +243,7 @@ impl NumericAnswer {
 
     /// The SCORM 2004 / xAPI numeric correct-response pattern for this
     /// answer (`10[:]20` for a range, `10[:]` for at least 10, `[:]10` for
-    /// at most 10, a plain number for an exact answer), or `None` when the
+    /// at most 10, `42[:]42` for an exact answer), or `None` when the
     /// standards have no pattern for it (`not_equal_to` is two open ranges).
     /// Bounds in a pattern are inclusive, so `greater_than` and
     /// `greater_than_or_equal` share one pattern, as do the two `less`
@@ -255,7 +255,9 @@ impl NumericAnswer {
         }
         let value = format_numeric_value(self.value);
         match self.condition {
-            NumericCondition::EqualTo => Some(value),
+            // SCORM 2004 and xAPI write an exact value as a range whose
+            // bounds coincide (`42[:]42`); a bare `42` is not a range.
+            NumericCondition::EqualTo => Some(format!("{value}[:]{value}")),
             NumericCondition::Between => {
                 let upper = self.upper.filter(|u| u.is_finite())?;
                 Some(format!(
