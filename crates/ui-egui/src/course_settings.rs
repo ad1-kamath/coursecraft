@@ -646,7 +646,20 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                 }
             });
             tabs.add_space(coursecraft_render::SPACE_SM);
-            dialog.body(|ui| {
+            if editor.ui.course_settings.tab == CourseSettingsTab::Labels {
+                dialog.body_unscrolled(|ui| {
+                    let (reset_all, updates) = show_labels_tab(
+                        ui,
+                        &editor.session.course,
+                        &mut editor.ui.course_settings,
+                    );
+                    if reset_all {
+                        reset_all_strings = true;
+                    }
+                    pending_string_updates.extend(updates);
+                });
+            } else {
+                dialog.body(|ui| {
                 // One label column for the whole dialog, so every field starts at the same x.
                 let form = Form::new(
                     ui,
@@ -1047,17 +1060,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             PlayerOverrideField::NextRequires,
                         ));
                     }
-                    CourseSettingsTab::Labels => {
-                        let (reset_all, updates) = show_labels_tab(
-                            ui,
-                            &editor.session.course,
-                            &mut editor.ui.course_settings,
-                        );
-                        if reset_all {
-                            reset_all_strings = true;
-                        }
-                        pending_string_updates.extend(updates);
-                    }
+                    CourseSettingsTab::Labels => {}
                     CourseSettingsTab::Quiz => {
                         if ui
                             .checkbox(
@@ -1117,7 +1120,8 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             editor.ui.course_settings.resources.show(ui, open_resources);
                     }
                 }
-            });
+                });
+            }
             dialog.footer(|ui| {
                 ui.add_space(coursecraft_render::SPACE_SM);
                 ui.horizontal(|ui| {
@@ -1278,7 +1282,9 @@ fn apply_string_updates(
     if reset_all {
         let mut map = serde_json::Map::new();
         for key in editor.session.course.strings.keys() {
-            map.insert(key.clone(), serde_json::Value::Null);
+            if coursecraft_course::chrome_string_default(key).is_some() {
+                map.insert(key.clone(), serde_json::Value::Null);
+            }
         }
         if !map.is_empty() {
             editor.run("course.set_strings", serde_json::json!({ "strings": map }));
@@ -1370,16 +1376,19 @@ fn show_labels_tab(
                 .hint_text(crate::tl!("Search labels…"))
                 .desired_width(240.0),
         );
+        let has_known_override = course
+            .strings
+            .keys()
+            .any(|k| coursecraft_course::chrome_string_default(k).is_some());
         if ui
             .add_enabled(
-                !course.strings.is_empty(),
+                has_known_override,
                 egui::Button::new(crate::tl!("Reset All")),
             )
             .on_disabled_hover_text(crate::tl!("No custom text labels to reset"))
             .clicked()
         {
             reset_all = true;
-            state.label_drafts.clear();
         }
     });
 
@@ -1396,10 +1405,16 @@ fn show_labels_tab(
     ui.separator();
 
     let query = state.label_search.trim().to_ascii_lowercase();
+    let footer_reserve = 72.0;
+    let table_height = (ui.available_height() - footer_reserve).max(120.0);
+    ui.spacing_mut().scroll.floating = false;
     egui::ScrollArea::vertical()
         .id_salt("course_settings_labels_scroll")
         .auto_shrink([false, false])
+        .max_height(table_height)
         .show(ui, |ui| {
+            #[cfg(test)]
+            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
             egui::Grid::new("course_settings_labels_grid")
                 .num_columns(3)
                 .spacing([8.0, 6.0])
@@ -1427,6 +1442,8 @@ fn show_labels_tab(
                         }
 
                         ui.vertical(|ui| {
+                            ui.set_min_width(210.0);
+                            ui.set_max_width(210.0);
                             ui.label(english);
                             ui.label(
                                 egui::RichText::new(key)
@@ -1436,6 +1453,7 @@ fn show_labels_tab(
                         });
 
                         ui.vertical(|ui| {
+                            ui.set_min_width(240.0);
                             let draft = state.label_drafts.entry(key.to_owned()).or_default();
                             let response = ui.add(
                                 TextEdit::singleline(draft)
@@ -1447,12 +1465,17 @@ fn show_labels_tab(
                             if (response.lost_focus() || enter)
                                 && draft.as_str() != current_override
                             {
-                                let val = if draft.trim().is_empty() || draft == english {
-                                    serde_json::Value::Null
+                                if draft.trim().is_empty() || draft == english {
+                                    draft.clear();
+                                    if course.strings.contains_key(key) {
+                                        updates.push((key.to_owned(), serde_json::Value::Null));
+                                    }
                                 } else {
-                                    serde_json::Value::String(draft.clone())
-                                };
-                                updates.push((key.to_owned(), val));
+                                    updates.push((
+                                        key.to_owned(),
+                                        serde_json::Value::String(draft.clone()),
+                                    ));
+                                }
                             }
                             let missing = missing_placeholders(english, draft);
                             if !missing.is_empty() {
@@ -1491,7 +1514,7 @@ fn show_labels_tab(
 #[cfg(test)]
 mod tests {
     use super::CourseSettingsTab;
-    use crate::test_harness::TestHarness;
+    use crate::test_harness::{TestHarness, capture_layers, check_nested_scrolls};
     use coursecraft_course::{CHROME_STRINGS, Course};
 
     #[test]
@@ -1507,6 +1530,18 @@ mod tests {
         h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
         h.idle_frame();
         h.idle_frame();
+
+        let layers = capture_layers(&h.ctx);
+        let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+        assert!(
+            !scrolls.is_empty(),
+            "Labels tab should record its table ScrollArea"
+        );
+        let nested = check_nested_scrolls(&layers, &scrolls);
+        assert!(
+            nested.is_empty(),
+            "Labels tab must have zero nested scroll areas: {nested:?}"
+        );
 
         assert!(h.find_text("Text labels").is_some());
         assert!(h.find_text("Live sample").is_some());
@@ -1527,5 +1562,150 @@ mod tests {
         h.click_at(reset_all);
         h.idle_frame();
         assert!(h.editor.session.course.strings.is_empty());
+    }
+
+    #[test]
+    fn m43_s2_reset_all_ignores_unknown_keys() {
+        let mut course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+                .expect("hello course");
+        course
+            .strings
+            .insert("nextSlide".to_owned(), "Continue".to_owned());
+        course
+            .strings
+            .insert("legacyKey".to_owned(), "Old".to_owned());
+        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+        h.editor.ui.show_course_settings_window = true;
+        h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
+        h.idle_frame();
+        h.idle_frame();
+
+        let reset_all = h.find_text("Reset All").expect("Reset All button");
+        h.click_at(reset_all);
+        h.idle_frame();
+
+        assert!(!h.editor.session.course.strings.contains_key("nextSlide"));
+        assert_eq!(
+            h.editor
+                .session
+                .course
+                .strings
+                .get("legacyKey")
+                .map(String::as_str),
+            Some("Old")
+        );
+        let non_empty_drafts: std::collections::BTreeMap<String, String> = h
+            .editor
+            .ui
+            .course_settings
+            .label_drafts
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        assert_eq!(non_empty_drafts, h.editor.session.course.strings);
+
+        // With only an unknown key left, Reset All is disabled and clicking it is a no-op.
+        let rev_after = h.editor.session.revision;
+        let reset_all = h.find_text("Reset All").expect("Reset All button");
+        h.click_at(reset_all);
+        h.idle_frame();
+        assert_eq!(h.editor.session.revision, rev_after);
+        assert_eq!(
+            h.editor
+                .session
+                .course
+                .strings
+                .get("legacyKey")
+                .map(String::as_str),
+            Some("Old")
+        );
+    }
+
+    #[test]
+    fn m43_s2_committing_default_or_whitespace_clears_draft_without_noop_commit() {
+        let course = Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+            .expect("hello course");
+        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+        h.editor.ui.show_course_settings_window = true;
+        h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
+        h.editor.ui.course_settings.label_search = "nextSlide".to_owned();
+        h.idle_frame();
+        h.idle_frame();
+
+        let rev_before = h.editor.session.revision;
+        let row_key = h.find_text_last("nextSlide").expect("nextSlide row key");
+        let input_pos = h
+            .last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::TextInput
+                    && w.bounds.center().x > row_key.x
+                    && (w.bounds.center().y - row_key.y).abs() < 24.0
+            })
+            .expect("nextSlide TextInput")
+            .bounds
+            .center();
+        h.type_field_then_enter(input_pos, "Next slide");
+        h.idle_frame();
+
+        assert!(
+            h.editor
+                .ui
+                .course_settings
+                .label_drafts
+                .get("nextSlide")
+                .is_none_or(String::is_empty),
+            "entering the English default should clear the draft, got {:?}",
+            h.editor.ui.course_settings.label_drafts.get("nextSlide")
+        );
+        assert!(h.editor.session.course.strings.is_empty());
+        assert_eq!(h.editor.session.revision, rev_before);
+
+        // Same for whitespace-only input.
+        h.type_field_then_enter(input_pos, "   ");
+        h.idle_frame();
+
+        assert!(
+            h.editor
+                .ui
+                .course_settings
+                .label_drafts
+                .get("nextSlide")
+                .is_none_or(String::is_empty),
+            "entering whitespace should clear the draft, got {:?}",
+            h.editor.ui.course_settings.label_drafts.get("nextSlide")
+        );
+        assert!(h.editor.session.course.strings.is_empty());
+        assert_eq!(h.editor.session.revision, rev_before);
+
+        // Verify input_pos genuinely edits the TextEdit: entering a custom override commits
+        // it, and entering the English default afterwards removes it and clears the draft.
+        h.type_field_then_enter(input_pos, "Continue");
+        h.idle_frame();
+        assert_eq!(
+            h.editor
+                .session
+                .course
+                .strings
+                .get("nextSlide")
+                .map(String::as_str),
+            Some("Continue")
+        );
+        assert_eq!(h.editor.session.revision, rev_before + 1);
+
+        h.set_field(input_pos, "Next slide");
+        h.idle_frame();
+        assert!(h.editor.session.course.strings.is_empty());
+        assert!(
+            h.editor
+                .ui
+                .course_settings
+                .label_drafts
+                .get("nextSlide")
+                .is_none_or(String::is_empty)
+        );
+        assert_eq!(h.editor.session.revision, rev_before + 2);
     }
 }
