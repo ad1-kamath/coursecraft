@@ -1966,28 +1966,40 @@ impl EditorApp {
         let meta = match std::fs::metadata(&path) {
             Ok(meta) => meta,
             Err(e) => {
-                self.error_modal = Some(format!("Failed to read player preset: {e}"));
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read player preset: {error}",
+                    &[("error", &e.to_string())],
+                ));
                 return;
             }
         };
         if meta.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES as u64 {
-            self.error_modal = Some(format!(
-                "Player preset exceeds {} bytes",
-                coursecraft_course::MAX_PLAYER_PRESET_BYTES
+            self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                "Player preset exceeds {bytes} bytes",
+                &[(
+                    "bytes",
+                    &coursecraft_course::MAX_PLAYER_PRESET_BYTES.to_string(),
+                )],
             ));
             return;
         }
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) => {
-                self.error_modal = Some(format!("Failed to read player preset: {e}"));
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read player preset: {error}",
+                    &[("error", &e.to_string())],
+                ));
                 return;
             }
         };
         if text.len() > coursecraft_course::MAX_PLAYER_PRESET_BYTES {
-            self.error_modal = Some(format!(
-                "Player preset exceeds {} bytes",
-                coursecraft_course::MAX_PLAYER_PRESET_BYTES
+            self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                "Player preset exceeds {bytes} bytes",
+                &[(
+                    "bytes",
+                    &coursecraft_course::MAX_PLAYER_PRESET_BYTES.to_string(),
+                )],
             ));
             return;
         }

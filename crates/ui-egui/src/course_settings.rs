@@ -1339,7 +1339,10 @@ fn export_player_preset(editor: &mut crate::Editor) {
             });
         }
         Err(e) => {
-            editor.set_status(format!("Couldn't write player settings: {e}"));
+            editor.set_status(crate::i18n::translate_with(
+                "Couldn't write player settings: {error}",
+                &[("error", &e.to_string())],
+            ));
         }
     }
 }
@@ -1800,5 +1803,82 @@ mod tests {
                 .is_none_or(String::is_empty)
         );
         assert_eq!(h.editor.session.revision, rev_before + 2);
+    }
+
+    #[test]
+    fn m43_s3_editor_import_player_json_round_trip_and_skipped_summary() {
+        use coursecraft_course::{Color, PlayerLayout, PlayerPreset};
+
+        let mut source_course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+                .expect("hello course");
+        source_course.player.layout = PlayerLayout::Classic;
+        source_course.player.show_menu = true;
+        source_course.player.cover = Some("media/missing-cover.png".to_owned());
+        source_course.player.logo = Some("media/missing-logo.png".to_owned());
+        source_course.theme.player.bar = Color("#112233".to_owned());
+        source_course.theme.player.bar_text = Color("#ffffff".to_owned());
+        source_course
+            .strings
+            .insert("nextSlide".to_owned(), "Continue".to_owned());
+
+        let preset = PlayerPreset::from_course(&source_course);
+        let preset_json = serde_json::to_string_pretty(&preset).expect("serialize preset");
+
+        let target_course =
+            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
+                .expect("hello course");
+        let orig_layout = target_course.player.layout;
+        let mut editor = crate::Editor::new(target_course);
+        let rev_before = editor.session.revision;
+
+        // Valid preset with missing media: applies player/theme/labels, skips cover & logo.
+        let summary = editor
+            .import_player_json(&preset_json)
+            .expect("valid preset should import");
+        assert!(
+            summary.contains("missing-cover.png") && summary.contains("missing-logo.png"),
+            "summary should name skipped cover and logo, got: {summary}"
+        );
+        assert_eq!(
+            editor
+                .ui
+                .status_message
+                .as_ref()
+                .map(|(msg, _)| msg.as_str()),
+            Some(summary.as_str())
+        );
+        assert_eq!(editor.session.course.player.layout, PlayerLayout::Classic);
+        assert!(editor.session.course.player.show_menu);
+        assert_eq!(editor.session.course.player.cover, None);
+        assert_eq!(editor.session.course.player.logo, None);
+        assert_eq!(editor.session.course.theme.player.bar.0, "#112233");
+        assert_eq!(
+            editor
+                .session
+                .course
+                .strings
+                .get("nextSlide")
+                .map(String::as_str),
+            Some("Continue")
+        );
+        assert_eq!(editor.session.revision, rev_before + 1);
+
+        // Invalid preset returns Err and leaves the course untouched.
+        let snapshot_before_err = editor.session.course.clone();
+        let rev_before_err = editor.session.revision;
+        let err = editor
+            .import_player_json(r#"{"version": 999, "player": {}, "theme": {}}"#)
+            .expect_err("unsupported version must fail");
+        assert!(!err.is_empty());
+        assert_eq!(editor.session.revision, rev_before_err);
+        assert_eq!(editor.session.course.player, snapshot_before_err.player);
+        assert_eq!(editor.session.course.theme, snapshot_before_err.theme);
+        assert_eq!(editor.session.course.strings, snapshot_before_err.strings);
+
+        // Single undo reverts the import.
+        editor.session.undo().expect("undo player preset import");
+        assert_eq!(editor.session.course.player.layout, orig_layout);
+        assert!(editor.session.course.strings.is_empty());
     }
 }
