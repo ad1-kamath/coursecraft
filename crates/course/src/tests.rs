@@ -11351,3 +11351,73 @@ fn m87_s1_video_chrome_strings_have_defaults() {
         assert!(crate::chrome_string_default(key).is_some(), "{key}");
     }
 }
+
+#[test]
+fn set_scoring_per_answer_seeds_points_only_when_all_zero() {
+    let mk = |kind: &str, points: u32| -> crate::Question {
+        serde_json::from_value(serde_json::json!({
+            "kind": kind,
+            "prompt": "p",
+            "choices": [
+                { "id": "a", "text": "A", "correct": true },
+                { "id": "b", "text": "B", "correct": kind == "multiple_response" },
+                { "id": "c", "text": "C", "correct": false }
+            ],
+            "points": points
+        }))
+        .unwrap()
+    };
+    // Multiple choice: the correct choice takes the question's points.
+    let mut q = mk("multiple_choice", 10);
+    q.set_scoring(crate::Scoring::PerAnswer);
+    assert_eq!(q.choices[0].points, 10);
+    assert_eq!(q.choices[1].points, 0);
+    assert_eq!(q.max_points(), 10);
+    // Multiple response: shared among the correct choices, remainder to the first.
+    let mut q = mk("multiple_response", 7);
+    q.set_scoring(crate::Scoring::PerAnswer);
+    assert_eq!((q.choices[0].points, q.choices[1].points), (4, 3));
+    assert_eq!(q.max_points(), 7);
+    // Already priced choices are kept.
+    let mut q = mk("multiple_choice", 10);
+    q.choices[2].points = -2;
+    q.set_scoring(crate::Scoring::PerAnswer);
+    assert_eq!(q.choices[0].points, 0);
+    // A mode the kind does not offer is ignored.
+    let mut q = mk("multiple_choice", 10);
+    q.set_scoring(crate::Scoring::Partial);
+    assert_eq!(q.scoring, crate::Scoring::AllOrNothing);
+}
+
+#[test]
+fn per_answer_worth_nothing_and_misordered_points_warn() {
+    let warns = |mutate_q: &dyn Fn(&mut crate::Question)| -> Vec<String> {
+        let mut c = Course::from_json(HELLO).unwrap();
+        let q = c.slide_mut("s-quiz").unwrap().question.as_mut().unwrap();
+        q.scoring = crate::Scoring::PerAnswer;
+        mutate_q(q);
+        c.validate()
+            .iter()
+            .filter(|i| i.severity == crate::Severity::Warning)
+            .map(|i| i.message.clone())
+            .collect()
+    };
+    let w = warns(&|q| q.choices.iter_mut().for_each(|c| c.points = 0));
+    assert!(w.iter().any(|m| m.contains("worth 0")), "{w:?}");
+    let w = warns(&|q| {
+        for (i, c) in q.choices.iter_mut().enumerate() {
+            c.points = if c.correct { 1 } else { 5 + i as i32 };
+        }
+    });
+    assert!(w.iter().any(|m| m.contains("fewer points")), "{w:?}");
+    let w = warns(&|q| {
+        for c in &mut q.choices {
+            c.points = if c.correct { 5 } else { 0 };
+        }
+    });
+    assert!(
+        !w.iter()
+            .any(|m| m.contains("per_answer") || m.contains("fewer points")),
+        "{w:?}"
+    );
+}

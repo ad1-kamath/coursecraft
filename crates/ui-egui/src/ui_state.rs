@@ -577,6 +577,10 @@ pub struct CourseUiState {
     pub triggers: TriggersState,
     pub variables: VariablesState,
     pub question: QuestionState,
+    /// Question slides show the form view instead of the canvas (this editor session only).
+    pub question_form_view: bool,
+    /// Buffers and test hooks of the question form view.
+    pub question_form: crate::question_form::QuestionFormState,
     pub course_settings: CourseSettingsState,
     pub theme_dialog: ThemeDialogState,
     /// Suggest Alt Text window and the inspector's one-image request.
@@ -830,6 +834,8 @@ impl Default for CourseUiState {
             font_facts: std::collections::HashMap::new(),
             pending_remove_font: None,
             story_view: false,
+            question_form_view: false,
+            question_form: crate::question_form::QuestionFormState::default(),
             doc_tabs: doc_tabs::DocTabs::default(),
             course_map: CourseMapState::default(),
             media_refs_cache: MediaRefsCache::default(),

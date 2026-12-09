@@ -3281,3 +3281,129 @@ fn m43_s3_cli_player_export_and_import_round_trip() {
     assert_eq!(loaded.course.theme.player, a.course.theme.player);
     assert_eq!(loaded.course.strings, a.course.strings);
 }
+
+/// Scoring by choice, driven through `simulate`: each choice's own points (negative
+/// ones too) add up, clamp at 0 and cap at the question's worth.
+#[test]
+fn simulate_scores_by_choice_with_negative_points_and_max() {
+    let course_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "by-choice",
+        "title": "By choice",
+        "tracking": { "quiz": {} },
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+            "id": "q",
+            "title": "Q",
+            "question": {
+                "kind": "multiple_response",
+                "prompt": "Pick",
+                "choices": [
+                    { "id": "a", "text": "A", "correct": true, "points": 4 },
+                    { "id": "b", "text": "B", "correct": true, "points": 3 },
+                    { "id": "c", "text": "C", "correct": false, "points": -2 },
+                    { "id": "d", "text": "D", "correct": false }
+                ],
+                "scoring": "per_answer",
+                "points": 99,
+                "attempts": 1
+            },
+            "triggers": [{
+                "action": { "action": "submit_question" },
+                "when": { "event": "submit" }
+            }]
+        }]}]
+    });
+    let dir = scratch_dir("test-cli-scoring-by-choice");
+    let course_path = dir.join("course.json");
+    std::fs::write(&course_path, course_json.to_string()).expect("write course");
+    let simulate = |picks: &[&str]| -> String {
+        let mut inputs = vec![serde_json::json!({ "input": "start" })];
+        for pick in picks {
+            inputs.push(serde_json::json!({ "input": "select_choice", "choice": pick }));
+        }
+        inputs.push(serde_json::json!({ "input": "submit" }));
+        let inputs_path = dir.join("inputs.json");
+        std::fs::write(&inputs_path, serde_json::Value::Array(inputs).to_string())
+            .expect("write inputs");
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
+        String::from_utf8(out).expect("utf8")
+    };
+    // Both right answers: 4 + 3 of a possible 7 (the question's own 99 is not used).
+    let all = simulate(&["a", "b"]);
+    assert!(
+        all.contains("\"raw\":7") && all.contains("\"max\":7"),
+        "{all}"
+    );
+    // One right answer and the negative one: 4 - 2 = 2.
+    let mixed = simulate(&["a", "c"]);
+    assert!(
+        mixed.contains("\"raw\":2") && mixed.contains("\"max\":7"),
+        "{mixed}"
+    );
+    // Only the negative one: clamped at 0.
+    let neg = simulate(&["c"]);
+    assert!(
+        neg.contains("\"raw\":0") && neg.contains("\"max\":7"),
+        "{neg}"
+    );
+}
+
+/// The form view's "Go to" on a feedback layer is a `jump_to_slide` trigger on the layer that
+/// fires when the layer's timeline ends: the course moves on after the feedback.
+#[test]
+fn simulate_feedback_layer_go_to_jumps_when_the_layer_ends() {
+    let course_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "go-to",
+        "title": "Go to",
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [
+            {
+                "id": "q",
+                "title": "Q",
+                "question": {
+                    "kind": "multiple_choice",
+                    "prompt": "Pick",
+                    "choices": [
+                        { "id": "a", "text": "A", "correct": true },
+                        { "id": "b", "text": "B" }
+                    ],
+                    "correct_layer": "ok",
+                    "attempts": 1
+                },
+                "layers": [{
+                    "id": "ok",
+                    "name": "Correct",
+                    "duration_ms": 2000,
+                    "triggers": [{
+                        "action": { "action": "jump_to_slide", "target": { "id": "end" } },
+                        "when": { "event": "timeline_ends", "layer": "ok" }
+                    }]
+                }],
+                "triggers": [{
+                    "action": { "action": "submit_question" },
+                    "when": { "event": "submit" }
+                }]
+            },
+            { "id": "end", "title": "End" }
+        ]}]
+    });
+    let dir = scratch_dir("test-cli-feedback-go-to");
+    let course_path = dir.join("course.json");
+    std::fs::write(&course_path, course_json.to_string()).expect("write course");
+    let inputs_path = dir.join("inputs.json");
+    std::fs::write(
+        &inputs_path,
+        r#"[{"input":"start"},{"input":"select_choice","choice":"a"},{"input":"submit"},{"input":"tick","ms":500},{"input":"tick","ms":2000}]"#,
+    )
+    .expect("write inputs");
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
+    let out = String::from_utf8(out).expect("utf8");
+    assert!(
+        out.contains("{\"effect\":\"slide_entered\",\"slide\":\"end\"}"),
+        "{out}"
+    );
+}

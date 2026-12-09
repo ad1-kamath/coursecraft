@@ -6,12 +6,12 @@
 > `CONTEXT_TABS` in `crates/ui-egui/src/ribbon/spec.rs`; `ribbon/contextual.rs` decides which ones
 > the selection shows and runs the controls that act on the selected object. The coloured caption
 > sits in the tab strip, left of its tabs. Built features that the ribbon doesn't reach yet are
-> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use the Format inspector)", "(use the Format inspector's media rows)" or "(use the Question panel)"; the ↘
+> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use the Format inspector)" or "(use the Format inspector's media rows)"; the ↘
 > launchers open the matching settings panel or the Format inspector. **Slide Master mode is
 > built** (2026-11-24): Master View opens on the Slide Master tab and the strip shows only Home,
 > Insert, Transitions, Animations, View and Help beside it (`MASTER_TAB`, `MASTER_STRIP`);
 > closing Master View goes back to Home. **Feedback Layouts is built** the same way
-> (`FEEDBACK_TAB`, `FEEDBACK_STRIP`). Question form view and the Preview tab don't replace the strip yet.
+> (`FEEDBACK_TAB`, `FEEDBACK_STRIP`). The Question form view is built (below) and keeps the Question Tools › Design strip; the Preview tab doesn't replace the strip yet.
 
 ## When each one shows
 
@@ -203,11 +203,12 @@ them.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Feedback | Feedback Layouts | L | `ui:view.feedback_layouts` | ✅ opens the Feedback Layouts view |
-| Display | Feedback: By Question / By Choice / None | C | `question.set` `{feedback}` | ⛔ | drawn disabled: use the Question panel |
+| Display | Feedback ▾: By question / By choice / None | SS | `question.add_feedback_layers` (when the question has no layers yet), `question.set` | ✅ | menu only; By choice (multiple choice and true/false) gives each choice the correct or incorrect layer, By question takes the layers off the choices, None clears every layer reference (no layer is deleted); the check mark follows the layer references (`Question::feedback_mode`) |
 | | Shuffle: Answers / None | C | `question.set` `{shuffle}` | ✅ | Shuffle Answers toggle, wired |
-| | Results Slide | C | `question.set` `{results}` | ⛔ | drawn disabled: use the Question panel |
-| Scoring | Score: By Question / By Choice | C | `question.set` `{scoring}` | ⛔ | drawn disabled: use the Question panel |
-| | Attempts | C | `question.set` `{attempts}` | ⛔ | drawn disabled: use the Question panel |
+| | Results Slide ▾ | SS | `results.insert` | ✅ | menu only: Insert results slide (after this slide) and Go to each existing results slide. A question has no field naming its results slide (every graded question counts toward the one quiz score), so there is no `question.set {results}` |
+| Scoring | Score ▾: By question / By choice / Partial credit | SS | `question.set` `{scoring, choices[].points}` | ✅ | menu only, offering what the kind allows (`Question::scoring_options`); By choice on a question whose choices are all worth 0 prices the correct choices (`Question::set_scoring`) |
+| | Attempts ▾: 1, 2, 3, 5, Unlimited | SS | `question.set` `{attempts}` | ✅ | menu only; any other number is set in the Question panel or the form |
+| View | Form View, Slide View | T×2 | `ui:question.form_view` (session setting, not in the course) | ✅ | pressed for the current view; also the Form View \| Slide View buttons in the Question panel |
 | Question | Edit Question | L | `ContextOp::QuestionPanel` | ✅ | opens the Question panel; the group is called Question in the ribbon. Insert Question has no ribbon control (⛔, not drawn) |
 | Publish | Player / Preview / Publish | | | ✅ | |
 
@@ -224,8 +225,7 @@ answers reads "Use text box… (add one first)", with the reason (add a text box
 is short, so there is no row per answer). Picked handles show the same resize cursors as objects. An
 answer drawn by a text box has no canvas item of its own: the text box is an ordinary object.
 
-The right panel gains a **Question** pane with a **Form View | Slide View** toggle (today
-`question.rs` shows the question editor in the inspector).
+The Question panel carries a **Form View | Slide View** toggle (wide panel: right of Remove question's row in the Settings column header; narrow panel: beside Remove question).
 
 ## Question form view (Question tab)
 
@@ -239,10 +239,39 @@ The right panel gains a **Question** pane with a **Form View | Slide View** togg
 | Insert | Media ▾, Audio ▾ (per question/feedback) | ⛔ |
 | Publish | Player, Preview, Publish | ✅ |
 
-Body layout: question box, choices grid with a Correct column (rows A–J),
-feedback-and-branching grid (Correct, Incorrect, Post-quiz review; Feedback, More…, Points). Today
-the same data is edited in `question.rs`; form view is a full-canvas layout of it. ⛔ as a view, ✅
-as data.
+✅ Built (M41). Form View replaces the canvas area (`question_form::show`, called from
+`Editor::canvas_body`) while the selected slide is a question slide in the ordinary slide editor;
+Master View, Feedback Layouts, the Course Map and draw slides keep their own views. Form View or
+Slide View is remembered for the editor session only (`ui.question_form_view`), never in the
+course. The form shares the Question panel's buffers: a field edit is one `question.set`, adding,
+removing or re-pointing runs the existing structural commands, so every edit is one undo step.
+Question Tools › Design stays as the strip (the Question tab with its own groups is not drawn).
+
+Body layout, top to bottom:
+- **Question text** box.
+- **Answers**, by kind. Multiple choice, multiple response, true/false and likert get a grid with
+  rows A, B, C… and the columns **Correct** (radio or checkbox; none for likert), **Choice text**,
+  **Feedback layer** (only while feedback is by choice) and **Points** (only while scoring is by
+  choice), plus move up, move down and remove, and **+ Add choice**. Sequence, matching, fill-in,
+  numeric and word bank show the Question panel's own rows for that kind in the wide form (items in
+  correct order, left and right of each pair, accepted answers, sentence with blanks); they have no
+  Correct, Feedback layer or Points columns, because those kinds grade as a whole. Hotspot,
+  drag and drop and freeform show a note that their answers are edited on the slide.
+- **Feedback and branching** grid, rows Correct and Incorrect (feedback by question; one row per
+  choice A, B, C… for feedback by choice) and Try again (when attempts is not 1 or the question has a
+  Try Again layer); none when feedback is None. Columns: **Layer** (a picker; per choice, the layer is
+  picked in the choices grid), **Feedback text** (the text of the layer's first text object, edited
+  with `text.set`; "—" when the layer has none), **Go to** and **Points**. Go to is the jump after the
+  layer: Stay on slide, Next slide, Previous slide or a slide, kept as a `jump_to_slide` trigger on the
+  layer that fires when the layer's own timeline ends (`trigger.add`, `trigger.update`,
+  `trigger.delete`); it is the same trigger the Triggers panel shows. Points: the question's points on
+  the Correct row (editable; the total across the choices when scoring is by choice), 0 on Incorrect,
+  and "—" on Try again; by choice, each choice's own points.
+- **Display and scoring**: Feedback (By question / By choice / None), Shuffle, Attempts, Points,
+  Score (By question / By choice / Partial credit) and Practice, as ordinary controls.
+
+Left out: media per choice and feedback (⛔ below), and the Question form tab's own groups (the
+Design strip stays).
 
 ## Slide Master tab
 

@@ -109,6 +109,7 @@ pub mod project_links;
 pub mod properties;
 pub mod publish;
 pub mod question;
+pub mod question_form;
 pub mod record_narration;
 pub mod record_webcam;
 pub mod replace_crop;
@@ -311,6 +312,8 @@ mod m41_cursor_tests;
 mod m41_feedback_layouts_tests;
 #[cfg(test)]
 mod m41_master_placeholder_tests;
+#[cfg(test)]
+mod m41_question_form_tests;
 
 #[cfg(test)]
 mod m42_anim_panels_tests;
@@ -4243,7 +4246,10 @@ impl Editor {
         if self.ui.story_view {
             course_map::handle_map_keys(self, ui);
             course_map::show_course_map(self, ui);
+        } else if question_form::wanted(self) {
+            question_form::show(self, ui);
         } else {
+            self.ui.question_form.prompt_rect = None;
             canvas::show_canvas_and_layers(self, ui);
         }
     }

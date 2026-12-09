@@ -50,25 +50,7 @@ pub const ALL_QUESTION_KINDS: [QuestionKind; 14] = [
 /// Scoring options available for a question kind.
 #[must_use]
 pub(crate) fn scoring_options(kind: QuestionKind) -> &'static [Scoring] {
-    match kind {
-        QuestionKind::MultipleChoice | QuestionKind::TrueFalse => {
-            &[Scoring::AllOrNothing, Scoring::PerAnswer]
-        }
-        QuestionKind::MultipleResponse => {
-            &[Scoring::AllOrNothing, Scoring::PerAnswer, Scoring::Partial]
-        }
-        QuestionKind::Sequence
-        | QuestionKind::Matching
-        | QuestionKind::WordBank
-        | QuestionKind::Hotspot
-        | QuestionKind::DragDrop => &[Scoring::AllOrNothing, Scoring::Partial],
-        QuestionKind::FillIn
-        | QuestionKind::Numeric
-        | QuestionKind::Likert
-        | QuestionKind::ShortAnswer
-        | QuestionKind::Essay
-        | QuestionKind::Freeform => &[],
-    }
+    Question::scoring_options(kind)
 }
 
 /// Human-readable name for a numeric answer condition.
@@ -380,7 +362,7 @@ impl QuestionState {
 }
 
 /// Closed-combo label for an optional layer reference: the layer's name (id as fallback).
-fn layer_label(slide: &Slide, id: Option<&str>) -> String {
+pub(crate) fn layer_label(slide: &Slide, id: Option<&str>) -> String {
     match id {
         None => "(None)".to_owned(),
         Some(id) => slide
@@ -628,7 +610,7 @@ pub(crate) fn apply_pending_edits(editor: &mut crate::Editor, pending: Option<Pe
     }
 }
 
-fn sync_question_slide(editor: &mut crate::Editor) -> Option<std::sync::Arc<Slide>> {
+pub(crate) fn sync_question_slide(editor: &mut crate::Editor) -> Option<std::sync::Arc<Slide>> {
     if editor.ui.question.last_synced_slide != editor.selection.slide
         && editor.ui.question.last_synced_revision == editor.session.revision
     {
@@ -860,14 +842,17 @@ fn show_question_editor_body(
             }
 
             ui.add_space(4.0);
-            if crate::destructive_action_button(ui, "Remove question").clicked() {
-                actions.push((
-                    "question.delete",
-                    serde_json::json!({
-                        "slide": slide_clone.id,
-                    }),
-                ));
-            }
+            ui.horizontal_wrapped(|ui| {
+                if crate::destructive_action_button(ui, "Remove question").clicked() {
+                    actions.push((
+                        "question.delete",
+                        serde_json::json!({
+                            "slide": slide_clone.id,
+                        }),
+                    ));
+                }
+                crate::question_form::view_toggle(editor, ui, false);
+            });
         }
 
         ui.add_space(4.0);
@@ -901,7 +886,10 @@ fn show_question_editor_body(
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.set_width(SETTINGS_COLUMN_WIDTH);
-                        ui.label(RichText::new(crate::tl!("Settings")).strong());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(crate::tl!("Settings")).strong());
+                            crate::question_form::view_toggle(editor, ui, false);
+                        });
                         show_settings(
                             editor,
                             ui,
@@ -954,13 +942,13 @@ fn show_question_editor_body(
 }
 
 /// True when a single-line field should be written (blur or Enter).
-fn singleline_done(ui: &Ui, response: &egui::Response) -> bool {
+pub(crate) fn singleline_done(ui: &Ui, response: &egui::Response) -> bool {
     let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     response.lost_focus() || enter
 }
 
 /// Single-line text edit that wraps visually in narrow panels instead of clipping.
-fn show_singleline_text_field(
+pub(crate) fn show_singleline_text_field(
     ui: &mut Ui,
     text: &mut String,
     width: f32,
@@ -1504,7 +1492,7 @@ fn show_choice_text_box_picker(
     }
 }
 
-fn show_fill_in(
+pub(crate) fn show_fill_in(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,
@@ -1603,7 +1591,7 @@ fn show_fill_in(
     }
 }
 
-fn show_numeric(
+pub(crate) fn show_numeric(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,
@@ -1744,7 +1732,7 @@ fn show_numeric(
     }
 }
 
-fn show_word_bank(
+pub(crate) fn show_word_bank(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,
@@ -1902,7 +1890,7 @@ fn show_word_bank(
     }
 }
 
-fn show_sequence(
+pub(crate) fn show_sequence(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,
@@ -2043,7 +2031,7 @@ fn show_sequence(
     }
 }
 
-fn show_pairs(
+pub(crate) fn show_pairs(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,
@@ -3215,7 +3203,12 @@ fn layer_picker(
         });
 }
 
-fn points_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed: &mut bool) {
+pub(crate) fn points_ui(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    committed: &mut bool,
+) {
     if editor.ui.question.to_question().is_survey() {
         return;
     }
@@ -3239,7 +3232,7 @@ fn points_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed: 
     }
 }
 
-fn scoring_label(scoring: Scoring) -> &'static str {
+pub(crate) fn scoring_label(scoring: Scoring) -> &'static str {
     match scoring {
         Scoring::AllOrNothing => "All or nothing",
         Scoring::PerAnswer => "Points per answer",
@@ -3247,7 +3240,7 @@ fn scoring_label(scoring: Scoring) -> &'static str {
     }
 }
 
-fn scoring_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
+pub(crate) fn scoring_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     let options = scoring_options(editor.ui.question.kind);
     if options.is_empty() {
         return;
@@ -3266,14 +3259,24 @@ fn scoring_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
         for &scoring in options {
             let label = scoring_label(scoring);
             if ui.selectable_label(scoring == current, label).clicked() && scoring != current {
-                editor.ui.question.scoring = scoring;
+                // Going to per-answer points prices the correct choices, so the question
+                // is not left worth nothing.
+                let mut q = editor.ui.question.to_question();
+                q.set_scoring(scoring);
+                editor.ui.question.scoring = q.scoring;
+                editor.ui.question.choices = q.choices;
                 *committed = true;
             }
         }
     });
 }
 
-fn attempts_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed: &mut bool) {
+pub(crate) fn attempts_ui(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    committed: &mut bool,
+) {
     if editor.ui.question.to_question().is_survey() {
         return;
     }
@@ -3291,7 +3294,7 @@ fn attempts_ui(editor: &mut crate::Editor, ui: &mut Ui, slide: &Slide, committed
     }
 }
 
-fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
+pub(crate) fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     match editor.ui.question.kind {
         QuestionKind::Sequence | QuestionKind::Matching | QuestionKind::WordBank => {
             ui.label(crate::tl!("Shuffled each attempt"));
@@ -3407,7 +3410,7 @@ fn show_settings(
 }
 
 /// "Practice question": answered as usual but left out of the quiz score.
-fn practice_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
+pub(crate) fn practice_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
     if ui
         .checkbox(
             &mut editor.ui.question.practice,
@@ -3423,7 +3426,7 @@ fn practice_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
 }
 
 /// Whether the question takes feedback by choice (one pick, one layer per choice).
-fn takes_choice_feedback(kind: QuestionKind) -> bool {
+pub(crate) fn takes_choice_feedback(kind: QuestionKind) -> bool {
     matches!(kind, QuestionKind::MultipleChoice | QuestionKind::TrueFalse)
 }
 
@@ -3531,7 +3534,7 @@ fn feedback_rows(
 }
 
 /// Offer the two default feedback layers while the question has neither.
-fn add_feedback_button(
+pub(crate) fn add_feedback_button(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,
@@ -3552,7 +3555,7 @@ fn add_feedback_button(
 }
 
 /// Offer a Try Again layer while the question allows more than one attempt and has none yet.
-fn add_try_again_button(
+pub(crate) fn add_try_again_button(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     slide: &Slide,

@@ -1,0 +1,979 @@
+//! Question form view: the question's text, answers, feedback and scoring as one form that
+//! replaces the canvas (docs/ui/contextual-tabs.md › Question form view).
+//!
+//! It edits the same data as the Question panel and shares its buffers
+//! (`editor.ui.question`): a field edit marks the form as committed and one `question.set`
+//! carries it; adding, removing or re-pointing things runs the existing structural commands.
+//! Feedback text is `text.set` on the layer's main text object; a "Go to" is a trigger on
+//! the feedback layer (`trigger.add`, `trigger.update`, `trigger.delete`). Nothing here
+//! invents behaviour: the runtime plays exactly what those commands wrote.
+
+use std::collections::BTreeMap;
+
+use crate::question;
+use coursecraft_course::{
+    Action, Event, FeedbackMode, Layer, ObjectKind, QuestionKind, Scoring, Slide, SlideTarget,
+    Trigger,
+};
+use coursecraft_render::Icon;
+use egui::{DragValue, RichText, ScrollArea, TextEdit, Ui};
+use serde_json::{Value as Json, json};
+
+/// Buffers and test hooks of the form view.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct QuestionFormState {
+    /// Main text of each feedback layer: layer id → (object id, text being edited).
+    text_bufs: BTreeMap<String, (String, String)>,
+    /// The revision and slide the buffers were read at.
+    bufs_key: Option<(u64, String)>,
+    /// The question text field, rebuilt each frame (test hook).
+    pub prompt_rect: Option<egui::Rect>,
+    /// The choice text fields, rebuilt each frame (test hook).
+    pub choice_text_rects: Vec<egui::Rect>,
+    /// The choices' points fields, rebuilt each frame (test hook).
+    pub choice_points_rects: Vec<egui::Rect>,
+    /// The choices' Correct marks, rebuilt each frame (test hook).
+    pub choice_correct_rects: Vec<egui::Rect>,
+    /// The feedback text fields, rebuilt each frame (test hook).
+    pub feedback_text_rects: Vec<egui::Rect>,
+}
+
+/// Whether the form view replaces the canvas now: asked for, and the selected slide is a
+/// question slide in the ordinary slide editor.
+#[must_use]
+pub(crate) fn wanted(editor: &crate::Editor) -> bool {
+    editor.ui.question_form_view
+        && !editor.ui.master_view
+        && !editor.ui.story_view
+        && editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .is_some_and(|s| s.draw.is_none() && s.question.is_some())
+}
+
+/// Switch between the form view and the canvas, keeping any half-typed edit.
+pub(crate) fn set_form_view(editor: &mut crate::Editor, on: bool) {
+    if editor.ui.question_form_view == on {
+        return;
+    }
+    question::flush_pending_edits(editor);
+    editor.ui.question_form_view = on;
+}
+
+/// The Form View | Slide View toggle (Question panel header). `reversed` is for a
+/// right-to-left row, where the second button is drawn first so they read Form, Slide.
+pub(crate) fn view_toggle(editor: &mut crate::Editor, ui: &mut Ui, reversed: bool) {
+    let form = editor.ui.question_form_view;
+    let mut pick = None;
+    let mut buttons = |ui: &mut Ui, which: bool| {
+        let (label, tip) = if which {
+            (
+                crate::tl!("Form View"),
+                crate::tl!("Edit the question in a form instead of on the slide"),
+            )
+        } else {
+            (
+                crate::tl!("Slide View"),
+                crate::tl!("Back to the slide canvas"),
+            )
+        };
+        if ui
+            .selectable_label(form == which, label)
+            .on_hover_text(tip)
+            .clicked()
+        {
+            pick = Some(which);
+        }
+    };
+    if reversed {
+        buttons(ui, false);
+        buttons(ui, true);
+    } else {
+        buttons(ui, true);
+        buttons(ui, false);
+    }
+    if let Some(on) = pick {
+        set_form_view(editor, on);
+    }
+}
+
+fn selected_question(editor: &crate::Editor) -> Option<(String, coursecraft_course::Question)> {
+    let slide = editor.session.course.slide(&editor.selection.slide)?;
+    Some((slide.id.clone(), slide.question.clone()?))
+}
+
+/// Run `question.set` for the selected slide when `change` alters its question.
+fn edit_question(
+    editor: &mut crate::Editor,
+    change: impl FnOnce(&mut coursecraft_course::Question),
+) {
+    question::flush_pending_edits(editor);
+    let Some((slide, old)) = selected_question(editor) else {
+        return;
+    };
+    let mut new = old.clone();
+    change(&mut new);
+    if new != old {
+        editor.run("question.set", json!({ "slide": slide, "question": new }));
+    }
+}
+
+/// Feedback By question / By choice / None for the selected question (Question Tools ›
+/// Design and the form). A mode that needs the correct and incorrect layers adds them first.
+pub(crate) fn apply_feedback_mode(editor: &mut crate::Editor, mode: FeedbackMode) {
+    question::flush_pending_edits(editor);
+    let Some((slide, q)) = selected_question(editor) else {
+        return;
+    };
+    if q.feedback_mode() == mode || (mode == FeedbackMode::ByChoice && !q.takes_choice_feedback()) {
+        return;
+    }
+    if mode != FeedbackMode::None && q.correct_layer.is_none() && q.incorrect_layer.is_none() {
+        editor.run("question.add_feedback_layers", json!({ "slide": slide }));
+    }
+    edit_question(editor, |q| q.set_feedback_mode(mode));
+}
+
+/// Score By question (all or nothing), By choice (points per answer) or partial credit.
+pub(crate) fn apply_scoring(editor: &mut crate::Editor, scoring: Scoring) {
+    edit_question(editor, |q| q.set_scoring(scoring));
+}
+
+/// Attempts allowed; 0 is unlimited.
+pub(crate) fn apply_attempts(editor: &mut crate::Editor, attempts: u32) {
+    edit_question(editor, |q| q.attempts = attempts.min(100));
+}
+
+pub(crate) fn feedback_mode_label(mode: FeedbackMode) -> &'static str {
+    match mode {
+        FeedbackMode::ByQuestion => "By question",
+        FeedbackMode::ByChoice => "By choice",
+        FeedbackMode::None => "None",
+    }
+}
+
+pub(crate) fn score_mode_label(scoring: Scoring) -> &'static str {
+    match scoring {
+        Scoring::AllOrNothing => "By question",
+        Scoring::PerAnswer => "By choice",
+        Scoring::Partial => "Partial credit",
+    }
+}
+
+/// The first text object of a feedback layer: where the message lives.
+fn main_text(layer: &Layer) -> Option<(String, String)> {
+    layer.objects.iter().find_map(|o| match &o.kind {
+        ObjectKind::Text { text, runs, .. } => Some((
+            o.id.clone(),
+            if runs.is_empty() {
+                text.clone()
+            } else {
+                runs.iter().map(|r| r.text.as_str()).collect()
+            },
+        )),
+        _ => None,
+    })
+}
+
+/// The jump a layer makes: its first `jump_to_slide` trigger.
+fn jump_of(layer: &Layer) -> Option<(usize, &Trigger, &SlideTarget)> {
+    layer
+        .triggers
+        .iter()
+        .enumerate()
+        .find_map(|(i, t)| match &t.action {
+            Action::JumpToSlide { target } => Some((i, t, target)),
+            _ => None,
+        })
+}
+
+fn refresh_buffers(editor: &mut crate::Editor, slide: &Slide) {
+    let key = (editor.session.revision, slide.id.clone());
+    if editor.ui.question_form.bufs_key.as_ref() == Some(&key) {
+        return;
+    }
+    editor.ui.question_form.bufs_key = Some(key);
+    editor.ui.question_form.text_bufs = slide
+        .layers
+        .iter()
+        .filter_map(|l| main_text(l).map(|t| (l.id.clone(), t)))
+        .collect();
+}
+
+fn target_label(editor: &crate::Editor, target: &SlideTarget) -> String {
+    match target {
+        SlideTarget::Next => crate::tl!("Next slide").to_string(),
+        SlideTarget::Previous => crate::tl!("Previous slide").to_string(),
+        SlideTarget::LastVisited => crate::tl!("Last visited slide").to_string(),
+        SlideTarget::Scene(id) => editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|s| &s.id == id)
+            .map_or_else(|| id.clone(), |s| s.title.clone()),
+        SlideTarget::Id(id) => editor
+            .session
+            .course
+            .slide(id)
+            .map_or_else(|| id.clone(), |s| s.title.clone()),
+    }
+}
+
+fn letter(index: usize) -> String {
+    match u8::try_from(index) {
+        Ok(i) if i < 26 => char::from(b'A' + i).to_string(),
+        _ => index.saturating_add(1).to_string(),
+    }
+}
+
+/// The form view in place of the canvas.
+pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
+    let Some(slide) = question::sync_question_slide(editor) else {
+        ui.label(crate::tl!("No slide selected"));
+        return;
+    };
+    let Some(saved) = slide.question.clone() else {
+        return;
+    };
+    refresh_buffers(editor, &slide);
+    editor.ui.question_form.prompt_rect = None;
+    editor.ui.question_form.choice_text_rects.clear();
+    editor.ui.question_form.choice_points_rects.clear();
+    editor.ui.question_form.choice_correct_rects.clear();
+    editor.ui.question_form.feedback_text_rects.clear();
+
+    let mut committed = false;
+    let mut structural: Vec<(&'static str, Json)> = Vec::new();
+    // Feedback text and Go to edits, which are their own commands.
+    let mut later: Vec<(&'static str, Json)> = Vec::new();
+    let mut mode_change: Option<FeedbackMode> = None;
+
+    let p = coursecraft_render::palette(ui.ctx());
+    ScrollArea::vertical()
+        .id_salt("question_form_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.push_id("question_form", |ui| {
+                ui.set_max_width(ui.available_width());
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.heading(crate::tl!("Question"));
+                    ui.label(
+                        RichText::new(crate::tl!(question::question_kind_name(saved.kind)))
+                            .color(p.text_secondary),
+                    );
+                    view_toggle(editor, ui, false);
+                });
+                ui.add_space(8.0);
+
+                ui.label(RichText::new(crate::tl!("Question text")).strong());
+                let pr = ui.add(
+                    TextEdit::multiline(&mut editor.ui.question.prompt)
+                        .desired_rows(3)
+                        .desired_width(f32::INFINITY)
+                        .id_salt("question_form_prompt"),
+                );
+                editor.ui.question_form.prompt_rect = Some(pr.rect);
+                let enter = pr.has_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
+                if (pr.lost_focus() || enter) && editor.ui.question.prompt != saved.prompt {
+                    committed = true;
+                }
+
+                ui.add_space(12.0);
+                ui.label(RichText::new(crate::tl!("Answers")).strong());
+                answers(editor, ui, &slide, &saved, &mut committed, &mut structural);
+
+                ui.add_space(12.0);
+                ui.label(RichText::new(crate::tl!("Feedback and branching")).strong());
+                feedback_grid(editor, ui, &slide, &saved, &mut committed, &mut later);
+                ui.horizontal(|ui| {
+                    question::add_feedback_button(editor, ui, &slide, &mut structural);
+                    question::add_try_again_button(editor, ui, &slide, &mut structural);
+                });
+
+                ui.add_space(12.0);
+                ui.label(RichText::new(crate::tl!("Display and scoring")).strong());
+                settings(editor, ui, &saved, &mut committed, &mut mode_change);
+                ui.add_space(16.0);
+            });
+        });
+
+    if committed {
+        let updated = editor.ui.question.to_question();
+        editor.run(
+            "question.set",
+            json!({ "slide": slide.id, "question": updated }),
+        );
+    }
+    for (command, params) in structural.into_iter().chain(later) {
+        editor.run(command, params);
+    }
+    if let Some(mode) = mode_change {
+        apply_feedback_mode(editor, mode);
+    }
+}
+
+/// The answers for the kind: a grid for the kinds with choices, the panel's own rows for
+/// the kinds whose answers are text, pairs or blanks, a note for the rest.
+fn answers(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    saved: &coursecraft_course::Question,
+    committed: &mut bool,
+    structural: &mut Vec<(&'static str, Json)>,
+) {
+    let p = coursecraft_render::palette(ui.ctx());
+    match saved.kind {
+        QuestionKind::MultipleChoice => {
+            choices_grid(editor, ui, slide, saved, committed, (true, true, true))
+        }
+        QuestionKind::MultipleResponse => {
+            choices_grid(editor, ui, slide, saved, committed, (false, true, true))
+        }
+        QuestionKind::TrueFalse => {
+            choices_grid(editor, ui, slide, saved, committed, (true, false, true))
+        }
+        QuestionKind::Likert => {
+            choices_grid(editor, ui, slide, saved, committed, (true, true, false))
+        }
+        QuestionKind::Sequence => question::show_sequence(editor, ui, slide, committed, structural),
+        QuestionKind::Matching => question::show_pairs(editor, ui, slide, committed, structural),
+        QuestionKind::FillIn => question::show_fill_in(editor, ui, slide, committed, structural),
+        QuestionKind::Numeric => question::show_numeric(editor, ui, slide, committed, structural),
+        QuestionKind::WordBank => {
+            question::show_word_bank(editor, ui, slide, committed, structural);
+        }
+        QuestionKind::Hotspot | QuestionKind::DragDrop | QuestionKind::Freeform => {
+            ui.label(
+                coursecraft_render::caption(crate::tl!(
+                    "The answers of this kind are edited on the slide. Switch to Slide View."
+                ))
+                .color(p.text_secondary),
+            );
+        }
+        QuestionKind::ShortAnswer | QuestionKind::Essay => {
+            ui.label(
+                coursecraft_render::caption(crate::tl!(
+                    "Learners type their own answer. It is not graded."
+                ))
+                .color(p.text_secondary),
+            );
+        }
+    }
+}
+
+/// Rows A, B, C… with the columns Correct, Choice text, Feedback layer (feedback by choice)
+/// and Points (scoring by choice). The last argument is `(single, list_edit, marks)` as in
+/// the Question panel.
+fn choices_grid(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    saved: &coursecraft_course::Question,
+    committed: &mut bool,
+    (single, list_edit, marks): (bool, bool, bool),
+) {
+    let by_choice =
+        saved.feedback_mode() == FeedbackMode::ByChoice && saved.takes_choice_feedback();
+    let with_points = saved.scoring == Scoring::PerAnswer
+        && matches!(
+            saved.kind,
+            QuestionKind::MultipleChoice | QuestionKind::MultipleResponse | QuestionKind::TrueFalse
+        );
+    let count = editor.ui.question.choices.len();
+    let mut swap: Option<(usize, usize)> = None;
+    let mut remove: Option<usize> = None;
+
+    egui::Grid::new("question_form_choices")
+        .num_columns(6)
+        .spacing([10.0, 6.0])
+        .striped(true)
+        .show(ui, |ui| {
+            ui.label("");
+            if marks {
+                ui.label(RichText::new(crate::tl!("Correct")).strong());
+            } else {
+                ui.label("");
+            }
+            ui.label(RichText::new(crate::tl!("Choice text")).strong());
+            if by_choice {
+                ui.label(RichText::new(crate::tl!("Feedback layer")).strong());
+            }
+            if with_points {
+                ui.label(RichText::new(crate::tl!("Points")).strong());
+            }
+            if list_edit {
+                ui.label("");
+            }
+            ui.end_row();
+
+            for idx in 0..count {
+                let Some((cid, is_correct)) = editor
+                    .ui
+                    .question
+                    .choices
+                    .get(idx)
+                    .map(|c| (c.id.clone(), c.correct))
+                else {
+                    continue;
+                };
+                ui.label(RichText::new(letter(idx)).strong());
+                if marks {
+                    let response = if single {
+                        ui.radio(is_correct, "")
+                    } else {
+                        let mut checked = is_correct;
+                        let r = ui.checkbox(&mut checked, "");
+                        if r.changed()
+                            && let Some(c) = editor.ui.question.choices.get_mut(idx)
+                        {
+                            c.correct = checked;
+                            *committed = true;
+                        }
+                        r
+                    }
+                    .on_hover_text(crate::tl!("Mark as correct choice"));
+                    if single && response.clicked() && !is_correct {
+                        for (i, c) in editor.ui.question.choices.iter_mut().enumerate() {
+                            c.correct = i == idx;
+                        }
+                        *committed = true;
+                    }
+                    editor
+                        .ui
+                        .question_form
+                        .choice_correct_rects
+                        .push(response.rect);
+                } else {
+                    ui.label("");
+                }
+                let mut text_rect = None;
+                if let Some(c) = editor.ui.question.choices.get_mut(idx) {
+                    let r = ui.add(
+                        TextEdit::singleline(&mut c.text)
+                            .desired_width(360.0)
+                            .id_salt(("question_form_choice_text", &cid)),
+                    );
+                    text_rect = Some(r.rect);
+                    let current = c.text.clone();
+                    if question::singleline_done(ui, &r)
+                        && saved.choices.get(idx).map(|s| &s.text) != Some(&current)
+                    {
+                        *committed = true;
+                    }
+                }
+                if let Some(rect) = text_rect {
+                    editor.ui.question_form.choice_text_rects.push(rect);
+                }
+                if by_choice && let Some(c) = editor.ui.question.choices.get_mut(idx) {
+                    crate::widgets::styled_combo(ui, ("question_form_choice_layer", &cid), 120.0)
+                        .truncate()
+                        .selected_text(question::layer_label(slide, c.feedback_layer.as_deref()))
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(c.feedback_layer.is_none(), "(None)")
+                                .clicked()
+                                && c.feedback_layer.is_some()
+                            {
+                                c.feedback_layer = None;
+                                *committed = true;
+                            }
+                            for l in &slide.layers {
+                                let on = c.feedback_layer.as_deref() == Some(&l.id);
+                                if ui.selectable_label(on, &l.name).clicked() && !on {
+                                    c.feedback_layer = Some(l.id.clone());
+                                    *committed = true;
+                                }
+                            }
+                        });
+                }
+                let mut points_rect = None;
+                if with_points && let Some(c) = editor.ui.question.choices.get_mut(idx) {
+                    let r = ui
+                        .add(
+                            DragValue::new(&mut c.points)
+                                .speed(1.0)
+                                .range(-1000..=1000)
+                                .suffix(" pts"),
+                        )
+                        .on_hover_text(crate::tl!("Points for this answer"));
+                    points_rect = Some(r.rect);
+                    let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if (r.drag_stopped() || r.lost_focus() || enter)
+                        && saved.choices.get(idx).map(|s| s.points) != Some(c.points)
+                    {
+                        *committed = true;
+                    }
+                }
+                if let Some(rect) = points_rect {
+                    editor.ui.question_form.choice_points_rects.push(rect);
+                }
+                if list_edit {
+                    ui.horizontal(|ui| {
+                        if crate::widgets::icon_button_enabled_reason(
+                            ui,
+                            Icon::ArrowUp,
+                            idx > 0,
+                            "Move up",
+                            "Already first",
+                        )
+                        .clicked()
+                        {
+                            swap = Some((idx, idx.saturating_sub(1)));
+                        }
+                        if crate::widgets::icon_button_enabled_reason(
+                            ui,
+                            Icon::ArrowDown,
+                            idx + 1 < count,
+                            "Move down",
+                            "Already last",
+                        )
+                        .clicked()
+                        {
+                            swap = Some((idx, idx + 1));
+                        }
+                        let min = if marks { 2 } else { 1 };
+                        let reason = if marks {
+                            "At least two choices are required"
+                        } else {
+                            "At least one choice is required"
+                        };
+                        if crate::widgets::icon_button_danger_reason(
+                            ui,
+                            Icon::Trash,
+                            count > min,
+                            "Remove choice",
+                            reason,
+                        )
+                        .clicked()
+                        {
+                            remove = Some(idx);
+                        }
+                    });
+                }
+                ui.end_row();
+            }
+        });
+
+    if list_edit
+        && (marks || count < 11)
+        && crate::quiet_primary_button(ui, "+ Add choice").clicked()
+    {
+        let id = question::next_choice_id(&editor.ui.question.choices);
+        let first = editor.ui.question.choices.is_empty();
+        editor.ui.question.choices.push(coursecraft_course::Choice {
+            feedback_layer: None,
+            frame: None,
+            object: None,
+            id,
+            text: String::new(),
+            correct: marks && first,
+            points: 0,
+        });
+        *committed = true;
+    }
+    if let Some((a, b)) = swap {
+        editor.ui.question.choices.swap(a, b);
+        *committed = true;
+    }
+    if let Some(idx) = remove
+        && idx < editor.ui.question.choices.len()
+    {
+        editor.ui.question.choices.remove(idx);
+        if marks
+            && single
+            && !editor.ui.question.choices.iter().any(|c| c.correct)
+            && let Some(first) = editor.ui.question.choices.first_mut()
+        {
+            first.correct = true;
+        }
+        *committed = true;
+    }
+}
+
+/// One row of the feedback grid.
+struct FeedbackRow {
+    label: String,
+    layer: Option<String>,
+    /// Which layer reference the row's picker edits: 0 correct, 1 incorrect, 2 try again.
+    slot: Option<u8>,
+    points: PointsCell,
+}
+
+enum PointsCell {
+    /// The question's points, edited here.
+    Question,
+    /// A number shown as is.
+    Shown(String),
+}
+
+fn feedback_rows(saved: &coursecraft_course::Question) -> Vec<FeedbackRow> {
+    let graded = !saved.is_survey();
+    let per_answer = saved.scoring == Scoring::PerAnswer;
+    let mut rows = Vec::new();
+    match saved.feedback_mode() {
+        FeedbackMode::None => {}
+        FeedbackMode::ByQuestion => {
+            rows.push(FeedbackRow {
+                label: crate::tl!("Correct").to_string(),
+                layer: saved.correct_layer.clone(),
+                slot: Some(0),
+                points: if !graded {
+                    PointsCell::Shown("—".into())
+                } else if per_answer {
+                    PointsCell::Shown(saved.max_points().to_string())
+                } else {
+                    PointsCell::Question
+                },
+            });
+            rows.push(FeedbackRow {
+                label: crate::tl!("Incorrect").to_string(),
+                layer: saved.incorrect_layer.clone(),
+                slot: Some(1),
+                points: PointsCell::Shown(if graded { "0" } else { "—" }.into()),
+            });
+        }
+        FeedbackMode::ByChoice => {
+            for (i, c) in saved.choices.iter().enumerate() {
+                let value = if !graded {
+                    "—".to_owned()
+                } else if per_answer {
+                    c.points.to_string()
+                } else if c.correct {
+                    saved.points.to_string()
+                } else {
+                    "0".to_owned()
+                };
+                rows.push(FeedbackRow {
+                    label: letter(i),
+                    layer: c.feedback_layer.clone(),
+                    slot: None,
+                    points: PointsCell::Shown(value),
+                });
+            }
+        }
+    }
+    if saved.feedback_mode() != FeedbackMode::None
+        && (saved.attempts != 1 || saved.try_again_layer.is_some())
+    {
+        rows.push(FeedbackRow {
+            label: crate::tl!("Try again").to_string(),
+            layer: saved.try_again_layer.clone(),
+            slot: Some(2),
+            points: PointsCell::Shown("—".into()),
+        });
+    }
+    rows
+}
+
+/// Correct, Incorrect and Try again (or one row per choice) × Feedback text, Go to, Points.
+fn feedback_grid(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    saved: &coursecraft_course::Question,
+    committed: &mut bool,
+    later: &mut Vec<(&'static str, Json)>,
+) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let rows = feedback_rows(saved);
+    if rows.is_empty() {
+        ui.label(
+            coursecraft_render::caption(crate::tl!(
+                "No feedback is shown. Choose By question or By choice under Display."
+            ))
+            .color(p.text_secondary),
+        );
+        return;
+    }
+    egui::Grid::new("question_form_feedback")
+        .num_columns(5)
+        .spacing([10.0, 6.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for head in ["Feedback for", "Layer", "Feedback text", "Go to", "Points"] {
+                ui.label(RichText::new(crate::tl!(head)).strong());
+            }
+            ui.end_row();
+            for (n, row) in rows.iter().enumerate() {
+                ui.label(&row.label);
+                layer_cell(editor, ui, slide, row, n, committed);
+                text_cell(editor, ui, row, later);
+                goto_cell(editor, ui, slide, row, n, later);
+                match &row.points {
+                    PointsCell::Question => {
+                        let r = ui.add(
+                            DragValue::new(&mut editor.ui.question.points)
+                                .speed(1.0)
+                                .range(0..=1000)
+                                .suffix(" pts"),
+                        );
+                        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if (r.drag_stopped() || r.lost_focus() || enter)
+                            && editor.ui.question.points != saved.points
+                        {
+                            *committed = true;
+                        }
+                    }
+                    PointsCell::Shown(text) => {
+                        ui.label(text);
+                    }
+                }
+                ui.end_row();
+            }
+        });
+}
+
+fn layer_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    row: &FeedbackRow,
+    n: usize,
+    committed: &mut bool,
+) {
+    let Some(slot) = row.slot else {
+        // By choice: the layer is picked in the choices grid.
+        ui.label(question::layer_label(slide, row.layer.as_deref()));
+        return;
+    };
+    let q = &mut editor.ui.question;
+    let current = match slot {
+        0 => &mut q.correct_layer,
+        1 => &mut q.incorrect_layer,
+        _ => &mut q.try_again_layer,
+    };
+    crate::widgets::styled_combo(ui, ("question_form_layer", n), 120.0)
+        .truncate()
+        .selected_text(question::layer_label(slide, current.as_deref()))
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(current.is_none(), "(None)").clicked() && current.is_some() {
+                *current = None;
+                *committed = true;
+            }
+            for l in &slide.layers {
+                let on = current.as_deref() == Some(&l.id);
+                if ui.selectable_label(on, &l.name).clicked() && !on {
+                    *current = Some(l.id.clone());
+                    *committed = true;
+                }
+            }
+        });
+}
+
+fn text_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    row: &FeedbackRow,
+    later: &mut Vec<(&'static str, Json)>,
+) {
+    let slide_id = editor.ui.question.last_synced_slide.clone();
+    let Some(layer) = row.layer.as_deref() else {
+        ui.label("—");
+        return;
+    };
+    let Some((object, buf)) = editor.ui.question_form.text_bufs.get_mut(layer) else {
+        ui.label("—")
+            .on_hover_text(crate::tl!("This layer has no text box"));
+        return;
+    };
+    let r = ui.add(
+        TextEdit::multiline(buf)
+            .desired_rows(1)
+            .desired_width(320.0)
+            .id_salt(("question_form_feedback_text", layer)),
+    );
+    let (object, text) = (object.clone(), buf.clone());
+    editor.ui.question_form.feedback_text_rects.push(r.rect);
+    if r.lost_focus() {
+        let current = editor
+            .session
+            .course
+            .slide(&slide_id)
+            .and_then(|s| s.layers.iter().find(|l| l.id == layer))
+            .and_then(main_text)
+            .map(|(_, t)| t);
+        if current.as_deref() != Some(text.as_str()) {
+            later.push((
+                "text.set",
+                json!({ "slide": slide_id, "object": object, "text": text }),
+            ));
+        }
+    }
+}
+
+fn goto_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    row: &FeedbackRow,
+    n: usize,
+    later: &mut Vec<(&'static str, Json)>,
+) {
+    let Some(layer) = row
+        .layer
+        .as_deref()
+        .and_then(|id| slide.layers.iter().find(|l| l.id == id))
+    else {
+        ui.label("—");
+        return;
+    };
+    let current = jump_of(layer);
+    let shown = current.map_or_else(
+        || crate::tl!("Stay on slide").to_string(),
+        |(_, _, target)| target_label(editor, target),
+    );
+    let mut choice: Option<Option<SlideTarget>> = None;
+    crate::widgets::styled_combo(ui, ("question_form_goto", n), 140.0)
+        .truncate()
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(current.is_none(), crate::tl!("Stay on slide"))
+                .clicked()
+            {
+                choice = Some(None);
+            }
+            let mut options = vec![SlideTarget::Next, SlideTarget::Previous];
+            options.extend(
+                editor
+                    .session
+                    .course
+                    .slides()
+                    .map(|s| SlideTarget::Id(s.id.clone())),
+            );
+            for target in options {
+                let on = current.is_some_and(|(_, _, t)| *t == target);
+                if ui
+                    .selectable_label(on, target_label(editor, &target))
+                    .clicked()
+                {
+                    choice = Some(Some(target));
+                }
+            }
+        })
+        .response
+        .on_hover_text(crate::tl!(
+            "Where the course goes when this feedback has finished"
+        ));
+    let Some(choice) = choice else {
+        return;
+    };
+    let slide_id = slide.id.clone();
+    match (choice, current) {
+        (None, Some((index, _, _))) => later.push((
+            "trigger.delete",
+            json!({ "slide": slide_id, "layer": layer.id, "index": index }),
+        )),
+        (Some(target), Some((index, old, _))) => {
+            if jump_of(layer).is_some_and(|(_, _, t)| *t != target) {
+                let mut trigger = old.clone();
+                trigger.action = Action::JumpToSlide { target };
+                later.push((
+                    "trigger.update",
+                    json!({ "slide": slide_id, "layer": layer.id, "index": index, "trigger": trigger }),
+                ));
+            }
+        }
+        (Some(target), None) => {
+            let trigger = Trigger {
+                action: Action::JumpToSlide { target },
+                when: Event::TimelineEnds {
+                    layer: Some(layer.id.clone()),
+                },
+                condition: None,
+                disabled: false,
+            };
+            later.push((
+                "trigger.add",
+                json!({ "slide": slide_id, "layer": layer.id, "trigger": trigger }),
+            ));
+        }
+        (None, None) => {}
+    }
+}
+
+/// Display and Scoring controls: Feedback, Shuffle, Attempts, Score, Points, Practice.
+fn settings(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    saved: &coursecraft_course::Question,
+    committed: &mut bool,
+    mode_change: &mut Option<FeedbackMode>,
+) {
+    let slide = editor.ui.question.cached_slide.clone();
+    let Some(slide) = slide else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        if !saved.is_survey() {
+            ui.label(crate::tl!("Feedback"));
+            let now = saved.feedback_mode();
+            crate::widgets::styled_combo(ui, "question_form_feedback_mode", 120.0)
+                .selected_text(crate::tl!(feedback_mode_label(now)))
+                .show_ui(ui, |ui| {
+                    let mut modes = vec![FeedbackMode::ByQuestion];
+                    if saved.takes_choice_feedback() {
+                        modes.push(FeedbackMode::ByChoice);
+                    }
+                    modes.push(FeedbackMode::None);
+                    for mode in modes {
+                        if ui
+                            .selectable_label(mode == now, crate::tl!(feedback_mode_label(mode)))
+                            .clicked()
+                            && mode != now
+                        {
+                            *mode_change = Some(mode);
+                        }
+                    }
+                });
+            ui.add_space(12.0);
+        }
+        question::shuffle_ui(editor, ui, committed);
+        ui.add_space(12.0);
+        question::attempts_ui(editor, ui, &slide, committed);
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        if saved.is_survey() {
+            ui.label(crate::tl!("Not graded"));
+        } else {
+            question::points_ui(editor, ui, &slide, committed);
+            ui.add_space(12.0);
+            score_combo(editor, ui, committed);
+            ui.add_space(12.0);
+            question::practice_ui(editor, ui, committed);
+        }
+    });
+}
+
+/// Score By question / By choice / Partial credit, for the kinds that offer them.
+fn score_combo(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
+    let options = question::scoring_options(editor.ui.question.kind);
+    if options.is_empty() {
+        return;
+    }
+    ui.label(crate::tl!("Score"));
+    let current = editor.ui.question.scoring;
+    crate::widgets::styled_combo(ui, "question_form_score", 120.0)
+        .selected_text(crate::tl!(score_mode_label(current)))
+        .show_ui(ui, |ui| {
+            for &scoring in options {
+                if ui
+                    .selectable_label(scoring == current, crate::tl!(score_mode_label(scoring)))
+                    .clicked()
+                    && scoring != current
+                {
+                    let mut q = editor.ui.question.to_question();
+                    q.set_scoring(scoring);
+                    editor.ui.question.scoring = q.scoring;
+                    editor.ui.question.choices = q.choices;
+                    *committed = true;
+                }
+            }
+        });
+}

@@ -196,6 +196,19 @@ fn check_scoring(cx: &mut Ctx<'_>, q: &crate::Question) {
                 cx.err(
                     "per_answer scoring is only allowed for multiple_choice, multiple_response and true_false questions",
                 );
+            } else if !q.is_survey() {
+                if q.max_points() == 0 {
+                    cx.warn(
+                        "per_answer scoring but no choice is worth more than 0 points, so the question is worth 0 and counts for nothing",
+                    );
+                } else if q.kind != QuestionKind::MultipleResponse {
+                    let best = q.choices.iter().map(|c| c.points).max().unwrap_or(0);
+                    if q.choices.iter().any(|c| c.correct && c.points < best) {
+                        cx.warn(
+                            "the correct choice earns fewer points than another choice, so a wrong answer can score higher than the right one",
+                        );
+                    }
+                }
             }
         }
         Scoring::Partial => {
