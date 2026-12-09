@@ -558,6 +558,9 @@ impl ExternalLrsSettings {
         if !self.enabled {
             return None;
         }
+        if self.endpoint.chars().any(char::is_control) {
+            return Some("endpoint URL must not contain whitespace or control characters");
+        }
         let ep = self.endpoint.trim();
         if ep.chars().any(|c| c.is_whitespace() || c.is_control()) {
             return Some("endpoint URL must not contain whitespace or control characters");
@@ -569,13 +572,18 @@ impl ExternalLrsSettings {
             return Some("endpoint URL must start with http:// or https://");
         };
         let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let host = if authority.starts_with('[') {
-            authority
-                .strip_prefix('[')
-                .and_then(|s| s.split(']').next())
-                .unwrap_or("")
+        let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
+        let host = if host_port.starts_with('[') {
+            let Some((h, suffix)) = host_port.strip_prefix('[').and_then(|s| s.split_once(']'))
+            else {
+                return Some("endpoint URL must include a host");
+            };
+            if !suffix.is_empty() && !suffix.starts_with(':') {
+                return Some("endpoint URL must include a host");
+            }
+            h
         } else {
-            authority.split(':').next().unwrap_or("")
+            host_port.split(':').next().unwrap_or("")
         };
         if host.is_empty() {
             return Some("endpoint URL must include a host");

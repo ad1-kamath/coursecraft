@@ -222,3 +222,37 @@ fn m43_s4_validate_warns_on_invalid_external_lrs_url_or_empty_key() {
         "unexpected warning for disabled external_lrs: {issues:#?}"
     );
 }
+
+#[test]
+fn m43_s4_external_lrs_validation_rejects_control_chars_bad_brackets_and_empty_host_after_userinfo()
+{
+    for bad_endpoint in [
+        "https://lrs.example.com/xapi/\r\n",
+        "https://[unclosed",
+        "https://[]/",
+        "https://[::1]extra/xapi/",
+        "https://user:pass@/",
+        "https://@/",
+    ] {
+        let lrs = ExternalLrsSettings {
+            enabled: true,
+            endpoint: bad_endpoint.to_string(),
+            key: "write-key".to_string(),
+            secret: String::new(),
+            activity_id_base: String::new(),
+        };
+        assert!(
+            lrs.validation_problem().is_some(),
+            "expected validation_problem for {bad_endpoint:?}"
+        );
+    }
+
+    let valid_ipv6 = ExternalLrsSettings {
+        enabled: true,
+        endpoint: "https://[::1]:8080/xapi/".to_string(),
+        key: "write-key".to_string(),
+        secret: String::new(),
+        activity_id_base: String::new(),
+    };
+    assert_eq!(valid_ipv6.validation_problem(), None);
+}

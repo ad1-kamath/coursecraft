@@ -318,6 +318,8 @@ pub struct PublishState {
     pub lrs_show_secret: bool,
     /// Course revision the LRS text buffers were last synced from.
     pub lrs_synced_rev: Option<u64>,
+    /// External LRS settings value the text buffers were last synced from.
+    pub lrs_synced_value: Option<ExternalLrsSettings>,
 }
 
 impl Editor {
@@ -342,6 +344,7 @@ impl Editor {
                 .and_then(|last| PublishStandard::from_stem(&last.standard))
                 .unwrap_or_default();
             self.ui.publish.lrs_synced_rev = None;
+            self.ui.publish.lrs_synced_value = None;
             self.ui.publish.lrs_show_secret = false;
         }
         self.refresh_validation();
@@ -902,13 +905,24 @@ fn sync_lrs_buffers(editor: &mut Editor) {
         .editor
         .last_publish
         .as_ref()
-        .and_then(|lp| lp.external_lrs.as_ref());
-    editor.ui.publish.lrs_endpoint = current.map(|l| l.endpoint.clone()).unwrap_or_default();
-    editor.ui.publish.lrs_key = current.map(|l| l.key.clone()).unwrap_or_default();
-    editor.ui.publish.lrs_secret = current.map(|l| l.secret.clone()).unwrap_or_default();
-    editor.ui.publish.lrs_activity_id_base = current
-        .map(|l| l.activity_id_base.clone())
-        .unwrap_or_default();
+        .and_then(|lp| lp.external_lrs.as_ref())
+        .cloned();
+    if editor.ui.publish.lrs_synced_rev.is_none() || current != editor.ui.publish.lrs_synced_value {
+        editor.ui.publish.lrs_endpoint = current
+            .as_ref()
+            .map(|l| l.endpoint.clone())
+            .unwrap_or_default();
+        editor.ui.publish.lrs_key = current.as_ref().map(|l| l.key.clone()).unwrap_or_default();
+        editor.ui.publish.lrs_secret = current
+            .as_ref()
+            .map(|l| l.secret.clone())
+            .unwrap_or_default();
+        editor.ui.publish.lrs_activity_id_base = current
+            .as_ref()
+            .map(|l| l.activity_id_base.clone())
+            .unwrap_or_default();
+        editor.ui.publish.lrs_synced_value = current;
+    }
     editor.ui.publish.lrs_synced_rev = Some(editor.session.revision);
 }
 
@@ -945,8 +959,10 @@ fn commit_external_lrs_if_changed(editor: &mut Editor, enabled: bool) {
         } else {
             serde_json::json!({ "external_lrs": next })
         };
-        editor.run("course.set_publish_settings", payload);
-        editor.ui.publish.lrs_synced_rev = Some(editor.session.revision);
+        if editor.run("course.set_publish_settings", payload).is_some() {
+            editor.ui.publish.lrs_synced_value = (!next.is_default()).then_some(next);
+            editor.ui.publish.lrs_synced_rev = Some(editor.session.revision);
+        }
     }
 }
 

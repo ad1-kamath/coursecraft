@@ -839,6 +839,9 @@ fn prepare_published_course_json(
         .is_some_and(|lrs| {
             !supports_external_lrs(standard)
                 || !lrs.is_active_and_valid()
+                || lrs.endpoint.trim() != lrs.endpoint
+                || lrs.key.trim() != lrs.key
+                || lrs.activity_id_base.trim() != lrs.activity_id_base
                 || lrs.activity_id_base.trim().is_empty()
         });
     if course.templates.is_empty() && !needs_lrs_change {
@@ -850,9 +853,14 @@ fn prepare_published_course_json(
         && let Some(lrs) = lp.external_lrs.as_mut()
     {
         if supports_external_lrs(standard) && lrs.is_active_and_valid() {
-            if lrs.activity_id_base.trim().is_empty() {
-                lrs.activity_id_base = activity_id_for(&published.id);
-            }
+            lrs.endpoint = lrs.endpoint.trim().to_owned();
+            lrs.key = lrs.key.trim().to_owned();
+            let trimmed_base = lrs.activity_id_base.trim();
+            lrs.activity_id_base = if trimmed_base.is_empty() {
+                activity_id_for(&published.id)
+            } else {
+                trimmed_base.to_owned()
+            };
         } else {
             lp.external_lrs = None;
         }

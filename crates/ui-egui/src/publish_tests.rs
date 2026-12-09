@@ -275,3 +275,81 @@ fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
         );
     }
 }
+
+#[test]
+fn m43_s4_publish_dialog_lrs_edits_survive_unrelated_command_and_commit() {
+    let mut harness = TestHarness::new(hello());
+    harness.editor.set_publish_available(true);
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+
+    // Enable external LRS via the checkbox.
+    let checkbox = harness
+        .find_text("Also send xAPI statements to an LRS")
+        .expect("External LRS checkbox");
+    harness.click_at(checkbox);
+    harness.idle_frame();
+    assert!(
+        harness
+            .editor
+            .session
+            .course
+            .editor
+            .last_publish
+            .as_ref()
+            .and_then(|lp| lp.external_lrs.as_ref())
+            .is_some_and(|lrs| lrs.enabled),
+        "checking External LRS commits enabled=true"
+    );
+
+    // Edit buffered LRS fields (as if typing before blurring).
+    harness.editor.ui.publish.lrs_endpoint = "https://lrs.example.com/xapi/".to_owned();
+    harness.editor.ui.publish.lrs_key = "write-key".to_owned();
+
+    // Run an unrelated publish-settings command (bumping session.revision).
+    let rev_before = harness.editor.session.revision;
+    assert!(
+        harness
+            .editor
+            .run(
+                "course.set_publish_settings",
+                serde_json::json!({ "lms_status": "passed_incomplete" }),
+            )
+            .is_some()
+    );
+    assert_ne!(harness.editor.session.revision, rev_before);
+
+    // Next frame must NOT wipe the unsaved LRS text buffers.
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.lrs_endpoint,
+        "https://lrs.example.com/xapi/"
+    );
+    assert_eq!(harness.editor.ui.publish.lrs_key, "write-key");
+
+    // Clicking Publish commits the buffered LRS settings to the course.
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let _ = click_for_requests(&mut harness, publish_btn);
+    let stored = harness
+        .editor
+        .session
+        .course
+        .editor
+        .last_publish
+        .as_ref()
+        .and_then(|lp| lp.external_lrs.as_ref())
+        .expect("external_lrs committed on Publish");
+    assert_eq!(stored.endpoint, "https://lrs.example.com/xapi/");
+    assert_eq!(stored.key, "write-key");
+
+    // Undoing the LRS commit re-syncs the buffers back to the prior stored values.
+    assert!(
+        harness
+            .editor
+            .run("edit.undo", serde_json::json!({}))
+            .is_some()
+    );
+    harness.idle_frame();
+    assert_eq!(harness.editor.ui.publish.lrs_endpoint, "");
+    assert_eq!(harness.editor.ui.publish.lrs_key, "");
+}
