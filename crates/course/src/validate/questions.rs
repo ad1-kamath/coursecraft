@@ -547,12 +547,49 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     });
 }
 
+/// Answer pictures: only on kinds with generated answer rows, a safe image path and a
+/// bounded alt text.
+fn check_choice_pictures(cx: &mut Ctx<'_>, q: &crate::Question, placeable: bool) {
+    for choice in &q.choices {
+        let Some(picture) = &choice.picture else {
+            continue;
+        };
+        if !placeable {
+            cx.err(format!(
+                "choice {:?} has a picture, which only applies to multiple choice, multiple response, true/false and likert questions",
+                choice.id
+            ));
+        } else if picture.src.trim().is_empty() || !crate::is_safe_media_path(&picture.src) {
+            cx.err(format!(
+                "choice {:?} picture path {:?} is not a safe relative media path",
+                choice.id, picture.src
+            ));
+        } else if !crate::is_image_src(&picture.src) {
+            cx.err(format!(
+                "choice {:?} picture {:?} must be an image file",
+                choice.id, picture.src
+            ));
+        }
+        if picture.alt.len() > crate::CHOICE_PICTURE_MAX_ALT {
+            cx.err(format!(
+                "choice {:?} picture alt text is longer than {} bytes",
+                choice.id,
+                crate::CHOICE_PICTURE_MAX_ALT
+            ));
+        }
+        if cx.should_stop() {
+            return;
+        }
+    }
+}
+
 /// Placed prompt, answer frames and answer objects (`docs/spec/course-model.md` › Question layout).
 fn check_question_layout(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
     use crate::Rect;
     use crate::question_layout::{kind_has_placeable_choices, question_layout};
     let frame_ok = |f: &Rect| coord_ok(f.x) && coord_ok(f.y) && extent_ok(f.w) && extent_ok(f.h);
     let placeable = kind_has_placeable_choices(q.kind);
+    check_choice_pictures(cx, q, placeable);
     let any_choice_layout = q
         .choices
         .iter()

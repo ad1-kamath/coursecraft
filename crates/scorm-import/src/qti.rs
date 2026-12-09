@@ -258,6 +258,7 @@ fn choice(id: &str, text: &str, correct: bool) -> Choice {
         correct,
         points: 0,
         feedback_layer: None,
+        picture: None,
         frame: None,
         object: None,
     }

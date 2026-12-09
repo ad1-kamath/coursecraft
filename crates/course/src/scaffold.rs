@@ -29,6 +29,7 @@ pub fn default_multiple_choice_question() -> Question {
         choices: vec![
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "a".to_owned(),
@@ -38,6 +39,7 @@ pub fn default_multiple_choice_question() -> Question {
             },
             Choice {
                 feedback_layer: None,
+                picture: None,
                 frame: None,
                 object: None,
                 id: "b".to_owned(),
@@ -546,6 +548,7 @@ fn push_choice(choices: &mut Vec<Choice>, label: &str, correct: bool) {
     let id = fresh_choice_id(choices);
     choices.push(Choice {
         feedback_layer: None,
+        picture: None,
         frame: None,
         object: None,
         id,
@@ -613,6 +616,7 @@ pub fn apply_question_kind(
             q.choices = vec![
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "true".into(),
@@ -622,6 +626,7 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "false".into(),
@@ -775,6 +780,7 @@ pub fn apply_question_kind(
             q.choices = vec![
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "1".into(),
@@ -784,6 +790,7 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "2".into(),
@@ -793,6 +800,7 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "3".into(),
@@ -802,6 +810,7 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "4".into(),
@@ -811,6 +820,7 @@ pub fn apply_question_kind(
                 },
                 Choice {
                     feedback_layer: None,
+                    picture: None,
                     frame: None,
                     object: None,
                     id: "5".into(),
@@ -839,6 +849,12 @@ pub fn apply_question_kind(
         }
     }
     q.kind = kind;
+    // Answer pictures are drawn only in the generated rows of the four answer-row kinds.
+    if !crate::question_layout::kind_has_placeable_choices(kind) {
+        for choice in &mut q.choices {
+            choice.picture = None;
+        }
+    }
     // Reset scoring if it is no longer allowed for the new kind.
     match q.scoring {
         Scoring::PerAnswer

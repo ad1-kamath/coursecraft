@@ -509,6 +509,7 @@ fn compose_question_and_choices_selection() {
             text: "Clean it or mark it, then report it".to_owned(),
             multiple: false,
             selected: false,
+            picture_inset: 0.0,
             mark: None,
         }
     );
@@ -529,6 +530,7 @@ fn compose_question_and_choices_selection() {
             text: "Walk around it".to_owned(),
             multiple: false,
             selected: false,
+            picture_inset: 0.0,
             mark: None,
         }
     );
@@ -543,6 +545,7 @@ fn compose_question_and_choices_selection() {
             text: "Clean it or mark it, then report it".to_owned(),
             multiple: false,
             selected: true,
+            picture_inset: 0.0,
             mark: None,
         }
     );
@@ -3027,6 +3030,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
                 text: "Choice text".to_owned(),
                 multiple: false,
                 selected: true,
+                picture_inset: 0.0,
                 mark: None,
             },
             dimmed: false,

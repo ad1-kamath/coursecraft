@@ -2536,6 +2536,7 @@ fn outline_question(q: &OutlineQuestion) -> Question {
         .enumerate()
         .map(|(i, c)| Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: choice_id(i),

@@ -236,7 +236,7 @@ The Question panel carries a **Form View | Slide View** toggle (wide panel: righ
 | Feedback | Feedback Layouts | ✅ |
 | Display, Scoring | as Question Tools › Design | as there |
 | AI | Edit Question, Insert Question | ⛔ |
-| Insert | Media ▾, Audio ▾ (per question/feedback) | ⛔ |
+| Insert | Media ▾, Audio ▾ (per question/feedback) | ✅ (in the form body) |
 | Publish | Player, Preview, Publish | ✅ |
 
 ✅ Built (M41). Form View replaces the canvas area (`question_form::show`, called from
@@ -248,20 +248,28 @@ removing or re-pointing runs the existing structural commands, so every edit is 
 Question Tools › Design stays as the strip (the Question tab with its own groups is not drawn).
 
 Body layout, top to bottom:
-- **Question text** box.
+- **Question text** box, then the **Insert** row (M41): **Media ▾** (Picture…, Video…) and **Audio ▾** (Audio clip…) add a normal picture, video or audio object to the question slide's base layer at a free spot (clear of the question text, the answer rows and the other objects; the bottom-right corner when there is none), through the existing file pickers and `object.add`; a video or sound longer than the slide lengthens it, as in Slide View. What the base layer has is listed under the row (kind, file, an Alt text field for a picture, Remove); a hotspot question's own image is not listed. The ribbon is the Question Tools › Design strip while the form is open (the Question tab is not drawn), so the Insert row sits in the form body.
 - **Answers**, by kind. Multiple choice, multiple response, true/false and likert get a grid with
   rows A, B, C… and the columns **Correct** (radio or checkbox; none for likert), **Choice text**,
-  **Feedback layer** (only while feedback is by choice) and **Points** (only while scoring is by
-  choice), plus move up, move down and remove, and **+ Add choice**. Sequence, matching, fill-in,
+  **Picture**, **Feedback layer** (only while feedback is by choice) and **Points** (only while
+  scoring is by choice), plus move up, move down and remove, and **+ Add choice**. Sequence, matching, fill-in,
   numeric and word bank show the Question panel's own rows for that kind in the wide form (items in
   correct order, left and right of each pair, accepted answers, sentence with blanks); they have no
   Correct, Feedback layer or Points columns, because those kinds grade as a whole. Hotspot,
   drag and drop and freeform show a note that their answers are edited on the slide.
+  The **Picture** cell (M41): **Add picture…** opens the image picker and sets the answer's picture
+  (`question.set_choice_picture`; one undo step, replacing a picture keeps its alt text); once set,
+  the cell shows the file, an **Alt text** field (one command per edit) and Remove. An answer drawn
+  by a text box shows "Drawn by a text box" instead of Add picture, and an existing picture on it
+  shows "Not shown: a text box draws this answer", because that answer's picture is not drawn.
 - **Feedback and branching** grid, rows Correct and Incorrect (feedback by question; one row per
   choice A, B, C… for feedback by choice) and Try again (when attempts is not 1 or the question has a
   Try Again layer); none when feedback is None. Columns: **Layer** (a picker; per choice, the layer is
   picked in the choices grid), **Feedback text** (the text of the layer's first text object, edited
-  with `text.set`; "—" when the layer has none), **Go to** and **Points**. Go to is the jump after the
+  with `text.set`; "—" when the layer has none), **Media** (M41: the layer's pictures and audio
+  clips, each with Remove, and an **Add ▾** menu with Picture… and Audio clip…; a picture gets an
+  Alt text field; "—" without a layer; added as ordinary objects on that layer with `object.add`,
+  and an audio clip autoplays, so it plays when the layer shows), **Go to** and **Points**. Go to is the jump after the
   layer: Stay on slide, Next slide, Previous slide or a slide, kept as a `jump_to_slide` trigger on the
   layer that fires when the layer's own timeline ends (`trigger.add`, `trigger.update`,
   `trigger.delete`); it is the same trigger the Triggers panel shows. Points: the question's points on
@@ -270,8 +278,8 @@ Body layout, top to bottom:
 - **Display and scoring**: Feedback (By question / By choice / None), Shuffle, Attempts, Points,
   Score (By question / By choice / Partial credit) and Practice, as ordinary controls.
 
-Left out: media per choice and feedback (⛔ below), and the Question form tab's own groups (the
-Design strip stays).
+Left out: the Question form tab's own groups (the Design strip stays), and video on a feedback
+layer (a picture or an audio clip only; a video can still be added to the layer in Slide View).
 
 ## Slide Master tab
 

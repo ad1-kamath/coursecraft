@@ -334,6 +334,7 @@ fn pick_answers(slide: &Slide, m: &Mapping, roles: &mut Roles, q: &mut Question)
             frame: None,
             object: Some(id.clone()),
             feedback_layer: None,
+            picture: None,
         });
     }
     let mut marked = 0usize;

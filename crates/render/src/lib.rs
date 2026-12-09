@@ -60,6 +60,8 @@ mod m29_state_resolver_tests;
 #[cfg(test)]
 mod m39_t_tests;
 #[cfg(test)]
+mod m41_choice_picture_tests;
+#[cfg(test)]
 mod m41_cursor_tests;
 #[cfg(test)]
 mod m46_anim_render_tests;

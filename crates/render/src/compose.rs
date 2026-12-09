@@ -543,6 +543,9 @@ pub enum Visual {
         text: String,
         multiple: bool,
         selected: bool,
+        /// Width at the right of the row, in slide pixels, kept clear of text for the
+        /// answer's picture (`0.0` with no picture beside the text).
+        picture_inset: f32,
         /// Answer review mark, or `None` when not reviewing.
         mark: Option<ReviewMark>,
     },
@@ -3128,6 +3131,34 @@ pub fn question_prompt_rect(slide_w: f32, slide_h: f32) -> egui::Rect {
     ))
 }
 
+/// Where an answer's picture goes inside its row, in slide pixels: a square at the
+/// right end beside the text (clear of `reserve_right`, where a review mark sits), or
+/// right after the radio or check mark for a picture-only answer. `None` when the row is too small to hold it.
+fn choice_picture_rect(
+    row: egui::Rect,
+    beside_text: bool,
+    reserve_right: f32,
+) -> Option<egui::Rect> {
+    const PAD: f32 = 4.0;
+    const MARK_WIDTH: f32 = 44.0;
+    let side = (row.height() - 2.0 * PAD).min(row.width() * 0.4);
+    if !side.is_finite() || side < 8.0 {
+        return None;
+    }
+    let x = if beside_text {
+        row.max.x - reserve_right - PAD - side
+    } else {
+        row.min.x + MARK_WIDTH
+    };
+    if x + side > row.max.x {
+        return None;
+    }
+    Some(egui::Rect::from_min_size(
+        egui::pos2(x, row.min.y + (row.height() - side) * 0.5),
+        egui::vec2(side, side),
+    ))
+}
+
 fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
     let (slide_w, slide_h) = finite_slide(view.slide_w, view.slide_h);
     let question = view.question;
@@ -3163,6 +3194,27 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                     continue;
                 };
                 let selected = view.selected.contains(&choice.id);
+                let row_rect = to_egui_rect(slot.rect);
+                let picture = choice
+                    .picture
+                    .as_ref()
+                    .filter(|_| slot.object.is_none())
+                    .and_then(|picture| {
+                        // While reviewing, the tick or cross sits at the row's right end.
+                        let reserve = if view.reviewing && !likert {
+                            8.0 + 0.6 * row_rect.height() + 4.0
+                        } else {
+                            0.0
+                        };
+                        choice_picture_rect(row_rect, !choice.text.is_empty(), reserve)
+                            .map(|r| (picture, r))
+                    });
+                let picture_inset = match &picture {
+                    Some((_, rect)) if !choice.text.is_empty() => {
+                        (row_rect.max.x - rect.min.x).max(0.0)
+                    }
+                    _ => 0.0,
+                };
                 let mark = (view.reviewing && !likert)
                     .then_some(if selected {
                         if choice.correct {
@@ -3191,10 +3243,31 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                         },
                         multiple,
                         selected,
+                        picture_inset,
                         mark,
                     },
                     view.dimmed,
                 );
+                if let Some((picture, rect)) = picture {
+                    // `Hit::None`: a click on the picture falls through to the row.
+                    push_item(
+                        items,
+                        Hit::None,
+                        rect,
+                        Visual::Image {
+                            src: picture.src.clone(),
+                            alt: picture.alt.clone(),
+                            crop: None,
+                            outline: None,
+                            shape: None,
+                            adjust: None,
+                            reflection: None,
+                            soft_edge: None,
+                            frame: None,
+                        },
+                        view.dimmed,
+                    );
+                }
             }
         }
         QuestionKind::FillIn

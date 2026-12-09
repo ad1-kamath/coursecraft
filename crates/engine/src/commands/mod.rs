@@ -2616,6 +2616,17 @@ static REGISTRY: &[Command] = &[
         run: question::question_set_choice_frame,
     },
     Command {
+        id: "question.set_choice_picture",
+        label: "Set an answer picture",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "choice": id, "src": string|null, "alt"?: string}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: false,
+        run: question::question_set_choice_picture,
+    },
+    Command {
         id: "question.set_prompt_frame",
         label: "Place a question prompt",
         menu: "",

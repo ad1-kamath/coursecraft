@@ -43,9 +43,10 @@ pub use objects::{
     timer_remaining_variable, web_folder_within_caps,
 };
 pub use questions::{
-    Choice, DragItem, FeedbackMode, HotspotRegion, HotspotShape, MatchPair, NumericAnswer,
-    NumericCondition, Question, QuestionKind, Scoring, WordBankSegment, format_numeric_value,
-    language_uses_decimal_comma, word_bank_blanks_of, word_bank_segments,
+    CHOICE_PICTURE_MAX_ALT, Choice, ChoicePicture, DragItem, FeedbackMode, HotspotRegion,
+    HotspotShape, MatchPair, NumericAnswer, NumericCondition, Question, QuestionKind, Scoring,
+    WordBankSegment, format_numeric_value, language_uses_decimal_comma, word_bank_blanks_of,
+    word_bank_segments,
 };
 pub use theme::{
     Baseline, ChromeMode, Color, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, MAX_LETTER_SPACING,

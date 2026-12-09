@@ -58,7 +58,7 @@ Course
       │   ├─ groups[]?
       │   └─ triggers[]
       ├─ triggers[]     base-layer triggers
-      └─ question?  {kind, prompt, choices[{id,text,correct,points=0,feedback_layer?}], points=10,
+      └─ question?  {kind, prompt, choices[{id,text,correct,points=0,feedback_layer?,picture?}], points=10,
                      scoring=all_or_nothing (all_or_nothing|per_answer|partial),
                      attempts=1 (0 = unlimited), shuffle, practice=false, correct_layer?, incorrect_layer?,
                      accepted[]?, case_sensitive?, numeric_answers[{condition,value,upper?}]?,
@@ -889,6 +889,10 @@ Validation limits and warnings: an object may have at most 32 custom states (`MA
 `timing` (`{start_ms, end_ms?}`, omitted when the rows show for the whole slide) and `entrance` (an animation, omitted when none) time the answer rows on the base timeline: they show from `start_ms` and play `entrance` as one block over `frame`. Before then the learner cannot pick a choice. `end_ms` must be after `start_ms`.
 
 A choice may name a `feedback_layer` (a layer id on the slide, omitted when unset). For multiple choice and true/false, submitting that one choice shows its layer instead of the correct or incorrect layer (feedback by choice). A layer id that is not on the slide is a validation error.
+
+**Answer pictures.** A choice may carry `picture` (`{src, alt}`, omitted when unset, so older courses and their JSON are unchanged): a picture the player draws with the answer in the generated answer row. Only multiple choice, multiple response, true/false and likert have generated rows; a picture on any other kind is a validation error, and changing a question to such a kind drops the pictures. `src` is a safe relative media path (`is_safe_media_path`) to an image (`is_image_src`: png, jpg, jpeg, webp, gif, svg, svgz); `alt` is plain text of at most `CHOICE_PICTURE_MAX_ALT` (500) bytes, defaulting to empty; each failure is an error. A choice drawn by an `object` does not draw its picture (the object draws the answer), which is not an error; the editor says so. The picture is a media reference with role `ChoicePicture` and owner `MediaOwner::ChoicePicture` (place "Slide N ▸ Answer picture"), so `media_references`, the media list, save pruning, clipboard media, the web player's prefetch and publish packaging (including the picture transcoding and the `src` rewrite) all include it, and a missing file fails a publish like any other picture. Command: `question.set_choice_picture {slide, choice, src|null, alt?}` (`null` clears; refused for the other kinds, an unsafe path, a non-image, or a long alt; one undo step).
+
+Media on the question itself and on feedback layers needs no model field: they are ordinary `image`, `video` and `audio` objects on the slide's base layer or on a feedback layer, added by `object.add` (with `layer` for a feedback layer), edited by `object.update` and removed by `object.delete`.
 
 `practice` (default false, omitted when false) marks a self-check question: it is answered, locked and given feedback as usual, but it adds nothing to `Course.ScorePoints`, `Course.ScorePercent` or the results, and the course quiz does not wait for it.
 

@@ -2191,6 +2191,7 @@ fn paint_single_item(
             text,
             multiple,
             selected,
+            picture_inset,
             mark,
         } => {
             let marker_size = 20.0 * scale;
@@ -2235,7 +2236,8 @@ fn paint_single_item(
             }
 
             let text_start_x = screen_rect.min.x + 44.0 * scale;
-            let available_text_w = (screen_rect.max.x - text_start_x).max(0.0);
+            let available_text_w =
+                (screen_rect.max.x - text_start_x - picture_inset.max(0.0) * scale).max(0.0);
             let font_size = (22.0 * scale).max(1.0);
             let text_color = apply_dim(theme_text_color, item.dimmed, op);
             let font_id = crate::font::slide_font(item_painter.ctx(), false, false, font_size);

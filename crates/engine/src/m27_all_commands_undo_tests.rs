@@ -382,6 +382,7 @@ fn fixture_session() -> Session {
     bq.choices = vec![
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "t".into(),
@@ -391,6 +392,7 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "f".into(),
@@ -925,6 +927,7 @@ fn fixture_session() -> Session {
     q_mc.choices = vec![
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "c1".into(),
@@ -934,6 +937,7 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "c2".into(),
@@ -1005,6 +1009,7 @@ fn fixture_session() -> Session {
     q_seq.choices = vec![
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "sq1".into(),
@@ -1014,6 +1019,7 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "sq2".into(),
@@ -1023,6 +1029,7 @@ fn fixture_session() -> Session {
         },
         Choice {
             feedback_layer: None,
+            picture: None,
             frame: None,
             object: None,
             id: "sq3".into(),
@@ -1934,6 +1941,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "question.set_choice_frame",
             json!({ "slide": "slide_q_mc", "choice": "c1", "frame": { "x": 100.0, "y": 200.0, "w": 300.0, "h": 60.0 } }),
+        ),
+        (
+            "question.set_choice_picture",
+            json!({ "slide": "slide_q_mc", "choice": "c1", "src": "c1.png", "alt": "A cat" }),
         ),
         (
             "question.set_prompt_frame",

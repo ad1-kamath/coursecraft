@@ -94,15 +94,15 @@ pub use model::{
     Action, Align, AnimEffect, Animation, Autofit, BACKGROUND_AUDIO_ID, BUILTIN_STATES,
     BULLET_MAX_BYTES, BULLET_SCALE_MAX, BULLET_SCALE_MIN, BUTTON_SET_MAX_NAME, BackgroundAudio,
     BankDraw, BaseSlideView, Baseline, BuiltinCursor, BulletIcon, ButtonIcon, ButtonIconPosition,
-    CHROME_STRINGS, CURSOR_MAX_DRAW_PX, CellBorders, Choice, ChromeMode, CmpOp, Color,
-    CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue, DEFAULT_MARKER_DOT_SIZE,
-    DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec, Easing, EditorSettings,
-    Emphasis, EmphasisEffect, Event, ExternalLrsSettings, FRAME_THICKNESS_RANGE, FeedbackMode,
-    FillStyle, FontFace, FontStyle, FrameKind, GlossaryEntry, Glow, Glue, GradientStop, Group,
-    Guide, HotspotRegion, HotspotShape, ICON_MAX_NAME, ICON_MAX_PADDING, ICON_MAX_PATH,
-    ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle, InOut, InputKind,
-    LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED, Layer, LineEnd,
-    LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES,
+    CHOICE_PICTURE_MAX_ALT, CHROME_STRINGS, CURSOR_MAX_DRAW_PX, CellBorders, Choice, ChoicePicture,
+    ChromeMode, CmpOp, Color, CompletionStatus, Condition, ConnectorStyle, Course, CropRect, Cue,
+    DEFAULT_MARKER_DOT_SIZE, DEFAULT_TIMER_DURATION_MS, DashStyle, Direction, DragItem, DragSpec,
+    Easing, EditorSettings, Emphasis, EmphasisEffect, Event, ExternalLrsSettings,
+    FRAME_THICKNESS_RANGE, FeedbackMode, FillStyle, FontFace, FontStyle, FrameKind, GlossaryEntry,
+    Glow, Glue, GradientStop, Group, Guide, HotspotRegion, HotspotShape, ICON_MAX_NAME,
+    ICON_MAX_PADDING, ICON_MAX_PATH, ICON_VIEW_BOX, IconBackground, IconBackgroundShape, IconStyle,
+    InOut, InputKind, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, LOTTIE_MAX_SPEED, LOTTIE_MIN_SPEED,
+    Layer, LineEnd, LineHeight, LineJoin, Link, ListKind, LmsStatus, MAX_CELL_MARGIN, MAX_CUES,
     MAX_EMPHASIS_PER_OBJECT, MAX_EMPHASIS_REPEAT, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS,
     MAX_GLOW_SIZE, MAX_GRADIENT_STOPS, MAX_INPUT_CHARS, MAX_JAVASCRIPT_BYTES, MAX_LETTER_SPACING,
     MAX_OBJECT_FRAME_SIZE, MAX_OUTLINE_WIDTH, MAX_PALETTE_COLORS, MAX_PARAGRAPH_SPACING,
@@ -252,6 +252,27 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                 };
                 (
                     format!("{place} ▸ Mouse cursor"),
+                    Some(slide.id.clone()),
+                    None,
+                )
+            }
+            MediaOwner::ChoicePicture {
+                container, slide, ..
+            } => {
+                let name = slide_place_name(&slide.title, &slide.id);
+                let place = match container {
+                    SlideContainer::SceneSlide { number } => format!("Slide {number}"),
+                    SlideContainer::Master => format!("Master \"{name}\""),
+                    SlideContainer::Template => format!("Template \"{name}\""),
+                    SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
+                    SlideContainer::Bank { bank } => {
+                        let bank_name = slide_place_name(&bank.title, &bank.id);
+                        format!("Bank \"{bank_name}\" ▸ {name}")
+                    }
+                    SlideContainer::Detached => name.to_owned(),
+                };
+                (
+                    format!("{place} ▸ Answer picture"),
                     Some(slide.id.clone()),
                     None,
                 )
@@ -1039,6 +1060,8 @@ mod icon_tests;
 mod m29_state_validation_tests;
 #[cfg(test)]
 mod m39_t_tests;
+#[cfg(test)]
+mod m41_choice_picture_tests;
 #[cfg(test)]
 mod m41_cursor_tests;
 #[cfg(test)]

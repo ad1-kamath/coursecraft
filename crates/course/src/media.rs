@@ -67,6 +67,8 @@ pub enum MediaRole {
     PlayerCover,
     ResourceFile,
     CursorPicture,
+    /// A picture drawn with a question answer.
+    ChoicePicture,
 }
 
 impl MediaRole {
@@ -81,6 +83,7 @@ impl MediaRole {
                 | Self::StateExtraImage
                 | Self::VideoPoster
                 | Self::CursorPicture
+                | Self::ChoicePicture
         )
     }
 
@@ -132,6 +135,12 @@ pub enum MediaOwner<'a> {
     SlideCursor {
         container: SlideContainer<'a>,
         slide: &'a Slide,
+    },
+    /// The picture of one answer of a slide's question.
+    ChoicePicture {
+        container: SlideContainer<'a>,
+        slide: &'a Slide,
+        choice: &'a crate::Choice,
     },
     Object {
         container: SlideContainer<'a>,
@@ -332,6 +341,22 @@ fn visit_slide_with_container<'a>(
             owner: MediaOwner::SlideCursor { container, slide },
             web_entry: None,
         });
+    }
+    if let Some(question) = &slide.question {
+        for choice in &question.choices {
+            if let Some(picture) = &choice.picture {
+                visit(MediaRef {
+                    src: &picture.src,
+                    role: MediaRole::ChoicePicture,
+                    owner: MediaOwner::ChoicePicture {
+                        container,
+                        slide,
+                        choice,
+                    },
+                    web_entry: None,
+                });
+            }
+        }
     }
     for object in &slide.objects {
         visit_object_with_owner(object, container, Some(slide), None, visit);

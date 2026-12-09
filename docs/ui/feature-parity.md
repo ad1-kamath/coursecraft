@@ -20,12 +20,12 @@
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 19 | 3 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
-| Questions and quizzes | 15 | 1 | 1 | 0 |
+| Questions and quizzes | 16 | 1 | 0 | 0 |
 | Player, preview, publish | 27 | 2 | 0 | 2 |
 | Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **208** | **27** | **9** | **12** |
+| **Total** | **209** | **27** | **8** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -246,7 +246,7 @@ Counted from the tables below; recount when a row changes.
 | Insert Question dialog with filters and preview | new-slide popup | 🟡 | M38 |
 | Question form view (grid editor) | Form View \| Slide View in the Question panel and Question Tools › Design: a full-canvas form with the question text, a choices grid (Correct, Choice text, Feedback layer, Points), a feedback-and-branching grid (Feedback text, Go to, Points) and the Display and Scoring settings; the panel's own rows for sequence, matching, fill-in, numeric and word bank; a note for hotspot, drag and drop and freeform (`question_form.rs`) | ✅ | M41 |
 | Feedback layouts | course-wide layouts copied into new questions; Apply to Existing Questions | ✅ | M41 |
-| Media in question form (per choice / feedback) | — | ⛔ | M41 |
+| Media in question form (per choice / feedback) | `question.set_choice_picture` with `Choice.picture` (a picture beside an answer, alt text read with it, in multiple choice, multiple response, true/false and likert); the form's Picture column, Insert › Media ▾ / Audio ▾ row and feedback Media column add normal picture, video and audio objects with `object.add` and list them with Remove (`question_media.rs`); published, saved and listed like any picture | ✅ | M41 |
 
 ## Player, preview, publish
 
