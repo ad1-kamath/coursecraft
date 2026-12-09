@@ -138,6 +138,7 @@ pub struct SummaryDialogState {
     pub scope: SummaryScope,
     pub reply_text: String,
     pub has_reply: bool,
+    pub truncated: bool,
     pub running: bool,
     pub error: Option<String>,
     pub course_epoch: u64,
@@ -261,6 +262,7 @@ pub fn open_summary(editor: &mut Editor) {
         scope: SummaryScope::ThisScene,
         reply_text: String::new(),
         has_reply: false,
+        truncated: false,
         running: false,
         error: None,
         course_epoch: editor.course_epoch,
@@ -329,7 +331,11 @@ pub fn set_result(editor: &mut Editor, purpose: AiPurpose, result: Result<ChatRe
             match result {
                 Ok(chat) => match parse_summary_bullets(&chat.text) {
                     Ok(bullets) => {
-                        state.reply_text = bullets.join("\n");
+                        let joined = bullets.join("\n");
+                        let (capped, byte_truncated) =
+                            cap_utf8_bytes(&joined, MAX_ENGINE_TEXT_BYTES);
+                        state.reply_text = normalize_summary_bullets(capped).join("\n");
+                        state.truncated = byte_truncated || chat.truncated;
                         state.has_reply = true;
                         state.error = None;
                     }
@@ -520,20 +526,28 @@ pub fn summary_insert_after(
                 .or_else(|| course.scenes.first())?;
             scene.slides.last().map(|s| s.id.clone())
         }
-        SummaryScope::WholeCourse => {
-            course
-                .slide(current_slide)
-                .map(|s| s.id.clone())
-                .or_else(|| {
-                    course
-                        .scenes
-                        .iter()
-                        .rev()
-                        .find_map(|sc| sc.slides.last())
-                        .map(|s| s.id.clone())
-                })
-        }
+        SummaryScope::WholeCourse => course
+            .slides()
+            .find(|s| s.id == current_slide)
+            .map(|s| s.id.clone())
+            .or_else(|| {
+                course
+                    .scenes
+                    .iter()
+                    .rev()
+                    .find_map(|sc| sc.slides.last())
+                    .map(|s| s.id.clone())
+            }),
     }
+}
+
+fn normalize_summary_bullets(bullets_text: &str) -> Vec<String> {
+    bullets_text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// Insert a new `"Summary"` slide with a title and bulleted body in one undo step.
@@ -543,12 +557,7 @@ pub fn apply_summary_slide(
     scope: SummaryScope,
     bullets_text: &str,
 ) -> bool {
-    let bullets: Vec<String> = bullets_text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
-        .collect();
+    let bullets = normalize_summary_bullets(bullets_text);
     if bullets.is_empty() {
         return false;
     }
@@ -858,10 +867,10 @@ fn try_summary_from_dialog(editor: &mut Editor) {
         editor.ui.ai_write.summary.open = false;
         editor.ui.ai_write.summary.error = None;
     } else {
-        let trimmed = reply_text.trim();
-        let msg = if trimmed.is_empty() {
+        let bullets = normalize_summary_bullets(&reply_text);
+        let msg = if bullets.is_empty() {
             crate::tl!("Enter at least one bullet point before inserting.").to_owned()
-        } else if trimmed.len() > MAX_ENGINE_TEXT_BYTES {
+        } else if bullets.join("\n").len() > MAX_ENGINE_TEXT_BYTES {
             crate::tl!(
                 "Summary text is too long (maximum 4,096 bytes). Shorten it before inserting."
             )
@@ -1261,6 +1270,15 @@ fn show_summary_window(
                 if state.has_reply {
                     ui.add_space(SPACE_MD);
                     ui.label(crate::tl!("Review bullet points (one per line):"));
+                    if state.truncated {
+                        ui.label(
+                            RichText::new(crate::tl!(
+                                "The reply was shortened to fit the maximum length."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
+                    }
                     ui.add_space(SPACE_SM);
                     ui.add(
                         TextEdit::multiline(&mut state.reply_text)
@@ -2015,5 +2033,248 @@ mod m43_s6_ai_write_tests {
         ));
         assert_eq!(h.editor.session.revision, rev_before);
         assert_eq!(h.editor.session.course.slides().count(), slides_before);
+    }
+
+    #[test]
+    fn m43_s7_summary_insert_after_ignores_non_scene_slides_and_respects_scope() {
+        let mut course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let template_slide = course.scenes[0].slides[0].clone();
+
+        let mut master = template_slide.clone();
+        master.id = "master_summary_test".to_string();
+        master.title = "Master Layout".to_string();
+        course.masters.push(master);
+
+        let mut bank_slide = template_slide;
+        bank_slide.id = "bank_summary_test".to_string();
+        bank_slide.title = "Bank Question".to_string();
+        course.banks.push(coursecraft_course::QuestionBank {
+            id: "bank_1".to_string(),
+            title: "Bank One".to_string(),
+            slides: vec![bank_slide],
+        });
+
+        let mut h = TestHarness::new(course);
+        let scene2_id = h
+            .editor
+            .run("scene.add", json!({ "title": "Scene Two" }))
+            .expect("scene.add")["id"]
+            .as_str()
+            .expect("scene2 id")
+            .to_string();
+        let scene2_first = h
+            .editor
+            .run(
+                "slide.add",
+                json!({ "scene": scene2_id, "title": "Scene Two First" }),
+            )
+            .expect("slide.add")["id"]
+            .as_str()
+            .expect("slide id")
+            .to_string();
+        let scene2_last = h
+            .editor
+            .run(
+                "slide.add",
+                json!({ "scene": scene2_id, "title": "Scene Two Last" }),
+            )
+            .expect("slide.add")["id"]
+            .as_str()
+            .expect("slide id")
+            .to_string();
+        assert_ne!(scene2_first, scene2_last);
+
+        let scene1_first = h.editor.session.course.scenes[0].slides[0].id.clone();
+        let scene1_last = h.editor.session.course.scenes[0]
+            .slides
+            .last()
+            .expect("scene1 last")
+            .id
+            .clone();
+        assert_ne!(scene1_first, scene1_last);
+
+        // ThisScene anchors at the end of the current scene, not on an earlier slide.
+        assert_eq!(
+            summary_insert_after(
+                &h.editor.session.course,
+                &scene1_first,
+                SummaryScope::ThisScene
+            ),
+            Some(scene1_last)
+        );
+        // WholeCourse anchors on a scene slide when current_slide is a scene slide.
+        assert_eq!(
+            summary_insert_after(
+                &h.editor.session.course,
+                &scene1_first,
+                SummaryScope::WholeCourse
+            ),
+            Some(scene1_first)
+        );
+        // WholeCourse ignores slide masters, question-bank slides, and missing IDs,
+        // falling back to the last slide of the last scene.
+        assert_eq!(
+            summary_insert_after(
+                &h.editor.session.course,
+                "master_summary_test",
+                SummaryScope::WholeCourse
+            ),
+            Some(scene2_last.clone())
+        );
+        assert_eq!(
+            summary_insert_after(
+                &h.editor.session.course,
+                "bank_summary_test",
+                SummaryScope::WholeCourse
+            ),
+            Some(scene2_last.clone())
+        );
+        assert_eq!(
+            summary_insert_after(
+                &h.editor.session.course,
+                "missing_slide_id",
+                SummaryScope::WholeCourse
+            ),
+            Some(scene2_last.clone())
+        );
+
+        // Applying a WholeCourse summary while in master_view succeeds, exits master_view,
+        // and inserts the Summary slide after the last slide of the last scene.
+        h.editor.ui.master_view = true;
+        h.editor.selection.slide = "master_summary_test".to_string();
+        assert!(apply_summary_slide(
+            &mut h.editor,
+            "master_summary_test",
+            SummaryScope::WholeCourse,
+            "Key point one\nKey point two"
+        ));
+        assert!(!h.editor.ui.master_view);
+        let new_slide_id = h.editor.selection.slide.clone();
+        let last_scene_slides = &h
+            .editor
+            .session
+            .course
+            .scenes
+            .last()
+            .expect("last scene")
+            .slides;
+        let last_pos = last_scene_slides
+            .iter()
+            .position(|s| s.id == new_slide_id)
+            .expect("summary slide in last scene");
+        assert_eq!(last_pos, last_scene_slides.len() - 1);
+        assert_eq!(last_scene_slides[last_pos - 1].id, scene2_last);
+    }
+
+    #[test]
+    fn m43_s7_summary_reply_over_4096_bytes_is_capped_and_applies_cleanly() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor.set_ai_config(Some(ready_config()));
+
+        let ascii_payload = (0..10)
+            .map(|_| format!("- {}", "a".repeat(450)))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let utf8_payload = (0..10)
+            .map(|_| format!("- {}", "あ".repeat(200)))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        for payload in [ascii_payload, utf8_payload] {
+            assert!(payload.len() > MAX_ENGINE_TEXT_BYTES);
+
+            open_summary(&mut h.editor);
+            h.editor.ui.ai_write.summary.running = true;
+            h.editor.ui.ai_write.summary.course_epoch = h.editor.course_epoch;
+            h.editor.set_ai_result(
+                AiPurpose::WriteSummary,
+                Ok(ChatReply {
+                    text: payload,
+                    truncated: false,
+                }),
+            );
+            assert!(h.editor.ui.ai_write.summary.has_reply);
+            assert!(h.editor.ui.ai_write.summary.truncated);
+            assert!(!h.editor.ui.ai_write.summary.reply_text.is_empty());
+            assert!(h.editor.ui.ai_write.summary.reply_text.len() <= MAX_ENGINE_TEXT_BYTES);
+
+            try_summary_from_dialog(&mut h.editor);
+            assert!(!h.editor.ui.ai_write.summary.open);
+            assert!(h.editor.ui.ai_write.summary.error.is_none());
+
+            let new_slide_id = h.editor.selection.slide.clone();
+            let (body_obj_id, body_text) = {
+                let slide = h
+                    .editor
+                    .session
+                    .course
+                    .slide(&new_slide_id)
+                    .expect("summary slide");
+                let body = &slide.objects[1];
+                let text = match &body.kind {
+                    ObjectKind::Text { text, .. } => text.clone(),
+                    other => panic!("expected body Text object, got {other:?}"),
+                };
+                (body.id.clone(), text)
+            };
+            assert!(body_text.len() <= MAX_ENGINE_TEXT_BYTES);
+            assert!(
+                h.editor
+                    .run(
+                        "text.set",
+                        json!({
+                            "slide": new_slide_id,
+                            "object": body_obj_id,
+                            "text": body_text,
+                        }),
+                    )
+                    .is_some()
+            );
+        }
+
+        // Whitespace-padded bullets whose raw trimmed length exceeds 4096 bytes
+        // but normalized length fits <= 4096 bytes apply cleanly (and don't misreport
+        // a length error if apply fails for another reason).
+        open_summary(&mut h.editor);
+        let padded = format!("Point one\n{}Point two", " ".repeat(4_200));
+        assert!(padded.trim().len() > MAX_ENGINE_TEXT_BYTES);
+        h.editor.ui.ai_write.summary.has_reply = true;
+        h.editor.ui.ai_write.summary.reply_text = padded.clone();
+        try_summary_from_dialog(&mut h.editor);
+        assert!(!h.editor.ui.ai_write.summary.open);
+        assert!(h.editor.ui.ai_write.summary.error.is_none());
+
+        let mut empty_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        empty_course.scenes.clear();
+        let mut empty_h = TestHarness::new(empty_course);
+        empty_h.editor.ui.ai_write.summary.open = true;
+        empty_h.editor.ui.ai_write.summary.has_reply = true;
+        empty_h.editor.ui.ai_write.summary.reply_text = padded;
+        try_summary_from_dialog(&mut empty_h.editor);
+        assert!(empty_h.editor.ui.ai_write.summary.open);
+        assert!(
+            empty_h
+                .editor
+                .ui
+                .ai_write
+                .summary
+                .error
+                .as_deref()
+                .is_some_and(|e| !e.contains("too long")),
+            "expected non-length error, got {:?}",
+            empty_h.editor.ui.ai_write.summary.error
+        );
+
+        // Normalized bullets exceeding 4096 bytes fail and surface the length error.
+        open_summary(&mut h.editor);
+        h.editor.ui.ai_write.summary.has_reply = true;
+        h.editor.ui.ai_write.summary.reply_text = "x".repeat(MAX_ENGINE_TEXT_BYTES + 1);
+        try_summary_from_dialog(&mut h.editor);
+        assert!(h.editor.ui.ai_write.summary.open);
+        assert_eq!(
+            h.editor.ui.ai_write.summary.error.as_deref(),
+            Some("Summary text is too long (maximum 4,096 bytes). Shorten it before inserting.")
+        );
     }
 }
