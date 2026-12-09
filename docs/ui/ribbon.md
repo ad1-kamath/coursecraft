@@ -251,7 +251,7 @@ Shown when the Course Map view tab is active.
 | Theme options | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`) |
 | | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font}` | ✅ | the main button opens the Create New Theme Fonts window (heading and body fonts) directly; ▾ lists font pairs (heading / body, with live hover preview on the slide) and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`) |
-| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ⛔ | |
+| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in the Slide inspector) |
 | Publish | Preview | LS | | ✅ | |
 
 ## Transitions

@@ -278,6 +278,7 @@ pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
     )?;
     let new = Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id: id.clone(),
         uid: String::new(),
         title,
@@ -350,7 +351,29 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
     let notes: Option<String> = opt(C, p, "notes")?;
     let notes = notes.map(|n| text(C, n, "notes")).transpose()?;
     let hide_from_menu: Option<bool> = opt(C, p, "hide_from_menu")?;
+    let hide_master_graphics: Option<bool> = opt(C, p, "hide_master_graphics")?;
+    if hide_master_graphics.is_some() {
+        // Hiding is per using slide: the slide must name a master that exists.
+        let target = s
+            .course
+            .play_slide(&sid)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
+        match target.master.as_deref() {
+            Some(master) if s.course.master(master).is_some() => {}
+            Some(master) => {
+                return Err(EngineError::NotFound(format!(
+                    "master {master:?} does not exist"
+                )));
+            }
+            None => {
+                return Err(EngineError::Invalid(format!("slide {sid:?} has no master")));
+            }
+        }
+    }
     let slide = slide_mut(s, &sid)?;
+    if let Some(hide) = hide_master_graphics {
+        slide.hide_master_graphics = hide;
+    }
     if let Some(hide) = hide_from_menu {
         slide.hide_from_menu = hide;
     }
@@ -679,6 +702,7 @@ pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
     }
     s.course.masters.push(Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id: id.clone(),
         uid: String::new(),
         title,
@@ -1288,6 +1312,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
     let id = fresh_id("slide", s.course.all_slide_ids());
     let slide = Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id: id.clone(),
         uid: String::new(),
         title: bank_title,
@@ -1824,6 +1849,7 @@ fn outline_slide(
     };
     let mut slide = Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id: id.to_owned(),
         uid: String::new(),
         title: os.title.clone(),
@@ -2855,6 +2881,7 @@ fn build_results_slide(id: &str, theme: &Theme, size: Size) -> Slide {
 
     let mut slide = Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id: id.to_owned(),
         uid: String::new(),
         title: "Results".to_owned(),
@@ -3104,6 +3131,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
 
     let mut slide = Slide {
         hide_from_menu: false,
+        hide_master_graphics: false,
         id: id.to_owned(),
         uid: String::new(),
         title: "Certificate".to_owned(),

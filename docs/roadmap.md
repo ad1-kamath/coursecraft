@@ -475,6 +475,7 @@ swipe gestures (editor and player), custom mouse cursor, convert slide to custom
 form view, feedback and scoring by choice, media per choice and feedback.
 
 Built:
+- Hide background graphics: `hide_master_graphics` on a slide (set by `slide.update {hide_master_graphics}`, one undo step), the Design ribbon and Slide inspector checkboxes (disabled with a reason when the slide has no master), the master's background still applying while its objects and its object triggers leave the slide (slide-level master triggers still play), and PowerPoint `showMasterSp="0"` importing as hiding.
 - Start section: `scene.start_slide` (set or cleared by `scene.update {start_slide}`), the player
   landing on it when a scene is entered from outside (jump to scene, Next across the
   boundary, the slide menu's scene entry, and course start when no course start slide is set;

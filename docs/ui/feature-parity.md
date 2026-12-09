@@ -14,7 +14,7 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 10 | 2 | 1 | 2 |
-| Structure: scenes, slides, masters | 14 | 2 | 3 | 0 |
+| Structure: scenes, slides, masters | 15 | 2 | 2 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **199** | **29** | **16** | **12** |
+| **Total** | **200** | **29** | **15** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -64,7 +64,7 @@ Counted from the tables below; recount when a row changes.
 | Slide masters and layouts (insert, rename, delete) | `master.*`: masters only; masters have no layouts yet | 🟡 layouts ⛔ | M41 |
 | Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | — | ⛔ | M41 |
-| Hide background graphics | — | ⛔ | M41 |
+| Hide background graphics | `slide.update` `{hide_master_graphics}`: Design › Background checkbox and the Slide inspector's Hide background graphics checkbox (both disabled with a reason when the slide has no master); the master's objects and the master triggers that use them leave the slide, its background still applies (`docs/spec/triggers.md` › Slide masters); PowerPoint `showMasterSp="0"` imports as hiding | ✅ | M41 |
 | Feedback layouts | — | ⛔ | M41 |
 | Slide layers (new, duplicate, delete, dim, properties) | `layer.*` | ✅ | — |
 | Slide properties: advance, revisit, prev/next/submit | `slide.update`, `slide.set_player_overrides` | ✅ | — |

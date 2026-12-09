@@ -260,7 +260,7 @@ Master View keeps the bottom Triggers and States panels: they edit the master's 
 | Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery |
 | | Colours / Fonts | SS | as Design | as Design |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (use the Slide inspector) |
-| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ⛔ drawn disabled ("hiding the master's graphics on one slide") |
+| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ wired to the same toggle as Design › Background; disabled in Master View itself ("Hide background graphics on a slide, not in Master View"), since the flag belongs to a slide using the master |
 | Close | Close Master View | L | `ui:view.slide` | ✅ wired |
 
 ## Feedback Layouts tab

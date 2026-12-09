@@ -86,8 +86,10 @@ fn collect_trigger_refs<'a>(t: &'a Trigger, out: &mut BTreeSet<&'a str>) {
         Action::ChangeState { object, .. }
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
+        | Action::Emphasize { object, .. }
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }
         | Action::ResetTimer { timer: object } => {
@@ -176,8 +178,10 @@ fn rename_trigger_refs(t: &mut Trigger, map: &BTreeMap<String, String>) {
         Action::ChangeState { object, .. }
         | Action::PlayMedia { object }
         | Action::PauseMedia { object }
+        | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
+        | Action::Emphasize { object, .. }
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }
         | Action::ResetTimer { timer: object } => rename(object, map),
@@ -249,6 +253,54 @@ impl Slide {
             .filter(
                 |(_, t)| !matches!(&t.action, Action::LightboxSlide { slide } if slide == slide_id),
             )
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// On a master: whether `trigger` names this master's objects or groups, as
+    /// its event object, action target, condition object, or a
+    /// `Timer.<id>.Remaining` timer.
+    #[must_use]
+    pub fn master_trigger_involves_objects(&self, trigger: &Trigger) -> bool {
+        let mut refs = BTreeSet::new();
+        collect_trigger_refs(trigger, &mut refs);
+        if refs.is_empty() {
+            return false;
+        }
+        let mut ids: BTreeSet<&str> = self.objects.iter().map(|o| o.id.as_str()).collect();
+        ids.extend(self.groups.iter().map(|g| g.id.as_str()));
+        for object in &self.objects {
+            if let Some(group) = object.group.as_deref() {
+                ids.insert(group);
+            }
+            if let Some(panel) = object.panel.as_deref() {
+                ids.insert(panel);
+            }
+        }
+        refs.iter().any(|r| ids.contains(*r))
+    }
+
+    /// On a master: indices of its triggers that [`Course::for_play`] puts on
+    /// `slide`, in order. All of them, except a `lightbox_slide` of that slide
+    /// itself, and — when the slide hides the master's graphics
+    /// (`slide.hide_master_graphics`) — every trigger that names this master's
+    /// objects or groups. Slide-level triggers that name no master object
+    /// (a `timeline_starts` that sets a variable, jumps, and the like) still
+    /// play on a hiding slide.
+    #[must_use]
+    pub fn master_triggers_kept_on_slide(&self, slide: &Slide) -> Vec<usize> {
+        self.triggers
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| {
+                if matches!(&t.action, Action::LightboxSlide { slide: target } if target == &slide.id) {
+                    return false;
+                }
+                if slide.hide_master_graphics && self.master_trigger_involves_objects(t) {
+                    return false;
+                }
+                true
+            })
             .map(|(i, _)| i)
             .collect()
     }
@@ -351,10 +403,18 @@ impl Course {
             else {
                 return;
             };
-            let moving = m.master_playing_objects();
-            if m.triggers.is_empty() && moving.is_empty() {
+            let moving_all = m.master_playing_objects();
+            if m.triggers.is_empty() && moving_all.is_empty() {
                 return;
             }
+            // A slide that hides its master's graphics gets none of the master's
+            // objects, and only the master triggers that name none of them
+            // (`master_triggers_kept_on_slide`).
+            let moving: BTreeSet<&str> = if slide.hide_master_graphics {
+                BTreeSet::new()
+            } else {
+                moving_all
+            };
             // Ids the copies carry: the moving objects and the groups they belong to.
             let moved_groups: BTreeSet<&str> = m
                 .objects
@@ -402,7 +462,7 @@ impl Course {
                 }
             }
             let triggers = m
-                .master_triggers_kept_on(&slide.id)
+                .master_triggers_kept_on_slide(slide)
                 .into_iter()
                 .filter_map(|i| m.triggers.get(i))
                 .cloned()

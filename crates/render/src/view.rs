@@ -1795,10 +1795,14 @@ fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
         }
         return true;
     }
-    let master = slide
-        .master
-        .as_deref()
-        .and_then(|mid| player.course().master(mid));
+    let master = if slide.hide_master_graphics {
+        None
+    } else {
+        slide
+            .master
+            .as_deref()
+            .and_then(|mid| player.course().master(mid))
+    };
     let (obj, on_base) = if let Some((obj, layer_id)) = slide.object(id) {
         (obj, layer_id.is_none())
     } else if let Some(obj) = master.and_then(|m| m.objects.iter().find(|o| o.id == id)) {

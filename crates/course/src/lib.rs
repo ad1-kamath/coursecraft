@@ -567,13 +567,28 @@ impl Course {
             .map_or(&[], |m| m.triggers.as_slice())
     }
 
+    /// The master triggers that actually play on `slide` after [`Course::for_play`]
+    /// filtering: none of a self-lightbox, and, when the slide hides its master's
+    /// graphics, none that name the master's objects or groups.
+    #[must_use]
+    pub fn kept_master_triggers<'a>(&'a self, slide: &'a Slide) -> Vec<&'a Trigger> {
+        let Some(master) = slide.master.as_deref().and_then(|id| self.master(id)) else {
+            return Vec::new();
+        };
+        master
+            .master_triggers_kept_on_slide(slide)
+            .into_iter()
+            .filter_map(|i| master.triggers.get(i))
+            .collect()
+    }
+
     /// Whether an enabled `submit_results` trigger plays on `slide`: its own, a layer's,
     /// or one of its master's.
     #[must_use]
     pub fn slide_submits_results(&self, slide: &Slide) -> bool {
         slide.has_submit_results_trigger()
             || self
-                .master_triggers(slide)
+                .kept_master_triggers(slide)
                 .iter()
                 .any(|t| !t.disabled && matches!(t.action, Action::SubmitResults))
     }
@@ -613,7 +628,7 @@ impl Course {
                 .triggers
                 .iter()
                 .chain(slide.layers.iter().flat_map(|layer| layer.triggers.iter()))
-                .chain(self.master_triggers(slide))
+                .chain(self.kept_master_triggers(slide))
                 .any(|trigger| {
                     // A disabled trigger never fires.
                     !trigger.disabled

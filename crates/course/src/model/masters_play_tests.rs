@@ -602,3 +602,152 @@ fn m79_master_video_cue_past_short_slide_is_validation_error() {
         errors(&c.for_play())
     );
 }
+
+#[test]
+fn hide_master_graphics_defaults_false_and_is_omitted_when_false() {
+    let mut c = hello();
+    let slide = &c.scenes[0].slides[0];
+    assert!(!slide.hide_master_graphics);
+    let value = serde_json::to_value(slide).expect("slide json");
+    assert!(value.get("hide_master_graphics").is_none());
+
+    c.scenes[0].slides[0].hide_master_graphics = true;
+    let value = serde_json::to_value(&c.scenes[0].slides[0]).expect("slide json");
+    assert_eq!(value["hide_master_graphics"], json!(true));
+    let back: Slide = serde_json::from_value(value).expect("slide round-trips");
+    assert!(back.hide_master_graphics);
+}
+
+/// M41: a slide that hides its master's graphics takes none of the master's
+/// objects and none of the master triggers that name a master object or group
+/// (as event, action target, condition, or group); a slide-level master trigger
+/// naming no master object still plays there. The master's background still
+/// applies, and validation accepts the authored and the resolved course.
+#[test]
+fn hidden_slide_gets_no_master_objects_or_object_triggers_but_keeps_slide_level_ones() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    let mut grouped = text("gtext");
+    grouped.group = Some("g".into());
+    let mut btn = button("b");
+    btn.group = Some("g".into());
+    c.masters[m].objects = vec![text("t"), btn, grouped];
+    c.masters[m].groups =
+        vec![serde_json::from_value(json!({"id": "g", "interactive": true})).expect("group json")];
+    c.masters[m].background = Some(crate::Color("#112233".into()));
+    c.masters[m].background_fill = serde_json::from_value(json!({
+        "type": "linear",
+        "angle": 0,
+        "stops": [
+            {"color": "#FF0000", "position": 0},
+            {"color": "#0000FF", "position": 1}
+        ]
+    }))
+    .expect("fill json");
+    let slide_level: Trigger = serde_json::from_value(json!({
+        "when": {"event": "timeline_starts"},
+        "action": {"action": "set_variable", "variable": "tabs_seen", "value": 1}
+    }))
+    .expect("slide-level trigger");
+    let click_trigger: Trigger = serde_json::from_value(json!({
+        "when": {"event": "click", "object": "b"},
+        "action": {"action": "set_variable", "variable": "tabs_seen", "value": 2}
+    }))
+    .expect("click trigger");
+    let action_trigger: Trigger = serde_json::from_value(json!({
+        "when": {"event": "timeline_starts"},
+        "action": {"action": "change_state", "object": "b", "state": "hidden"}
+    }))
+    .expect("action trigger");
+    let condition_trigger: Trigger = serde_json::from_value(json!({
+        "when": {"event": "timeline_starts"},
+        "condition": {"object_state": {"object": "b", "state": "normal"}},
+        "action": {"action": "set_variable", "variable": "tabs_seen", "value": 3}
+    }))
+    .expect("condition trigger");
+    let group_trigger: Trigger = serde_json::from_value(json!({
+        "when": {"event": "click", "object": "g"},
+        "action": {"action": "set_variable", "variable": "tabs_seen", "value": 4}
+    }))
+    .expect("group trigger");
+    c.masters[m].triggers = vec![
+        slide_level.clone(),
+        click_trigger.clone(),
+        action_trigger.clone(),
+        condition_trigger.clone(),
+        group_trigger.clone(),
+    ];
+
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].hide_master_graphics = true;
+    use_master(&mut c, 1, "m1");
+
+    // The master's background still applies to the hiding slide.
+    let hiding = &c.scenes[0].slides[0];
+    assert_eq!(c.slide_background(hiding).0, "#112233");
+    assert!(c.slide_background_fill(hiding).is_some());
+
+    assert!(errors(&c).is_empty(), "{:?}", errors(&c));
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+
+    let hidden = &p.scenes[0].slides[0];
+    assert!(hidden.objects.is_empty(), "no master objects move");
+    assert!(hidden.groups.is_empty());
+    assert_eq!(
+        hidden.triggers,
+        vec![slide_level.clone()],
+        "only the slide-level master trigger plays on a hiding slide"
+    );
+
+    let shown = &p.scenes[0].slides[1];
+    let shown_ids: Vec<&str> = shown.objects.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(shown_ids, ["b", "gtext"]);
+    assert_eq!(shown.groups.len(), 1);
+    assert_eq!(
+        shown.triggers,
+        vec![
+            slide_level.clone(),
+            click_trigger,
+            action_trigger,
+            condition_trigger,
+            group_trigger
+        ]
+    );
+    let master_ids: Vec<&str> = p.masters[0].objects.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(master_ids, ["t"], "the static master object stays");
+    assert!(p.masters[0].triggers.is_empty());
+    assert!(!p.masters_need_play());
+}
+
+/// M41: a master video that would play on a hiding slide is never copied there,
+/// so its cues past that slide's timeline are no validation error.
+#[test]
+fn hidden_slide_is_exempt_from_master_video_cue_past_its_timeline() {
+    let mut c = hello();
+    let m = with_master(&mut c, "m1");
+    c.masters[m].duration_ms = 10_000;
+    c.masters[m].objects = vec![object(json!({
+        "id": "mv",
+        "kind": {
+            "type": "video",
+            "src": "assets/clip.mp4",
+            "cues": [{"id": "c1", "name": "Cue 1", "at_ms": 6000.0}]
+        },
+        "frame": {"x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0}
+    }))];
+
+    use_master(&mut c, 0, "m1");
+    c.scenes[0].slides[0].layers.clear();
+    c.scenes[0].slides[0].duration_ms = 3_000;
+    assert!(
+        !errors(&c).is_empty(),
+        "without hiding, the cue past the slide is an error"
+    );
+
+    c.scenes[0].slides[0].hide_master_graphics = true;
+    assert!(errors(&c).is_empty(), "{:?}", errors(&c));
+    let p = c.for_play();
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    assert!(p.scenes[0].slides[0].objects.is_empty());
+}

@@ -659,3 +659,56 @@ fn m53_b35_custom_geometry_quick_style_resolves_fill_outline_and_theme_font() {
         other => panic!("expected Path, got {other:?}"),
     }
 }
+
+/// M41: a slide with `showMasterSp="0"` imports with `hide_master_graphics`
+/// set (and without the master's shapes); a slide without it does not.
+#[test]
+fn show_master_sp_zero_maps_to_hide_master_graphics() {
+    let master = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <p:cSld><p:spTree>
+    <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+    <p:grpSpPr/>
+    <p:sp>
+      <p:nvSpPr><p:cNvPr id="2" name="MasterLogo"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+      <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFAA00"/></a:solidFill></p:spPr>
+    </p:sp>
+  </p:spTree></p:cSld>
+  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
+  <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rIdL1"/></p:sldLayoutIdLst>
+</p:sldMaster>"#;
+    let body = r#"<p:cSld><p:spTree>
+    <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+    <p:sp>
+      <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>
+      <p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="5486400" cy="914400"/></a:xfrm></p:spPr>
+      <p:txBody><a:bodyPr/><a:p><a:r><a:t>Hello</a:t></a:r></a:p></p:txBody>
+    </p:sp>
+  </p:spTree></p:cSld>"#;
+    let hidden = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" showMasterSp="0">{body}</p:sld>"#
+    );
+    let shown = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{body}</p:sld>"#
+    );
+    let bytes = build_pptx_custom(&[&hidden, &shown], &[], None, Some(master), None, &[]);
+    let imp = import_pptx(&bytes, "HideMaster").expect("import");
+    let slides = &imp.course.scenes[0].slides;
+    assert!(slides[0].hide_master_graphics, "showMasterSp=0 hides");
+    assert!(!slides[1].hide_master_graphics);
+    let names = |slide: &coursecraft_course::Slide| {
+        slide
+            .objects
+            .iter()
+            .map(|o| o.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        !names(&slides[0]).iter().any(|n| n == "MasterLogo"),
+        "the hiding slide takes no master shapes: {:?}",
+        names(&slides[0])
+    );
+    assert!(names(&slides[1]).iter().any(|n| n == "MasterLogo"));
+}

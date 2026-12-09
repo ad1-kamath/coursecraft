@@ -566,11 +566,16 @@ pub(super) fn show_slide_tab(
     let mut narrate_requested = false;
     let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
     let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+    let has_master = slide
+        .master
+        .as_deref()
+        .is_some_and(|id| editor.session.course.master(id).is_some());
     if let Some(act) = show_slide_properties(
         &mut editor.ui.properties,
         slide,
         ui,
         is_master,
+        has_master,
         &mut narrate_requested,
         &bool_names,
         show_notes,
@@ -645,11 +650,13 @@ pub(super) fn show_course_tab(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn show_slide_properties(
     props: &mut PropertiesState,
     slide: &coursecraft_course::Slide,
     ui: &mut Ui,
     is_master: bool,
+    has_master: bool,
     narrate_requested: &mut bool,
     bool_names: &[String],
     show_notes: bool,
@@ -752,6 +759,31 @@ pub(super) fn show_slide_properties(
                     serde_json::json!({
                         "slide": slide.id,
                         "hide_from_menu": hide,
+                    }),
+                ));
+            }
+        });
+
+        inspector_row(ui, "", |ui| {
+            let mut hide = slide.hide_master_graphics;
+            let resp = ui.add_enabled(
+                has_master,
+                egui::Checkbox::new(&mut hide, tl!("Hide background graphics")),
+            );
+            let changed = resp.changed();
+            if has_master {
+                resp.on_hover_text(tl!(
+                    "Leaves the master's objects off this slide; its background still applies"
+                ));
+            } else {
+                resp.on_disabled_hover_text(tl!("This slide has no master"));
+            }
+            if changed {
+                action_to_run = Some((
+                    "slide.update",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "hide_master_graphics": hide,
                     }),
                 ));
             }

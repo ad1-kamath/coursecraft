@@ -865,6 +865,11 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
         if only.is_some_and(|id| slide.id != id && slide.master.as_deref() != Some(id)) {
             return;
         }
+        // A slide that hides its master's graphics never takes the master's
+        // video, so its cues cannot run past that slide's timeline.
+        if slide.hide_master_graphics {
+            return;
+        }
         let Some(master) = slide
             .master
             .as_deref()
@@ -1416,7 +1421,7 @@ fn slide_has_forward_trigger(course: &Course, slide: &Slide) -> bool {
         .triggers
         .iter()
         .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
-        .chain(course.master_triggers(slide))
+        .chain(course.kept_master_triggers(slide))
         .any(|t| {
             !t.disabled
                 && matches!(
