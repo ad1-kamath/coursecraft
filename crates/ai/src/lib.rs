@@ -24,6 +24,7 @@ pub mod agents;
 pub mod alt_prompt;
 pub mod elevenlabs;
 pub mod outline_prompt;
+pub mod quiz_prompt;
 pub mod translate_prompt;
 pub mod write_prompt;
 
@@ -49,6 +50,12 @@ pub use outline_prompt::{
     MAX_DOCUMENT_CHARS, MAX_DOCUMENT_PARTS, OutlineOptions, document_is_truncated,
     merge_outline_parts, merge_question_parts, outline_part_request, outline_request,
     split_document, split_document_with_limit,
+};
+pub use quiz_prompt::{
+    DraftChoice, DraftQuestion, DraftQuestionKind, MAX_CHOICE_CHARS, MAX_CHOICES,
+    MAX_FEEDBACK_CHARS, MAX_QUIZ_JSON_BYTES, MAX_QUIZ_QUESTIONS, MAX_QUIZ_SOURCE_CHARS,
+    MAX_STEM_CHARS, MIN_CHOICES, ParsedQuiz, QuizRequestOptions, parse_quiz_json, quiz_request,
+    single_question_request,
 };
 pub use translate_prompt::{
     MAX_BATCH_CHARS, MAX_BATCH_UNITS, TranslationBatch, TranslationOutcome, TranslationResult,
