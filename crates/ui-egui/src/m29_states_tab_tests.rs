@@ -780,6 +780,8 @@ fn m87_states_tab_transition_control_sets_the_object_transition() {
     let mut h = TestHarness::new(course_with_states(2));
     h.editor.selection.object = Some("btn1".to_owned());
     h.editor.ui.bottom_tab = BottomTab::States;
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.idle_frame();
     h.idle_frame();
     assert!(h.find_text("Transition").is_some(), "Transition label");
     assert!(h.find_text("Instant").is_some(), "default is Instant");

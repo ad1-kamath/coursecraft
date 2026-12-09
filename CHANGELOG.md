@@ -24,6 +24,11 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - AI › Assess: **Quiz** (generates a quiz scene with a wired Results slide) and **Question** (inserts one question slide after the current slide).
 - Dockable **AI** panel (`AI › Agents › AI Panel` and `View › Panels`) for read-only chat with your connected AI source, with session-capped history, optional slide/selection context, **Copy**, and **Insert as Text Box** in one undo step; the web editor draws CLI agent sources disabled with a desktop-only reason.
 
+**Video embeds and object states**
+- YouTube and Vimeo web objects play again in the published player: the player now sends the page's origin to those video sites, which YouTube requires (it showed "Error 153 Video player configuration error"). Other web objects still send no referrer. Opened straight from disk (a `file://` page), a course cannot play these embeds, so the web object shows the video's thumbnail with a "Watch on YouTube" or "Watch on Vimeo" link and a short note, all editable in Course settings › Text labels. Thanks to yudark.
+- Scale in object states: the States tab has a Scale field (10 to 500 %, with Reset) for each state. The object and its state items grow or shrink about their centre, text follows, and clicks use the scaled frame. An object that shrinks on hover keeps its hover while the pointer is anywhere inside its original box. Thanks to yudark.
+- Smooth state changes: the States tab (while editing a state) has a Transition choice (Instant, 0.1 s, 0.2 s, 0.3 s, 0.5 s) that eases an object's scale, rotation, opacity and flat fill colour when its state, hover or press changes. Leaving early carries on from the current look instead of jumping, and reduced motion makes it instant. New command `object.set_state_transition`. Thanks to yudark.
+
 ## 0.9.2
 
 Audio and video editing, per-clip compression, a closed captions editor, videos that open in their own window, and webcam recording. Thanks to AAPhysics for the media toggle import report.

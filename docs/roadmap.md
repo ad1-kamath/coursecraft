@@ -837,6 +837,17 @@ the same rebuild as an idea without a release.
     paths, tables, letter spacing, shuffled choice order;
   - the open questions in `docs/formats/storyline-published/README.md`, which need new samples.
 
+## M87 Tester feedback, 2026-12-09 ✅ (done, pending release)
+
+Plan: `docs/testing/m87-plan.md`; report: `docs/testing/m87-report.md`. From Discord feedback by
+yudark.
+
+- **Built:**
+  - **YouTube and Vimeo embeds play in the published player (S1):** the player's web-object iframes send a referrer to the exact video hosts (YouTube refuses an embed without one, error 153), and a course opened from disk shows a thumbnail card with a "Watch on YouTube" or "Watch on Vimeo" link. The card text is three player strings, editable under Course settings › Text labels.
+  - **Scale in object states (S2):** `StateDef.scale` (10 to 500 %), set in the States tab, applied to the object and its state extras about the centre, with text following; hit-testing uses the scaled frame, and a shrinking hover keeps its hold.
+  - **Smooth state changes (S3):** `Object.state_transition_ms` (Instant, 0.1, 0.2, 0.3, 0.5 s in the States tab), with `coursecraft_logic::state_tween::StateTweens` easing scale, rotation, opacity and flat fill colour (ease-out cubic, interruptions continue from the current look, instant under reduced motion).
+- **Waiting for a sample file:** the `.story` slide size report from SirWeasel; a `.story` state size to `scale` mapping was left out.
+
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
 Seen in SCORMCraft and worth a decision by the owner before they get a milestone:

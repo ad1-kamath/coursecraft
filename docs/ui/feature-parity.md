@@ -18,14 +18,14 @@
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
-| Interactivity | 15 | 3 | 2 | 0 |
+| Interactivity | 17 | 3 | 2 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 11 | 3 | 3 | 0 |
 | Player, preview, publish | 26 | 2 | 1 | 2 |
-| Editor shell and panels | 15 | 9 | 3 | 0 |
+| Editor shell and panels | 16 | 9 | 3 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **193** | **30** | **18** | **12** |
+| **Total** | **196** | **30** | **18** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -150,7 +150,7 @@ Counted from the tables below; recount when a row changes.
 | Video from file, from website | `object.add`, `web_insert.rs` | ✅ | — |
 | Video play options, controls, volume | `object.set_media` | ✅ | — |
 | Video cue points and in-video questions | `video.*` | ✅ | — |
-| Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF) | ✅ | — |
+| Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF); YouTube and Vimeo embeds send a referrer so they play over http(s), and a course opened from disk shows a thumbnail card with a Watch link (`docs/spec/triggers.md` › Video embeds) | ✅ | M87 |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
 | Lottie animation | `object.set_lottie` | ✅ (CourseCraft extra) | — |
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
@@ -187,6 +187,8 @@ Counted from the tables below; recount when a row changes.
 | Built-in states for every input | M29 | 🟡 check the 5 button states | M40 |
 | Custom mouse cursor | — | ⛔ | M41 |
 | Convert slide to custom question | — | ⛔ | M41 |
+| Scale in object states | States tab override bar › Scale (10 to 500 %, Reset) through `object.patch_state` `{scale}`; the object and its state extras grow or shrink about the centre, text follows, the scaled frame takes hits, and a shrinking hover keeps its hold (`docs/spec/triggers.md` › State scale) | ✅ | M87 |
+| Smooth state changes | States tab › state edit bar › Transition (Instant, 0.1 s, 0.2 s, 0.3 s, 0.5 s) through `object.set_state_transition`; scale, rotation, opacity and flat fill ease with an ease-out curve, hover and press included, instant under reduced motion (`coursecraft_logic::state_tween`) | ✅ | M87 |
 
 ## Animation, transitions, timeline
 

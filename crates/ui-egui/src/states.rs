@@ -1337,39 +1337,6 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                             }
                         }
                     });
-                // How long the object eases between looks when its state, hover or press
-                // changes (M87 S3).
-                ui.label(crate::tl!("Transition"));
-                let transition_label = |ms: u32| -> String {
-                    match ms {
-                        0 => crate::tl!("Instant").to_owned(),
-                        _ => craft_i18n::fmt(
-                            crate::tl!("{seconds} s"),
-                            &[("seconds", &format!("{}", f64::from(ms) / 1000.0))],
-                        ),
-                    }
-                };
-                let current_ms = obj.state_transition_ms;
-                crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0)
-                    .selected_text(transition_label(current_ms))
-                    .show_ui(ui, |ui| {
-                        for ms in [0u32, 100, 200, 300, 500] {
-                            if ui
-                                .selectable_label(ms == current_ms, transition_label(ms))
-                                .clicked()
-                                && ms != current_ms
-                            {
-                                actions.push((
-                                    "object.set_state_transition",
-                                    serde_json::json!({
-                                        "slide": slide.id,
-                                        "object": obj.id,
-                                        "ms": ms,
-                                    }),
-                                ));
-                            }
-                        }
-                    });
                 if obj.initial_state == "hidden" {
                     egui::Frame::new()
                         .fill(p.hover)
@@ -1877,6 +1844,41 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                             }),
                         ));
                     }
+                });
+                ui.horizontal(|ui| {
+                    // How long the object eases between looks when its state, hover or press
+                    // changes (M87 S3).
+                    ui.label(crate::tl!("Transition"));
+                    let transition_label = |ms: u32| -> String {
+                        match ms {
+                            0 => crate::tl!("Instant").to_owned(),
+                            _ => craft_i18n::fmt(
+                                crate::tl!("{seconds} s"),
+                                &[("seconds", &format!("{}", f64::from(ms) / 1000.0))],
+                            ),
+                        }
+                    };
+                    let current_ms = obj.state_transition_ms;
+                    crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0)
+                        .selected_text(transition_label(current_ms))
+                        .show_ui(ui, |ui| {
+                            for ms in [0u32, 100, 200, 300, 500] {
+                                if ui
+                                    .selectable_label(ms == current_ms, transition_label(ms))
+                                    .clicked()
+                                    && ms != current_ms
+                                {
+                                    actions.push((
+                                        "object.set_state_transition",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "ms": ms,
+                                        }),
+                                    ));
+                                }
+                            }
+                        });
                 });
 
                 editor.ui.states.focus_override_bar = false;

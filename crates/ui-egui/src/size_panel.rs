@@ -500,9 +500,13 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                     }),
                 ));
             }
-            if ui
-                .add_enabled(state.scale.is_some(), egui::Button::new(tl!("Reset")))
-                .clicked()
+            if crate::quiet_button(
+                ui,
+                tl!("Reset"),
+                crate::QuietTone::Secondary,
+                state.scale.is_some(),
+            )
+            .clicked()
             {
                 actions.push((
                     "object.patch_state",

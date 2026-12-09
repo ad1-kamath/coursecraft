@@ -1379,6 +1379,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide1", "object": "obj_shape", "opacity": 0.5 }),
         ),
         (
+            "object.set_state_transition",
+            json!({ "slide": "slide1", "object": "obj_shape", "ms": 300 }),
+        ),
+        (
             "object.set_outline_join",
             json!({ "slide": "slide1", "object": "obj_path", "join": "round" }),
         ),
