@@ -84,6 +84,68 @@ fn a_word_bank_is_a_word_bank_question_with_the_first_word_right() {
 }
 
 #[test]
+fn a_word_bank_with_braces_and_a_long_word_imports_clean() {
+    let long_word = "x".repeat(600);
+    let title = r#"<textBox g="title" name="Title"><loc l="100" t="20" r="900" b="80" /><plain>Pick {one} now</plain></textBox>"#;
+    let shapes = format!(
+        r#"{title}{}<wordBankItem g="w1" name="Word" parentG="q">{}<plain>ca{{t}}</plain></wordBankItem><wordBankItem g="w2" name="Word" parentG="q">{}<plain>{long_word}</plain></wordBankItem>"#,
+        intr("whichWordIntr", "", "", ""),
+        loc(200),
+        loc(300),
+    );
+    let i = import(&shapes);
+    clean(&i);
+    let q = question(&i);
+    assert_eq!(
+        q.word_bank_blanks(),
+        ["cat"],
+        "braces in the word are taken out"
+    );
+    assert_eq!(
+        q.word_bank_text, "Pick one now {cat}",
+        "braces in the prompt are taken out of the sentence"
+    );
+    assert_eq!(
+        q.word_bank_distractors[0].chars().count(),
+        500,
+        "a bank word is cut to the 500-character limit"
+    );
+}
+
+#[test]
+fn a_word_bank_with_an_empty_first_word_and_many_items_imports_clean() {
+    let mut items = format!(
+        r#"<wordBankItem g="w0" name="Word" parentG="q">{}<plain></plain></wordBankItem>"#,
+        loc(100)
+    );
+    for n in 1..=41u32 {
+        items.push_str(&format!(
+            r#"<wordBankItem g="w{n}" name="Word" parentG="q">{}<plain>word{n}</plain></wordBankItem>"#,
+            loc(100 + n * 10)
+        ));
+    }
+    let shapes = format!(
+        "{TITLE}{intr}{items}",
+        intr = intr("whichWordIntr", "", "", "")
+    );
+    let i = import(&shapes);
+    clean(&i);
+    let q = question(&i);
+    assert_eq!(
+        q.word_bank_blanks(),
+        ["word"],
+        "the empty first word falls back"
+    );
+    assert_eq!(
+        q.word_bank_words().len(),
+        40,
+        "the bank never exceeds 40 words: {:?}",
+        q.word_bank_words()
+    );
+    assert_eq!(q.word_bank_distractors.len(), 39);
+}
+
+#[test]
 fn matching_by_drag_and_drop_pairs_each_drop_area_with_its_item() {
     let row = |g: &str, t: u32, left: &str, right: &str| {
         format!(

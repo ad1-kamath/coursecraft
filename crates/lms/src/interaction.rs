@@ -48,6 +48,10 @@ pub enum Response {
     Bool(bool),
     Ids(Vec<String>),
     Text(String),
+    /// One item of plain text per blank, in blank order (a word bank
+    /// question). Unlike [`Response::Ids`] the items are the words
+    /// themselves: duplicates stay, and spaces and non-ASCII text survive.
+    Words(Vec<String>),
     Pairs(Vec<(String, String)>),
 }
 
@@ -125,9 +129,12 @@ pub fn interaction_record(
             .into_iter()
             .map(|r| readable(question, r, &id_map))
             .collect(),
-        // Case never matters for a number; the flag would otherwise add a
-        // `{case_matters=true}` prefix to its patterns.
-        case_sensitive: question.case_sensitive && question.kind != QuestionKind::Numeric,
+        // Only a fill-in question's own case rule is reported: case never
+        // matters for a number, and a word bank's words are picked verbatim
+        // from the bank, so its patterns carry no `{case_matters=true}`
+        // prefix (a case rule left over from a kind the question was
+        // converted from must not leak into the record).
+        case_sensitive: question.case_sensitive && question.kind == QuestionKind::FillIn,
         is_correct: answer.correct,
         weighting: question.max_points(),
         awarded: answer.points,
@@ -329,6 +336,17 @@ pub(crate) fn format_response_2004(
             }
         }
         Response::Ids(ids) => deduplicate_id_list(ids).join("[,]"),
+        // One item per blank, duplicates and text intact, each item cut to
+        // the fill-in item limit like a single text answer.
+        Response::Words(words) => words
+            .iter()
+            .map(|word| {
+                let text: String = word.chars().filter(|c| !c.is_control()).collect();
+                let text = text.replace("[,]", ",").replace("[.]", ".");
+                truncate_utf16(&text, 250)
+            })
+            .collect::<Vec<_>>()
+            .join("[,]"),
         Response::Pairs(pairs) => deduplicate_pair_list(pairs)
             .into_iter()
             .map(|(left, right)| format!("{left}[.]{right}"))
@@ -352,13 +370,20 @@ pub(crate) fn format_response_2004(
 /// value limit truncates instead).
 pub(crate) const FILL_IN_MAX_ITEMS: usize = 10;
 
-/// `response` with an id list cut to [`FILL_IN_MAX_ITEMS`] items, for a
-/// standards dialect whose fill-in array is capped there. Other response
-/// shapes pass through unchanged.
+/// `response` with an id or word list cut to [`FILL_IN_MAX_ITEMS`] items,
+/// for a standards dialect whose fill-in array is capped there. Other
+/// response shapes pass through unchanged.
 pub(crate) fn cap_fill_in_items(response: &Response) -> Response {
     match response {
         Response::Ids(ids) => Response::Ids(
             ids.iter()
+                .take(FILL_IN_MAX_ITEMS)
+                .cloned()
+                .collect::<Vec<_>>(),
+        ),
+        Response::Words(words) => Response::Words(
+            words
+                .iter()
                 .take(FILL_IN_MAX_ITEMS)
                 .cloned()
                 .collect::<Vec<_>>(),
@@ -454,9 +479,10 @@ fn response_of(
         | LearnerResponse::Regions(ids) => {
             Response::Ids(ids.iter().map(|id| id_map.register(id)).collect())
         }
-        LearnerResponse::Words(words) => {
-            Response::Ids(words.iter().map(|w| id_map.register(w)).collect())
-        }
+        // A word bank learner response already carries the words
+        // themselves, in blank order: keep them verbatim (duplicates and
+        // multi-word or non-ASCII phrases included), never as ids.
+        LearnerResponse::Words(words) => Response::Words(words.clone()),
         LearnerResponse::Text(text) => Response::Text(text.clone()),
         LearnerResponse::Pairs(pairs) => Response::Pairs(
             pairs
@@ -503,13 +529,7 @@ fn correct_responses(question: &Question, id_map: &mut QuestionIds) -> Vec<Respo
             .collect(),
         // One fill-in pattern: the correct words in blank order, joined by
         // the standard's separator (`[,]` in SCORM 2004 and xAPI).
-        QuestionKind::WordBank => vec![Response::Ids(
-            question
-                .word_bank_blanks()
-                .iter()
-                .map(|word| id_map.register(word))
-                .collect(),
-        )],
+        QuestionKind::WordBank => vec![Response::Words(question.word_bank_blanks())],
         QuestionKind::Sequence => vec![Response::Ids(
             question
                 .choices
@@ -576,7 +596,7 @@ const MAX_READABLE_CHARS: usize = 250;
 /// Characters a response takes with the longest (SCORM 2004) separators.
 fn response_len(response: &Response) -> usize {
     match response {
-        Response::Ids(ids) => ids
+        Response::Ids(ids) | Response::Words(ids) => ids
             .iter()
             .map(|id| id.chars().count().saturating_add(3))
             .sum(),

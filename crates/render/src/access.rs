@@ -919,8 +919,14 @@ fn push_question_nodes(
             screen: false,
         });
     }
+    // A word bank's sentence is read as text interleaved with its blanks,
+    // in sentence order, before the bank words below.
+    let mut emitted: Vec<FocusTarget> = Vec::new();
+    if question.kind == QuestionKind::WordBank {
+        push_word_bank_sentence_nodes(player, frame, items, slide, list, nodes, &mut emitted);
+    }
     for target in list {
-        if !is_question_control(target) {
+        if !is_question_control(target) || emitted.contains(target) {
             continue;
         }
         if let Some(mut node) = target_node(player, frame, items, slide, target) {
@@ -933,6 +939,102 @@ fn push_question_nodes(
                 }
             }
             nodes.push(node);
+        }
+    }
+}
+
+/// The word bank sentence as text nodes interleaved with its blanks, in
+/// sentence order: the plain `Visual::WordBankText` runs (one item per
+/// word as composed) grouped between blanks, each blank emitted at its
+/// sentence position. Blank targets emitted here are recorded in
+/// `emitted` so the caller's control loop does not repeat them; the bank
+/// words follow in the caller, in focus order.
+#[allow(clippy::too_many_arguments)]
+fn push_word_bank_sentence_nodes(
+    player: &Player<'_>,
+    frame: &PlayerFrame,
+    items: &[DrawItem],
+    slide: &Slide,
+    list: &[FocusTarget],
+    nodes: &mut Vec<AccessNode>,
+    emitted: &mut Vec<FocusTarget>,
+) {
+    // (text, rect, blank): exactly one of text/blank is set per segment.
+    let mut segments: Vec<(Option<String>, Option<Rect>, Option<usize>)> = Vec::new();
+    let mut pending_words: Vec<String> = Vec::new();
+    // The composed items are one per word with the spaces lost, so a run
+    // rejoins its words with single spaces — except before closing
+    // punctuation, which hugs the previous word ("dog.").
+    let join_words = |words: &[String]| -> String {
+        let mut out = String::new();
+        for word in words {
+            let hugs = word
+                .chars()
+                .next()
+                .is_some_and(|c| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '%'));
+            if !out.is_empty() && !hugs {
+                out.push(' ');
+            }
+            out.push_str(word);
+        }
+        out
+    };
+    let mut pending_rect: Option<Rect> = None;
+    for item in items {
+        match &item.visual {
+            Visual::WordBankText { text } => {
+                pending_words.push(text.clone());
+                pending_rect = Some(pending_rect.map_or(item.rect, |rect| rect.union(item.rect)));
+            }
+            Visual::WordBankBlank { blank, .. } => {
+                if !pending_words.is_empty() {
+                    segments.push((Some(join_words(&pending_words)), pending_rect.take(), None));
+                    pending_words.clear();
+                }
+                segments.push((None, None, Some(*blank)));
+            }
+            Visual::WordBankWord { .. } => break,
+            _ => {}
+        }
+    }
+    if !pending_words.is_empty() {
+        segments.push((Some(join_words(&pending_words)), pending_rect, None));
+    }
+
+    let mut text_index = 0usize;
+    for (text, rect, blank) in segments {
+        if let Some(text) = text
+            && !text.trim().is_empty()
+        {
+            nodes.push(AccessNode {
+                key: format!("word-bank-text:{}:{text_index}", slide.id),
+                role: AccessRole::Text,
+                label: player.display_text(&text),
+                value: None,
+                options: Vec::new(),
+                checked: None,
+                pressed: None,
+                expanded: None,
+                hint: None,
+                parent: None,
+                labelled_by: None,
+                radio_group: None,
+                disabled: false,
+                current: false,
+                target: None,
+                rect: rect.unwrap_or(Rect::NOTHING),
+                screen: false,
+            });
+            text_index = text_index.saturating_add(1);
+        }
+        if let Some(blank) = blank {
+            let target = FocusTarget::WordBankBlank(blank);
+            if list.contains(&target)
+                && let Some(node) = target_node(player, frame, items, slide, &target)
+            {
+                nodes.push(node);
+                emitted.push(target);
+            }
         }
     }
 }

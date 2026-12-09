@@ -1511,37 +1511,41 @@ fn build_question_inputs(
                     .collect()
             } else if blanks == 0 {
                 Vec::new()
-            } else if let Some(idx) = (blanks..bank.len()).next() {
-                // A distractor, when the bank has one beyond the correct words.
-                let mut inputs: Vec<Input> = (0..blanks)
-                    .map(|blank| Input::WordBankPlaced {
-                        blank,
-                        word: Some(blank),
-                    })
-                    .collect();
-                if let Some(first) = inputs.first_mut() {
-                    *first = Input::WordBankPlaced {
-                        blank: 0,
-                        word: Some(idx),
-                    };
-                }
-                inputs
-            } else if blanks >= 2 {
-                vec![
-                    Input::WordBankPlaced {
-                        blank: 0,
-                        word: Some(1),
-                    },
-                    Input::WordBankPlaced {
-                        blank: 1,
-                        word: Some(0),
-                    },
-                ]
             } else {
-                vec![Input::WordBankPlaced {
-                    blank: 0,
-                    word: Some(0),
-                }]
+                // Fill every blank, with at least one blank holding a word
+                // whose text differs from its correct word. The assignment
+                // stays a set of distinct bank indices, so applying the
+                // inputs in order never moves a word out of a blank when
+                // reuse is off. Prefer a distractor that differs from the
+                // first blank's word; otherwise swap the first pair of
+                // blanks whose correct words differ. When every bank word
+                // reads the same, no wrong fill exists, so fill correctly
+                // rather than leave blanks empty.
+                let mut assignment: Vec<usize> = (0..blanks).collect();
+                let differs = |idx: usize, blank: usize| {
+                    bank.get(idx).map(String::as_str) != bank.get(blank).map(String::as_str)
+                };
+                if let Some(idx) = (blanks..bank.len()).find(|&idx| differs(idx, 0)) {
+                    assignment[0] = idx;
+                } else {
+                    'swap: for i in 0..blanks {
+                        for j in (i + 1)..blanks {
+                            if differs(j, i) {
+                                assignment[i] = j;
+                                assignment[j] = i;
+                                break 'swap;
+                            }
+                        }
+                    }
+                }
+                assignment
+                    .into_iter()
+                    .enumerate()
+                    .map(|(blank, word)| Input::WordBankPlaced {
+                        blank,
+                        word: Some(word),
+                    })
+                    .collect()
             }
         }
         QuestionKind::Freeform => Vec::new(),
@@ -1641,6 +1645,102 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn fail_autopilot_fills_every_blank_of_a_three_blank_word_bank() {
+        let word_bank_course = |text: &str, distractors: serde_json::Value| {
+            serde_json::from_value(json!({
+                "schema_version": 1,
+                "id": "wb-fail",
+                "title": "WB Fail",
+                "slide_size": { "w": 1280, "h": 720 },
+                "scenes": [{
+                    "id": "sc1",
+                    "title": "Main",
+                    "slides": [{
+                        "id": "s1",
+                        "title": "Words",
+                        "duration_ms": 5000,
+                        "objects": [{
+                            "id": "btn-submit",
+                            "kind": { "type": "button", "label": "Submit" },
+                            "frame": { "x": 80, "y": 600, "w": 160, "h": 48 }
+                        }],
+                        "triggers": [{
+                            "action": { "action": "submit_question" },
+                            "when": { "event": "click", "object": "btn-submit" }
+                        }],
+                        "question": {
+                            "kind": "word_bank",
+                            "prompt": "Fill",
+                            "choices": [],
+                            "points": 10,
+                            "word_bank_text": text,
+                            "word_bank_distractors": distractors
+                        }
+                    }]
+                }]
+            }))
+            .expect("parse word bank course")
+        };
+
+        // No distractors: the fail learner swaps two blanks' words and
+        // fills the third, so the submit grades incorrect instead of
+        // wedging on the still-empty third blank.
+        let course: Course = word_bank_course("{one} {two} {three}", json!([]));
+        let mut p = Player::new(&course).expect("player");
+        p.handle(&Input::Start);
+        let slide = &course.scenes[0].slides[0];
+        let question = slide.question.as_ref().expect("question");
+        let inputs = build_question_inputs(&p, slide, question, false);
+        assert_eq!(inputs.len(), 3, "every blank gets an input: {inputs:?}");
+        for input in &inputs {
+            p.handle(input);
+        }
+        assert!(
+            (0..3).all(|blank| p.word_bank_fill(blank).is_some()),
+            "all three blanks are filled"
+        );
+        p.handle(&Input::Click {
+            object: "btn-submit".to_owned(),
+        });
+        assert_eq!(
+            p.state().answers.get("s1").map(|a| a.correct),
+            Some(false),
+            "the fail learner's word bank answer grades incorrect"
+        );
+
+        // A distractor whose text equals the first blank's correct word
+        // must not be picked for that blank (it would grade correct).
+        let course: Course = word_bank_course("{one} {two} {three}", json!(["one"]));
+        let mut p = Player::new(&course).expect("player");
+        p.handle(&Input::Start);
+        let slide = &course.scenes[0].slides[0];
+        let question = slide.question.as_ref().expect("question");
+        let inputs = build_question_inputs(&p, slide, question, false);
+        assert_eq!(inputs.len(), 3, "every blank gets an input: {inputs:?}");
+        assert!(
+            !inputs.iter().any(|input| matches!(
+                input,
+                Input::WordBankPlaced {
+                    blank: 0,
+                    word: Some(3)
+                }
+            )),
+            "the duplicate distractor is not placed in blank 0: {inputs:?}"
+        );
+        for input in &inputs {
+            p.handle(input);
+        }
+        p.handle(&Input::Click {
+            object: "btn-submit".to_owned(),
+        });
+        assert_eq!(
+            p.state().answers.get("s1").map(|a| a.correct),
+            Some(false),
+            "the fail learner still grades incorrect"
+        );
+    }
 
     #[test]
     fn m54_i09_autopilot_ignores_expired_objects_and_checks_visible_layer_timed_triggers() {

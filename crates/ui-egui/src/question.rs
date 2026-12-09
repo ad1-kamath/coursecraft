@@ -18,7 +18,7 @@ pub fn question_kind_name(kind: QuestionKind) -> &'static str {
         QuestionKind::TrueFalse => "True / false",
         QuestionKind::FillIn => "Fill in",
         QuestionKind::Numeric => "Numeric",
-        QuestionKind::WordBank => "Word Bank",
+        QuestionKind::WordBank => "Word bank",
         QuestionKind::Sequence => "Sequence",
         QuestionKind::Matching => "Matching",
         QuestionKind::Hotspot => "Hotspot",
@@ -1765,13 +1765,20 @@ pub(crate) fn show_word_bank(
     }
 
     let blanks = coursecraft_course::word_bank_blanks_of(&editor.ui.question.word_bank_text);
-    ui.horizontal(|ui| {
+    let bank_total = blanks
+        .len()
+        .saturating_add(editor.ui.question.word_bank_distractors.len());
+    ui.horizontal_wrapped(|ui| {
         if crate::quiet_button_enabled(
             ui,
             crate::tl!("Insert blank"),
             crate::QuietTone::Accent,
-            blanks.len() < 20,
-            crate::tl!("Maximum 20 blanks reached"),
+            blanks.len() < 20 && bank_total < 40,
+            if bank_total >= 40 {
+                crate::tl!("Maximum 40 bank words reached")
+            } else {
+                crate::tl!("Maximum 20 blanks reached")
+            },
         )
         .clicked()
         {
@@ -1794,7 +1801,6 @@ pub(crate) fn show_word_bank(
 
     ui.add_space(4.0);
     let n_distractors = editor.ui.question.word_bank_distractors.len();
-    let bank_total = blanks.len().saturating_add(n_distractors);
     ui.horizontal(|ui| {
         ui.label(
             coursecraft_render::caption(crate::tl!("Extra bank words")).color(p.text_secondary),

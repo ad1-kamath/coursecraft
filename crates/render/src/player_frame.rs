@@ -764,6 +764,7 @@ impl PlayerFrame {
         }
         view.set_keyboard_hover(self.focus.hovered_object());
         view.set_keyboard_drag(self.focus.drag_visual());
+        view.set_keyboard_word_bank_pick(self.focus.word_bank_pick());
 
         let pointer = ui.input(|i| i.pointer.interact_pos());
         let over_strip =

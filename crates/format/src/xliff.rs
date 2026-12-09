@@ -1404,6 +1404,16 @@ pub fn unit_id_for_issue_path(course: &Course, issue_path: &str) -> Option<Strin
             let slide = bank.slides.get(li.parse::<usize>().ok()?)?;
             word_bank_distractor_unit(&slide.id, ai)
         }
+        ["scenes", si, "slides", li, "question", "word_bank_text", ai] => {
+            let scene = course.scenes.get(si.parse::<usize>().ok()?)?;
+            let slide = scene.slides.get(li.parse::<usize>().ok()?)?;
+            word_bank_text_unit(&slide.id, ai)
+        }
+        ["banks", bi, "slides", li, "question", "word_bank_text", ai] => {
+            let bank = course.banks.get(bi.parse::<usize>().ok()?)?;
+            let slide = bank.slides.get(li.parse::<usize>().ok()?)?;
+            word_bank_text_unit(&slide.id, ai)
+        }
         _ => None,
     }
 }
@@ -1411,6 +1421,13 @@ pub fn unit_id_for_issue_path(course: &Course, issue_path: &str) -> Option<Strin
 fn accepted_unit(slide_id: &str, index: &str) -> Option<String> {
     let index: usize = index.parse().ok()?;
     Some(format!("slide/{slide_id}/question/accepted/{index}"))
+}
+
+/// Validation reports a word bank sentence issue per blank
+/// (`word_bank_text/{blank index}`), but the sentence is one XLIFF unit.
+fn word_bank_text_unit(slide_id: &str, index: &str) -> Option<String> {
+    index.parse::<usize>().ok()?;
+    Some(format!("slide/{slide_id}/question/word_bank_text"))
 }
 
 fn word_bank_distractor_unit(slide_id: &str, index: &str) -> Option<String> {

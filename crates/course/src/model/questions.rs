@@ -346,7 +346,7 @@ pub fn word_bank_segments(text: &str) -> Result<Vec<WordBankSegment>, String> {
 }
 
 /// The correct word of each blank in a word bank sentence, in order. An
-/// unparsable sentence gives the blanks found before the problem.
+/// unparsable sentence gives no blanks.
 #[must_use]
 pub fn word_bank_blanks_of(text: &str) -> Vec<String> {
     match word_bank_segments(text) {

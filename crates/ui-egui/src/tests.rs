@@ -7257,7 +7257,7 @@ fn numeric_between_bounds_stay_ordered_while_editing() {
 fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
     use coursecraft_course::QuestionKind;
     let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
-    harness.pick_combo("Multiple choice", "Word Bank");
+    harness.pick_combo("Multiple choice", "Word bank");
     harness.idle_frame();
     let q = quiz_question(&harness);
     assert_eq!(q.kind, QuestionKind::WordBank);
@@ -7280,6 +7280,43 @@ fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
     scroll_question_to_text(&mut harness, "Words can be reused");
     assert!(harness.find_text("Words can be reused").is_some());
     assert!(harness.find_text("+ Add choice").is_none());
+}
+
+#[test]
+fn insert_blank_is_disabled_when_the_word_bank_is_full() {
+    let mut harness = quiz_question_harness(1280.0, 900.0, 1.0);
+    harness.pick_combo("Multiple choice", "Word bank");
+    harness.idle_frame();
+    // Default word bank: 1 blank and 2 distractors. Fill the bank to the
+    // 40-word cap with extra words.
+    for _ in 0..37 {
+        harness.editor.run(
+            "question.add_word_bank_distractor",
+            serde_json::json!({ "slide": "s-quiz" }),
+        );
+    }
+    harness.idle_frame();
+    harness.idle_frame();
+    let q = quiz_question(&harness);
+    assert_eq!(q.word_bank_blanks().len(), 1);
+    assert_eq!(q.word_bank_distractors.len(), 39);
+
+    let insert = harness
+        .find_text("Insert blank")
+        .expect("Insert blank button painted");
+    let before = quiz_question(&harness).word_bank_text;
+    harness.click_at(insert);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(
+        quiz_question(&harness).word_bank_text,
+        before,
+        "Insert blank at the 40-word cap changes nothing"
+    );
+    assert_eq!(
+        harness.editor.ui.question.word_bank_text, before,
+        "the sentence buffer stays in sync with the course"
+    );
 }
 
 #[test]

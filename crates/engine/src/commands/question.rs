@@ -744,8 +744,11 @@ pub(super) fn question_remove_word_bank_blank(s: &mut Session, p: &Json) -> Resu
         let Some((open, close)) = word_bank_blank_span(&q.word_bank_text, idx) else {
             return Err(bad(C, "`index` is out of range"));
         };
+        // Removing a blank unwraps its braces: the word stays as plain
+        // sentence text.
+        let word = q.word_bank_text[open + 1..close - 1].trim().to_owned();
         let mut text = q.word_bank_text.clone();
-        text.replace_range(open..close, "word");
+        text.replace_range(open..close, &word);
         q.word_bank_text = text;
     }
     keep_valid(s, was_valid)?;

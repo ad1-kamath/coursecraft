@@ -577,10 +577,12 @@ pub enum Visual {
         text: String,
     },
     /// One blank in a word bank sentence. `word` is the bank word the
-    /// learner put in it, or `None` while it is empty.
+    /// learner put in it, or `None` while it is empty; `bank_word` is
+    /// that word's bank index, so the filled blank can be dragged.
     WordBankBlank {
         blank: usize,
         word: Option<String>,
+        bank_word: Option<usize>,
         /// Answer review mark, or `None` when not reviewing.
         mark: Option<ReviewMark>,
     },
@@ -3531,6 +3533,8 @@ fn push_word_bank(
             .and_then(|idx| bank_words.get(idx))
             .cloned()
     };
+    let filled_bank =
+        |blank: usize| -> Option<usize> { view.word_bank_fills.get(blank).copied().flatten() };
 
     let x0 = grid.row_x;
     let right = x0 + grid.row_w.max(0.0);
@@ -3571,6 +3575,7 @@ fn push_word_bank(
             }
             WordBankToken::Blank(blank) => {
                 let word = filled_word(*blank);
+                let bank_word = filled_bank(*blank);
                 let w = word
                     .as_ref()
                     .map_or(110.0, |text| (est(text) + 24.0).max(90.0));
@@ -3596,6 +3601,7 @@ fn push_word_bank(
                     Visual::WordBankBlank {
                         blank: *blank,
                         word,
+                        bank_word,
                         mark,
                     },
                     view.dimmed,
@@ -4713,6 +4719,7 @@ fn compose_inner(
     retarget_question_hits(player, &mut items);
     retarget_choice_object_hits(player, &mut items);
     retarget_review_hits(player, &mut items);
+    retarget_locked_word_bank_hits(player, &mut items);
     if !base_hidden {
         push_hotspot_markers(player, &mut items);
     }
@@ -5087,6 +5094,30 @@ fn retarget_review_hits(player: &Player<'_>, items: &mut [DrawItem]) {
                 Hit::QuestionChrome("hotspot".to_owned())
             }
             Hit::Object(id) if drag_items.contains(id) => Hit::QuestionChrome(id.clone()),
+            other => other.clone(),
+        };
+    }
+}
+
+/// A locked word bank (answered correctly, or out of attempts) takes no
+/// interaction: its chips and blanks become chrome, so no chip lifts or
+/// drags and no drop lands. Reviewing retargets the same hits above when
+/// the answers are shown back.
+fn retarget_locked_word_bank_hits(player: &Player<'_>, items: &mut [DrawItem]) {
+    let Some(slide) = player.current_slide() else {
+        return;
+    };
+    let Some(question) = slide.question.as_ref() else {
+        return;
+    };
+    if question.kind != QuestionKind::WordBank || !question_response_locked(player, slide, question)
+    {
+        return;
+    }
+    for item in items {
+        item.hit = match &item.hit {
+            Hit::WordBankBlank(blank) => Hit::QuestionChrome(format!("word-bank-blank-{blank}")),
+            Hit::WordBankWord(bank) => Hit::QuestionChrome(format!("word-bank-word-{bank}")),
             other => other.clone(),
         };
     }

@@ -4061,6 +4061,32 @@ fn word_bank_blanks_and_words_are_in_the_access_tree() {
     assert_eq!(blank.label, "Blank 2, empty");
     assert_eq!(blank.value.as_deref(), Some(""));
 
+    // The sentence's plain words are text nodes interleaved with the
+    // blanks in sentence order, before the bank words.
+    let text_labels: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|n| n.key.starts_with("word-bank-text:"))
+        .map(|n| n.label.as_str())
+        .collect();
+    assert_eq!(text_labels, ["The cat", "and the dog", "."]);
+    let pos_of = |pred: &dyn Fn(&AccessNode) -> bool| {
+        tree.nodes.iter().position(pred).expect("node present")
+    };
+    let first_text = pos_of(&|n| n.key.starts_with("word-bank-text:"));
+    let blank1 = pos_of(&|n| n.target == Some(FocusTarget::WordBankBlank(0)));
+    let blank2 = pos_of(&|n| n.target == Some(FocusTarget::WordBankBlank(1)));
+    let second_text = tree
+        .nodes
+        .iter()
+        .position(|n| n.key.starts_with("word-bank-text:") && n.label.contains("dog"))
+        .expect("second text node");
+    let first_word = pos_of(&|n| matches!(n.target, Some(FocusTarget::WordBankWord(_))));
+    assert!(
+        first_text < blank1 && blank1 < second_text && second_text < blank2 && blank2 < first_word,
+        "sentence reads in order: text@{first_text} blank1@{blank1} text@{second_text} blank2@{blank2} word@{first_word}"
+    );
+
     let mut words: Vec<&str> = tree
         .nodes
         .iter()
@@ -4094,4 +4120,39 @@ fn word_bank_blanks_and_words_are_in_the_access_tree() {
             .map(|n| n.label.clone())
             .collect::<Vec<_>>()
     );
+
+    // With no prompt at all the sentence itself is still read. (Built
+    // directly: the `course`/`player` helpers are shadowed by the locals
+    // above.)
+    let empty_prompt_course = Course::from_json(
+        &json!({
+            "schema_version": 1,
+            "id": "access-test",
+            "title": "Access Test",
+            "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                "id": "s1",
+                "title": "Word bank",
+                "objects": [],
+                "question": {
+                    "kind": "word_bank",
+                    "prompt": "",
+                    "choices": [],
+                    "word_bank_text": "The cat {sat} and the dog {ran}.",
+                    "word_bank_distractors": ["slept"]
+                }
+            }] }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+    let mut empty_prompt_player = Player::new(&empty_prompt_course).expect("valid player");
+    empty_prompt_player.handle(&Input::Start);
+    let tree = tree_for(&empty_prompt_player, false, false);
+    let text_labels: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|n| n.key.starts_with("word-bank-text:"))
+        .map(|n| n.label.as_str())
+        .collect();
+    assert_eq!(text_labels, ["The cat", "and the dog", "."]);
 }
