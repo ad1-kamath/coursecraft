@@ -512,6 +512,20 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
             || format!("{place} ▸ Choice {}", index.saturating_add(1)),
             &choice.text,
         );
+        if let Some(picture) = &choice.picture
+            && !picture.alt.is_empty()
+        {
+            out.emit(
+                at(format!("question/choice/{}/picture/alt", choice.id)),
+                || {
+                    format!(
+                        "{place} ▸ Choice {} picture alt text",
+                        index.saturating_add(1)
+                    )
+                },
+                &picture.alt,
+            );
+        }
     }
     for (index, answer) in question.accepted.iter().enumerate() {
         out.emit(
@@ -779,6 +793,16 @@ fn object_target<'a>(object: &'a mut Object, field: &str) -> Option<StringTarget
 fn question_target<'a>(question: &'a mut Question, field: &str) -> Option<StringTarget<'a>> {
     if field == "question/prompt" {
         return Some(StringTarget::Plain(&mut question.prompt));
+    }
+    if let Some(choice_id) = field
+        .strip_prefix("question/choice/")
+        .and_then(|rest| rest.strip_suffix("/picture/alt"))
+    {
+        let choice = question
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == choice_id)?;
+        return Some(StringTarget::Plain(&mut choice.picture.as_mut()?.alt));
     }
     if let Some(choice_id) = field.strip_prefix("question/choice/") {
         let choice = question

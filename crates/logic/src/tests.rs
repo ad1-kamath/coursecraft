@@ -11146,6 +11146,70 @@ fn try_again_layer_wrong_twice_shows_try_again_then_incorrect() {
 }
 
 #[test]
+fn by_choice_feedback_with_attempts_left_shows_try_again_then_choice_layer_on_final_attempt() {
+    let mut c = hello_with_try_again();
+    let q = c
+        .slide_mut("s-quiz")
+        .expect("quiz slide")
+        .question
+        .as_mut()
+        .expect("question");
+    for choice in &mut q.choices {
+        choice.feedback_layer = Some(if choice.correct {
+            "correct".into()
+        } else {
+            "incorrect".into()
+        });
+    }
+    let mut p = open_quiz(&c);
+
+    // Attempt 1: wrong with attempts left -> the try again layer, not the
+    // wrong choice's feedback layer.
+    p.handle(&Input::SelectChoice { choice: "a".into() });
+    let eff = p.handle(&click("btn-submit"));
+    assert!(has(
+        &eff,
+        &Effect::LayerShown {
+            layer: "l-try-again".into()
+        }
+    ));
+    assert!(!eff.iter().any(|e| matches!(
+        e,
+        Effect::LayerShown { layer } if layer == "incorrect" || layer == "correct"
+    )));
+    assert!(!p.question_locked());
+    p.handle(&click("btn-try-again-layer"));
+    assert!(p.state().selected.is_empty());
+
+    // Attempt 2 (final): wrong -> the choice's feedback layer, and locked.
+    p.handle(&Input::SelectChoice { choice: "c".into() });
+    let eff = p.handle(&click("btn-submit"));
+    assert!(has(
+        &eff,
+        &Effect::LayerShown {
+            layer: "incorrect".into()
+        }
+    ));
+    assert!(!eff.iter().any(|e| matches!(
+        e,
+        Effect::LayerShown { layer } if layer == "l-try-again"
+    )));
+    assert!(p.question_locked());
+
+    // A correct answer shows the correct choice's layer even with attempts left.
+    let mut p = open_quiz(&c);
+    p.handle(&Input::SelectChoice { choice: "b".into() });
+    let eff = p.handle(&click("btn-submit"));
+    assert!(has(
+        &eff,
+        &Effect::LayerShown {
+            layer: "correct".into()
+        }
+    ));
+    assert!(p.question_locked());
+}
+
+#[test]
 fn safe_resume_re_shows_outcome_layer_on_answered_locked_question() {
     // 1. Answered correctly -> suspend & resume shows correct_layer again.
     let c = hello_with_try_again();

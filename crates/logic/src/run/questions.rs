@@ -484,15 +484,24 @@ impl<'c> Player<'c> {
         let prev = self.st.answers.get(&slide_id).map_or(0, |a| a.attempts);
         let attempts = prev.saturating_add(1);
         let still_open = !correct && (limit == 0 || attempts < limit);
-        let feedback = choice_feedback(question, &self.st.selected).or_else(|| {
-            if correct {
-                question.correct_layer.clone()
-            } else if still_open && question.try_again_layer.is_some() {
-                question.try_again_layer.clone()
-            } else {
-                question.incorrect_layer.clone()
-            }
-        });
+        // A wrong answer with attempts left shows the try again layer when one is
+        // set, even with feedback by choice; the choice's own feedback layer
+        // shows on the final attempt (and for a correct answer).
+        let feedback = if !correct && still_open {
+            question
+                .try_again_layer
+                .clone()
+                .or_else(|| choice_feedback(question, &self.st.selected))
+                .or_else(|| question.incorrect_layer.clone())
+        } else {
+            choice_feedback(question, &self.st.selected).or_else(|| {
+                if correct {
+                    question.correct_layer.clone()
+                } else {
+                    question.incorrect_layer.clone()
+                }
+            })
+        };
         let points = awarded_points(
             question,
             correct,

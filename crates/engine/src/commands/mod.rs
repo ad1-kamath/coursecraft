@@ -2286,6 +2286,17 @@ static REGISTRY: &[Command] = &[
         run: question::question_add_feedback_layers,
     },
     Command {
+        id: "question.set_feedback_mode",
+        label: "Set feedback mode",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "mode": "by_question"|"by_choice"|"none"}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: false,
+        run: question::question_set_feedback_mode,
+    },
+    Command {
         id: "question.add_try_again_layer",
         label: "Add try again layer",
         menu: "",

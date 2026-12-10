@@ -230,7 +230,7 @@ fn an_answer_drawn_by_a_text_box_says_its_picture_is_not_shown() {
     h.idle_frame();
     h.idle_frame();
     assert!(
-        h.find_text("Not shown: a text box draws this answer")
+        h.find_text("Not shown: an object on the slide draws this answer")
             .is_some()
     );
     assert_eq!(
@@ -283,7 +283,8 @@ fn insert_media_adds_a_picture_or_video_to_the_base_layer_and_the_form_lists_it(
         h.editor.pending_image_pick,
         Some(PendingImagePick::FormMedia {
             slide: "slide1".into(),
-            layer: None
+            layer: None,
+            kind: crate::question_media::PickKind::Picture
         })
     );
     let objects_before = slide(&h).objects.len();
@@ -426,7 +427,8 @@ fn feedback_rows_add_and_remove_pictures_and_audio_on_their_layer() {
         h.editor.pending_image_pick,
         Some(PendingImagePick::FormMedia {
             slide: "slide1".into(),
-            layer: Some(correct.clone())
+            layer: Some(correct.clone()),
+            kind: crate::question_media::PickKind::Picture
         })
     );
     let base_before = slide(&h).objects.len();
@@ -548,4 +550,177 @@ fn renaming_media_on_paste_follows_answer_pictures() {
             .src,
         "apple-2.png"
     );
+}
+
+#[test]
+fn a_pick_for_one_kind_is_not_consumed_by_another_kind() {
+    let mut h = harness("multiple_choice");
+    let correct = question(&h).correct_layer.clone().expect("correct layer");
+    // Arm the feedback row's Audio pick through the menu.
+    let menus = h.editor.ui.question_form.feedback_media_menu_rects.clone();
+    h.click_at(menus[0].center());
+    h.idle_frame();
+    let audio = h.find_text("Audio clip…").expect("Audio entry");
+    let requests = h.click_at_requests(audio);
+    assert!(
+        has_pick(&requests, &EditorRequest::PickAudio),
+        "{requests:?}"
+    );
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::FormMedia {
+            slide: "slide1".into(),
+            layer: Some(correct.clone()),
+            kind: crate::question_media::PickKind::Audio
+        })
+    );
+    let before = slide(&h);
+    // A video and a picture import must leave the audio pick alone.
+    assert!(
+        h.editor
+            .import_video("clip.mp4", b"not a real video")
+            .is_some()
+    );
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::FormMedia {
+            slide: "slide1".into(),
+            layer: Some(correct.clone()),
+            kind: crate::question_media::PickKind::Audio
+        }),
+        "the video import did not consume the audio pick"
+    );
+    assert!(h.editor.import_image("pic.png", &png(8, 8)).is_some());
+    assert!(
+        h.editor.pending_image_pick.is_some(),
+        "the picture import did not consume the audio pick"
+    );
+    let after = slide(&h);
+    let layer = after.layers.iter().find(|l| l.id == correct).unwrap();
+    assert!(
+        layer.objects.iter().all(|o| {
+            !matches!(&o.kind, ObjectKind::Video { .. })
+                && !matches!(&o.kind, ObjectKind::Image { src, .. } if src == "pic.png")
+        }),
+        "neither wrong-kind file landed on the feedback layer"
+    );
+    assert_eq!(after.objects.len(), before.objects.len());
+    // The audio pick still works when the clip arrives.
+    assert!(
+        h.editor
+            .import_audio("oops.mp3", b"not real audio")
+            .is_some()
+    );
+    assert!(h.editor.pending_image_pick.is_none());
+    let after = slide(&h);
+    let layer = after.layers.iter().find(|l| l.id == correct).unwrap();
+    assert!(layer.objects.iter().any(|o| matches!(
+        &o.kind,
+        ObjectKind::Audio { src, .. } if src == "oops.mp3"
+    )));
+}
+
+#[test]
+fn half_typed_alt_text_is_flushed_by_set_form_view_and_flush_pending_edits() {
+    let mut h = harness("multiple_choice");
+    let choice = question(&h).choices[0].id.clone();
+    h.editor.pending_image_pick = Some(PendingImagePick::ChoicePicture {
+        slide: "slide1".into(),
+        choice: choice.clone(),
+    });
+    assert!(h.editor.import_image("apple.png", &png(16, 16)).is_some());
+    h.idle_frame();
+    h.idle_frame();
+    // Half-type the answer picture alt text (no Enter, no blur).
+    let alt = h.editor.ui.question_form.choice_picture_alt_rects[0].center();
+    h.click_at(alt);
+    h.idle_frame();
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("A red apple");
+    h.idle_frame();
+    crate::question_form::set_form_view(&mut h.editor, false);
+    assert_eq!(
+        question(&h).choices[0]
+            .picture
+            .as_ref()
+            .map(|p| p.alt.as_str()),
+        Some("A red apple"),
+        "set_form_view flushed the alt text"
+    );
+    assert!(!h.editor.ui.question_form_view);
+
+    // Half-type the question picture alt text, then flush_pending_edits.
+    crate::question_form::set_form_view(&mut h.editor, true);
+    h.idle_frame();
+    h.idle_frame();
+    h.editor.pending_image_pick = Some(PendingImagePick::FormMedia {
+        slide: "slide1".into(),
+        layer: None,
+        kind: crate::question_media::PickKind::Picture,
+    });
+    assert!(h.editor.import_image("photo.png", &png(64, 48)).is_some());
+    h.idle_frame();
+    h.idle_frame();
+    let media_alt = h.editor.ui.question_form.media_alt_rects[0].center();
+    h.click_at(media_alt);
+    h.idle_frame();
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("Mountains");
+    h.idle_frame();
+    h.editor.flush_pending_edits();
+    assert!(
+        matches!(
+            &slide(&h).objects.last().unwrap().kind,
+            ObjectKind::Image { alt, .. } if alt == "Mountains"
+        ),
+        "flush_pending_edits committed the media alt text"
+    );
+}
+
+#[test]
+fn remove_tooltips_draw_through_tl_in_the_pseudo_locale() {
+    let mut h = harness("multiple_choice");
+    let choice = question(&h).choices[0].id.clone();
+    h.editor.pending_image_pick = Some(PendingImagePick::ChoicePicture {
+        slide: "slide1".into(),
+        choice,
+    });
+    assert!(h.editor.import_image("apple.png", &png(16, 16)).is_some());
+    h.idle_frame();
+    h.idle_frame();
+    h.editor.set_language("pseudo");
+    h.idle_frame();
+    h.idle_frame();
+    // The accessible name of the answer-picture Remove button is localized.
+    let names: Vec<String> = h
+        .last_widgets
+        .iter()
+        .filter_map(|w| w.label.clone())
+        .collect();
+    assert!(
+        names.iter().any(|n| n == "⟦Remove picture⟧"),
+        "Remove picture not localized: {names:?}"
+    );
+    assert!(
+        !names.iter().any(|n| n == "Remove picture"),
+        "Remove picture drawn without tl!: {names:?}"
+    );
+}
+
+#[test]
+fn free_frame_terminates_on_a_huge_unvalidated_slide_size() {
+    let taken = [coursecraft_course::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: u32::MAX as f32,
+        h: 720.0,
+    }];
+    let frame = crate::question_media::free_frame_for_test(
+        (u32::MAX as f32, 720.0),
+        (320.0, 200.0),
+        &taken,
+    );
+    assert!(frame.x.is_finite() && frame.y.is_finite());
+    assert!(frame.w.is_finite() && frame.h.is_finite());
+    assert!(frame.x >= 0.0 && frame.y >= 0.0);
 }

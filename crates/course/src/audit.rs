@@ -796,6 +796,32 @@ impl Audit<'_> {
                 },
             );
         }
+        for choice in &question.choices {
+            let Some(picture) = &choice.picture else {
+                continue;
+            };
+            // A picture on an answer drawn by an object is not drawn, so its
+            // alt text is never read.
+            if choice.object.is_some() {
+                continue;
+            }
+            if picture.alt.trim().is_empty() {
+                let label = if choice.text.trim().is_empty() {
+                    choice.id.clone()
+                } else {
+                    snippet(&choice.text)
+                };
+                self.push(
+                    AuditSeverity::Error,
+                    "alt-text",
+                    ALT_TEXT,
+                    Some(slide),
+                    None,
+                    format!("The picture for choice {label:?} has no alt text."),
+                    "Add alt text that says what the answer picture shows, or remove the picture.",
+                );
+            }
+        }
         const QUESTION_BOX: Rgba = Rgba {
             r: 0xF7,
             g: 0xF8,

@@ -196,7 +196,7 @@ fn check_scoring(cx: &mut Ctx<'_>, q: &crate::Question) {
                 cx.err(
                     "per_answer scoring is only allowed for multiple_choice, multiple_response and true_false questions",
                 );
-            } else if !q.is_survey() {
+            } else if !q.practice {
                 if q.max_points() == 0 {
                     cx.warn(
                         "per_answer scoring but no choice is worth more than 0 points, so the question is worth 0 and counts for nothing",

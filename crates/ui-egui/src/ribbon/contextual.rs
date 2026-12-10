@@ -895,6 +895,13 @@ pub fn question_attempts_menu(editor: &mut Editor, ui: &mut Ui) {
     let Some(q) = selected_question(editor) else {
         return;
     };
+    if q.is_survey() {
+        ui.add_enabled(
+            false,
+            egui::Button::new(crate::tl!("This question is not graded")),
+        );
+        return;
+    }
     for (label, n) in [
         ("1 attempt", 1_u32),
         ("2 attempts", 2),

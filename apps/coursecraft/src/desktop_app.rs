@@ -334,6 +334,8 @@ impl EditorApp {
             #[cfg(test)]
             test_picked_audio: None,
             #[cfg(test)]
+            test_picked_video: None,
+            #[cfg(test)]
             test_picked_media_files: None,
             #[cfg(test)]
             test_picked_media_file: None,
@@ -356,25 +358,56 @@ impl EditorApp {
         if let Some(path) = self.test_picked_audio.take() {
             return Some(path);
         }
-        files::pick_audio_file()
+        #[cfg(not(test))]
+        {
+            files::pick_audio_file()
+        }
+        #[cfg(test)]
+        {
+            None
+        }
+    }
+
+    fn pick_video_path(&mut self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some(path) = self.test_picked_video.take() {
+            return Some(path);
+        }
+        #[cfg(not(test))]
+        {
+            files::pick_video_file()
+        }
+        #[cfg(test)]
+        {
+            None
+        }
     }
 
     fn pick_audio(&mut self, background: bool) {
-        if let Some(path) = self.pick_audio_path() {
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("audio.mp3")
-                .to_string();
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    if background {
-                        self.editor.import_background_audio(&name, &bytes);
-                    } else {
-                        self.editor.import_audio(&name, &bytes);
+        match self.pick_audio_path() {
+            Some(path) => {
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("audio.mp3")
+                    .to_string();
+                match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        if background {
+                            self.editor.import_background_audio(&name, &bytes);
+                        } else {
+                            self.editor.import_audio(&name, &bytes);
+                        }
+                    }
+                    Err(e) => {
+                        self.editor.pending_image_pick = None;
+                        self.set_error(format!("Failed to read {name}: {e}"));
                     }
                 }
-                Err(e) => self.set_error(format!("Failed to read {name}: {e}")),
+            }
+            None => {
+                // Cancelled: any pending pick waiting for this file is off.
+                self.editor.pending_image_pick = None;
             }
         }
     }
@@ -1352,9 +1385,11 @@ impl EditorApp {
                         Ok(bytes) => {
                             self.editor.import_image(&name, &bytes);
                         }
-                        Err(error) => self
-                            .editor
-                            .set_status(format!("Couldn't read {name}: {error}")),
+                        Err(error) => {
+                            self.editor.pending_image_pick = None;
+                            self.editor
+                                .set_status(format!("Couldn't read {name}: {error}"));
+                        }
                     }
                 }
             }
@@ -1367,19 +1402,27 @@ impl EditorApp {
             EditorRequest::PickResourceFile { resource } => self.pick_resource_file(&resource),
             EditorRequest::PickPlayerImage { target } => self.pick_player_image(target),
             EditorRequest::PickVideo => {
-                if let Some(path) = files::pick_video_file() {
-                    let name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("video.mp4")
-                        .to_string();
-                    match std::fs::read(&path) {
-                        Ok(bytes) => {
-                            self.editor.import_video(&name, &bytes);
+                match self.pick_video_path() {
+                    Some(path) => {
+                        let name = path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("video.mp4")
+                            .to_string();
+                        match std::fs::read(&path) {
+                            Ok(bytes) => {
+                                self.editor.import_video(&name, &bytes);
+                            }
+                            Err(error) => {
+                                self.editor.pending_image_pick = None;
+                                self.editor
+                                    .set_status(format!("Couldn't read {name}: {error}"));
+                            }
                         }
-                        Err(error) => self
-                            .editor
-                            .set_status(format!("Couldn't read {name}: {error}")),
+                    }
+                    None => {
+                        // Cancelled: any pending pick waiting for this file is off.
+                        self.editor.pending_image_pick = None;
                     }
                 }
             }

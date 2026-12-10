@@ -3407,3 +3407,71 @@ fn simulate_feedback_layer_go_to_jumps_when_the_layer_ends() {
         "{out}"
     );
 }
+
+/// Feedback by choice with attempts left: a wrong answer shows the Try again
+/// layer first; the wrong choice's own layer shows on the final attempt.
+#[test]
+fn simulate_by_choice_wrong_with_attempts_left_shows_try_again_first() {
+    let course_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "by-choice-try-again",
+        "title": "By choice try again",
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+            "id": "q",
+            "title": "Q",
+            "question": {
+                "kind": "multiple_choice",
+                "prompt": "Pick",
+                "choices": [
+                    { "id": "a", "text": "A", "correct": true, "feedback_layer": "ok" },
+                    { "id": "b", "text": "B", "feedback_layer": "nope" }
+                ],
+                "correct_layer": "ok",
+                "incorrect_layer": "nope",
+                "try_again_layer": "again",
+                "attempts": 2
+            },
+            "layers": [
+                { "id": "ok", "name": "Correct", "duration_ms": 5000 },
+                { "id": "nope", "name": "Incorrect", "duration_ms": 5000 },
+                {
+                    "id": "again",
+                    "name": "Try Again",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "btn-again",
+                        "kind": { "type": "button", "label": "Try again" },
+                        "frame": { "x": 100, "y": 400, "w": 160, "h": 44 }
+                    }],
+                    "triggers": [{
+                        "action": { "action": "hide_layer" },
+                        "when": { "event": "click", "object": "btn-again" }
+                    }]
+                }
+            ],
+            "triggers": [{
+                "action": { "action": "submit_question" },
+                "when": { "event": "submit" }
+            }]
+        }]}]
+    });
+    let dir = scratch_dir("test-cli-by-choice-try-again");
+    let course_path = dir.join("course.json");
+    std::fs::write(&course_path, course_json.to_string()).expect("write course");
+    let inputs_path = dir.join("inputs.json");
+    std::fs::write(
+        &inputs_path,
+        r#"[{"input":"start"},{"input":"select_choice","choice":"b"},{"input":"submit"},{"input":"click","object":"btn-again"},{"input":"select_choice","choice":"b"},{"input":"submit"}]"#,
+    )
+    .expect("write inputs");
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
+    let out = String::from_utf8(out).expect("utf8");
+    let again_at = out.find("\"layer\":\"again\"").expect("try again shown");
+    let nope_at = out.find("\"layer\":\"nope\"").expect("choice layer shown");
+    assert!(
+        again_at < nope_at,
+        "try again first, choice layer on final attempt: {out}"
+    );
+}

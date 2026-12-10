@@ -647,6 +647,15 @@ fn collect_slide_units<'a>(units: &mut Vec<ExportUnit<'a>>, slide: &'a coursecra
                     runs: None,
                 });
             }
+            if let Some(picture) = &choice.picture
+                && !picture.alt.is_empty()
+            {
+                units.push(ExportUnit {
+                    id: format!("slide/{sid}/question/choice/{}/picture/alt", choice.id),
+                    text: &picture.alt,
+                    runs: None,
+                });
+            }
         }
         for (index, answer) in question.accepted.iter().enumerate() {
             if !answer.is_empty() {
@@ -1548,6 +1557,17 @@ fn slide_text(slide: &coursecraft_course::Slide, field: &str) -> Option<String> 
     if field == "question/prompt" {
         return Some(question.prompt.clone());
     }
+    if let Some(choice_id) = field
+        .strip_prefix("question/choice/")
+        .and_then(|rest| rest.strip_suffix("/picture/alt"))
+    {
+        return question
+            .choices
+            .iter()
+            .find(|choice| choice.id == choice_id)
+            .and_then(|choice| choice.picture.as_ref())
+            .map(|picture| picture.alt.clone());
+    }
     if let Some(choice_id) = field.strip_prefix("question/choice/") {
         return question
             .choices
@@ -1841,6 +1861,23 @@ fn set_slide_text(slide: &mut coursecraft_course::Slide, field: &str, target: &P
     };
     if field == "question/prompt" {
         question.prompt = target.text();
+        return true;
+    }
+    if let Some(choice_id) = field
+        .strip_prefix("question/choice/")
+        .and_then(|rest| rest.strip_suffix("/picture/alt"))
+    {
+        let Some(choice) = question
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == choice_id)
+        else {
+            return false;
+        };
+        let Some(picture) = choice.picture.as_mut() else {
+            return false;
+        };
+        picture.alt = target.text();
         return true;
     }
     if let Some(choice_id) = field.strip_prefix("question/choice/") {

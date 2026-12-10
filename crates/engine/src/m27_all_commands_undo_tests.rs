@@ -1920,6 +1920,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide_q_mc" }),
         ),
         (
+            "question.set_feedback_mode",
+            json!({ "slide": "slide_q_mc", "mode": "by_choice" }),
+        ),
+        (
             "question.set",
             json!({
                 "slide": "slide2",

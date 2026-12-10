@@ -337,6 +337,461 @@ fn feedback_text_and_go_to_edit_the_layer_through_commands() {
     );
 }
 
+fn layer_text(h: &TestHarness, layer_id: &str) -> String {
+    let slide = h.editor.session.course.slide("slide1").unwrap();
+    let layer = slide.layers.iter().find(|l| l.id == layer_id).unwrap();
+    match &layer.objects[0].kind {
+        coursecraft_course::ObjectKind::Text { text, .. } => text.clone(),
+        _ => panic!("text object"),
+    }
+}
+
+#[test]
+fn by_choice_feedback_text_does_not_double_when_two_rows_share_a_layer() {
+    let mut h = harness("multiple_choice");
+    // Three choices: a correct, b and c wrong. Adding a choice runs through the
+    // grid so the ids stay a, b, c.
+    open_form(&mut h);
+    let add = h.find_text("+ Add choice").expect("add");
+    h.click_at(add);
+    h.idle_frame();
+    assert_eq!(question(&h).choices.len(), 3);
+    crate::question_form::apply_feedback_mode(&mut h.editor, FeedbackMode::ByChoice);
+    h.idle_frame();
+    h.idle_frame();
+    let q = question(&h);
+    let incorrect = q.choices[1].feedback_layer.clone().expect("b layer");
+    assert_eq!(
+        q.choices[2].feedback_layer.as_deref(),
+        Some(incorrect.as_str())
+    );
+    assert_eq!(h.editor.ui.question_form.feedback_text_rects.len(), 3);
+    // Row B (index 1) and row C (index 2) edit the same "incorrect" layer.
+    let field = h.editor.ui.question_form.feedback_text_rects[2].center();
+    let away = h.editor.ui.question_form.prompt_rect.unwrap().center();
+    one_undo_step(&mut h, |h| {
+        h.set_multiline_field(field, "Check again", away)
+    });
+    assert_eq!(layer_text(&h, &incorrect), "Check again");
+    // The other row shows the same layer text.
+    h.idle_frame();
+    let field_b = h.editor.ui.question_form.feedback_text_rects[1].center();
+    one_undo_step(&mut h, |h| h.set_multiline_field(field_b, "Again", away));
+    assert_eq!(layer_text(&h, &incorrect), "Again");
+}
+
+#[test]
+fn go_to_ignores_a_button_click_jump_and_a_disabled_jump_on_the_layer() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    let correct = question(&h).correct_layer.expect("correct layer");
+    // A Continue button on the feedback layer with its own click jump.
+    let button = h
+        .editor
+        .run(
+            "object.add",
+            json!({ "slide": "slide1", "layer": correct,
+                "kind": { "type": "button", "label": "Continue" },
+                "frame": { "x": 100.0, "y": 500.0, "w": 160.0, "h": 44.0 } }),
+        )
+        .expect("button")
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .expect("button id")
+        .to_owned();
+    h.editor
+        .run(
+            "trigger.add",
+            json!({ "slide": "slide1", "layer": correct,
+                "trigger": { "action": { "action": "jump_to_slide", "target": "next" },
+                    "when": { "event": "click", "object": button } } }),
+        )
+        .expect("click jump");
+    h.editor
+        .run(
+            "trigger.add",
+            json!({ "slide": "slide1", "layer": correct,
+                "trigger": { "action": { "action": "jump_to_slide", "target": "previous" },
+                    "when": { "event": "timeline_ends", "layer": correct },
+                    "disabled": true } }),
+        )
+        .expect("disabled jump");
+    // A conditional timeline-ends jump is the author's own too.
+    h.editor
+        .run(
+            "trigger.add",
+            json!({ "slide": "slide1", "layer": correct,
+                "trigger": { "action": { "action": "jump_to_slide", "target": "previous" },
+                    "when": { "event": "timeline_ends", "layer": correct },
+                    "condition": { "compare": { "variable": "Quiz.Passed", "op": "eq", "value": true } } } }),
+        )
+        .expect("conditional jump");
+    h.idle_frame();
+    h.idle_frame();
+
+    // Go to shows the post-feedback jump only: currently none.
+    let goto = h.find_text("Stay on slide").expect("go to combo");
+    h.click_at(goto);
+    h.idle_frame();
+    let next = h.find_text_last("Next slide").expect("Next slide entry");
+    h.click_at(next);
+    h.idle_frame();
+    h.idle_frame();
+
+    let layer = h
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .unwrap()
+        .layers
+        .iter()
+        .find(|l| l.id == correct)
+        .unwrap()
+        .clone();
+    // The button's click trigger is untouched (index 0); a new timeline-ends
+    // trigger (index 3) carries the Go to; the disabled and conditional ones
+    // stay as they were.
+    assert_eq!(layer.triggers.len(), 4);
+    assert!(matches!(
+        &layer.triggers[0].when,
+        coursecraft_course::Event::Click { object } if *object == button
+    ));
+    assert_eq!(
+        layer.triggers[0].action,
+        coursecraft_course::Action::JumpToSlide {
+            target: coursecraft_course::SlideTarget::Next
+        }
+    );
+    assert!(layer.triggers[1].disabled);
+    assert!(layer.triggers[2].condition.is_some());
+    assert!(matches!(
+        &layer.triggers[3].when,
+        coursecraft_course::Event::TimelineEnds { layer: Some(id) } if *id == correct
+    ));
+    assert_eq!(
+        layer.triggers[3].action,
+        coursecraft_course::Action::JumpToSlide {
+            target: coursecraft_course::SlideTarget::Next
+        }
+    );
+
+    // Picking Stay on slide removes only the timeline-ends Go to.
+    let shown = h.find_text("Next slide").expect("combo shows the jump");
+    h.click_at(shown);
+    h.idle_frame();
+    let stay = h.find_text_last("Stay on slide").expect("Stay entry");
+    h.click_at(stay);
+    h.idle_frame();
+    h.idle_frame();
+    let layer = h
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .unwrap()
+        .layers
+        .iter()
+        .find(|l| l.id == correct)
+        .unwrap()
+        .clone();
+    assert_eq!(layer.triggers.len(), 3, "only the Go to was removed");
+    assert!(matches!(
+        &layer.triggers[0].when,
+        coursecraft_course::Event::Click { object } if *object == button
+    ));
+    assert!(layer.triggers[1].disabled);
+    assert!(layer.triggers[2].condition.is_some());
+}
+
+#[test]
+fn feedback_none_then_by_question_reconnects_the_saved_layers_without_duplicates() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    let correct = question(&h).correct_layer.expect("correct layer");
+    let field = h.editor.ui.question_form.feedback_text_rects[0].center();
+    let away = h.editor.ui.question_form.prompt_rect.unwrap().center();
+    one_undo_step(&mut h, |h| h.set_multiline_field(field, "Saved text", away));
+    assert_eq!(layer_text(&h, &correct), "Saved text");
+    let layers_before = h
+        .editor
+        .session
+        .course
+        .slide("slide1")
+        .unwrap()
+        .layers
+        .len();
+    assert_eq!(layers_before, 2);
+
+    one_undo_step(&mut h, |h| {
+        crate::question_form::apply_feedback_mode(&mut h.editor, FeedbackMode::None)
+    });
+    assert_eq!(question(&h).feedback_mode(), FeedbackMode::None);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("slide1")
+            .unwrap()
+            .layers
+            .len(),
+        layers_before,
+        "None keeps the layers"
+    );
+
+    one_undo_step(&mut h, |h| {
+        crate::question_form::apply_feedback_mode(&mut h.editor, FeedbackMode::ByQuestion)
+    });
+    let slide = h.editor.session.course.slide("slide1").unwrap();
+    assert_eq!(slide.layers.len(), layers_before, "no duplicate layers");
+    let q = question(&h);
+    assert_eq!(q.correct_layer.as_deref(), Some(correct.as_str()));
+    assert_eq!(layer_text(&h, &correct), "Saved text");
+}
+
+#[test]
+fn feedback_none_to_by_choice_is_one_undo_step() {
+    let mut h = harness("multiple_choice");
+    crate::question_form::apply_feedback_mode(&mut h.editor, FeedbackMode::None);
+    assert_eq!(question(&h).feedback_mode(), FeedbackMode::None);
+    one_undo_step(&mut h, |h| {
+        crate::question_form::apply_feedback_mode(&mut h.editor, FeedbackMode::ByChoice)
+    });
+    let q = question(&h);
+    assert_eq!(q.feedback_mode(), FeedbackMode::ByChoice);
+    assert!(q.correct_layer.is_some() && q.incorrect_layer.is_some());
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("slide1")
+            .unwrap()
+            .layers
+            .len(),
+        2,
+        "the kept layers were reconnected, not duplicated"
+    );
+}
+
+#[test]
+fn half_typed_feedback_text_is_flushed_when_leaving_the_form() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    let correct = question(&h).correct_layer.expect("correct layer");
+    let field = h.editor.ui.question_form.feedback_text_rects[0].center();
+    // Click, select all, type — but do not blur.
+    h.click_at(field);
+    h.idle_frame();
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("Updated");
+    h.idle_frame();
+    // Switching to Slide View (which runs before the form would render again)
+    // flushes the half-typed text.
+    context(&mut h, ContextOp::QuestionView(false));
+    h.idle_frame();
+    assert_eq!(layer_text(&h, &correct), "Updated");
+    assert!(!h.editor.ui.question_form_view);
+}
+
+#[test]
+fn half_typed_feedback_text_is_flushed_on_flush_pending_edits() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    let correct = question(&h).correct_layer.expect("correct layer");
+    let field = h.editor.ui.question_form.feedback_text_rects[0].center();
+    h.click_at(field);
+    h.idle_frame();
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("Kept");
+    h.idle_frame();
+    h.editor.flush_pending_edits();
+    assert_eq!(layer_text(&h, &correct), "Kept");
+}
+
+#[test]
+fn half_typed_feedback_text_is_flushed_when_switching_slides() {
+    let mut h = harness("multiple_choice");
+    let dup = h
+        .editor
+        .run("slide.duplicate", json!({ "slide": "slide1" }))
+        .expect("duplicate")
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .expect("duplicate id")
+        .to_owned();
+    h.editor.selection.slide = "slide1".into();
+    open_form(&mut h);
+    let correct = question(&h).correct_layer.expect("correct layer");
+    let field = h.editor.ui.question_form.feedback_text_rects[0].center();
+    h.click_at(field);
+    h.idle_frame();
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("Kept");
+    h.idle_frame();
+    h.editor.selection.slide = dup;
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(layer_text(&h, &correct), "Kept");
+}
+
+#[test]
+fn likert_remove_is_disabled_at_two_choices() {
+    let mut h = harness("likert");
+    open_form(&mut h);
+    let before = h.editor.session.revision;
+    assert!(question(&h).choices.len() >= 2);
+    // Clicking a disabled Remove does nothing: no command runs, the choice
+    // count stays, and a later prompt edit still works.
+    for trash in h.find_texts(&coursecraft_render::Icon::Trash.codepoint().to_string()) {
+        h.click_at(trash);
+        h.idle_frame();
+    }
+    h.idle_frame();
+    assert_eq!(
+        question(&h).choices.len(),
+        2,
+        "Remove is disabled at two likert choices"
+    );
+    let _ = before;
+}
+
+#[test]
+fn removing_the_only_correct_choice_marks_the_next_one_correct() {
+    let mut h = harness("multiple_response");
+    open_form(&mut h);
+    let add = h.find_text("+ Add choice").expect("add");
+    h.click_at(add);
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(question(&h).choices.len(), 3);
+    assert!(question(&h).choices[0].correct);
+    // The only correct choice cannot be unchecked (it is disabled).
+    let mark = h.editor.ui.question_form.choice_correct_rects[0].center();
+    h.click_at(mark);
+    h.idle_frame();
+    assert!(
+        question(&h).choices[0].correct,
+        "the sole correct choice stays checked"
+    );
+    // The first row's trash is the topmost trash icon in the grid.
+    let mut trashes = h.find_texts(&coursecraft_render::Icon::Trash.codepoint().to_string());
+    trashes.sort_by(|a, b| a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal));
+    let trash = *trashes.first().expect("remove first");
+    h.click_at(trash);
+    h.idle_frame();
+    h.idle_frame();
+    let q = question(&h);
+    assert_eq!(q.choices.len(), 2);
+    assert!(q.choices[0].correct, "the former choice 1 is now correct");
+    // A later prompt edit still works (the buffer did not desync).
+    let prompt = h
+        .editor
+        .ui
+        .question_form
+        .prompt_rect
+        .expect("prompt")
+        .center();
+    let away = h.editor.ui.question_form.choice_text_rects[0].center();
+    one_undo_step(&mut h, |h| {
+        h.set_multiline_field(prompt, "Still works?", away)
+    });
+    assert_eq!(question(&h).prompt, "Still works?");
+}
+
+#[test]
+fn survey_form_offers_feedback_without_a_try_again_row() {
+    let mut h = harness("likert");
+    h.editor
+        .run(
+            "question.set",
+            json!({ "slide": "slide1", "question": serde_json::to_value({
+            let mut q = question(&h);
+            q.attempts = 3;
+            q
+        }).unwrap() }),
+        )
+        .expect("set attempts");
+    open_form(&mut h);
+    assert_eq!(question(&h).attempts, 3);
+    // The form shows the Feedback combo for a survey (find_text matches a
+    // substring of a painted galley, so search by the mode label instead).
+    assert!(
+        h.find_text("By question").is_some(),
+        "Feedback combo is shown for a survey"
+    );
+    assert!(
+        h.find_text("Try again").is_none(),
+        "no Try again row for a survey"
+    );
+}
+
+#[test]
+fn wrongly_refused_form_edit_resyncs_instead_of_desyncing() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    // Corrupt the shared buffer into an invalid question (no correct choice),
+    // then edit the prompt: the refused question.set must not wedge the form.
+    for choice in &mut h.editor.ui.question.choices {
+        choice.correct = false;
+    }
+    // Focus the prompt, corrupt the buffer, type, then blur: the commit runs
+    // question.set with the invalid buffer.
+    let prompt = h
+        .editor
+        .ui
+        .question_form
+        .prompt_rect
+        .expect("prompt")
+        .center();
+    h.click_at(prompt);
+    h.idle_frame();
+    for choice in &mut h.editor.ui.question.choices {
+        choice.correct = false;
+    }
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("Edited prompt");
+    h.idle_frame();
+    let away = h.editor.ui.question_form.choice_text_rects[0].center();
+    h.click_at(away);
+    h.idle_frame();
+    h.idle_frame();
+    // The buffer resynced from the course: one correct choice is back.
+    assert!(h.editor.ui.question.choices.iter().any(|c| c.correct));
+    // And a valid edit now succeeds.
+    let text = h.editor.ui.question_form.choice_text_rects[1].center();
+    one_undo_step(&mut h, |h| h.set_field(text, "Second"));
+    assert_eq!(question(&h).choices[1].text, "Second");
+}
+
+#[test]
+fn form_strings_draw_through_tl_in_the_pseudo_locale() {
+    let mut h = harness("multiple_choice");
+    open_form(&mut h);
+    h.editor.set_language("pseudo");
+    h.idle_frame();
+    h.idle_frame();
+    // "+ Add choice" is painted text, so it shows through tl! (find_text
+    // searches by galley text, so the wrapped form matches exactly).
+    assert!(
+        h.find_text("⟦+ Add choice⟧").is_some(),
+        "+ Add choice is not drawn through tl!"
+    );
+    // The icon buttons carry their names in the access tree. (The Question
+    // panel's own rows use the same words raw; only the form's wrapped forms
+    // are asserted here.)
+    let names: Vec<String> = h
+        .last_widgets
+        .iter()
+        .filter_map(|w| w.label.clone())
+        .collect();
+    for raw in ["Move up", "Move down", "Remove choice"] {
+        assert!(
+            names.iter().any(|n| n == &format!("⟦{raw}⟧")),
+            "{raw:?} is not drawn through tl! in the form: {names:?}"
+        );
+    }
+}
+
 #[test]
 fn every_kind_draws_the_form_without_panicking() {
     for kind in [
