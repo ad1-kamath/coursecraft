@@ -464,8 +464,8 @@ new window, and webcam recording.
 Built earlier: callout shapes, export picture/audio/video, On Click pre-filled, and a bundled
 open-licence icon set (Insert › Icons, Material Design icons).
 
-Still open here: reflection and soft edges on shapes, 3D picture effects, button borders, and
-selection groups.
+Still open here, planned in M88: reflection and soft edges on shapes, 3D picture effects, button
+borders, and selection groups.
 
 ## M41 Structure, masters and questions ✅
 
@@ -866,6 +866,12 @@ yudark.
   - **Scale in object states (S2):** `StateDef.scale` (10 to 500 %), set in the States tab, applied to the object and its state extras about the centre, with text following; hit-testing uses the scaled frame, and a shrinking hover keeps its hold.
   - **Smooth state changes (S3):** `Object.state_transition_ms` (Instant, 0.1, 0.2, 0.3, 0.5 s in the States tab), with `coursecraft_logic::state_tween::StateTweens` easing scale, rotation, opacity and flat fill colour (ease-out cubic, interruptions continue from the current look, instant under reduced motion).
 - **Waiting for a sample file:** the `.story` slide size report from SirWeasel; a `.story` state size to `scale` mapping was left out.
+
+## M88 Open pieces of M38, M40 and M41 (planned)
+
+Plan: `docs/testing/m88-plan.md`. Slide layouts inside masters (M41); close project, the scene
+combo with mouse-wheel switching and slide-flow arrows (M38); reflection and soft edges on shapes,
+3-D effects, button borders, the button states check and selection groups (M40).
 
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
