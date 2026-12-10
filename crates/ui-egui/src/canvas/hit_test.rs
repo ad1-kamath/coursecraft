@@ -789,14 +789,13 @@ fn unfilled_placeholder_at(editor: &Editor, slide_pos: Pos2) -> Option<(String, 
         return None;
     }
     let slide = editor.session.course.play_slide(&editor.selection.slide)?;
-    if slide.hide_master_graphics {
-        return None;
-    }
-    let master = slide
-        .master
-        .as_deref()
-        .and_then(|id| editor.session.course.master(id))?;
-    for object in master.objects.iter().rev() {
+    for object in editor
+        .session
+        .course
+        .slide_placeholders(slide)
+        .into_iter()
+        .rev()
+    {
         let Some(kind) = object.placeholder else {
             continue;
         };

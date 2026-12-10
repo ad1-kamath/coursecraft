@@ -392,6 +392,8 @@ mod m85_video_window_tests;
 #[cfg(test)]
 mod m88_t2_tests;
 #[cfg(test)]
+mod m88_t3_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod motion_timeline_tests;
@@ -4109,6 +4111,7 @@ impl Editor {
             | "slide.duplicate"
             | "slide.paste"
             | "slide.add_from_layout"
+            | "slide.add_with_layout"
             | "template.add_slide"
             | "bank.add_question"
             | "draw.insert" => {

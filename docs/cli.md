@@ -316,6 +316,7 @@ bank.remove_slide    -                        -          {"slide": id}
 draw.insert          -                        -          {"bank": id, "count": u32, "scene"?: id, "index"?: usize}
 draw.update          -                        -          {"slide": id, "bank"?: id, "count"?: u32}
 slide.add_from_layout -                        -          {"layout": "blank"|"title"|"title_content"|"two_columns"|"picture_text"|"question", "after"?: slide id, "scene"?: id, "master"?: id}
+slide.add_with_layout -                        -          {"layout": id, "after"?: slide id, "scene"?: id}
 course.import_outline File/Import/Slides from outline… -          {"outline": {"title"?: string|null, "scenes": [{"title": string, "slides": [{"title": string, "body"?: [string], "notes"?: string|null, "question"?: {"prompt": string, "choices": [{"text": string, "correct": bool}]}}]}]}, "after"?: slide id}
 template.save        -                        -          {"slide": id, "title"?: string}
 template.add_slide   -                        -          {"template": id, "after"?: slide id, "scene"?: id}

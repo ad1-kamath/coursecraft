@@ -326,7 +326,9 @@ fn add_with_layout_prefers_the_layout_title_and_works_with_a_plain_master() {
         "slide.add_with_layout",
         json!({ "layout": layout }),
     ));
-    let own = s.course.master(&layout).expect("layout").objects[0].id.clone();
+    let own = s.course.master(&layout).expect("layout").objects[0]
+        .id
+        .clone();
     assert!(s.course.slide(&id).expect("s").object(&own).is_some());
     // A master without any placeholder: just a slide that names it.
     let plain = id_of(&ok(&mut s, "master.add", json!({ "title": "Plain" })));

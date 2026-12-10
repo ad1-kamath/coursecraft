@@ -42,7 +42,8 @@ Top to bottom:
 | Scene combo; mouse wheel switches scenes | ✅ | `show_scene_combo` in `slides.rs`; shown with two or more scenes; the wheel steps one scene per notch, clamped |
 | Thumbnails numbered `scene.slide Title` | ✅ | |
 | Flow arrows between slides; link icon at the end | ✅ | `slide_flow.rs` (pure, capped) from the course map: jumps and slide links; View › Flow arrows |
-| Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as start slide | 🟡 | |
+| Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as start slide | ✅ | **Apply layout** ▸ lists each master and its layouts (`show_layout_choices` in `slides.rs`) and applies to every selected slide; New slide after and the New Slide ▾ menu add on a layout through `slide.add_with_layout` |
+| Masters panel (Master View): masters and, indented under each, its layouts | ✅ | `master_panel_rows` in `slides.rs`; a layout's thumbnail draws its parent underneath; the ⋯ menu has Rename, **Insert layout** (on a master), **Duplicate layout** (on a layout) and Delete (asks first, counting slides on the master and its layouts) |
 | Undock | ⛔ | |
 
 ### Course Map

@@ -23,6 +23,7 @@ pub use zip;
 
 mod archive;
 mod docx;
+mod master_chain;
 mod master_layout;
 mod pictures;
 mod shapes;
@@ -48,7 +49,7 @@ use archive::{
 };
 use master_layout::{
     GroupTransform, PlaceholderResolver, extract_slide_background, process_group_children,
-    process_non_placeholder_children, slide_layout_from_presentation,
+    slide_layout_from_presentation,
 };
 use shapes::{PendingConnector, resolve_connector_glues};
 use tables_charts::{TableStyleSet, parse_table_styles};
@@ -69,6 +70,8 @@ mod m39_t_tests;
 mod m83a4_picture_tests;
 #[cfg(test)]
 mod m83b_bullet_tests;
+#[cfg(test)]
+mod m88_layout_tests;
 #[cfg(test)]
 mod tests;
 
@@ -693,6 +696,7 @@ pub fn import_pptx_with_limits(
         .collect();
 
     let mut resolver = PlaceholderResolver::new(limits.max_xml_depth);
+    let mut chain = master_chain::MasterChain::default();
 
     for (slide_num, sld_ref) in slide_refs.into_iter().enumerate() {
         let slide_idx = slide_num.saturating_add(1);
@@ -812,73 +816,41 @@ pub fn import_pptx_with_limits(
             lt.attr("showMasterSp")
                 .is_some_and(|s| s == "0" || s == "false")
         });
-        if !slide_hide_master && !layout_hide_master {
-            let master_path = layout_path
-                .as_deref()
-                .and_then(|lp| resolver.master_of(&entries, lp))
-                .or_else(|| {
-                    entries
-                        .contains_key("ppt/slideMasters/slideMaster1.xml")
-                        .then(|| "ppt/slideMasters/slideMaster1.xml".to_string())
-                });
-            if let Some(mp) = master_path
-                && let Some(master_tree) = resolver.tree(&entries, &mp).cloned()
-                && let Some(sp_tree) = master_tree.find_descendant("spTree")
-            {
-                let master_rels = resolver.rels_of(&entries, &mp);
-                let mut mcx = SlideContext {
-                    layout: &layout,
-                    slide_rels: &master_rels,
-                    entries: &entries,
-                    objects: &mut objects,
-                    slide_title: &mut None,
-                    imported_media: &mut imported_media,
-                    existing_media_names: &mut existing_media_names,
-                    media_by_archive_path: &mut media_by_archive_path,
-                    tracker: &mut tracker,
-                    limits: &limits,
-                    resolver: &mut resolver,
-                    layout_path: layout_path.clone(),
-                    slide_parts: &slide_parts,
-                    theme: &theme_palette,
-                    table_styles: &table_styles,
-                };
-                process_non_placeholder_children(sp_tree, GroupTransform::default(), 0, &mut mcx)?;
-            }
-            // Shape ids are numbered per XML part. Settle this part's
-            // connectors and forget its ids so a slide id such as 2 cannot
-            // reach a master shape with the same id (N52).
-            resolve_connector_glues(&mut objects, &mut tracker);
-            tracker.pptx_ids.clear();
-            tracker.pptx_group_ids.clear();
-        }
-        if let Some(lp) = layout_path.as_deref()
-            && let Some(layout_tree) = layout_tree_opt.as_ref()
-            && let Some(sp_tree) = layout_tree.find_descendant("spTree")
-        {
-            let layout_rels = resolver.rels_of(&entries, lp);
-            let mut lcx = SlideContext {
+        // The layout and master shapes are imported once per part as a master and a layout
+        // (`master_chain`); the slide names its layout.
+        let master_path = layout_path
+            .as_deref()
+            .and_then(|lp| resolver.master_of(&entries, lp))
+            .or_else(|| {
+                entries
+                    .contains_key("ppt/slideMasters/slideMaster1.xml")
+                    .then(|| "ppt/slideMasters/slideMaster1.xml".to_string())
+            });
+        let slide_master = {
+            let params = master_chain::ChainParams {
                 layout: &layout,
-                slide_rels: &layout_rels,
                 entries: &entries,
-                objects: &mut objects,
-                slide_title: &mut None,
-                imported_media: &mut imported_media,
-                existing_media_names: &mut existing_media_names,
-                media_by_archive_path: &mut media_by_archive_path,
-                tracker: &mut tracker,
                 limits: &limits,
-                resolver: &mut resolver,
-                layout_path: layout_path.clone(),
                 slide_parts: &slide_parts,
                 theme: &theme_palette,
                 table_styles: &table_styles,
+                slide_idx,
             };
-            process_non_placeholder_children(sp_tree, GroupTransform::default(), 0, &mut lcx)?;
-        }
-        resolve_connector_glues(&mut objects, &mut tracker);
-        tracker.pptx_ids.clear();
-        tracker.pptx_group_ids.clear();
+            let mut media = master_chain::MediaState {
+                imported_media: &mut imported_media,
+                existing_media_names: &mut existing_media_names,
+                media_by_archive_path: &mut media_by_archive_path,
+            };
+            chain.link(
+                layout_path.as_deref(),
+                master_path.as_deref(),
+                layout_hide_master,
+                &params,
+                &mut resolver,
+                &mut media,
+                &mut report.items,
+            )?
+        };
 
         if let Some(sp_tree) = slide_tree.find_descendant("spTree") {
             let initial_xfrm = GroupTransform::default();
@@ -946,7 +918,7 @@ pub fn import_pptx_with_limits(
             draw: None,
             transition: None,
             notes: slide_notes,
-            master: None,
+            master: slide_master,
             revisit: coursecraft_course::RevisitMode::Auto,
             player: None,
         };
@@ -959,7 +931,7 @@ pub fn import_pptx_with_limits(
         return Err(PptxError::NoSlides);
     }
 
-    drop_links_to_unimported_slides(&mut imported_slides, &mut report.items);
+    drop_links_to_unimported_slides(&mut imported_slides, &mut chain.masters, &mut report.items);
 
     report.slides = imported_slides.len();
 
@@ -981,7 +953,12 @@ pub fn import_pptx_with_limits(
         major_font.as_deref(),
         minor_font.as_deref(),
     );
-    for slide in &imported_slides {
+    resolve_theme_font_tokens(
+        &mut chain.masters,
+        major_font.as_deref(),
+        minor_font.as_deref(),
+    );
+    for slide in imported_slides.iter().chain(chain.masters.iter()) {
         collect_slide_fonts(slide, &mut deck_fonts);
     }
     let mut missing_fonts: Vec<String> = deck_fonts
@@ -1017,7 +994,7 @@ pub fn import_pptx_with_limits(
             start_slide: None,
             slides: imported_slides,
         }],
-        masters: Vec::new(),
+        masters: chain.masters,
         templates: Vec::new(),
         feedback_layouts: None,
         banks: Vec::new(),

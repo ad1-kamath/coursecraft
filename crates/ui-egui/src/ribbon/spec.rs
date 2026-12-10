@@ -370,6 +370,13 @@ pub enum UiAction {
     InsertPlaceholder(coursecraft_course::PlaceholderKind),
     /// Slide Master › Title: add or remove the master's title placeholder.
     MasterTitle,
+    /// Slide Master › Insert Layout: add a layout under the selected master.
+    InsertLayout,
+    /// Slide Master › Duplicate Layout: copy the selected layout.
+    DuplicateLayout,
+    /// Home and Course Map › Apply Layout ▾: its menu lists the masters and layouts; the
+    /// control itself only opens the menu.
+    ApplyLayout,
     /// A gallery's options: effect direction, duration, apply to all.
     Effect(EffectOp),
 }
@@ -592,6 +599,8 @@ pub enum Menu {
 pub enum UiMenu {
     /// New Slide ▾ (`slides::show_new_slide_popup`).
     NewSlide,
+    /// Apply Layout ▾ (`slides::show_apply_layout_menu`).
+    ApplyLayout,
     /// Preview ▾ (this slide, selected slides, from the start).
     Preview,
     /// Arrange ▾ (the Arrange menu's commands).
@@ -862,12 +871,13 @@ const HOME_SLIDE: &[Group] = &[
         launcher: None,
         items: &[
             NEW_SLIDE,
-            item(
+            split(
                 "slide.apply_layout",
                 "Apply Layout",
                 Icon::Layout,
                 SmallSplit,
-                NotYet(WIRING_SLIDE),
+                Ui(UiAction::ApplyLayout),
+                Menu::Ui(UiMenu::ApplyLayout),
             ),
             item(
                 "slide.focus_order",
@@ -1222,12 +1232,13 @@ const HOME_MAP: &[Group] = &[
                 id: "map.new_slide",
                 ..NEW_SLIDE
             },
-            item(
+            split(
                 "map.apply_layout",
                 "Apply Layout",
                 Icon::Layout,
                 SmallSplit,
-                NotYet(WIRING_SLIDE),
+                Ui(UiAction::ApplyLayout),
+                Menu::Ui(UiMenu::ApplyLayout),
             ),
             helped(
                 item(
@@ -4072,12 +4083,16 @@ const SLIDE_MASTER: &[Group] = &[
                 ),
                 "Add a new, empty slide master.",
             ),
-            item(
-                "master.insert_layout",
-                "Insert Layout",
-                Icon::Layout,
-                Large,
-                NotYet("layouts inside a slide master"),
+            helped(
+                item(
+                    "master.insert_layout",
+                    "Insert Layout",
+                    Icon::Layout,
+                    Large,
+                    Ui(UiAction::InsertLayout),
+                ),
+                "Add a layout under the selected master: it draws on top of the master and \
+                 holds its own placeholders.",
             ),
             item(
                 "master.delete",
@@ -4099,6 +4114,13 @@ const SLIDE_MASTER: &[Group] = &[
                 Icon::Lock,
                 Small,
                 Ui(UiAction::PreserveMaster),
+            ),
+            item(
+                "master.duplicate_layout",
+                "Duplicate Layout",
+                Icon::Copy,
+                Small,
+                Ui(UiAction::DuplicateLayout),
             ),
         ],
     },

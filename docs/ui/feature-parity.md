@@ -14,7 +14,7 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 11 | 2 | 0 | 2 |
-| Structure: scenes, slides, masters | 17 | 2 | 0 | 0 |
+| Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **214** | **26** | **5** | **12** |
+| **Total** | **216** | **24** | **5** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -60,8 +60,8 @@ Counted from the tables below; recount when a row changes.
 | New slide from layout, Basic Layouts gallery | `slide.add_from_layout` | ✅ | — |
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
-| Apply layout; reset slide to layout | `slide.set_master`; `slide.reset_to_master` (Reset in the Course Map ribbon and Reset slide in the navigator menu: clears the slide background override and restores frame and formatting for base objects sharing a master object's id — filled placeholders included — keeping their content; disabled with no master) | 🟡 layouts ⛔ | M41, M64, M88 |
-| Slide masters and layouts (insert, rename, delete) | `master.*`; layouts are masters whose `master` names a top-level parent (`master.add_layout`, `master.duplicate_layout`, `master.update {hide_master_graphics}`; model, play, drawing and publishing done in M88 T1); the masters panel, New Slide menu and ribbon for layouts are not built yet (M88 T3) | 🟡 layouts ⛔ | M41, M88 |
+| Apply layout; reset slide to layout | `slide.set_master`; `slide.reset_to_master` (Reset in the Course Map ribbon and Reset slide in the navigator menu: clears the slide background override and restores frame and formatting for base objects sharing a master object's id — filled placeholders included — keeping their content; disabled with no master). Apply Layout ▾ (Home and Course Map ribbons, **Apply layout** in the navigator right-click menu) lists every master and its layouts and applies to all selected slides; **New Slide ▾** lists them too and `slide.add_with_layout` makes a slide on the chosen one with its title placeholder filled; Reset follows the layout, then the parent | ✅ | M41, M64, M88 |
+| Slide masters and layouts (insert, rename, delete) | `master.*`; layouts are masters whose `master` names a top-level parent (`master.add_layout`, `master.duplicate_layout`, `master.update {hide_master_graphics}`; model, play, drawing and publishing done in M88 T1); the masters panel shows each layout indented under its master (thumbnail drawn over the parent's); Slide Master ribbon **Insert Layout**, **Duplicate Layout**, Rename, Delete, Preserve and Hide Background Graphics (the layout's own flag) act on the selected master or layout; canvas placeholder hints and clicks read the layout and then its parent; PowerPoint import makes one master per used slide master and one layout per used slide layout (M88 T3) | ✅ | M41, M88 |
 | Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | `master.update` `{preserve}` (Slide Master ribbon toggle, lock mark in the masters panel, **Delete unused masters** asking first with the count); `master.set_title_placeholder` (Title checkbox); `master.add_placeholder` (Insert Placeholder ▾ Text, Picture, Media, Content); `slide.fill_placeholder` (clicking a dashed hint on a slide fills it with a same-id object at the placeholder's frame — text keeps its formatting, a title is prefilled with the slide's title, content offers text or picture; placeholders never draw or play on a slide) | ✅ | M41 |
 | Hide background graphics | `slide.update` `{hide_master_graphics}`: Design › Background checkbox and the Slide inspector's Hide background graphics checkbox (both disabled with a reason when the slide has no master); the master's objects and the master triggers that use them leave the slide, its background still applies (`docs/spec/triggers.md` › Slide masters); PowerPoint `showMasterSp="0"` imports as hiding | ✅ | M41 |

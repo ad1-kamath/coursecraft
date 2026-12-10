@@ -1464,17 +1464,9 @@ pub(super) fn draw_placeholder_hints(
     if editor.selection.layer.is_some() {
         return;
     }
-    if slide.hide_master_graphics {
-        return;
-    }
-    let Some(master) = slide
-        .master
-        .as_deref()
-        .and_then(|id| editor.session.course.master(id))
-    else {
-        return;
-    };
-    for object in &master.objects {
+    // The slide's layout and its parent master (a layout's placeholder replaces the
+    // parent's of the same id); nothing when the slide hides master graphics.
+    for object in editor.session.course.slide_placeholders(slide) {
         let Some(kind) = object.placeholder else {
             continue;
         };
@@ -1507,18 +1499,14 @@ pub(super) fn draw_placeholder_choice(editor: &mut Editor, ui: &Ui) {
             .course
             .play_slide(&choice.slide)
             .is_some_and(|slide| {
-                !slide.hide_master_graphics
-                    && editor.selection.layer.is_none()
+                editor.selection.layer.is_none()
                     && slide.object(&choice.placeholder).is_none()
-                    && slide
-                        .master
-                        .as_deref()
-                        .and_then(|id| editor.session.course.master(id))
-                        .is_some_and(|master| {
-                            master.objects.iter().any(|object| {
-                                object.id == choice.placeholder && object.is_placeholder()
-                            })
-                        })
+                    && editor
+                        .session
+                        .course
+                        .slide_placeholders(slide)
+                        .iter()
+                        .any(|object| object.id == choice.placeholder)
             });
     if !still_open {
         editor.ui.placeholder_choice = None;

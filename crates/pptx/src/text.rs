@@ -689,6 +689,7 @@ fn resolve_run_link(r_pr: &XmlNode, links: TextLinkContext<'_>) -> Option<Link> 
 /// a hidden slide with `<p:sld show="0">`) and record one report line per link.
 pub(crate) fn drop_links_to_unimported_slides(
     slides: &mut [Slide],
+    masters: &mut [Slide],
     report_items: &mut Vec<ReportItem>,
 ) {
     let imported_ids: HashSet<String> = slides.iter().map(|s| s.id.clone()).collect();
@@ -724,7 +725,7 @@ pub(crate) fn drop_links_to_unimported_slides(
             }
         }
     };
-    for slide in slides {
+    for slide in slides.iter_mut().chain(masters.iter_mut()) {
         let slide_num = slide
             .id
             .strip_prefix("slide")

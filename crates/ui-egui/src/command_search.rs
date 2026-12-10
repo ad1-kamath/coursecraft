@@ -215,6 +215,7 @@ fn should_skip_ribbon_action(action: Action) -> bool {
     match action {
         Action::Ui(
             UiAction::Arrange
+            | UiAction::ApplyLayout
             | UiAction::MorePanels
             | UiAction::Gallery(_)
             | UiAction::Context(

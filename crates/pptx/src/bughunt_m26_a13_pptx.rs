@@ -294,7 +294,17 @@ fn a13_5_master_and_layout_inheritance_cascade() {
         slide.background.as_ref().map(|c| c.0.as_str()),
         Some("#223344")
     );
-    assert!(slide.objects.len() >= 2, "expected master logo + title");
+    // M88: the master's logo is a shared master object, not a copy on every slide.
+    assert!(!slide.objects.is_empty(), "expected the title");
+    let master_id = slide.master.as_deref().expect("slide names its layout");
+    assert!(imp.course.is_layout(master_id), "the used layout is kept");
+    let drawn: Vec<_> = imp
+        .course
+        .master_chain(master_id)
+        .iter()
+        .flat_map(|m| m.objects.iter())
+        .collect();
+    assert!(!drawn.is_empty(), "expected the master logo");
 }
 
 #[test]
@@ -698,17 +708,19 @@ fn show_master_sp_zero_maps_to_hide_master_graphics() {
     let slides = &imp.course.scenes[0].slides;
     assert!(slides[0].hide_master_graphics, "showMasterSp=0 hides");
     assert!(!slides[1].hide_master_graphics);
-    let names = |slide: &coursecraft_course::Slide| {
-        slide
-            .objects
+    // M88: master shapes live on the master chain; the hiding slide keeps the link and
+    // its hide flag, so neither slide carries a copy.
+    let chain_names = |slide: &coursecraft_course::Slide| {
+        imp.course
+            .master_chain(slide.master.as_deref().unwrap_or_default())
             .iter()
-            .map(|o| o.name.clone())
+            .flat_map(|m| m.objects.iter().map(|o| o.name.clone()))
             .collect::<Vec<_>>()
     };
     assert!(
-        !names(&slides[0]).iter().any(|n| n == "MasterLogo"),
-        "the hiding slide takes no master shapes: {:?}",
-        names(&slides[0])
+        !slides[0].objects.iter().any(|o| o.name == "MasterLogo")
+            && !slides[1].objects.iter().any(|o| o.name == "MasterLogo")
     );
-    assert!(names(&slides[1]).iter().any(|n| n == "MasterLogo"));
+    assert!(chain_names(&slides[1]).iter().any(|n| n == "MasterLogo"));
+    assert!(chain_names(&slides[0]).iter().any(|n| n == "MasterLogo"));
 }

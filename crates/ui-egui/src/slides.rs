@@ -99,10 +99,17 @@ fn thumbnail_fingerprint(course: &Course, slide: &Slide, course_visual_fp: u64) 
             h.write_u64(bank.slides.len() as u64);
         }
     }
-    if let Some(master) = slide.master.as_deref().and_then(|id| course.master(id)) {
+    // The whole chain: a layout and its parent both draw under the slide, and the layout's
+    // hide flag decides whether the parent does.
+    for master in slide
+        .master
+        .as_deref()
+        .map_or_else(Vec::new, |id| course.master_chain(id))
+    {
         fnv_hash_json!(h, 16, &master.background);
         fnv_hash_json!(h, 17, &master.objects);
         fnv_hash_json!(h, 18, &master.background_fill);
+        fnv_hash_json!(h, 21, &master.hide_master_graphics);
     }
     h.finish()
 }
@@ -195,6 +202,11 @@ impl ThumbnailCache {
             && let Some(changed_id) = last_changed_slide
             && slide.id != changed_id
             && slide.master.as_deref() != Some(changed_id)
+            && !slide
+                .master
+                .as_deref()
+                .and_then(|id| course.layout_parent(course.master(id)?))
+                .is_some_and(|parent| parent.id == changed_id)
             && let Some(entry) = self.entries.get_mut(&slide.id)
             && entry.verified_revision == revision.wrapping_sub(1)
         {
@@ -278,8 +290,102 @@ struct BankSummary {
 struct NavigatorData {
     scenes: Vec<SceneSummary>,
     bank_menu: Vec<(String, String)>,
+    layout_menu: Vec<LayoutGroup>,
     banks: Vec<BankSummary>,
     total_course_slides: usize,
+}
+
+/// One top-level master and its layouts, as `(id, title)`: the unit of the New Slide and
+/// Apply Layout menus.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct LayoutGroup {
+    pub(crate) master: (String, String),
+    pub(crate) layouts: Vec<(String, String)>,
+}
+
+/// The course's masters with their layouts, in `masters` order (nothing when it has none).
+pub(crate) fn layout_groups(course: &Course) -> Vec<LayoutGroup> {
+    course
+        .masters
+        .iter()
+        .filter(|m| !course.is_layout(&m.id))
+        .map(|m| LayoutGroup {
+            master: (m.id.clone(), m.title.clone()),
+            layouts: course
+                .layouts_of(&m.id)
+                .map(|l| (l.id.clone(), l.title.clone()))
+                .collect(),
+        })
+        .collect()
+}
+
+/// Draw the master and layout choices (a master without layouts is one entry; one with
+/// layouts gets a heading, itself first, then each layout) and return the id picked.
+/// `current` is the one drawn selected.
+pub(crate) fn show_layout_choices(
+    ui: &mut Ui,
+    groups: &[LayoutGroup],
+    current: Option<&str>,
+) -> Option<String> {
+    let mut picked = None;
+    for group in groups {
+        let (id, title) = &group.master;
+        if group.layouts.is_empty() {
+            if ui.selectable_label(current == Some(id), title).clicked() {
+                picked = Some(id.clone());
+                ui.close();
+            }
+            continue;
+        }
+        ui.label(coursecraft_render::small(title).strong());
+        if ui
+            .selectable_label(current == Some(id), crate::tl!("Master"))
+            .clicked()
+        {
+            picked = Some(id.clone());
+            ui.close();
+        }
+        for (layout_id, layout_title) in &group.layouts {
+            if ui
+                .selectable_label(current == Some(layout_id.as_str()), layout_title)
+                .clicked()
+            {
+                picked = Some(layout_id.clone());
+                ui.close();
+            }
+        }
+    }
+    picked
+}
+
+/// Apply Layout ▾: choose a master or layout for the selected slides (`slide.set_master`).
+pub(crate) fn show_apply_layout_menu(ui: &mut Ui, editor: &mut Editor) {
+    let groups = layout_groups(&editor.session.course);
+    let current = editor
+        .session
+        .course
+        .play_slide(&editor.selection.slide)
+        .and_then(|slide| slide.master.clone());
+    if let Some(layout) = show_layout_choices(ui, &groups, current.as_deref()) {
+        apply_layout(editor, &layout);
+    }
+}
+
+/// Give the selected slides master or layout `layout`.
+pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
+    let slides: Vec<String> = editor
+        .selection
+        .slide_ids()
+        .into_iter()
+        .filter(|id| editor.session.course.play_slide(id).is_some())
+        .collect();
+    if !slides.is_empty() {
+        editor.ui.hover_preview.clear();
+        editor.run(
+            "slide.set_master",
+            serde_json::json!({ "slides": slides, "master": layout }),
+        );
+    }
 }
 
 /// Revision-cached summary of scenes, slides, and question banks for the navigator,
@@ -356,6 +462,7 @@ impl NavigatorIndex {
             self.data = Arc::new(NavigatorData {
                 scenes,
                 bank_menu,
+                layout_menu: layout_groups(course),
                 banks,
                 total_course_slides,
             });
@@ -467,6 +574,7 @@ enum SlideMenuAction {
     PreviewSelected,
     DuplicateSelected,
     MoveSelected { up: bool },
+    ApplyLayout { slide: String, layout: String },
 }
 
 enum SlideClick {
@@ -1031,6 +1139,67 @@ fn wheel_travel(ui: &Ui) -> f32 {
     })
 }
 
+/// A master row's thumbnail and title rectangles: a layout is indented under its master and
+/// its thumbnail is narrower (16:9 still).
+fn master_row_rects(origin: egui::Pos2, size: egui::Vec2, is_layout: bool) -> (Rect, Rect) {
+    let (min, width) = if is_layout {
+        (
+            pos2(origin.x + LAYOUT_INDENT, origin.y),
+            (size.x - LAYOUT_INDENT).max(48.0),
+        )
+    } else {
+        (origin, size.x)
+    };
+    let height = if is_layout {
+        (width * 9.0 / 16.0).round()
+    } else {
+        size.y
+    };
+    let thumb = Rect::from_min_size(min, vec2(width, height));
+    let title = Rect::from_min_size(
+        pos2(min.x, thumb.max.y + TITLE_GAP),
+        vec2(width, TITLE_HEIGHT),
+    );
+    (thumb, title)
+}
+
+/// The accessible name of a master or layout thumbnail.
+fn master_row_label(title: &str, is_layout: bool) -> String {
+    if is_layout {
+        craft_i18n::fmt(crate::tl!("Layout {title}"), &[("title", title)])
+    } else {
+        craft_i18n::fmt(crate::tl!("Master {title}"), &[("title", title)])
+    }
+}
+
+/// The ⋯ menu of a master or layout row in the masters panel.
+fn master_options_menu(
+    ui: &mut Ui,
+    master_id: &str,
+    is_layout: bool,
+    rename: &mut Option<String>,
+    layout_action: &mut Option<(&'static str, String)>,
+    delete: &mut Option<String>,
+) {
+    if ui.button(crate::tl!("Rename")).clicked() {
+        *rename = Some(master_id.to_owned());
+        ui.close();
+    }
+    if is_layout {
+        if ui.button(crate::tl!("Duplicate layout")).clicked() {
+            *layout_action = Some(("master.duplicate_layout", master_id.to_owned()));
+            ui.close();
+        }
+    } else if ui.button(crate::tl!("Insert layout")).clicked() {
+        *layout_action = Some(("master.add_layout", master_id.to_owned()));
+        ui.close();
+    }
+    if crate::destructive_action_button(ui, crate::tl!("Delete")).clicked() {
+        *delete = Some(master_id.to_owned());
+        ui.close();
+    }
+}
+
 fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
     let p = coursecraft_render::palette(ui.ctx());
 
@@ -1062,6 +1231,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
     let mut rename: Option<String> = None;
     let mut delete: Option<String> = None;
     let mut delete_unused = false;
+    let mut layout_action: Option<(&'static str, String)> = None;
 
     let out = ScrollArea::vertical()
         .id_salt("masters_panel_scroll")
@@ -1257,7 +1427,8 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 y += row_height;
             }
 
-            for master_idx in 0..master_count {
+            let master_rows = master_panel_rows(&editor.session.course);
+            for (master_idx, is_layout) in master_rows {
                 let Some((master_id, master_title)) = editor
                     .session
                     .course
@@ -1267,12 +1438,10 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 else {
                     continue;
                 };
-                let thumb_rect = Rect::from_min_size(pos2(thumb_x, y), vec2(thumb_w, thumb_h));
-                let title_rect = Rect::from_min_size(
-                    pos2(thumb_x, thumb_rect.max.y + TITLE_GAP),
-                    vec2(thumb_w, TITLE_HEIGHT),
-                );
+                let (thumb_rect, title_rect) =
+                    master_row_rects(pos2(thumb_x, y), vec2(thumb_w, thumb_h), is_layout);
                 let row_rect = Rect::from_min_max(thumb_rect.min, title_rect.max);
+                let row_height = thumb_rect.height() + TITLE_GAP + TITLE_HEIGHT + ROW_GAP;
                 let renaming = editor
                     .ui
                     .master_rename
@@ -1323,8 +1492,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     ui.scope_id().with("master_thumb").with(&master_id),
                     Sense::click(),
                 );
-                let master_label =
-                    craft_i18n::fmt(crate::tl!("Master {title}"), &[("title", &master_title)]);
+                let master_label = master_row_label(&master_title, is_layout);
                 resp.widget_info(|| {
                     egui::WidgetInfo::selected(
                         egui::Role::Button,
@@ -1446,14 +1614,14 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                         icon_color,
                     );
                     egui::Popup::menu(&more).show(|ui| {
-                        if ui.button(crate::tl!("Rename")).clicked() {
-                            rename = Some(master_id.clone());
-                            ui.close();
-                        }
-                        if crate::destructive_action_button(ui, crate::tl!("Delete")).clicked() {
-                            delete = Some(master_id.clone());
-                            ui.close();
-                        }
+                        master_options_menu(
+                            ui,
+                            &master_id,
+                            is_layout,
+                            &mut rename,
+                            &mut layout_action,
+                            &mut delete,
+                        );
                     });
                 }
 
@@ -1507,12 +1675,76 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
     if let Some(id) = rename {
         start_master_rename(editor, &id);
     }
+    if let Some((command, id)) = layout_action {
+        run_layout_command(editor, command, &id);
+    }
     if let Some(id) = delete {
         request_master_delete(editor, &id);
     }
     if delete_unused {
         editor.ui.pending_delete_unused_masters = true;
     }
+}
+
+/// How a master or layout is named in a closed picker: the title, or `Master › Layout`.
+pub(crate) fn master_display_name(course: &Course, id: &str) -> String {
+    let Some(master) = course.master(id) else {
+        return id.to_owned();
+    };
+    match course.layout_parent(master) {
+        Some(parent) => format!("{} › {}", parent.title, master.title),
+        None => master.title.clone(),
+    }
+}
+
+/// Indent of a layout's thumbnail under its master in the masters panel.
+const LAYOUT_INDENT: f32 = 20.0;
+
+/// The masters panel's rows in display order: each top-level master followed by its layouts,
+/// as `(index into course.masters, is a layout)`. A master whose layout link is invalid (a
+/// missing parent, a deeper chain, a cycle) is a top-level row, so every entry shows once.
+pub(crate) fn master_panel_rows(course: &Course) -> Vec<(usize, bool)> {
+    let mut rows = Vec::with_capacity(course.masters.len());
+    for (idx, master) in course.masters.iter().enumerate() {
+        if course.is_layout(&master.id) {
+            continue;
+        }
+        rows.push((idx, false));
+        for layout in course.layouts_of(&master.id) {
+            if let Some(layout_idx) = course.masters.iter().position(|m| m.id == layout.id) {
+                rows.push((layout_idx, true));
+            }
+        }
+    }
+    rows
+}
+
+/// Insert a layout under master `id` (`master.add_layout`) or copy layout `id`
+/// (`master.duplicate_layout`), and select the new layout.
+pub(crate) fn run_layout_command(editor: &mut Editor, command: &str, id: &str) {
+    let params = if command == "master.duplicate_layout" {
+        serde_json::json!({ "layout": id })
+    } else {
+        serde_json::json!({ "master": id })
+    };
+    if let Some(result) = editor.run(command, params)
+        && let Some(new_id) = result.get("id").and_then(Json::as_str)
+    {
+        editor.selection.slide = new_id.to_owned();
+        editor.selection.layer = None;
+        editor.selection.clear_objects();
+    }
+}
+
+/// The master a layout or master edit acts on: the selected master, or for Insert Layout the
+/// top-level master of the selected layout.
+pub(crate) fn selected_top_level_master(course: &Course, selected: &str) -> Option<String> {
+    let master = course.master(selected)?;
+    Some(
+        course
+            .layout_parent(master)
+            .map_or_else(|| master.id.clone(), |parent| parent.id.clone()),
+    )
 }
 
 pub(crate) fn start_master_rename(editor: &mut Editor, master_id: &str) {
@@ -1665,11 +1897,22 @@ pub(crate) fn unused_master_count(course: &Course) -> usize {
     course.unused_master_ids().len()
 }
 
+/// Slides and templates that use master `master_id` or, when it is a top-level master, one
+/// of its layouts (deleting the master deletes its layouts too).
 fn slides_using_master(course: &Course, master_id: &str) -> usize {
+    let layouts: Vec<&str> = course
+        .layouts_of(master_id)
+        .map(|layout| layout.id.as_str())
+        .collect();
     course
         .slides()
         .chain(course.templates.iter())
-        .filter(|slide| slide.master.as_deref() == Some(master_id))
+        .filter(|slide| {
+            slide
+                .master
+                .as_deref()
+                .is_some_and(|m| m == master_id || layouts.contains(&m))
+        })
         .count()
 }
 
@@ -1807,6 +2050,22 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
             }
             add = Some(("slide.add_from_layout", params));
             ui.close();
+        }
+    }
+
+    let groups = layout_groups(&editor.session.course);
+    if !groups.is_empty() {
+        ui.separator();
+        ui.label(coursecraft_render::small(crate::tl!("Master layouts")).strong());
+        if let Some(layout) = show_layout_choices(ui, &groups, None) {
+            let mut params = serde_json::json!({ "layout": layout });
+            if let Some(ref after) = after {
+                params["after"] = serde_json::json!(after);
+            }
+            if let Some(ref scene) = scene {
+                params["scene"] = serde_json::json!(scene);
+            }
+            add = Some(("slide.add_with_layout", params));
         }
     }
 
@@ -1957,6 +2216,7 @@ fn show_slide_menu_items(
     has_master: bool,
     is_start: bool,
     banks: &[(String, String)],
+    layouts: &[LayoutGroup],
     action_to_run: &mut Option<(&'static str, Json)>,
     slide_action: &mut Option<SlideMenuAction>,
 ) {
@@ -2016,6 +2276,19 @@ fn show_slide_menu_items(
             serde_json::json!({ "slide": slide_id }),
         ));
         ui.close();
+    }
+    if layouts.is_empty() {
+        ui.add_enabled(false, egui::Button::new(crate::tl!("Apply layout")))
+            .on_disabled_hover_text(crate::tl!("This course has no masters"));
+    } else {
+        ui.menu_button(crate::tl!("Apply layout"), |ui| {
+            if let Some(layout) = show_layout_choices(ui, layouts, None) {
+                *slide_action = Some(SlideMenuAction::ApplyLayout {
+                    slide: slide_id.to_owned(),
+                    layout,
+                });
+            }
+        });
     }
     if ui
         .add_enabled(
@@ -2725,6 +2998,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     slide.has_master,
                     slide.is_start,
                     &nav.bank_menu,
+                    &nav.layout_menu,
                     &mut action_to_run,
                     &mut slide_action,
                 );
@@ -2857,6 +3131,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         slide.has_master,
                         slide.is_start,
                         &nav.bank_menu,
+                        &nav.layout_menu,
                         &mut action_to_run,
                         &mut slide_action,
                     );
@@ -2912,6 +3187,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                         slide.has_master,
                         slide.is_start,
                         &nav.bank_menu,
+                        &nav.layout_menu,
                         &mut action_to_run,
                         &mut slide_action,
                     );
@@ -3319,6 +3595,11 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 crate::clipboard::cut(editor);
             }
             SlideMenuAction::DuplicateSelected => editor.duplicate_selected_slides(),
+            SlideMenuAction::ApplyLayout { slide, layout } => {
+                // The menu acts on the whole selection when the slide is part of it.
+                select_slide_for_menu(editor, slide);
+                apply_layout(editor, &layout);
+            }
             SlideMenuAction::MoveSelected { up } => editor.move_selected_slides(up),
             SlideMenuAction::Paste => crate::clipboard::paste_private(editor),
             SlideMenuAction::Rename(id) => start_slide_rename(editor, &id),

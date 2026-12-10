@@ -213,13 +213,22 @@ fn pptx_animation_target_id_does_not_leak_to_master_shapes() {
         &[("ppt/slideMasters/slideMaster1.xml", master.as_bytes())],
     );
     let imported = import_pptx(&bytes, "Ids").expect("import_pptx");
-    let objects = &imported.course.scenes[0].slides[0].objects;
+    let slide = &imported.course.scenes[0].slides[0];
+    let objects = &slide.objects;
     let animated: Vec<&str> = objects
         .iter()
         .filter(|o| !o.motion_paths.is_empty())
         .map(|o| o.name.as_str())
         .collect();
-    assert_eq!(objects.len(), 2, "master and slide shape are both imported");
+    // M88: the master shape is imported once, on the slide's master, not copied on the slide.
+    assert_eq!(objects.len(), 1, "the slide keeps only its own shape");
+    let master_id = slide.master.as_deref().expect("slide names its master");
+    let master = imported.course.master(master_id).expect("master imported");
+    assert!(master.objects.iter().any(|o| o.name == "MasterBox"));
+    assert!(
+        master.objects.iter().all(|o| o.motion_paths.is_empty()),
+        "the master shape does not animate"
+    );
     assert_eq!(animated, vec!["SlideBox"], "only the slide shape animates");
 }
 

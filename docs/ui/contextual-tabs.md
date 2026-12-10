@@ -293,16 +293,17 @@ Master View keeps the bottom Triggers and States panels: they edit the master's 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Edit Master | Insert Slide Master | L | `master.add` | ✅ wired |
-| | Insert Layout | L | `master.add` `{layout}` | ⛔ masters have no layouts yet; drawn disabled |
+| | Insert Layout | L | `master.add_layout` `{master}` | ✅ adds an empty layout under the selected master (under its master when a layout is selected) and selects it; one undo step |
+| | Duplicate Layout | S | `master.duplicate_layout` `{layout}` | ✅ copies the selected layout under the same master and selects the copy; disabled with "Select a layout first" on a master |
 | | Delete | S | `master.delete` | ✅ wired, asks first when slides use the master |
-| | Rename | S | `ui:rename` | ✅ wired, renames in the masters panel |
+| | Rename | S | `ui:rename` | ✅ wired, renames a master or a layout in the masters panel |
 | | Preserve | T | `master.update` `{preserve}` | ✅ toggle, pressed while the master is preserved; a lock mark on preserved masters in the masters panel, whose **Delete unused masters** action (asking first, with the count) keeps them |
 | Master Layout | Insert Placeholder | LS | `master.add_placeholder` `{kind}` | ✅ ▾ Text, Picture, Media, Content (the button itself inserts Content); the placeholder draws dashed with its kind label in Master View |
 | | Title | K | `master.set_title_placeholder` `{enabled}` | ✅ checkbox, pressed while the master has a title placeholder; unticking removes it |
 | Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery |
 | | Colours / Fonts | SS | as Design | as Design |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (use the Slide inspector) |
-| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ wired to the same toggle as Design › Background; disabled in Master View itself ("Hide background graphics on a slide, not in Master View"), since the flag belongs to a slide using the master |
+| | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}`; in Master View `master.update` `{hide_master_graphics}` | ✅ outside Master View the same toggle as Design › Background; in Master View it is the selected layout's own flag (pressed while the layout hides its master's objects), disabled on a master with "Select a layout: a master has no master graphics to hide" |
 | Close | Close Master View | L | `ui:view.slide` | ✅ wired |
 
 ## Feedback Layouts tab

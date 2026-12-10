@@ -351,7 +351,19 @@ fn reset_slide_available(editor: &Editor) -> Result<(), &'static str> {
 /// outside Master View and state editing.
 fn hide_master_graphics_available(editor: &Editor) -> Result<(), &'static str> {
     if editor.ui.master_view {
-        Err("Hide background graphics on a slide, not in Master View")
+        // In Master View the flag belongs to a layout: it hides the layout's master graphics.
+        if editor.session.course.is_layout(&editor.selection.slide) {
+            Ok(())
+        } else if editor
+            .session
+            .course
+            .master(&editor.selection.slide)
+            .is_some()
+        {
+            Err("Select a layout: a master has no master graphics to hide")
+        } else {
+            Err("Select a slide master first")
+        }
     } else if editor.ui.editing_state.is_some() {
         Err(STATE)
     } else if let Some(slide) = editor.session.course.play_slide(&editor.selection.slide) {
@@ -360,6 +372,36 @@ fn hide_master_graphics_available(editor: &Editor) -> Result<(), &'static str> {
             Some(_) => Err("This slide's master does not exist"),
             None => Err("This slide has no master"),
         }
+    } else {
+        Err("Select a slide first")
+    }
+}
+
+/// Duplicate Layout needs a layout selected in Master View.
+fn layout_edit_available(editor: &Editor) -> Result<(), &'static str> {
+    master_edit_available(editor)?;
+    if editor.session.course.is_layout(&editor.selection.slide) {
+        Ok(())
+    } else {
+        Err("Select a layout first")
+    }
+}
+
+/// Apply Layout needs a slide of the course and a master to apply.
+fn apply_layout_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if editor.ui.editing_state.is_some() {
+        Err(STATE)
+    } else if editor.session.course.masters.is_empty() {
+        Err("This course has no masters")
+    } else if editor
+        .session
+        .course
+        .play_slide(&editor.selection.slide)
+        .is_some()
+    {
+        Ok(())
     } else {
         Err("Select a slide first")
     }
@@ -722,7 +764,11 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::PreserveMaster | UiAction::MasterTitle | UiAction::InsertPlaceholder(_) => {
             master_edit_available(editor)
         }
-        UiAction::DeleteMaster | UiAction::RenameMaster => master_edit_available(editor),
+        UiAction::DeleteMaster | UiAction::RenameMaster | UiAction::InsertLayout => {
+            master_edit_available(editor)
+        }
+        UiAction::DuplicateLayout => layout_edit_available(editor),
+        UiAction::ApplyLayout => apply_layout_available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
         UiAction::Panel(panel)
             if crate::panels::family(panel) == crate::panels::Family::Settings =>
@@ -836,6 +882,18 @@ fn run_ui(
         UiAction::ResetSlideToMaster => {
             let slide = editor.selection.slide.clone();
             editor.run("slide.reset_to_master", json!({ "slide": slide }));
+        }
+        UiAction::HideMasterGraphics if editor.ui.master_view => {
+            let id = editor.selection.slide.clone();
+            let hide = editor
+                .session
+                .course
+                .master(&id)
+                .is_some_and(|layout| !layout.hide_master_graphics);
+            editor.run(
+                "master.update",
+                json!({ "master": id, "hide_master_graphics": hide }),
+            );
         }
         UiAction::HideMasterGraphics => {
             let slide_id = editor.selection.slide.clone();
@@ -1087,6 +1145,21 @@ fn run_ui(
             );
         }
         UiAction::InsertMaster => editor.create_master(),
+        UiAction::InsertLayout => {
+            // Under the selected master; for a selected layout, under its master.
+            if let Some(master) = crate::slides::selected_top_level_master(
+                &editor.session.course,
+                &editor.selection.slide,
+            ) {
+                crate::slides::run_layout_command(editor, "master.add_layout", &master);
+            }
+        }
+        UiAction::DuplicateLayout => {
+            let id = editor.selection.slide.clone();
+            crate::slides::run_layout_command(editor, "master.duplicate_layout", &id);
+        }
+        // The control only opens its menu.
+        UiAction::ApplyLayout => {}
         UiAction::DeleteMaster => {
             let id = editor.selection.slide.clone();
             crate::slides::request_master_delete(editor, &id);
@@ -1146,6 +1219,13 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::StartSection => {
             crate::slides::slide_is_scene_start(&editor.session.course, &editor.selection.slide)
         }
+        UiAction::HideMasterGraphics if editor.ui.master_view => editor
+            .session
+            .course
+            .master(&editor.selection.slide)
+            .is_some_and(|layout| {
+                layout.hide_master_graphics && editor.session.course.is_layout(&layout.id)
+            }),
         UiAction::HideMasterGraphics => {
             !editor.ui.master_view
                 && editor
@@ -2082,6 +2162,7 @@ fn control(
         item.action,
         Action::Ui(
             UiAction::Arrange
+                | UiAction::ApplyLayout
                 | UiAction::MorePanels
                 | UiAction::Shape
                 | UiAction::Caption
@@ -2715,6 +2796,7 @@ fn menu(
             }
         }
         Menu::Ui(UiMenu::NewSlide) => crate::slides::show_new_slide_popup(ui, editor),
+        Menu::Ui(UiMenu::ApplyLayout) => crate::slides::show_apply_layout_menu(ui, editor),
         Menu::Ui(UiMenu::Preview) => crate::menu::show_preview_menu_items(editor, ui, requests),
         Menu::Ui(UiMenu::Shapes) => shapes_menu_category(editor, ui, None),
         Menu::Ui(UiMenu::Callouts) => shapes_menu_category(

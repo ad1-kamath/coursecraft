@@ -448,8 +448,7 @@ pub(super) fn show_slide_tab(
                 .and_then(|slide| slide.master.clone());
             let selected_label = current
                 .as_deref()
-                .and_then(|id| editor.session.course.master(id))
-                .map(|master| master.title.clone())
+                .map(|id| crate::slides::master_display_name(&editor.session.course, id))
                 .unwrap_or_else(|| "None".to_owned());
             let mut set_to: Option<Option<String>> = None;
             let mut hovered_master: Option<Option<String>> = None;
@@ -466,10 +465,21 @@ pub(super) fn show_slide_tab(
                             set_to = Some(None);
                             ui.close();
                         }
-                        for master in &masters {
+                        for (master_idx, is_layout) in
+                            crate::slides::master_panel_rows(&editor.session.course)
+                        {
+                            let Some(master) = masters.get(master_idx) else {
+                                continue;
+                            };
+                            // A layout reads indented under its master.
+                            let label = if is_layout {
+                                format!("    {}", master.title)
+                            } else {
+                                master.title.clone()
+                            };
                             let resp = ui.selectable_label(
                                 current.as_deref() == Some(master.id.as_str()),
-                                &master.title,
+                                label,
                             );
                             if resp.hovered() {
                                 hovered_master = Some(Some(master.id.clone()));

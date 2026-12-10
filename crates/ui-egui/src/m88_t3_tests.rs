@@ -1,0 +1,357 @@
+//! M88 T3: layouts in the editor: the masters panel, the Slide Master ribbon, New Slide and
+//! Apply Layout, and the canvas placeholder hints through a layout.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::ribbon::spec::UiAction;
+use crate::slides::{layout_groups, master_panel_rows, selected_top_level_master};
+use crate::test_harness::TestHarness;
+use coursecraft_course::{Course, PlaceholderKind};
+use egui::pos2;
+use serde_json::json;
+
+/// Master `m1` (a text placeholder `ph_parent`) with layouts `l1` ("Title only", own
+/// placeholder `ph_layout`) and `l2` ("Plain"), a second master `m2` with no layouts, and
+/// slides `s1` on `l1`, `s2` on `l2`, `s3` on `m2`.
+fn course() -> Course {
+    serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m88-t3",
+        "title": "Layouts",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [
+            { "id": "m1", "title": "Master One", "objects": [
+                { "id": "ph_parent", "placeholder": "text",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 30, "color": "#00AA00" } },
+                  "frame": { "x": 100, "y": 400, "w": 400, "h": 100 } },
+                { "id": "bar", "kind": { "type": "text", "text": "Parent bar" },
+                  "frame": { "x": 0, "y": 0, "w": 200, "h": 40 } }
+            ] },
+            { "id": "l1", "title": "Title only", "master": "m1", "objects": [
+                { "id": "ph_layout", "placeholder": "title",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 40, "color": "#AA0000" } },
+                  "frame": { "x": 100, "y": 100, "w": 600, "h": 120 } }
+            ] },
+            { "id": "l2", "title": "Plain", "master": "m1", "objects": [] },
+            { "id": "m2", "title": "Master Two", "objects": [] }
+        ],
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [
+            { "id": "s1", "title": "One", "master": "l1", "objects": [] },
+            { "id": "s2", "title": "Two", "master": "l2", "objects": [] },
+            { "id": "s3", "title": "Three", "master": "m2", "objects": [] }
+        ] }]
+    }))
+    .expect("valid course")
+}
+
+fn harness() -> TestHarness {
+    let mut h = TestHarness::new_with_size(course(), (1600.0, 1000.0));
+    h.editor.ui.ribbon.visible = true;
+    h.idle_frame();
+    h
+}
+
+fn slide_point(h: &TestHarness, x: f32, y: f32) -> egui::Pos2 {
+    let rect = h.editor.ui.last_slide_rect.expect("slide rect");
+    pos2(
+        rect.min.x + x * rect.width() / 1280.0,
+        rect.min.y + y * rect.height() / 720.0,
+    )
+}
+
+#[test]
+fn panel_rows_put_each_layout_under_its_master_in_any_stored_order() {
+    let mut c = course();
+    // Store the layouts before their master: the rows still follow the family.
+    let m1 = c.masters.remove(0);
+    c.masters.push(m1);
+    let rows = master_panel_rows(&c);
+    let ids: Vec<(&str, bool)> = rows
+        .iter()
+        .map(|(i, layout)| (c.masters[*i].id.as_str(), *layout))
+        .collect();
+    assert_eq!(
+        ids,
+        [("m2", false), ("m1", false), ("l1", true), ("l2", true)]
+    );
+    // A layout whose parent is missing is a top-level row, shown once.
+    let mut c = course();
+    c.masters.remove(0);
+    let rows = master_panel_rows(&c);
+    assert_eq!(rows.len(), c.masters.len());
+    assert!(rows.iter().all(|(_, layout)| !layout));
+}
+
+#[test]
+fn layout_groups_list_masters_with_their_layouts() {
+    let groups = layout_groups(&course());
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].master.0, "m1");
+    assert_eq!(
+        groups[0].layouts,
+        [
+            ("l1".to_owned(), "Title only".to_owned()),
+            ("l2".to_owned(), "Plain".to_owned())
+        ]
+    );
+    assert!(groups[1].layouts.is_empty());
+    let c = course();
+    assert_eq!(selected_top_level_master(&c, "l2").as_deref(), Some("m1"));
+    assert_eq!(selected_top_level_master(&c, "m2").as_deref(), Some("m2"));
+    assert_eq!(selected_top_level_master(&c, "s1"), None);
+}
+
+#[test]
+fn masters_panel_draws_layouts_under_their_master() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.idle_frame();
+    let master = h.find_text("Master One").expect("master title");
+    let layout = h.find_text("Title only").expect("layout title");
+    assert!(layout.y > master.y, "the layout sits below its master");
+    assert!(
+        layout.x > master.x,
+        "the layout is indented under its master"
+    );
+}
+
+#[test]
+fn insert_layout_adds_under_the_master_and_selects_it_in_one_undo_step() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.editor.selection.slide = "l1".into();
+    h.idle_frame();
+    assert!(crate::ribbon::ui_available(&h.editor, UiAction::InsertLayout).is_ok());
+    let before = h.editor.session.course.clone();
+    let button = h
+        .find_text("Insert\nLayout")
+        .or_else(|| h.find_text("Insert Layout"));
+    h.click_at(button.expect("Insert Layout button"));
+    h.idle_frame();
+    let course = &h.editor.session.course;
+    assert_eq!(
+        course.layouts_of("m1").count(),
+        3,
+        "added under the layout's master"
+    );
+    let new_id = h.editor.selection.slide.clone();
+    assert!(course.is_layout(&new_id));
+    assert!(!before.masters.iter().any(|m| m.id == new_id));
+    h.editor.run("edit.undo", json!({}));
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn duplicate_layout_needs_a_layout_and_copies_it() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+    assert_eq!(
+        crate::ribbon::ui_available(&h.editor, UiAction::DuplicateLayout),
+        Err("Select a layout first")
+    );
+    h.editor.selection.slide = "l1".into();
+    h.idle_frame();
+    assert!(crate::ribbon::ui_available(&h.editor, UiAction::DuplicateLayout).is_ok());
+    crate::slides::run_layout_command(&mut h.editor, "master.duplicate_layout", "l1");
+    let copy = h.editor.selection.slide.clone();
+    assert_ne!(copy, "l1");
+    let c = &h.editor.session.course;
+    assert!(c.is_layout(&copy));
+    assert_eq!(c.master(&copy).unwrap().objects.len(), 1);
+}
+
+#[test]
+fn hide_background_graphics_in_master_view_belongs_to_the_layout() {
+    let mut h = harness();
+    h.editor.enter_master_view();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+    assert!(crate::ribbon::ui_available(&h.editor, UiAction::HideMasterGraphics).is_err());
+    h.editor.selection.slide = "l1".into();
+    h.idle_frame();
+    assert!(crate::ribbon::ui_available(&h.editor, UiAction::HideMasterGraphics).is_ok());
+    let button = h
+        .find_text("Hide Background\nGraphics")
+        .or_else(|| h.find_text("Hide Background Graphics"))
+        .expect("Hide Background Graphics");
+    h.click_at(button);
+    h.idle_frame();
+    assert!(
+        h.editor
+            .session
+            .course
+            .master("l1")
+            .unwrap()
+            .hide_master_graphics
+    );
+    assert!(
+        !h.editor
+            .session
+            .course
+            .master("m1")
+            .unwrap()
+            .hide_master_graphics
+    );
+    // The slide on that layout now draws the layout only.
+    let c = &h.editor.session.course;
+    let s1 = c.slide("s1").unwrap();
+    assert_eq!(c.slide_masters(s1).len(), 1);
+}
+
+#[test]
+fn apply_layout_gives_every_selected_slide_the_layout() {
+    let mut h = harness();
+    h.editor.selection.slide = "s1".into();
+    h.editor.selection.also_slides = vec!["s3".into()];
+    crate::slides::apply_layout(&mut h.editor, "l2");
+    let c = &h.editor.session.course;
+    assert_eq!(c.slide("s1").unwrap().master.as_deref(), Some("l2"));
+    assert_eq!(c.slide("s3").unwrap().master.as_deref(), Some("l2"));
+    assert_eq!(c.slide("s2").unwrap().master.as_deref(), Some("l2"));
+    h.editor.run("edit.undo", json!({}));
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("s3")
+            .unwrap()
+            .master
+            .as_deref(),
+        Some("m2")
+    );
+}
+
+#[test]
+fn apply_layout_is_disabled_without_masters_or_in_master_view() {
+    let mut h = harness();
+    assert!(crate::ribbon::ui_available(&h.editor, UiAction::ApplyLayout).is_ok());
+    h.editor.enter_master_view();
+    assert!(crate::ribbon::ui_available(&h.editor, UiAction::ApplyLayout).is_err());
+    h.editor.leave_master_view();
+    let ids: Vec<String> = h
+        .editor
+        .session
+        .course
+        .masters
+        .iter()
+        .map(|m| m.id.clone())
+        .collect();
+    for slide in ["s1", "s2", "s3"] {
+        h.editor.run(
+            "slide.set_master",
+            json!({ "slides": [slide], "master": null }),
+        );
+    }
+    for id in ids.iter().rev() {
+        h.editor.run("master.delete", json!({ "master": id }));
+    }
+    assert!(h.editor.session.course.masters.is_empty());
+    assert_eq!(
+        crate::ribbon::ui_available(&h.editor, UiAction::ApplyLayout),
+        Err("This course has no masters")
+    );
+}
+
+#[test]
+fn placeholder_hints_and_clicks_reach_the_layout_and_its_parent() {
+    let mut h = harness();
+    h.editor.selection.slide = "s1".into();
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text("Click to add title").is_some(),
+        "the layout's title placeholder hint"
+    );
+    assert!(
+        h.find_text("Click to add text").is_some(),
+        "the parent master's text placeholder hint through the layout"
+    );
+    // Clicking the parent's hint fills it on the slide.
+    h.click_at(slide_point(&h, 300.0, 450.0));
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    assert!(
+        slide.object("ph_parent").is_some(),
+        "filled from the parent"
+    );
+    // Clicking the layout's title hint fills the title.
+    h.click_at(slide_point(&h, 300.0, 160.0));
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    let title = slide.object("ph_layout").expect("filled from the layout").0;
+    assert_eq!(title.placeholder, None);
+    // A layout that hides master graphics shows no parent hint.
+    h.editor.run(
+        "master.update",
+        json!({ "master": "l2", "hide_master_graphics": true }),
+    );
+    h.editor.selection.slide = "s2".into();
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.find_text("Click to add text").is_none());
+}
+
+#[test]
+fn new_slide_from_a_layout_fills_the_title_and_selects_the_slide() {
+    let mut h = harness();
+    h.editor.selection.slide = "s1".into();
+    let result = h
+        .editor
+        .run(
+            "slide.add_with_layout",
+            json!({ "layout": "l1", "after": "s1" }),
+        )
+        .expect("add");
+    let id = result["id"].as_str().unwrap().to_owned();
+    assert_eq!(h.editor.selection.slide, id);
+    let slide = h.editor.session.course.slide(&id).unwrap();
+    assert_eq!(slide.master.as_deref(), Some("l1"));
+    let (title, _) = slide.object("ph_layout").expect("title placeholder filled");
+    assert!(title.placeholder.is_none());
+    assert_eq!(PlaceholderKind::Title.id(), "title");
+}
+
+#[test]
+fn delete_dialog_counts_slides_on_the_layouts_of_the_master() {
+    let c = course();
+    // m1 has no slide of its own, but two use its layouts: deleting it asks first.
+    let mut h = TestHarness::new_with_size(c, (1600.0, 1000.0));
+    h.idle_frame();
+    crate::slides::request_master_delete(&mut h.editor, "m1");
+    assert_eq!(h.editor.ui.pending_delete_master.as_deref(), Some("m1"));
+}
+
+#[test]
+fn thumbnail_of_a_slide_on_a_layout_follows_the_parent_master() {
+    let mut h = harness();
+    h.idle_frame();
+    let before = h.editor.ui.thumbnail_cache.len();
+    assert!(before > 0);
+    // Changing only the parent master's objects must refresh a slide that uses a layout.
+    h.editor.run(
+        "object.add",
+        json!({ "slide": "m1", "id": "extra",
+                "kind": { "type": "text", "text": "Extra" },
+                "frame": { "x": 0, "y": 600, "w": 100, "h": 40 } }),
+    );
+    let course = h.editor.session.course.clone();
+    let revision = h.editor.session.revision;
+    let slide = course.slide("s1").unwrap();
+    let last = h.editor.session.last_changed_slide().map(str::to_owned);
+    let (_, items) =
+        h.editor
+            .ui
+            .thumbnail_cache
+            .get_or_compose(revision, last.as_deref(), &course, slide);
+    assert!(
+        items
+            .iter()
+            .any(|item| format!("{:?}", item.visual).contains("Extra")),
+        "the parent master's new object is in the layout slide's thumbnail"
+    );
+}
