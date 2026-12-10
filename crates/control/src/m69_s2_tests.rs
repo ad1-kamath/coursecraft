@@ -193,3 +193,25 @@ fn m89_t3_app_write_roots_leave_out_the_current_folder() {
     // The headless default (CLI and MCP processes) still has it.
     assert!(crate::default_write_roots(Some(&project)).contains(&cwd));
 }
+
+#[test]
+fn m89_fix_a_bare_project_file_name_keeps_its_own_folder_as_a_root() {
+    let data = scratch("m89-bare-data");
+    let project = std::path::Path::new("deck.ccraft");
+    let roots = crate::scoped_write_roots(Some(project), Some(&data));
+    assert!(
+        check_write_path(std::path::Path::new("deck.ccraft"), &roots).is_ok(),
+        "{roots:?}"
+    );
+    assert!(check_write_path(std::path::Path::new("shot.png"), &roots).is_ok());
+    let elsewhere = std::env::current_dir()
+        .expect("cwd")
+        .ancestors()
+        .last()
+        .expect("a root")
+        .join("coursecraft-m89-outside.png");
+    assert!(check_write_path(&elsewhere, &roots).is_err());
+    // Without a project there is still no working-folder root.
+    let none = crate::scoped_write_roots(None, Some(&data));
+    assert!(!none.contains(&std::env::current_dir().expect("cwd")));
+}

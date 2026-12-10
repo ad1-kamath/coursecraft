@@ -94,6 +94,10 @@ pub fn scoped_write_roots(project_path: Option<&Path>, data_dir: Option<&Path>) 
             roots.push(path.to_path_buf());
         } else if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             roots.push(parent.to_path_buf());
+        } else if let Ok(cwd) = std::env::current_dir() {
+            // A bare file name (`deck.ccraft`) is in the working folder, which is then
+            // the project's own folder.
+            roots.push(cwd);
         }
     }
     if let Some(dir) = data_dir {
