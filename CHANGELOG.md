@@ -2,7 +2,15 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.10.0
+
+Course structure, masters and questions: start sections, reset slide to master, placeholders and hidden background graphics, feedback layouts, swipe navigation, custom mouse cursors, numeric and word bank questions, a question form view with scoring by choice, pictures and media in questions, and converting any slide into a graded question. Also deeper animation and timeline tools, preview device sizes and AI authoring tools, and YouTube and Vimeo embeds playing again. Thanks to yudark for the video embed and object state reports.
+
+**Downloads**
+- macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
+- Windows: `-windows-x64-setup.exe` to install, or `-windows-x64-portable.zip` to run without installing. On a Windows PC with an Arm processor, use `-windows-arm64-setup.exe` or `-windows-arm64-portable.zip` instead: they run natively.
+- Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
+- `SHA256SUMS.txt` to check your download.
 
 **Editor and player**
 - Media in questions: in the question form, give any answer a picture (**Add picture…** in the new Picture column; multiple choice, multiple response, true/false and likert) that the player draws beside the answer text — or on its own for a picture-only answer — with its alt text read by screen readers together with the answer; **Insert › Media ▾** (Picture, Video) and **Audio ▾** add pictures, videos and audio clips to the question slide at a free spot, and each feedback row has a **Media** cell to add a picture or an audio clip (it plays when the feedback shows) to that layer. All of it is listed in the form with Remove, one undo step each; answer pictures are saved, listed in the media panel and published like any other picture. Agents and scripts use `question.set_choice_picture {slide, choice, src|null, alt}`.

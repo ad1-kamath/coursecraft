@@ -467,7 +467,7 @@ open-licence icon set (Insert › Icons, Material Design icons).
 Still open here: reflection and soft edges on shapes, 3D picture effects, button borders, and
 selection groups.
 
-## M41 Structure, masters and questions (planned)
+## M41 Structure, masters and questions ✅
 
 Start section (model field and runtime rule in `docs/spec/triggers.md`), reset slide
 to layout, master Preserve / Title / Insert Placeholder, hide background graphics, feedback layouts,
@@ -518,7 +518,7 @@ Built (2026-12-09), editor only, no runtime change and no new engine command:
 - Animation and Transition settings panels with their ↘ launchers. Per-layer transitions are left
   out. Report: `docs/testing/m42-report.md`.
 
-## M43 Preview and AI ribbon ✅ (done, pending release)
+## M43 Preview and AI ribbon ✅
 
 Plan: `docs/testing/m43-plan.md`; report: `docs/testing/m43-report.md`. Preview device sizes and orientations, Replay scopes, Edit
 Slide, LRS beside an LMS, editable player text labels, save and import player settings, and the
@@ -856,7 +856,7 @@ the same rebuild as an idea without a release.
     paths, tables, letter spacing, shuffled choice order;
   - the open questions in `docs/formats/storyline-published/README.md`, which need new samples.
 
-## M87 Tester feedback, 2026-12-09 ✅ (done, pending release)
+## M87 Tester feedback, 2026-12-09 ✅
 
 Plan: `docs/testing/m87-plan.md`; report: `docs/testing/m87-report.md`. From Discord feedback by
 yudark.
