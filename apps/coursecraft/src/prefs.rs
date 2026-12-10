@@ -664,6 +664,11 @@ pub fn load_prefs_recovering(config_dir: &Path) -> (Prefs, Option<String>) {
         let target = config_dir.join(name);
         (!target.exists() && std::fs::rename(&file, &target).is_ok()).then_some(target)
     });
+    if kept.is_some() {
+        // The damaged file is safe aside: write what was kept (automation off) so a quit
+        // without changing a setting does not drop it, or turn automation back on.
+        let _ = save_prefs(config_dir, &prefs);
+    }
     let notice = match kept {
         Some(path) => coursecraft_ui_egui::i18n::translate_with(
             "CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off. The damaged file was kept as {path}.",

@@ -2908,7 +2908,7 @@ fn m89_t2_damaged_prefs_is_kept_reported_and_keeps_automation_off() {
     let (prefs, notice) = load_prefs_recovering(&dir);
     assert!(!prefs.automation_enabled, "automation stays off");
     assert!(notice.is_some(), "the author is told");
-    assert!(!prefs_file.exists(), "the damaged file is moved aside");
+    assert!(prefs_file.exists(), "a fresh file holds what was kept");
     let kept: Vec<_> = std::fs::read_dir(&dir)
         .expect("dir")
         .filter_map(Result::ok)
@@ -2924,6 +2924,26 @@ fn m89_t2_damaged_prefs_is_kept_reported_and_keeps_automation_off() {
     // Told once: with the file moved aside the next start is quiet.
     let (_, again) = load_prefs_recovering(&dir);
     assert!(again.is_none());
+}
+
+#[test]
+fn m89_t2_recovered_prefs_are_written_back_so_a_quit_loses_nothing() {
+    use crate::prefs::load_prefs_recovering;
+    let dir = scratch_dir("m89-t2-prefs-written-back");
+    std::fs::write(
+        dir.join("prefs.json"),
+        br#"{"recent":["a.ccraft"],"ai":{"api_key":"sk-test"},"elevenlabs":{"api_key":"el-test"},"autosave_minutes":"bad"}"#,
+    )
+    .expect("write");
+    let (first, notice) = load_prefs_recovering(&dir);
+    assert!(notice.is_some());
+    assert!(!first.automation_enabled);
+    // Second start without any save in between: nothing lost, automation still off.
+    let (second, again) = load_prefs_recovering(&dir);
+    assert!(again.is_none(), "told once");
+    assert_eq!(second.recent, ["a.ccraft"]);
+    assert_eq!(second, first);
+    assert!(!second.automation_enabled);
 }
 
 #[test]

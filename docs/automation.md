@@ -441,7 +441,7 @@ In the desktop editor:
 - When active, the status bar displays a small green `"Automation on"` chip with the bound listening port on hover.
 - Disabling the toggle immediately shuts down the TCP server and removes the discovery file.
 - The preference is persisted in `prefs.json` as `"automation_enabled": true|false`.
-- A `prefs.json` that cannot be read whole is renamed to `prefs.json.corrupt-<unix seconds>`, the fields that still read are kept, automation is off, and the editor says so once. The next settings change writes a fresh `prefs.json`.
+- A `prefs.json` that cannot be read whole is renamed to `prefs.json.corrupt-<unix seconds>`, the fields that still read are kept, automation is off, and the editor says so once. A fresh `prefs.json` holding what was kept (automation off) is written at once, so quitting without changing a setting loses nothing.
 
 ---
 
