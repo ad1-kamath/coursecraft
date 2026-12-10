@@ -106,6 +106,10 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
         "reportingLost",
         "Your progress isn't being saved. To keep your results, close this and reopen the course from your LMS.",
     ),
+    (
+        "trackingOff",
+        "Progress is not being recorded. You can keep going, but your results will not be saved.",
+    ),
     ("dismissNotice", "Dismiss"),
     ("reviewing", "Reviewing answers"),
     ("reviewQuestion", "Question {n} of {total}"),

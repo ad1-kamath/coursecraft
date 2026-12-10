@@ -1112,6 +1112,10 @@ impl PlayerApp {
             Ok(mut playing) => {
                 playing.frame.reduced_motion = prefers_reduced_motion();
                 playing.frame.awaiting_start = true;
+                // A SCORM package that found no LMS API plays on, but says so.
+                if playing.lms.is_none() {
+                    playing.post_tracking_off();
+                }
                 maybe_start_external_lrs(&mut playing, &self.ctx);
                 self.state = State::Playing(Box::new(playing));
             }
@@ -1176,6 +1180,8 @@ impl PlayerApp {
                     Ok(mut playing) => {
                         playing.frame.reduced_motion = prefers_reduced_motion();
                         playing.frame.awaiting_start = true;
+                        // An xAPI or cmi5 package opened without a launch records nothing.
+                        playing.post_tracking_off();
                         self.state = State::Playing(Box::new(playing));
                     }
                     Err(err) => {
@@ -1437,6 +1443,15 @@ impl Playing {
                 layer.announce(&msg);
             }
         }
+    }
+
+    /// Tell the learner this package expected an LMS and found none, so nothing
+    /// they do is recorded. Dismissible; play continues. Posted through
+    /// `post_notice` so an earlier dismissed notice cannot hide it.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn post_tracking_off(&mut self) {
+        let text = self.player.course().chrome_string("trackingOff").to_owned();
+        self.frame.post_notice(text);
     }
 
     /// Render one frame of the active player UI inside `ui`.

@@ -471,6 +471,28 @@ fn m89_launch_meta_skips_the_marker_fetch_and_decides_the_standard() {
 }
 
 #[test]
+fn m89_tracking_off_notice_is_an_editable_chrome_string() {
+    let default = coursecraft_course::chrome_string_default("trackingOff").expect("default text");
+    assert!(
+        default.starts_with("Progress is not being recorded"),
+        "{default}"
+    );
+    assert_ne!(
+        Some(default),
+        coursecraft_course::chrome_string_default("reportingLost")
+    );
+    let mut course = coursecraft_course::Course::from_json(include_str!(
+        "../../../examples/hello-course/course.json"
+    ))
+    .expect("hello course");
+    assert_eq!(course.chrome_string("trackingOff"), default);
+    course
+        .strings
+        .insert("trackingOff".into(), "Aucun suivi".into());
+    assert_eq!(course.chrome_string("trackingOff"), "Aucun suivi");
+}
+
+#[test]
 fn m89_marker_fetch_retries_once_on_network_or_server_errors_only() {
     use crate::load::package_fetch_should_retry as retry;
     assert!(retry(None, 0));
