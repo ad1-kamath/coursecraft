@@ -647,6 +647,7 @@ fn test_course_get_pointer_matches_full_course_json() {
         "/variables",
         "/theme",
         "/start_slide",
+        "/feedback_layouts",
         "/scenes/99/slides/0",
         "/scenes/01/slides/0",
         "/nonexistent/field",
@@ -663,6 +664,35 @@ fn test_course_get_pointer_matches_full_course_json() {
             "expected not found for {missing}: {res}"
         );
     }
+}
+
+#[test]
+fn test_course_get_pointer_reads_feedback_layouts() {
+    let mut session = Session::blank("Layouts Pointer");
+    session
+        .execute("feedback_layouts.init", &json!({}))
+        .expect("init layouts");
+    let mut host = HeadlessHost::new(session, None);
+    let token = "";
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "course.get",
+        "params": { "pointer": "/feedback_layouts" }
+    });
+    let res = dispatch(&mut host, &req, token);
+    assert_eq!(
+        res["result"]["id"], "feedback_layouts",
+        "pointer /feedback_layouts should reach the layouts slide: {res}"
+    );
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "course.get",
+        "params": { "pointer": "/feedback_layouts/layers/0/id" }
+    });
+    let res = dispatch(&mut host, &req, token);
+    assert_eq!(res["result"], "correct", "{res}");
 }
 
 #[test]

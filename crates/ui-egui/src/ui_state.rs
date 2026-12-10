@@ -649,6 +649,9 @@ pub struct CourseUiState {
     pub master_view_return_slide: Option<String>,
     /// Feedback layout waiting for an apply-to-existing-questions confirmation.
     pub pending_apply_feedback: Option<coursecraft_course::FeedbackKind>,
+    /// The feedback layout chosen in the Feedback Layouts view. Kept even
+    /// when that layout layer is deleted, so Reset can restore it.
+    pub feedback_layout_kind: coursecraft_course::FeedbackKind,
     /// Master waiting for a delete confirmation.
     pub pending_delete_master: Option<String>,
     /// Awaiting confirmation before deleting every unused, unpreserved master.
@@ -820,6 +823,7 @@ impl Default for CourseUiState {
             group_focus: None,
             master_view_return_slide: None,
             pending_apply_feedback: None,
+            feedback_layout_kind: coursecraft_course::FeedbackKind::Correct,
             pending_delete_master: None,
             pending_delete_unused_masters: false,
             placeholder_choice: None,
@@ -1041,6 +1045,7 @@ impl UiState {
         self.inspector_tab = InspectorTab::Slide;
         self.master_view = false;
         self.feedback_layouts_view = false;
+        self.feedback_layout_kind = coursecraft_course::FeedbackKind::Correct;
         self.path_edit = None;
         self.preview_state = None;
         self.properties = PropertiesState::default();

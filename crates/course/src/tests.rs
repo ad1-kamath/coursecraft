@@ -9725,6 +9725,42 @@ fn a_prompt_object_round_trips_and_a_missing_one_warns() {
 }
 
 #[test]
+fn an_input_object_round_trips_and_bad_ones_are_errors() {
+    let mut course = Course::from_json(HELLO).expect("hello");
+    let raw = course.to_json().expect("serialize");
+    assert!(!raw.contains("input_object"), "omitted when unset");
+
+    let slide = course.slide_mut("s-quiz").expect("quiz slide");
+    let question = slide.question.as_mut().expect("question");
+    question.kind = crate::QuestionKind::FillIn;
+    question.choices.clear();
+    question.accepted = vec!["Paris".to_owned()];
+    question.input_object = Some("missing".into());
+    let round_tripped = Course::from_json(&course.to_json().expect("serialize")).expect("parse");
+    assert!(
+        round_tripped
+            .validate()
+            .iter()
+            .any(|d| d.severity == Severity::Error && d.message.contains("input_object")),
+        "{:?}",
+        round_tripped.validate()
+    );
+
+    // On another kind it is refused as well.
+    let slide = course.slide_mut("s-quiz").expect("quiz slide");
+    let question = slide.question.as_mut().expect("question");
+    question.kind = crate::QuestionKind::MultipleChoice;
+    assert!(
+        course
+            .validate()
+            .iter()
+            .any(|d| d.severity == Severity::Error && d.message.contains("input_object")),
+        "{:?}",
+        course.validate()
+    );
+}
+
+#[test]
 fn m49_s1_group_animation_roundtrips_and_omits_when_unset() {
     let mut course = Course::from_json(HELLO).expect("parse hello");
     let minimal = make_group("g-min", false, "normal");
@@ -11156,6 +11192,44 @@ fn slide_colour_hides_master_fill() {
     c.scenes[0].slides[0].background_fill = Some(own.clone());
     let slide = c.scenes[0].slides[0].clone();
     assert_eq!(c.slide_background_fill(&slide), Some(&own));
+}
+
+#[test]
+fn diff_reports_feedback_layout_changes() {
+    let a = Course::from_json(HELLO).unwrap();
+    let b = crate::diff(&a, &a);
+    assert!(b.is_empty(), "identical courses have no diff: {b:#?}");
+    let mut with_layouts = a.clone();
+    let mut session_course = a.clone();
+    // Build layouts through the scaffold the engine's init uses.
+    let mut scratch = crate::scaffold::question_slide(
+        &a.theme,
+        a.slide_size,
+        crate::FEEDBACK_LAYOUTS_ID.to_owned(),
+        crate::QuestionKind::MultipleChoice,
+        "Feedback layouts".to_owned(),
+        &|_| {},
+    )
+    .unwrap();
+    scratch.objects.clear();
+    scratch.triggers.clear();
+    scratch.question = None;
+    with_layouts.feedback_layouts = Some(scratch);
+    let _ = &mut session_course;
+    let changes = crate::diff(&a, &with_layouts);
+    assert!(
+        changes
+            .iter()
+            .any(|c| c.summary.contains("feedback layouts")),
+        "adding feedback layouts is a diff: {changes:#?}"
+    );
+    let removed = crate::diff(&with_layouts, &a);
+    assert!(
+        removed
+            .iter()
+            .any(|c| c.summary.contains("feedback layouts")),
+        "removing feedback layouts is a diff: {removed:#?}"
+    );
 }
 
 #[test]

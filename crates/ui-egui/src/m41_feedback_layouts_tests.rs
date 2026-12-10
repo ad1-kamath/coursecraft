@@ -184,16 +184,32 @@ fn apply_asks_first_with_the_count_and_changes_nothing_until_confirmed() {
     );
     h.idle_frame();
     assert!(h.find_text("Apply to existing questions").is_some());
+    assert!(
+        h.find_text_containing("Replace 1 existing Correct layer(s)")
+            .is_some(),
+        "the dialog body shows the count and kind"
+    );
     assert_eq!(h.editor.session.course, before, "asking changes nothing");
-    h.editor.ui.pending_apply_feedback = None;
+    // Cancel in the dialog: nothing changes and the dialog closes.
+    let cancel = *h.find_texts("Cancel").last().expect("Cancel button");
+    h.click_at(cancel);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.pending_apply_feedback, None);
     assert_eq!(
         h.editor.session.course, before,
         "cancelling changes nothing"
     );
 
-    h.editor
-        .run("feedback_layouts.apply", json!({ "kind": "correct" }))
-        .expect("apply");
+    // Ask again and confirm in the dialog this time.
+    dispatch(&mut h, UiAction::ApplyFeedbackLayout);
+    h.idle_frame();
+    let confirm = *h
+        .find_texts("Apply to existing questions")
+        .last()
+        .expect("confirm button");
+    h.click_at(confirm);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.pending_apply_feedback, None);
     let slide = h.editor.session.course.slide("slide1").expect("slide");
     let correct = slide
         .layers
@@ -205,5 +221,94 @@ fn apply_asks_first_with_the_count_and_changes_nothing_until_confirmed() {
             .objects
             .iter()
             .any(|o| matches!(&o.kind, coursecraft_course::ObjectKind::Text { text, .. } if text == "Applied!"))
+    );
+}
+
+#[test]
+fn a_deleted_layout_stays_chosen_and_reset_restores_it() {
+    let mut h = harness();
+    dispatch(&mut h, UiAction::FeedbackLayouts);
+    h.editor
+        .run(
+            "layer.delete",
+            json!({ "slide": FEEDBACK_LAYOUTS_ID, "layer": "incorrect" }),
+        )
+        .expect("delete the incorrect layout");
+    h.editor.select_feedback_layout(FeedbackKind::Incorrect);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.current_feedback_kind(),
+        Some(FeedbackKind::Incorrect)
+    );
+    assert!(
+        crate::ribbon::ui_available(&h.editor, UiAction::ResetFeedbackLayout).is_ok(),
+        "Reset stays available for a deleted layout"
+    );
+    assert_eq!(
+        crate::ribbon::ui_available(&h.editor, UiAction::ApplyFeedbackLayout),
+        Err("Reset this layout first")
+    );
+    dispatch(&mut h, UiAction::ResetFeedbackLayout);
+    assert!(
+        h.editor
+            .session
+            .course
+            .feedback_layout(FeedbackKind::Incorrect)
+            .is_some()
+    );
+}
+
+#[test]
+fn switching_modes_from_view_follows_to_the_modes_tab() {
+    let mut h = harness();
+    dispatch(&mut h, UiAction::FeedbackLayouts);
+    assert_eq!(h.editor.ui.ribbon.tab, spec::FEEDBACK_TAB.id);
+    // From Feedback Layouts, the View tab's Slide Master button switches mode.
+    h.editor.ui.ribbon.tab = "view";
+    dispatch(&mut h, UiAction::SlideMaster);
+    assert!(h.editor.is_master_view());
+    assert!(!h.editor.is_feedback_layouts_view());
+    assert_eq!(h.editor.ui.ribbon.tab, spec::MASTER_TAB.id);
+    // And back the same way.
+    h.editor.ui.ribbon.tab = "view";
+    dispatch(&mut h, UiAction::FeedbackLayouts);
+    assert!(h.editor.is_feedback_layouts_view());
+    assert_eq!(h.editor.ui.ribbon.tab, spec::FEEDBACK_TAB.id);
+}
+
+#[test]
+fn creating_a_master_leaves_feedback_layouts() {
+    let mut h = harness();
+    dispatch(&mut h, UiAction::FeedbackLayouts);
+    h.editor.create_master();
+    h.idle_frame();
+    assert!(!h.editor.is_feedback_layouts_view());
+    assert_ne!(h.editor.selection.slide, FEEDBACK_LAYOUTS_ID);
+}
+
+#[test]
+fn the_slide_inspector_hides_slide_settings_in_feedback_layouts() {
+    let mut h = harness();
+    dispatch(&mut h, UiAction::FeedbackLayouts);
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.idle_frame();
+    h.idle_frame();
+    for hidden in [
+        "Hide slide from navigation",
+        "Next unlocks",
+        "Player on this slide",
+        "Create a master",
+        "Swipe Previous",
+        "When revisiting",
+    ] {
+        assert!(
+            h.find_text_containing(hidden).is_none(),
+            "{hidden:?} must not show for the feedback layouts slide"
+        );
+    }
+    assert!(
+        h.find_text_containing("Feedback layouts have no slide settings")
+            .is_some(),
+        "a caption explains what is hidden"
     );
 }

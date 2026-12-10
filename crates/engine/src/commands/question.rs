@@ -286,11 +286,43 @@ pub(super) fn freeform_default_condition(course: &Course) -> Condition {
     }
 }
 
+/// Put `text` in the first text object of `layer`, when the layer has one.
+fn set_layer_feedback_text(slide: &mut Slide, layer: Option<&str>, text: &str) {
+    let Some(layer) = layer else { return };
+    let Some(object) = slide
+        .layers
+        .iter_mut()
+        .find(|l| l.id == layer)
+        .and_then(|l| {
+            l.objects
+                .iter_mut()
+                .find(|o| matches!(o.kind, ObjectKind::Text { .. }))
+        })
+    else {
+        return;
+    };
+    if let ObjectKind::Text {
+        text: shown, runs, ..
+    } = &mut object.kind
+    {
+        *shown = text.to_owned();
+        runs.clear();
+    }
+}
+
 pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.insert";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let kind: QuestionKind = opt(C, p, "kind")?.unwrap_or(QuestionKind::MultipleChoice);
+    let correct_feedback: Option<String> = match opt::<String>(C, p, "correct_feedback")? {
+        Some(feedback) => Some(text(C, feedback, "correct_feedback")?),
+        None => None,
+    };
+    let incorrect_feedback: Option<String> = match opt::<String>(C, p, "incorrect_feedback")? {
+        Some(feedback) => Some(text(C, feedback, "incorrect_feedback")?),
+        None => None,
+    };
     let freeform_default = freeform_default_condition(&s.course);
     let theme = s.course.theme.clone();
     let slide_size = s.course.slide_size;
@@ -316,6 +348,25 @@ pub(super) fn question_insert(s: &mut Session, p: &Json) -> Result<Json> {
         &sid,
         &[FeedbackKind::Correct, FeedbackKind::Incorrect],
     )?;
+    // Drafted feedback text lands in the generated layers' first text
+    // objects, whatever ids the layout copy minted for them.
+    if correct_feedback.is_some() || incorrect_feedback.is_some() {
+        let (correct_layer, incorrect_layer) = {
+            let slide = slide_mut(s, &sid)?;
+            let question = slide.question.as_ref();
+            (
+                question.and_then(|q| q.correct_layer.clone()),
+                question.and_then(|q| q.incorrect_layer.clone()),
+            )
+        };
+        let slide = slide_mut(s, &sid)?;
+        if let Some(feedback) = &correct_feedback {
+            set_layer_feedback_text(slide, correct_layer.as_deref(), feedback);
+        }
+        if let Some(feedback) = &incorrect_feedback {
+            set_layer_feedback_text(slide, incorrect_layer.as_deref(), feedback);
+        }
+    }
     keep_valid(s, was_valid)?;
     Ok(json!({ "button": button }))
 }

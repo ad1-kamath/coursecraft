@@ -185,6 +185,9 @@ fn state_name_from_issue_path(
 
 fn finish_slide_navigation(editor: &mut Editor, previous: String) {
     editor.ui.story_view = false;
+    // Navigating away from the layouts slide ends Feedback Layouts mode.
+    editor.ui.feedback_layouts_view = false;
+    editor.ui.pending_apply_feedback = None;
     if editor
         .session
         .course
@@ -666,6 +669,8 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui) {
             if slide.is_none() {
                 editor.ui.story_view = false;
                 editor.ui.master_view = false;
+                editor.ui.feedback_layouts_view = false;
+                editor.ui.pending_apply_feedback = None;
                 editor.ui.master_view_return_slide = None;
                 crate::dock::request_inspector_tab(editor, crate::properties::InspectorTab::Course);
             } else {

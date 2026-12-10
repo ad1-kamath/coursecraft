@@ -3294,24 +3294,36 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
             } else {
                 None
             };
-            push_item(
-                items,
-                Hit::QuestionChrome("fill-in".to_owned()),
-                rect,
-                Visual::FillIn {
-                    text: view.text_entry.to_owned(),
-                    placeholder: view.fill_placeholder.to_owned(),
-                    multiline,
-                    mark,
-                },
-                view.dimmed,
-            );
+            // A fill-in bound to a text entry object draws no row of its own:
+            // the learner types in the object itself. In review the mark (and
+            // a wrong answer's correct text) sits on that object instead.
+            let bound_object = (question.kind == QuestionKind::FillIn)
+                .then_some(question.input_object.as_deref())
+                .flatten();
+            if let (Some(input_id), Some(mark)) = (bound_object, mark) {
+                mark_bound_input(view, question, items, input_id, mark);
+            }
+            if bound_object.is_none() {
+                push_item(
+                    items,
+                    Hit::QuestionChrome("fill-in".to_owned()),
+                    rect,
+                    Visual::FillIn {
+                        text: view.text_entry.to_owned(),
+                        placeholder: view.fill_placeholder.to_owned(),
+                        multiline,
+                        mark,
+                    },
+                    view.dimmed,
+                );
+            }
             let shown_answer = if question.kind == QuestionKind::Numeric {
                 question.numeric_answers.first().map(|a| a.shown())
             } else {
                 question.accepted.first().cloned()
             };
-            if mark == Some(ReviewMark::Incorrect)
+            if bound_object.is_none()
+                && mark == Some(ReviewMark::Incorrect)
                 && let Some(accepted) = shown_answer.as_deref()
             {
                 let text = coursecraft_course::fill(view.correct_answer, &[("answer", accepted)]);
@@ -3678,6 +3690,36 @@ fn push_hotspot_outlines(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) 
             Visual::RegionOutline {
                 ellipse: matches!(region.shape, coursecraft_course::HotspotShape::Ellipse),
             },
+            view.dimmed,
+        );
+    }
+}
+
+/// Put a bound fill-in's review mark on its text entry object, with the
+/// accepted answer under it when wrong.
+fn mark_bound_input(
+    view: &QuestionCompose<'_>,
+    question: &Question,
+    items: &mut Vec<DrawItem>,
+    input_id: &str,
+    mark: ReviewMark,
+) {
+    let mut object_rect = None;
+    for item in items.iter_mut() {
+        if !item.is_state_extra && matches!(&item.hit, Hit::Object(id) if id == input_id) {
+            item.mark = Some(mark);
+            object_rect = Some(item.rect);
+        }
+    }
+    if mark == ReviewMark::Incorrect
+        && let (Some(object_rect), Some(accepted)) = (object_rect, question.accepted.first())
+    {
+        let text = coursecraft_course::fill(view.correct_answer, &[("answer", accepted)]);
+        push_item(
+            items,
+            Hit::None,
+            correct_answer_rect(object_rect, object_rect.height()),
+            Visual::CorrectAnswer { text },
             view.dimmed,
         );
     }

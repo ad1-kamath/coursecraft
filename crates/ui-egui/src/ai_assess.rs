@@ -449,33 +449,28 @@ fn question_json(q: &DraftQuestion) -> Json {
     })
 }
 
-fn push_feedback_steps(steps: &mut Vec<(String, Json)>, slide_id: &str, q: &DraftQuestion) {
-    if let Some(fb) = q.correct_feedback.as_deref().map(str::trim)
-        && !fb.is_empty()
-        && fb.len() <= MAX_ENGINE_TEXT_BYTES
-    {
-        steps.push((
-            "text.set".to_owned(),
-            json!({
-                "slide": slide_id,
-                "object": "feedback_text1",
-                "text": fb,
-            }),
-        ));
+/// Drafted feedback worth inserting: trimmed, non-empty and no longer than
+/// the engine's text limit. It rides on `question.insert`, which puts it in
+/// the generated layers' first text objects whatever ids they were minted
+/// with (a course feedback layout changes those ids).
+fn feedback_text(feedback: Option<&str>) -> Option<&str> {
+    feedback
+        .map(str::trim)
+        .filter(|fb| !fb.is_empty() && fb.len() <= MAX_ENGINE_TEXT_BYTES)
+}
+
+fn insert_params_for(slide_id: &str, q: &DraftQuestion) -> Json {
+    let mut params = json!({
+        "slide": slide_id,
+        "kind": q.kind.as_str(),
+    });
+    if let Some(fb) = feedback_text(q.correct_feedback.as_deref()) {
+        params["correct_feedback"] = json!(fb);
     }
-    if let Some(fb) = q.incorrect_feedback.as_deref().map(str::trim)
-        && !fb.is_empty()
-        && fb.len() <= MAX_ENGINE_TEXT_BYTES
-    {
-        steps.push((
-            "text.set".to_owned(),
-            json!({
-                "slide": slide_id,
-                "object": "feedback_text2",
-                "text": fb,
-            }),
-        ));
+    if let Some(fb) = feedback_text(q.incorrect_feedback.as_deref()) {
+        params["incorrect_feedback"] = json!(fb);
     }
+    params
 }
 
 /// Insert a drafted quiz scene (question slides + wired results slide) in one undo step.
@@ -533,13 +528,7 @@ pub fn apply_quiz(
                 "title": format!("Question {}", i + 1),
             }),
         ));
-        steps.push((
-            "question.insert".to_owned(),
-            json!({
-                "slide": sid,
-                "kind": q.kind.as_str(),
-            }),
-        ));
+        steps.push(("question.insert".to_owned(), insert_params_for(sid, q)));
         steps.push((
             "question.set".to_owned(),
             json!({
@@ -547,7 +536,6 @@ pub fn apply_quiz(
                 "question": question_json(q),
             }),
         ));
-        push_feedback_steps(&mut steps, sid, q);
     }
 
     steps.push((
@@ -562,6 +550,8 @@ pub fn apply_quiz(
         if let Some(first_sid) = slide_ids.into_iter().next() {
             editor.ui.story_view = false;
             editor.ui.master_view = false;
+            editor.ui.feedback_layouts_view = false;
+            editor.ui.pending_apply_feedback = None;
             editor.ui.editing_state = None;
             editor.selection.slide = first_sid;
             editor.selection.layer = None;
@@ -593,7 +583,7 @@ pub fn apply_single_question(
         .collect();
     let slide_id = fresh_numbered_id("q-", 1, &taken_slides);
 
-    let mut steps: Vec<(String, Json)> = vec![
+    let steps: Vec<(String, Json)> = vec![
         (
             "slide.add".to_owned(),
             json!({
@@ -604,10 +594,7 @@ pub fn apply_single_question(
         ),
         (
             "question.insert".to_owned(),
-            json!({
-                "slide": slide_id,
-                "kind": question.kind.as_str(),
-            }),
+            insert_params_for(&slide_id, question),
         ),
         (
             "question.set".to_owned(),
@@ -617,11 +604,12 @@ pub fn apply_single_question(
             }),
         ),
     ];
-    push_feedback_steps(&mut steps, &slide_id, question);
 
     if editor.run_batch(&steps).is_some() {
         editor.ui.story_view = false;
         editor.ui.master_view = false;
+        editor.ui.feedback_layouts_view = false;
+        editor.ui.pending_apply_feedback = None;
         editor.ui.editing_state = None;
         editor.selection.slide = slide_id;
         editor.selection.layer = None;
@@ -1562,5 +1550,93 @@ mod m43_s9_ai_assess_tests {
         assert!(apply_single_question(&mut h.editor, "bank-slide-1", &draft).is_err());
         assert!(apply_single_question(&mut h.editor, "master-slide-1", &draft).is_err());
         assert_eq!(h.editor.session.course, before_course);
+    }
+
+    #[test]
+    fn m43_s9_feedback_survives_course_feedback_layouts() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        let first_slide = h.editor.session.course.scenes[0].slides[0].id.clone();
+        h.editor
+            .run("feedback_layouts.init", json!({}))
+            .expect("feedback layouts");
+
+        let draft = DraftQuestion {
+            kind: DraftQuestionKind::MultipleChoice,
+            stem: "Which action comes first?".to_owned(),
+            choices: vec![
+                coursecraft_ai::DraftChoice {
+                    text: "Verify zero energy".to_owned(),
+                    correct: true,
+                },
+                coursecraft_ai::DraftChoice {
+                    text: "Remove guards".to_owned(),
+                    correct: false,
+                },
+            ],
+            correct_feedback: Some("Drafted right".to_owned()),
+            incorrect_feedback: Some("Drafted wrong".to_owned()),
+        };
+
+        apply_single_question(&mut h.editor, &first_slide, &draft)
+            .expect("single question inserts with feedback layouts present");
+
+        let slide = &h.editor.session.course.scenes[0].slides[1];
+        let correct = slide.layer("Correct1").expect("Correct1");
+        match &correct.objects[0].kind {
+            ObjectKind::Text { text, .. } => assert_eq!(text, "Drafted right"),
+            other => panic!("expected Text, got {other:?}"),
+        }
+        let incorrect = slide.layer("Incorrect1").expect("Incorrect1");
+        match &incorrect.objects[0].kind {
+            ObjectKind::Text { text, .. } => assert_eq!(text, "Drafted wrong"),
+            other => panic!("expected Text, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn m43_s9_quiz_feedback_survives_course_feedback_layouts() {
+        let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+        let mut h = TestHarness::new(course);
+        h.editor
+            .run("feedback_layouts.init", json!({}))
+            .expect("feedback layouts");
+
+        let questions = vec![ReviewQuestion {
+            include: true,
+            draft: DraftQuestion {
+                kind: DraftQuestionKind::MultipleChoice,
+                stem: "What comes first?".to_owned(),
+                choices: vec![
+                    coursecraft_ai::DraftChoice {
+                        text: "A".to_owned(),
+                        correct: true,
+                    },
+                    coursecraft_ai::DraftChoice {
+                        text: "B".to_owned(),
+                        correct: false,
+                    },
+                ],
+                correct_feedback: Some("Quiz right".to_owned()),
+                incorrect_feedback: Some("Quiz wrong".to_owned()),
+            },
+        }];
+
+        apply_quiz(&mut h.editor, &questions, 80)
+            .expect("quiz inserts with feedback layouts present");
+
+        let quiz_scene = h.editor.session.course.scenes.last().expect("quiz scene");
+        let correct = quiz_scene.slides[0].layer("Correct1").expect("Correct1");
+        match &correct.objects[0].kind {
+            ObjectKind::Text { text, .. } => assert_eq!(text, "Quiz right"),
+            other => panic!("expected Text, got {other:?}"),
+        }
+        let incorrect = quiz_scene.slides[0]
+            .layer("Incorrect1")
+            .expect("Incorrect1");
+        match &incorrect.objects[0].kind {
+            ObjectKind::Text { text, .. } => assert_eq!(text, "Quiz wrong"),
+            other => panic!("expected Text, got {other:?}"),
+        }
     }
 }

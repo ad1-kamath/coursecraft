@@ -58,6 +58,8 @@ pub struct RibbonState {
     pub text_all_buttons: bool,
     /// Master View was open last frame (it opens on the Slide Master tab).
     pub in_master: bool,
+    /// Feedback Layouts was open last frame (it opens on its own tab).
+    pub in_feedback_layouts: bool,
     /// The current slide's object ids last frame: a selected id missing there
     /// was just inserted, and opens its contextual tab.
     pub seen_objects: Option<(String, Vec<String>)>,
@@ -126,6 +128,7 @@ impl Default for RibbonState {
             seen_objects: None,
             tab_opened: None,
             in_master: false,
+            in_feedback_layouts: false,
             last_font_color: None,
             last_highlight: None,
             text_key: None,
@@ -493,6 +496,25 @@ fn ai_question_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// Reset works for the chosen layout even when it was deleted (that is how
+/// it comes back).
+fn feedback_layout_reset_available(editor: &Editor) -> Result<(), &'static str> {
+    if editor.current_feedback_kind().is_some() {
+        Ok(())
+    } else {
+        Err("Pick a feedback layout first")
+    }
+}
+
+/// Apply needs the layout to exist; a deleted one must be reset first.
+fn feedback_layout_apply_available(editor: &Editor) -> Result<(), &'static str> {
+    match editor.current_feedback_kind() {
+        Some(kind) if editor.session.course.feedback_layout(kind).is_some() => Ok(()),
+        Some(_) => Err("Reset this layout first"),
+        None => Err("Pick a feedback layout first"),
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.ui.editing_state.is_some();
@@ -694,13 +716,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
         UiAction::FeedbackLayouts | UiAction::CloseFeedbackLayouts => Ok(()),
-        UiAction::ResetFeedbackLayout | UiAction::ApplyFeedbackLayout => {
-            if editor.current_feedback_kind().is_some() {
-                Ok(())
-            } else {
-                Err("Pick a feedback layout first")
-            }
-        }
+        UiAction::ResetFeedbackLayout => feedback_layout_reset_available(editor),
+        UiAction::ApplyFeedbackLayout => feedback_layout_apply_available(editor),
         UiAction::PreserveMaster | UiAction::MasterTitle | UiAction::InsertPlaceholder(_) => {
             master_edit_available(editor)
         }
@@ -917,6 +934,7 @@ fn run_ui(
             editor.flush_pending_edits();
             if editor.ui.feedback_layouts_view {
                 // From the layouts to the masters: stay in Master View.
+                editor.clear_mode_transients();
                 editor.ui.feedback_layouts_view = false;
                 editor.ui.pending_apply_feedback = None;
                 editor.selection.slide = editor
@@ -1217,9 +1235,11 @@ fn collapse_shortcut_blocked(editor: &Editor, ctx: &egui::Context) -> bool {
 fn follow_master_view(editor: &mut Editor) {
     let tab = editor.ui.ribbon.tab;
     let was = editor.ui.ribbon.in_master;
+    let was_feedback = editor.ui.ribbon.in_feedback_layouts;
     let now = editor.ui.master_view;
     editor.ui.ribbon.in_master = now;
     let feedback = editor.ui.feedback_layouts_view;
+    editor.ui.ribbon.in_feedback_layouts = feedback;
     if now {
         let (first, strip) = if feedback {
             (spec::FEEDBACK_TAB.id, spec::FEEDBACK_STRIP)
@@ -1227,7 +1247,7 @@ fn follow_master_view(editor: &mut Editor) {
             (spec::MASTER_TAB.id, spec::MASTER_STRIP)
         };
         let shown = tab == first || strip.contains(&tab) || spec::context_tab_of(tab).is_some();
-        if !was || !shown || tab == other_mode_tab(feedback) {
+        if !was || was_feedback != feedback || !shown || tab == other_mode_tab(feedback) {
             editor.ui.ribbon.tab = first;
         }
     } else if tab == spec::MASTER_TAB.id || tab == spec::FEEDBACK_TAB.id {

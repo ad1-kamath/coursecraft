@@ -110,6 +110,12 @@ pub fn diff_with_media(
     let root = Cx::new("", "Course", None);
     d.slide_group(&root, "master", &a.masters, &b.masters);
     d.slide_group(&root, "template", &a.templates, &b.templates);
+    d.slide_group(
+        &root,
+        "feedback layouts",
+        a.feedback_layouts.as_slice(),
+        b.feedback_layouts.as_slice(),
+    );
     if let Some((ma, mb)) = media {
         d.media(ma, mb);
     }

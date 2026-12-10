@@ -657,6 +657,10 @@ fn course_pointer_value(course: &Course, ptr: &str) -> Result<Option<Json>, serd
             serialize_pointer_tail(scene, rest)
         }
         "masters" => slice_pointer(&course.masters, tail, true),
+        "feedback_layouts" => match &course.feedback_layouts {
+            Some(fl) => serialize_pointer_tail(fl, tail),
+            None => Ok(None),
+        },
         "templates" => slice_pointer(&course.templates, tail, true),
         "banks" => slice_pointer(&course.banks, tail, true),
         "start_slide" => match &course.start_slide {

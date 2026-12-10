@@ -26,16 +26,38 @@ impl Editor {
         self.ui.feedback_layouts_view
     }
 
-    /// The layout being edited, when the view is open and a layout layer is selected.
+    /// The layout being edited, when the view is open. A selected existing
+    /// layout layer wins; otherwise (a deleted layout is selected) the
+    /// chosen kind is remembered, so Reset can still restore it.
     #[must_use]
     pub fn current_feedback_kind(&self) -> Option<FeedbackKind> {
         if !self.ui.feedback_layouts_view {
             return None;
         }
-        self.selection
+        if let Some(kind) = self
+            .selection
             .layer
             .as_deref()
             .and_then(FeedbackKind::from_layer_id)
+            .filter(|kind| self.session.course.feedback_layout(*kind).is_some())
+        {
+            return Some(kind);
+        }
+        Some(self.ui.feedback_layout_kind)
+    }
+
+    /// Drop transient canvas/tool state that belongs to the slide and layer
+    /// being left, when switching between Master View and Feedback Layouts.
+    pub(crate) fn clear_mode_transients(&mut self) {
+        self.exit_edit_state();
+        self.ui.placement_tool = None;
+        self.ui.placement_drag = None;
+        self.ui.canvas_drag = None;
+        self.ui.inline_edit = None;
+        self.ui.crop_edit = None;
+        self.ui.crop_drag = None;
+        self.ui.group_focus = None;
+        self.ui.master_rename = None;
     }
 
     /// Open the Feedback Layouts view. A course without layouts gets them made from the
@@ -52,6 +74,10 @@ impl Editor {
         }
         if !self.ui.master_view {
             self.enter_master_view();
+        } else {
+            // Switching modes inside Master View: the transients belong to
+            // the slide being left.
+            self.clear_mode_transients();
         }
         self.ui.feedback_layouts_view = true;
         self.ui.pending_apply_feedback = None;
@@ -65,9 +91,11 @@ impl Editor {
         }
     }
 
-    /// Edit another layout. A kind the layouts no longer hold leaves nothing selected.
+    /// Edit another layout. A kind the layouts no longer hold leaves nothing
+    /// selected, but stays the chosen kind so Reset can restore it.
     pub fn select_feedback_layout(&mut self, kind: FeedbackKind) {
         self.flush_pending_edits();
+        self.ui.feedback_layout_kind = kind;
         self.selection.slide = FEEDBACK_LAYOUTS_ID.to_owned();
         self.selection.layer = self
             .session
@@ -85,15 +113,36 @@ impl Editor {
             return;
         }
         self.selection.slide = FEEDBACK_LAYOUTS_ID.to_owned();
-        let valid = self
-            .current_feedback_kind()
-            .is_some_and(|kind| self.session.course.feedback_layout(kind).is_some());
-        if !valid {
-            self.selection.layer = FeedbackKind::ALL
-                .into_iter()
-                .find_map(|kind| self.session.course.feedback_layout(kind))
-                .map(|layer| layer.id.clone());
-            self.selection.clear_objects();
+        // A layout layer picked outside the panel (the Layers panel, say)
+        // becomes the chosen kind.
+        if let Some(kind) = self
+            .selection
+            .layer
+            .as_deref()
+            .and_then(FeedbackKind::from_layer_id)
+            .filter(|kind| self.session.course.feedback_layout(*kind).is_some())
+        {
+            self.ui.feedback_layout_kind = kind;
+            return;
+        }
+        // Otherwise follow the chosen kind: its layer when it exists, and
+        // nothing selected when it was deleted (Reset brings it back).
+        match self
+            .session
+            .course
+            .feedback_layout(self.ui.feedback_layout_kind)
+        {
+            Some(layout) => {
+                let id = layout.id.clone();
+                if self.selection.layer.as_deref() != Some(id.as_str()) {
+                    self.selection.layer = Some(id);
+                    self.selection.clear_objects();
+                }
+            }
+            None => {
+                self.selection.layer = None;
+                self.selection.clear_objects();
+            }
         }
     }
 
@@ -131,7 +180,7 @@ pub fn show_panel(editor: &mut Editor, ui: &mut Ui) {
             30.0,
         ],
         egui::Button::new(
-            egui::RichText::new(tl!("Close Feedback Layouts"))
+            egui::RichText::new(tl!("Close feedback layouts"))
                 .color(p.accent_text)
                 .size(coursecraft_render::SIZE_BODY),
         ),

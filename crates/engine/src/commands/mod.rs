@@ -2224,7 +2224,7 @@ static REGISTRY: &[Command] = &[
         label: "Question",
         menu: "Insert/Question",
         shortcut: None,
-        params: r#"{"slide": id, "kind"?: QuestionKind}"#,
+        params: r#"{"slide": id, "kind"?: QuestionKind, "correct_feedback"?: string, "incorrect_feedback"?: string}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: false,

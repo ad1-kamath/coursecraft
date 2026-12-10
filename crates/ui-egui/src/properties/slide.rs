@@ -407,6 +407,19 @@ pub(super) fn show_slide_tab(
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let slide_id = editor.selection.slide.clone();
+    // The feedback layouts slide is not a play slide: it has no slide-level
+    // settings (no master, duration, player overrides or notes). Its layers
+    // are edited as layers.
+    if editor.ui.feedback_layouts_view || editor.session.course.is_feedback_layouts(&slide_id) {
+        let p = coursecraft_render::palette(ui.ctx());
+        ui.label(
+            RichText::new(crate::tl!(
+                "Feedback layouts have no slide settings. Edit the selected layout layer instead."
+            ))
+            .color(p.text_secondary),
+        );
+        return;
+    }
     let Some(is_master) = editor
         .session
         .course

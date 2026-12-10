@@ -667,7 +667,11 @@ fn set_feedback(slide: &mut Slide, layer: Option<&str>, text: Option<&str>) {
         .layers
         .iter_mut()
         .find(|l| l.id == layer)
-        .and_then(|l| l.objects.first_mut());
+        .and_then(|l| {
+            l.objects
+                .iter_mut()
+                .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+        });
     if let Some(coursecraft_course::Object {
         kind: coursecraft_course::ObjectKind::Text {
             text: shown, runs, ..

@@ -3602,6 +3602,7 @@ mod tests {
                 correct_when: None,
                 frame: None,
                 prompt_object: None,
+                input_object: None,
                 prompt_frame: None,
             });
         });

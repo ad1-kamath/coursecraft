@@ -2496,6 +2496,16 @@ impl<'c> Player<'c> {
         if layer.is_none() && self.base_clicks_prevented_on(slide) {
             return;
         }
+        // The text entry a fill-in question is bound to stops taking typed
+        // text once that question is locked or under review, like the
+        // fill-in row itself.
+        let bound_fill_in = slide.question.as_ref().is_some_and(|question| {
+            question.kind == coursecraft_course::QuestionKind::FillIn
+                && question.input_object.as_deref() == Some(object)
+        });
+        if bound_fill_in && self.question_locked_on_slide(slide) {
+            return;
+        }
         let (variable, commit) = match &obj.kind {
             ObjectKind::TextEntry {
                 variable,
@@ -2567,6 +2577,11 @@ impl<'c> Player<'c> {
             }
             _ => return,
         };
+        // A bound fill-in grades the text typed into its object: keep the
+        // question's own entry in step with the object's variable.
+        if bound_fill_in && let Value::Text(text) = &commit {
+            self.st.text_entry.clone_from(text);
+        }
         self.set_variable(
             variable,
             VarOp::Assign,

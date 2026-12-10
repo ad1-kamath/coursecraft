@@ -2787,6 +2787,46 @@ fn publish_rejects_missing_or_unsafe_state_fill_style_media() {
 }
 
 #[test]
+fn fonts_used_only_in_feedback_layouts_are_not_collected() {
+    let mut course = Course::from_json(HELLO_COURSE_JSON).expect("valid course");
+    // A layouts slide holding one text object in Georgia (and nothing else
+    // non-bundled): reuse a scene slide as its shell.
+    let mut layouts = course.scenes[0].slides[0].clone();
+    layouts.id = coursecraft_course::FEEDBACK_LAYOUTS_ID.to_owned();
+    layouts.objects.clear();
+    layouts.question = None;
+    let source = layouts
+        .layers
+        .iter()
+        .flat_map(|l| l.objects.iter())
+        .find(|o| matches!(o.kind, ObjectKind::Text { .. }))
+        .cloned()
+        .expect("a text object to reuse");
+    let mut layer = layouts.layers.first().expect("a layer to reuse").clone();
+    layer.id = "correct".to_owned();
+    layer.name = "Correct".to_owned();
+    let mut text_object = source;
+    if let ObjectKind::Text { style, .. } = &mut text_object.kind {
+        style.font = "Georgia".to_owned();
+    }
+    layer.objects = vec![text_object];
+    layouts.layers = vec![layer];
+    course.feedback_layouts = Some(layouts);
+
+    let weights = collect_used_font_weights(&course);
+    assert!(
+        !weights.iter().any(|(family, _, _)| family == "Georgia"),
+        "a font used only in authoring-only feedback layouts is not published: {weights:?}"
+    );
+    let res = auto_embed_fonts(&course, None);
+    assert!(
+        !res.warnings.iter().any(|w| w.contains("Georgia")),
+        "no spurious missing-font warning: {:?}",
+        res.warnings
+    );
+}
+
+#[test]
 fn collect_used_font_faces_includes_fonts_used_only_in_state_text_style_and_runs() {
     let mut course = Course::from_json(include_str!("../../../examples/hello-course/course.json"))
         .expect("valid course");

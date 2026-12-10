@@ -4,7 +4,8 @@
 use crate::{Course, Object, ObjectKind, StateExtraKind, TextRun, TextStyle};
 
 /// Every non-Inter (and non-Open Sans) `(family, weight, italic)` face used by text in
-/// `course` (excluding authoring-only templates, which are not published).
+/// `course` (excluding authoring-only templates and feedback layouts, which
+/// are not published).
 #[must_use]
 pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     let mut out = Vec::new();
@@ -32,11 +33,6 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     }
     for master in &course.masters {
         for obj in &master.objects {
-            collect_object_faces(&mut out, obj);
-        }
-    }
-    for layer in course.feedback_layouts.iter().flat_map(|s| s.layers.iter()) {
-        for obj in &layer.objects {
             collect_object_faces(&mut out, obj);
         }
     }
