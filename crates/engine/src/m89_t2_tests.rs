@@ -250,3 +250,54 @@ fn undoing_a_slide_delete_still_works_with_the_retired_list() {
     ok(&mut s, "edit.undo", json!({}));
     assert!(s.course.slide("slide2").is_some());
 }
+
+fn id_of(v: &Json) -> String {
+    v["id"].as_str().expect("an id").to_owned()
+}
+
+#[test]
+fn master_delete_unused_retires_the_ids_and_undo_restores_them() {
+    let mut s = Session::blank("Reuse");
+    let master = id_of(&ok(&mut s, "master.add", json!({})));
+    ok(&mut s, "master.delete_unused", json!({}));
+    assert!(s.course.masters.iter().all(|m| m.id != master));
+    let again = id_of(&ok(&mut s, "master.add", json!({})));
+    assert_ne!(again, master, "a deleted master's id must not come back");
+
+    ok(&mut s, "master.delete_unused", json!({}));
+    ok(&mut s, "edit.undo", json!({}));
+    assert!(s.course.masters.iter().any(|m| m.id == again));
+    assert!(!s.course.editor.retired_ids.contains(&again));
+    assert!(s.course.editor.retired_ids.contains(&master));
+}
+
+#[test]
+fn bank_delete_retires_its_slide_ids_and_undo_restores_them() {
+    let mut s = Session::blank("Reuse");
+    let bank = id_of(&ok(&mut s, "bank.create", json!({ "title": "B" })));
+    let q = id_of(&ok(&mut s, "bank.add_question", json!({ "bank": bank })));
+    ok(&mut s, "bank.delete", json!({ "bank": bank }));
+    assert!(s.course.editor.retired_ids.contains(&q));
+    let fresh = id_of(&ok(&mut s, "slide.add", json!({ "scene": "scene1" })));
+    assert_ne!(fresh, q, "a deleted bank slide's id must not come back");
+
+    ok(&mut s, "edit.undo", json!({}));
+    ok(&mut s, "edit.undo", json!({}));
+    assert!(s.course.banks.iter().any(|b| b.id == bank));
+    assert!(!s.course.editor.retired_ids.contains(&q));
+}
+
+#[test]
+fn template_delete_retires_the_id_and_undo_restores_it() {
+    let mut s = Session::blank("Reuse");
+    let template = id_of(&ok(&mut s, "template.save", json!({ "slide": "slide1" })));
+    ok(&mut s, "template.delete", json!({ "template": template }));
+    assert!(s.course.editor.retired_ids.contains(&template));
+    let again = id_of(&ok(&mut s, "template.save", json!({ "slide": "slide1" })));
+    assert_ne!(again, template, "a deleted template's id must not come back");
+
+    ok(&mut s, "edit.undo", json!({}));
+    ok(&mut s, "edit.undo", json!({}));
+    assert!(s.course.templates.iter().any(|t| t.id == template));
+    assert!(!s.course.editor.retired_ids.contains(&template));
+}

@@ -975,6 +975,9 @@ pub(super) fn master_delete_unused(s: &mut Session, p: &Json) -> Result<Json> {
         s.course
             .masters
             .retain(|master| !removed.iter().any(|id| id == &master.id));
+        for id in &removed {
+            s.course.retire_id(id);
+        }
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed": removed }))
@@ -1938,7 +1941,11 @@ pub(super) fn bank_delete(s: &mut Session, p: &Json) -> Result<Json> {
             "bank {bank_id:?} is drawn from; remove those draws first"
         )));
     }
-    s.course.banks.remove(pos);
+    let removed = s.course.banks.remove(pos);
+    // Its slides took their ids from the same pool as every slide: never hand them out again.
+    for slide in &removed.slides {
+        s.course.retire_id(&slide.id);
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -2903,6 +2910,7 @@ pub(super) fn template_delete(s: &mut Session, p: &Json) -> Result<Json> {
         .position(|template| template.id == tid)
         .ok_or_else(|| EngineError::NotFound(format!("template {tid:?} does not exist")))?;
     s.course.templates.remove(pos);
+    s.course.retire_id(&tid);
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
