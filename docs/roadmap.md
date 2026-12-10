@@ -877,13 +877,15 @@ with a learner caption size menu (tester request). Reports: `docs/testing/m88-t1
 the fixes `m88-fixa-report.md`, `m88-fixb-report.md`. Left open: bevel clipping on acute shapes,
 default angles for PowerPoint preset-only 3-D cameras.
 
-## M89 Trust fixes from the external review (planned)
+## M89 Trust fixes from the external review ✅ (done, pending release)
 
 Plan: `docs/testing/m89-plan.md`. Learner tracking reliability (SCORM 1.2 mastery score, silent
 tracking loss, media failures, session end, finished status, player load errors), author data safety
 (autosave of inline text, reference cleanup and id reuse, damaged prefs, atomic CLI imports, snapshot
 pruning), and security and limits (control write roots, scoped agent MCP config, trigger action cap,
-preview Host check). Ships with M88.
+preview Host check). Ships with M88. Reports: `docs/testing/m89-t1-report.md` … `m89-t3-report.md`,
+`m89-neon-findings.md` (10 findings, all fixed: `m89-fix-report.md`). Left: Windows `control.json`
+owner-only ACL (needs unsafe code; documented); object and layer ids are not retired.
 
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
