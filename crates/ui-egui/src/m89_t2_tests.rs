@@ -125,3 +125,18 @@ fn without_an_inline_edit_the_snapshot_is_just_the_course() {
     let snapshot = h.editor.course_for_autosave();
     assert_eq!(snapshot, h.editor.session.course);
 }
+
+#[test]
+fn m89_fix_the_autosave_snapshot_does_not_open_document_tabs() {
+    let mut h = typing("Typed but not committed");
+    h.editor.ui.ribbon.visible = true;
+    h.editor.ui.doc_tabs.open.clear();
+    h.editor.ui.doc_tabs.preview = None;
+    let _ = h.editor.course_for_autosave();
+    assert!(
+        h.editor.ui.doc_tabs.open.is_empty(),
+        "an autosave tick must not pin a tab: {:?}",
+        h.editor.ui.doc_tabs.open
+    );
+    assert!(h.editor.ui.doc_tabs.preview.is_none());
+}

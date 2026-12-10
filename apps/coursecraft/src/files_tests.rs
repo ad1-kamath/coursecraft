@@ -1361,3 +1361,111 @@ fn m89_t2_autosave_includes_text_being_typed() {
     assert!(app.autosave_rx.is_some(), "new typing is autosaved");
     wait(&mut app, 361.0);
 }
+
+/// M89 fix: a draft autosaved on top of an already autosaved revision must not leave
+/// the draft on disk once the edit is cancelled (the revision never moved).
+#[test]
+fn m89_fix_cancelled_draft_is_overwritten_by_a_clean_autosave() {
+    use coursecraft_ui_egui::canvas::InlineEdit;
+
+    let dir = scratch_dir("m89-fix-autosave-cancelled-draft");
+    let project_path = dir.join("deck.ccraft");
+    let mut app = crate::EditorApp::new_desktop(course_titled("Draft"), Some(dir.clone()));
+    app.project.path = Some(project_path.clone());
+    app.project.saved_revision = 1;
+    app.editor.session.revision = 5;
+
+    let (slide, object) = {
+        let s = app.editor.session.course.slides().next().expect("slide");
+        let o = s
+            .objects
+            .iter()
+            .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+            .expect("a text object");
+        (s.id.clone(), o.id.clone())
+    };
+    let ctx = egui::Context::default();
+    let step = |app: &mut crate::EditorApp, time: f64| {
+        ctx.begin_pass(egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        });
+        app.update_autosave(&ctx);
+        ctx.end_pass().drop_without_applying_deltas();
+    };
+    let wait = |app: &mut crate::EditorApp, mut time: f64| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while app.autosave_rx.is_some() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+            time += 0.01;
+            step(app, time);
+        }
+        assert!(app.autosave_rx.is_none(), "autosave finished");
+    };
+    let saved_text = |dir: &std::path::Path| {
+        let auto_path = crate::autosave::autosave_path_for_project(Some(&project_path), dir);
+        let file = std::fs::File::open(&auto_path).expect("open autosave");
+        let saved = coursecraft_format::read_course(std::io::BufReader::new(file)).expect("read");
+        match &saved
+            .slide(&slide)
+            .and_then(|s| s.object(&object))
+            .expect("object")
+            .0
+            .kind
+        {
+            coursecraft_course::ObjectKind::Text { text, .. } => text.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let original = match &app
+        .editor
+        .session
+        .course
+        .slide(&slide)
+        .and_then(|s| s.object(&object))
+        .expect("object")
+        .0
+        .kind
+    {
+        coursecraft_course::ObjectKind::Text { text, .. } => text.clone(),
+        other => panic!("{other:?}"),
+    };
+
+    // 1. The dirty revision is autosaved clean.
+    step(&mut app, 120.0);
+    assert!(app.autosave_rx.is_some());
+    wait(&mut app, 121.0);
+    assert_eq!(saved_text(&dir), original);
+
+    // 2. The author types a draft; it is autosaved too.
+    app.editor.ui.inline_edit = Some(InlineEdit {
+        slide: slide.clone(),
+        object: object.clone(),
+        buffer: "A draft that is cancelled".to_owned(),
+        original: original.clone(),
+        is_button: false,
+        is_shape: false,
+        cell: None,
+        just_entered: false,
+        live_runs: Vec::new(),
+        live_paragraphs: Vec::new(),
+        last_revision: app.editor.session.revision,
+        state_name: None,
+        extra_id: None,
+    });
+    step(&mut app, 240.0);
+    assert!(app.autosave_rx.is_some(), "the draft is autosaved");
+    wait(&mut app, 241.0);
+    assert_eq!(saved_text(&dir), "A draft that is cancelled");
+
+    // 3. Escape: the draft is gone, the revision is unchanged. The clean course is
+    //    written again, so the draft does not survive on disk.
+    app.editor.ui.inline_edit = None;
+    step(&mut app, 360.0);
+    assert!(
+        app.autosave_rx.is_some(),
+        "cancelling the draft triggers a clean autosave"
+    );
+    wait(&mut app, 361.0);
+    assert_eq!(saved_text(&dir), original);
+}

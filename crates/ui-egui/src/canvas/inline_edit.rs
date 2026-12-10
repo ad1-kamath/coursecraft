@@ -2606,6 +2606,7 @@ impl Editor {
             &edit.object,
             edit.cell,
             &edit.state_name,
+            &edit.extra_id,
             &edit.buffer,
         )
             .hash(&mut hasher);
@@ -2627,6 +2628,8 @@ impl Editor {
         let measured = self.ui.inline_edit_measured_size.clone();
         let live_rect = self.ui.inline_edit_live_rect;
         let selection = self.selection.clone();
+        // The scratch commit pins the slide as a document tab, like a real edit would.
+        let doc_tabs = self.ui.doc_tabs.clone();
         let pending_undo_redo = self.ui.pending_undo_redo;
         let last_error = self.ui.last_error.clone();
         let errors = self.ui.error_history.len();
@@ -2642,6 +2645,7 @@ impl Editor {
         self.ui.inline_edit_measured_size = measured;
         self.ui.inline_edit_live_rect = live_rect;
         self.selection = selection;
+        self.ui.doc_tabs = doc_tabs;
         self.ui.pending_undo_redo = pending_undo_redo;
         self.ui.last_error = last_error;
         self.ui.error_history.truncate(errors);

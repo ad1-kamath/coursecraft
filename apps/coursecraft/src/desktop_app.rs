@@ -1039,6 +1039,11 @@ impl EditorApp {
                         self.autosaver.last_autosaved_pending = outcome.pending;
                         if outcome.pending.is_none() {
                             self.autosaver.last_autosaved_revision = Some(outcome.revision);
+                        } else {
+                            // The file now holds typing the course does not. If that is
+                            // abandoned the revision is unchanged, so forget which revision
+                            // was last written: the clean one must be written again.
+                            self.autosaver.last_autosaved_revision = None;
                         }
                     }
                 }
