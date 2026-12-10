@@ -56,7 +56,7 @@ Modes replace the tab strip:
 | Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Shape Style panel, which sets fill, outline and effects |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens the Shape Style panel at Outline |
-| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge}` | ✅ | the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets) and Soft Edges (five widths) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… opens the Shape Style panel, where the Format inspector's Effects section has the exact values |
+| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge, effect_3d}` | ✅ | the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets), Soft Edges (five widths) and the 3-D Rotation, Bevel and Depth submenus (same presets as pictures) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… opens the Shape Style panel, where the Format inspector's Effects section has the exact values |
 | Arrange and Align | Arrange | SS | `object.reorder`, `group.set_interactive` | ✅ | Bring to Front/Forward, Send Backward/to Back, Group/Ungroup, Make button from group / Remove button behaviour |
 | | Group | SS | `object.group`, `object.ungroup` | ✅ | |
 | | Make button from group / Remove button behaviour | S | `group.set_interactive` | ✅ | CourseCraft extra; shares button states and triggers across the selected group |
@@ -98,7 +98,7 @@ already creates them (M29), check the set matches.
 | Picture Styles ↘ | style gallery | LS | `image.set_style` | ✅ | Designer row (18 vector frames) and Classic row (12 primitive combinations), plus Frame colour, Accent colour, Thickness and Remove style |
 | | Picture Shape | SS | `image.set_style` `{shape}` | ✅ | the closed shapes of the shape gallery as a mask; "Rectangle (no shape)" removes it |
 | | Picture Border | SS | `image.set_style` `{outline}` | ✅ | colours (course accent first), Weight, Dashes, No Border, Options… |
-| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge}` | ✅ | Shadow, Glow, Reflection (five presets) and Soft Edges (five widths) and Options… (the Format inspector has the exact values) |
+| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge, effect_3d}` | ✅ | Shadow, Glow, Reflection (five presets), Soft Edges (five widths), 3-D Rotation (nine presets: Swing Left/Right, Lean Back/Forward, Corner Left/Right, Isometric Left/Right, Table Top), Bevel (Soft Round, Deep Round, Chiselled, Stepped) and Depth (Shallow, Medium, Deep), each pick merged into the picture's current 3-D look, and Options… (the Format inspector has the exact values) |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Zoom Picture | L | `image.set_style` `{zoomable}` | ✅ | toggle: the learner clicks, or presses Enter or Space on, the picture to see it enlarged (see "Zoom picture" in `docs/spec/triggers.md`) |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |

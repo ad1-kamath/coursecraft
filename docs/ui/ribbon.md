@@ -182,7 +182,7 @@ Shown when the Course Map view tab is active.
 | | Quick Styles | LS | `object.apply_style` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens the Shape Style panel at Outline |
-| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` | ✅ | opens Shape Effects ▾ (Shadow, Glow, Reflection, Soft Edges; Options… opens the Shape Style panel); see contextual-tabs.md |
+| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` | ✅ | opens Shape Effects ▾ (Shadow, Glow, Reflection, Soft Edges, 3-D Rotation, Bevel, Depth; Options… opens the Shape Style panel); see contextual-tabs.md |
 | | ↘ Format Shape | — | `UiAction::PanelAt(ShapeStyle, Fill)` | ✅ | opens the Shape Style settings panel: Fill, Outline and Effects, with the Format inspector's own rows ([panels.md](panels.md)) |
 | Publish | Player / Preview / Publish | | as Course Map | ✅ | |
 
