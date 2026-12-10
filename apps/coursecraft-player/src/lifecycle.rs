@@ -78,6 +78,23 @@ pub(crate) fn page_event_action(event: PageEvent, terminated: bool) -> PageActio
 #[cfg(target_arch = "wasm32")]
 thread_local! {
     static RELOAD_NEEDED: Cell<bool> = const { Cell::new(false) };
+    /// The egui context to wake when the reload notice is raised: an idle slide
+    /// draws nothing until something asks, so the notice would stay unseen.
+    static REPAINT: std::cell::RefCell<Option<egui::Context>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Remember the context to repaint when a restored page needs a reload.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn set_repaint_context(ctx: &egui::Context) {
+    REPAINT.with(|slot| *slot.borrow_mut() = Some(ctx.clone()));
+}
+
+/// Raise the reload notice and wake the UI so it is drawn without any input.
+#[cfg(any(target_arch = "wasm32", test))]
+fn raise_reload_needed(flag: &std::cell::Cell<bool>, wake: impl FnOnce()) {
+    flag.set(true);
+    wake();
 }
 
 /// Whether a restored page asked for a reload since the last call. Reading clears it.
@@ -117,7 +134,15 @@ pub(crate) fn register(commit: impl Fn() + 'static, terminate: impl Fn() + 'stat
                     terminated.set(true);
                     terminate();
                 }
-                PageAction::AskReload => RELOAD_NEEDED.with(|flag| flag.set(true)),
+                PageAction::AskReload => RELOAD_NEEDED.with(|flag| {
+                    raise_reload_needed(flag, || {
+                        REPAINT.with(|slot| {
+                            if let Some(ctx) = slot.borrow().as_ref() {
+                                ctx.request_repaint();
+                            }
+                        });
+                    });
+                }),
             },
         )
     };
@@ -173,7 +198,16 @@ pub(crate) fn register(commit: impl Fn() + 'static, terminate: impl Fn() + 'stat
 
 #[cfg(test)]
 mod tests {
-    use super::{PageAction, PageEvent, page_event_action as act};
+    use super::{PageAction, PageEvent, page_event_action as act, raise_reload_needed};
+
+    #[test]
+    fn m89_fix_a_reload_notice_wakes_the_idle_ui() {
+        let flag = std::cell::Cell::new(false);
+        let mut woke = false;
+        raise_reload_needed(&flag, || woke = true);
+        assert!(flag.get());
+        assert!(woke, "an idle slide must be asked to repaint");
+    }
 
     #[test]
     fn m89_only_a_non_persisted_pagehide_ends_the_session() {

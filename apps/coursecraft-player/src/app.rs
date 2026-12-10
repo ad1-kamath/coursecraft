@@ -1053,6 +1053,7 @@ impl PlayerApp {
     /// Initialize web player, starting asynchronous fetch of `course.json`.
     pub fn new_web(cc: &eframe::CreationContext<'_>) -> Self {
         coursecraft_render::install_fonts(&cc.egui_ctx);
+        crate::lifecycle::set_repaint_context(&cc.egui_ctx);
         let loader = crate::load::start_web_fetch(&cc.egui_ctx);
         Self {
             state: State::Loading,
@@ -1339,16 +1340,27 @@ pub(crate) fn show_failed_screen(ui: &mut egui::Ui, message: &str) {
         });
 }
 
+/// Whether the HTML loading screen can go: not before the course fetch resolved.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+fn should_remove_loading_overlay(already_removed: bool, still_loading: bool) -> bool {
+    !already_removed && !still_loading
+}
+
 impl eframe::App for PlayerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         #[cfg(target_arch = "wasm32")]
-        if !self.loading_overlay_removed {
-            self.loading_overlay_removed = true;
-            crate::remove_loading_overlay();
-        }
-        #[cfg(target_arch = "wasm32")]
         if matches!(self.state, State::Loading) {
             self.poll_web_loader();
+        }
+        // The HTML loading screen (and its 45 s timeout with a Reload button) stays until
+        // the course fetch has resolved: a stalled `course.json` must not spin forever.
+        #[cfg(target_arch = "wasm32")]
+        if should_remove_loading_overlay(
+            self.loading_overlay_removed,
+            matches!(self.state, State::Loading),
+        ) {
+            self.loading_overlay_removed = true;
+            crate::remove_loading_overlay();
         }
         #[cfg(target_arch = "wasm32")]
         if matches!(self.state, State::Connecting(_)) {
@@ -1820,6 +1832,13 @@ pub(crate) fn should_hide_dom_overlays(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn m89_fix_loading_screen_stays_until_the_course_fetch_resolved() {
+        assert!(!should_remove_loading_overlay(false, true), "still loading");
+        assert!(should_remove_loading_overlay(false, false));
+        assert!(!should_remove_loading_overlay(true, false), "only once");
+    }
 
     #[test]
     fn a_slide_change_mid_touch_forgets_the_touch() {
