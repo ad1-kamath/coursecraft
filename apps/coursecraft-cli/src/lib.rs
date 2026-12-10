@@ -2279,39 +2279,15 @@ fn found_face(
     }
 }
 
-/// Write an imported course and its media as a `.ccraft` file or a project folder.
+/// Write an imported course and its media as a `.ccraft` file (any letter case) or a
+/// project folder, through the same atomic writers every other command uses: a temp
+/// file beside the target, synced and checked, then renamed into place.
 fn write_imported(
     course: &coursecraft_course::Course,
     media: &[(String, Vec<u8>)],
     out: &Path,
 ) -> Res<()> {
-    if out.to_string_lossy().ends_with(".ccraft") {
-        if let Some(parent) = out.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-        }
-        let zip_bytes = coursecraft_format::save_project(course, media)
-            .map_err(|e| format!("save project error: {e}"))?;
-        std::fs::write(out, zip_bytes).map_err(|e| format!("{}: {e}", out.display()))?;
-        return Ok(());
-    }
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let mut course_json = course.to_json().map_err(|e| e.to_string())?;
-    course_json.push('\n');
-    std::fs::write(out.join("course.json"), course_json)
-        .map_err(|e| format!("{}: {e}", out.join("course.json").display()))?;
-    for (path, data) in media {
-        if !coursecraft_format::is_safe_relative_path(path) {
-            return Err(format!("unsafe media path {path}"));
-        }
-        let dest = out.join("media").join(path);
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-        }
-        std::fs::write(&dest, data).map_err(|e| format!("{}: {e}", dest.display()))?;
-    }
-    Ok(())
+    write_course_output(out, course, media)
 }
 
 fn run_import_story(project: PathBuf, out: PathBuf) -> Res<ExitCode> {

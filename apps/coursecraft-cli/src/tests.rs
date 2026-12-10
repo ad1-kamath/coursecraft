@@ -3475,3 +3475,47 @@ fn simulate_by_choice_wrong_with_attempts_left_shows_try_again_first() {
         "try again first, choice layer on final attempt: {out}"
     );
 }
+
+#[test]
+fn m89_t2_import_scorm_treats_an_uppercase_ccraft_extension_as_a_project_file() {
+    let dir = scratch_dir("m89-t2-import-upper");
+    let package = publish_hello_scorm(&dir);
+    let out = dir.join("HELLO.CCRAFT");
+    crate::import_scorm_to(&package, &out).expect("import");
+    assert!(
+        out.is_file(),
+        "a .CCRAFT output is one archive, not a folder"
+    );
+    open_project(&std::fs::read(&out).expect("read")).expect("opens as a project");
+}
+
+#[test]
+fn m89_t2_import_scorm_replaces_an_existing_project_atomically() {
+    let dir = scratch_dir("m89-t2-import-atomic");
+    let package = publish_hello_scorm(&dir);
+    let out = dir.join("hello.ccraft");
+    std::fs::write(&out, b"old contents").expect("seed");
+    crate::import_scorm_to(&package, &out).expect("import");
+    open_project(&std::fs::read(&out).expect("read")).expect("replaced by a real project");
+    let leftovers: Vec<String> = std::fs::read_dir(&dir)
+        .expect("dir")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".tmp"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "no temp files left behind: {leftovers:?}"
+    );
+}
+
+#[test]
+fn m89_t2_import_scorm_into_a_folder_writes_course_json_and_media() {
+    let dir = scratch_dir("m89-t2-import-folder");
+    let package = publish_hello_scorm(&dir);
+    let out = dir.join("project-folder");
+    crate::import_scorm_to(&package, &out).expect("import");
+    assert!(out.join("course.json").is_file());
+    let text = std::fs::read_to_string(out.join("course.json")).expect("read");
+    Course::from_json(&text).expect("valid course.json");
+}
