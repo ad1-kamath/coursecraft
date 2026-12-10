@@ -186,3 +186,30 @@ fn m89_load_failure_from_the_backend_is_kept_apart_and_stop_clears_it() {
     assert_eq!(ended(&plain.poll(Some(&source))), 1);
     assert!(plain.issue().is_none());
 }
+
+#[test]
+fn m89_fix_pausing_clears_a_held_failure_prompt() {
+    use coursecraft_logic::{Effect, MediaOp};
+    let course = Course::from_json(COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    let effects = player.handle(&Input::Start);
+    let source = LateSource::new(HashMap::from([("media/narration.mp3".to_owned(), vec![1])]));
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+    let _ = driver.apply(&player, &effects, Some(&source));
+    backend.mark_failed("aud1", MediaFailure::AutoplayBlocked);
+    let _ = driver.poll(Some(&source));
+    assert!(driver.issue().is_some());
+
+    let pause = Effect::Media {
+        object: "aud1".to_owned(),
+        op: MediaOp::Pause,
+    };
+    let _ = driver.apply(&player, &[pause], Some(&source));
+    assert!(driver.issue().is_none(), "no prompt while paused");
+    let plays_before = plays(&backend);
+    // A late tap on the gone prompt does nothing.
+    assert!(driver.retry(&player, "aud1", Some(&source)).is_empty());
+    assert_eq!(plays(&backend), plays_before);
+}

@@ -399,8 +399,11 @@ impl MediaDriver {
                 Effect::Media { object, op } => match op {
                     MediaOp::Play => self.play(player, object, source, &mut followups),
                     MediaOp::Pause => {
-                        // The runtime re-sends Play on resume.
+                        // The runtime re-sends Play on resume. A held failure prompt goes:
+                        // a tap on it while the runtime thinks the object is paused would
+                        // start the track unseen, and its end would be dropped as stale.
                         self.pending.retain(|p| p.object != *object);
+                        self.issues.remove(object);
                         self.backend.pause(object);
                     }
                     MediaOp::Stop => {
