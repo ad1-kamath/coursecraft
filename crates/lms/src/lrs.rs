@@ -1019,6 +1019,11 @@ impl XapiBridge {
 
         if let Some((url, body)) = reserved_progress {
             let id = self.new_request();
+            // Tracked, so a 2xx learns that the document now exists: the next PUT
+            // (after a checkpoint the session goes on) must not say `If-None-Match: *`
+            // again, which an LRS answers with 412 and loses the later progress.
+            self.pending
+                .insert(id, Pending::ProgressPut(self.progress.revision));
             api.send(LrsRequest {
                 id,
                 method: LrsMethod::Put,

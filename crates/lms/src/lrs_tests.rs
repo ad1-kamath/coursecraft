@@ -1967,3 +1967,59 @@ fn m89_checkpoint_flushes_with_keepalive_without_terminating() {
     let _ = bridge.checkpoint(&mut lrs, &course, Some(&state), 61_000);
     assert_eq!(lrs.requests.len(), before);
 }
+
+#[test]
+fn m89_fix_checkpoint_progress_put_teaches_that_the_document_exists() {
+    // First launch: the progress GET said 404, so the first PUT creates the document
+    // (`If-None-Match: *`). A checkpoint sends that PUT; once it is answered 204 the
+    // later PUT at the real end must overwrite (`If-Match: *`), not create again (412).
+    let course = hello_course();
+    let mut lrs = xapi_lrs();
+    let mut bridge = XapiBridge::new(xapi_params(), Flavor::Xapi, &course);
+    let (_plan, _warnings, mut now) = handshake(&mut bridge, &mut lrs, &course);
+    let first = answered_state(
+        "s-quiz",
+        LearnerResponse::Choices(vec!["b".into()]),
+        1,
+        false,
+    );
+    let _ = bridge.after_input(
+        &mut lrs,
+        &course,
+        &first,
+        &[answered_effect("s-quiz")],
+        0,
+        now,
+    );
+    lrs.requests.clear();
+    lrs.pending.clear();
+
+    let _ = bridge.checkpoint(&mut lrs, &course, Some(&first), 30_000);
+    let checkpoint_puts = progress_puts(&lrs);
+    assert_eq!(checkpoint_puts.len(), 1, "the checkpoint writes progress");
+    assert_eq!(header(checkpoint_puts[0], "If-None-Match"), Some("*"));
+    let _ = settle(&mut bridge, &mut lrs, &course, &mut now);
+
+    // More progress after the checkpoint, then the page really closes.
+    lrs.requests.clear();
+    let second = answered_state(
+        "s-quiz",
+        LearnerResponse::Choices(vec!["a".into()]),
+        2,
+        true,
+    );
+    now += 1_000;
+    let _ = bridge.after_input(
+        &mut lrs,
+        &course,
+        &second,
+        &[answered_effect("s-quiz")],
+        0,
+        now,
+    );
+    let _ = bridge.finish_session(&mut lrs, &course, Some(&second), 60_000);
+    let puts = progress_puts(&lrs);
+    let last = puts.last().expect("a progress write at the end");
+    assert_eq!(header(last, "If-Match"), Some("*"));
+    assert_eq!(header(last, "If-None-Match"), None);
+}
