@@ -105,7 +105,10 @@ fn turning_an_object_narrows_it_and_darkens_the_face() {
 #[test]
 fn perspective_makes_the_near_edge_taller() {
     // A positive turn moves the right side away: the left edge is taller.
-    let img = render(&course(&shape(), &json!({ "rot_y": 55, "perspective": 60 })));
+    let img = render(&course(
+        &shape(),
+        &json!({ "rot_y": 55, "perspective": 60 }),
+    ));
     let left = column_height(&img, 160);
     let right = column_height(&img, 238);
     assert!(left > right + 8, "{left} {right}");
@@ -113,7 +116,10 @@ fn perspective_makes_the_near_edge_taller() {
 
 #[test]
 fn a_tilt_moves_the_top_away() {
-    let img = render(&course(&shape(), &json!({ "rot_x": 55, "perspective": 60 })));
+    let img = render(&course(
+        &shape(),
+        &json!({ "rot_x": 55, "perspective": 60 }),
+    ));
     let wide = |y: u32| (60..340).filter(|x| !white(px(&img, *x, y))).count();
     assert!(wide(172) > wide(128) + 10, "{} {}", wide(172), wide(128));
 }
@@ -144,13 +150,23 @@ fn a_bevel_lights_the_top_edge_and_darkens_the_bottom() {
         let effect = json!({ "bevel": { "profile": "chamfer", "width": 20, "height": 20 } });
         let flat = render(&course(&kind, &Value::Null));
         let img = render(&course(&kind, &effect));
-        assert_eq!(px(&img, 200, 150), px(&flat, 200, 150), "centre unchanged: {kind}");
+        assert_eq!(
+            px(&img, 200, 150),
+            px(&flat, 200, 150),
+            "centre unchanged: {kind}"
+        );
         let top = px(&img, 200, 104);
         let top_flat = px(&flat, 200, 104);
-        assert!(top[1] > top_flat[1] + 20, "top lighter: {kind} {top:?} {top_flat:?}");
+        assert!(
+            top[1] > top_flat[1] + 20,
+            "top lighter: {kind} {top:?} {top_flat:?}"
+        );
         let bottom = px(&img, 200, 196);
         let bottom_flat = px(&flat, 200, 196);
-        assert!(bottom[0] + 20 < bottom_flat[0], "bottom darker: {kind} {bottom:?}");
+        assert!(
+            bottom[0] + 20 < bottom_flat[0],
+            "bottom darker: {kind} {bottom:?}"
+        );
     }
 }
 

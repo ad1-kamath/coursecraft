@@ -94,9 +94,9 @@ mod m85_video_window_tests;
 #[cfg(test)]
 mod m87_state_scale_tests;
 #[cfg(test)]
-mod m88_layout_tests;
-#[cfg(test)]
 mod m88_effect_3d_render_tests;
+#[cfg(test)]
+mod m88_layout_tests;
 #[cfg(test)]
 mod m88_shape_effects_render_tests;
 #[cfg(test)]

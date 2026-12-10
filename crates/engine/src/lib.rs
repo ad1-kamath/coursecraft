@@ -1018,9 +1018,9 @@ mod m85_media_edit_tests;
 #[cfg(test)]
 mod m85_video_window_tests;
 #[cfg(test)]
-mod m88_layout_tests;
-#[cfg(test)]
 mod m88_effect_3d_tests;
+#[cfg(test)]
+mod m88_layout_tests;
 #[cfg(test)]
 mod m88_shape_effects_tests;
 #[cfg(test)]

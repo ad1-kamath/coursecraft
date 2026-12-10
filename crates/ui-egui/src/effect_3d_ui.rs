@@ -192,28 +192,35 @@ pub(crate) fn rows(
     }
     inspector_row(ui, tl!("3-D bevel"), |ui| {
         let selected = now.bevel.map_or(tl!("None"), |b| name_of(b.profile));
-        crate::widgets::styled_combo(ui, ("effect_3d_bevel", object), ui.available_width().max(30.0))
-            .selected_text(selected)
-            .show_ui(ui, |ui| {
-                if ui.selectable_label(now.bevel.is_none(), tl!("None")).clicked() {
+        crate::widgets::styled_combo(
+            ui,
+            ("effect_3d_bevel", object),
+            ui.available_width().max(30.0),
+        )
+        .selected_text(selected)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(now.bevel.is_none(), tl!("None"))
+                .clicked()
+            {
+                let next = Effect3d {
+                    bevel: None,
+                    ..now.clone()
+                };
+                push(&next, actions);
+            }
+            for profile in BevelProfile::ALL {
+                let on = now.bevel.is_some_and(|b| b.profile == profile);
+                if ui.selectable_label(on, name_of(profile)).clicked() && !on {
+                    let base = now.bevel.unwrap_or_default();
                     let next = Effect3d {
-                        bevel: None,
+                        bevel: Some(Bevel { profile, ..base }),
                         ..now.clone()
                     };
                     push(&next, actions);
                 }
-                for profile in BevelProfile::ALL {
-                    let on = now.bevel.is_some_and(|b| b.profile == profile);
-                    if ui.selectable_label(on, name_of(profile)).clicked() && !on {
-                        let base = now.bevel.unwrap_or_default();
-                        let next = Effect3d {
-                            bevel: Some(Bevel { profile, ..base }),
-                            ..now.clone()
-                        };
-                        push(&next, actions);
-                    }
-                }
-            });
+            }
+        });
     });
     if let Some(bevel) = now.bevel {
         for (label, key, value) in [

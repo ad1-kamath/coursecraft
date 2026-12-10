@@ -61,6 +61,7 @@ pub mod system_voice;
 pub mod i18n;
 pub mod doc_tabs;
 pub mod dock;
+pub(crate) mod effect_3d_ui;
 pub mod file_page;
 pub mod grid_panel;
 pub mod panels;
@@ -69,7 +70,6 @@ pub mod picture_style;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
-pub(crate) mod effect_3d_ui;
 pub(crate) mod shape_effects;
 pub mod size_panel;
 pub mod ui_state;

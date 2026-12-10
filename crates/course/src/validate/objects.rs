@@ -973,7 +973,12 @@ fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>) {
     let numbers = [
         ("rot_x", effect.rot_x, -max_tilt, max_tilt),
         ("rot_y", effect.rot_y, -max_tilt, max_tilt),
-        ("perspective", effect.perspective, 0.0, crate::MAX_3D_PERSPECTIVE),
+        (
+            "perspective",
+            effect.perspective,
+            0.0,
+            crate::MAX_3D_PERSPECTIVE,
+        ),
         ("depth", effect.depth, 0.0, crate::MAX_3D_DEPTH),
     ];
     for (name, value, min, max) in numbers {

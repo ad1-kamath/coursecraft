@@ -1400,8 +1400,7 @@ fn reset_picture(editor: &mut Editor) {
     else {
         return;
     };
-    let has_adjust =
-        adjust.is_some()
+    let has_adjust = adjust.is_some()
         || reflection.is_some()
         || soft_edge.is_some()
         || effect_3d.is_some()

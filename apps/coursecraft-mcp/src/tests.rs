@@ -358,6 +358,7 @@ fn course_with_image(title: &str, src: &str) -> Course {
         adjust: None,
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         frame: None,
         src: src.to_owned(),
         alt: "Pic".to_owned(),

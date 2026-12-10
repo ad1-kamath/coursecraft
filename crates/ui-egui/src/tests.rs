@@ -9714,8 +9714,16 @@ fn inspector_reset_clears_the_crop_and_restores_the_scale() {
     harness.idle_frame();
     harness.idle_frame();
 
+    let panel = harness.right_panel_rect();
+    for _ in 0..16 {
+        if harness.find_text_in("Reset", panel).is_some() {
+            break;
+        }
+        harness.scroll_over(panel.center(), -120.0);
+        harness.idle_frame();
+    }
     let reset = harness
-        .find_text_in("Reset", harness.right_panel_rect())
+        .find_text_in("Reset", panel)
         .expect("Reset button in the image inspector");
     harness.click_at(reset);
     harness.idle_frame();
@@ -15588,6 +15596,14 @@ fn inspector_reset_clears_the_crop_and_grows_the_frame() {
         harness.idle_frame();
     }
 
+    let panel = harness.right_panel_rect();
+    for _ in 0..16 {
+        if harness.find_text("Reset").is_some() {
+            break;
+        }
+        harness.scroll_over(panel.center(), -120.0);
+        harness.idle_frame();
+    }
     let reset = harness.find_text("Reset").expect("Reset button");
     harness.click_at(reset);
     harness.idle_frame();
@@ -15766,10 +15782,15 @@ fn inspector_draggable_toggle_writes_the_command_and_undoes() {
     }
     // The draggable section sits near the bottom of the object inspector.
     let panel = harness.right_panel_rect();
-    for _ in 0..8 {
+    for _ in 0..16 {
         if harness.find_text_in("Draggable", panel).is_some() {
             break;
         }
+        harness.scroll_over(panel.center(), -120.0);
+        harness.idle_frame();
+    }
+    // The rows below it (the 3-D rows come before) keep it near the panel's edge: go further.
+    for _ in 0..3 {
         harness.scroll_over(panel.center(), -120.0);
         harness.idle_frame();
     }

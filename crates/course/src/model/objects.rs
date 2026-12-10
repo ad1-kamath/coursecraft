@@ -791,10 +791,16 @@ pub struct Bevel {
     #[serde(default)]
     pub profile: BevelProfile,
     /// Width of the band, `0..=60` slide pixels.
-    #[serde(default = "default_bevel_size", deserialize_with = "deserialize_bevel_size")]
+    #[serde(
+        default = "default_bevel_size",
+        deserialize_with = "deserialize_bevel_size"
+    )]
     pub width: f32,
     /// How strongly the band is shaded (its relief), `0..=60` slide pixels.
-    #[serde(default = "default_bevel_size", deserialize_with = "deserialize_bevel_size")]
+    #[serde(
+        default = "default_bevel_size",
+        deserialize_with = "deserialize_bevel_size"
+    )]
     pub height: f32,
 }
 
@@ -807,7 +813,12 @@ where
     D: serde::Deserializer<'de>,
 {
     let value = f32::deserialize(deserializer)?;
-    Ok(finite_clamp(value, 0.0, MAX_BEVEL_SIZE, default_bevel_size()))
+    Ok(finite_clamp(
+        value,
+        0.0,
+        MAX_BEVEL_SIZE,
+        default_bevel_size(),
+    ))
 }
 
 impl Default for Bevel {
@@ -845,10 +856,18 @@ impl Bevel {
 #[serde(deny_unknown_fields)]
 pub struct Effect3d {
     /// Tilt about the horizontal axis (top away from the viewer when positive), `-80..=80` degrees.
-    #[serde(default, deserialize_with = "deserialize_tilt", skip_serializing_if = "is_zero_f32")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_tilt",
+        skip_serializing_if = "is_zero_f32"
+    )]
     pub rot_x: f32,
     /// Turn about the vertical axis (right side away from the viewer when positive), `-80..=80`.
-    #[serde(default, deserialize_with = "deserialize_tilt", skip_serializing_if = "is_zero_f32")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_tilt",
+        skip_serializing_if = "is_zero_f32"
+    )]
     pub rot_y: f32,
     /// Perspective strength, `0..=100`; `0` is orthographic.
     #[serde(
@@ -858,7 +877,11 @@ pub struct Effect3d {
     )]
     pub perspective: f32,
     /// Extrusion depth in slide pixels, `0..=200`.
-    #[serde(default, deserialize_with = "deserialize_depth", skip_serializing_if = "is_zero_f32")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_depth",
+        skip_serializing_if = "is_zero_f32"
+    )]
     pub depth: f32,
     /// Colour of the extruded sides. Omitted takes a neutral grey.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -902,10 +925,7 @@ impl Effect3d {
             perspective: finite_clamp(self.perspective, 0.0, MAX_3D_PERSPECTIVE, 0.0),
             depth: finite_clamp(self.depth, 0.0, MAX_3D_DEPTH, 0.0),
             depth_color: self.depth_color.clone(),
-            bevel: self
-                .bevel
-                .map(|b| b.sanitised())
-                .filter(|b| !b.is_flat()),
+            bevel: self.bevel.map(|b| b.sanitised()).filter(|b| !b.is_flat()),
         }
     }
 

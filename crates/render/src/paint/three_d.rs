@@ -290,7 +290,10 @@ fn edge_inward(ring: &Ring, a: Pt, b: Pt) -> Option<(f32, f32)> {
 }
 
 fn push_quad(mesh: &mut Mesh, corners: [Pos2; 4], colors: [Color32; 4]) {
-    if corners.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
+    if corners
+        .iter()
+        .any(|p| !(p.x.is_finite() && p.y.is_finite()))
+    {
         return;
     }
     let base = mesh.vertices.len() as u32;
@@ -337,7 +340,8 @@ fn side_mesh(proj: &Projection3d, rings: &[Ring], opacity: f32) -> Mesh {
                 Some(d) => [-mid[0], -mid[1], d - mid[2]],
                 None => [0.0, 0.0, 1.0],
             };
-            let facing = normal[0] * to_camera[0] + normal[1] * to_camera[1] + normal[2] * to_camera[2];
+            let facing =
+                normal[0] * to_camera[0] + normal[1] * to_camera[1] + normal[2] * to_camera[2];
             if facing <= 1e-3 {
                 continue;
             }
@@ -526,7 +530,10 @@ mod tests {
         let proj = Projection3d::new(&effect(0.0, 60.0, 0.0), rect(), 1.0).unwrap();
         let left = proj.project(100.0, 150.0, 0.0);
         let right = proj.project(300.0, 150.0, 0.0);
-        assert!((right.x - left.x - 100.0).abs() < 1e-2, "{left:?} {right:?}");
+        assert!(
+            (right.x - left.x - 100.0).abs() < 1e-2,
+            "{left:?} {right:?}"
+        );
         assert!((left.y - 150.0).abs() < 1e-3);
     }
 
@@ -585,14 +592,23 @@ mod tests {
     fn subdivision_is_capped() {
         let mut mesh = Mesh::default();
         let huge = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(1.0e7, 1.0e7));
-        mesh.add_rect_with_uv(huge, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        mesh.add_rect_with_uv(
+            huge,
+            egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
         let tris = subdivide(triangles(&mesh), 4.0);
         assert!(tris.len() <= MAX_TRIANGLES);
     }
 
     #[test]
     fn sides_show_only_faces_turned_to_the_viewer() {
-        let contour = vec![vec![(100.0, 100.0), (300.0, 100.0), (300.0, 200.0), (100.0, 200.0)]];
+        let contour = vec![vec![
+            (100.0, 100.0),
+            (300.0, 100.0),
+            (300.0, 200.0),
+            (100.0, 200.0),
+        ]];
         let rings = rings(&contour);
         assert_eq!(rings.len(), 1);
         // Turned right side away: the left side (hidden) and the right side swap visibility.
@@ -607,7 +623,12 @@ mod tests {
 
     #[test]
     fn a_bevel_shades_light_and_dark_edges() {
-        let contour = vec![vec![(100.0, 100.0), (300.0, 100.0), (300.0, 200.0), (100.0, 200.0)]];
+        let contour = vec![vec![
+            (100.0, 100.0),
+            (300.0, 100.0),
+            (300.0, 200.0),
+            (100.0, 200.0),
+        ]];
         let rings = rings(&contour);
         let e = Effect3d {
             bevel: Some(Bevel {
@@ -639,6 +660,9 @@ mod tests {
         let outer_edge = edge_inward(&r[0], r[0].pts[0], r[0].pts[1]).unwrap();
         let hole_edge = edge_inward(&r[1], r[1].pts[0], r[1].pts[1]).unwrap();
         // Top edges: the outer one's fill is below it, the hole's fill is above it.
-        assert!(outer_edge.1 > 0.0 && hole_edge.1 < 0.0, "{outer_edge:?} {hole_edge:?}");
+        assert!(
+            outer_edge.1 > 0.0 && hole_edge.1 < 0.0,
+            "{outer_edge:?} {hole_edge:?}"
+        );
     }
 }
