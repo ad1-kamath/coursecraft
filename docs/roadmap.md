@@ -867,7 +867,7 @@ yudark.
   - **Smooth state changes (S3):** `Object.state_transition_ms` (Instant, 0.1, 0.2, 0.3, 0.5 s in the States tab), with `coursecraft_logic::state_tween::StateTweens` easing scale, rotation, opacity and flat fill colour (ease-out cubic, interruptions continue from the current look, instant under reduced motion).
 - **Waiting for a sample file:** the `.story` slide size report from SirWeasel; a `.story` state size to `scale` mapping was left out.
 
-## M88 Open pieces of M38, M40 and M41 ✅ (done, pending release)
+## M88 Open pieces of M38, M40 and M41 ✅
 
 Plan: `docs/testing/m88-plan.md`. Slide layouts inside masters (M41); close project, the scene
 combo with mouse-wheel switching and slide-flow arrows (M38); reflection and soft edges on shapes,
@@ -877,7 +877,7 @@ with a learner caption size menu (tester request). Reports: `docs/testing/m88-t1
 the fixes `m88-fixa-report.md`, `m88-fixb-report.md`. Left open: bevel clipping on acute shapes,
 default angles for PowerPoint preset-only 3-D cameras.
 
-## M89 Trust fixes from the external review ✅ (done, pending release)
+## M89 Trust fixes from the external review ✅
 
 Plan: `docs/testing/m89-plan.md`. Learner tracking reliability (SCORM 1.2 mastery score, silent
 tracking loss, media failures, session end, finished status, player load errors), author data safety
