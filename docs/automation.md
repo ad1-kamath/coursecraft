@@ -356,7 +356,7 @@ On the desktop the other choices are **Claude Code (your Claude plan)** and **Co
 
 When an agent is chosen, the request's messages become one prompt: the system text, the user text, and `Reply with only the answer, no commentary.` Images from alt text are written to a fresh temporary folder beside the prompt and named in it. Claude Code runs `claude -p --output-format json --tools Read` with the prompt on standard input; Codex runs `codex exec --skip-git-repo-check --sandbox read-only --output-last-message <tmp>/answer.txt -`, adding `--image <file>` for each image. Both use the temporary folder as the working directory. No course file, project folder or API key is given to the agent, and the folder is removed afterwards. An agent request gets ten minutes; **Cancel** kills the process. A non-zero exit says either “Claude Code isn't signed in. Run `claude` once in a terminal to sign in.” (or the Codex equivalent) when the output mentions login or authentication, otherwise that the agent stopped with an error and at most 200 characters of its output. The answer comes back as an ordinary chat reply, so document to course, alt text and translation work unchanged.
 
-On the desktop the settings live in `prefs.json` as an optional `ai` object (`source`, `base_url`, `model`, `api_key`, and the optional `speech_to_text_model`, `text_to_speech_model` and `voice`), omitted when unset, and the file is made owner-only (`0o600` on Unix) after a key is written. `source` is `endpoint` when absent, so old files load as before; the agent choices are `claude-code` and `codex`. In the web editor the key is kept for the session only and never stored. The key never enters `course.json`, a `.ccraft`, a published package, an XLIFF, a log or an error message.
+On the desktop the settings live in `prefs.json` as an optional `ai` object (`source`, `base_url`, `model`, `api_key`, and the optional `speech_to_text_model`, `text_to_speech_model` and `voice`), omitted when unset, and the file is created owner-only (`0o600` on Unix) from the start, so there is no moment when others can read it. `source` is `endpoint` when absent, so old files load as before; the agent choices are `claude-code` and `codex`. In the web editor the key is kept for the session only and never stored. The key never enters `course.json`, a `.ccraft`, a published package, an XLIFF, a log or an error message.
 
 `cargo xtask mock-ai [--port 8099]` is a local OpenAI-compatible endpoint for trying the settings without an account. It binds to `127.0.0.1` only and answers `POST /v1/chat/completions` with an OpenAI-shaped reply and permissive CORS (including `OPTIONS`), so the web editor can reach it. It logs each request's first line and body size, never headers.
 
@@ -441,6 +441,7 @@ In the desktop editor:
 - When active, the status bar displays a small green `"Automation on"` chip with the bound listening port on hover.
 - Disabling the toggle immediately shuts down the TCP server and removes the discovery file.
 - The preference is persisted in `prefs.json` as `"automation_enabled": true|false`.
+- A `prefs.json` that cannot be read whole is renamed to `prefs.json.corrupt-<unix seconds>`, the fields that still read are kept, automation is off, and the editor says so once. The next settings change writes a fresh `prefs.json`.
 
 ---
 

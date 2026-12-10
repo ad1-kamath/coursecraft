@@ -2906,7 +2906,7 @@ fn m89_t2_damaged_prefs_is_kept_reported_and_keeps_automation_off() {
     std::fs::write(&prefs_file, junk).expect("write corrupt prefs");
 
     let (prefs, notice) = load_prefs_recovering(&dir);
-    assert_eq!(prefs.automation_enabled, false, "automation stays off");
+    assert!(!prefs.automation_enabled, "automation stays off");
     assert!(notice.is_some(), "the author is told");
     assert!(!prefs_file.exists(), "the damaged file is moved aside");
     let kept: Vec<_> = std::fs::read_dir(&dir)
