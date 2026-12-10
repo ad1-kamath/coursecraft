@@ -803,7 +803,7 @@ bullets and numbering design:
   state overrides on button icons or the new M83 picture style fields (`adjust`, `reflection`,
   `soft_edge`, `frame`).
 
-## M84 Rebuild slides from published Storyline packages ✅ (done, pending release)
+## M84 Rebuild slides from published Storyline packages ✅
 
 Plan: `docs/testing/m84-plan.md`; report: `docs/testing/m84-report.md`; PR #31 design:
 `docs/superpowers/specs/2026-12-07-m84-storyline-published-import-design.md`; PR #31 plan:
