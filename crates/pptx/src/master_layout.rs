@@ -351,8 +351,33 @@ impl PlaceholderResolver {
                     .contains_key("ppt/slideMasters/slideMaster1.xml")
                     .then(|| "ppt/slideMasters/slideMaster1.xml".to_string())
             });
+        self.palette_of(entries, master_path.as_deref(), layout_path, slide_tree)
+    }
+
+    /// The colours of slide master `master_path` alone: its theme and its own colour map,
+    /// never a layout's override (the master is shared by every layout and slide under it).
+    pub(crate) fn resolve_master_palette(
+        &mut self,
+        entries: &Entries<'_>,
+        master_path: &str,
+    ) -> ThemePalette {
+        let none = XmlNode {
+            name: String::new(),
+            attributes: Vec::new(),
+            text: String::new(),
+            children: Vec::new(),
+        };
+        self.palette_of(entries, Some(master_path), None, &none)
+    }
+
+    fn palette_of(
+        &mut self,
+        entries: &Entries<'_>,
+        master_path: Option<&str>,
+        layout_path: Option<&str>,
+        slide_tree: &XmlNode,
+    ) -> ThemePalette {
         let theme_path = master_path
-            .as_deref()
             .and_then(|mp| self.theme_of(entries, mp))
             .or_else(|| {
                 entries
@@ -366,7 +391,7 @@ impl PlaceholderResolver {
             .map(ThemePalette::from_theme_tree)
             .unwrap_or_default();
 
-        if let Some(mp) = master_path.as_deref()
+        if let Some(mp) = master_path
             && let Some(master_tree) = self.tree(entries, mp)
         {
             palette.apply_clr_map(master_tree);

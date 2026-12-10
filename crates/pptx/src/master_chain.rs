@@ -64,8 +64,13 @@ impl MasterChain {
         media: &mut MediaState<'_>,
         report: &mut Vec<crate::ReportItem>,
     ) -> Result<Option<String>, PptxError> {
-        for path in [master_path, layout_path].into_iter().flatten() {
-            self.ensure_part(path, layout_path, params, resolver, media, report)?;
+        // The master is imported with its own colours only (no layout colour-map override
+        // and no layout placeholder lookup): it is shared by every layout and slide below it.
+        if let Some(path) = master_path {
+            self.ensure_part(path, None, true, params, resolver, media, report)?;
+        }
+        if let Some(path) = layout_path {
+            self.ensure_part(path, Some(path), false, params, resolver, media, report)?;
         }
         let draws = |chain: &Self, path: Option<&str>| {
             path.and_then(|p| chain.parts.get(p))
@@ -132,10 +137,12 @@ impl MasterChain {
     }
 
     /// Import the shapes of part `path` once.
+    #[allow(clippy::too_many_arguments)]
     fn ensure_part(
         &mut self,
         path: &str,
         layout_path: Option<&str>,
+        is_master: bool,
         params: &ChainParams<'_, '_>,
         resolver: &mut PlaceholderResolver,
         media: &mut MediaState<'_>,
@@ -162,7 +169,11 @@ impl MasterChain {
                     text: String::new(),
                     children: Vec::new(),
                 };
-                let theme = resolver.resolve_palette(params.entries, layout_path, &no_slide);
+                let theme = if is_master {
+                    resolver.resolve_master_palette(params.entries, path)
+                } else {
+                    resolver.resolve_palette(params.entries, layout_path, &no_slide)
+                };
                 let table_styles = parse_table_styles(params.entries, &theme);
                 let rels = resolver.rels_of(params.entries, path);
                 let mut tracker = SlideTracker::new(params.slide_idx);
@@ -221,12 +232,15 @@ fn blank_master(id: &str, title: String, parent: Option<String>, objects: Vec<Ob
     }
 }
 
-/// Give every object (and the connector ends that name one) a prefixed id, so a master, its
+/// Give every object (its group, and the connector ends that name one) a prefixed id, so a master, its
 /// layout and the slides never share an object id: a shared id means "this slide object
 /// fills or overrides that master object".
 fn prefix_ids(objects: &mut [Object], prefix: &str) {
     for object in objects {
         object.id = format!("{prefix}{}", object.id);
+        if let Some(group) = &mut object.group {
+            *group = format!("{prefix}{group}");
+        }
         if let ObjectKind::Path { path } = &mut object.kind {
             for glue in [&mut path.start_glue, &mut path.end_glue]
                 .into_iter()

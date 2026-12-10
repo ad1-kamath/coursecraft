@@ -97,10 +97,18 @@ fn deck(
         for (i, (name, shapes, hide)) in layouts.iter().enumerate() {
             let n = i + 1;
             let show = if *hide { r#" showMasterSp="0""# } else { "" };
+            // A name ending in "!ovr" gives the layout a colour-map override (dark layout).
+            let (name, ovr) = match name.strip_suffix("!ovr") {
+                Some(plain) => (
+                    plain,
+                    r#"<p:clrMapOvr><a:overrideClrMapping bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:clrMapOvr>"#,
+                ),
+                None => (*name, ""),
+            };
             put(
                 &format!("ppt/slideLayouts/slideLayout{n}.xml"),
                 &format!(
-                    r#"<p:sldLayout {NS}{show}>{}</p:sldLayout>"#,
+                    r#"<p:sldLayout {NS}{show}>{}{ovr}</p:sldLayout>"#,
                     tree(shapes).replace("NAME", name)
                 ),
             );
@@ -257,5 +265,65 @@ fn a_master_without_a_layout_shows_on_a_slide_that_names_none() {
     assert_eq!(
         course.scenes[0].slides[0].master.as_deref(),
         Some(course.masters[0].id.as_str())
+    );
+}
+
+fn scheme_rect(id: u32, name: &str) -> String {
+    rect(id, name, 0).replace(
+        r#"<a:srgbClr val="FFAA00"/>"#,
+        r#"<a:schemeClr val="bg1"/>"#,
+    )
+}
+
+#[test]
+fn fixa_master_keeps_its_own_colours_despite_the_first_layouts_colour_map_override() {
+    // Slide 1 uses a dark layout (bg1 and tx1 swapped); slide 2 a plain one. The shared
+    // master is imported once, with the master's own colour map: bg1 stays white.
+    let bytes = deck(
+        &scheme_rect(2, "Back"),
+        &[("Dark!ovr", "", false), ("Plain", &rect(2, "B", 0), false)],
+        &[(Some(0), false, ""), (Some(1), false, "")],
+    );
+    let imp = import_pptx(&bytes, "Ovr").expect("import");
+    let master = &imp.course.masters[0];
+    assert_eq!(master.master, None);
+    let kind = format!("{:?}", master.objects[0].kind).to_uppercase();
+    assert!(kind.contains("FFFFFF"), "{kind}");
+    assert!(!kind.contains("111111"), "{kind}");
+}
+
+fn group_of(id: u32, child_id: u32) -> String {
+    format!(
+        r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{id}" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/><a:chOff x="0" y="0"/><a:chExt cx="914400" cy="914400"/></a:xfrm></p:grpSpPr>{}{}</p:grpSp>"#,
+        rect(child_id, "Child", 0),
+        rect(child_id + 1, "Child2", 0)
+    )
+}
+
+#[test]
+fn fixa_group_ids_are_prefixed_so_master_layout_and_slide_never_share_one() {
+    let bytes = deck(
+        &group_of(4, 5),
+        &[("Layout", &group_of(4, 5), false)],
+        &[(Some(0), false, &group_of(4, 5))],
+    );
+    let imp = import_pptx(&bytes, "Groups").expect("import");
+    let course = &imp.course;
+    let master = &course.masters[0];
+    let layout = course
+        .master(&course.scenes[0].slides[0].master.clone().unwrap())
+        .unwrap();
+    let slide = &course.scenes[0].slides[0];
+    let group = |s: &coursecraft_course::Slide| s.objects[0].group.clone().expect("grouped");
+    let mut ids = vec![group(master), group(layout), group(slide)];
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 3, "{ids:?}");
+    assert!(group(master).starts_with("m1_"), "{ids:?}");
+    assert!(group(layout).starts_with("l1_"), "{ids:?}");
+    let issues = course.validate();
+    assert!(
+        !issues.iter().any(|i| i.path.starts_with("/masters")),
+        "{issues:?}"
     );
 }
