@@ -5,13 +5,15 @@
 //! back as runtime inputs, and positions video elements over the slide. It makes
 //! no play-time decisions: the rules live in `coursecraft-logic`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use coursecraft_course::{BACKGROUND_AUDIO_ID, ObjectKind, Slide};
 use coursecraft_logic::{Effect, Input, MediaOp, Player};
 use coursecraft_media::{Cue, cue_text_at, parse_webvtt};
-use coursecraft_playback::{MediaBackend, MediaKind, create_default_backend, sanitize_volume};
+use coursecraft_playback::{
+    MediaBackend, MediaFailure, MediaKind, create_default_backend, sanitize_volume,
+};
 use egui::Rect;
 
 use crate::compose::{Hit, Visual};
@@ -212,6 +214,11 @@ pub struct MediaDriver {
     /// The learner's caption choice, resolved with the author style into the
     /// look the DOM caption box is painted with.
     caption_prefs: coursecraft_course::CaptionPrefs,
+    /// What to do with a media failure (see [`MediaDriver::set_hold_failures`]).
+    hold_failures: bool,
+    /// Objects whose play failed or was blocked, waiting for the learner to retry or
+    /// tap to play. Only filled while `hold_failures` is on.
+    issues: BTreeMap<String, MediaFailure>,
 }
 
 impl Default for MediaDriver {
@@ -238,7 +245,57 @@ impl MediaDriver {
             shown_video: None,
             shown_text: None,
             caption_prefs: coursecraft_course::CaptionPrefs::default(),
+            hold_failures: false,
+            issues: BTreeMap::new(),
         }
+    }
+
+    /// Choose what a failed or blocked play means.
+    ///
+    /// Off (the default, used by the editor preview and the desktop player): a failure
+    /// is reported as ended right away, so `media_ends` triggers run and a course is
+    /// never stuck. On (the web player): a failure is neither ended nor forgotten. It
+    /// is kept as an issue (see [`MediaDriver::issue`]), the learner gets a tap-to-play
+    /// or retry control, and `media_ends` fires only when the media really ends.
+    pub fn set_hold_failures(&mut self, hold: bool) {
+        self.hold_failures = hold;
+        if !hold {
+            self.issues.clear();
+        }
+    }
+
+    /// The first object whose play is blocked or failed, and why, for the host to show
+    /// a control for. Always `None` unless [`MediaDriver::set_hold_failures`] is on.
+    #[must_use]
+    pub fn issue(&self) -> Option<(&str, MediaFailure)> {
+        self.issues
+            .iter()
+            .next()
+            .map(|(object, failure)| (object.as_str(), *failure))
+    }
+
+    /// Try again after the learner asked to: play the object again.
+    ///
+    /// A blocked play re-plays the same track, so call this from the tap. A failed
+    /// one drops the broken track first and goes through the normal fetch and start,
+    /// and `retry_source` should refetch bytes the source gave up on. Returns inputs
+    /// to feed the player (an object the slide no longer has ends, as before).
+    pub fn retry(
+        &mut self,
+        player: &Player<'_>,
+        object: &str,
+        source: Option<&dyn MediaSource>,
+    ) -> Vec<Input> {
+        let Some(failure) = self.issues.remove(object) else {
+            return Vec::new();
+        };
+        if failure == MediaFailure::LoadFailed {
+            self.live.remove(object);
+            self.backend.stop(object);
+        }
+        let mut followups = Vec::new();
+        self.play(player, object, source, &mut followups);
+        followups
     }
 
     /// Replace the backend (for example with a null backend in tests). Plays
@@ -256,6 +313,7 @@ impl MediaDriver {
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
         self.pending_seeks.clear();
+        self.issues.clear();
         self.shown_video = None;
         self.shown_text = None;
         self.backend = backend;
@@ -272,6 +330,7 @@ impl MediaDriver {
     /// Stop everything and forget plays that are still waiting for bytes.
     pub fn stop_all(&mut self) {
         self.pending.clear();
+        self.issues.clear();
         self.live.clear();
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
@@ -343,6 +402,7 @@ impl MediaDriver {
                     }
                     MediaOp::Stop => {
                         self.pending.retain(|p| p.object != *object);
+                        self.issues.remove(object);
                         self.live.remove(object);
                         self.pending_seeks.remove(object);
                         #[cfg(not(target_arch = "wasm32"))]
@@ -385,6 +445,8 @@ impl MediaDriver {
         source: Option<&dyn MediaSource>,
         followups: &mut Vec<Input>,
     ) {
+        // A new play replaces an earlier failure; if it fails again it is reported again.
+        self.issues.remove(object);
         let Some((src, kind, volume)) = find_media_target(player, object) else {
             log::warn!("Media object not found: {object}");
             followups.push(Input::MediaEnded {
@@ -433,10 +495,25 @@ impl MediaDriver {
             }),
             MediaFetch::Missing => {
                 log::warn!("Media missing for object {object}: {src}");
-                followups.push(Input::MediaEnded {
-                    object: object.to_owned(),
-                });
+                self.report_failure(object, MediaFailure::LoadFailed, followups);
             }
+        }
+    }
+
+    /// A play that failed: ended right away, or kept as an issue for the learner
+    /// (see [`MediaDriver::set_hold_failures`]).
+    fn report_failure(&mut self, object: &str, failure: MediaFailure, out: &mut Vec<Input>) {
+        if self.hold_failures {
+            self.issues.insert(object.to_owned(), failure);
+            if failure == MediaFailure::LoadFailed {
+                self.live.remove(object);
+            }
+        } else {
+            self.live.remove(object);
+            self.pending_seeks.remove(object);
+            out.push(Input::MediaEnded {
+                object: object.to_owned(),
+            });
         }
     }
 
@@ -486,9 +563,12 @@ impl MediaDriver {
                 MediaFetch::Pending => self.pending.push(p),
                 MediaFetch::Missing => {
                     log::warn!("Pending media missing for object {}: {}", p.object, p.src);
-                    inputs.push(Input::MediaEnded { object: p.object });
+                    self.report_failure(&p.object, MediaFailure::LoadFailed, &mut inputs);
                 }
             }
+        }
+        for (object, failure) in self.backend.take_failures() {
+            self.report_failure(&object, failure, &mut inputs);
         }
         inputs
     }

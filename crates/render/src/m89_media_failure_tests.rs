@@ -1,0 +1,172 @@
+//! M89: a media failure is not "media ended". Load failures, blocked autoplay and a
+//! real end stay three different things in the driver.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use coursecraft_course::Course;
+use coursecraft_logic::{Input, Player};
+use coursecraft_playback::{MediaFailure, NullBackend};
+
+use crate::media::{MediaFetch, MediaSource};
+use crate::media_driver::MediaDriver;
+
+const COURSE: &str = r#"{
+  "schema_version": 1,
+  "id": "m89-media",
+  "title": "Media",
+  "scenes": [{
+    "id": "sc1",
+    "title": "Scene",
+    "slides": [{
+      "id": "s1",
+      "title": "Slide",
+      "duration_ms": 5000,
+      "objects": [{
+        "id": "aud1",
+        "kind": { "type": "audio", "src": "media/narration.mp3", "autoplay": true },
+        "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+      }]
+    }]
+  }]
+}"#;
+
+/// A source whose files can be added after the first look, like a fetch that
+/// failed and then succeeded.
+struct LateSource(RefCell<HashMap<String, Vec<u8>>>);
+
+impl MediaSource for LateSource {
+    fn get(&self, src: &str) -> MediaFetch {
+        match self.0.borrow().get(src) {
+            Some(bytes) => MediaFetch::Ready(Arc::from(bytes.as_slice())),
+            None => MediaFetch::Missing,
+        }
+    }
+}
+
+fn ended(inputs: &[Input]) -> usize {
+    inputs
+        .iter()
+        .filter(|input| matches!(input, Input::MediaEnded { .. }))
+        .count()
+}
+
+fn plays(backend: &NullBackend) -> usize {
+    backend
+        .recorded_calls()
+        .iter()
+        .filter(|call| call.starts_with("play:") || call.starts_with("resume:"))
+        .count()
+}
+
+#[test]
+fn m89_default_driver_still_ends_a_failed_play_so_triggers_never_hang() {
+    let course = Course::from_json(COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    let effects = player.handle(&Input::Start);
+    let source = LateSource(RefCell::default());
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend));
+    // Missing bytes: ended right away, as before (editor preview, desktop player).
+    let followups = driver.apply(&player, &effects, Some(&source));
+    assert_eq!(ended(&followups), 1);
+    assert!(driver.issue().is_none());
+}
+
+#[test]
+fn m89_held_missing_bytes_are_a_failure_not_an_end_and_retry_plays_them() {
+    let course = Course::from_json(COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    let effects = player.handle(&Input::Start);
+    let source = LateSource(RefCell::default());
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+
+    let followups = driver.apply(&player, &effects, Some(&source));
+    assert_eq!(ended(&followups), 0, "a failed load is not an end");
+    assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
+    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert_eq!(plays(&backend), 0);
+
+    // The file is there on the second try: Retry starts it and clears the issue.
+    source
+        .0
+        .borrow_mut()
+        .insert("media/narration.mp3".into(), vec![1, 2, 3]);
+    let retried = driver.retry(&player, "aud1", Some(&source));
+    assert_eq!(ended(&retried), 0);
+    assert!(driver.issue().is_none());
+    assert_eq!(plays(&backend), 1);
+
+    // A retry with nothing to retry does nothing.
+    assert!(driver.retry(&player, "aud1", Some(&source)).is_empty());
+    assert_eq!(plays(&backend), 1);
+}
+
+#[test]
+fn m89_blocked_autoplay_waits_for_a_tap_and_a_real_end_still_ends() {
+    let course = Course::from_json(COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    let effects = player.handle(&Input::Start);
+    let source = LateSource(RefCell::new(HashMap::from([(
+        "media/narration.mp3".to_owned(),
+        vec![1, 2, 3],
+    )])));
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+    let _ = driver.apply(&player, &effects, Some(&source));
+    assert_eq!(plays(&backend), 1);
+
+    // The browser refuses to autoplay: no end, a tap-to-play issue.
+    backend.mark_failed("aud1", MediaFailure::AutoplayBlocked);
+    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert_eq!(
+        driver.issue(),
+        Some(("aud1", MediaFailure::AutoplayBlocked))
+    );
+
+    // The tap plays it again (the same track, inside the gesture) and clears the issue.
+    let tapped = driver.retry(&player, "aud1", Some(&source));
+    assert_eq!(ended(&tapped), 0);
+    assert!(driver.issue().is_none());
+    assert_eq!(plays(&backend), 2);
+
+    // It plays to the end: that, and only that, is "ended".
+    backend.mark_ended("aud1");
+    assert_eq!(ended(&driver.poll(Some(&source))), 1);
+}
+
+#[test]
+fn m89_load_failure_from_the_backend_is_kept_apart_and_stop_clears_it() {
+    let course = Course::from_json(COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    let effects = player.handle(&Input::Start);
+    let source = LateSource(RefCell::new(HashMap::from([(
+        "media/narration.mp3".to_owned(),
+        vec![9],
+    )])));
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+    let _ = driver.apply(&player, &effects, Some(&source));
+
+    backend.mark_failed("aud1", MediaFailure::LoadFailed);
+    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
+
+    // Retry drops the broken track and plays again.
+    let _ = driver.retry(&player, "aud1", Some(&source));
+    assert!(backend.recorded_calls().contains(&"stop:aud1".to_string()));
+    assert_eq!(plays(&backend), 2);
+
+    // Without hold, the same failures end the media (the old behaviour).
+    let backend = NullBackend::new();
+    let mut plain = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    let _ = plain.apply(&player, &effects, Some(&source));
+    backend.mark_failed("aud1", MediaFailure::AutoplayBlocked);
+    assert_eq!(ended(&plain.poll(Some(&source))), 1);
+    assert!(plain.issue().is_none());
+}

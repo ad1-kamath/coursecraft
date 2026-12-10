@@ -1098,6 +1098,17 @@ pub fn caption_css(look: &CaptionLook, rect: [f32; 4]) -> Vec<(&'static str, Str
     ]
 }
 
+/// Why a play did not start or stopped without finishing. Neither is "ended".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MediaFailure {
+    /// The file could not be loaded or decoded (a bad file, an unsupported
+    /// format, a broken element). Trying again may help.
+    LoadFailed,
+    /// The browser refused to start sound or video without a tap. The element is
+    /// fine; playing it again from a tap works.
+    AutoplayBlocked,
+}
+
 /// Abstract media playback backend.
 pub trait MediaBackend {
     /// Play or resume media playback.
@@ -1131,6 +1142,13 @@ pub trait MediaBackend {
     }
     /// Objects whose media finished since the last call (the app turns them into Input::MediaEnded).
     fn take_ended(&mut self) -> Vec<String>;
+    /// Objects whose play failed since the last call, and why. A failure is not an
+    /// end: the host decides what to do (the player shows a tap-to-play or retry
+    /// control; hosts without one treat it as ended). The default reports none,
+    /// which is right for backends that report every failure as an end.
+    fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+        Vec::new()
+    }
     /// Current playback position of the given media object in milliseconds,
     /// `Some(ms)` while playing or paused, and `None` when stopped, ended, or
     /// unstarted.
@@ -1213,6 +1231,7 @@ pub fn sanitize_volume(volume: f32) -> f32 {
 struct NullBackendInner {
     calls: Vec<String>,
     ended: Vec<String>,
+    failures: Vec<(String, MediaFailure)>,
     playing: std::collections::HashSet<String>,
     paused: std::collections::HashSet<String>,
     positions: std::collections::HashMap<String, u64>,
@@ -1251,6 +1270,17 @@ impl NullBackend {
             inner.paused.remove(object);
             inner.positions.remove(object);
             inner.ended.push(object.to_string());
+        }
+    }
+
+    /// Report that `object`'s play failed, to be returned by [`MediaBackend::take_failures`].
+    pub fn mark_failed(&self, object: &str, failure: MediaFailure) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if failure == MediaFailure::LoadFailed {
+                inner.playing.remove(object);
+                inner.positions.remove(object);
+            }
+            inner.failures.push((object.to_string(), failure));
         }
     }
 
@@ -1369,6 +1399,14 @@ impl MediaBackend for NullBackend {
     fn take_ended(&mut self) -> Vec<String> {
         if let Ok(mut inner) = self.inner.lock() {
             std::mem::take(&mut inner.ended)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+        if let Ok(mut inner) = self.inner.lock() {
+            std::mem::take(&mut inner.failures)
         } else {
             Vec::new()
         }
@@ -2212,6 +2250,10 @@ impl MediaBackend for RodioBackend {
 #[cfg(target_arch = "wasm32")]
 type EndedQueue = Arc<std::sync::Mutex<Vec<(String, u64)>>>;
 
+/// Failure-queue entry: object, track generation (0 = unconditional) and why.
+#[cfg(target_arch = "wasm32")]
+type FailureQueue = Arc<std::sync::Mutex<Vec<(String, u64, MediaFailure)>>>;
+
 /// Object id to the generation of its current track.
 #[cfg(target_arch = "wasm32")]
 type LiveTracks = Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>;
@@ -2231,6 +2273,8 @@ struct WebTrack {
     caption: Option<web_sys::HtmlElement>,
     caption_visible: bool,
     ended_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
+    /// Reports a media element `error` event (bad or unsupported file) as a load failure.
+    error_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
     /// Number of unsettled `play()` promises referencing the shared handlers.
     pending_plays: std::rc::Rc<std::cell::Cell<usize>>,
     /// Shared fulfillment handler reused across `play()` calls on this track.
@@ -2247,6 +2291,10 @@ impl Drop for WebTrack {
         let _ = self.element.remove_event_listener_with_callback(
             "ended",
             self.ended_closure.as_ref().unchecked_ref(),
+        );
+        let _ = self.element.remove_event_listener_with_callback(
+            "error",
+            self.error_closure.as_ref().unchecked_ref(),
         );
         if self.is_video
             && let Some(parent) = self.element.parent_node()
@@ -2279,6 +2327,7 @@ impl Drop for WebTrack {
 pub struct WebBackend {
     tracks: std::collections::HashMap<String, WebTrack>,
     ended_queue: EndedQueue,
+    failure_queue: FailureQueue,
     live: LiveTracks,
     next_generation: u64,
     volume: f32,
@@ -2305,6 +2354,7 @@ impl WebBackend {
         Self {
             tracks: std::collections::HashMap::new(),
             ended_queue: Arc::new(std::sync::Mutex::new(Vec::new())),
+            failure_queue: Arc::new(std::sync::Mutex::new(Vec::new())),
             live: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             next_generation: 1,
             volume: 1.0,
@@ -2348,6 +2398,12 @@ impl WebBackend {
         }
     }
 
+    fn push_failure(&self, object: &str, generation: u64, failure: MediaFailure) {
+        if let Ok(mut q) = self.failure_queue.lock() {
+            q.push((object.to_string(), generation, failure));
+        }
+    }
+
     /// Start `track.element`, attaching the track's shared settle handlers.
     fn start_track_element(track: &WebTrack, object: &str, kind: &str) -> Result<(), ()> {
         match track.element.play() {
@@ -2386,7 +2442,7 @@ impl WebBackend {
             Ok(url) => url,
             Err(e) => {
                 log::warn!("failed to create blob URL for {label} '{object}': {e:?}");
-                self.push_ended(object, 0);
+                self.push_failure(object, 0, MediaFailure::LoadFailed);
                 return None;
             }
         };
@@ -2399,7 +2455,7 @@ impl WebBackend {
             let Some(video) = created else {
                 log::warn!("failed to create video element for '{object}'");
                 let _ = web_sys::Url::revoke_object_url(&blob_url);
-                self.push_ended(object, 0);
+                self.push_failure(object, 0, MediaFailure::LoadFailed);
                 return None;
             };
             video.set_src(&blob_url);
@@ -2422,7 +2478,7 @@ impl WebBackend {
                 Err(e) => {
                     log::warn!("failed to create HtmlAudioElement for '{object}': {e:?}");
                     let _ = web_sys::Url::revoke_object_url(&blob_url);
-                    self.push_ended(object, 0);
+                    self.push_failure(object, 0, MediaFailure::LoadFailed);
                     return None;
                 }
             }
@@ -2443,6 +2499,18 @@ impl WebBackend {
         let _ = element
             .add_event_listener_with_callback("ended", Self::closure_as_function(&ended_closure));
 
+        let failures = Arc::clone(&self.failure_queue);
+        let obj = object.to_string();
+        let error_closure = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
+            move |_e: web_sys::Event| {
+                if let Ok(mut q) = failures.lock() {
+                    q.push((obj.clone(), generation, MediaFailure::LoadFailed));
+                }
+            },
+        );
+        let _ = element
+            .add_event_listener_with_callback("error", Self::closure_as_function(&error_closure));
+
         let caption = if is_video {
             Self::create_caption_element(object)
         } else {
@@ -2459,7 +2527,7 @@ impl WebBackend {
             );
 
         let pending_reject = std::rc::Rc::clone(&pending_plays);
-        let queue = Arc::clone(&self.ended_queue);
+        let queue = Arc::clone(&self.failure_queue);
         let obj = object.to_string();
         let kind_label = label.to_string();
         let reject_closure =
@@ -2472,8 +2540,15 @@ impl WebBackend {
                         .unwrap_or_default();
                     if name == "NotAllowedError" || name == "NotSupportedError" {
                         log::warn!("{kind_label} play() rejected for '{obj}' ({name}): {err:?}");
+                        // A refusal to autoplay is not a bad file: the element is fine and
+                        // plays from a tap. An unsupported file is a load failure.
+                        let failure = if name == "NotAllowedError" {
+                            MediaFailure::AutoplayBlocked
+                        } else {
+                            MediaFailure::LoadFailed
+                        };
                         if let Ok(mut q) = queue.lock() {
-                            q.push((obj.clone(), generation));
+                            q.push((obj.clone(), generation, failure));
                         }
                     } else {
                         log::info!(
@@ -2494,6 +2569,7 @@ impl WebBackend {
             caption,
             caption_visible: false,
             ended_closure,
+            error_closure,
             pending_plays,
             resolve_closure: Some(resolve_closure),
             reject_closure: Some(reject_closure),
@@ -2555,7 +2631,7 @@ impl MediaBackend for WebBackend {
                 .element
                 .set_volume(f64::from(self.effective_volume(object)));
             if Self::start_track_element(track, object, label).is_err() {
-                self.push_ended(object, generation);
+                self.push_failure(object, generation, MediaFailure::LoadFailed);
             }
             return;
         }
@@ -2576,7 +2652,7 @@ impl MediaBackend for WebBackend {
         } else {
             // play() threw: dropping the track removes the element and
             // revokes the blob URL.
-            self.push_ended(object, 0);
+            self.push_failure(object, 0, MediaFailure::LoadFailed);
         }
     }
 
@@ -2601,6 +2677,9 @@ impl MediaBackend for WebBackend {
             live.clear();
         }
         if let Ok(mut q) = self.ended_queue.lock() {
+            q.clear();
+        }
+        if let Ok(mut q) = self.failure_queue.lock() {
             q.clear();
         }
     }
@@ -2684,6 +2763,25 @@ impl MediaBackend for WebBackend {
             .filter(|(object, generation)| *generation == 0 || live.get(object) == Some(generation))
             .map(|(object, _)| object)
             .filter(|object| seen.insert(object.clone()))
+            .collect()
+    }
+
+    fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+        let queued = match self.failure_queue.lock() {
+            Ok(mut q) => std::mem::take(&mut *q),
+            Err(_) => return Vec::new(),
+        };
+        let Ok(live) = self.live.lock() else {
+            return Vec::new();
+        };
+        let mut seen = std::collections::HashSet::new();
+        queued
+            .into_iter()
+            .filter(|(object, generation, _)| {
+                *generation == 0 || live.get(object) == Some(generation)
+            })
+            .map(|(object, _, failure)| (object, failure))
+            .filter(|(object, failure)| seen.insert((object.clone(), *failure)))
             .collect()
     }
 
