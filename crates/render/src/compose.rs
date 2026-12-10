@@ -451,6 +451,8 @@ pub enum Visual {
         disabled: bool,
         /// An icon drawn with the label or alone (`ButtonIcon`).
         icon: Option<crate::button_icon::ButtonIconVisual>,
+        /// The border along the rounded edge, with the state's override applied.
+        outline: Option<ResolvedOutline>,
         /// Soft edge and reflection of the fill.
         fx: ObjectFx,
     },
@@ -2329,6 +2331,7 @@ fn compose_object_opts(
             fill_style,
             style,
             icon,
+            outline,
             reflection,
             soft_edge,
             effect_3d,
@@ -2368,8 +2371,13 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
+                outline: match state_overrides.outline {
+                    NullableOverride::Set(o) => resolve_outline(o),
+                    NullableOverride::Clear => None,
+                    NullableOverride::Inherit => outline.as_ref().and_then(resolve_outline),
+                },
                 fx: ObjectFx::new(reflection.as_ref(), *soft_edge, effect_3d.as_ref()),
-                // States restyle the label and fill only; the icon keeps its colour.
+                // States restyle the label, fill and border only; the icon keeps its colour.
                 icon: icon
                     .as_ref()
                     .map(|icon| crate::button_icon::ButtonIconVisual {

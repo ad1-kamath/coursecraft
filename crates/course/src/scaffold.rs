@@ -195,6 +195,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                         fill: theme.accent.clone(),
                         fill_style: None,
                         style: None,
+                        outline: None,
                     },
                     frame: Rect {
                         x: 200.0,
@@ -373,6 +374,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
             fill: theme.accent.clone(),
             fill_style: None,
             style: None,
+            outline: None,
         },
         frame: submit_button_frame(slide_size),
         timing: Timing::default(),

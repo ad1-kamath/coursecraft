@@ -2673,6 +2673,10 @@ pub enum ObjectKind {
         /// An icon drawn with the label, or alone. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         icon: Option<ButtonIcon>,
+        /// A border drawn along the button's rounded edge (the shape outline type; states
+        /// override it like the fill). Omitted when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outline: Option<Outline>,
         /// Optional mirrored, fading copy below the shape (the fill; see
         /// `docs/spec/course-model.md`). Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]

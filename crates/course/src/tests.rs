@@ -8923,6 +8923,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
             style: None,
+            outline: None,
         },
         Some("g-btn"),
     );

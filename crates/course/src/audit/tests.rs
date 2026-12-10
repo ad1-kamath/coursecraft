@@ -96,6 +96,7 @@ fn button(id: &str, label: &str, fill: &str) -> Object {
             fill: Color(fill.to_owned()),
             fill_style: None,
             style: None,
+            outline: None,
         },
         (0.0, 0.0, 200.0, 56.0),
     )
@@ -1214,6 +1215,7 @@ fn m47_s2_audit_yellow_button_passes_and_mid_grey_button_fails_contrast() {
                 fill: Color(fill.to_owned()),
                 fill_style: None,
                 style: None,
+                outline: None,
             },
             (100.0, 100.0, 180.0, 48.0),
         )

@@ -605,6 +605,7 @@ fn fixture_session() -> Session {
             fill_style: None,
             style: None,
             icon: None,
+            outline: None,
         },
         Rect {
             x: 1000.0,
@@ -1622,6 +1623,14 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.set_effects",
             json!({ "slide": "slide1", "object": "obj_shape", "soft_edge": 12.0, "reflection": { "size": 0.5 } }),
+        ),
+        (
+            "button.set_outline",
+            json!({ "slide": "slide1", "object": "obj_icon_btn", "outline": { "color": "#112233", "width": 3 } }),
+        ),
+        (
+            "object.set_button_set",
+            json!({ "slide": "slide1", "object": "obj_icon_btn", "button_set": "tabs" }),
         ),
         (
             "object.set_captions",

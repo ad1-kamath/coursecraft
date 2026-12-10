@@ -3716,6 +3716,100 @@ pub(super) fn object_set_effects(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "changed": changed }))
 }
 
+/// `button.set_outline {slide, object|objects, outline}`: the button's border (the shape outline
+/// type: `{color, width, dash?, dash_pattern?, join?, miter_limit?}`), or `null` for none. Every
+/// object must be a button or nothing changes. A per-state border goes through
+/// `object.patch_state` (`outline` / `clear_outline`). One undo step; the same value is no step.
+pub(super) fn button_set_outline(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "button.set_outline";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    if !obj(C, p)?.contains_key("outline") {
+        return Err(bad(C, "give `outline` (an outline, or null for none)"));
+    }
+    let outline: Option<coursecraft_course::Outline> = opt(C, p, "outline")?;
+    if let Some(outline) = &outline
+        && (!outline.width.is_finite()
+            || !(0.0..=coursecraft_course::MAX_OUTLINE_WIDTH).contains(&outline.width))
+    {
+        return Err(bad(C, "`outline.width` must be finite and within 0..=50"));
+    }
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            if !matches!(object.kind, ObjectKind::Button { .. }) {
+                return Err(bad(C, format!("object {id:?} is not a button")));
+            }
+        }
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            if let ObjectKind::Button { outline: slot, .. } = &mut object.kind
+                && *slot != outline
+            {
+                slot.clone_from(&outline);
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "changed": changed }))
+}
+
+/// `object.set_button_set {slide, object|objects, button_set}`: put the objects in the named
+/// button set (radio behaviour, `docs/spec/triggers.md` > Button sets), or take them out with
+/// `null` or an empty name. One undo step; objects already in that state are skipped.
+pub(super) fn object_set_button_set(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.set_button_set";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    let value = obj(C, p)?
+        .get("button_set")
+        .ok_or_else(|| bad(C, "give `button_set` (a name, or null to leave the set)"))?;
+    let name = match value {
+        Json::Null => None,
+        Json::String(name) => {
+            let name = text(C, name.trim().to_owned(), "button_set")?;
+            if name.is_empty() {
+                None
+            } else if name.len() > coursecraft_course::BUTTON_SET_MAX_NAME {
+                return Err(bad(
+                    C,
+                    format!(
+                        "`button_set` is longer than {} bytes",
+                        coursecraft_course::BUTTON_SET_MAX_NAME
+                    ),
+                ));
+            } else {
+                Some(name)
+            }
+        }
+        _ => return Err(bad(C, "`button_set`: expected string or null")),
+    };
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            if object.button_set != name {
+                object.button_set.clone_from(&name);
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "button_set": name, "changed": changed }))
+}
+
 /// Reject a crop that is not a positive, finite window inside the source picture.
 fn check_crop(rect: CropRect) -> Result<()> {
     const C: &str = "object.set_crop";

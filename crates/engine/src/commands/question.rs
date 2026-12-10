@@ -82,6 +82,7 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
             fill: theme.accent.clone(),
             fill_style: None,
             style: None,
+            outline: None,
         },
         frame: finish_button_frame(slide, slide_size),
         timing: Timing::default(),

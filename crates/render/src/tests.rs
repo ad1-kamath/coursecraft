@@ -434,6 +434,7 @@ fn compose_state_fill_overrides_on_tabs() {
             down_fill: None,
             down_has_fill_style: false,
             disabled: false,
+            outline: None,
         }
     );
 
@@ -463,6 +464,7 @@ fn compose_state_fill_overrides_on_tabs() {
             down_fill: None,
             down_has_fill_style: false,
             disabled: false,
+            outline: None,
         }
     );
 }
@@ -1259,6 +1261,7 @@ fn compose_with_hover_down_states_and_disabled() {
             down_fill: Some(Color32::from_rgb(0x66, 0x77, 0x88)),
             down_has_fill_style: false,
             disabled: false,
+            outline: None,
         }
     );
 
@@ -1480,6 +1483,7 @@ fn paint_button_hover_down_and_disabled_fills() {
             down_fill: None,
             down_has_fill_style: false,
             disabled: false,
+            outline: None,
         },
         dimmed: false,
         opacity: 1.0,
@@ -1514,6 +1518,7 @@ fn paint_button_hover_down_and_disabled_fills() {
             down_fill: None,
             down_has_fill_style: false,
             disabled: true,
+            outline: None,
         },
         dimmed: false,
         opacity: 1.0,
@@ -2008,6 +2013,7 @@ fn paint_smoke_dimmed_item_does_not_panic() {
             down_fill: None,
             down_has_fill_style: false,
             disabled: false,
+            outline: None,
         },
         dimmed: true,
         opacity: 1.0,
@@ -3239,6 +3245,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
                 down_fill: None,
                 down_has_fill_style: false,
                 disabled: false,
+                outline: None,
             },
             dimmed: false,
             opacity: 1.0,
@@ -11406,6 +11413,7 @@ fn m47_s2_paint_button_label_contrasts_with_fill_and_states() {
             down_fill: None,
             down_has_fill_style: false,
             disabled: false,
+            outline: None,
         },
         dimmed: false,
         opacity: 1.0,

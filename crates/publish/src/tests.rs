@@ -4968,6 +4968,7 @@ fn m66_publish_collects_button_only_font_face() {
                     italic: true,
                     ..coursecraft_course::TextStyle::default()
                 }),
+                outline: None,
             },
             frame: coursecraft_course::Rect {
                 x: 10.0,

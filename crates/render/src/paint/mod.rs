@@ -701,6 +701,9 @@ fn outline_margin(item: &DrawItem, scale: f32) -> f32 {
         | Visual::Text {
             outline: Some(o), ..
         }
+        | Visual::Button {
+            outline: Some(o), ..
+        }
         | Visual::Image {
             outline: Some(o), ..
         } => o.width,
@@ -1254,6 +1257,7 @@ fn paint_single_item(
             down_has_fill_style,
             disabled,
             icon: button_icon,
+            outline: button_outline,
             fx: object_fx,
         } => {
             let (effective_fill, solid_override) = resolve_pointer_fill(
@@ -1376,6 +1380,24 @@ fn paint_single_item(
                     let radius = (6.0 * scale).clamp(0.0, 255.0).round() as u8;
                     item_painter.rect_filled(screen_rect, CornerRadius::same(radius), fill_color);
                 }
+            }
+            if let Some(outline) = button_outline {
+                let resolved = ResolvedOutline {
+                    color: apply_dim(outline.color, item.dimmed, op),
+                    width: outline.width,
+                    dash: outline.dash,
+                    dash_pattern: outline.dash_pattern.clone(),
+                    join: outline.join,
+                    miter_limit: outline.miter_limit,
+                };
+                paint_outline(
+                    &item_painter,
+                    screen_rect,
+                    button_kind,
+                    &button_adjust,
+                    &resolved,
+                    scale,
+                );
             }
 
             if text_style.is_some() || !state_runs.is_empty() {

@@ -376,6 +376,8 @@ object.set_crop      -                        -          {"slide": id, "object":
 image.set_style      -                        -          {"slide": id, "object"?: id, "objects"?: id[], "adjust"?: {brightness?, contrast?, recolor?}|null, "shape"?: ShapeKind|null, "outline"?: Outline|null, "shadow"?: Shadow|null, "glow"?: Glow|null, "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null, "effect_3d"?: Effect3d|null, "frame"?: {kind: FrameKind, color?: Color, accent?: Color, thickness?: 0.25..3}|null, "zoomable"?: bool}
 shape.change_kind    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "shape": ShapeKind}
 object.set_effects   -                        -          {"slide": id, "object"?: id, "objects"?: id[], "reflection"?: {size?, opacity?, gap?, blur?}|null, "soft_edge"?: number|null, "effect_3d"?: Effect3d|null}
+button.set_outline    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "outline": Outline|null}
+object.set_button_set -                       -          {"slide": id, "object"?: id, "objects"?: id[], "button_set": string|null}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
 object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool}
 media.apply_edits    -                        -          {"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number}

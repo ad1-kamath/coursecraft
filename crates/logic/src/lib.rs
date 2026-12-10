@@ -3225,6 +3225,8 @@ mod m83c_tests;
 #[cfg(test)]
 mod m85_video_window_tests;
 #[cfg(test)]
+mod m88_button_states_tests;
+#[cfg(test)]
 mod m88_layout_tests;
 #[cfg(test)]
 mod preview_subset_tests;

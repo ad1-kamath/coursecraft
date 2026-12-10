@@ -473,6 +473,7 @@ mod tests {
                 fill: coursecraft_course::Color("#2F6FEB".into()),
                 fill_style: None,
                 style: None,
+                outline: None,
             },
             frame: Rect {
                 x: 10.0,

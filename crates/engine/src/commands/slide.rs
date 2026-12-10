@@ -1632,6 +1632,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 fill_style,
                 style,
                 icon,
+                outline,
                 ..
             },
             ObjectKind::Button {
@@ -1639,6 +1640,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 fill_style: m_fill_style,
                 style: m_style,
                 icon: m_icon,
+                outline: m_outline,
                 ..
             },
         ) => {
@@ -1646,6 +1648,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             fill_style.clone_from(m_fill_style);
             style.clone_from(m_style);
             icon.clone_from(m_icon);
+            outline.clone_from(m_outline);
         }
         (
             ObjectKind::Image {
@@ -3640,6 +3643,7 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
             fill,
             fill_style: None,
             style: None,
+            outline: None,
         },
         frame,
         timing: Timing::default(),
