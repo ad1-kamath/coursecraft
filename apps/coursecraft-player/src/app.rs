@@ -1378,6 +1378,11 @@ impl eframe::App for PlayerApp {
         match self.state {
             #[cfg(target_arch = "wasm32")]
             State::Loading => {
+                // Keep polling while the fetches are out: a repaint asked for from
+                // the fetch callback alone can be missed, which left the loading
+                // screen up after a failed `course.json` until the pointer moved.
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
                     .show(ui, |ui| {
