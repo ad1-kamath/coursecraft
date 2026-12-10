@@ -294,7 +294,10 @@ fn template_delete_retires_the_id_and_undo_restores_it() {
     ok(&mut s, "template.delete", json!({ "template": template }));
     assert!(s.course.editor.retired_ids.contains(&template));
     let again = id_of(&ok(&mut s, "template.save", json!({ "slide": "slide1" })));
-    assert_ne!(again, template, "a deleted template's id must not come back");
+    assert_ne!(
+        again, template,
+        "a deleted template's id must not come back"
+    );
 
     ok(&mut s, "edit.undo", json!({}));
     ok(&mut s, "edit.undo", json!({}));
