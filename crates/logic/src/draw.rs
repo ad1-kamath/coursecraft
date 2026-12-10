@@ -91,8 +91,9 @@ pub(crate) fn position_in_expanded(
 }
 
 /// Expanded start position: the course `start_slide` mapped through the
-/// expansion when set; otherwise the first scene's start slide (`Scene.start_slide`,
-/// or its first slide when unset) mapped through the expansion; otherwise 0.
+/// expansion when set; otherwise the first non-empty scene's start slide
+/// (`Scene.start_slide`, or its first slide when unset) mapped through the
+/// expansion; otherwise 0.
 /// A course `start_slide` or a scene start naming a draw slide lands on its
 /// first drawn question, exactly as a jump to that slide does.
 pub(crate) fn expanded_start(course: &Course, slides: &[&Slide], draw_seed: u32) -> usize {
@@ -100,8 +101,8 @@ pub(crate) fn expanded_start(course: &Course, slides: &[&Slide], draw_seed: u32)
         Some(id) => position_in_expanded(course, slides, draw_seed, id).unwrap_or(0),
         None => course
             .scenes
-            .first()
-            .and_then(|scene| scene.start_slide_id())
+            .iter()
+            .find_map(|scene| scene.start_slide_id())
             .and_then(|id| position_in_expanded(course, slides, draw_seed, id))
             .unwrap_or(0),
     }

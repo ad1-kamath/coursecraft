@@ -891,6 +891,39 @@ fn m43_s1_replay_scopes_preserve_subset() {
 }
 
 #[test]
+fn m43_s1_replay_course_start_skips_an_empty_first_scene() {
+    use crate::preview::{ReplayScope, replay_start_slide};
+
+    let json = r#"{
+        "schema_version": 1,
+        "id": "empty-first-preview",
+        "title": "Empty First",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            { "id": "sc1", "title": "Scene 1", "slides": [] },
+            { "id": "sc2", "title": "Scene 2", "start_slide": "s2", "slides": [
+                { "id": "s1", "title": "One", "duration_ms": 5000 },
+                { "id": "s2", "title": "Two", "duration_ms": 5000 }
+            ] }
+        ]
+    }"#;
+    let course = Course::from_json(json).expect("valid course");
+    assert_eq!(
+        replay_start_slide(&course, Some("s1"), None, ReplayScope::Course).as_deref(),
+        Some("s2"),
+        "course replay starts at the first non-empty scene's start slide"
+    );
+
+    // Without an explicit start slide it is that scene's first slide.
+    let mut course = course;
+    course.scenes[1].start_slide = None;
+    assert_eq!(
+        replay_start_slide(&course, Some("s1"), None, ReplayScope::Course).as_deref(),
+        Some("s1")
+    );
+}
+
+#[test]
 fn m43_s1_edit_slide_closes_preview_and_selects_current_slide() {
     let mut course = two_scene_course();
     course.scenes[0].slides[0]

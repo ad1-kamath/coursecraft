@@ -955,8 +955,8 @@ fn is_forward_jump(
             .scenes
             .iter()
             .find(|sc| sc.id == *scene_id)
-            .and_then(|sc| sc.slides.first())
-            .and_then(|first| player.slide_position(&first.id))
+            .and_then(|sc| sc.start_slide_id())
+            .and_then(|start| player.slide_position(start))
             .is_some_and(|pos| pos > cur_pos),
     }
 }
@@ -1849,5 +1849,33 @@ mod tests {
         assert!(player.base_clicks_prevented());
         // With the modal it sends nothing (no ignored answers, no empty submit).
         assert!(decide_question_inputs(&player, &slide, &mut active).is_none());
+    }
+
+    #[test]
+    fn forward_jump_to_a_scene_resolves_its_start_slide() {
+        // A scene jump lands on the scene's start slide, so a jump to sc1
+        // from its first slide (before the start slide s2) is forward.
+        let course: Course = serde_json::from_value(json!({
+            "schema_version": 1,
+            "id": "fwd-scene",
+            "title": "Forward Scene",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1", "title": "Main", "start_slide": "s2",
+                "slides": [
+                    { "id": "s1", "title": "One", "duration_ms": 5000 },
+                    { "id": "s2", "title": "Two", "duration_ms": 5000 }
+                ]
+            }]
+        }))
+        .expect("course");
+        let player = Player::new(&course).expect("player");
+        let slide = course.slide("s1").expect("s1");
+        assert!(is_forward_jump(
+            &course,
+            &player,
+            slide,
+            &SlideTarget::Scene("sc1".into())
+        ));
     }
 }

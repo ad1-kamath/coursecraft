@@ -219,6 +219,12 @@ fn the_list_skips_decorative_filled_template_and_missing_images() {
 
     let locations: Vec<&str> = state.rows.iter().map(|row| row.location.as_str()).collect();
     assert!(
+        !locations
+            .iter()
+            .any(|location| location.contains("Placeholder")),
+        "{locations:?}"
+    );
+    assert!(
         locations.contains(&"Slide 1 ▸ Banner Graphic"),
         "{locations:?}"
     );
@@ -245,6 +251,31 @@ fn the_list_skips_decorative_filled_template_and_missing_images() {
     assert!(
         h.find_text("1 image has no file yet.").is_some(),
         "the missing file is counted in one line"
+    );
+}
+
+#[test]
+fn master_picture_placeholders_are_not_listed_or_counted_missing() {
+    // A picture placeholder never draws: the Alt Text tool must neither
+    // list it nor count its empty src as a missing file.
+    let mut h = harness();
+    let mut placeholder: coursecraft_course::Object =
+        serde_json::from_value(image_object("ph-pic", "Placeholder Pic", "", ""))
+            .expect("placeholder object");
+    placeholder.placeholder = Some(coursecraft_course::PlaceholderKind::Picture);
+    h.editor.session.course.masters[0].objects.push(placeholder);
+    open(&mut h);
+    let state = &h.editor.ui.alt;
+    let locations: Vec<&str> = state.rows.iter().map(|row| row.location.as_str()).collect();
+    assert!(
+        !locations
+            .iter()
+            .any(|location| location.contains("Placeholder Pic")),
+        "{locations:?}"
+    );
+    assert_eq!(
+        state.missing_files, 1,
+        "only the genuinely missing slide image is counted"
     );
 }
 

@@ -2,12 +2,13 @@
 
 use super::drag_handles::{
     CROP_HANDLE_HIT_PX, CROP_HANDLE_SIZE_PX, DragOp, ResizeHandle, compute_drag_frame,
-    crop_local_screen, crop_screen_rect, crop_xform, finite_rect,
+    crop_local_screen, crop_screen_rect, crop_xform, finite_rect, scale_frames,
 };
 use super::hit_test::{
     HANDLE_HIT_PX, cursor_for_angle, get_handle_centers, handle_cursor, handle_on_line,
-    is_linked_spotlight, is_locked, rotate_handle_center, rotate_point_2d, rotated_handle_centers,
-    selected_state_extra_geometry, selection_handle_avoid_zones, spotlight_outlines,
+    is_linked_spotlight, is_locked, placeholder_item, rotate_handle_center, rotate_point_2d,
+    rotated_handle_centers, selected_state_extra_geometry, selection_handle_avoid_zones,
+    spotlight_outlines,
 };
 use super::path_edit::{connector_site_target, connector_sites, connector_snap};
 use crate::{DrawTool, Editor, PlacementTool, tl};
@@ -596,6 +597,70 @@ pub(super) fn draw_connector_sites(
     }
 }
 
+/// The frame `object_id` shows while a move/resize drag is in flight: the
+/// drag preview for that object, or `orig` when it is not being dragged.
+/// (Real items get their rect mutated by the drag pass; placeholders have
+/// no item, so their hint and outline compute the preview here.)
+fn live_drag_frame(
+    editor: &Editor,
+    t: &SlideTransform,
+    current_pointer: Option<Pos2>,
+    shift: bool,
+    object_id: &str,
+    orig: Rect,
+) -> Rect {
+    let Some(curr) = current_pointer else {
+        return orig;
+    };
+    let Some(drag) = editor.ui.canvas_drag.as_ref() else {
+        return orig;
+    };
+    if !matches!(drag.op, DragOp::Move | DragOp::Resize { .. })
+        || !drag.frames.iter().any(|(id, _)| id == object_id)
+    {
+        return orig;
+    }
+    if drag.frames.len() == 1 {
+        return compute_drag_frame(drag, curr, shift, t.scale());
+    }
+    let preview_bbox = compute_drag_frame(drag, curr, shift, t.scale());
+    match drag
+        .frames
+        .iter()
+        .find(|(id, _)| id == object_id)
+        .map(|(id, frame)| (id.clone(), *frame))
+    {
+        Some((id, frame)) => scale_frames(drag.orig_frame, preview_bbox, &[(id, frame)])
+            .into_iter()
+            .next()
+            .map_or(orig, |(_, rect)| rect),
+        None => orig,
+    }
+}
+
+/// The geometry-only item for a selected master placeholder (with its
+/// live drag preview), or `None` when `id` is not one.
+fn placeholder_selection_item(
+    editor: &Editor,
+    t: &SlideTransform,
+    current_pointer: Option<Pos2>,
+    ui: &Ui,
+    id: &str,
+) -> Option<DrawItem> {
+    editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .and_then(|slide| slide.object(id))
+        .and_then(|(object, _)| placeholder_item(object))
+        .map(|mut synthesized| {
+            let shift = ui.input(|i| i.modifiers.shift);
+            synthesized.rect =
+                live_drag_frame(editor, t, current_pointer, shift, id, synthesized.rect);
+            synthesized
+        })
+}
+
 #[allow(clippy::cognitive_complexity)]
 pub(super) fn draw_handles_and_outline(
     editor: &Editor,
@@ -614,7 +679,16 @@ pub(super) fn draw_handles_and_outline(
 
     let mut bbox: Option<Rect> = None;
     for id in &ids {
-        let Some(item) = items.iter().find(|it| it.hit == Hit::Object(id.clone())) else {
+        // A selected master placeholder has no item: synthesize its
+        // geometry (with the live drag preview) so it still gets an
+        // outline and handles in Master View.
+        let found = items.iter().find(|it| it.hit == Hit::Object(id.clone()));
+        let synth_item: Option<DrawItem> = if found.is_none() {
+            placeholder_selection_item(editor, t, current_pointer, ui, id)
+        } else {
+            None
+        };
+        let Some(item) = found.or(synth_item.as_ref()) else {
             continue;
         };
         let mut live_item;
@@ -777,8 +851,10 @@ pub(super) fn draw_handles_and_outline(
         && let Some(item) = items
             .iter()
             .find(|item| item.hit == Hit::Object(id.clone()))
+            .cloned()
+            .or_else(|| placeholder_selection_item(editor, t, current_pointer, ui, id))
     {
-        let mut live = item.clone();
+        let mut live = item;
         if let Some(live_rect) = editor.ui.inline_edit_live_rect
             && editor.ui.inline_edit.as_ref().is_some_and(|edit| {
                 edit.object == *id && edit.extra_id.is_none() && edit.cell.is_none()
@@ -1353,7 +1429,12 @@ pub(super) fn draw_placeholder_hints(
         );
     };
     if editor.ui.master_view {
+        let pointer = ui.input(|i| i.pointer.latest_pos());
+        let shift = ui.input(|i| i.modifiers.shift);
         for object in &slide.objects {
+            if object.editor_hidden {
+                continue;
+            }
             if let Some(kind) = object.placeholder {
                 let label = match kind {
                     coursecraft_course::PlaceholderKind::Text => tl!("Text placeholder"),
@@ -1362,9 +1443,25 @@ pub(super) fn draw_placeholder_hints(
                     coursecraft_course::PlaceholderKind::Content => tl!("Content placeholder"),
                     coursecraft_course::PlaceholderKind::Title => tl!("Title placeholder"),
                 };
-                draw_one(object.frame, label);
+                let frame = object.frame;
+                let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
+                let live = live_drag_frame(editor, t, pointer, shift, &object.id, rect);
+                draw_one(
+                    coursecraft_course::Rect {
+                        x: live.min.x,
+                        y: live.min.y,
+                        w: live.width(),
+                        h: live.height(),
+                    },
+                    label,
+                );
             }
         }
+        return;
+    }
+    // Editing a slide layer: base-layer placeholder hints stay off the
+    // layer canvas (and must not intercept its clicks).
+    if editor.selection.layer.is_some() {
         return;
     }
     if slide.hide_master_graphics {
@@ -1381,7 +1478,7 @@ pub(super) fn draw_placeholder_hints(
         let Some(kind) = object.placeholder else {
             continue;
         };
-        if slide.object(&object.id).is_some() {
+        if object.editor_hidden || slide.object(&object.id).is_some() {
             continue;
         }
         let label = match kind {
@@ -1410,7 +1507,9 @@ pub(super) fn draw_placeholder_choice(editor: &mut Editor, ui: &Ui) {
             .course
             .play_slide(&choice.slide)
             .is_some_and(|slide| {
-                slide.object(&choice.placeholder).is_none()
+                !slide.hide_master_graphics
+                    && editor.selection.layer.is_none()
+                    && slide.object(&choice.placeholder).is_none()
                     && slide
                         .master
                         .as_deref()

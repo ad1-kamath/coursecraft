@@ -771,7 +771,7 @@ pub(super) fn show_slide_properties(
         });
 
         inspector_row(ui, "", |ui| {
-            let mut hide = slide.hide_master_graphics;
+            let mut hide = has_master && slide.hide_master_graphics;
             let resp = ui.add_enabled(
                 has_master,
                 egui::Checkbox::new(&mut hide, tl!("Hide background graphics")),

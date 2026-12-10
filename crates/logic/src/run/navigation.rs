@@ -31,37 +31,6 @@ impl<'c> Player<'c> {
         dest
     }
 
-    /// The slide a player-menu entry for `slide` lands on: the menu's scene
-    /// entry (the first play slide of a scene, entered from another scene)
-    /// lands on that scene's start slide; every other menu entry is the
-    /// specific slide it names, unchanged.
-    pub(super) fn menu_go_to_slide(&self, slide: &str) -> String {
-        let Some(pos) = self.slide_position(slide) else {
-            return slide.to_owned();
-        };
-        let scenes = self.play_scenes();
-        let dest_scene = scenes.get(pos).copied().flatten();
-        let from_scene = scenes.get(self.st.slide).copied().flatten();
-        let Some(dest_scene) = dest_scene else {
-            return slide.to_owned();
-        };
-        if from_scene == Some(dest_scene) {
-            return slide.to_owned();
-        }
-        let first_in_scene = scenes
-            .iter()
-            .position(|scene| *scene == Some(dest_scene))
-            .unwrap_or(pos);
-        if pos != first_in_scene {
-            return slide.to_owned();
-        }
-        self.course
-            .scenes
-            .get(dest_scene)
-            .and_then(|scene| scene.start_slide_id())
-            .map_or_else(|| slide.to_owned(), str::to_owned)
-    }
-
     pub(super) fn jump(&mut self, target: &SlideTarget, q: &mut Queue, out: &mut Vec<Effect>) {
         let cur = self.st.slide;
         if matches!(target, SlideTarget::LastVisited) {

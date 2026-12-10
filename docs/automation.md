@@ -98,7 +98,7 @@ coursecraft-cli editor command.run '{"id": "template.add_slide", "params": {"tem
 | `master.set_title_placeholder` | `{master, enabled}` | Adds or removes the master's single title placeholder. Returns `{id}` or `{id: null}`. |
 | `slide.set_master` | `{slides: id[], master: id\|null}` | Rejects a master that does not exist. |
 | `slide.fill_placeholder` | `{slide, placeholder, kind?}` | Creates the slide's own object with the placeholder's id and frame (title prefills the slide title; picture and media need `kind` with a `src`). One undo step; refuses an id clash. |
-| `slide.reset_to_master` | `{slide: id}` | Clears the slide's background override and restores the master frame and formatting for base objects sharing a master object's id (keeping their content), in one undo step; errors when the slide has no master. Returns `{master, reset}`. |
+| `slide.reset_to_master` | `{slide: id}` | Clears the slide's background override and hidden-master-graphics flag and restores the master frame and formatting for base objects sharing a master object's id (keeping their content; filled placeholders included), in one undo step; errors when the slide has no master. Returns `{master, reset}`. |
 | `slide.add_from_layout` | `{layout, after?, scene?, master?}` | `layout` is `blank`, `title`, `title_content`, `two_columns`, `picture_text` or `question`. |
 | `template.save` | `{slide, title?}` | Deep-clones a play slide into `course.templates`. A master is refused. |
 | `template.add_slide` | `{template, after?, scene?}` | Fresh ids and id remapping, keeping `slide.master`. |

@@ -875,7 +875,7 @@ fn show_map_thumbnail(
             if ui
                 .add_enabled(
                     !is_scene_start,
-                    egui::Button::new(crate::tl!("Set as Start Slide")),
+                    egui::Button::new(crate::tl!("Set as start slide")),
                 )
                 .on_disabled_hover_text(crate::tl!(
                     "This slide is already the start slide of its scene"

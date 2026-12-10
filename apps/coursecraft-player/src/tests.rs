@@ -543,6 +543,56 @@ fn slide_image_srcs_collects_images_and_skips_video_and_audio() {
 }
 
 #[test]
+fn hidden_master_graphics_keep_the_master_picture_background_in_player_media() {
+    // Hiding a slide's master graphics drops its objects, but the master's
+    // picture background still applies when the slide overrides nothing:
+    // it stays prefetched and eviction-protected.
+    let raw = r##"{
+      "schema_version": 1,
+      "id": "course-hidden-bg",
+      "title": "Hidden Bg",
+      "slide_size": { "w": 960, "h": 540 },
+      "masters": [{
+        "id": "m1", "title": "Master 1",
+        "background_fill": { "type": "picture", "src": "master-bg.png" },
+        "objects": [
+          { "id": "mobj", "name": "Master Pic",
+            "kind": { "type": "image", "src": "master-obj.png", "alt": "" },
+            "frame": { "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0 } }
+        ]
+      }],
+      "scenes": [{
+        "id": "scene-1", "title": "Scene 1",
+        "slides": [{
+          "id": "s1", "title": "Slide 1", "duration_ms": 5000,
+          "master": "m1", "hide_master_graphics": true
+        }]
+      }]
+    }"##;
+    let course: Course = serde_json::from_str(raw).expect("valid course");
+    let slide = &course.scenes[0].slides[0];
+    for srcs in [
+        crate::media::slide_image_srcs(&course, slide),
+        crate::media::slide_media_srcs(&course, slide),
+    ] {
+        assert!(srcs.iter().any(|s| s == "master-bg.png"), "{srcs:?}");
+        assert!(!srcs.iter().any(|s| s == "master-obj.png"), "{srcs:?}");
+    }
+
+    // With the slide's own background colour override, the master's
+    // picture background no longer applies and drops out too.
+    let mut course = course.clone();
+    course.scenes[0].slides[0].background = Some(coursecraft_course::Color("#FF0000".to_owned()));
+    let slide = &course.scenes[0].slides[0];
+    for srcs in [
+        crate::media::slide_image_srcs(&course, slide),
+        crate::media::slide_media_srcs(&course, slide),
+    ] {
+        assert!(!srcs.iter().any(|s| s == "master-bg.png"), "{srcs:?}");
+    }
+}
+
+#[test]
 fn debug_logging_from_query_matches_exact_flag() {
     assert!(crate::load::debug_logging_from_query("?debug=1"));
     assert!(crate::load::debug_logging_from_query("?a=b&debug=1"));

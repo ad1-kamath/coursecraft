@@ -1683,6 +1683,20 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         (sources, taken, source_groups)
     };
 
+    // A master holds at most one title placeholder; duplicating it would
+    // create a second, which validation alone would only catch after the
+    // copy landed (and not at all on an already-invalid course).
+    if s.course.master(&sid).is_some()
+        && sources.iter().any(|(object, _)| {
+            object.placeholder == Some(coursecraft_course::PlaceholderKind::Title)
+        })
+    {
+        return Err(bad(
+            C,
+            format!("master {sid:?} already has a title placeholder"),
+        ));
+    }
+
     let mut group_map: BTreeMap<(Option<String>, String), String> = BTreeMap::new();
     let mut copy_map: BTreeMap<String, String> = BTreeMap::new();
     let mut cloned: Vec<(Object, Option<String>)> = Vec::new();

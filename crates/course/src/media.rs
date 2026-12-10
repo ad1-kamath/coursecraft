@@ -375,6 +375,11 @@ fn visit_object_with_owner<'a>(
     layer: Option<&'a Layer>,
     visit: &mut dyn FnMut(MediaRef<'a>),
 ) {
+    // A master placeholder never draws or plays, whatever its underlying
+    // kind carries: it contributes no media to package, prefetch or list.
+    if object.is_placeholder() {
+        return;
+    }
     let base_owner = MediaOwner::Object {
         container,
         slide,

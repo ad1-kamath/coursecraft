@@ -950,3 +950,45 @@ fn master_used_counts_scene_bank_and_template_slides() {
     });
     assert!(c.master_used("m1"));
 }
+
+#[test]
+fn templates_are_validated_for_preserve_and_placeholders() {
+    // `preserve` is master-only, and placeholders live only on a master:
+    // templates get the same errors slides get.
+    let mut c = hello();
+    let mut preserved = c.scenes[0].slides[0].clone();
+    preserved.id = "tpl_preserve".into();
+    preserved.preserve = true;
+    c.templates.push(preserved);
+    let mut with_ph = c.scenes[0].slides[0].clone();
+    with_ph.id = "tpl_ph".into();
+    let mut ph = text("ph");
+    ph.placeholder = Some(crate::PlaceholderKind::Text);
+    with_ph.objects.push(ph);
+    let mut layer_ph = text("ph_layer");
+    layer_ph.placeholder = Some(crate::PlaceholderKind::Picture);
+    if let Some(layer) = with_ph.layers.first_mut() {
+        layer.objects.push(layer_ph);
+    }
+    c.templates.push(with_ph);
+    let errors = c.validate();
+    assert!(
+        errors
+            .iter()
+            .any(|i| i.path.contains("/templates/0/preserve")),
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|i| i.path.contains("/templates/1/objects/4/placeholder")
+                || (i.path.contains("/templates/1/") && i.message.contains("placeholder"))),
+        "{errors:?}"
+    );
+    assert!(
+        errors.iter().any(|i| i.path.contains("/layers/")
+            && i.path.contains("/objects/")
+            && i.message.contains("placeholder")),
+        "{errors:?}"
+    );
+}

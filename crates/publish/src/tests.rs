@@ -161,6 +161,60 @@ fn background_audio_is_packaged() {
 }
 
 #[test]
+fn master_placeholders_are_not_packaged() {
+    // A master Picture/Media placeholder carries a src on its underlying
+    // kind (empty, or even set), but it never draws or plays: publishing
+    // must not demand, transcode or package it.
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "ph-publish",
+        "title": "Placeholders",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1", "title": "Master 1",
+            "objects": [
+                { "id": "ph_pic", "placeholder": "picture",
+                  "kind": { "type": "image", "src": "", "alt": "" },
+                  "frame": { "x": 0, "y": 0, "w": 100, "h": 100 } },
+                { "id": "ph_media", "placeholder": "media",
+                  "kind": { "type": "video", "src": "clip.mp4" },
+                  "frame": { "x": 0, "y": 120, "w": 100, "h": 100 } },
+                { "id": "ph_text", "placeholder": "text",
+                  "kind": { "type": "text", "text": "" },
+                  "frame": { "x": 0, "y": 240, "w": 100, "h": 60 } }
+            ]
+        }],
+        "scenes": [{
+            "id": "scene1", "title": "Scene 1",
+            "slides": [{ "id": "slide1", "title": "Slide 1", "duration_ms": 5000, "master": "m1" }]
+        }]
+    }))
+    .expect("course");
+    let player_files = fake_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let input = PackageInput {
+        course: &course,
+        course_json: &course_json,
+        player_files: &player_files,
+        media: &media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    for files in [
+        build_package(&input).expect("SCORM package builds"),
+        build_package_standard(&input, PackageStandard::Web).expect("Web package builds"),
+    ] {
+        assert!(
+            files.iter().all(|f| !f.path.contains("clip.mp4")),
+            "no placeholder media packaged: {:?}",
+            files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
 fn missing_background_audio_is_reported() {
     let mut course = minimal_course("Background audio");
     course.background_audio = Some(BackgroundAudio {

@@ -321,6 +321,59 @@ fn hide_background_graphics_toggle_needs_a_master_and_flips_the_slide_flag() {
 }
 
 #[test]
+fn start_section_toggle_on_the_effective_start_slide_is_a_no_op() {
+    // The first slide is already the scene start (no start_slide stored),
+    // so clicking the pressed toggle must not dirty the course or push an
+    // undo step.
+    let mut h = harness_with_ribbon();
+    h.editor.selection.slide = "s-intro".to_owned();
+    h.editor.ui.story_view = true;
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+    assert!(super::ui_selected(&h.editor, spec::UiAction::StartSection));
+    let revision = h.editor.session.revision;
+    let before = h.editor.session.course.clone();
+
+    let ribbon = h.editor.ui.ribbon.rect;
+    let pos = h
+        .find_text_in("Start\nSection", ribbon)
+        .or_else(|| h.find_text_in("Start Section", ribbon))
+        .expect("Start Section in the Course Map ribbon");
+    h.click_at(pos);
+    h.idle_frame();
+
+    assert_eq!(h.editor.session.course.scenes[0].start_slide, None);
+    assert_eq!(h.editor.session.revision, revision, "no phantom undo step");
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn hide_master_graphics_selected_state_needs_an_existing_master() {
+    // A stale `hide_master_graphics: true` on a slide with no master (for
+    // example imported that way) must not draw the disabled toggle pressed.
+    let mut h = harness_with_ribbon();
+    h.editor.selection.slide = "s-intro".to_owned();
+    h.editor
+        .session
+        .course
+        .slide_mut("s-intro")
+        .expect("s-intro")
+        .hide_master_graphics = true;
+    assert_eq!(
+        super::availability(
+            &h.editor,
+            Action::Ui(spec::UiAction::HideMasterGraphics),
+            None,
+        ),
+        Err("This slide has no master".to_owned())
+    );
+    assert!(!super::ui_selected(
+        &h.editor,
+        spec::UiAction::HideMasterGraphics
+    ));
+}
+
+#[test]
 fn every_main_tab_is_built() {
     for tab in TABS {
         assert!(!tab.groups.is_empty(), "{} has no groups", tab.id);

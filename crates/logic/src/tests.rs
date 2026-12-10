@@ -11626,34 +11626,158 @@ fn previous_crossing_a_scene_ignores_the_destination_scenes_start_slide() {
 }
 
 #[test]
-fn menu_scene_entry_lands_on_start_but_specific_slide_jumps_are_unchanged() {
+fn menu_row_lands_on_the_named_slide_not_the_scene_start() {
+    // A menu row names a specific slide: clicking sc2's first slide row
+    // from sc1 opens that slide, not sc2's start slide. The start slide
+    // applies to entering a scene from outside (scene jump, Next across
+    // the boundary, course start), and `can_go_to` gates the named slide.
     let c = two_scene_course_with_starts();
     let mut p = Player::new(&c).expect("player");
     p.handle(&Input::Start);
     p.handle(&Input::Jump {
         slide: "s-intro".into(),
     });
-    // Menu scene entry: the first slide of sc2, picked from sc1.
     let fx = p.handle(&Input::GoTo {
-        slide: "s-quiz".into(),
-    });
-    assert!(has(&fx, &slide_entered("s-results")), "{fx:?}");
-    assert_eq!(current_id(&p).as_deref(), Some("s-results"));
-    // A specific-slide jump to that same slide from outside is unchanged.
-    p.handle(&Input::Jump {
-        slide: "s-intro".into(),
-    });
-    let fx = p.handle(&Input::Jump {
         slide: "s-quiz".into(),
     });
     assert!(has(&fx, &slide_entered("s-quiz")), "{fx:?}");
-    // The menu entry for a specific (non-first) slide is unchanged too:
-    // from inside sc2, its first slide is an ordinary menu pick.
+    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
+    assert!(!warned(&fx), "{fx:?}");
+}
+
+#[test]
+fn restricted_menu_opens_the_named_slide_when_a_scene_starts_on_a_draw() {
+    // sc2 starts on its draw slide. Visiting s2 and the drawn q1 unlocks
+    // s2 in a restricted menu; the menu pick must open s2 itself (the old
+    // scene-entry redirect resolved the pick to the draw slide id, which
+    // is never in `visited`, so the pick was refused forever).
+    let c: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "restricted-draw",
+        "title": "Restricted Draw",
+        "slide_size": { "w": 1280, "h": 720 },
+        "player": { "navigation": "restricted" },
+        "banks": [{
+            "id": "bank1", "title": "Bank",
+            "slides": [{
+                "id": "q1", "title": "Q1", "duration_ms": 5000,
+                "question": { "kind": "multiple_choice", "prompt": "Pick",
+                    "choices": [
+                        { "id": "a", "text": "A", "correct": true },
+                        { "id": "b", "text": "B", "correct": false }
+                    ] }
+            }]
+        }],
+        "scenes": [
+            { "id": "sc1", "title": "Scene 1", "slides": [
+                { "id": "s1", "title": "One", "duration_ms": 5000 }
+            ] },
+            { "id": "sc2", "title": "Scene 2", "start_slide": "s-draw", "slides": [
+                { "id": "s2", "title": "Two", "duration_ms": 5000 },
+                { "id": "s-draw", "title": "Draw", "duration_ms": 5000,
+                  "draw": { "bank": "bank1", "count": 1 } }
+            ] }
+        ]
+    }))
+    .expect("course");
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&Input::Jump { slide: "s2".into() });
+    p.handle(&Input::Next);
+    assert_eq!(current_id(&p).as_deref(), Some("q1"));
+    p.handle(&Input::Jump { slide: "s1".into() });
+    let fx = p.handle(&Input::GoTo { slide: "s2".into() });
+    assert!(!warned(&fx), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s2"));
+}
+
+#[test]
+fn menu_pick_in_a_preview_subset_lands_on_the_named_slide() {
+    // The subset holds s-quiz but not sc2's start slide (s-results): the
+    // menu pick must land on the named slide inside the subset.
+    let c = two_scene_course_with_starts();
+    let mut p = Player::with_preview_subset(&c, 0, &["s-intro".to_owned(), "s-quiz".to_owned()])
+        .expect("preview player");
+    p.handle(&Input::Start);
     let fx = p.handle(&Input::GoTo {
         slide: "s-quiz".into(),
     });
-    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
     assert!(!warned(&fx), "{fx:?}");
+    assert_eq!(current_id(&p).as_deref(), Some("s-quiz"));
+    assert!(!p.take_preview_boundary());
+}
+
+#[test]
+fn empty_first_scene_starts_on_the_next_scenes_start_slide() {
+    let c: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "empty-first-logic",
+        "title": "Empty First",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            { "id": "sc1", "title": "Scene 1", "slides": [] },
+            { "id": "sc2", "title": "Scene 2", "start_slide": "s2", "slides": [
+                { "id": "s1", "title": "One", "duration_ms": 5000 },
+                { "id": "s2", "title": "Two", "duration_ms": 5000 }
+            ] }
+        ]
+    }))
+    .expect("course");
+    let mut p = Player::new(&c).expect("player");
+    assert_eq!(current_id(&p).as_deref(), Some("s2"));
+    let fx = p.handle(&Input::Start);
+    assert!(has(&fx, &slide_entered("s2")), "{fx:?}");
+}
+
+/// A slide on a master whose one object carries a 1s entrance animation.
+fn master_animation_course(hide: bool, placeholder: bool) -> Course {
+    let object = if placeholder {
+        serde_json::json!({
+            "id": "ph", "placeholder": "text",
+            "kind": { "type": "text", "text": "" },
+            "frame": { "x": 0, "y": 0, "w": 100, "h": 60 },
+            "entrance": { "effect": { "type": "fade" }, "duration_ms": 1000, "easing": "linear" }
+        })
+    } else {
+        serde_json::json!({
+            "id": "shape1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 0, "y": 0, "w": 100, "h": 60 },
+            "entrance": { "effect": { "type": "fade" }, "duration_ms": 1000, "easing": "linear" }
+        })
+    };
+    serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "master-wake",
+        "title": "Master Wake",
+        "slide_size": { "w": 1280, "h": 720 },
+        "player": { "show_seekbar": false },
+        "masters": [{ "id": "m1", "title": "Master 1", "objects": [object] }],
+        "scenes": [{ "id": "sc1", "title": "Scene 1", "slides": [{
+            "id": "s1", "title": "One", "duration_ms": 5000,
+            "master": "m1", "hide_master_graphics": hide
+        }] }]
+    }))
+    .expect("course")
+}
+
+#[test]
+fn hidden_master_objects_do_not_drive_animation_wakes() {
+    let c = master_animation_course(true, false);
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    assert_eq!(p.next_wake_ms(), Some(5000));
+    assert!(p.sample_master_object("shape1").is_none());
+    assert!(p.sample_master_object_parts("shape1", 1).is_none());
+}
+
+#[test]
+fn master_placeholder_animation_does_not_drive_wakes() {
+    let c = master_animation_course(false, true);
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    assert_ne!(p.next_wake_ms(), Some(0));
+    assert_eq!(p.next_wake_ms(), Some(5000));
 }
 
 #[test]

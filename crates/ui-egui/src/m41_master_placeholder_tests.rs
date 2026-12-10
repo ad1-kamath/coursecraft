@@ -377,3 +377,180 @@ fn masters_panel_delete_unused_asks_with_the_count_then_deletes() {
     assert!(h.editor.session.course.master("m_kept").is_some());
     assert!(h.editor.session.course.master("m1").is_some());
 }
+
+/// A master with a full-slide background shape *behind* a text placeholder.
+fn master_with_background_shape_course() -> Course {
+    serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m41-ph-z",
+        "title": "Placeholders Z",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1", "title": "Master 1",
+            "objects": [
+                { "id": "bg", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                  "frame": { "x": 0, "y": 0, "w": 1280, "h": 720 } },
+                { "id": "ph_text", "placeholder": "text",
+                  "kind": { "type": "text", "text": "" },
+                  "frame": { "x": 100, "y": 120, "w": 400, "h": 90 } }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1", "title": "Scene 1",
+            "slides": [{ "id": "s1", "title": "Hello", "master": "m1", "objects": [] }]
+        }]
+    }))
+    .expect("valid course")
+}
+
+#[test]
+fn master_view_click_picks_the_placeholder_above_the_background_shape() {
+    let mut h = TestHarness::new_with_size(master_with_background_shape_course(), (1600.0, 1000.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+
+    // Inside the placeholder (and inside the full-slide shape behind it):
+    // the placeholder is on top in the master's own order and must win.
+    h.click_at(slide_point(&h, 300.0, 165.0));
+    h.idle_frame();
+    assert_eq!(
+        h.editor.selection.object.as_deref(),
+        Some("ph_text"),
+        "the placeholder above the shape is picked, not the shape behind it"
+    );
+
+    // The selected placeholder shows resize handles: dragging the
+    // bottom-right corner grows its frame.
+    let corner = slide_point(&h, 500.0, 210.0);
+    let delta = slide_point(&h, 560.0, 240.0) - corner;
+    h.drag_by(corner, delta, 4, egui::Modifiers::NONE);
+    h.idle_frame();
+    let master = h.editor.session.course.master("m1").expect("master");
+    let ph = master
+        .objects
+        .iter()
+        .find(|o| o.id == "ph_text")
+        .expect("ph_text");
+    assert!(
+        ph.frame.w > 400.0,
+        "resize handle grew the placeholder: {:?}",
+        ph.frame
+    );
+    assert!(
+        ph.frame.h > 90.0,
+        "resize handle grew the placeholder: {:?}",
+        ph.frame
+    );
+}
+
+#[test]
+fn master_view_hidden_placeholder_is_not_drawn_or_picked() {
+    let mut c = master_with_background_shape_course();
+    c.masters[0]
+        .objects
+        .iter_mut()
+        .find(|o| o.id == "ph_text")
+        .expect("ph_text")
+        .editor_hidden = true;
+    let mut h = TestHarness::new_with_size(c, (1600.0, 1000.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor.selection.slide = "m1".into();
+    h.idle_frame();
+    assert!(
+        h.find_text("Text placeholder").is_none(),
+        "an editor-hidden placeholder draws no hint"
+    );
+    h.click_at(slide_point(&h, 300.0, 165.0));
+    h.idle_frame();
+    assert_ne!(
+        h.editor.selection.object.as_deref(),
+        Some("ph_text"),
+        "an editor-hidden placeholder is not picked"
+    );
+}
+
+#[test]
+fn placeholder_hints_stay_off_the_canvas_while_editing_a_layer() {
+    let mut h = harness();
+    let layer_id = h
+        .editor
+        .run(
+            "layer.add",
+            serde_json::json!({ "slide": "s1", "name": "Feedback" }),
+        )
+        .expect("layer added")["id"]
+        .as_str()
+        .expect("layer id")
+        .to_owned();
+    h.editor.selection.layer = Some(layer_id.clone());
+    h.idle_frame();
+    assert!(
+        h.find_text("Click to add text").is_none(),
+        "no placeholder hint paints over a layer being edited"
+    );
+    h.click_at(slide_point(&h, 300.0, 165.0));
+    h.idle_frame();
+    let slide = h.editor.session.course.play_slide("s1").expect("slide");
+    assert!(
+        slide.object("ph_text").is_none(),
+        "clicking through a layer must not fill the base placeholder"
+    );
+    assert_eq!(h.editor.selection.layer.as_deref(), Some(layer_id.as_str()));
+}
+
+#[test]
+fn content_choice_closes_when_master_graphics_are_hidden() {
+    let mut h = harness();
+    h.click_at(slide_point(&h, 700.0, 525.0));
+    h.idle_frame();
+    assert!(h.editor.ui.placeholder_choice.is_some(), "choice menu open");
+    h.editor
+        .run(
+            "slide.update",
+            serde_json::json!({ "slide": "s1", "hide_master_graphics": true }),
+        )
+        .expect("hide master graphics");
+    h.idle_frame();
+    assert!(
+        h.editor.ui.placeholder_choice.is_none(),
+        "the choice popup closes with the hints it belongs to"
+    );
+}
+
+#[test]
+fn audio_import_is_not_swallowed_by_a_pending_video_placeholder_fill() {
+    let mut h = harness();
+    h.click_at(slide_point(&h, 250.0, 550.0));
+    h.idle_frame();
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::PlaceholderFill {
+            slide: "s1".into(),
+            placeholder: "ph_media".into(),
+            video: true,
+        })
+    );
+    // Cancelling the video picker and importing audio instead must not be
+    // consumed (and deleted) by the pending video fill.
+    let src = h
+        .editor
+        .import_audio("sound.mp3", b"not a real mp3")
+        .expect("audio import succeeds");
+    assert!(!src.is_empty());
+    assert_eq!(
+        h.editor.pending_image_pick,
+        Some(PendingImagePick::PlaceholderFill {
+            slide: "s1".into(),
+            placeholder: "ph_media".into(),
+            video: true,
+        }),
+        "the pending video fill is left for a video pick"
+    );
+    let slide = h.editor.session.course.play_slide("s1").expect("slide");
+    assert!(slide.object("ph_media").is_none(), "nothing was filled");
+}

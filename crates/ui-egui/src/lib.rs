@@ -2840,14 +2840,16 @@ impl Editor {
         };
         let src = self.store_media(kind, file_name, bytes)?;
 
-        if matches!(
-            self.pending_image_pick,
-            Some(PendingImagePick::PlaceholderFill { video: true, .. })
-        ) && let Some(PendingImagePick::PlaceholderFill {
-            slide: slide_id,
-            placeholder,
-            ..
-        }) = self.pending_image_pick.take()
+        if kind == MediaKind::Video
+            && matches!(
+                self.pending_image_pick,
+                Some(PendingImagePick::PlaceholderFill { video: true, .. })
+            )
+            && let Some(PendingImagePick::PlaceholderFill {
+                slide: slide_id,
+                placeholder,
+                ..
+            }) = self.pending_image_pick.take()
         {
             if !self.run_placeholder_fill(
                 &slide_id,

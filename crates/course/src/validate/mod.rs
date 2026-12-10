@@ -1010,6 +1010,55 @@ fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BT
                             format!("template {:?} must not have draw", template.id),
                         );
                     }
+                    if template.preserve {
+                        cx.err_at(
+                            "preserve",
+                            "preserve is only for a master; a slide or template cannot be preserved",
+                        );
+                    }
+                    if !cx.should_stop() {
+                        for (oi, object) in template.objects.iter().enumerate() {
+                            if object.placeholder.is_some() {
+                                cx.with_field_index("objects", oi, |cx| {
+                                    cx.err_at(
+                                        "placeholder",
+                                        format!(
+                                            "object {:?} is a placeholder; placeholders are only allowed on a master",
+                                            object.id
+                                        ),
+                                    );
+                                });
+                            }
+                            if cx.should_stop() {
+                                break;
+                            }
+                        }
+                    }
+                    if !cx.should_stop() {
+                        for (li, layer) in template.layers.iter().enumerate() {
+                            if cx.should_stop() {
+                                break;
+                            }
+                            for (oi, object) in layer.objects.iter().enumerate() {
+                                if object.placeholder.is_some() {
+                                    cx.with_field_index("layers", li, |cx| {
+                                        cx.with_field_index("objects", oi, |cx| {
+                                            cx.err_at(
+                                                "placeholder",
+                                                format!(
+                                                    "object {:?} is a placeholder; placeholders are only allowed on a master",
+                                                    object.id
+                                                ),
+                                            );
+                                        });
+                                    });
+                                }
+                                if cx.should_stop() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 });
                 if cx.should_stop() {
                     return;

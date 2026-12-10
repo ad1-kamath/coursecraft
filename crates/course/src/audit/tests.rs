@@ -2075,3 +2075,32 @@ fn m76_s4_toggle_media_satisfies_autoplay_control_audit() {
         "enabled ToggleMedia trigger should satisfy autoplay-control"
     );
 }
+
+#[test]
+fn master_placeholders_are_not_audited() {
+    // Placeholders never draw and have no accessibility node: an empty-src
+    // picture placeholder is not missing alt text, and a media placeholder
+    // is not missing captions.
+    let mut course = empty_course();
+    let mut master = slide(&mut course).clone();
+    master.id = "m1".into();
+    let mut picture = image("ph_pic", "");
+    if let ObjectKind::Image { src, .. } = &mut picture.kind {
+        src.clear();
+    }
+    picture.placeholder = Some(crate::PlaceholderKind::Picture);
+    let mut media = video("ph_media", false, None);
+    media.placeholder = Some(crate::PlaceholderKind::Media);
+    let mut text_ph = text("ph_text", "", 24.0, "#FF0000");
+    text_ph.placeholder = Some(crate::PlaceholderKind::Text);
+    master.objects = vec![picture, media, text_ph];
+    slide(&mut course).master = Some("m1".into());
+    course.masters.push(master);
+    let found = findings(&course);
+    assert!(
+        found
+            .iter()
+            .all(|f| f.object.as_deref().is_none_or(|id| !id.starts_with("ph_"))),
+        "no finding may reference a placeholder: {found:?}"
+    );
+}

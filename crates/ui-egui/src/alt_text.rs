@@ -786,6 +786,10 @@ impl Collector<'_> {
         place: &str,
         object: &coursecraft_course::Object,
     ) {
+        // A master placeholder never draws, so it needs no alt text.
+        if object.is_placeholder() {
+            return;
+        }
         if object.decorative {
             return;
         }

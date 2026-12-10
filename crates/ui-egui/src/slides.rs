@@ -450,6 +450,11 @@ pub(crate) fn slide_is_scene_start(course: &Course, slide_id: &str) -> bool {
 /// Make `slide_id` its scene's start slide through `scene.update` (one undo
 /// step). A slide in no scene (a master, template or bank slide) does nothing.
 pub(crate) fn set_scene_start_slide(editor: &mut Editor, slide_id: &str) {
+    // Already the effective start (the first slide when none is stored):
+    // a pressed-toggle click must not dirty the course or push an undo step.
+    if slide_is_scene_start(&editor.session.course, slide_id) {
+        return;
+    }
     let Some(scene_id) = scene_of_slide(&editor.session.course, slide_id).map(|s| s.id.clone())
     else {
         return;
@@ -1402,13 +1407,10 @@ fn show_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     }
 }
 
-/// How many masters `master.delete_unused` would remove: unused and not preserved.
+/// How many masters `master.delete_unused` would remove, by the shared
+/// fixed-point rule ([`Course::unused_master_ids`]).
 pub(crate) fn unused_master_count(course: &Course) -> usize {
-    course
-        .masters
-        .iter()
-        .filter(|master| !master.preserve && !course.master_used(&master.id))
-        .count()
+    course.unused_master_ids().len()
 }
 
 fn slides_using_master(course: &Course, master_id: &str) -> usize {
@@ -1766,7 +1768,7 @@ fn show_slide_menu_items(
     if ui
         .add_enabled(
             !is_start,
-            egui::Button::new(crate::tl!("Set as Start Slide")),
+            egui::Button::new(crate::tl!("Set as start slide")),
         )
         .on_disabled_hover_text(crate::tl!(
             "This slide is already the start slide of its scene"
