@@ -221,6 +221,8 @@ pub fn parse_course(text: &str, source: &str) -> Result<coursecraft_course::Cour
 pub struct WebCourse {
     pub course_json: String,
     pub package_json: Option<String>,
+    /// The standard the launch page's `<meta name="coursecraft-standard">` states.
+    pub standard_meta: Option<String>,
 }
 
 /// Collects the two concurrent start-up fetches (`course.json` and
@@ -231,10 +233,27 @@ pub struct WebCourse {
 pub struct PendingWebFetch {
     course: Option<Result<String, String>>,
     package: Option<Option<String>>,
+    standard_meta: Option<String>,
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
 impl PendingWebFetch {
+    /// A pending fetch that already knows the launch page's standard meta.
+    #[must_use]
+    pub fn with_standard_meta(standard_meta: Option<String>) -> Self {
+        Self {
+            standard_meta,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the launch page already names a usable package standard, so the
+    /// marker file does not need to be fetched.
+    #[must_use]
+    pub fn meta_names_standard(&self) -> bool {
+        coursecraft_lms::reporting_from_meta(self.standard_meta.as_deref()).is_some()
+    }
+
     /// Record the `course.json` fetch result. Returns `Some` once the package
     /// marker fetch has also answered.
     pub fn set_course(
@@ -261,10 +280,29 @@ impl PendingWebFetch {
         }
         let course_res = self.course.take()?;
         let package_json = self.package.take()?;
+        let standard_meta = self.standard_meta.clone();
         Some(course_res.map(|course_json| WebCourse {
             course_json,
             package_json,
+            standard_meta,
         }))
+    }
+}
+
+/// Whether a failed fetch of `coursecraft-package.json` is tried once more.
+///
+/// A network error or a server error is retried once; `404` (and any other
+/// client error) means the package has no marker file, which is a normal answer
+/// for SCORM 1.2 packages published before the marker existed.
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+pub fn package_fetch_should_retry(status: Option<u16>, attempt: u32) -> bool {
+    if attempt >= 1 {
+        return false;
+    }
+    match status {
+        None => true,
+        Some(code) => code >= 500,
     }
 }
 
@@ -286,13 +324,16 @@ fn store_web_result(
 /// Start concurrent asynchronous fetches of `course.json` and `coursecraft-package.json`.
 ///
 /// A missing or unreadable marker is [`None`], which the player treats as
-/// SCORM 1.2. The course fetch failing still fails playback.
+/// SCORM 1.2 unless the launch page's meta names the standard. The course fetch
+/// failing still fails playback.
 #[cfg(target_arch = "wasm32")]
 pub fn start_web_fetch(ctx: &egui::Context) -> WebLoader {
     use std::sync::{Arc, Mutex};
 
     let loader = Arc::new(Mutex::new(None));
-    let pending = Arc::new(Mutex::new(PendingWebFetch::default()));
+    let pending = Arc::new(Mutex::new(PendingWebFetch::with_standard_meta(
+        web_standard_meta(),
+    )));
 
     // Same-origin fetches must send cookies: LMSs such as SCORM Cloud protect
     // package files with sign-in cookies, and ehttp's web default omits them.
@@ -327,29 +368,67 @@ pub fn start_web_fetch(ctx: &egui::Context) -> WebLoader {
         }
     });
 
-    let loader_pkg = Arc::clone(&loader);
-    let pending_pkg = Arc::clone(&pending);
-    let ctx_pkg = ctx.clone();
-    #[allow(unused_mut)]
-    let mut package_request = ehttp::Request::get("coursecraft-package.json");
-    #[cfg(target_arch = "wasm32")]
-    {
-        package_request.credentials = ehttp::Credentials::SameOrigin;
+    // The launch page's meta names the standard, so the marker file is only a
+    // fallback: when the meta is usable there is nothing to fetch.
+    let meta_known = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .meta_names_standard();
+    if meta_known {
+        let ready = pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .set_package(None);
+        if let Some(result) = ready {
+            store_web_result(&loader, result);
+            ctx.request_repaint();
+        }
+    } else {
+        fetch_package_marker(0, Arc::clone(&loader), Arc::clone(&pending), ctx.clone());
     }
-    ehttp::fetch(package_request, move |response| {
-        let package_json = match response {
-            Ok(resp) if resp.status == 200 => String::from_utf8(resp.bytes).ok(),
-            _ => None,
+
+    loader
+}
+
+/// Read the standard from the launch page's `<meta name="coursecraft-standard">`.
+#[cfg(target_arch = "wasm32")]
+fn web_standard_meta() -> Option<String> {
+    let selector = format!("meta[name=\"{}\"]", coursecraft_xapi::STANDARD_META_NAME);
+    web_sys::window()?
+        .document()?
+        .query_selector(&selector)
+        .ok()??
+        .get_attribute("content")
+}
+
+/// Fetch `coursecraft-package.json`, trying once more after a network or server
+/// error (see [`package_fetch_should_retry`]).
+#[cfg(target_arch = "wasm32")]
+fn fetch_package_marker(
+    attempt: u32,
+    loader: WebLoader,
+    pending: std::sync::Arc<std::sync::Mutex<PendingWebFetch>>,
+    ctx: egui::Context,
+) {
+    let mut request = ehttp::Request::get("coursecraft-package.json");
+    request.credentials = ehttp::Credentials::SameOrigin;
+    ehttp::fetch(request, move |response| {
+        let (package_json, status) = match response {
+            Ok(resp) if resp.status == 200 => (String::from_utf8(resp.bytes).ok(), Some(200)),
+            Ok(resp) => (None, Some(resp.status)),
+            Err(_) => (None, None),
         };
-        let ready = pending_pkg
+        if package_json.is_none() && package_fetch_should_retry(status, attempt) {
+            fetch_package_marker(attempt.saturating_add(1), loader, pending, ctx);
+            return;
+        }
+        let ready = pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .set_package(package_json);
         if let Some(result) = ready {
-            store_web_result(&loader_pkg, result);
-            ctx_pkg.request_repaint();
+            store_web_result(&loader, result);
+            ctx.request_repaint();
         }
     });
-
-    loader
 }

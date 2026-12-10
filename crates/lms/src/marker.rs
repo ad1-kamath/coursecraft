@@ -20,6 +20,44 @@ pub enum ReportingStandard {
     Web,
 }
 
+pub use coursecraft_xapi::STANDARD_META_NAME;
+
+/// The reporting standard named by a standard id (`scorm12`, `scorm2004`, `cmi5`,
+/// `xapi`, `lti`, `web`), or `None` for an unknown id.
+#[must_use]
+pub fn reporting_from_id(id: &str) -> Option<ReportingStandard> {
+    if let Some(standard) = Standard::from_id(id) {
+        return Some(ReportingStandard::Scorm(standard));
+    }
+    if let Some(flavor) = Flavor::from_id(id) {
+        return Some(ReportingStandard::Xapi(flavor));
+    }
+    match id {
+        "lti" => Some(ReportingStandard::Lti),
+        "web" => Some(ReportingStandard::Web),
+        _ => None,
+    }
+}
+
+/// The standard the launch page's `<meta>` states, if it is a known id.
+#[must_use]
+pub fn reporting_from_meta(content: Option<&str>) -> Option<ReportingStandard> {
+    reporting_from_id(content?.trim())
+}
+
+/// Resolve the standard from the launch page's meta tag first, then from the
+/// fetched marker text. A usable meta wins and the marker is not consulted.
+#[must_use]
+pub fn resolve_reporting(
+    meta: Option<&str>,
+    marker: Option<&str>,
+) -> (ReportingStandard, Option<String>) {
+    match reporting_from_meta(meta) {
+        Some(standard) => (standard, None),
+        None => reporting_from_marker(marker),
+    }
+}
+
 /// Read the reporting standard from `coursecraft-package.json`.
 ///
 /// A missing file means SCORM 1.2 without a warning. Bad JSON, a missing
@@ -45,16 +83,8 @@ pub fn reporting_from_marker(text: Option<&str>) -> (ReportingStandard, Option<S
             Some("coursecraft-package.json has no string standard; assuming scorm12".into()),
         );
     };
-    if let Some(standard) = Standard::from_id(id) {
-        return (ReportingStandard::Scorm(standard), None);
-    }
-    if let Some(flavor) = Flavor::from_id(id) {
-        return (ReportingStandard::Xapi(flavor), None);
-    }
-    match id {
-        "lti" => return (ReportingStandard::Lti, None),
-        "web" => return (ReportingStandard::Web, None),
-        _ => {}
+    if let Some(standard) = reporting_from_id(id) {
+        return (standard, None);
     }
     (
         ReportingStandard::Scorm(Standard::Scorm12),

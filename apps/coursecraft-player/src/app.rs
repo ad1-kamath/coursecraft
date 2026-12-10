@@ -1071,8 +1071,10 @@ impl PlayerApp {
             self.web_loader = None;
             match result {
                 Ok(web) => {
-                    let (standard, warning) =
-                        coursecraft_lms::reporting_from_marker(web.package_json.as_deref());
+                    let (standard, warning) = coursecraft_lms::resolve_reporting(
+                        web.standard_meta.as_deref(),
+                        web.package_json.as_deref(),
+                    );
                     if let Some(warning) = warning {
                         crate::lms::log_warn(&warning);
                     }

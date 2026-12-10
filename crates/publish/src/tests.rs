@@ -68,7 +68,7 @@ pub(crate) fn fake_player() -> Vec<PackageFile> {
     vec![
         PackageFile {
             path: "index.html".into(),
-            bytes: Arc::from(b"<!doctype html><html><body>fake player</body></html>".as_slice()),
+            bytes: Arc::from(b"<!doctype html><html><head><title>p</title></head><body>fake player</body></html>".as_slice()),
         },
         PackageFile {
             path: "app.js".into(),
@@ -3420,7 +3420,9 @@ fn r2_03_zero_copy_publish_shares_media_web_and_player_arcs() {
         "web folder file must share the input Arc without copying"
     );
 
-    for player_path in ["index.html", "app.js", "app_bg.wasm"] {
+    // M89: index.html is the one player file publish rewrites (it gains the standard
+    // meta tag); every other player file still shares the input allocation.
+    for player_path in ["app.js", "app_bg.wasm"] {
         let input_player = player_files
             .iter()
             .find(|f| f.path == player_path)
@@ -5586,4 +5588,49 @@ fn m89_scorm12_mastery_score_follows_status_mode() {
             "{mode:?}: {xml}"
         );
     }
+}
+
+#[test]
+fn m89_launch_page_states_the_package_standard() {
+    let player_files = fake_player();
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let course = minimal_course("Meta");
+    let json = course.to_json_compact().expect("compact");
+    let input = PackageInput {
+        course: &course,
+        course_json: &json,
+        player_files: &player_files,
+        media: &no_media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let cases = [
+        (PackageStandard::Scorm(Standard::Scorm12), "scorm12"),
+        (PackageStandard::Scorm(Standard::Scorm2004), "scorm2004"),
+        (PackageStandard::Xapi(Flavor::Cmi5), "cmi5"),
+        (PackageStandard::Xapi(Flavor::Xapi), "xapi"),
+        (PackageStandard::Lti, "lti"),
+        (PackageStandard::Web, "web"),
+    ];
+    for (standard, id) in cases {
+        let files = build_package_standard(&input, standard).expect("build");
+        let index = tr_12_find_text(&files, "index.html");
+        let meta = format!("<meta name=\"coursecraft-standard\" content=\"{id}\">");
+        assert!(index.contains(&meta), "{id}: {index}");
+        assert!(
+            index.find(&meta).unwrap_or(usize::MAX) < index.find("</head>").unwrap_or(0),
+            "{id}: meta must sit inside head: {index}"
+        );
+    }
+}
+
+#[test]
+fn m89_meta_injection_skips_pages_without_a_head() {
+    assert!(inject_standard_meta(b"<html><body>x</body></html>", "web").is_none());
+    assert!(inject_standard_meta(&[0xff, 0xfe, 0x00], "web").is_none());
+    let out = inject_standard_meta(b"<HTML><HEAD><title>t</title></HEAD></HTML>", "cmi5")
+        .expect("upper case head");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(text.contains("content=\"cmi5\">\n</HEAD>"), "{text}");
 }

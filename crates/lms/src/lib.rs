@@ -46,5 +46,8 @@ pub use lrs::{
     MAX_KEEPALIVE_BODY, MAX_QUEUE, PROGRESS_INTERVAL_MS, Tick, XapiBridge,
 };
 pub use lti::{LtiReporter, ScoreReport};
-pub use marker::{ReportingStandard, reporting_from_marker};
+pub use marker::{
+    ReportingStandard, STANDARD_META_NAME, reporting_from_id, reporting_from_marker,
+    reporting_from_meta, resolve_reporting,
+};
 pub use time::{WallClock, format_scaled_score, format_session_time, format_session_time_iso};

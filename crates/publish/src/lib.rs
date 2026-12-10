@@ -64,6 +64,35 @@ pub enum PackageStandard {
     Web,
 }
 
+/// The id the launch page and the marker file give a package standard.
+fn standard_id(standard: PackageStandard) -> &'static str {
+    match standard {
+        PackageStandard::Scorm(standard) => standard.as_id(),
+        PackageStandard::Xapi(flavor) => flavor.as_id(),
+        PackageStandard::Lti => "lti",
+        PackageStandard::Web => "web",
+    }
+}
+
+/// `html` with `<meta name="coursecraft-standard" content="{id}">` placed just before
+/// `</head>`, or `None` when the page is not UTF-8 or has no `</head>` (the player
+/// then falls back to fetching the marker file).
+fn inject_standard_meta(html: &[u8], id: &str) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(html).ok()?;
+    // ASCII lowercasing keeps byte offsets, so the index is valid in `text`.
+    let at = text.to_ascii_lowercase().find("</head>")?;
+    let (before, after) = text.split_at_checked(at)?;
+    let tag = format!(
+        "<meta name=\"{}\" content=\"{id}\">\n",
+        coursecraft_xapi::STANDARD_META_NAME
+    );
+    let mut out = String::with_capacity(text.len() + tag.len());
+    out.push_str(before);
+    out.push_str(&tag);
+    out.push_str(after);
+    Some(out.into_bytes())
+}
+
 /// A single file in a package, holding its relative package path and contents
 /// backed by a shared [`Arc`] buffer so media and player bytes are never copied
 /// during packaging.
@@ -408,9 +437,17 @@ fn build_package_entries(
             // Ours replace any course.json or standard marker in the player folder.
             continue;
         }
+        // The launch page states the package standard itself, so a failed fetch of
+        // the marker file can never turn tracking into SCORM 1.2 by accident.
+        let bytes = if player_file.path == "index.html" {
+            inject_standard_meta(&player_file.bytes, standard_id(standard))
+                .map_or_else(|| Arc::clone(&player_file.bytes), Arc::from)
+        } else {
+            Arc::clone(&player_file.bytes)
+        };
         files.push(PackageFile {
             path: player_file.path.clone(),
-            bytes: Arc::clone(&player_file.bytes),
+            bytes,
         });
     }
 

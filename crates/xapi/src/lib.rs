@@ -30,6 +30,10 @@ pub use launch::{LaunchError, LaunchParams};
 pub use package::{MoveOn, PackageSpec, activity_id_for, cmi5_xml, tincan_xml};
 pub use statements::{AnsweredInput, StatementContext};
 
+/// Name of the `<meta>` tag in a package's launch page that states the package standard.
+/// Publish writes it and the player reads it before fetching `coursecraft-package.json`.
+pub const STANDARD_META_NAME: &str = "coursecraft-standard";
+
 /// Maximum launch-query length accepted by [`LaunchParams::parse`].
 pub const MAX_LAUNCH_QUERY: usize = 16 * 1024;
 

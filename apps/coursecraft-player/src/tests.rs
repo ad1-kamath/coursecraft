@@ -419,6 +419,7 @@ fn pending_web_fetch_combines_course_and_package_in_either_order() {
         Ok(crate::load::WebCourse {
             course_json: "{\"id\":\"c1\"}".into(),
             package_json: Some("{\"standard\":\"web\"}".into()),
+            standard_meta: None,
         })
     );
 
@@ -433,6 +434,7 @@ fn pending_web_fetch_combines_course_and_package_in_either_order() {
         Ok(crate::load::WebCourse {
             course_json: "{\"id\":\"c2\"}".into(),
             package_json: None,
+            standard_meta: None,
         })
     );
 
@@ -443,6 +445,42 @@ fn pending_web_fetch_combines_course_and_package_in_either_order() {
         .set_course(Err("failed to fetch course.json: HTTP 404".into()))
         .expect("both arrived");
     assert_eq!(err, Err("failed to fetch course.json: HTTP 404".into()));
+}
+
+#[test]
+fn m89_launch_meta_skips_the_marker_fetch_and_decides_the_standard() {
+    use coursecraft_lms::{ReportingStandard, Standard, resolve_reporting};
+
+    let known = crate::load::PendingWebFetch::with_standard_meta(Some("scorm2004".into()));
+    assert!(known.meta_names_standard());
+    let unknown = crate::load::PendingWebFetch::with_standard_meta(Some("mystery".into()));
+    assert!(!unknown.meta_names_standard());
+    assert!(!crate::load::PendingWebFetch::default().meta_names_standard());
+
+    // The meta travels with the course and wins over a missing marker.
+    let mut pending = crate::load::PendingWebFetch::with_standard_meta(Some("scorm2004".into()));
+    assert!(pending.set_package(None).is_none());
+    let web = pending
+        .set_course(Ok("{}".into()))
+        .expect("both arrived")
+        .expect("course ok");
+    let (standard, warning) =
+        resolve_reporting(web.standard_meta.as_deref(), web.package_json.as_deref());
+    assert_eq!(standard, ReportingStandard::Scorm(Standard::Scorm2004));
+    assert!(warning.is_none());
+}
+
+#[test]
+fn m89_marker_fetch_retries_once_on_network_or_server_errors_only() {
+    use crate::load::package_fetch_should_retry as retry;
+    assert!(retry(None, 0));
+    assert!(retry(Some(500), 0));
+    assert!(retry(Some(503), 0));
+    // A missing marker is a normal answer, and a second failure is final.
+    assert!(!retry(Some(404), 0));
+    assert!(!retry(Some(403), 0));
+    assert!(!retry(None, 1));
+    assert!(!retry(Some(500), 1));
 }
 
 #[test]
