@@ -88,3 +88,33 @@ fn unknown_fields_are_refused() {
     kind["effect_3d"] = json!({ "rot_x": 10, "spin": 4 });
     assert!(Course::from_json(&course_json(&kind)).is_err());
 }
+
+#[test]
+fn an_inert_effect_loads_as_none_and_a_non_finite_bevel_is_no_bevel() {
+    use crate::Bevel;
+    for kind in kinds() {
+        for effect in [
+            json!({}),
+            json!({ "bevel": { "width": 0, "height": 0 } }),
+            json!({ "bevel": { "width": 1e100, "height": 1e100 } }),
+        ] {
+            let mut kind = kind.clone();
+            kind["effect_3d"] = effect.clone();
+            let course = Course::from_json(&course_json(&kind)).expect("loads");
+            assert_eq!(effect_of(&course), None, "{effect}");
+            assert!(!course.to_json().expect("json").contains("effect_3d"));
+        }
+    }
+    let bevel = Bevel {
+        width: f32::NAN,
+        height: f32::INFINITY,
+        ..Bevel::default()
+    }
+    .sanitised();
+    assert!(bevel.is_flat() && bevel.width == 0.0 && bevel.height == 0.0);
+    // An omitted size still takes the default.
+    let mut kind = kinds()[0].clone();
+    kind["effect_3d"] = json!({ "bevel": {} });
+    let course = Course::from_json(&course_json(&kind)).expect("loads");
+    assert_eq!(effect_of(&course).and_then(|e| e.bevel).map(|b| b.width), Some(8.0));
+}

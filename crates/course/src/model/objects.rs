@@ -813,12 +813,8 @@ where
     D: serde::Deserializer<'de>,
 {
     let value = f32::deserialize(deserializer)?;
-    Ok(finite_clamp(
-        value,
-        0.0,
-        MAX_BEVEL_SIZE,
-        default_bevel_size(),
-    ))
+    // Only an omitted field takes the default; a number that is not finite is no bevel.
+    Ok(finite_clamp(value, 0.0, MAX_BEVEL_SIZE, 0.0))
 }
 
 impl Default for Bevel {
@@ -832,13 +828,13 @@ impl Default for Bevel {
 }
 
 impl Bevel {
-    /// A copy with every number clamped (non-finite becomes the default).
+    /// A copy with every number clamped (non-finite becomes 0, no bevel).
     #[must_use]
     pub fn sanitised(&self) -> Self {
         Self {
             profile: self.profile,
-            width: finite_clamp(self.width, 0.0, MAX_BEVEL_SIZE, default_bevel_size()),
-            height: finite_clamp(self.height, 0.0, MAX_BEVEL_SIZE, default_bevel_size()),
+            width: finite_clamp(self.width, 0.0, MAX_BEVEL_SIZE, 0.0),
+            height: finite_clamp(self.height, 0.0, MAX_BEVEL_SIZE, 0.0),
         }
     }
 
@@ -942,7 +938,8 @@ where
     D: serde::Deserializer<'de>,
 {
     let value = Option::<Effect3d>::deserialize(deserializer)?;
-    Ok(value.map(|e| e.sanitised()))
+    // An all-flat look loads as none, so it does not re-serialise as `{}`.
+    Ok(value.map(|e| e.sanitised()).filter(|e| !e.is_inert()))
 }
 
 fn deserialize_reflection_size<'de, D>(deserializer: D) -> Result<f32, D::Error>
