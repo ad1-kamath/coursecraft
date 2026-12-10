@@ -460,6 +460,8 @@ pub struct CourseUiState {
     pub(crate) nudge_burst: Option<NudgeBurst>,
     /// The slide at the moving end of a Shift+arrow range in the slide list.
     pub(crate) slides_cursor: Option<String>,
+    /// Mouse-wheel distance gathered over the scene combo, not yet worth a step.
+    pub(crate) scene_wheel_accum: f32,
     /// Frames the slide list has not moved while scrolling the selected slide into view.
     pub(crate) slides_scroll_stalled: u8,
     /// Distance from the selected slide to the top of the slide list at the last scroll step.
@@ -712,6 +714,7 @@ impl Default for CourseUiState {
             pending_undo_redo: false,
             nudge_burst: None,
             slides_cursor: None,
+            scene_wheel_accum: 0.0,
             slides_scroll_stalled: 0,
             slides_scroll_gap: f32::NAN,
             zoom_drawn: None,

@@ -39,7 +39,7 @@ everywhere and are specified once, under Home.
 **Built** (`file_page.rs`): the File tab opens it over the window; an accent column of entries
 (Back, New, Open…, Open Folder…, Save, Save As…, Save As Project Folder…, Save Slide as Template,
 Version History…, Start, Recent, Import, Export, Translation, Fonts, Publish…, Course Info…, Check
-Course, Preferences…, Close ⛔, Quit), and the chosen section's choices on the right. Every action
+Course, Preferences…, Close, Quit), and the chosen section's choices on the right. Every action
 closes the page; Esc and Back return. **It is also the launch page** (2026-11-24): with the ribbon
 on, CourseCraft opens on the File page at **Start** (new blank course, open, PowerPoint, the
 examples, the templates and recent courses, `welcome::start_content`); until a course is open,
@@ -81,7 +81,7 @@ Project commands (below the start actions once a course is open):
 | Course Info… | `course.info` | 🟡 | Course settings |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
 | Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start |
-| Close | `ui:file.close` | ⛔ | today New replaces the course; add a real Close (drawn disabled) |
+| Close | `ui:file.close` | ✅ | `EditorRequest::Close` (also Ctrl+W, desktop only): asks to save, then shows the start page with no course; disabled with no course open and in the browser |
 | Save Slide as Template | `template.save` | ✅ | Project › Save as Template |
 | Fonts ▸ Add Font…, Manage Fonts… | `ui:fonts.*` | ✅ | File › Add font…, Manage fonts… |
 | Check Course | `course.validate` | ✅ | File › Check Course |
@@ -296,6 +296,7 @@ Shown when the Course Map view tab is active.
 | | Grid | K | `view.set` `{grid}` | ✅ |
 | | Guides | K | `view.set` `{guides}` | ✅ |
 | | Snap to Grid / Snap to Guides | K | `view.set` | ✅ |
+| | Flow arrows | K | `UiAction::FlowArrows`, `EditorRequest::SetFlowArrows` | ✅ (Scenes panel arrows between slides; saved in the preferences, on by default) |
 | | ↘ Show | — | `UiAction::PanelAt(GridGuides, Grid)` | ✅ (opens the Grid and Guides settings panel: grid spacing, snapping, the guide list, rulers; [panels.md](panels.md)) |
 | Panels | Timeline, States, Notes, Triggers, Layers, Scenes | K | `ui:panel.toggle` | 🟡 (Slides, Timeline, States, Triggers, Variables, Question, Notes, Slide Layers, the four inspectors and the settings panels, each its own panel; View › Panels lists them all, the ribbon has buttons for some, and its More panels ▾ lists every panel by family with a check on the open ones) |
 | | More panels ▾ | S | `UiAction::MorePanels` (menu `UiMenu::Panels`) | ✅ (every panel, grouped Workspace, Inspectors, Settings; ticking one opens or closes it; docked panels are disabled while Docked Panels is off) |

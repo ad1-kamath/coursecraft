@@ -28,6 +28,7 @@ use serde_json::Value as Json;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortcutAction {
     NewCourse,
+    CloseCourse,
     OpenCourse,
     Save,
     SaveAs,
@@ -65,6 +66,7 @@ pub const fn shortcut_for_action(action: ShortcutAction) -> &'static str {
                 "Ctrl+N"
             }
         }
+        ShortcutAction::CloseCourse => "Ctrl+W",
         ShortcutAction::OpenCourse => "Ctrl+O",
         ShortcutAction::Save => "Ctrl+S",
         ShortcutAction::SaveAs => "Ctrl+Shift+S",
@@ -889,6 +891,16 @@ impl Editor {
                     && ui.input_mut(|i| i.consume_shortcut(&sc))
                 {
                     requests.push(EditorRequest::Open);
+                }
+                // Ctrl+W closes the course (desktop only: in a browser it closes the tab).
+                if self.file_ops_available
+                    && !cfg!(target_arch = "wasm32")
+                    && !self.ui.show_welcome
+                    && let Some(sc) = menu::parse_shortcut("Ctrl+W")
+                    && ui.input_mut(|i| i.consume_shortcut(&sc))
+                {
+                    self.flush_pending_edits();
+                    requests.push(EditorRequest::Close);
                 }
                 let ctrl_alt_n_cmd = menu::parse_shortcut("Ctrl+Alt+N");
                 let ctrl_alt_n_ctrl =

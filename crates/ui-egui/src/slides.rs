@@ -288,9 +288,20 @@ struct NavigatorData {
 pub(crate) struct NavigatorIndex {
     revision: crate::SyncRevision,
     data: Arc<NavigatorData>,
+    flow_revision: crate::SyncRevision,
+    flow: Arc<crate::slide_flow::SlideFlow>,
 }
 
 impl NavigatorIndex {
+    /// The slide flow of `course`, recomputed only when the revision moves.
+    fn flow(&mut self, revision: u64, course: &Course) -> Arc<crate::slide_flow::SlideFlow> {
+        if !self.flow_revision.is(revision) {
+            self.flow = Arc::new(crate::slide_flow::slide_flow(course));
+            self.flow_revision.set(revision);
+        }
+        Arc::clone(&self.flow)
+    }
+
     fn snapshot(&mut self, revision: u64, course: &Course) -> Arc<NavigatorData> {
         if !self.revision.is(revision) {
             let course_start = course
@@ -392,6 +403,51 @@ pub const SCENE_TOP_GAP: f32 = 16.0;
 pub const SCENE_BOTTOM_GAP: f32 = 8.0;
 pub const SCENE_HEADER_HEIGHT: f32 = 18.0;
 pub const FOOTER_HEIGHT: f32 = 36.0;
+/// Height of the scene combo at the top of the panel (shown with two or more scenes).
+pub const SCENE_COMBO_HEIGHT: f32 = 34.0;
+/// Mouse-wheel distance that counts as one notch over the scene combo.
+const SCENE_WHEEL_NOTCH: f32 = 40.0;
+
+/// Whether the scene combo is shown: with a single scene there is nothing to switch to.
+#[must_use]
+pub(crate) fn scene_combo_shown(course: &Course) -> bool {
+    course.scenes.len() >= 2
+}
+
+/// The scene index after stepping `delta` scenes from `current`, clamped to `0..count`.
+/// With no current scene (a bank slide is selected) a step forward lands on the first scene
+/// and a step back on the last.
+#[must_use]
+pub(crate) fn scene_step(count: usize, current: Option<usize>, delta: i32) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    let target = match current {
+        Some(i) => {
+            let moved = i64::try_from(i).unwrap_or(0) + i64::from(delta);
+            usize::try_from(moved.max(0)).unwrap_or(0).min(last)
+        }
+        None if delta >= 0 => 0,
+        None => last,
+    };
+    Some(target)
+}
+
+/// Turn wheel travel into at most one scene step (-1 previous, +1 next, 0 none) for this
+/// frame, keeping the remainder. Wheel up (positive) goes to the previous scene.
+pub(crate) fn wheel_scene_step(accum: &mut f32, delta_y: f32) -> i32 {
+    if !delta_y.is_finite() {
+        return 0;
+    }
+    *accum = (*accum + delta_y).clamp(-4.0 * SCENE_WHEEL_NOTCH, 4.0 * SCENE_WHEEL_NOTCH);
+    if *accum >= SCENE_WHEEL_NOTCH {
+        *accum -= SCENE_WHEEL_NOTCH;
+        -1
+    } else if *accum <= -SCENE_WHEEL_NOTCH {
+        *accum += SCENE_WHEEL_NOTCH;
+        1
+    } else {
+        0
+    }
+}
 
 // Backwards-compatible constants for tests and harness
 pub const PANEL_PADDING_X: f32 = 22.0;
@@ -570,6 +626,46 @@ impl Editor {
         order
     }
 
+    /// Select the first slide of scene `scene_id` and scroll the list to it, header included.
+    pub(crate) fn select_scene(&mut self, scene_id: &str) {
+        let Some(first) = self
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|scene| scene.id == scene_id)
+            .and_then(|scene| scene.slides.first())
+            .map(|slide| slide.id.clone())
+        else {
+            return;
+        };
+        self.selection.slide = first;
+        self.selection.also_slides.clear();
+        self.selection.layer = None;
+        self.selection.clear_objects();
+        self.ui.slides_cursor = None;
+        self.ui.slides_scrolled_to = None;
+        self.ui.slides_scroll_stalled = 0;
+        self.ui.slides_scroll_gap = f32::NAN;
+    }
+
+    /// Step to the previous (`-1`) or next (`1`) scene, stopping at the ends.
+    pub(crate) fn step_scene(&mut self, delta: i32) {
+        let course = &self.session.course;
+        let current = scene_of_slide(course, &self.selection.slide)
+            .and_then(|scene| course.scenes.iter().position(|s| s.id == scene.id));
+        let Some(target) = scene_step(course.scenes.len(), current, delta) else {
+            return;
+        };
+        if current == Some(target) {
+            return;
+        }
+        let Some(id) = course.scenes.get(target).map(|s| s.id.clone()) else {
+            return;
+        };
+        self.select_scene(&id);
+    }
+
     /// Every selected slide, in the order of the slide list.
     #[must_use]
     pub(crate) fn selected_slides_in_order(&self) -> Vec<String> {
@@ -682,6 +778,9 @@ impl Editor {
 #[must_use]
 pub fn slide_thumbnail_rect(course: &Course, panel_rect: Rect, slide_id: &str) -> Option<Rect> {
     let mut current_y = panel_rect.min.y;
+    if scene_combo_shown(course) {
+        current_y += SCENE_COMBO_HEIGHT;
+    }
     let thumb_w = (panel_rect.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0);
     let thumb_h = (thumb_w * 9.0 / 16.0).round();
     let row_height = thumb_h + TITLE_GAP + TITLE_HEIGHT + ROW_GAP;
@@ -768,6 +867,23 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             });
         });
 
+    // 1b. Scene combo at the top, with two or more scenes
+    if scene_combo_shown(&editor.session.course) {
+        egui::Panel::top(ui.auto_id_with("slides_panel_scene_combo"))
+            .exact_size(SCENE_COMBO_HEIGHT)
+            .resizable(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(p.panel)
+                    .inner_margin(egui::Margin::symmetric(
+                        coursecraft_render::PANEL_MARGIN as i8,
+                        4,
+                    )),
+            )
+            .show_separator_line(false)
+            .show(ui, |ui| show_scene_combo(editor, ui));
+    }
+
     // 2. Scrolling thumbnails area
     let out = ScrollArea::vertical()
         .id_salt("slides_panel_scroll")
@@ -777,6 +893,142 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             show_slides_content(editor, ui, origin);
         });
     editor.ui.slides_scroll_y = out.state.clamped_offset().y;
+}
+
+/// The scene combo: the scene of the selected slide; choosing one selects its first slide and
+/// scrolls the list there. The mouse wheel over it steps to the previous or next scene.
+fn show_scene_combo(editor: &mut Editor, ui: &mut Ui) {
+    let revision = editor.session.revision;
+    let nav = editor
+        .ui
+        .navigator_index
+        .snapshot(revision, &editor.session.course);
+    let current = scene_of_slide(&editor.session.course, &editor.selection.slide)
+        .map(|scene| scene.id.clone());
+    let selected_text = nav
+        .scenes
+        .iter()
+        .find(|scene| Some(&scene.id) == current.as_ref())
+        .map_or_else(
+            || crate::tl!("Scenes").to_string(),
+            |scene| scene.title.clone(),
+        );
+    let mut chosen: Option<String> = None;
+    let combo = egui::ComboBox::from_id_salt("scene_combo")
+        .selected_text(selected_text)
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for scene in &nav.scenes {
+                let on = Some(&scene.id) == current.as_ref();
+                if ui.selectable_label(on, &scene.title).clicked() {
+                    chosen = Some(scene.id.clone());
+                }
+            }
+        });
+    let resp = combo
+        .response
+        .on_hover_text(crate::tl!("Scene (the mouse wheel switches scenes)"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, crate::tl!("Scene")));
+    if let Some(id) = chosen {
+        editor.select_scene(&id);
+    } else if ui.rect_contains_pointer(resp.rect) && combo.inner.is_none() {
+        let dy = wheel_travel(ui);
+        let step = wheel_scene_step(&mut editor.ui.scene_wheel_accum, dy);
+        if step != 0 {
+            editor.step_scene(step);
+        }
+    } else {
+        editor.ui.scene_wheel_accum = 0.0;
+    }
+}
+
+/// Draw the slide-flow arrows in the left gutter and the link icons at the end of the title
+/// rows. `rects` holds the thumbnail of every slide in the list.
+fn draw_slide_flow(
+    ui: &mut Ui,
+    flow: &crate::slide_flow::SlideFlow,
+    rects: &HashMap<&str, Rect>,
+    left: f32,
+    thumb_h: f32,
+    clip: Rect,
+) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let stroke = Stroke::new(1.0, p.text_tertiary);
+    let painter = ui.painter().clone();
+    for arrow in &flow.arrows {
+        let (Some(from), Some(to)) = (rects.get(arrow.from.as_str()), rects.get(arrow.to.as_str()))
+        else {
+            continue;
+        };
+        let (y1, y2) = (from.center().y, to.center().y);
+        if y1.max(y2) < clip.min.y || y1.min(y2) > clip.max.y {
+            continue;
+        }
+        let x = left + 2.0 + 3.0 * arrow.lane as f32;
+        painter.line_segment([pos2(x + 3.0, y1), pos2(x, y1)], stroke);
+        painter.line_segment([pos2(x, y1), pos2(x, y2)], stroke);
+        painter.line_segment([pos2(x, y2), pos2(x + 3.0, y2)], stroke);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(x + 4.5, y2),
+                pos2(x + 1.0, y2 - 2.5),
+                pos2(x + 1.0, y2 + 2.5),
+            ],
+            p.text_tertiary,
+            Stroke::NONE,
+        ));
+    }
+    for (id, targets) in &flow.links {
+        let Some(thumb) = rects.get(id.as_str()) else {
+            continue;
+        };
+        let size = 14.0;
+        let y = thumb.min.y + thumb_h + TITLE_GAP + TITLE_HEIGHT * 0.5;
+        if y < clip.min.y - size || y > clip.max.y + size {
+            continue;
+        }
+        let rect = Rect::from_center_size(pos2(thumb.max.x - size * 0.5, y), vec2(size, size));
+        let text = targets
+            .iter()
+            .map(|target| match target {
+                crate::slide_flow::FlowLinkTarget::Slide {
+                    scene_title,
+                    slide_title,
+                } => format!("{scene_title} \u{203A} {slide_title}"),
+                crate::slide_flow::FlowLinkTarget::Url(url) => url.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let tip = craft_i18n::fmt(crate::tl!("Leads to {target}"), &[("target", &text)]);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            ui.add(
+                egui::Label::new(
+                    coursecraft_render::icon(coursecraft_render::Icon::Link, 12.0)
+                        .color(p.text_tertiary),
+                )
+                .sense(Sense::hover()),
+            )
+            .on_hover_text(tip);
+        });
+    }
+}
+
+/// Vertical mouse-wheel travel this frame, in points (a notch counts as 40).
+fn wheel_travel(ui: &Ui) -> f32 {
+    ui.input(|i| {
+        i.raw
+            .events
+            .iter()
+            .map(|event| match event {
+                egui::Event::MouseWheel { unit, delta, .. } => match unit {
+                    egui::MouseWheelUnit::Point => delta.y,
+                    egui::MouseWheelUnit::Line => delta.y * SCENE_WHEEL_NOTCH,
+                    egui::MouseWheelUnit::Page => delta.y * SCENE_WHEEL_NOTCH * 4.0,
+                },
+                _ => 0.0,
+            })
+            .sum()
+    })
 }
 
 fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
@@ -2140,6 +2392,9 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     // Every slide row laid out this frame when a slide drag is active.
     let dragging_slide = editor.ui.slide_drag.is_some();
     let mut slide_rows: Vec<(String, String, usize, Rect)> = Vec::new();
+    // Slide-flow arrows: the thumbnail of every slide, when the arrows are on.
+    let flow_on = editor.ui.prefs.flow_arrows;
+    let mut flow_rects: HashMap<&str, Rect> = HashMap::new();
 
     let p = coursecraft_render::palette(ui.ctx());
     let mode = coursecraft_render::theme_mode(ui.ctx());
@@ -2282,10 +2537,19 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 pos2(thumb_rect.max.x, title_rect.max.y),
             );
             if scroll_target == slide.id {
+                // The first slide of a scene brings its header into view too.
+                let lift = if slide_idx == 0 {
+                    SCENE_HEADER_HEIGHT + SCENE_BOTTOM_GAP
+                } else {
+                    0.0
+                };
                 selected_rect = Some(Rect::from_min_size(
-                    thumb_rect.min,
-                    vec2(thumb_w, thumb_h + TITLE_GAP + TITLE_HEIGHT),
+                    thumb_rect.min - vec2(0.0, lift),
+                    vec2(thumb_w, thumb_h + TITLE_GAP + TITLE_HEIGHT + lift),
                 ));
+            }
+            if flow_on {
+                flow_rects.insert(slide.id.as_str(), thumb_rect);
             }
             if dragging_slide {
                 slide_rows.push((scene.id.clone(), slide.id.clone(), slide_idx, thumb_rect));
@@ -2962,6 +3226,14 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     }
 
     handle_slide_drag(editor, ui, &slide_rows, panel_rect);
+
+    if flow_on {
+        let flow = editor
+            .ui
+            .navigator_index
+            .flow(revision, &editor.session.course);
+        draw_slide_flow(ui, &flow, &flow_rects, panel_rect.min.x, thumb_h, clip_rect);
+    }
 
     let total_height = current_y - panel_rect.min.y;
     ui.allocate_space(vec2(panel_rect.width(), total_height));

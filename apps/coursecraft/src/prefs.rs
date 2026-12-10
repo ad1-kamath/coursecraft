@@ -301,6 +301,9 @@ pub struct Prefs {
     /// Preview gallery and picker choices live on the slide when hovering.
     #[serde(default = "default_true")]
     pub preview_choices_on_hover: bool,
+    /// Draw slide-flow arrows in the Scenes panel.
+    #[serde(default = "default_true")]
+    pub flow_arrows: bool,
     /// Selected device viewport for in-editor preview.
     #[serde(default)]
     pub preview_device: coursecraft_ui_egui::PreviewDevice,
@@ -510,6 +513,7 @@ impl Default for Prefs {
             performance_mode: PerformanceModePref::default(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
+            flow_arrows: true,
             preview_device: coursecraft_ui_egui::PreviewDevice::default(),
             text_unit: coursecraft_ui_egui::text_units::TextUnit::default(),
             renderer: coursecraft_ui_egui::renderer::RendererPref::default(),

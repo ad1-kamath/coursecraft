@@ -1171,3 +1171,26 @@ fn app_shell_modals_use_sentence_case_and_keep_dont_save() {
         "error modal must not show Title Case 'Open Latest Version'"
     );
 }
+
+#[test]
+fn m88_t2_close_project_asks_first_then_shows_the_start_page() {
+    let dir = scratch_dir("m88-t2-close");
+    let mut h = AppHarness::new(initial_course(true), Some(dir.join("cfg")));
+    h.app.editor.run(
+        "course.set_title",
+        serde_json::json!({ "title": "Edited Before Close" }),
+    );
+    h.app.handle_request(EditorRequest::Close, &h.ctx);
+    assert!(h.app.pending_action.is_some(), "unsaved changes ask first");
+    h.idle_frame();
+    h.click_button("Cancel");
+    assert_eq!(h.app.editor.session.course.title, "Edited Before Close");
+    assert!(!h.app.editor.is_welcome());
+
+    h.app.handle_request(EditorRequest::Close, &h.ctx);
+    h.click_button("Don't Save");
+    assert!(h.app.pending_action.is_none());
+    assert!(h.app.editor.is_welcome(), "the start page is up");
+    assert_eq!(h.app.editor.session.course.title, "Untitled course");
+    assert!(h.app.project.path.is_none());
+}
