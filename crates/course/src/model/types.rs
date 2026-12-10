@@ -56,6 +56,16 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("fillInPlaceholder", "Type your answer"),
     ("choosePlaceholder", "Choose…"),
     ("captions", "Captions"),
+    ("captionStyle", "Caption style"),
+    ("captionSize", "Caption size"),
+    ("captionSizeSmall", "Small"),
+    ("captionSizeMedium", "Medium"),
+    ("captionSizeLarge", "Large"),
+    ("captionSizeExtraLarge", "Extra large"),
+    ("captionBackground", "Caption background"),
+    ("captionBackgroundAuthor", "Course default"),
+    ("captionBackgroundSolid", "Solid"),
+    ("captionBackgroundNone", "None"),
     ("courseOutline", "Course outline"),
     ("previousSlide", "Previous slide"),
     ("nextSlide", "Next slide"),
@@ -1034,6 +1044,10 @@ pub struct PlayerSettings {
     /// Swipe left (touch) to go to the next slide. See `swipe_prev`.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub swipe_next: bool,
+    /// The author's caption look (font, size, colours, position). Omitted when
+    /// every field is at its default.
+    #[serde(default, skip_serializing_if = "crate::CaptionStyle::is_default")]
+    pub caption_style: crate::CaptionStyle,
 }
 
 impl Default for PlayerSettings {
@@ -1057,6 +1071,7 @@ impl Default for PlayerSettings {
             seekbar: SeekbarBehaviour::Free,
             swipe_prev: true,
             swipe_next: true,
+            caption_style: crate::CaptionStyle::default(),
         }
     }
 }

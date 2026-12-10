@@ -204,8 +204,83 @@ pub(super) fn course_set_player(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(v) = opt::<coursecraft_course::SeekbarBehaviour>(C, p, "seekbar")? {
         s.course.player.seekbar = v;
     }
+    match obj(C, p)?.get("caption_style") {
+        None => {}
+        Some(Json::Null) => {
+            s.course.player.caption_style = coursecraft_course::CaptionStyle::default()
+        }
+        Some(Json::Object(patch)) => {
+            s.course.player.caption_style =
+                patch_caption_style(C, &s.course.player.caption_style, patch)?;
+        }
+        Some(_) => return Err(bad(C, "`caption_style`: expected object or null")),
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+/// Apply a partial `caption_style` object over the current one. Numbers clamp
+/// and colours that are not `#RRGGBB` are refused, so a typo is not saved.
+fn patch_caption_style(
+    c: &str,
+    current: &coursecraft_course::CaptionStyle,
+    patch: &serde_json::Map<String, Json>,
+) -> Result<coursecraft_course::CaptionStyle> {
+    const KEYS: [&str; 6] = [
+        "font",
+        "size_permille",
+        "text_color",
+        "background_color",
+        "background_opacity",
+        "position",
+    ];
+    if let Some(key) = patch.keys().find(|k| !KEYS.contains(&k.as_str())) {
+        return Err(bad(
+            c,
+            format!("`caption_style.{key}` is not a caption setting"),
+        ));
+    }
+    let number = |key: &str, fallback: i64| -> Result<i64> {
+        match patch.get(key) {
+            None => Ok(fallback),
+            Some(v) => v
+                .as_i64()
+                .ok_or_else(|| bad(c, format!("`caption_style.{key}`: expected a whole number"))),
+        }
+    };
+    let colour = |key: &str, fallback: &str| -> Result<String> {
+        match patch.get(key) {
+            None => Ok(fallback.to_owned()),
+            Some(Json::String(v))
+                if coursecraft_course::caption_style::parse_rgb(v.trim()).is_some() =>
+            {
+                Ok(v.trim().to_owned())
+            }
+            Some(_) => Err(bad(
+                c,
+                format!("`caption_style.{key}` must be a colour like #RRGGBB"),
+            )),
+        }
+    };
+    let font = match patch.get("font") {
+        None => current.font.clone(),
+        Some(Json::Null) => None,
+        Some(Json::String(v)) => Some(v.clone()),
+        Some(_) => return Err(bad(c, "`caption_style.font`: expected string or null")),
+    };
+    let position = match patch.get("position") {
+        None => current.position,
+        Some(v) => serde_json::from_value(v.clone())
+            .map_err(|_| bad(c, "`caption_style.position` must be \"bottom\" or \"top\""))?,
+    };
+    Ok(coursecraft_course::CaptionStyle::sanitized(
+        font,
+        number("size_permille", i64::from(current.size_permille))?,
+        &colour("text_color", &current.text_color)?,
+        &colour("background_color", &current.background_color)?,
+        number("background_opacity", i64::from(current.background_opacity))?,
+        position,
+    ))
 }
 
 /// Clear one per-slide player override (or all of them) on every slide, so the

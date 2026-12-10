@@ -17,6 +17,7 @@
 
 mod audit;
 mod builtins;
+pub mod caption_style;
 mod connector_route;
 mod course_map;
 mod diff;
@@ -46,6 +47,10 @@ mod variable_refs;
 
 pub use builtins::{
     BUILTINS, Builtin, BuiltinGroup, builtin_variable_kind, language_is_right_to_left,
+};
+pub use caption_style::{
+    CaptionBackground, CaptionPosition, CaptionPrefs, CaptionSize, CaptionStyle, ResolvedCaption,
+    resolve_caption_style,
 };
 pub use connector_route::{
     CONNECTOR_MIN_LEAD, connector_site, connector_site_direction, route_connector,

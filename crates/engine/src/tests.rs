@@ -14159,10 +14159,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 34_746, "registry golden table byte length");
+    assert_eq!(table.len(), 34_948, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        4_072_497_561_335_817_807,
+        8_975_062_762_044_903_409,
         "registry golden table FNV-1a hash"
     );
 }
@@ -19364,4 +19364,67 @@ fn m43_s3_import_player_is_one_undo_step() {
         coursecraft_course::PlayerLayout::Sidebar
     );
     assert_eq!(s.course.theme.player.bar.0, "#223344");
+}
+
+#[test]
+fn course_set_player_caption_style_patches_clamps_resets_and_undoes_in_one_step() {
+    let mut s = Session::blank("Captions");
+    assert!(s.course.player.caption_style.is_default());
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": {
+            "size_permille": 90, "text_color": "#ffff00", "position": "top",
+            "font": "Lato", "background_opacity": 250
+        } }),
+    );
+    let style = s.course.player.caption_style.clone();
+    assert_eq!(style.size_permille, 90);
+    assert_eq!(style.text_color, "#FFFF00");
+    assert_eq!(style.background_opacity, 100, "opacity clamps");
+    assert_eq!(style.font.as_deref(), Some("Lato"));
+    assert_eq!(style.position, coursecraft_course::CaptionPosition::Top);
+    // A later patch keeps the fields it does not name.
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": { "size_permille": 60, "font": null } }),
+    );
+    assert_eq!(s.course.player.caption_style.size_permille, 60);
+    assert_eq!(s.course.player.caption_style.font, None);
+    assert_eq!(s.course.player.caption_style.text_color, "#FFFF00");
+    // One undo step per call.
+    s.undo().unwrap();
+    assert_eq!(s.course.player.caption_style.size_permille, 90);
+    s.undo().unwrap();
+    assert!(s.course.player.caption_style.is_default());
+    // null resets; the saved course omits a default style.
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": { "size_permille": 70 } }),
+    );
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": null }),
+    );
+    assert!(s.course.player.caption_style.is_default());
+    let json = serde_json::to_string(&s.course.player).unwrap();
+    assert!(!json.contains("caption_style"), "{json}");
+}
+
+#[test]
+fn course_set_player_caption_style_refuses_bad_input() {
+    let mut s = Session::blank("Captions");
+    for bad in [
+        json!({ "caption_style": { "text_color": "yellow" } }),
+        json!({ "caption_style": { "size_permille": "big" } }),
+        json!({ "caption_style": { "position": "middle" } }),
+        json!({ "caption_style": { "weight": 3 } }),
+        json!({ "caption_style": 5 }),
+    ] {
+        assert!(s.execute("course.set_player", &bad).is_err(), "{bad}");
+    }
+    assert!(s.course.player.caption_style.is_default());
 }

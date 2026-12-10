@@ -134,7 +134,7 @@ static REGISTRY: &[Command] = &[
         label: "Player settings",
         menu: "Project/Player settings…",
         shortcut: None,
-        params: r#"{"show_bar"?: bool, "show_nav"?: bool, "show_menu"?: bool, "show_seekbar"?: bool, "show_speed"?: bool, "show_fullscreen"?: bool, "show_transcript"?: bool, "show_title"?: bool, "show_volume"?: bool, "show_captions"?: bool, "swipe_to_navigate"?: bool, "swipe_prev"?: bool, "swipe_next"?: bool, "logo"?: string|null, "cover"?: string|null, "layout"?: "classic"|"sidebar", "navigation"?: "free"|"restricted"|"locked", "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}, "seekbar"?: "free"|"locked"|"until_timeline_ends"}"#,
+        params: r##"{"show_bar"?: bool, "show_nav"?: bool, "show_menu"?: bool, "show_seekbar"?: bool, "show_speed"?: bool, "show_fullscreen"?: bool, "show_transcript"?: bool, "show_title"?: bool, "show_volume"?: bool, "show_captions"?: bool, "swipe_to_navigate"?: bool, "swipe_prev"?: bool, "swipe_next"?: bool, "logo"?: string|null, "cover"?: string|null, "layout"?: "classic"|"sidebar", "navigation"?: "free"|"restricted"|"locked", "next_requires"?: {"kind": "nothing"|"timeline_ends"|"variable", "name"?: string}, "seekbar"?: "free"|"locked"|"until_timeline_ends", "caption_style"?: {"font"?: string|null, "size_permille"?: int 15..=150, "text_color"?: "#RRGGBB", "background_color"?: "#RRGGBB", "background_opacity"?: int 0..=100, "position"?: "bottom"|"top"}|null}"##,
         mutates: true,
         scope: UndoScope::CourseHeader,
         slide_validation: false,
