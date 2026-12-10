@@ -237,7 +237,8 @@ pub(crate) fn extract_picture_effects(
         .and_then(|node| attr_f64(node, "rad"))
         .map(|rad| rad * layout.scale)
         .filter(|px| px.is_finite() && *px > 0.0)
-        .map(|px| clamp_soft_edge(px as f32))
+        // Clamp in f64: a huge width must hit the cap, not overflow `f32` to infinity.
+        .map(|px| clamp_soft_edge(px.min(f64::from(coursecraft_course::MAX_SOFT_EDGE)) as f32))
         .filter(|&px| px > 0.0);
 
     let reflection = effects.child("reflection").map(|node| {
@@ -269,8 +270,9 @@ pub(crate) fn extract_picture_effects(
 pub(crate) fn extract_effect_3d(
     sp_pr: &XmlNode,
     layout: SlideLayout,
+    theme: &ThemePalette,
 ) -> Option<coursecraft_course::Effect3d> {
-    use coursecraft_course::{Bevel, BevelProfile, Color, Effect3d};
+    use coursecraft_course::{Bevel, BevelProfile, Effect3d};
     let mut effect = Effect3d::default();
     let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
     if let Some(camera) = sp_pr.child("scene3d").and_then(|s| s.child("camera")) {
@@ -285,20 +287,23 @@ pub(crate) fn extract_effect_3d(
             effect.rot_y = degrees(rot, "lon");
         }
         let preset = camera.attr("prst").unwrap_or("");
-        let flat_camera = ["orthographic", "isometric", "oblique"]
+        let flat_camera = ["orthographic", "isometric", "oblique", "legacyOblique"]
             .iter()
             .any(|p| preset.starts_with(p));
         effect.perspective = if flat_camera { 0.0 } else { 35.0 };
     }
     if let Some(sp3d) = sp_pr.child("sp3d") {
-        let px = |v: f64| (finite(v) * layout.scale) as f32;
-        effect.depth = px(attr_f64(sp3d, "extrusionH").unwrap_or(0.0));
+        // Scale and cap in f64 before narrowing, so an overflowing number lands on the cap.
+        let px = |v: f64, cap: f32| {
+            (finite(v) * layout.scale).clamp(0.0, f64::from(cap)) as f32
+        };
+        effect.depth = px(
+            attr_f64(sp3d, "extrusionH").unwrap_or(0.0),
+            coursecraft_course::MAX_3D_DEPTH,
+        );
         effect.depth_color = sp3d
             .child("extrusionClr")
-            .and_then(|c| c.child("srgbClr"))
-            .and_then(|c| c.attr("val"))
-            .filter(|v| v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit()))
-            .map(|v| Color(format!("#{}", v.to_ascii_uppercase())));
+            .and_then(|c| resolve_first_color_child(c, theme));
         if let Some(bevel) = sp3d.child("bevelT") {
             let profile = match bevel.attr("prst").unwrap_or("circle") {
                 "angle" | "slope" | "coolSlant" => BevelProfile::Chamfer,
@@ -307,8 +312,14 @@ pub(crate) fn extract_effect_3d(
             };
             effect.bevel = Some(Bevel {
                 profile,
-                width: px(attr_f64(bevel, "w").unwrap_or(76_200.0)),
-                height: px(attr_f64(bevel, "h").unwrap_or(76_200.0)),
+                width: px(
+                    attr_f64(bevel, "w").unwrap_or(76_200.0),
+                    coursecraft_course::MAX_BEVEL_SIZE,
+                ),
+                height: px(
+                    attr_f64(bevel, "h").unwrap_or(76_200.0),
+                    coursecraft_course::MAX_BEVEL_SIZE,
+                ),
             });
         }
     }
@@ -505,7 +516,7 @@ pub(crate) fn process_picture(
         return;
     };
 
-    let effect_3d = extract_effect_3d(sp_pr, *cx.layout);
+    let effect_3d = extract_effect_3d(sp_pr, *cx.layout, cx.theme);
     if effect_3d.is_none() && (sp_pr.child("scene3d").is_some() || sp_pr.child("sp3d").is_some()) {
         cx.tracker
             .report_skip(SkipKind::Picture3dEffect, "3D picture effect left out");

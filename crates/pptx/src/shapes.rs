@@ -1594,7 +1594,7 @@ fn extract_shape_info(
     }
     let (shadow, glow) = extract_effects(sp_pr, *cx.layout, cx.theme);
     let (soft_edge, reflection) = extract_picture_effects(sp_pr, *cx.layout);
-    let effect_3d = extract_effect_3d(sp_pr, *cx.layout);
+    let effect_3d = extract_effect_3d(sp_pr, *cx.layout, cx.theme);
 
     ExtractedShape {
         kind,

@@ -537,3 +537,94 @@ fn scene3d_and_sp3d_map_to_effect_3d_on_shapes_and_pictures() {
         "a mapped effect is not reported as left out"
     );
 }
+
+/// M88 review: a theme-coloured extrusion keeps its colour, overflowing numbers land on the
+/// caps, and a legacy oblique camera is flat.
+#[test]
+fn scene3d_scheme_colours_and_overflowing_numbers_are_handled() {
+    let three_d = r#"<a:scene3d><a:camera prst="legacyObliqueTopLeft"><a:rot lat="1200000" lon="0" rev="0"/></a:camera></a:scene3d>
+<a:sp3d extrusionH="1e50"><a:bevelT w="1e50" h="1e50"/><a:extrusionClr><a:schemeClr val="accent1"/></a:extrusionClr></a:sp3d>"#;
+    let shape = format!(
+        r#"<p:sp>
+  <p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+  <p:spPr>
+    <a:xfrm><a:off x="914400" y="914400"/><a:ext cx="1828800" cy="914400"/></a:xfrm>
+    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+    <a:solidFill><a:srgbClr val="336699"/></a:solidFill>
+    <a:effectLst><a:softEdge rad="1e50"/></a:effectLst>
+    {three_d}
+  </p:spPr>
+</p:sp>"#
+    );
+    let slide = slide_with_pics(&shape);
+    let theme_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Test">
+  <a:themeElements>
+    <a:clrScheme name="Custom">
+      <a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+      <a:dk2><a:srgbClr val="111111"/></a:dk2><a:lt2><a:srgbClr val="EEEEEE"/></a:lt2>
+      <a:accent1><a:srgbClr val="2E8B57"/></a:accent1><a:accent2><a:srgbClr val="B22222"/></a:accent2>
+      <a:accent3><a:srgbClr val="4682B4"/></a:accent3><a:accent4><a:srgbClr val="DAA520"/></a:accent4>
+      <a:accent5><a:srgbClr val="6A5ACD"/></a:accent5><a:accent6><a:srgbClr val="20B2AA"/></a:accent6>
+      <a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="800080"/></a:folHlink>
+    </a:clrScheme>
+  </a:themeElements>
+</a:theme>"#;
+    let master_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
+  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
+</p:sldMaster>"#;
+    let layout_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<p:sldLayout xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
+</p:sldLayout>"#;
+    let layout_rels = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
+</Relationships>"#;
+    let master_rels = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
+</Relationships>"#;
+    let bytes = build_pptx(
+        &[&slide],
+        &[
+            (
+                "ppt/slides/_rels/slide1.xml.rels",
+                pic_rels(true).as_bytes(),
+            ),
+            ("ppt/slideLayouts/slideLayout1.xml", layout_xml.as_bytes()),
+            (
+                "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+                layout_rels.as_bytes(),
+            ),
+            ("ppt/slideMasters/slideMaster1.xml", master_xml.as_bytes()),
+            (
+                "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+                master_rels.as_bytes(),
+            ),
+            ("ppt/theme/theme1.xml", theme_xml.as_bytes()),
+        ],
+    );
+    let imported = import_pptx(&bytes, "3D scheme").unwrap();
+    let object = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape {
+        effect_3d,
+        soft_edge,
+        ..
+    } = &object.kind
+    else {
+        panic!("shape");
+    };
+    let e = effect_3d.as_ref().expect("effect imported");
+    assert_eq!(e.depth, 200.0, "an overflowing depth is capped, not zeroed");
+    assert_eq!(e.bevel.as_ref().map(|b| b.width), Some(60.0));
+    assert_eq!(
+        e.depth_color.as_ref().map(|c| c.0.as_str()),
+        Some("#2E8B57"),
+        "the theme colour resolves"
+    );
+    assert_eq!(e.perspective, 0.0, "a legacy oblique camera is flat");
+    assert_eq!(*soft_edge, Some(200.0));
+}
