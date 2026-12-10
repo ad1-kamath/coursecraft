@@ -69,6 +69,7 @@ pub mod picture_style;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
+pub(crate) mod effect_3d_ui;
 pub(crate) mod shape_effects;
 pub mod size_panel;
 pub mod ui_state;

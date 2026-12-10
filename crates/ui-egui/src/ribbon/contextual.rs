@@ -1393,6 +1393,7 @@ fn reset_picture(editor: &mut Editor) {
         adjust,
         reflection,
         soft_edge,
+        effect_3d,
         frame,
         ..
     } = &o.kind
@@ -1400,7 +1401,11 @@ fn reset_picture(editor: &mut Editor) {
         return;
     };
     let has_adjust =
-        adjust.is_some() || reflection.is_some() || soft_edge.is_some() || frame.is_some();
+        adjust.is_some()
+        || reflection.is_some()
+        || soft_edge.is_some()
+        || effect_3d.is_some()
+        || frame.is_some();
     let (slide, id, frame, src) = (slide.id.clone(), o.id.clone(), o.frame, src.clone());
     let mut params = json!({ "slide": slide, "object": id, "crop": null });
     if let Some((w, h)) = editor.natural_image_size(&src)
@@ -1415,7 +1420,8 @@ fn reset_picture(editor: &mut Editor) {
         // Crop, size, adjustments, reflection and soft edge go back together: one undo step.
         let clear = json!({
             "slide": slide, "object": id,
-            "adjust": null, "reflection": null, "soft_edge": null, "frame": null
+            "adjust": null, "reflection": null, "soft_edge": null, "effect_3d": null,
+            "frame": null
         });
         editor.run_batch(&[
             ("object.set_crop".to_owned(), params),

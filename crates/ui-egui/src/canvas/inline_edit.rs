@@ -553,6 +553,7 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
         } if coursecraft_course::shape_allows_text(*shape) => {
             let shape_text = match text {
                 Some(text) => {
@@ -608,6 +609,7 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
                 adjust: adjust.clone(),
                 reflection: reflection.clone(),
                 soft_edge: *soft_edge,
+                effect_3d: effect_3d.clone(),
             };
             if let Ok(kind) = serde_json::to_value(kind) {
                 editor.run(

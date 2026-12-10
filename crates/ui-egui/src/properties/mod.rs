@@ -5809,6 +5809,7 @@ fn show_object_properties(
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
             ..
         } => {
             let cropping = editor
@@ -5838,6 +5839,7 @@ fn show_object_properties(
                     adjust: adjust.as_ref(),
                     reflection: reflection.as_ref(),
                     soft_edge: *soft_edge,
+                    effect_3d: effect_3d.as_ref(),
                     state_ctx: state_ctx_ref,
                     media_names: &lists.media_names,
                 },
@@ -6745,11 +6747,13 @@ fn show_object_properties(
         && let ObjectKind::Shape {
             reflection,
             soft_edge,
+            effect_3d,
             ..
         }
         | ObjectKind::Button {
             reflection,
             soft_edge,
+            effect_3d,
             ..
         } = &obj.kind
     {
@@ -6759,6 +6763,14 @@ fn show_object_properties(
             &obj.id,
             reflection.as_ref(),
             *soft_edge,
+            "object.set_effects",
+            actions_to_run,
+        );
+        crate::effect_3d_ui::rows(
+            ui,
+            &slide.id,
+            &obj.id,
+            effect_3d.as_ref(),
             "object.set_effects",
             actions_to_run,
         );

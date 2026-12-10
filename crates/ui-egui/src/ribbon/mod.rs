@@ -18,6 +18,8 @@ mod gallery_tests;
 #[cfg(test)]
 mod m83c_button_tests;
 #[cfg(test)]
+mod m88_effect_3d_tests;
+#[cfg(test)]
 mod m88_shape_effects_tests;
 #[cfg(test)]
 mod picture_style_tests;

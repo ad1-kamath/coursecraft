@@ -25,6 +25,7 @@ struct Targets {
     glow: Option<Glow>,
     reflection: Option<Reflection>,
     soft_edge: Option<f32>,
+    effect_3d: Option<coursecraft_course::Effect3d>,
 }
 
 fn targets(editor: &Editor) -> Option<Targets> {
@@ -51,17 +52,20 @@ fn targets(editor: &Editor) -> Option<Targets> {
         if let ObjectKind::Shape {
             reflection,
             soft_edge,
+            effect_3d,
             ..
         }
         | ObjectKind::Button {
             reflection,
             soft_edge,
+            effect_3d,
             ..
         } = &object.kind
         {
             if out.with_fx.is_empty() {
                 out.reflection = reflection.clone();
                 out.soft_edge = *soft_edge;
+                out.effect_3d = effect_3d.clone();
             }
             out.with_fx.push(id);
         }
@@ -199,6 +203,19 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     })
     .response
     .on_disabled_hover_text(tl!("Reflection and soft edges need a shape or a button"));
+    ui.add_enabled_ui(can_fx, |ui| {
+        crate::effect_3d_ui::menus(ui, t.effect_3d.as_ref(), &mut |value| {
+            run(
+                editor,
+                "object.set_effects",
+                &t,
+                &t.with_fx,
+                json!({ "effect_3d": value }),
+            );
+        });
+    })
+    .response
+    .on_disabled_hover_text(tl!("3-D effects need a shape or a button"));
     ui.separator();
     if ui.button(tl!("Options…")).clicked() {
         crate::panels::open_at(editor, crate::dock::Panel::ShapeStyle, None);

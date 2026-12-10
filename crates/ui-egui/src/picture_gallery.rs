@@ -188,6 +188,7 @@ impl TileStyle {
                 adjust: None,
                 reflection: self.reflection.clone(),
                 soft_edge: self.soft_edge.filter(|w| *w > 0.0),
+                effect_3d: None,
                 frame: self.frame.as_ref().map(|f| ResolvedFrame {
                     kind: f.kind,
                     color: f.color.as_ref().and_then(parse),

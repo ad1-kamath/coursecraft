@@ -60,6 +60,7 @@ pub(super) struct ImagePropTarget<'a> {
     /// The picture's reflection and soft edge, if set.
     pub(super) reflection: Option<&'a coursecraft_course::Reflection>,
     pub(super) soft_edge: Option<f32>,
+    pub(super) effect_3d: Option<&'a coursecraft_course::Effect3d>,
     pub(super) state_ctx: Option<&'a StateEditCtx<'a>>,
     pub(super) media_names: &'a [String],
 }
@@ -206,6 +207,14 @@ pub(super) fn show_image_properties(
             target.obj_id,
             target.reflection,
             target.soft_edge,
+            "image.set_style",
+            actions,
+        );
+        crate::effect_3d_ui::rows(
+            ui,
+            target.slide_id,
+            target.obj_id,
+            target.effect_3d,
             "image.set_style",
             actions,
         );

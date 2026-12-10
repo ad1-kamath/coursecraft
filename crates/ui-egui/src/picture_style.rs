@@ -60,6 +60,7 @@ pub(crate) struct Target {
     pub(crate) glow: Option<Glow>,
     pub(crate) reflection: Option<Reflection>,
     pub(crate) soft_edge: Option<f32>,
+    pub(crate) effect_3d: Option<coursecraft_course::Effect3d>,
 }
 
 pub(crate) fn target(editor: &Editor) -> Option<Target> {
@@ -75,6 +76,7 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
         outline,
         reflection,
         soft_edge,
+        effect_3d,
         frame,
         ..
     } = &object.kind
@@ -85,6 +87,7 @@ pub(crate) fn target(editor: &Editor) -> Option<Target> {
         frame: frame.clone(),
         reflection: reflection.clone(),
         soft_edge: *soft_edge,
+        effect_3d: effect_3d.clone(),
         slide: slide.id.clone(),
         id: object.id.clone(),
         adjust: adjust.clone().unwrap_or_default(),
@@ -526,6 +529,9 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                 ui.close();
             }
         }
+    });
+    crate::effect_3d_ui::menus(ui, t.effect_3d.as_ref(), &mut |value| {
+        set_style(editor, &t, json!({ "effect_3d": value }));
     });
     options_entry(editor, ui);
 }
