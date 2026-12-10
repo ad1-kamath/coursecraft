@@ -2935,6 +2935,128 @@ fn m53_b25_post_paint_inputs_request_repaint_when_paused() {
 }
 
 #[test]
+fn a_touch_swipe_inside_a_wide_button_swipes_without_clicking_it() {
+    // A wide button a touch starts and ends inside: the release is both a
+    // click (same object pressed and released) and a swipe (>50 px). The
+    // swipe must win alone — the button's trigger must not fire.
+    let json = r##"{
+      "schema_version": 1,
+      "id": "swipe-click",
+      "title": "Swipe Click",
+      "slide_size": { "w": 960, "h": 540 },
+      "variables": [
+        { "name": "clicked", "value": false }
+      ],
+      "scenes": [{
+        "id": "sc1",
+        "title": "Scene 1",
+        "slides": [
+          {
+            "id": "s1",
+            "title": "Slide 1",
+            "duration_ms": 5000,
+            "objects": [{
+              "id": "btn-wide",
+              "kind": { "type": "button", "label": "Wide" },
+              "frame": { "x": 100.0, "y": 200.0, "w": 760.0, "h": 80.0 }
+            }],
+            "triggers": [{
+              "when": { "event": "click", "object": "btn-wide" },
+              "action": { "action": "set_variable", "variable": "clicked", "value": true }
+            }]
+          },
+          {
+            "id": "s2",
+            "title": "Slide 2",
+            "duration_ms": 5000,
+            "objects": []
+          }
+        ]
+      }]
+    }"##;
+    let course = Course::from_json(json).expect("valid course");
+    let mut playing = Playing::from_course(course, false)
+        .expect("valid playing")
+        .with_backend(Box::new(coursecraft_playback::NullBackend::new()));
+    playing.frame.awaiting_start = false;
+    playing.frame.reduced_motion = true;
+    playing.handle_input(&Input::Start, None);
+
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    let mut style = (*ctx.global_style()).clone();
+    style.animation_time = 0.0;
+    ctx.set_global_style(style);
+
+    let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0));
+    let mut time = 0.0;
+    let mut step = |events: Vec<egui::Event>, playing: &mut Playing| {
+        time += 0.02;
+        let raw = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run_ui(raw, |ui| {
+            playing.show_ui(ui);
+        });
+        out.drop_without_applying_deltas();
+    };
+    for _ in 0..4 {
+        step(Vec::new(), &mut playing);
+    }
+    let transform = playing
+        .view
+        .last_transform()
+        .expect("slide transform after settle frames");
+    let start = transform.to_screen_pos(egui::pos2(700.0, 240.0));
+    let end = transform.to_screen_pos(egui::pos2(200.0, 240.0));
+    let touch = |phase: egui::TouchPhase, pos: egui::Pos2| egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(1),
+        phase,
+        pos,
+        force: None,
+    };
+    let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // One touch gesture, as egui delivers it: touch events paired with the
+    // synthetic pointer button events, starting and ending inside the wide
+    // button, well over the swipe distance.
+    step(
+        vec![touch(egui::TouchPhase::Start, start), button(start, true)],
+        &mut playing,
+    );
+    step(
+        vec![
+            touch(egui::TouchPhase::Move, end),
+            egui::Event::PointerMoved(end),
+        ],
+        &mut playing,
+    );
+    step(
+        vec![touch(egui::TouchPhase::End, end), button(end, false)],
+        &mut playing,
+    );
+
+    assert_eq!(
+        playing.player.state().variables.get("clicked"),
+        Some(&coursecraft_course::Value::Bool(false)),
+        "the swipe release must not also click the wide button"
+    );
+    assert_eq!(
+        playing.player.current_slide().map(|s| s.id.as_str()),
+        Some("s2"),
+        "the same gesture swipes to the next slide"
+    );
+}
+
+#[test]
 fn m54_i06_web_object_key_distinguishes_same_id_across_slides() {
     let k1 = crate::web_object_key("s1", "web_1");
     let k2 = crate::web_object_key("s2", "web_1");

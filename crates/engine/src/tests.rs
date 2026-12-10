@@ -2710,6 +2710,11 @@ fn question_word_bank_commands_edit_undo_and_reject_the_last_blank() {
         json!({ "slide": "slide1", "index": 1 }),
     );
     assert_eq!(quiz(&s).word_bank_blanks(), ["sat"]);
+    assert_eq!(
+        quiz(&s).word_bank_text,
+        "The cat {sat} on the mat. slept",
+        "removing a blank unwraps its braces, keeping the word as plain text"
+    );
     assert!(
         s.execute(
             "question.remove_word_bank_blank",

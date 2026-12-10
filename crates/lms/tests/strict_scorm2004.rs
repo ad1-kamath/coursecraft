@@ -619,3 +619,75 @@ fn a2_12_word_bank_over_ten_blanks_follows_the_fill_in_spm() {
         api.borrow().violations()
     );
 }
+
+#[test]
+fn a2_12_word_bank_duplicates_and_phrases_report_verbatim() {
+    // Repeated correct words and a multi-word phrase are plain fill-in
+    // text: no blank may be dropped as a duplicate id, and the phrase
+    // must not be mangled into an identifier token.
+    let mut course = hello_course();
+    let mut slide = course.scenes[0].slides[0].clone();
+    slide.id = "q-wb-dup".to_owned();
+    slide.question = Some(
+        serde_json::from_value(serde_json::json!({
+            "kind": "word_bank",
+            "prompt": "Fill?",
+            "choices": [],
+            "word_bank_text": "To {be} or not to {be} in {New York}.",
+            "word_bank_reuse": true,
+            "word_bank_distractors": ["café"],
+            "points": 10
+        }))
+        .expect("word_bank"),
+    );
+    course.scenes[0].slides.push(slide);
+
+    let mut state = PlayerState {
+        last_response: Some(LearnerResponse::Words(vec![
+            "be".into(),
+            "be".into(),
+            "café".into(),
+        ])),
+        ..PlayerState::default()
+    };
+    state.answers.insert(
+        "q-wb-dup".to_owned(),
+        Answer {
+            attempts: 1,
+            correct: false,
+            points: 0,
+        },
+    );
+
+    let mut api = StrictScorm2004Adapter::from_strict(StrictScorm2004::new());
+    let mut bridge = LmsBridge::for_standard(Standard::Scorm2004);
+    let _ = bridge.start(&mut api, &course);
+    let w = bridge.after_input(
+        &mut api,
+        &course,
+        &state,
+        &[Effect::QuestionAnswered {
+            slide: "q-wb-dup".to_owned(),
+            correct: false,
+            points: 0,
+            attempts_left: None,
+        }],
+        100,
+    );
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(
+        api.borrow_mut()
+            .get_value("cmi.interactions.0.correct_responses.0.pattern"),
+        "be[,]be[,]New York"
+    );
+    assert_eq!(
+        api.borrow_mut()
+            .get_value("cmi.interactions.0.learner_response"),
+        "be[,]be[,]café"
+    );
+    assert!(
+        api.borrow().violations().is_empty(),
+        "{:?}",
+        api.borrow().violations()
+    );
+}

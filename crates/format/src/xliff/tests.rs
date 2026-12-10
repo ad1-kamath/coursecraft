@@ -1476,4 +1476,14 @@ fn unit_id_for_issue_path_maps_validation_paths_to_units() {
         unit_id_for_issue_path(&course, "/banks/0/slides/0/question/accepted/1"),
         None
     );
+    // A word bank sentence issue is reported per blank, but the sentence
+    // is a single unit.
+    assert_eq!(
+        unit_id_for_issue_path(&course, "/scenes/0/slides/0/question/word_bank_text/1").as_deref(),
+        Some("slide/s1/question/word_bank_text")
+    );
+    assert_eq!(
+        unit_id_for_issue_path(&course, "/scenes/0/slides/0/question/word_bank_text/x"),
+        None
+    );
 }

@@ -2065,13 +2065,18 @@ impl<'c> Player<'c> {
         }
     }
 
-    /// Whether a swipe to the next slide works right now: swipe-next is on
-    /// for the course and this slide, the Next button is available, and
+    /// Whether a swipe to the next slide works right now: the course has
+    /// started, has not exited and has no lightbox open (the states where
+    /// `handle` refuses the input outright), swipe-next is on for the
+    /// course and this slide, the Next button is available, and
     /// `can_next()` holds. While reviewing, only the swipe switch gates it,
     /// as with the button. Hosts use this to decide whether a detected swipe
     /// is worth sending; the runtime re-checks every gate on the input.
     #[must_use]
     pub fn can_swipe_next(&self) -> bool {
+        if !self.st.started || self.st.exited || self.st.lightbox.is_some() {
+            return false;
+        }
         let settings = self.effective_player();
         if self.st.reviewing_from.is_some() {
             return settings.swipe_next;
@@ -2083,6 +2088,9 @@ impl<'c> Player<'c> {
     /// [`Player::can_swipe_next`]; Previous has no Next-rule gate.
     #[must_use]
     pub fn can_swipe_previous(&self) -> bool {
+        if !self.st.started || self.st.exited || self.st.lightbox.is_some() {
+            return false;
+        }
         let settings = self.effective_player();
         if self.st.reviewing_from.is_some() {
             return settings.swipe_prev;

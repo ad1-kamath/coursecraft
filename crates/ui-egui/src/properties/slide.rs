@@ -1018,6 +1018,27 @@ fn player_override_row(
     });
 }
 
+/// The localized texts of a tri-state combo: the selected text for `value`
+/// and the three options ("Course default", on, off). Every string goes
+/// through `tl!`, like the row label beside the combo.
+fn tri_state_texts(
+    value: Option<bool>,
+    on_label: &str,
+    off_label: &str,
+) -> (String, [(Option<bool>, String); 3]) {
+    let options = [
+        (None, crate::tl!("Course default").to_owned()),
+        (Some(true), crate::tl!(on_label).to_owned()),
+        (Some(false), crate::tl!(off_label).to_owned()),
+    ];
+    let selected = match value {
+        None => options[0].1.clone(),
+        Some(true) => options[1].1.clone(),
+        Some(false) => options[2].1.clone(),
+    };
+    (selected, options)
+}
+
 /// "Course default / <on_label> / <off_label>". Returns the new choice (`None` clears it).
 fn tri_state_combo(
     ui: &mut Ui,
@@ -1026,23 +1047,15 @@ fn tri_state_combo(
     on_label: &str,
     off_label: &str,
 ) -> Option<Option<bool>> {
-    let label = match value {
-        None => "Course default",
-        Some(true) => on_label,
-        Some(false) => off_label,
-    };
+    let (selected, options) = tri_state_texts(value, on_label, off_label);
     let mut chosen = None;
     let rem_w = ui.available_width().max(90.0);
     crate::widgets::styled_combo(ui, id_salt, rem_w)
-        .selected_text(label)
+        .selected_text(selected)
         .show_ui(ui, |ui| {
-            for (option, text) in [
-                (None, "Course default"),
-                (Some(true), on_label),
-                (Some(false), off_label),
-            ] {
-                if ui.selectable_label(value == option, text).clicked() && value != option {
-                    chosen = Some(option);
+            for (option, text) in &options {
+                if ui.selectable_label(value == *option, text).clicked() && value != *option {
+                    chosen = Some(*option);
                 }
             }
         });
@@ -1732,4 +1745,24 @@ fn anim_slots_unchanged(
         },
     };
     &wanted == stored
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tri_state_texts;
+    use crate::i18n::{Lang, set_current};
+
+    #[test]
+    fn tri_state_combo_texts_go_through_tl() {
+        set_current(Lang::PSEUDO);
+        let (selected, options) = tri_state_texts(None, "On", "Off");
+        assert_eq!(selected, "⟦Course default⟧");
+        let texts: Vec<&str> = options.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(texts, ["⟦Course default⟧", "⟦On⟧", "⟦Off⟧"]);
+        let (selected, _) = tri_state_texts(Some(true), "On", "Off");
+        assert_eq!(selected, "⟦On⟧");
+        let (selected, _) = tri_state_texts(Some(false), "On", "Off");
+        assert_eq!(selected, "⟦Off⟧");
+        set_current(Lang::EN);
+    }
 }

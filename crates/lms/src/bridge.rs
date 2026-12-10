@@ -313,8 +313,7 @@ impl CmiMapping {
         );
         // SCORM 2004 allows only one numeric correct response (its SPM is
         // 1; a second pattern is refused with error 351), so a numeric
-        // question writes its first pattern there and up to five in
-        // SCORM 1.2, whose pattern is plain feedback text.
+        // question writes its first pattern there.
         let cap = match record.kind {
             InteractionKind::FillIn
             | InteractionKind::Matching
@@ -433,6 +432,28 @@ impl CmiMapping {
             Response::Ids(ids) => {
                 let joined = deduplicate_id_list(ids).join(mapping.id_separator);
                 (joined, false)
+            }
+            // Word bank blanks: the words themselves, one item per blank
+            // with duplicates kept. Each item is sanitized like text and
+            // cut to the per-item text limit where the standard has one;
+            // SCORM 1.2 joins with a bare comma, so a comma inside a word
+            // becomes a space rather than a false blank boundary (the
+            // 255-character value limit then truncates the whole).
+            Response::Words(words) => {
+                let items: Vec<String> = words
+                    .iter()
+                    .map(|word| {
+                        let mut cleaned = sanitize_text(word, mapping.escape_text);
+                        if !mapping.escape_text {
+                            cleaned = cleaned.replace(',', " ");
+                        }
+                        match mapping.text_limit {
+                            Some(limit) => truncate_utf16(&cleaned, limit),
+                            None => cleaned,
+                        }
+                    })
+                    .collect();
+                (items.join(mapping.id_separator), false)
             }
             Response::Pairs(pairs) => {
                 let joined = deduplicate_pair_list(pairs)

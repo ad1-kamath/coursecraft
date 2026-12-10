@@ -40,6 +40,7 @@ fn slide_override_note(
     ui: &mut egui::Ui,
     course: &Course,
     field: PlayerOverrideField,
+    label: Option<&str>,
 ) -> Option<PlayerOverrideField> {
     let slides = course.slides_overriding(field);
     if slides.is_empty() {
@@ -60,10 +61,19 @@ fn slide_override_note(
         names.push("…");
     }
     let names = names.join(", ");
-    let note = crate::i18n::translate_with(
-        "These slides use their own setting: {slides}",
-        &[("slides", names.as_str())],
-    );
+    // Where two notes sit side by side (the two swipe directions under one
+    // checkbox) each names its setting, so the pair is not two identical
+    // unlabelled warnings.
+    let note = match label {
+        Some(label) => crate::i18n::translate_with(
+            "{setting}: these slides use their own setting: {slides}",
+            &[("setting", crate::tl!(label)), ("slides", names.as_str())],
+        ),
+        None => crate::i18n::translate_with(
+            "These slides use their own setting: {slides}",
+            &[("slides", names.as_str())],
+        ),
+    };
     let mut chosen = None;
     ui.horizontal_wrapped(|ui| {
         ui.label(
@@ -601,6 +611,35 @@ impl CourseSettingsState {
     }
 }
 
+/// The `course.set_player` parameters for the Player tab's current buffers.
+///
+/// `swipe_to_navigate` is included only when the author changed that
+/// checkbox (`update_swipe`): the buffer collapses the two course
+/// directions into one switch, so sending it on an unrelated edit would
+/// overwrite an asymmetric `swipe_prev`/`swipe_next` pair (one direction
+/// off) with a single value for both.
+fn course_player_params(state: &CourseSettingsState, update_swipe: bool) -> serde_json::Value {
+    let mut params = serde_json::json!({
+        "show_bar": state.show_bar,
+        "show_nav": state.show_nav,
+        "show_menu": state.show_menu,
+        "show_seekbar": state.show_seekbar,
+        "show_speed": state.show_speed,
+        "show_fullscreen": state.show_fullscreen,
+        "show_transcript": state.show_transcript,
+        "show_title": state.show_title,
+        "show_volume": state.show_volume,
+        "show_captions": state.show_captions,
+        "navigation": state.navigation,
+        "next_requires": state.next_requires,
+        "seekbar": state.seekbar,
+    });
+    if update_swipe {
+        params["swipe_to_navigate"] = serde_json::json!(state.swipe_to_navigate);
+    }
+    params
+}
+
 /// Render the Course Settings modal window dialog.
 pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.show_course_settings_window {
@@ -616,6 +655,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let mut close = false;
     let mut update_course = false;
     let mut update_player = false;
+    let mut update_swipe = false;
     let mut update_quiz = false;
     let mut add_finish = false;
     let mut pick_background_audio = false;
@@ -879,6 +919,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             ui,
                             &editor.session.course,
                             PlayerOverrideField::ShowBar,
+                            None,
                         ));
                         const BAR_OFF_TOOLTIP: &str = "Turn the player bar on to use this";
                         ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
@@ -896,6 +937,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 ui,
                                 &editor.session.course,
                                 PlayerOverrideField::ShowNav,
+                                None,
                             ));
                             if ui
                                 .checkbox(
@@ -909,16 +951,19 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 .changed()
                             {
                                 update_player = true;
+                                update_swipe = true;
                             }
                             clear_override = clear_override.or(slide_override_note(
                                 ui,
                                 &editor.session.course,
                                 PlayerOverrideField::SwipePrev,
+                                Some("Swipe Previous"),
                             ));
                             clear_override = clear_override.or(slide_override_note(
                                 ui,
                                 &editor.session.course,
                                 PlayerOverrideField::SwipeNext,
+                                Some("Swipe Next"),
                             ));
                             if ui
                                 .checkbox(
@@ -934,6 +979,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 ui,
                                 &editor.session.course,
                                 PlayerOverrideField::ShowMenu,
+                                None,
                             ));
                             if ui
                                 .checkbox(
@@ -949,6 +995,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                                 ui,
                                 &editor.session.course,
                                 PlayerOverrideField::ShowSeekbar,
+                                None,
                             ));
                             if ui
                                 .checkbox(
@@ -1087,6 +1134,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             ui,
                             &editor.session.course,
                             PlayerOverrideField::NextRequires,
+                            None,
                         ));
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
@@ -1197,22 +1245,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     if update_player {
         editor.run(
             "course.set_player",
-            serde_json::json!({
-                "show_bar": editor.ui.course_settings.show_bar,
-                "show_nav": editor.ui.course_settings.show_nav,
-                "show_menu": editor.ui.course_settings.show_menu,
-                "show_seekbar": editor.ui.course_settings.show_seekbar,
-                "show_speed": editor.ui.course_settings.show_speed,
-                "show_fullscreen": editor.ui.course_settings.show_fullscreen,
-                "show_transcript": editor.ui.course_settings.show_transcript,
-                "show_title": editor.ui.course_settings.show_title,
-                "show_volume": editor.ui.course_settings.show_volume,
-                "show_captions": editor.ui.course_settings.show_captions,
-                "swipe_to_navigate": editor.ui.course_settings.swipe_to_navigate,
-                "navigation": editor.ui.course_settings.navigation,
-                "next_requires": editor.ui.course_settings.next_requires,
-                "seekbar": editor.ui.course_settings.seekbar,
-            }),
+            course_player_params(&editor.ui.course_settings, update_swipe),
         );
     }
     if update_quiz {
@@ -1640,6 +1673,52 @@ mod tests {
     use super::CourseSettingsTab;
     use crate::test_harness::{TestHarness, capture_layers, check_nested_scrolls};
     use coursecraft_course::{CHROME_STRINGS, Course};
+
+    #[test]
+    fn an_unrelated_player_edit_keeps_asymmetric_swipe_directions() {
+        use super::{CourseSettingsState, course_player_params};
+
+        // One direction off at course level: swipe back only.
+        let course = Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "swipe-settings",
+              "title": "Swipe Settings",
+              "player": { "swipe_prev": true, "swipe_next": false },
+              "scenes": [{ "id": "sc", "title": "Scene", "slides": [
+                { "id": "s1", "title": "Slide 1" }
+              ] }]
+            }"#,
+        )
+        .expect("valid course");
+        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+        let mut state = CourseSettingsState::default();
+        state.sync(&h.editor.session.course, 1);
+        assert!(!state.swipe_to_navigate, "the collapsed switch reads off");
+        // The author toggles an unrelated Player setting (captions).
+        state.show_captions = !state.show_captions;
+        let params = course_player_params(&state, false);
+        assert!(
+            params.get("swipe_to_navigate").is_none(),
+            "an unrelated edit must not send the collapsed swipe switch: {params}"
+        );
+        h.editor.run("course.set_player", params);
+        assert!(
+            h.editor.session.course.player.swipe_prev,
+            "swipe_prev stays on"
+        );
+        assert!(
+            !h.editor.session.course.player.swipe_next,
+            "swipe_next stays off"
+        );
+
+        // Checking the swipe switch itself still sets both directions.
+        let params = course_player_params(&state, true);
+        assert_eq!(
+            params.get("swipe_to_navigate"),
+            Some(&serde_json::json!(false))
+        );
+    }
 
     #[test]
     fn m43_s2_text_labels_tab_lists_all_keys_and_resets() {

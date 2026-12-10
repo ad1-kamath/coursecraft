@@ -67,6 +67,11 @@ pub fn classify_swipe(
     }
     let dx = end.x - start.x;
     let dy = end.y - start.y;
+    // Finite endpoints can still overflow to an infinite travel (for
+    // example `-f32::MAX` to `f32::MAX`); that is not a readable gesture.
+    if !dx.is_finite() || !dy.is_finite() {
+        return None;
+    }
     if dx.abs() < SWIPE_MIN_DISTANCE_PX {
         return None;
     }
@@ -84,7 +89,7 @@ pub fn classify_swipe(
 /// something that owns the gesture, so it must never become a swipe:
 ///
 /// - a question control (choice, sequence move, hotspot image, drag item,
-///   fill-in or matching chrome) or a text link;
+///   word bank chip or blank, fill-in or matching chrome) or a text link;
 /// - a draggable object;
 /// - an input widget (slider, dial, text entry, checkbox, radio group,
 ///   fill-in), a web object, or anything inside a scrolling panel.
@@ -106,6 +111,7 @@ pub fn starts_on_interactive(
     let in_scroll_panel = items.iter().rev().any(|item| {
         !item.is_state_extra
             && item.opacity > 0.0
+            && matches!(item.hit, Hit::Object(_))
             && matches!(item.visual, Visual::ScrollPanel { .. })
             && item.rect.contains(slide_pos)
     });
@@ -119,6 +125,8 @@ pub fn starts_on_interactive(
             | Hit::SequenceMove { .. }
             | Hit::HotspotImage
             | Hit::QuestionChrome(_)
+            | Hit::WordBankBlank(_)
+            | Hit::WordBankWord(_)
             | Hit::TextLink { .. },
         ) => true,
         Some(Hit::Object(id)) => {
@@ -139,7 +147,9 @@ pub fn starts_on_interactive(
                         )
                 })
         }
-        _ => false,
+        // Exhaustive on purpose: a new Hit variant must compile-fail here
+        // rather than silently let a swipe start on a control that owns it.
+        Some(Hit::None) | None => false,
     }
 }
 
@@ -168,6 +178,13 @@ impl SwipeTracker {
         Self::default()
     }
 
+    /// Forget any touch in progress, so its release can never classify as a
+    /// swipe. The player calls this when the slide changes under a finger
+    /// that is still down.
+    pub fn reset(&mut self) {
+        self.active = None;
+    }
+
     /// Feed one egui event. `now` is `InputState::time` in seconds and
     /// `touch_blocked` says whether a touch starting at a position is
     /// blocked; it is consulted only for the first touch of a gesture.
@@ -178,13 +195,41 @@ impl SwipeTracker {
         now: f64,
         touch_blocked: &dyn Fn(Pos2) -> bool,
     ) -> Option<SwipeDirection> {
+        if matches!(event, Event::WindowFocused(false)) {
+            // Losing the window can swallow the touch's End/Cancel; forget
+            // it rather than wedging every later touch behind its old id.
+            self.active = None;
+            return None;
+        }
         let Event::Touch { id, phase, pos, .. } = event else {
             // Mouse, trackpad and pen pointer events are not swipes.
             return None;
         };
         match phase {
             TouchPhase::Start => {
-                if self.active.is_none() {
+                // A fresh touch replaces a stale tracked one (the same id
+                // restarted, a non-finite or backwards clock, or a touch
+                // held past the swipe window whose End never arrived), so
+                // an abandoned touch cannot wedge the tracker forever.
+                // A genuine second finger during a live gesture instead
+                // blocks the first finger: a pinch-zoom is never a swipe.
+                let stale = self.active.as_ref().is_some_and(|active| {
+                    let age = now - active.started_at;
+                    active.id == *id
+                        || !age.is_finite()
+                        || age < 0.0
+                        || age > SWIPE_MAX_DURATION_SECS
+                });
+                if stale {
+                    self.active = Some(ActiveTouch {
+                        id: *id,
+                        start: *pos,
+                        started_at: now,
+                        blocked: touch_blocked(*pos),
+                    });
+                } else if let Some(active) = self.active.as_mut() {
+                    active.blocked = true;
+                } else {
                     self.active = Some(ActiveTouch {
                         id: *id,
                         start: *pos,
@@ -278,6 +323,17 @@ mod tests {
 
     #[test]
     fn non_finite_gestures_are_not_swipes() {
+        // Finite endpoints whose travel overflows to infinity are not swipes.
+        assert_eq!(
+            swipe(pos2(-f32::MAX, 0.0), pos2(f32::MAX, 0.0), 0.2),
+            None,
+            "horizontal travel overflowing to +inf"
+        );
+        assert_eq!(
+            swipe(pos2(0.0, -f32::MAX), pos2(100.0, f32::MAX), 0.2),
+            None,
+            "vertical travel overflowing to +inf"
+        );
         assert_eq!(swipe(pos2(f32::NAN, 0.0), pos2(0.0, 0.0), 0.2), None);
         assert_eq!(
             swipe(pos2(300.0, 0.0), pos2(100.0, 0.0), f64::INFINITY),
@@ -360,6 +416,117 @@ mod tests {
         );
         assert_eq!(
             tracker.handle_event(&touch(1, TouchPhase::End, 0.0, 100.0), 0.2, &never_blocked),
+            None
+        );
+    }
+
+    #[test]
+    fn losing_window_focus_clears_an_active_touch() {
+        let mut tracker = SwipeTracker::new();
+        let never_blocked = |_: Pos2| false;
+        tracker.handle_event(
+            &touch(1, TouchPhase::Start, 300.0, 100.0),
+            1.0,
+            &never_blocked,
+        );
+        assert_eq!(
+            tracker.handle_event(&Event::WindowFocused(false), 1.1, &never_blocked),
+            None
+        );
+        // The abandoned finger's late release classifies nothing, and a new
+        // touch afterwards swipes normally (the tracker is not wedged).
+        assert_eq!(
+            tracker.handle_event(
+                &touch(1, TouchPhase::End, 100.0, 100.0),
+                1.2,
+                &never_blocked
+            ),
+            None
+        );
+        tracker.handle_event(
+            &touch(2, TouchPhase::Start, 300.0, 100.0),
+            2.0,
+            &never_blocked,
+        );
+        assert_eq!(
+            tracker.handle_event(
+                &touch(2, TouchPhase::End, 100.0, 100.0),
+                2.2,
+                &never_blocked
+            ),
+            Some(SwipeDirection::Next)
+        );
+    }
+
+    #[test]
+    fn an_abandoned_touch_does_not_wedge_the_next_touch() {
+        let mut tracker = SwipeTracker::new();
+        let never_blocked = |_: Pos2| false;
+        // Finger 1 starts and its End/Cancel never arrives.
+        tracker.handle_event(
+            &touch(1, TouchPhase::Start, 300.0, 100.0),
+            0.0,
+            &never_blocked,
+        );
+        // Past the swipe window a new touch replaces the stale one.
+        tracker.handle_event(
+            &touch(2, TouchPhase::Start, 300.0, 100.0),
+            1.0,
+            &never_blocked,
+        );
+        assert_eq!(
+            tracker.handle_event(
+                &touch(2, TouchPhase::End, 100.0, 100.0),
+                1.2,
+                &never_blocked
+            ),
+            Some(SwipeDirection::Next),
+            "the fresh touch, not the abandoned one, is tracked"
+        );
+    }
+
+    #[test]
+    fn a_second_finger_blocks_the_first_fingers_release() {
+        let mut tracker = SwipeTracker::new();
+        let never_blocked = |_: Pos2| false;
+        tracker.handle_event(
+            &touch(1, TouchPhase::Start, 300.0, 100.0),
+            0.0,
+            &never_blocked,
+        );
+        // A pinch-zoom's second finger lands while the first is live.
+        tracker.handle_event(
+            &touch(2, TouchPhase::Start, 280.0, 100.0),
+            0.05,
+            &never_blocked,
+        );
+        assert_eq!(
+            tracker.handle_event(
+                &touch(1, TouchPhase::End, 100.0, 100.0),
+                0.1,
+                &never_blocked
+            ),
+            None,
+            "two-finger gestures never classify as a swipe"
+        );
+    }
+
+    #[test]
+    fn reset_forgets_the_active_touch() {
+        let mut tracker = SwipeTracker::new();
+        let never_blocked = |_: Pos2| false;
+        tracker.handle_event(
+            &touch(1, TouchPhase::Start, 300.0, 100.0),
+            0.0,
+            &never_blocked,
+        );
+        tracker.reset();
+        assert_eq!(
+            tracker.handle_event(
+                &touch(1, TouchPhase::End, 100.0, 100.0),
+                0.1,
+                &never_blocked
+            ),
             None
         );
     }
@@ -448,6 +615,17 @@ mod tests {
         let choice = [item(Hit::Choice("a".into()), plain_visual())];
         assert!(starts_on_interactive(&choice, centre, &not_draggable));
 
+        let word_bank_word = [item(Hit::WordBankWord(0), plain_visual())];
+        assert!(
+            starts_on_interactive(&word_bank_word, centre, &not_draggable),
+            "dragging a word bank chip owns the gesture"
+        );
+        let word_bank_blank = [item(Hit::WordBankBlank(0), plain_visual())];
+        assert!(
+            starts_on_interactive(&word_bank_blank, centre, &not_draggable),
+            "a word bank blank owns the gesture"
+        );
+
         let button = [item(Hit::Object("btn".into()), plain_visual())];
         assert!(
             starts_on_interactive(&button, centre, &|id| id == "btn"),
@@ -482,5 +660,26 @@ mod tests {
             pos2(500.0, 500.0),
             &not_draggable
         ));
+
+        // A scroll panel visual whose hit is not its own object (the panel
+        // is disabled beneath a layer that prevents base clicks) does not
+        // own the touch: only a live panel object swallows the swipe.
+        let disabled_panel = [
+            item(
+                Hit::None,
+                Visual::ScrollPanel {
+                    content_height: 400.0,
+                    bar: coursecraft_course::ScrollBar::Visible,
+                    offset: 0.0,
+                    authoring: false,
+                    thumb: None,
+                },
+            ),
+            item(Hit::Object("child".into()), plain_visual()),
+        ];
+        assert!(
+            !starts_on_interactive(&disabled_panel, centre, &not_draggable),
+            "a panel that is not a live object does not block the swipe"
+        );
     }
 }

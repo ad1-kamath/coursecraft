@@ -190,44 +190,53 @@ fn word_bank(
             .filter(|e| e.local() == "wordBankItem")
             .collect(),
     );
-    let words: Vec<String> = rows
-        .iter()
-        .map(|e| words(scx, e))
-        .filter(|w| !w.trim().is_empty())
-        .take(40)
-        .collect();
-    // The first word in the slide's own order, wherever it sits.
+    // The first word in the slide's own order, wherever it sits: look it
+    // up across every row before any cap, so a correct word below the
+    // fortieth row still converts.
     let first_guid = shapes
         .elements()
         .take(MAX_SHAPES)
         .find(|e| e.local() == "wordBankItem" && guid(e, "parentG") == Some(ig))
         .and_then(|e| guid(e, "g"));
-    let correct = rows
+    let correct_row = rows
         .iter()
-        .take(40)
-        .position(|e| guid(e, "g").is_some() && guid(e, "g") == first_guid)
-        .map(|i| words_or(scx, rows[i], "word"));
-    let Some(correct) = correct else {
+        .position(|e| guid(e, "g").is_some() && guid(e, "g") == first_guid);
+    let Some(correct_row) = correct_row else {
         note(cx, scx, "word bank question whose words were not found");
         return None;
     };
+    let correct_raw = rows
+        .get(correct_row)
+        .map_or_else(|| "word".to_owned(), |row| words_or(scx, row, "word"));
+    let mut correct = word_bank_word(&correct_raw);
+    if correct.is_empty() {
+        correct = "word".to_owned();
+    }
+    // The other rows are the distractors, capped so the bank (the one
+    // correct word plus the distractors) never exceeds 40 words even
+    // when the correct row itself was empty and fell back above.
     let mut distractors: Vec<Value> = Vec::new();
-    let mut removed_correct = false;
-    for word in &words {
-        if !removed_correct && *word == correct {
-            removed_correct = true;
+    for (idx, row) in rows.iter().enumerate() {
+        if idx == correct_row || distractors.len() >= 39 {
             continue;
         }
-        distractors.push(json!(word));
+        let word = word_bank_word(&words(scx, row));
+        if !word.is_empty() {
+            distractors.push(json!(word));
+        }
     }
     let mut q = Map::new();
     place(cx, scx, intr, shapes, base, &rows, &mut q);
-    let prompt = q
-        .get("prompt")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
+    let prompt = word_bank_clean(q.get("prompt").and_then(Value::as_str).unwrap_or_default());
+    // The sentence joins the prompt and the correct word with braces, so
+    // braces in either stay out, and the whole stays within the 4000
+    // character sentence limit.
+    let space = usize::from(!prompt.is_empty());
+    let budget = 4_000usize
+        .saturating_sub(correct.chars().count())
+        .saturating_sub(2 + space);
+    let prompt: String = prompt.chars().take(budget).collect();
+    let prompt = prompt.trim_end();
     let sentence = if prompt.is_empty() {
         format!("{{{correct}}}")
     } else {
@@ -239,6 +248,21 @@ fn word_bank(
     q.insert("word_bank_distractors".into(), Value::Array(distractors));
     finish(scx, intr, false, false, &mut q);
     Some(Value::Object(q))
+}
+
+/// A word bank word or sentence fragment with the braces taken out: a
+/// brace in imported copy would read as opening or closing a blank.
+fn word_bank_clean(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| *c != '{' && *c != '}')
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// [`word_bank_clean`] cut to the 500-character limit for a bank word.
+fn word_bank_word(raw: &str) -> String {
+    word_bank_clean(raw).chars().take(500).collect()
 }
 
 /// A choice list drawn by the player: radio buttons or check boxes naming the

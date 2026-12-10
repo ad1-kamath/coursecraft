@@ -1833,11 +1833,11 @@ fn word_bank_reports_as_fill_in_with_one_word_per_blank() {
     assert_eq!(record.kind.as_cmi_type(), "fill-in");
     assert_eq!(
         record.correct,
-        vec![Response::Ids(vec!["sat".to_owned(), "ran".to_owned()])]
+        vec![Response::Words(vec!["sat".to_owned(), "ran".to_owned()])]
     );
     assert_eq!(
         record.learner,
-        Response::Ids(vec!["sat".to_owned(), "slept".to_owned()])
+        Response::Words(vec!["sat".to_owned(), "slept".to_owned()])
     );
     // SCORM 2004 / xAPI join the blanks with `[,]`.
     assert_eq!(
@@ -1881,6 +1881,87 @@ fn word_bank_reports_as_fill_in_with_one_word_per_blank() {
             .get("cmi.interactions.0.student_response")
             .map(String::as_str),
         Some("sat,slept")
+    );
+}
+
+#[test]
+fn word_bank_reports_duplicate_and_phrase_words_verbatim_in_every_standard() {
+    // Repeated correct words, a multi-word phrase and non-ASCII text:
+    // fill-in items are plain text, so none of it may be dropped as a
+    // duplicate or mangled into an identifier token.
+    let mut course = showcase_course();
+    let question: coursecraft_course::Question = serde_json::from_value(serde_json::json!({
+        "kind": "word_bank",
+        "prompt": "Fill in the blanks.",
+        "choices": [],
+        "points": 10,
+        "case_sensitive": true,
+        "word_bank_text": "To {be} or not to {be} in {New York}.",
+        "word_bank_reuse": true,
+        "word_bank_distractors": ["café"]
+    }))
+    .expect("word bank question");
+    course.slide_mut("s-q-fi").expect("slide").question = Some(question);
+    let state = answered_state(
+        "s-q-fi",
+        LearnerResponse::Words(vec!["be".into(), "be".into(), "café".into()]),
+        1,
+        false,
+    );
+    let record = interaction_record(&course, "s-q-fi", &state).expect("word bank record");
+    assert_eq!(
+        record.correct,
+        vec![Response::Words(vec![
+            "be".to_owned(),
+            "be".to_owned(),
+            "New York".to_owned()
+        ])]
+    );
+    assert_eq!(
+        record.learner,
+        Response::Words(vec!["be".to_owned(), "be".to_owned(), "café".to_owned()])
+    );
+    assert!(
+        !record.case_sensitive,
+        "a leftover case rule from another kind never marks a word bank pattern"
+    );
+    assert_eq!(
+        crate::interaction::format_response_2004(&record.correct[0], true, record.case_sensitive),
+        "be[,]be[,]New York"
+    );
+    assert_eq!(
+        crate::interaction::format_response_2004(&record.learner, false, record.case_sensitive),
+        "be[,]be[,]café"
+    );
+
+    let (api, warnings) = write_2004(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.0.pattern")
+            .map(String::as_str),
+        Some("be[,]be[,]New York")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.learner_response")
+            .map(String::as_str),
+        Some("be[,]be[,]café")
+    );
+
+    let (api, warnings) = write_12(&course, "s-q-fi", &state);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.correct_responses.0.pattern")
+            .map(String::as_str),
+        Some("be,be,New York")
+    );
+    assert_eq!(
+        api.store
+            .get("cmi.interactions.0.student_response")
+            .map(String::as_str),
+        Some("be,be,café")
     );
 }
 

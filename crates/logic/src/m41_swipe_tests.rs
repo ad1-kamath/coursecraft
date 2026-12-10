@@ -240,12 +240,26 @@ fn swipe_is_blocked_while_a_lightbox_is_open() {
         object: "btn_open".into(),
     });
     assert!(p.lightbox_open());
+    assert!(
+        !p.can_swipe_next() && !p.can_swipe_previous(),
+        "the queries agree with handle(): no swipe works under a lightbox"
+    );
     let fx = p.handle(&Input::SwipeNext);
     assert!(warned(&fx), "{fx:?}");
     assert_eq!(current(&p), "s3", "inside the box, unmoved");
     p.handle(&Input::CloseLightbox);
     let fx = p.handle(&Input::SwipeNext);
     assert!(fx.contains(&slide_entered("s2")), "{fx:?}");
+}
+
+#[test]
+fn can_swipe_is_false_before_the_course_starts() {
+    let course = swipe_course(json!({}));
+    let p = Player::new(&course).expect("player");
+    assert!(
+        !p.can_swipe_next() && !p.can_swipe_previous(),
+        "handle() refuses swipe inputs before start, so the queries must too"
+    );
 }
 
 #[test]

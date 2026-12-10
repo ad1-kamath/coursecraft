@@ -692,6 +692,9 @@ impl Playing {
         );
         if slide_entered {
             self.ticker.reset();
+            // A finger still down from the old slide must not swipe the new
+            // one when it lifts.
+            self.swipe_tracker.reset();
         }
         // Read the speed after the runtime handled the input, so media never lags a change.
         if matches!(input, Input::SetSpeed { .. }) {
@@ -750,6 +753,18 @@ impl Playing {
             if let Some(found) = self.swipe_tracker.handle_event(event, now, &|_| blocked) {
                 direction = Some(found);
             }
+        }
+        // The start-time check is not enough: an overlay may have opened
+        // while the finger was down, and the runtime blocks lightboxes.
+        if direction.is_some()
+            && (self.frame.awaiting_start
+                || self.ended
+                || self.frame.drawer_open()
+                || self.player.lightbox_open()
+                || self.player.zoomed_object().is_some()
+                || self.player.video_window_object().is_some())
+        {
+            return None;
         }
         direction.map(|direction| match direction {
             crate::swipe::SwipeDirection::Next => Input::SwipeNext,
@@ -1566,17 +1581,28 @@ impl Playing {
 
         // Feed returned inputs after the frame has painted, before updating
         // the access layer so DOM nodes and announcements reflect this frame.
+        // The swipe polls first, while the player still holds the state the
+        // frame painted: a touch release classifies against that state, and
+        // a classified swipe supersedes the release clicks the same touch
+        // produced on a wide object it started and ended inside, so one
+        // gesture never both clicks an object and swipes.
+        let (now, events) = ui.input(|i| (i.time, i.events.clone()));
+        let swipe = playing.poll_swipe(now, &events);
         if !frame_output.inputs.is_empty() {
             post_paint_dispatched = true;
         }
         for input in frame_output.inputs {
+            if swipe.is_some()
+                && matches!(
+                    input,
+                    Input::Click { .. } | Input::MarkerToggled { .. } | Input::MarkersClosed
+                )
+            {
+                continue;
+            }
             playing.handle_input(&input, Some(ui.ctx()));
         }
-        // A completed touch swipe dispatches after this frame's own inputs,
-        // so a release that both clicks and swipes cannot do both: a swipe
-        // travels off whatever it pressed, which already sent no click.
-        let (now, events) = ui.input(|i| (i.time, i.events.clone()));
-        if let Some(swipe) = playing.poll_swipe(now, &events) {
+        if let Some(swipe) = swipe {
             playing.handle_input(&swipe, Some(ui.ctx()));
             post_paint_dispatched = true;
         }
@@ -1725,6 +1751,64 @@ pub(crate) fn should_hide_dom_overlays(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slide_change_mid_touch_forgets_the_touch() {
+        let json = r#"{
+            "schema_version": 1,
+            "id": "swipe-mid-touch",
+            "title": "Swipe Mid Touch",
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    { "id": "s1", "title": "Slide 1", "duration_ms": 5000 },
+                    { "id": "s2", "title": "Slide 2", "duration_ms": 5000 },
+                    { "id": "s3", "title": "Slide 3", "duration_ms": 5000 }
+                ]
+            }]
+        }"#;
+        let course = Course::from_json(json).expect("valid course");
+        let mut playing = Playing::from_course(course, false).expect("valid playing");
+        playing.handle_input(&Input::Start, None);
+
+        let touch = |phase: egui::TouchPhase, x: f32| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(1),
+            phase,
+            pos: egui::pos2(x, 100.0),
+            force: None,
+        };
+        let never_blocked = |_: egui::Pos2| false;
+        assert_eq!(
+            playing.swipe_tracker.handle_event(
+                &touch(egui::TouchPhase::Start, 300.0),
+                1.0,
+                &never_blocked
+            ),
+            None
+        );
+        // A timer (or any input) advances the slide while the finger is down.
+        playing.handle_input(&Input::Next, None);
+        assert_eq!(
+            playing.player.current_slide().map(|s| s.id.as_str()),
+            Some("s2")
+        );
+        // Lifting the finger on the new slide classifies nothing for it.
+        assert_eq!(
+            playing.swipe_tracker.handle_event(
+                &touch(egui::TouchPhase::End, 100.0),
+                1.2,
+                &never_blocked
+            ),
+            None,
+            "the pre-change touch must not swipe the new slide"
+        );
+        assert_eq!(
+            playing.player.current_slide().map(|s| s.id.as_str()),
+            Some("s2")
+        );
+    }
 
     #[test]
     fn m52_b13_js_trigger_setvar_loop_terminates_with_warning() {

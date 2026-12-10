@@ -1202,6 +1202,13 @@ impl FocusManager {
         self.last_ring
     }
 
+    /// The word bank word picked up by keyboard, if any, so the slide view
+    /// can paint it picked up like a pointer-picked word.
+    #[must_use]
+    pub fn word_bank_pick(&self) -> Option<usize> {
+        self.word_bank_pick
+    }
+
     /// The keyboard drag gesture to paint, if one is held.
     #[must_use]
     pub fn drag_visual(&self) -> Option<KeyboardDragVisual> {
@@ -1342,6 +1349,15 @@ impl FocusManager {
         if !popup_open {
             if reveal {
                 consume_reveal_keys(ui);
+                // Revealing the ring after clicking into the field (which
+                // left keyboard focus on another control) hands egui focus
+                // back, so later Enter/Space act on the ring's control
+                // instead of the field the learner has tabbed away from.
+                if !matches!(self.focused, Some(FocusTarget::FillIn))
+                    && ui.memory(|m| m.has_focus(fill_in_id()))
+                {
+                    ui.memory_mut(|m| m.surrender_focus(fill_in_id()));
+                }
             } else if self.drag.is_some() {
                 self.update_drag_targets(player);
                 if self.drag.is_none() {
@@ -1552,6 +1568,8 @@ impl FocusManager {
             self.focused = new_list.first().cloned();
             self.auto_first = false;
             self.drag = None;
+            self.word_bank_pick = None;
+            self.word_bank_blank = None;
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if lightbox_closed {
@@ -1563,6 +1581,8 @@ impl FocusManager {
             self.focused = restored;
             self.auto_first = false;
             self.drag = None;
+            self.word_bank_pick = None;
+            self.word_bank_blank = None;
             self.hotspot_cursor = None;
             self.hovered = None;
         } else if slide_changed {
@@ -1743,7 +1763,13 @@ impl FocusManager {
             )
         });
         if forwards + backwards > 0 {
-            if matches!(self.focused, Some(FocusTarget::FillIn)) {
+            // Surrender the field whenever it holds egui focus, not only
+            // when keyboard focus sits on it: a pointer click into the
+            // field leaves keyboard focus on another control, and Tab must
+            // still hand the field's focus back as focus moves away.
+            if matches!(self.focused, Some(FocusTarget::FillIn))
+                || ui.memory(|m| m.has_focus(fill_in_id()))
+            {
                 ui.memory_mut(|m| m.surrender_focus(fill_in_id()));
             }
             if let Some(FocusTarget::Object(id)) = self.focused.clone()
@@ -1776,7 +1802,13 @@ impl FocusManager {
         // check keeps the guards that remove the field from the list (a
         // modal layer over the base slide, hidden base objects, a locked
         // question).
-        let fill_in_focused = (matches!(self.focused, Some(FocusTarget::FillIn))
+        // The keyboard-focus arm needs keyboard mode: after a pointer click
+        // into a separate text entry, keyboard focus may still sit on
+        // FillIn while the learner is typing elsewhere, and Enter there
+        // belongs to that entry, not to the question. The egui-focus arm
+        // covers a pointer click into the field itself.
+        let fill_in_focused = ((self.keyboard_mode
+            && matches!(self.focused, Some(FocusTarget::FillIn)))
             || ui.memory(|m| m.has_focus(fill_in_id())))
             && self.list.contains(&FocusTarget::FillIn);
         if fill_in_focused {
@@ -2008,7 +2040,14 @@ impl FocusManager {
         }
 
         // Nothing focused: Enter and Space belong to the slide's key triggers.
-        if self.focused.is_some() && (consume(ui, Key::Enter) || consume(ui, Key::Space)) {
+        // A pointer click into a text field (keyboard mode off, some other
+        // control still holding keyboard focus) leaves Enter/Space with
+        // that field instead: activating here would steal the keystroke
+        // from the learner's typing.
+        if self.focused.is_some()
+            && !(!self.keyboard_mode && ui.ctx().text_edit_focused())
+            && (consume(ui, Key::Enter) || consume(ui, Key::Space))
+        {
             self.activate(player, drawer_open, inputs, captions_on, notice_dismissed);
         }
     }

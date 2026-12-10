@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{
     ChromeButton, ExternalFocus, FocusManager, FocusTarget, build_list, fill_in_id,
-    focus_order_candidates,
+    focus_order_candidates, input_text_id,
 };
 
 fn course(slides: Value) -> Course {
@@ -1247,6 +1247,200 @@ fn enter_in_a_pointer_focused_numeric_field_submits_not_the_keyboard_focus() {
 }
 
 #[test]
+fn tabbing_away_from_a_clicked_numeric_field_gives_enter_back_to_the_button() {
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Number",
+        "objects": [button("btn-other"), button("btn-submit")],
+        "question": {
+            "kind": "numeric",
+            "prompt": "How many?",
+            "choices": [],
+            "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+        },
+        "triggers": [{
+            "action": { "action": "submit_question" },
+            "when": { "event": "click", "object": "btn-submit" }
+        }]
+    }, {
+        "id": "s2",
+        "title": "Second",
+        "objects": []
+    }]));
+    let player = player(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    focus_on(
+        &ctx,
+        &mut focus,
+        &player,
+        FocusTarget::Object("btn-other".into()),
+    );
+    // Click into the numeric field: keyboard mode off, field holds egui
+    // focus, keyboard focus identity stays on the other button.
+    let _ = update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![egui::Event::PointerButton {
+            pos: egui::pos2(10.0, 10.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    ctx.memory_mut(|m| m.request_focus(fill_in_id()));
+    let mut dummy = String::new();
+    let mut drawer = false;
+    let full = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(800.0, 450.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            let _ = focus.update(ui, &player, true, false, &mut drawer, None);
+            let _ = egui::TextEdit::singleline(&mut dummy)
+                .id(fill_in_id())
+                .show(ui);
+        },
+    );
+    full.drop_without_applying_deltas();
+    assert!(
+        ctx.text_edit_focused(),
+        "the numeric field holds egui focus"
+    );
+
+    // Tab reveals the ring on the other button and surrenders the field.
+    let _ = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Tab)]);
+    assert!(
+        !ctx.memory(|m| m.has_focus(fill_in_id())),
+        "tabbing away surrenders the clicked field's egui focus"
+    );
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Object("btn-other".into()))
+    );
+    let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Enter)]);
+    assert_eq!(
+        inputs,
+        vec![Input::Click {
+            object: "btn-other".into()
+        }],
+        "Enter activates the ring's button, not the field's submit control"
+    );
+
+    // And it stays surrendered: tabbing on to Next lets Enter go there.
+    for _ in 0..32 {
+        if focus.focused() == Some(&FocusTarget::Chrome(ChromeButton::Next)) {
+            break;
+        }
+        let _ = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Tab)]);
+    }
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::Chrome(ChromeButton::Next)),
+        "tabbing eventually reaches Next"
+    );
+    let inputs = update(&ctx, &mut focus, &player, vec![real_key(egui::Key::Enter)]);
+    assert_eq!(inputs, vec![Input::Next]);
+}
+
+#[test]
+fn enter_in_a_separate_text_entry_is_not_hijacked_by_the_fill_in_focus() {
+    let course = Course::from_json(
+        &json!({
+            "schema_version": 1,
+            "id": "focus-note",
+            "title": "Number and note",
+            "variables": [{ "name": "note_text", "value": "" }],
+            "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                "id": "s1",
+                "title": "Number and note",
+                "objects": [{
+                    "id": "note",
+                    "kind": { "type": "text_entry", "variable": "note_text", "multiline": true },
+                    "frame": { "x": 0.0, "y": 0.0, "w": 200.0, "h": 80.0 }
+                }],
+                "question": {
+                    "kind": "numeric",
+                    "prompt": "How many?",
+                    "choices": [],
+                    "numeric_answers": [{ "condition": "equal_to", "value": 42 }]
+                }
+            }] }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+    let player = player(&course);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    // Keyboard focus sits on the question field (its default), then the
+    // learner clicks into the separate note entry instead.
+    focus_on(&ctx, &mut focus, &player, FocusTarget::FillIn);
+    let _ = update(
+        &ctx,
+        &mut focus,
+        &player,
+        vec![egui::Event::PointerButton {
+            pos: egui::pos2(10.0, 10.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    assert_eq!(focus.focused(), Some(&FocusTarget::FillIn));
+    assert!(
+        !focus.keyboard_mode(),
+        "the pointer click ends keyboard mode"
+    );
+    ctx.memory_mut(|m| m.request_focus(input_text_id("note")));
+    let mut dummy = String::new();
+    let mut drawer = false;
+    let full = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(800.0, 450.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            let _ = focus.update(ui, &player, true, false, &mut drawer, None);
+            let _ = egui::TextEdit::multiline(&mut dummy)
+                .id(input_text_id("note"))
+                .show(ui);
+        },
+    );
+    full.drop_without_applying_deltas();
+    assert!(ctx.text_edit_focused(), "the note entry holds egui focus");
+
+    // Enter belongs to the note entry: no submit, and not consumed.
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(800.0, 450.0),
+        )),
+        events: vec![real_key(egui::Key::Enter)],
+        ..Default::default()
+    };
+    let mut enter_left = false;
+    let full = ctx.run_ui(raw, |ui| {
+        let inputs = focus.update(ui, &player, true, false, &mut drawer, None);
+        assert!(inputs.is_empty(), "Enter must not submit: {inputs:?}");
+        enter_left = ui.input(|i| i.key_pressed(egui::Key::Enter));
+    });
+    full.drop_without_applying_deltas();
+    assert!(
+        enter_left,
+        "Enter was swallowed before the note entry saw it"
+    );
+}
+
+#[test]
 fn enter_in_a_numeric_field_ignores_a_submit_trigger_on_a_hidden_layer() {
     let course = course(json!([{
         "id": "s1",
@@ -1412,6 +1606,30 @@ fn lightbox_traps_focus_and_returns_it_to_the_opener() {
         Some(&FocusTarget::Object("open".into())),
         "focus returns to the object that opened the box"
     );
+}
+
+#[test]
+fn a_lightbox_open_and_close_clears_a_keyboard_word_bank_pick() {
+    let course = lightbox_course();
+    let mut player = player(&course);
+    let mut manager = FocusManager::new();
+    manager.rebuild(&player, false, false, false);
+
+    manager.word_bank_pick = Some(0);
+    manager.word_bank_blank = Some(1);
+    player.handle(&Input::Click {
+        object: "open".into(),
+    });
+    manager.rebuild(&player, false, false, false);
+    assert_eq!(manager.word_bank_pick(), None, "opening clears the pick");
+    assert_eq!(manager.word_bank_blank, None, "opening clears the blank");
+
+    manager.word_bank_pick = Some(2);
+    manager.word_bank_blank = Some(0);
+    player.handle(&Input::CloseLightbox);
+    manager.rebuild(&player, false, false, false);
+    assert_eq!(manager.word_bank_pick(), None, "closing clears the pick");
+    assert_eq!(manager.word_bank_blank, None, "closing clears the blank");
 }
 
 fn question_slide(id: &str) -> Value {

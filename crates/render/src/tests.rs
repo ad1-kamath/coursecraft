@@ -948,6 +948,247 @@ fn pointer_prune_uncomposed_drops_silently_on_slide_change() {
     assert_eq!(state.pressed, None);
 }
 
+fn word_bank_item(hit: Hit, rect: Rect, visual: Visual) -> DrawItem {
+    let mut item = make_dummy_item(hit, rect);
+    item.visual = visual;
+    item
+}
+
+fn word_bank_chip(bank: usize, word: &str, at: egui::Pos2) -> DrawItem {
+    word_bank_item(
+        Hit::WordBankWord(bank),
+        Rect::from_min_size(at, vec2(100.0, 40.0)),
+        Visual::WordBankWord {
+            word: word.to_owned(),
+            bank,
+            used: false,
+            picked: false,
+        },
+    )
+}
+
+fn word_bank_blank_item(blank: usize, word: Option<&str>, at: egui::Pos2) -> DrawItem {
+    word_bank_item(
+        Hit::WordBankBlank(blank),
+        Rect::from_min_size(at, vec2(100.0, 40.0)),
+        Visual::WordBankBlank {
+            blank,
+            word: word.map(str::to_owned),
+            bank_word: word.map(|_| blank),
+            mark: None,
+        },
+    )
+}
+
+fn pointer_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::default(),
+    }
+}
+
+#[test]
+fn dragging_a_word_chip_places_it_using_the_release_position() {
+    let slide_size = Size { w: 1280, h: 720 };
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
+    let t = SlideTransform::fit(screen, slide_size).expect("fit");
+    let items = vec![
+        word_bank_chip(0, "sat", pos2(0.0, 0.0)),
+        word_bank_blank_item(0, None, pos2(300.0, 0.0)),
+    ];
+    let mut state = PointerState {
+        word_bank_pick: Some(0),
+        ..PointerState::default()
+    };
+    // Press on the chip, release on the blank, with no PointerMoved: the
+    // drop must measure from the release position, not the press.
+    let inputs = state.handle_events(
+        &[
+            pointer_button(pos2(50.0, 20.0), true),
+            pointer_button(pos2(350.0, 20.0), false),
+        ],
+        &t,
+        &items,
+        &|_| false,
+    );
+    assert_eq!(
+        inputs,
+        vec![Input::WordBankPlaced {
+            blank: 0,
+            word: Some(0)
+        }]
+    );
+    assert_eq!(state.word_bank_pick, None, "a drag drop clears the pick");
+}
+
+#[test]
+fn dragging_a_filled_blank_off_it_returns_its_word_and_onto_a_blank_moves_it() {
+    let slide_size = Size { w: 1280, h: 720 };
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
+    let t = SlideTransform::fit(screen, slide_size).expect("fit");
+    let items = vec![
+        word_bank_blank_item(0, Some("sat"), pos2(300.0, 0.0)),
+        word_bank_blank_item(1, None, pos2(600.0, 0.0)),
+    ];
+
+    // Dragged away from every blank: the word goes back to the bank.
+    let mut state = PointerState::default();
+    let inputs = state.handle_events(
+        &[
+            pointer_button(pos2(350.0, 20.0), true),
+            pointer_button(pos2(900.0, 600.0), false),
+        ],
+        &t,
+        &items,
+        &|_| false,
+    );
+    assert_eq!(
+        inputs,
+        vec![Input::WordBankPlaced {
+            blank: 0,
+            word: None
+        }]
+    );
+
+    // Dragged onto blank 2: the word moves there (bank index 0 is the
+    // word blank 0 held in this fixture).
+    let mut state = PointerState::default();
+    let inputs = state.handle_events(
+        &[
+            pointer_button(pos2(350.0, 20.0), true),
+            pointer_button(pos2(650.0, 20.0), false),
+        ],
+        &t,
+        &items,
+        &|_| false,
+    );
+    assert_eq!(
+        inputs,
+        vec![Input::WordBankPlaced {
+            blank: 1,
+            word: Some(0)
+        }]
+    );
+}
+
+#[test]
+fn word_bank_pick_is_pruned_and_cleared_by_escape() {
+    let slide_size = Size { w: 1280, h: 720 };
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
+    let t = SlideTransform::fit(screen, slide_size).expect("fit");
+    let items = vec![word_bank_chip(0, "sat", pos2(0.0, 0.0))];
+
+    let mut state = PointerState {
+        word_bank_pick: Some(0),
+        ..PointerState::default()
+    };
+    state.prune_uncomposed(&items);
+    assert_eq!(
+        state.word_bank_pick,
+        Some(0),
+        "a composed chip stays picked"
+    );
+    state.prune_uncomposed(&[]);
+    assert_eq!(
+        state.word_bank_pick, None,
+        "a chip that left the composition drops the pick"
+    );
+
+    let mut state = PointerState {
+        word_bank_pick: Some(0),
+        ..PointerState::default()
+    };
+    let mut inputs = Vec::new();
+    state.handle_event(
+        &egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::default(),
+        },
+        &t,
+        &items,
+        &|_| false,
+        &mut inputs,
+    );
+    assert_eq!(state.word_bank_pick, None, "Escape puts the word down");
+    assert!(inputs.is_empty());
+}
+
+#[test]
+fn a_locked_word_bank_composes_no_interactive_hits() {
+    let course_json = r##"{
+      "schema_version": 1,
+      "id": "wb-locked",
+      "title": "WB Locked",
+      "slide_size": { "w": 1280, "h": 720 },
+      "scenes": [{
+        "id": "sc1",
+        "title": "Scene 1",
+        "slides": [{
+          "id": "s1",
+          "title": "Slide 1",
+          "objects": [{
+            "id": "btn-submit",
+            "kind": { "type": "button", "label": "Submit" },
+            "frame": { "x": 80, "y": 600, "w": 160, "h": 48 }
+          }],
+          "triggers": [{
+            "action": { "action": "submit_question" },
+            "when": { "event": "click", "object": "btn-submit" }
+          }],
+          "question": {
+            "kind": "word_bank",
+            "prompt": "Fill in the blanks.",
+            "choices": [],
+            "points": 10,
+            "attempts": 1,
+            "word_bank_text": "The cat {sat}.",
+            "word_bank_distractors": ["ran"]
+          }
+        }]
+      }]
+    }"##;
+    let course = Course::from_json(course_json).expect("valid course");
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    assert!(
+        compose(&player)
+            .iter()
+            .any(|item| matches!(item.hit, Hit::WordBankBlank(0))),
+        "an open word bank blank takes presses"
+    );
+
+    player.handle(&Input::WordBankPlaced {
+        blank: 0,
+        word: Some(0),
+    });
+    player.handle(&Input::Click {
+        object: "btn-submit".to_owned(),
+    });
+    assert!(
+        player.question_locked(),
+        "a correct answer locks the question"
+    );
+    let items = compose(&player);
+    assert!(
+        !items
+            .iter()
+            .any(|item| matches!(item.hit, Hit::WordBankBlank(_) | Hit::WordBankWord(_))),
+        "a locked word bank exposes no draggable or clickable hits"
+    );
+    assert!(
+        items.iter().any(|item| matches!(
+            &item.hit,
+            Hit::QuestionChrome(id) if id.starts_with("word-bank-")
+        )),
+        "its blanks and chips are inert chrome"
+    );
+}
+
 #[test]
 fn compose_with_hover_down_states_and_disabled() {
     let course_json = r##"{

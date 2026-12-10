@@ -290,6 +290,93 @@ fn a3_1_full_cmi5_launch_pass_terminate() {
 }
 
 #[test]
+fn a3_1_word_bank_duplicates_and_phrases_report_verbatim() {
+    let mut course = hello_course();
+    let mut slide = course.scenes[0].slides[0].clone();
+    slide.id = "q-wb-dup".to_owned();
+    slide.question = Some(
+        serde_json::from_value(json!({
+            "kind": "word_bank",
+            "prompt": "Fill?",
+            "choices": [],
+            "word_bank_text": "To {be} or not to {be} in {New York}.",
+            "word_bank_reuse": true,
+            "word_bank_distractors": ["café"],
+            "points": 10
+        }))
+        .expect("word_bank"),
+    );
+    course.scenes[0].slides.push(slide);
+
+    let mut lrs = StrictLrs::new();
+    let params = register_cmi5(&mut lrs, "Normal", Some(0.8));
+    let mut api = make_lrs_adapter(lrs);
+    let mut bridge = XapiBridge::new(params, Flavor::Cmi5, &course);
+    let w = pump_ready(&mut bridge, &mut api, &course);
+    assert!(w.is_empty(), "{w:?}");
+
+    let mut state = PlayerState {
+        last_response: Some(LearnerResponse::Words(vec![
+            "be".into(),
+            "be".into(),
+            "café".into(),
+        ])),
+        ..PlayerState::default()
+    };
+    state.answers.insert(
+        "q-wb-dup".to_owned(),
+        Answer {
+            attempts: 1,
+            correct: false,
+            points: 0,
+        },
+    );
+    let w = bridge.after_input(
+        &mut api,
+        &course,
+        &state,
+        &[Effect::QuestionAnswered {
+            slide: "q-wb-dup".to_owned(),
+            correct: false,
+            points: 0,
+            attempts_left: None,
+        }],
+        1000,
+        1000,
+    );
+    assert!(w.is_empty(), "{w:?}");
+
+    let lrs_ref = api.borrow();
+    let statement = lrs_ref
+        .statements()
+        .iter()
+        .find(|s| {
+            s["object"]["id"]
+                .as_str()
+                .is_some_and(|id| id.contains("q-wb-dup"))
+        })
+        .expect("word bank answered statement");
+    let rendered = serde_json::to_string(statement).expect("statement renders");
+    assert!(
+        rendered.contains("\"interactionType\":\"fill-in\""),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("be[,]be[,]New York"),
+        "repeated words and the phrase survive in the correct pattern: {rendered}"
+    );
+    assert!(
+        rendered.contains("be[,]be[,]café"),
+        "the learner response keeps duplicates and non-ASCII text: {rendered}"
+    );
+    assert!(
+        lrs_ref.violations().is_empty(),
+        "{:?}",
+        lrs_ref.violations()
+    );
+}
+
+#[test]
 fn a3_4_fetch_single_use_and_empty_auth_token() {
     let course = hello_course();
     let mut lrs = StrictLrs::new();
