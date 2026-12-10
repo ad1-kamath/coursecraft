@@ -70,20 +70,24 @@ Modes replace the tab strip:
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Action | On Click | L | `trigger.add` (on click) | ✅ | opens the trigger editor with the click event and this button pre-filled |
+| | Selection Group | LS | `object.set_button_set` | ✅ | opens Selection Group ▾ (`selection_group.rs`): Create (type a name, Enter or Create puts the selected buttons in that group), Add to ▸ (the groups already on the selection's layer), Remove from group; one undo step. Also in the object right-click menu as Selection group. Disabled with the reason when the selection spans layers (a group belongs to one layer). A member toggles only when it has a Selected state (States tab › + Selected) |
 | Button Icons | Icons | L | `ContextOp::ButtonIconPick`, then `button.set_icon` `{name, style}` | ✅ | opens the icon window on this button; the pick adds the icon or swaps the glyph |
 | | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Format inspector's Icon section has a position list |
 | | Icon Colour | S | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section: colour field, "Follow label colour" |
 | | Remove Icon | S | `button.set_icon` `{icon: null}` | ✅ | |
 | Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Format inspector. Shape Style only styles shapes (N94); button text formatting (font, size, colour, alignment, wrap, direction, insets) is available in the Format inspector, Text panel, and Home ribbon |
 | | Button Fill | SS | Format inspector Fill row | ✅ | |
-| | Button Border | SS | button borders | ⛔ | a button has no outline yet; drawn disabled (N94) |
+| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the whole control opens Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Format inspector's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
 | | Button Effects | SS | as Shape Effect | ✅ | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | X, Y, Width, Height | N | `object.update` | ✅ | |
 | Publish | Preview | LS | | ✅ | |
 
-A new button gets five built-in states (Normal, Hover, Down, Visited, Disabled); CourseCraft
-already creates them (M29), check the set matches.
+Built-in button states (checked in M88): a button has Normal as its own look and the States tab
+adds Hover, Down, Selected, Visited and Disabled on request (`+ Hover` and so on; a new button has
+none yet, so it draws and behaves like a plain button until one is added). Each draws its own fill,
+border, text and opacity, switches as `docs/spec/triggers.md` says (Selected toggles, Visited sticks,
+Disabled swallows clicks, Hidden does not draw) and returns to the initial state on a slide reset.
 
 ## Picture Tools › Format
 

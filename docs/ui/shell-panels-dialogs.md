@@ -108,7 +108,7 @@ States tab: Edit States button, Initial state combo, one thumbnail per state, bu
 | Paste Options (3), Paste Special… | `object.paste` | 🟡 |
 | Group ▸ Group / Ungroup | `object.group`, `object.ungroup` | ✅ |
 | Bring to Front ▸ / Send to Back ▸ | `object.reorder` | ✅ |
-| Selection Group ▸ | — | ⛔ |
+| Selection group ▸ Create, Add to ▸, Remove from group | `object.set_button_set` (shown when a button, or an object with a Selected state, is selected; one undo step) | ✅ |
 | Drag and Drop ▸ | `object.set_drag` | ✅ |
 | Add new horizontal / vertical guide line | `view.guides.add` | ✅ |
 | Replace Picture ▸ / Export Picture ▸ | `object.update` / `ui:media.export` | 🟡 |

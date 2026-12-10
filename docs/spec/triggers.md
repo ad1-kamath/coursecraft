@@ -142,7 +142,7 @@ Each layer resolves independently per property:
 |---|---|
 | `fill` | Highest layer with `fill: Some(c)` wins; falls back to base `fill`. On `Text`, overrides `text_style.color`. |
 | `fill_style` | Highest layer with `fill_style: Some(fs)` wins. Setting `clear_fill_style: true` **or** setting solid `fill: Some(c)` without `fill_style` suppresses lower layers' `fill_style` (preserving legacy solid-fill precedence). |
-| `outline` | Highest layer with `outline: Some(o)` wins; `clear_outline: true` clears any lower layer's outline to `None`. |
+| `outline` | Highest layer with `outline: Some(o)` wins; `clear_outline: true` clears any lower layer's outline to `None`. Applies to shapes, text, pictures, icons and (since M88) buttons, whose border is drawn along the rounded edge. |
 | `text`, `runs` | Highest layer with non-empty `runs` wins over plain `text`; a higher layer setting `text: Some(s)` without `runs` replaces any lower layer's `runs`. |
 | `text_style`, `paragraphs`, `autofit` | Highest layer with `Some(...)` wins per field. |
 | `src` | Highest layer with non-empty `src: Some(s)` wins. |

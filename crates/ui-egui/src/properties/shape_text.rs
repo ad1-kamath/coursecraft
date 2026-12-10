@@ -3749,7 +3749,7 @@ fn shape_style_sections(
                 props,
                 slide,
                 obj,
-                shape,
+                Some(shape),
                 fill,
                 outline,
                 state_ctx_ref,
@@ -3951,7 +3951,7 @@ pub(super) fn shape_outline_rows(
     props: &mut PropertiesState,
     slide: &coursecraft_course::Slide,
     obj: &coursecraft_course::Object,
-    shape: &ShapeKind,
+    shape: Option<&ShapeKind>,
     fill: &Color,
     outline: &Option<coursecraft_course::Outline>,
     state_ctx_ref: Option<&StateEditCtx<'_>>,
@@ -3959,12 +3959,17 @@ pub(super) fn shape_outline_rows(
     action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
-    let kind_with = |shape: ShapeKind, fill: &str| -> Json {
+    // A button has no shape of its own: its kind is sent as it is.
+    let kind_with = |shape: Option<ShapeKind>, fill: &str| -> Json {
         let mut kind = base_kind.clone();
-        kind["shape"] = serde_json::json!(shape);
-        kind["fill"] = serde_json::json!(fill);
+        if let Some(shape) = shape {
+            kind["shape"] = serde_json::json!(shape);
+            kind["fill"] = serde_json::json!(fill);
+        }
         kind
     };
+    let is_shape = shape.is_some();
+    let shape = shape.copied();
     let shape_outline_overridden =
         state_ctx_ref.is_some_and(|ctx| ctx.state.outline.is_some() || ctx.state.clear_outline);
     let build_shape_outline = |props: &PropertiesState| {
@@ -4003,7 +4008,7 @@ pub(super) fn shape_outline_rows(
                     } else {
                         Json::Null
                     };
-                    let mut kind = kind_with(*shape, &fill.0);
+                    let mut kind = kind_with(shape, &fill.0);
                     kind["outline"] = out_json;
                     *action_to_run = Some((
                         "object.update",
@@ -4034,7 +4039,7 @@ pub(super) fn shape_outline_rows(
                         serde_json::json!({ "outline": build_shape_outline(props) }),
                     ));
                 } else {
-                    let mut kind = kind_with(*shape, &fill.0);
+                    let mut kind = kind_with(shape, &fill.0);
                     kind["outline"] = build_shape_outline(props);
                     *action_to_run = Some((
                         "object.update",
@@ -4069,7 +4074,7 @@ pub(super) fn shape_outline_rows(
                         serde_json::json!({ "outline": build_shape_outline(props) }),
                     ));
                 } else {
-                    let mut kind = kind_with(*shape, &fill.0);
+                    let mut kind = kind_with(shape, &fill.0);
                     kind["outline"] = build_shape_outline(props);
                     *action_to_run = Some((
                         "object.update",
@@ -4097,7 +4102,7 @@ pub(super) fn shape_outline_rows(
                     serde_json::json!({ "outline": build_shape_outline(props) }),
                 ));
             } else {
-                let mut kind = kind_with(*shape, &fill.0);
+                let mut kind = kind_with(shape, &fill.0);
                 kind["outline"] = build_shape_outline(props);
                 *action_to_run = Some((
                     "object.update",
@@ -4109,7 +4114,10 @@ pub(super) fn shape_outline_rows(
                 ));
             }
         }
-        if show_corners_control(ui, "prop_shape_outline", &mut props.shape_outline_join) {
+        // `object.set_outline_join` only knows shapes and freeforms; a button's rounded
+        // corners are fixed, so the control is for shapes.
+        if is_shape && show_corners_control(ui, "prop_shape_outline", &mut props.shape_outline_join)
+        {
             if let Some(ctx) = state_ctx_ref {
                 *action_to_run = Some(patch_state_action(
                     ctx,

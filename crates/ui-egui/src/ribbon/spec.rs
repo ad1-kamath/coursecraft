@@ -658,6 +658,10 @@ pub enum UiMenu {
     PictureEffects,
     /// Drawing Tools and Button Tools › Shape Effects ▾.
     ShapeEffects,
+    /// Button Tools › Button Border ▾.
+    ButtonBorder,
+    /// Button Tools › Selection Group ▾.
+    SelectionGroup,
     /// Shape Format › Change Shape ▾.
     ChangeShape,
     /// Video Tools › Show Video ▾.
@@ -2874,16 +2878,29 @@ const BUTTON_FORMAT: &[Group] = &[
         id: "button_action",
         label: "Action",
         launcher: None,
-        items: &[helped(
-            item(
-                "button_fmt.action",
-                "On Click",
-                Icon::CursorClick,
-                Large,
-                Ui(UiAction::Trigger),
+        items: &[
+            helped(
+                item(
+                    "button_fmt.action",
+                    "On Click",
+                    Icon::CursorClick,
+                    Large,
+                    Ui(UiAction::Trigger),
+                ),
+                "Add a trigger that runs when this button is clicked.",
             ),
-            "Add a trigger that runs when this button is clicked.",
-        )],
+            helped(
+                split(
+                    "button_fmt.selection_group",
+                    "Selection Group",
+                    Icon::RadioButton,
+                    LargeSplit,
+                    Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                    Menu::Ui(UiMenu::SelectionGroup),
+                ),
+                "Make the selected buttons a group where choosing one deselects the others.",
+            ),
+        ],
     },
     Group {
         id: "button_icons",
@@ -2941,12 +2958,13 @@ const BUTTON_FORMAT: &[Group] = &[
                 Small,
                 Ui(UiAction::FormatInspector),
             ),
-            item(
+            split(
                 "button_fmt.border",
                 "Button Border",
                 Icon::Square,
-                Small,
-                NotYet("button borders"),
+                SmallSplit,
+                Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                Menu::Ui(UiMenu::ButtonBorder),
             ),
             split(
                 "button_fmt.effects",

@@ -101,7 +101,7 @@ A scene may name its start slide: `start_slide` on the scene is a slide id insid
 | `scroll_panel` | `content_height` (slide px), `bar?` (`visible` default, `hidden`) |
 | `timer` | `duration_ms` (1..=86400000, default 60000), `format?` (`mm_ss` default, `seconds`, `hidden`), `autostart?` (default true), `style` (text box style) |
 | `progress_meter` | `variable`, `min`, `max`, `style?` (`bar` default, `ring`), `show_value?` (default false) |
-| `button` | `label`, `fill`, `fill_style?`, `style?`, `icon?`, `reflection?`, `soft_edge?` (see "Reflection and soft edge"), `effect_3d?` (see "3-D effects") |
+| `button` | `label`, `fill`, `fill_style?`, `style?`, `icon?`, `outline?` (see "Button border"), `reflection?`, `soft_edge?` (see "Reflection and soft edge"), `effect_3d?` (see "3-D effects") |
 | `path` | `points [{x,y}]`, `style?`, `closed?`, `fill?`, `outline {color, width, dash?}`, `start_end?`, `end_end?`, `connector?` |
 | `icon` | `name`, `style?` (`filled` default, `outlined`, `round`, `sharp`), `path`, `even_odd?`, `fill?` (default `#1F1F1F`), `outline? {color, width, dash?}`, `background? {shape?, fill, outline?, padding?}` (see [Icons](#icons)) |
 | `table` | `columns [number]`, `rows [{height, cells [{text, style?, runs?, paragraphs?, fill?, row_span?, col_span?, valign?, borders?, margins?}]}]`, `borders?`, `header_row?`, `banded_rows?`, `style?` |
@@ -183,6 +183,10 @@ An `icon` object is a vector glyph from CourseCraft's bundled icon library: Goog
 - `background` draws a shape behind the glyph: `shape` is `circle` (default; a circle of the frame's shorter side, centred), `square` (the frame) or `rounded` (the frame with corners of 20% of the shorter side). `fill` is required, `outline` is optional, and `padding` (default 0.2, `0..=0.4`) insets the glyph by that fraction of the shorter side.
 - The 24×24 box is fitted into the frame (inset by the background padding) preserving its aspect ratio and centred. Rotation, flips, opacity, shadow, glow, states, animations and triggers apply as to any visual object. An icon may be an interactive group member.
 - Commands: `icon.insert {slide, layer?, name, style?, fill?, frame?, id?}` looks the icon up in the library and adds it (96×96 at the slide centre when `frame` is omitted), selecting the requested style or, when the icon lacks it, the first style it has; `icon.set {slide, object|objects, name?, style?, fill?, outline?: Outline|null, background?: IconBackground|null}` changes glyph, style and colours in one undo step (a name or style the library lacks is an error); `icon.search {query?, category?, limit?}` lists matching library icons and their styles without changing the course. Size, rotation, flips and opacity use `object.set_frame`, `object.set_rotation`, `object.flip` and `object.set_opacity`.
+
+### Button border
+
+A `button` may carry `outline` (omitted when unset, so existing courses save unchanged): the same `{color, width, dash?, dash_pattern?, join?, miter_limit?}` as a shape outline, with the same checks (a `#RRGGBB` or `#RRGGBBAA` colour, `width` finite within `0..=50`). It is drawn along the button's rounded edge, over the fill and under the label and icon, and is clipped, rotated and faded with the button. A state may set its own `outline`, or `clear_outline: true` to hide the base one, exactly as for a shape (see "Outline" in `docs/spec/triggers.md`); `hover` and `down` do the same while the pointer is over or pressing the button, and a `disabled` or `hidden` button ignores them. A zero width draws nothing. The published web player, the desktop player and the editor share one painter, so all three draw it the same way. Commands: `button.set_outline {slide, object | objects, outline: Outline|null}` for the base border (every object must be a button; a repeat that changes nothing leaves no undo step) and `object.patch_state {outline, clear_outline}` for a state's.
 
 ### Button icons
 

@@ -36,7 +36,7 @@ pub(crate) const BORDER_COLORS: [(&str, &str); 7] = [
     ("Blue", "#2F6FEB"),
 ];
 
-const BORDER_WEIGHTS: [f32; 6] = [1.0, 2.0, 4.0, 6.0, 8.0, 12.0];
+pub(crate) const BORDER_WEIGHTS: [f32; 6] = [1.0, 2.0, 4.0, 6.0, 8.0, 12.0];
 
 /// A few colours a photo might hold, for the preview stripes.
 const SAMPLE: [[u8; 3]; 6] = [

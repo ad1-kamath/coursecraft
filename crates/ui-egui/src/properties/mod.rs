@@ -694,6 +694,31 @@ impl Default for PropertiesState {
 }
 
 impl PropertiesState {
+    /// Load the outline rows' fields from the effective outline of a shape or a button.
+    fn sync_outline_fields(&mut self, eff_outline: Option<&coursecraft_course::Outline>) {
+        self.shape_outline_enabled = eff_outline.is_some();
+        if let Some(outline) = eff_outline {
+            self.shape_outline_color = outline.color.0.clone();
+            self.shape_outline_width = outline.width;
+            sync_dash_fields(
+                outline,
+                &mut self.shape_outline_dash,
+                &mut self.shape_outline_dash_pattern,
+                &mut self.shape_outline_dash_length,
+                &mut self.shape_outline_gap,
+            );
+            self.shape_outline_join = outline.join;
+        } else {
+            self.shape_outline_color = "#1F1F1F".into();
+            self.shape_outline_width = 1.5;
+            self.shape_outline_dash = coursecraft_course::DashStyle::Solid;
+            self.shape_outline_dash_pattern = None;
+            self.shape_outline_dash_length = 3.0;
+            self.shape_outline_gap = 2.0;
+            self.shape_outline_join = coursecraft_course::LineJoin::Miter;
+        }
+    }
+
     pub fn remember_fill(
         &mut self,
         slide_id: &str,
@@ -925,7 +950,12 @@ impl PropertiesState {
                     self.text_align = eff_style.align;
                     self.text_valign = eff_style.valign;
                 }
-                ObjectKind::Button { label, fill, .. } => {
+                ObjectKind::Button {
+                    label,
+                    fill,
+                    outline,
+                    ..
+                } => {
                     self.button_label = edit_state
                         .and_then(crate::states::state_plain_text)
                         .unwrap_or_else(|| label.clone());
@@ -935,6 +965,12 @@ impl PropertiesState {
                         .unwrap_or(fill)
                         .0
                         .clone();
+                    let eff_outline = match edit_state {
+                        Some(s) if s.clear_outline => None,
+                        Some(s) if s.outline.is_some() => s.outline.as_ref(),
+                        _ => outline.as_ref(),
+                    };
+                    self.sync_outline_fields(eff_outline);
                 }
                 ObjectKind::Shape {
                     shape,
@@ -951,27 +987,7 @@ impl PropertiesState {
                         Some(s) if s.outline.is_some() => s.outline.as_ref(),
                         _ => outline.as_ref(),
                     };
-                    self.shape_outline_enabled = eff_outline.is_some();
-                    if let Some(outline) = eff_outline {
-                        self.shape_outline_color = outline.color.0.clone();
-                        self.shape_outline_width = outline.width;
-                        sync_dash_fields(
-                            outline,
-                            &mut self.shape_outline_dash,
-                            &mut self.shape_outline_dash_pattern,
-                            &mut self.shape_outline_dash_length,
-                            &mut self.shape_outline_gap,
-                        );
-                        self.shape_outline_join = outline.join;
-                    } else {
-                        self.shape_outline_color = "#1F1F1F".into();
-                        self.shape_outline_width = 1.5;
-                        self.shape_outline_dash = coursecraft_course::DashStyle::Solid;
-                        self.shape_outline_dash_pattern = None;
-                        self.shape_outline_dash_length = 3.0;
-                        self.shape_outline_gap = 2.0;
-                        self.shape_outline_join = coursecraft_course::LineJoin::Miter;
-                    }
+                    self.sync_outline_fields(eff_outline);
                     let base_style = text
                         .as_ref()
                         .map(|t| t.style.clone())
@@ -5083,6 +5099,7 @@ fn show_object_properties(
             fill,
             fill_style,
             style,
+            outline: button_outline,
             ..
         } => {
             let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
@@ -5269,6 +5286,22 @@ fn show_object_properties(
                     actions_to_run,
                 );
             }
+            // The border (the shape outline rows), per state like the fill.
+            inspector_separator(ui);
+            let fill_rect_kept = props.color_rect;
+            shape_outline_rows(
+                ui,
+                props,
+                slide,
+                obj,
+                None,
+                fill,
+                button_outline,
+                state_ctx_ref,
+                actions_to_run,
+                &mut action_to_run,
+            );
+            props.color_rect = fill_rect_kept;
             inspector_separator(ui);
             let fill_color_rect = props.color_rect;
             let slide_bg = coursecraft_course::effective_slide_background(
@@ -5425,7 +5458,7 @@ fn show_object_properties(
                 props,
                 slide,
                 obj,
-                shape,
+                Some(shape),
                 fill,
                 outline,
                 state_ctx_ref,

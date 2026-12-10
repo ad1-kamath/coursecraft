@@ -16,16 +16,16 @@
 | Project and file | 11 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 22 | 3 | 0 | 0 |
-| Shapes, pictures and buttons | 30 | 1 | 1 | 0 |
+| Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
 | Media | 16 | 1 | 1 | 1 |
-| Interactivity | 19 | 3 | 0 | 0 |
+| Interactivity | 20 | 2 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 16 | 1 | 0 | 0 |
 | Player, preview, publish | 28 | 2 | 0 | 2 |
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **218** | **23** | **5** | **12** |
+| **Total** | **221** | **21** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -124,7 +124,7 @@ Counted from the tables below; recount when a row changes.
 | Recolour | `image.set_style` `{adjust.recolor}` for photos (greyscale, sepia, faded, duotone); `course.recolor` for SVG and icons | ✅ photos and vectors | — |
 | Reset picture | Picture Tools › Reset Picture clears the crop, the size, adjustments, reflection, soft edges, 3-D effects and designer frames | ✅ | — |
 | Picture effects | Picture Tools › Picture Effects: shadow, glow, reflection and soft edge presets (`image.set_style`) | ✅ | — |
-| Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, Button Effects ▾ has shadow, glow, reflection and soft edge presets; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; no button border yet | 🟡 | M40 |
+| Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, **Button Border ▾** (colour, weight, dashes, No Border: `button.set_outline`, or `object.patch_state` while a state is edited) and the Format inspector's Outline rows (colour, width, dash; per state like the fill, `docs/spec/course-model.md` › Button border), Button Effects ▾ has shadow, glow, reflection, soft edge and 3-D presets; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; the border is drawn by the published and the desktop players alike | ✅ | M88 |
 | On Click on a button | trigger editor with the click event and selected button pre-filled | ✅ | — |
 | 3-D effects (rotation, perspective, depth, bevel) | Picture Effects ▾ and Shape Effects ▾: 3-D Rotation, Bevel and Depth presets; Format inspector 3-D rows (tilt, turn, perspective, depth, bevel profile, width, height, Reset 3-D) (`image.set_style` and `object.set_effects` `{effect_3d}`); the fill or picture is projected on a subdivided grid, with extruded sides and a shaded bevel; Lite performance mode draws it flat; PowerPoint `a:scene3d` / `a:sp3d` import best effort. The outline, text, shadow and glow stay flat | ✅ | M88 |
 | Reflection, soft edges | Pictures: Picture Tools › Picture Effects and the Format inspector (`image.set_style` `{reflection, soft_edge}`); shapes and buttons: Drawing Tools and Button Tools › Shape Effects ▾ and the Format inspector's Effects rows (`object.set_effects`); the fill is feathered and mirrored, the outline and text are drawn as set | ✅ | M88 |
@@ -136,7 +136,7 @@ Counted from the tables below; recount when a row changes.
 | Zoom picture (learner enlarges) | Picture Tools › Format › Zoom Picture toggle (`image.set_style` `{zoomable}`): click, Enter or Space opens the picture at 90 % of the slide over a dimmed backdrop; × button, backdrop click or Escape closes; focus trap, dialog announcement | ✅ | M83 |
 | Button icons (gallery, align, colour, remove) | Button Tools › Button Icons: Icons (picker), Align Icon, Icon Colour, Remove Icon (`button.set_icon`); Format inspector › Icon section (`docs/spec/course-model.md` › Button icons) | ✅ | M83 |
 | Button sets (radio buttons) | Format inspector › Button set (`object.update` `{button_set}`); choosing one member deselects the others, the chosen one stays chosen (`docs/spec/triggers.md` › Built-in states after a click) | ✅ | M83 |
-| Selection groups | — | ⛔ | M40 |
+| Selection groups | Button Tools › Selection Group ▾ and the object right-click menu › Selection group: Create (asks for a name), Add to (the groups already on the selection's layer), Remove from group; each is `object.set_button_set` on the selected buttons (or objects with a Selected state), one undo step; the group is a button set, so choosing one member deselects the others (`docs/spec/triggers.md` › Button sets) | ✅ | M88 |
 | Caption / callout shapes | Insert › Media › Caption (Callouts category in `shape_gallery.rs`) | ✅ | — |
 | Export picture | Picture Tools › Save as Picture, Media Library › Save to disk (`ExportMedia`) | ✅ | — |
 
@@ -185,7 +185,7 @@ Counted from the tables below; recount when a row changes.
 | Glossary, resources | `glossary.*`, `resource.*` | ✅ | — |
 | Copy and paste triggers | `triggers.rs` | ✅ | — |
 | Trigger dialog (Action / When / Conditions form) | inline editor | 🟡 | M38 |
-| Built-in states for every input | M29 | 🟡 check the 5 button states | M40 |
+| Built-in states for every input | M29; checked in M88: a button's normal, hover, down, selected, visited and disabled each draw (fill, outline, text, opacity), switch and reset as `docs/spec/triggers.md` says (`m88_button_states_tests`, `m88_button_border_render_tests`); the States tab offers + Hover, + Down, + Selected, + Visited, + Disabled | ✅ | M88 |
 | Custom mouse cursor | `slide.update` `{cursor}`: Insert › Mouse dialog (`cursor_dialog.rs`) and the Slide Properties Mouse cursor row; built-in kinds (including Hidden) or a PNG/SVG picture with a clickable hotspot, drawn at most 64×64 in the native player and Preview (hand over clickable objects unless Hidden), and as a CSS `url()` cursor with a built-in fallback in the published web player (`docs/spec/triggers.md` › Pointer cursor) | ✅ | M41 |
 | Convert slide to custom question | `question.convert_slide`: Insert › Slide › Convert to Custom Question dialog (`convert_question.rs`); pick one or many (text and button objects become the answers), drag and drop, hotspot (picture), text entry (graded by the input's variable) or custom, with optional feedback layers; objects stay where they are, one undo step | ✅ | — |
 | Scale in object states | States tab override bar › Scale (10 to 500 %, Reset) through `object.patch_state` `{scale}`; the object and its state extras grow or shrink about the centre, text follows, the scaled frame takes hits, and a shrinking hover keeps its hold (`docs/spec/triggers.md` › State scale) | ✅ | M87 |

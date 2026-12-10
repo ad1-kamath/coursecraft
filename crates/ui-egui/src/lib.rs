@@ -59,6 +59,7 @@ pub mod slide_flow;
 pub mod system_voice;
 #[macro_use]
 pub mod i18n;
+pub(crate) mod button_border;
 pub mod doc_tabs;
 pub mod dock;
 pub(crate) mod effect_3d_ui;
@@ -70,6 +71,7 @@ pub mod picture_style;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
+pub(crate) mod selection_group;
 pub(crate) mod shape_effects;
 pub mod size_panel;
 pub mod ui_state;

@@ -453,3 +453,40 @@ fn shape_without_prior_fill_uses_default_when_ticked() {
     harness.idle_frame();
     assert_eq!(shape_fill_and_style(&harness, "s-empty").0, "#D0D7DE");
 }
+
+/// M88 T6: a button's Format inspector has the Outline rows too (`object.update` of the kind).
+#[test]
+fn the_button_inspector_has_an_outline_toggle_that_sets_and_clears_the_border() {
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    select_object(&mut harness, "btn-start");
+    let panel = harness.right_panel_rect();
+    let control_x = panel.min.x + 144.0;
+    let border = |harness: &TestHarness| match &harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object("btn-start"))
+        .expect("button")
+        .0
+        .kind
+    {
+        ObjectKind::Button { outline, .. } => outline.clone(),
+        _ => panic!("expected button"),
+    };
+    assert!(border(&harness).is_none());
+    let label = harness
+        .find_text_in("Outline", panel)
+        .expect("Outline label");
+    harness.click_at(pos2(control_x, label.y));
+    harness.idle_frame();
+    assert!(border(&harness).is_some(), "ticking adds a border");
+    harness.idle_frame();
+    harness.idle_frame();
+    let label = harness
+        .find_text_in("Outline", panel)
+        .expect("Outline label");
+    harness.click_at(pos2(control_x, label.y));
+    harness.idle_frame();
+    assert!(border(&harness).is_none(), "unticking removes it");
+}

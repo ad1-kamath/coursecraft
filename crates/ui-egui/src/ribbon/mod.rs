@@ -18,6 +18,8 @@ mod gallery_tests;
 #[cfg(test)]
 mod m83c_button_tests;
 #[cfg(test)]
+mod m88_button_border_group_tests;
+#[cfg(test)]
 mod m88_effect_3d_tests;
 #[cfg(test)]
 mod m88_shape_effects_tests;
@@ -2195,7 +2197,10 @@ fn control(
                         | spec::ContextOp::ExportCaptions
                 )
         )
-    ) || matches!(item.menu, Menu::Ui(UiMenu::ShapeEffects));
+    ) || matches!(
+        item.menu,
+        Menu::Ui(UiMenu::ShapeEffects | UiMenu::ButtonBorder | UiMenu::SelectionGroup)
+    );
     if enabled && !menu_only && (main.clicked() || main.double_clicked()) {
         // A double click reaches the Format Painter (it keeps it on); other
         // actions run once, on the first click.
@@ -2848,6 +2853,8 @@ fn menu(
         Menu::Ui(UiMenu::ExportCaptions) => contextual::export_captions_menu(editor, ui),
         Menu::Ui(UiMenu::PictureEffects) => crate::picture_style::effects_menu(editor, ui),
         Menu::Ui(UiMenu::ShapeEffects) => crate::shape_effects::effects_menu(editor, ui),
+        Menu::Ui(UiMenu::ButtonBorder) => crate::button_border::border_menu(editor, ui),
+        Menu::Ui(UiMenu::SelectionGroup) => crate::selection_group::menu(editor, ui),
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
         Menu::Ui(UiMenu::Panels) => more_panels_menu(editor, ui),
         Menu::Ui(UiMenu::Arrange) => {

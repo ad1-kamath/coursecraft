@@ -1785,6 +1785,11 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
                 editor.run(cmd, params);
             }
         });
+        if crate::selection_group::applies(editor) {
+            ui.menu_button(tl!("Selection group"), |ui| {
+                crate::selection_group::menu(editor, ui);
+            });
+        }
     })
     .response
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
