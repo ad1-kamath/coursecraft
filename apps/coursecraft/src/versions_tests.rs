@@ -352,3 +352,48 @@ fn list_versions_caches_by_path_and_modified_time() {
     assert_eq!(third[0].slides, Some(5));
     assert_eq!(versions::cache_hits(), hits_before_refresh);
 }
+
+/// M89 T2: versions made in the same second are told apart by `-N`; `-10` is newer than `-9`,
+/// which text order gets wrong. Listing and pruning follow the time, not the text.
+#[test]
+fn m89_t2_versions_in_one_second_sort_by_number_not_text() {
+    let dir = scratch_dir("m89-t2-versions-order");
+    let cfg = dir.join("cfg");
+    let project = dir.join("p.ccraft");
+    for n in 0..12u32 {
+        save_to(&project, &titled(&format!("v{n}")), &[]).unwrap();
+        snapshot_with(&cfg, &project, 50, "t", versions::CAP_BYTES, at(100)).unwrap();
+    }
+    let titles = |cfg: &Path, project: &Path| -> Vec<String> {
+        versions::list_versions(cfg, project)
+            .iter()
+            .map(|v| open_from(&v.path).unwrap().0.title)
+            .collect()
+    };
+    let expected: Vec<String> = (0..12u32).rev().map(|n| format!("v{n}")).collect();
+    assert_eq!(
+        titles(&cfg, &project),
+        expected,
+        "newest first, -10 before -9"
+    );
+
+    // Pruning to three keeps the three newest, not the ones that sort last as text.
+    versions::prune(&cfg, &project, 3, versions::CAP_BYTES);
+    assert_eq!(titles(&cfg, &project), ["v11", "v10", "v9"]);
+}
+
+#[test]
+fn m89_t2_a_later_second_is_newer_than_any_tiebreak() {
+    let dir = scratch_dir("m89-t2-versions-later");
+    let cfg = dir.join("cfg");
+    let project = dir.join("p.ccraft");
+    for (n, secs) in [(0u32, 100u64), (1, 100), (2, 100), (3, 101)] {
+        save_to(&project, &titled(&format!("v{n}")), &[]).unwrap();
+        snapshot_with(&cfg, &project, 50, "t", versions::CAP_BYTES, at(secs)).unwrap();
+    }
+    let titles: Vec<String> = versions::list_versions(&cfg, &project)
+        .iter()
+        .map(|v| open_from(&v.path).unwrap().0.title)
+        .collect();
+    assert_eq!(titles, ["v3", "v2", "v1", "v0"]);
+}

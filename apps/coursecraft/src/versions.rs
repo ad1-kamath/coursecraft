@@ -179,8 +179,19 @@ fn ids(config_dir: &Path, project: &Path) -> Vec<String> {
             id_is_valid(stem).then(|| stem.to_string())
         })
         .collect();
-    ids.sort_unstable_by(|a, b| b.cmp(a));
+    ids.sort_unstable_by(|a, b| id_order(b).cmp(&id_order(a)));
     ids
+}
+
+/// The sort key of a version id, oldest smallest: the parsed date, the parsed time of day and
+/// the `-N` tiebreak (0 when there is none), then the id itself so equal keys stay in a fixed
+/// order. Comparing the ids as text would put `-10` before `-9`.
+fn id_order(id: &str) -> (u64, u64, u64, &str) {
+    let mut parts = id.split('-').map(|p| p.parse::<u64>().unwrap_or(0));
+    let date = parts.next().unwrap_or(0);
+    let time = parts.next().unwrap_or(0);
+    let n = parts.next().unwrap_or(0);
+    (date, time, n, id)
 }
 
 fn version_file(config_dir: &Path, project: &Path, id: &str) -> PathBuf {
