@@ -437,15 +437,28 @@ fn effect_margin(item: &DrawItem, scale: f32) -> f32 {
         } => {
             let extent = item.rect.width().max(item.rect.height()).max(0.0);
             let tilted = e.rot_x != 0.0 || e.rot_y != 0.0;
-            (if tilted { 0.65 * extent } else { 0.0 } + e.depth) * scale
+            let mut reach = if tilted { 0.65 * extent } else { 0.0 } + e.depth;
+            if tilted && e.perspective > 0.0 {
+                // Perspective enlarges what comes toward the viewer, by up to 5x
+                // (the projection never divides by less than a fifth of the focal distance).
+                let focal = extent * (150.0 / e.perspective);
+                let near = 0.5 * extent + e.depth;
+                let boost = if focal.is_finite() && focal > near {
+                    (focal / (focal - near)).min(5.0)
+                } else {
+                    5.0
+                };
+                reach *= boost;
+            }
+            reach * scale
         }
         _ => 0.0,
     };
+    // The reflection is projected with the object, so its reach adds to the 3-D reach.
     shadow
         .max(glow)
-        .max(reflection)
+        .max(reflection + three_d)
         .max(frame)
-        .max(three_d)
         .max(0.0)
 }
 
@@ -2875,5 +2888,78 @@ fn paint_framed_image(
             &resolved,
             img.scale,
         );
+    }
+}
+
+#[cfg(test)]
+mod effect_margin_tests {
+    use super::*;
+    use crate::compose::compose;
+    use coursecraft_course::Course;
+    use coursecraft_logic::{Input, Player};
+    use serde_json::json;
+
+    fn item_margin(kind: serde_json::Value, w: f64) -> (f32, crate::compose::DrawItem) {
+        let course = Course::from_json(
+            &json!({
+                "schema_version": 1, "id": "m", "title": "M",
+                "slide_size": { "w": 1280, "h": 720 },
+                "scenes": [{ "id": "s", "title": "S", "slides": [{
+                    "id": "slide1", "title": "S", "duration_ms": 3000,
+                    "objects": [{ "id": "o", "kind": kind,
+                        "frame": { "x": 400, "y": 300, "w": w, "h": w } }]
+                }] }]
+            })
+            .to_string(),
+        )
+        .expect("course");
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let item = compose(&player).pop().expect("item");
+        (effect_margin(&item, 1.0), item)
+    }
+
+    #[test]
+    fn a_small_deep_tilted_shape_has_a_margin_covering_its_projected_overhang() {
+        let effect = json!({ "rot_x": 80, "rot_y": 80, "perspective": 100, "depth": 200 });
+        let kind = json!({ "type": "shape", "shape": "rectangle", "fill": "#C82828",
+                           "effect_3d": effect });
+        let (margin, item) = item_margin(kind, 20.0);
+        let e: coursecraft_course::Effect3d = serde_json::from_value(effect).expect("effect");
+        let proj = three_d::Projection3d::new(&e, item.rect, 1.0).expect("projection");
+        let mut overhang = 0.0_f32;
+        for z in [0.0, -e.depth] {
+            for (x, y) in [
+                (item.rect.min.x, item.rect.min.y),
+                (item.rect.max.x, item.rect.min.y),
+                (item.rect.min.x, item.rect.max.y),
+                (item.rect.max.x, item.rect.max.y),
+            ] {
+                let p = proj.project(x, y, z);
+                let out = (item.rect.min.x - p.x)
+                    .max(p.x - item.rect.max.x)
+                    .max(item.rect.min.y - p.y)
+                    .max(p.y - item.rect.max.y);
+                overhang = overhang.max(out);
+            }
+        }
+        assert!(margin >= overhang, "margin {margin} < overhang {overhang}");
+    }
+
+    #[test]
+    fn a_reflection_and_a_3d_look_add_their_margins() {
+        let effect = json!({ "rot_x": 40, "depth": 20 });
+        let shape = |extra: serde_json::Value| {
+            let mut kind = json!({ "type": "shape", "shape": "rectangle", "fill": "#C82828" });
+            for (k, v) in extra.as_object().expect("object") {
+                kind[k] = v.clone();
+            }
+            item_margin(kind, 100.0).0
+        };
+        let only_3d = shape(json!({ "effect_3d": effect }));
+        let only_reflection = shape(json!({ "reflection": { "size": 0.5 } }));
+        let both = shape(json!({ "effect_3d": effect, "reflection": { "size": 0.5 } }));
+        assert!(only_3d > 0.0 && only_reflection > 0.0);
+        assert!((both - (only_3d + only_reflection)).abs() < 1e-3, "{both}");
     }
 }

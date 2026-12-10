@@ -484,11 +484,13 @@ pub(super) fn paint(
     let opacity = f32::from(base.vertices.iter().map(|v| v.color.a()).max().unwrap_or(0)) / 255.0;
     let rings = rings(contours);
     let sides = side_mesh(proj, &rings, opacity);
-    if !sides.is_empty() {
-        painter.add(egui::Shape::mesh(sides));
-    }
+    // The reflection lies behind the object, so it goes down first and the extruded
+    // sides and the face cover it where they overlap.
     if let Some(reflection) = reflection.filter(|m| !m.is_empty()) {
         painter.add(egui::Shape::mesh(project_mesh(proj, reflection)));
+    }
+    if !sides.is_empty() {
+        painter.add(egui::Shape::mesh(sides));
     }
     painter.add(egui::Shape::mesh(project_mesh(proj, base)));
     if let Some(bevel) = &proj.bevel {

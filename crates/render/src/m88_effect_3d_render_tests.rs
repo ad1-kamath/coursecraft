@@ -223,3 +223,28 @@ fn hostile_numbers_draw_without_panicking() {
         }
     }
 }
+
+fn bluish(img: &RgbaImage) -> usize {
+    let mut n = 0;
+    for y in 40..400 {
+        for x in 40..360 {
+            let [r, g, b] = px(img, x, y);
+            if b > 80 && r < 60 && g < 60 {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn a_reflection_does_not_paint_over_the_extruded_bottom() {
+    let effect = json!({ "rot_x": 45, "depth": 30, "depth_color": "#0000FF" });
+    let plain = shape();
+    let mut reflected = shape();
+    reflected["reflection"] = json!({ "size": 0.5, "opacity": 1.0, "gap": 0.0 });
+    let without = bluish(&render(&course(&plain, &effect)));
+    let with = bluish(&render(&course(&reflected, &effect)));
+    assert!(without > 200, "the extruded side shows: {without}");
+    assert_eq!(with, without, "the reflection leaves the side alone");
+}
