@@ -104,4 +104,4 @@ Branch `m88-t3`, on top of T1 (model, play, drawing, `master.add_layout`, `maste
 
 ## Gate
 
-`cargo xtask ci`: see the last line of this section.
+`cargo xtask ci` passed (fmt, clippy -D warnings, workspace tests, layers) on the final tree.
