@@ -785,18 +785,13 @@ fn check_caption_style(course: &Course, cx: &mut Ctx<'_>) {
     if let Some(font) = &style.font {
         check_font_name(course, cx, font, "player/caption_style/font");
     }
-    let clean = crate::CaptionStyle::sanitized(
-        style.font.clone(),
-        i64::from(style.size_permille),
-        &style.text_color,
-        &style.background_color,
-        i64::from(style.background_opacity),
-        style.position,
-    );
-    if clean.size_permille != style.size_permille
-        || clean.background_opacity != style.background_opacity
-        || clean.text_color != style.text_color
-        || clean.background_color != style.background_color
+    let colour_ok = |c: &str| crate::caption_style::parse_rgb(c).is_some();
+    if !(crate::caption_style::MIN_CAPTION_SIZE_PERMILLE
+        ..=crate::caption_style::MAX_CAPTION_SIZE_PERMILLE)
+        .contains(&style.size_permille)
+        || style.background_opacity > 100
+        || !colour_ok(&style.text_color)
+        || !colour_ok(&style.background_color)
     {
         cx.err_at(
             "player/caption_style",

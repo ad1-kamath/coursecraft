@@ -195,3 +195,17 @@ fn a_caption_style_patch_that_changes_nothing_leaves_no_undo_step() {
     );
     assert_eq!(s.undo_len(), before + 1, "a real change is one step");
 }
+
+#[test]
+fn a_lowercase_caption_colour_is_accepted_and_stored_upper_case() {
+    let mut s = Session::blank("Captions");
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": { "text_color": "#ffcc00", "background_color": "#0a0b0c" } }),
+    );
+    let style = &s.course.player.caption_style;
+    assert_eq!(style.text_color, "#FFCC00");
+    assert_eq!(style.background_color, "#0A0B0C");
+    assert!(s.course.first_error().is_none());
+}

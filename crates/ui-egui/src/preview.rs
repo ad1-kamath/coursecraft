@@ -1319,7 +1319,11 @@ impl Preview {
             return;
         };
         if let Ok(player) = resume_with_plan(&self.course, state, self.play_plan.as_ref()) {
-            self.media.layout_videos(&player, &self.view);
+            self.media.layout_videos_with_visibility(
+                &player,
+                &self.view,
+                self.frame.caption_menu_open(),
+            );
         }
     }
 
@@ -2477,7 +2481,12 @@ impl Preview {
                     // A caption pick made in this frame reaches the DOM caption box now,
                     // not one repaint later.
                     self.media.set_caption_prefs(self.frame.caption_prefs());
-                    self.media.layout_videos(&player, &self.view);
+                    // The canvas-drawn Aa menu would sit under a DOM video: hide it while open.
+                    self.media.layout_videos_with_visibility(
+                        &player,
+                        &self.view,
+                        self.frame.caption_menu_open(),
+                    );
                     if player.take_preview_boundary() {
                         self.end_of_preview_popup = true;
                     }
