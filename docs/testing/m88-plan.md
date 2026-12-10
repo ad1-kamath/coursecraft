@@ -21,6 +21,7 @@ Waves (two tasks at a time, disk permitting; a run is stopped under about 15 GB 
 1. T1 layouts model and runtime, T2 shell (close project, scene combo, flow arrows)
 2. T3 layouts editor and import (needs T1), T4 shape reflection and soft edges
 3. T5 3-D effects (after T4, shares the effect plumbing), T6 button borders and selection groups
+4. T7 caption style (author defaults and learner size control)
 
 ## T1 Slide layouts inside masters: model, runtime and drawing
 
@@ -144,3 +145,30 @@ Pictures already have them (`image.set_style {reflection, soft_edge}`, renderer 
   Add to ▸ existing sets, Remove from set. Wraps `object.update {button_set}` in one undo step.
   Parity row "Selection groups" to ✅; `docs/ui/shell-panels-dialogs.md` row.
 - Docs and CHANGELOG as usual; all strings through `tl!`.
+
+## T7 Caption style: author defaults and a learner size control (added 2026-12-10, tester request)
+
+Today the caption look is fixed: web video captions are 7.5 % of the video height clamped to
+11–28 px (`crates/playback/src/lib.rs`, `create_caption_element` and the layout pass), and audio
+captions and Preview/desktop video captions use the body size scaled to the slide
+(`crates/render/src/player_frame.rs`, `draw_caption`). Small videos give tiny text and the 28 px
+cap keeps captions small on a large display.
+
+- **Author defaults** (Course settings › Player, saved in the course, omitted when default):
+  caption font (installed or embedded course fonts, else the player font), size as a share of
+  the displayed slide height (not the video's), text colour, background colour and its opacity,
+  position (bottom or top). Hostile values clamp on deserialize. One engine command (or the
+  existing course/player settings command) in one undo step. Raise the default so captions read
+  well on a laptop.
+- **Learner control in the player**: the captions (CC) control gets a small menu with Caption
+  size (Small, Medium, Large, Extra large — multipliers on the author size, about 0.75×, 1×,
+  1.5×, 2×) and Background (author default, solid, none). The choice is the learner's own: kept
+  in browser storage for the web player (per course id) and in the native player's prefs, never
+  sent to the LMS. Keyboard reachable, read by screen readers, labels through the player's
+  editable chrome strings (`CHROME_STRINGS` / Course settings › Text labels).
+- **One look everywhere**: the web DOM caption box, the frame-drawn captions (audio, Preview,
+  desktop player) and Preview in browser all read the same resolved style (a pure, tested
+  function: author style × learner choice × displayed slide height → font px, colours, box), so
+  captions grow with the display without a fixed cap (only a sane upper bound).
+- Docs: `docs/spec/triggers.md` (captions section), course-model, parity row for captions and
+  player settings, `docs/ui/` for the Course settings controls, CHANGELOG.
