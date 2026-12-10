@@ -25,4 +25,4 @@ Docs: `CHANGELOG.md`, `docs/pptx-import.md`, `docs/spec/triggers.md`, `docs/ui/c
 
 ## Gate
 
-`cargo xtask ci`: see the final line below.
+`cargo xtask ci`: passed (exit 0): fmt, clippy -D warnings, tests, layers.
