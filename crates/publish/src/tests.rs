@@ -5580,6 +5580,10 @@ fn m89_scorm12_mastery_score_follows_status_mode() {
         let files = build_package_standard(&input, PackageStandard::Scorm(Standard::Scorm12))
             .expect("scorm12");
         let xml = tr_12_find_text(&files, "imsmanifest.xml");
-        assert_eq!(xml.contains("masteryscore"), expect_mastery, "{mode:?}: {xml}");
+        assert_eq!(
+            xml.contains("masteryscore"),
+            expect_mastery,
+            "{mode:?}: {xml}"
+        );
     }
 }

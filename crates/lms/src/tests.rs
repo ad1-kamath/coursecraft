@@ -3657,3 +3657,69 @@ fn restart_writes_fresh_suspend_data_and_commits() {
         Some("s1")
     );
 }
+
+#[test]
+fn m89_scorm2004_never_lowers_a_finished_status_on_reopen() {
+    let course = hello_course();
+    // (completion_status, success_status) a reopened finished course can carry.
+    let reopened = [
+        ("completed", "passed"),
+        ("completed", "unknown"),
+        ("completed", "failed"),
+        ("incomplete", "passed"),
+        ("unknown", "passed"),
+        ("not attempted", "passed"),
+        ("incomplete", "failed"),
+    ];
+    let state = PlayerState::default();
+    for (completion, success) in reopened {
+        let mut api = Fake2004Api::new();
+        api.store
+            .insert("cmi.completion_status".into(), completion.into());
+        api.store
+            .insert("cmi.success_status".into(), success.into());
+        let mut bridge = LmsBridge::for_standard(Standard::Scorm2004);
+        let _ = bridge.start(&mut api, &course);
+        let effects = [
+            Effect::Completion {
+                status: CompletionStatus::Incomplete,
+            },
+            Effect::Score {
+                raw: 2,
+                max: 10,
+                percent: 20,
+                status: CompletionStatus::Failed,
+            },
+            Effect::Completion {
+                status: CompletionStatus::Incomplete,
+            },
+        ];
+        for effect in effects {
+            let _ = bridge.after_input(&mut api, &course, &state, &[effect], 0);
+        }
+        // Writing `incomplete` over an `incomplete` status lowers nothing; only a
+        // completed or passed course must never see it.
+        let finished = completion == "completed" || success == "passed";
+        let lowered = finished
+            && api.calls.iter().any(|call| {
+                matches!(
+                    call,
+                    Call::SetValue(key, value)
+                        if key == "cmi.completion_status" && value == "incomplete"
+                )
+            });
+        assert!(
+            !lowered,
+            "{completion}/{success}: wrote incomplete over a finished status: {:?}",
+            api.calls
+        );
+        // A passed course stays passed.
+        if success == "passed" {
+            assert_eq!(
+                api.store.get("cmi.success_status").map(String::as_str),
+                Some("passed"),
+                "{completion}/{success}"
+            );
+        }
+    }
+}
