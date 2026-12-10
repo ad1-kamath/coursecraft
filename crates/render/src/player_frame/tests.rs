@@ -4249,6 +4249,57 @@ fn caption_menu_opens_by_click_picks_a_size_and_a_background_and_closes_outside(
 }
 
 #[test]
+fn the_caption_menu_focus_ring_follows_the_keyboard_not_the_mouse() {
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let style = caption_style_button(&harness.frame).expect("Aa button");
+    let popup =
+        super::caption_menu::menu_rect(Rect::from_min_size(pos2(0.0, 0.0), harness.size), style);
+    // The blue ring on a row of the menu (not the strip's own focus ring).
+    let ring = move |h: &Harness| {
+        h.last_shapes.iter().any(|clipped| {
+            matches!(
+                &clipped.shape,
+                egui::epaint::Shape::Rect(r)
+                    if r.stroke.color == egui::Color32::from_rgb(0x4D, 0x9D, 0xFF)
+                        && popup.contains_rect(r.rect.expand(0.5))
+            )
+        })
+    };
+    harness.run(&player, click(style.center()));
+    harness.run(&player, Vec::new());
+    assert!(harness.frame.caption_menu_open);
+    assert!(!ring(&harness), "no ring while only the mouse is used");
+    let row = |index: usize| {
+        let headers = if index < 4 { 1.0 } else { 2.0 };
+        pos2(
+            popup.center().x,
+            popup.top() + 4.0 + 26.0 * headers + 30.0 * index as f32 + 15.0,
+        )
+    };
+    harness.run(&player, click(row(2)));
+    harness.run(&player, Vec::new());
+    assert_eq!(harness.frame.caption_menu_cursor, 2, "a click moves the cursor");
+    assert!(!ring(&harness), "a click leaves no ring on any row");
+    // A keyboard learner: Tab to the Aa button, Enter to open the menu.
+    let mut keys = Harness::new(1280.0, 720.0);
+    keys.run(&player, Vec::new());
+    for _ in 0..30 {
+        keys.run(&player, vec![key(egui::Key::Tab)]);
+        keys.run(&player, Vec::new());
+        if keys.frame.focus().chrome_focused() == Some(&ChromeButton::CaptionStyle) {
+            break;
+        }
+    }
+    keys.run(&player, vec![key(egui::Key::Enter)]);
+    keys.run(&player, Vec::new());
+    assert!(keys.frame.caption_menu_open);
+    let harness = keys;
+    assert!(ring(&harness), "the keyboard brings the ring back");
+}
+
+#[test]
 fn an_open_caption_menu_holds_back_left_right_and_m() {
     let (_course, player) = captions();
     let mut harness = Harness::new(1280.0, 720.0);

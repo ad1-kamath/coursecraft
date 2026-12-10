@@ -175,7 +175,8 @@ pub(super) fn draw_caption_menu(
     anchor: Rect,
     prefs: &mut CaptionPrefs,
     open: &mut bool,
-    cursor: usize,
+    cursor: &mut usize,
+    keyboard: bool,
     text: Color32,
     accent: Color32,
     bar: Color32,
@@ -209,10 +210,11 @@ pub(super) fn draw_caption_menu(
         let selected = is_selected(*prefs, choice);
         if selected {
             painter.rect_filled(row, CornerRadius::same(6), accent);
-        } else if resp.hovered() || index == cursor {
+        } else if resp.hovered() || (keyboard && index == *cursor) {
             painter.rect_filled(row, CornerRadius::same(6), Color32::from_white_alpha(0x1A));
         }
-        if index == cursor {
+        // The focus ring belongs to the keyboard; a mouse learner sees only hover and pick.
+        if keyboard && index == *cursor {
             painter.rect_stroke(
                 row.shrink(1.0),
                 CornerRadius::same(6),
@@ -234,6 +236,7 @@ pub(super) fn draw_caption_menu(
         );
         if resp.clicked() {
             chosen = Some(choice);
+            *cursor = index;
         }
     }
     let mut changed = false;

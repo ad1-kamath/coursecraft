@@ -2572,7 +2572,17 @@ fn draw_caption_style(
     );
     if *open {
         caption_menu::draw_caption_menu(
-            ui, player, full, rect, prefs, open, *cursor, text, accent, bar,
+            ui,
+            player,
+            full,
+            rect,
+            prefs,
+            open,
+            cursor,
+            focus.keyboard_mode(),
+            text,
+            accent,
+            bar,
         );
     }
 }

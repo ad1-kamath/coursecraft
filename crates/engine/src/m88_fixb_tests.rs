@@ -158,3 +158,26 @@ fn the_format_painter_carries_effects_and_button_borders() {
     assert_eq!(fx_of(&s, "slide1", "b2"), (None, None, None));
     assert!(button_outline(&s, "b2").is_none());
 }
+
+#[test]
+fn a_caption_style_patch_that_changes_nothing_leaves_no_undo_step() {
+    let mut s = Session::blank("Captions");
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": { "size_permille": 70 } }),
+    );
+    let before = s.undo_len();
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": { "size_permille": 70 } }),
+    );
+    assert_eq!(s.undo_len(), before, "same size: no step");
+    ok(
+        &mut s,
+        "course.set_player",
+        json!({ "caption_style": { "size_permille": 80 } }),
+    );
+    assert_eq!(s.undo_len(), before + 1, "a real change is one step");
+}

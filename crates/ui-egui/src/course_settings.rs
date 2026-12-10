@@ -740,6 +740,16 @@ fn show_caption_style_rows(
             patch = Some(serde_json::json!({ "size_permille": (pct * 10.0).round() as i64 }));
         }
     });
+    let saved_colours = (
+        editor.session.course.player.caption_style.text_color.clone(),
+        editor
+            .session
+            .course
+            .player
+            .caption_style
+            .background_color
+            .clone(),
+    );
     for (label, key, id_salt) in [
         (
             crate::tl!("Text colour"),
@@ -753,16 +763,25 @@ fn show_caption_style_rows(
         ),
     ] {
         form.row(ui, label, |ui, _| {
-            let buffer = if key == "text_color" {
-                &mut editor.ui.course_settings.caption_text
+            let (buffer, saved) = if key == "text_color" {
+                (
+                    &mut editor.ui.course_settings.caption_text,
+                    &saved_colours.0,
+                )
             } else {
-                &mut editor.ui.course_settings.caption_background
+                (
+                    &mut editor.ui.course_settings.caption_background,
+                    &saved_colours.1,
+                )
             };
             let (response, _) = crate::properties::show_color_field(ui, "", buffer, id_salt);
-            if crate::properties::is_committed(&response, ui)
-                && let Some(hex) = caption_hex(buffer)
-            {
-                patch = Some(serde_json::json!({ key: hex }));
+            if crate::properties::is_committed(&response, ui) {
+                if let Some(hex) = caption_hex(buffer) {
+                    patch = Some(serde_json::json!({ key: hex }));
+                } else {
+                    // Not a colour: show the saved one again instead of keeping the typo.
+                    buffer.clone_from(saved);
+                }
             }
         });
     }
@@ -826,7 +845,8 @@ fn caption_hex(text: &str) -> Option<String> {
     let text = text.trim();
     let colour = match text.len() {
         7 => text,
-        9 => text.get(..7)?,
+        // `#RRGGBBAA`: the alpha part must be two hex digits too.
+        9 if text.get(7..)?.bytes().all(|b| b.is_ascii_hexdigit()) => text.get(..7)?,
         _ => return None,
     };
     coursecraft_course::caption_style::parse_rgb(colour)?;
@@ -1887,7 +1907,7 @@ mod tests {
         use super::caption_hex;
         assert_eq!(caption_hex(" #FFCC00 ").as_deref(), Some("#FFCC00"));
         assert_eq!(caption_hex("#FFCC0080").as_deref(), Some("#FFCC00"));
-        for bad in ["", "red", "#FFF", "#GGGGGG", "FFCC00", "#FFCC00FFFF"] {
+        for bad in ["", "red", "#FFF", "#GGGGGG", "FFCC00", "#FFCC00FFFF", "#FFCC00ZZ"] {
             assert_eq!(caption_hex(bad), None, "{bad:?}");
         }
     }
