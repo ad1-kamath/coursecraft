@@ -368,6 +368,13 @@ pub fn init_player(
         date: Some(today_date()),
     });
 
+    // The host API is there but refused `Initialize`: the bridge is inactive and
+    // every later report is a no-op. Play on without a handle so the caller says
+    // that tracking is off, instead of silently losing the learner's progress.
+    if !bridge.is_active() {
+        return Ok((player, None, start_ms));
+    }
+
     let lms = Rc::new(RefCell::new((bridge, api)));
     register_page_close(&lms, start_ms);
 
