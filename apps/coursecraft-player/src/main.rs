@@ -30,6 +30,8 @@ mod lrs;
 #[cfg(target_arch = "wasm32")]
 mod lti;
 mod media;
+#[cfg(any(target_arch = "wasm32", test))]
+mod media_prompt;
 #[cfg(target_arch = "wasm32")]
 mod print;
 mod swipe;

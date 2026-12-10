@@ -3536,3 +3536,51 @@ fn an_open_caption_menu_hides_dom_overlays() {
     assert!(frame.caption_menu_open(), "the Aa menu opened");
     assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
 }
+
+#[test]
+fn m89_media_fetch_retries_transient_failures_three_times_then_gives_up() {
+    use crate::media::{
+        MAX_FETCH_TRIES, WebMediaState, fetch_failure_is_transient, fetch_retry_delay_ms,
+    };
+    use coursecraft_render::MediaFetch;
+
+    assert!(fetch_failure_is_transient(None));
+    assert!(fetch_failure_is_transient(Some(503)));
+    assert!(fetch_failure_is_transient(Some(429)));
+    assert!(!fetch_failure_is_transient(Some(404)));
+    assert!(!fetch_failure_is_transient(Some(403)));
+    assert_eq!(fetch_retry_delay_ms(1), 500);
+    assert_eq!(fetch_retry_delay_ms(2), 1500);
+    assert_eq!(MAX_FETCH_TRIES, 3);
+
+    let mut state = WebMediaState::with_max_bytes(1024);
+    let (first, started) = state.get_or_queue("media/a.mp3");
+    assert_eq!(first, MediaFetch::Pending);
+    assert!(started);
+    // Two network failures wait and stay pending; the third gives up.
+    assert_eq!(state.record_failure("media/a.mp3".into(), None), Some(500));
+    assert_eq!(state.get_or_queue("media/a.mp3").0, MediaFetch::Pending);
+    assert_eq!(
+        state.record_failure("media/a.mp3".into(), Some(500)),
+        Some(1500)
+    );
+    assert_eq!(state.get_or_queue("media/a.mp3").0, MediaFetch::Pending);
+    assert_eq!(state.record_failure("media/a.mp3".into(), None), None);
+    assert_eq!(state.get_or_queue("media/a.mp3").0, MediaFetch::Missing);
+
+    // Retry from the learner starts over: fetched again, with a fresh set of tries.
+    assert!(state.reset_for_retry("media/a.mp3"));
+    let (again, started) = state.get_or_queue("media/a.mp3");
+    assert_eq!(again, MediaFetch::Pending);
+    assert!(started);
+    assert_eq!(state.record_failure("media/a.mp3".into(), None), Some(500));
+
+    // A final status is not retried at all.
+    let _ = state.get_or_queue("media/b.mp3");
+    assert_eq!(state.record_failure("media/b.mp3".into(), Some(404)), None);
+    assert_eq!(state.get_or_queue("media/b.mp3").0, MediaFetch::Missing);
+
+    // Success clears the count: a later failure starts from the first try again.
+    state.insert_ready("media/a.mp3".into(), std::sync::Arc::from(vec![1u8, 2]));
+    assert_eq!(state.record_failure("media/a.mp3".into(), None), Some(500));
+}

@@ -34,9 +34,19 @@ const COURSE: &str = r#"{
 
 /// A source whose files can be added after the first look, like a fetch that
 /// failed and then succeeded.
-struct LateSource(RefCell<HashMap<String, Vec<u8>>>);
+struct LateSource(RefCell<HashMap<String, Vec<u8>>>, RefCell<Vec<String>>);
+
+impl LateSource {
+    fn new(files: HashMap<String, Vec<u8>>) -> Self {
+        Self(RefCell::new(files), RefCell::default())
+    }
+}
 
 impl MediaSource for LateSource {
+    fn retry(&self, src: &str) {
+        self.1.borrow_mut().push(src.to_owned());
+    }
+
     fn get(&self, src: &str) -> MediaFetch {
         match self.0.borrow().get(src) {
             Some(bytes) => MediaFetch::Ready(Arc::from(bytes.as_slice())),
@@ -65,7 +75,7 @@ fn m89_default_driver_still_ends_a_failed_play_so_triggers_never_hang() {
     let course = Course::from_json(COURSE).expect("course");
     let mut player = Player::new(&course).expect("player");
     let effects = player.handle(&Input::Start);
-    let source = LateSource(RefCell::default());
+    let source = LateSource::new(HashMap::new());
     let backend = NullBackend::new();
     let mut driver = MediaDriver::new().with_backend(Box::new(backend));
     // Missing bytes: ended right away, as before (editor preview, desktop player).
@@ -79,7 +89,7 @@ fn m89_held_missing_bytes_are_a_failure_not_an_end_and_retry_plays_them() {
     let course = Course::from_json(COURSE).expect("course");
     let mut player = Player::new(&course).expect("player");
     let effects = player.handle(&Input::Start);
-    let source = LateSource(RefCell::default());
+    let source = LateSource::new(HashMap::new());
     let backend = NullBackend::new();
     let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
     driver.set_hold_failures(true);
@@ -96,6 +106,11 @@ fn m89_held_missing_bytes_are_a_failure_not_an_end_and_retry_plays_them() {
         .borrow_mut()
         .insert("media/narration.mp3".into(), vec![1, 2, 3]);
     let retried = driver.retry(&player, "aud1", Some(&source));
+    assert_eq!(
+        *source.1.borrow(),
+        vec!["media/narration.mp3".to_owned()],
+        "a failed load asks the source to forget the failure"
+    );
     assert_eq!(ended(&retried), 0);
     assert!(driver.issue().is_none());
     assert_eq!(plays(&backend), 1);
@@ -110,10 +125,10 @@ fn m89_blocked_autoplay_waits_for_a_tap_and_a_real_end_still_ends() {
     let course = Course::from_json(COURSE).expect("course");
     let mut player = Player::new(&course).expect("player");
     let effects = player.handle(&Input::Start);
-    let source = LateSource(RefCell::new(HashMap::from([(
+    let source = LateSource::new(HashMap::from([(
         "media/narration.mp3".to_owned(),
         vec![1, 2, 3],
-    )])));
+    )]));
     let backend = NullBackend::new();
     let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
     driver.set_hold_failures(true);
@@ -130,6 +145,10 @@ fn m89_blocked_autoplay_waits_for_a_tap_and_a_real_end_still_ends() {
 
     // The tap plays it again (the same track, inside the gesture) and clears the issue.
     let tapped = driver.retry(&player, "aud1", Some(&source));
+    assert!(
+        source.1.borrow().is_empty(),
+        "a blocked play refetches nothing"
+    );
     assert_eq!(ended(&tapped), 0);
     assert!(driver.issue().is_none());
     assert_eq!(plays(&backend), 2);
@@ -144,10 +163,7 @@ fn m89_load_failure_from_the_backend_is_kept_apart_and_stop_clears_it() {
     let course = Course::from_json(COURSE).expect("course");
     let mut player = Player::new(&course).expect("player");
     let effects = player.handle(&Input::Start);
-    let source = LateSource(RefCell::new(HashMap::from([(
-        "media/narration.mp3".to_owned(),
-        vec![9],
-    )])));
+    let source = LateSource::new(HashMap::from([("media/narration.mp3".to_owned(), vec![9])]));
     let backend = NullBackend::new();
     let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
     driver.set_hold_failures(true);

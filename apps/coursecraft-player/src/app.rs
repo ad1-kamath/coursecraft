@@ -336,6 +336,10 @@ impl Playing {
         // `apply_web_cursor_css`), so the view must not draw it too.
         let mut view = SlideView::new();
         view.set_web_css_cursor(true);
+        // The web player never reports a blocked or failed play as "ended": it keeps
+        // the failure and shows a tap-to-play or Retry control (see `media_prompt`).
+        let mut media = MediaDriver::new();
+        media.set_hold_failures(true);
         Self {
             player,
             view,
@@ -345,7 +349,7 @@ impl Playing {
             last_frame_time: None,
             media_cache,
             media_source,
-            media: MediaDriver::new(),
+            media,
             log: Vec::new(),
             show_log: false,
             ended: false,
@@ -1665,6 +1669,21 @@ impl Playing {
 
         // Poll media ends, pending async media fetches, and update video element layout
         post_paint_dispatched |= playing.poll_media(Some(ui.ctx()));
+        #[cfg(target_arch = "wasm32")]
+        {
+            // A tap on "Tap to play" or "Retry" plays that media again, inside the tap.
+            if let Some(object) = crate::media_prompt::take_tapped() {
+                let followups =
+                    playing
+                        .media
+                        .retry(&playing.player, &object, Some(&playing.media_source));
+                for input in followups {
+                    playing.handle_input(&input, Some(ui.ctx()));
+                    post_paint_dispatched = true;
+                }
+            }
+            crate::media_prompt::sync(playing.media.issue(), playing.player.course(), ui.ctx());
+        }
         let dt_ms = if !was_awaiting_start && dt.is_finite() && dt > 0.0 {
             (f64::from(dt.min(1.0)) * 1000.0)
                 .round()

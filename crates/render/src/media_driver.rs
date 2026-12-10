@@ -292,6 +292,9 @@ impl MediaDriver {
         if failure == MediaFailure::LoadFailed {
             self.live.remove(object);
             self.backend.stop(object);
+            if let (Some(source), Some((src, _, _))) = (source, find_media_target(player, object)) {
+                source.retry(&src);
+            }
         }
         let mut followups = Vec::new();
         self.play(player, object, source, &mut followups);

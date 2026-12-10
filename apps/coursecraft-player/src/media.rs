@@ -291,6 +291,30 @@ pub(crate) struct WebMediaState {
     total_bytes: usize,
     max_bytes: usize,
     tick: u64,
+    /// Failed fetch attempts per source, cleared on success or when given up.
+    attempts: std::collections::HashMap<String, u32>,
+}
+
+/// How many times a media file is fetched before it is given up as missing.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) const MAX_FETCH_TRIES: u32 = 3;
+
+/// Whether a failed fetch may succeed if tried again: a network error, a timeout, a
+/// rate limit or a server error. `404`, `403` and the like are final.
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+pub(crate) fn fetch_failure_is_transient(status: Option<u16>) -> bool {
+    match status {
+        None => true,
+        Some(code) => matches!(code, 408 | 425 | 429) || code >= 500,
+    }
+}
+
+/// Wait before the next try after `failed_attempts` failures: 0.5 s, then 1.5 s.
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+pub(crate) fn fetch_retry_delay_ms(failed_attempts: u32) -> u32 {
+    500u32.saturating_mul(3u32.saturating_pow(failed_attempts.saturating_sub(1)))
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -312,7 +336,48 @@ impl WebMediaState {
             total_bytes: 0,
             max_bytes,
             tick: 0,
+            attempts: std::collections::HashMap::new(),
         }
+    }
+
+    /// Record a failed fetch of `src` (`status` is `None` for a network error).
+    ///
+    /// Returns the delay in milliseconds before the next try, with the entry kept
+    /// pending; after [`MAX_FETCH_TRIES`] tries, or for a final status, the entry
+    /// becomes missing and this returns `None`.
+    pub(crate) fn record_failure(&mut self, src: String, status: Option<u16>) -> Option<u32> {
+        let failed = self
+            .attempts
+            .get(&src)
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(1);
+        if fetch_failure_is_transient(status) && failed < MAX_FETCH_TRIES {
+            self.attempts.insert(src, failed);
+            return Some(fetch_retry_delay_ms(failed));
+        }
+        self.attempts.remove(&src);
+        self.insert_missing(src);
+        None
+    }
+
+    /// Queue `src` for another try after its backoff, if it is still pending.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn requeue(&mut self, src: &str) {
+        if matches!(self.entries.get(src), Some(WebEntryStatus::Pending)) {
+            self.queue.push_back(src.to_owned());
+        }
+    }
+
+    /// Forget that `src` was given up on, so the next `get_or_queue` fetches it
+    /// again from scratch (the learner pressed Retry). True when it was missing.
+    pub(crate) fn reset_for_retry(&mut self, src: &str) -> bool {
+        self.attempts.remove(src);
+        if matches!(self.entries.get(src), Some(WebEntryStatus::Missing)) {
+            self.entries.remove(src);
+            return true;
+        }
+        false
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -362,6 +427,7 @@ impl WebMediaState {
     }
 
     pub(crate) fn insert_ready(&mut self, src: String, bytes: Arc<[u8]>) {
+        self.attempts.remove(&src);
         self.tick = self.tick.saturating_add(1);
         let new_len = bytes.len();
         if let Some(WebEntryStatus::Ready { bytes: old, .. }) = self.entries.insert(
@@ -472,6 +538,43 @@ impl WebMediaSource {
         }
     }
 
+    /// Put `src` back in the fetch queue after `delay_ms`.
+    fn retry_later(
+        state: &Arc<std::sync::Mutex<WebMediaState>>,
+        ctx: &egui::Context,
+        src: String,
+        delay_ms: u32,
+    ) {
+        use eframe::wasm_bindgen::JsCast as _;
+
+        let Some(window) = web_sys::window() else {
+            // No timer: give up now rather than leave the entry pending for good.
+            let mut s = match state.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            s.insert_missing(src);
+            return;
+        };
+        let state = Arc::clone(state);
+        let ctx = ctx.clone();
+        let callback = eframe::wasm_bindgen::closure::Closure::once_into_js(move || {
+            {
+                let mut s = match state.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                s.requeue(&src);
+            }
+            Self::maybe_start_next(&state, &ctx);
+            ctx.request_repaint();
+        });
+        let delay = i32::try_from(delay_ms).unwrap_or(i32::MAX);
+        let scheduled = window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), delay);
+        let _ = scheduled;
+    }
+
     fn maybe_start_next(state: &Arc<std::sync::Mutex<WebMediaState>>, ctx: &egui::Context) {
         loop {
             let next_src = {
@@ -511,8 +614,11 @@ impl WebMediaSource {
                         Ok(resp) if resp.status == 200 => {
                             s.insert_ready(src_cb, resp.bytes.into());
                         }
-                        _ => {
-                            s.insert_missing(src_cb);
+                        other => {
+                            let status = other.ok().map(|resp| resp.status);
+                            if let Some(delay) = s.record_failure(src_cb.clone(), status) {
+                                Self::retry_later(&state_cb, &ctx_cb, src_cb, delay);
+                            }
                         }
                     }
                 }
@@ -525,6 +631,14 @@ impl WebMediaSource {
 
 #[cfg(target_arch = "wasm32")]
 impl MediaSource for WebMediaSource {
+    fn retry(&self, src: &str) {
+        let mut s = match self.state.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        s.reset_for_retry(src);
+    }
+
     fn get(&self, src: &str) -> MediaFetch {
         let mut s = match self.state.lock() {
             Ok(guard) => guard,

@@ -113,6 +113,9 @@ pub enum MediaFetch {
 pub trait MediaSource {
     /// Retrieve the media asset identified by `src`.
     fn get(&self, src: &str) -> MediaFetch;
+    /// Forget that `src` failed, so the next [`MediaSource::get`] tries to fetch it
+    /// again. Called when the learner asks to retry. Default: nothing to forget.
+    fn retry(&self, _src: &str) {}
     /// Newest decoded video frame for `object`, if the host has one (desktop
     /// playback). Default is `None`, which draws the poster.
     fn video_frame(&self, _object: &str) -> Option<Arc<coursecraft_playback::VideoFrame>> {
