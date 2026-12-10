@@ -1624,6 +1624,9 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 fill_style,
                 outline,
                 adjust,
+                reflection,
+                soft_edge,
+                effect_3d,
                 ..
             },
             ObjectKind::Shape {
@@ -1632,6 +1635,9 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 fill_style: m_fill_style,
                 outline: m_outline,
                 adjust: m_adjust,
+                reflection: m_reflection,
+                soft_edge: m_soft_edge,
+                effect_3d: m_effect_3d,
                 ..
             },
         ) => {
@@ -1640,6 +1646,9 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             fill_style.clone_from(m_fill_style);
             outline.clone_from(m_outline);
             adjust.clone_from(m_adjust);
+            reflection.clone_from(m_reflection);
+            *soft_edge = *m_soft_edge;
+            effect_3d.clone_from(m_effect_3d);
         }
         (
             ObjectKind::Button {
@@ -1648,6 +1657,9 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 style,
                 icon,
                 outline,
+                reflection,
+                soft_edge,
+                effect_3d,
                 ..
             },
             ObjectKind::Button {
@@ -1656,6 +1668,9 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 style: m_style,
                 icon: m_icon,
                 outline: m_outline,
+                reflection: m_reflection,
+                soft_edge: m_soft_edge,
+                effect_3d: m_effect_3d,
                 ..
             },
         ) => {
@@ -1664,6 +1679,9 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             style.clone_from(m_style);
             icon.clone_from(m_icon);
             outline.clone_from(m_outline);
+            reflection.clone_from(m_reflection);
+            *soft_edge = *m_soft_edge;
+            effect_3d.clone_from(m_effect_3d);
         }
         (
             ObjectKind::Image {

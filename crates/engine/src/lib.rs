@@ -1024,6 +1024,8 @@ mod m88_effect_3d_tests;
 #[cfg(test)]
 mod m88_layout_tests;
 #[cfg(test)]
+mod m88_fixb_tests;
+#[cfg(test)]
 mod m88_shape_effects_tests;
 #[cfg(test)]
 mod outline_tests;

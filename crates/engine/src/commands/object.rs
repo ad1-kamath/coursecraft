@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Action, Autofit, Color, Condition, CropRect, Event, FillStyle, Glow, Glue, Group,
+    Action, Autofit, Color, Condition, CropRect, Effect3d, Event, FillStyle, Glow, Glue, Group,
     MediaCompression, MediaEdit, Object, ObjectKind, Outline, PictureAdjust, PictureFrame,
     PlaceholderKind, RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide, TextRun, TextStyle,
     Timing, Trigger, Trim, WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
@@ -2210,8 +2210,20 @@ struct Look {
     outline: Option<Option<Outline>>,
     text_style: Option<TextStyle>,
     clear_button_style: bool,
+    /// The reflection, soft edge and 3-D look of a shape, button or picture source.
+    effects: Option<LookEffects>,
+    /// A button source's border (carried only to other buttons).
+    button_outline: Option<Option<Outline>>,
     /// The highlight and shadow the source's text has all through.
     run_extras: RunExtras,
+}
+
+/// The M88 effects the format painter carries between shapes, buttons and pictures.
+#[derive(Clone)]
+struct LookEffects {
+    reflection: Option<Reflection>,
+    soft_edge: Option<f32>,
+    effect_3d: Option<Effect3d>,
 }
 
 /// Run formatting the format painter carries with the look: a highlight and a shadow
@@ -2264,6 +2276,8 @@ fn look_of(object: &Object) -> Look {
         outline: None,
         text_style: None,
         clear_button_style: false,
+        effects: None,
+        button_outline: None,
         run_extras: RunExtras::default(),
     };
     match &object.kind {
@@ -2276,8 +2290,16 @@ fn look_of(object: &Object) -> Look {
             fill_style,
             outline,
             text,
+            reflection,
+            soft_edge,
+            effect_3d,
             ..
         } => {
+            look.effects = Some(LookEffects {
+                reflection: reflection.clone(),
+                soft_edge: *soft_edge,
+                effect_3d: effect_3d.clone(),
+            });
             look.fill = Some(fill.clone());
             look.fill_style = Some(fill_style.clone());
             look.outline = Some(outline.clone());
@@ -2290,12 +2312,34 @@ fn look_of(object: &Object) -> Look {
             fill,
             fill_style,
             style,
+            outline,
+            reflection,
+            soft_edge,
+            effect_3d,
             ..
         } => {
+            look.effects = Some(LookEffects {
+                reflection: reflection.clone(),
+                soft_edge: *soft_edge,
+                effect_3d: effect_3d.clone(),
+            });
+            look.button_outline = Some(outline.clone());
             look.fill = Some(fill.clone());
             look.fill_style = Some(fill_style.clone());
             look.text_style = style.clone();
             look.clear_button_style = style.is_none();
+        }
+        ObjectKind::Image {
+            reflection,
+            soft_edge,
+            effect_3d,
+            ..
+        } => {
+            look.effects = Some(LookEffects {
+                reflection: reflection.clone(),
+                soft_edge: *soft_edge,
+                effect_3d: effect_3d.clone(),
+            });
         }
         ObjectKind::Path { path } => {
             if path.closed {
@@ -2342,8 +2386,16 @@ fn apply_look(object: &mut Object, look: &Look) -> bool {
             fill_style,
             outline,
             text,
+            reflection,
+            soft_edge,
+            effect_3d,
             ..
         } => {
+            if let Some(fx) = &look.effects {
+                reflection.clone_from(&fx.reflection);
+                *soft_edge = fx.soft_edge;
+                effect_3d.clone_from(&fx.effect_3d);
+            }
             if let Some(src) = &look.fill {
                 *fill = src.clone();
             }
@@ -2366,8 +2418,20 @@ fn apply_look(object: &mut Object, look: &Look) -> bool {
             fill,
             fill_style,
             style,
+            outline,
+            reflection,
+            soft_edge,
+            effect_3d,
             ..
         } => {
+            if let Some(fx) = &look.effects {
+                reflection.clone_from(&fx.reflection);
+                *soft_edge = fx.soft_edge;
+                effect_3d.clone_from(&fx.effect_3d);
+            }
+            if let Some(src) = &look.button_outline {
+                outline.clone_from(src);
+            }
             if let Some(src) = &look.fill {
                 *fill = src.clone();
             }
@@ -2378,6 +2442,18 @@ fn apply_look(object: &mut Object, look: &Look) -> bool {
                 *style = Some(src.clone());
             } else if look.clear_button_style {
                 *style = None;
+            }
+        }
+        ObjectKind::Image {
+            reflection,
+            soft_edge,
+            effect_3d,
+            ..
+        } => {
+            if let Some(fx) = &look.effects {
+                reflection.clone_from(&fx.reflection);
+                *soft_edge = fx.soft_edge;
+                effect_3d.clone_from(&fx.effect_3d);
             }
         }
         ObjectKind::Path { path } => {
