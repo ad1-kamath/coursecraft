@@ -809,6 +809,16 @@ fn show_caption_style_rows(
     patch
 }
 
+/// Save one caption setting change (one undo step), if there was one.
+fn run_caption_patch(editor: &mut crate::Editor, patch: Option<serde_json::Value>) {
+    if let Some(patch) = patch {
+        editor.run(
+            "course.set_player",
+            serde_json::json!({ "caption_style": patch }),
+        );
+    }
+}
+
 /// The colour the caption setting stores: `#RRGGBB`. A picked colour that
 /// carries an alpha part keeps only its colour (opacity has its own setting);
 /// anything else is not saved.
@@ -1332,9 +1342,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         ui.label(crate::tl!(
                             "How captions look by default. Learners can still make them larger from the Aa button in the player."
                         ));
-                        if let Some(patch) = show_caption_style_rows(ui, &form, editor) {
-                            caption_patch = Some(patch);
-                        }
+                        caption_patch = show_caption_style_rows(ui, &form, editor);
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             if ui.button(crate::tl!("Save Player…")).clicked() {
@@ -1447,12 +1455,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
             course_player_params(&editor.ui.course_settings, update_swipe),
         );
     }
-    if let Some(patch) = caption_patch {
-        editor.run(
-            "course.set_player",
-            serde_json::json!({ "caption_style": patch }),
-        );
-    }
+    run_caption_patch(editor, caption_patch);
     if update_quiz {
         if editor.ui.course_settings.quiz_enabled {
             editor.run(

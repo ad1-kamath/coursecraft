@@ -43,7 +43,7 @@ pub fn save(course_id: &str, prefs: CaptionPrefs) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use coursecraft_course::{CaptionBackground, CaptionSize};
+    use coursecraft_course::{CaptionBackground, CaptionPrefs, CaptionSize};
 
     #[test]
     fn keys_are_per_course_and_never_share_the_resume_key() {

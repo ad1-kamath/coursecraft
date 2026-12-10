@@ -457,8 +457,10 @@ mod tests {
 
     #[test]
     fn size_has_a_sane_upper_and_lower_bound() {
-        let mut author = CaptionStyle::default();
-        author.size_permille = MAX_CAPTION_SIZE_PERMILLE;
+        let author = CaptionStyle {
+            size_permille: MAX_CAPTION_SIZE_PERMILLE,
+            ..CaptionStyle::default()
+        };
         let prefs = CaptionPrefs {
             size: CaptionSize::ExtraLarge,
             ..CaptionPrefs::default()
