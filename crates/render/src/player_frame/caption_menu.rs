@@ -39,6 +39,14 @@ pub(super) fn caption_choices() -> Vec<CaptionChoice> {
         .collect()
 }
 
+/// The chrome-string key naming one row.
+pub(super) fn choice_label_key(choice: CaptionChoice) -> &'static str {
+    match choice {
+        CaptionChoice::Size(size) => size.label_key(),
+        CaptionChoice::Background(background) => background.label_key(),
+    }
+}
+
 /// Whether `choice` is the one in force.
 pub(super) fn is_selected(prefs: CaptionPrefs, choice: CaptionChoice) -> bool {
     match choice {
@@ -64,6 +72,8 @@ pub(super) enum MenuKey {
     Down,
     Pick,
     Close,
+    /// A key that is held back from the slide while the menu is open, and does nothing.
+    Swallow,
 }
 
 /// What a key did to the menu.
@@ -87,6 +97,7 @@ pub(super) fn menu_key(
         MenuKey::Up => *cursor = cursor.saturating_sub(1),
         MenuKey::Down => *cursor = (*cursor + 1).min(last),
         MenuKey::Close => *open = false,
+        MenuKey::Swallow => {}
         MenuKey::Pick => {
             let changed = choices
                 .get(*cursor)
@@ -209,10 +220,7 @@ pub(super) fn draw_caption_menu(
                 egui::StrokeKind::Inside,
             );
         }
-        let key = match choice {
-            CaptionChoice::Size(size) => size.label_key(),
-            CaptionChoice::Background(background) => background.label_key(),
-        };
+        let key = choice_label_key(choice);
         painter.text(
             row.center(),
             Align2::CENTER_CENTER,

@@ -4199,6 +4199,43 @@ fn the_caption_style_button_is_a_labelled_button_with_its_current_choice() {
 }
 
 #[test]
+fn an_open_caption_menu_is_expanded_and_names_the_highlighted_row() {
+    use crate::focus::ChromeVisibility;
+    let course = course(json!([{
+        "id": "s1", "title": "One",
+        "objects": [{
+            "id": "narration",
+            "kind": { "type": "audio", "src": "a.wav", "captions": "a.vtt" },
+            "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+        }]
+    }]));
+    let player = player(&course);
+    let mut frame = PlayerFrame::new();
+    frame.focus_mut().set_chrome_visibility(ChromeVisibility {
+        caption_style: true,
+        ..ChromeVisibility::default()
+    });
+    let drawer = frame.drawer_open();
+    frame.focus_mut().rebuild(&player, true, true, drawer);
+    let items = compose(&player);
+    let node_of = |frame: &PlayerFrame| {
+        build_access_tree(&player, frame, &items, true, true)
+            .nodes
+            .into_iter()
+            .find(|n| n.key == "chrome:caption-style")
+            .expect("caption style node")
+    };
+    assert_eq!(node_of(&frame).expanded, Some(false));
+    frame.open_caption_menu_at(0);
+    let first = node_of(&frame);
+    assert_eq!(first.expanded, Some(true));
+    assert_eq!(first.value.as_deref(), Some("Small"));
+    frame.open_caption_menu_at(6);
+    let last = node_of(&frame);
+    assert_eq!(last.value.as_deref(), Some("None"));
+}
+
+#[test]
 fn up_and_down_reach_the_caption_menu_from_its_dom_button() {
     use crate::focus::ChromeButton;
     use egui::Key;

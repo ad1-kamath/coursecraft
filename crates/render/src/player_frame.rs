@@ -388,6 +388,32 @@ impl PlayerFrame {
         self.drawer_open
     }
 
+    /// Whether the caption (`Aa`) menu is open.
+    #[must_use]
+    pub fn caption_menu_open(&self) -> bool {
+        self.caption_menu_open
+    }
+
+    /// Open the caption menu with the cursor on `cursor` (tests of the access tree).
+    #[cfg(test)]
+    pub(crate) fn open_caption_menu_at(&mut self, cursor: usize) {
+        self.caption_menu_open = true;
+        self.caption_menu_cursor = cursor;
+    }
+
+    /// The chrome-string key of the caption-menu row the keyboard cursor is on,
+    /// while the menu is open.
+    #[must_use]
+    pub fn caption_menu_highlight_key(&self) -> Option<&'static str> {
+        if !self.caption_menu_open {
+            return None;
+        }
+        caption_menu::caption_choices()
+            .get(self.caption_menu_cursor)
+            .copied()
+            .map(caption_menu::choice_label_key)
+    }
+
     /// Whether captions are turned on.
     #[must_use]
     pub fn captions_on(&self) -> bool {
@@ -1268,7 +1294,13 @@ impl PlayerFrame {
             // The caption menu is modal for the keys it uses.
             let key = ui.input_mut(|i| {
                 let none = egui::Modifiers::NONE;
-                if i.consume_key(none, egui::Key::ArrowUp) {
+                // Left, Right and M must not turn slides or open the drawer under the menu.
+                let swallowed = i.consume_key(none, egui::Key::ArrowLeft)
+                    | i.consume_key(none, egui::Key::ArrowRight)
+                    | i.consume_key(none, egui::Key::M);
+                if swallowed {
+                    Some(caption_menu::MenuKey::Swallow)
+                } else if i.consume_key(none, egui::Key::ArrowUp) {
                     Some(caption_menu::MenuKey::Up)
                 } else if i.consume_key(none, egui::Key::ArrowDown) {
                     Some(caption_menu::MenuKey::Down)

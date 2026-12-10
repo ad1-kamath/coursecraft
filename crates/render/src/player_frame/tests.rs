@@ -4249,6 +4249,25 @@ fn caption_menu_opens_by_click_picks_a_size_and_a_background_and_closes_outside(
 }
 
 #[test]
+fn an_open_caption_menu_holds_back_left_right_and_m() {
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let style = caption_style_button(&harness.frame).expect("Aa button");
+    harness.run(&player, click(style.center()));
+    assert!(harness.frame.caption_menu_open);
+    for k in [egui::Key::ArrowRight, egui::Key::ArrowLeft, egui::Key::M] {
+        let out = harness.run(&player, vec![key(k)]);
+        assert!(
+            !out.inputs.contains(&Input::Next) && !out.inputs.contains(&Input::Previous),
+            "{k:?} must not move slides under the menu"
+        );
+        assert!(!harness.frame.drawer_open(), "{k:?} must not open the drawer");
+        assert!(harness.frame.caption_menu_open, "{k:?} leaves the menu open");
+    }
+}
+
+#[test]
 fn caption_menu_is_keyboard_operable() {
     use coursecraft_course::CaptionSize;
     let (_course, player) = captions();

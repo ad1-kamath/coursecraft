@@ -1760,7 +1760,8 @@ pub(crate) fn should_hide_dom_overlays(
     frame: &PlayerFrame,
     ended: bool,
 ) -> bool {
-    frame.awaiting_start || ended || frame.drawer_open()
+    // The canvas-drawn caption menu reaches up over the slide, where a DOM video would cover it.
+    frame.awaiting_start || ended || frame.drawer_open() || frame.caption_menu_open()
 }
 
 #[cfg(test)]

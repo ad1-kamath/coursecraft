@@ -2861,11 +2861,16 @@ fn target_node(
                         .or_else(|| frame.strip_rect())
                         .unwrap_or(Rect::NOTHING),
                     AccessRole::Button,
-                    Some(format!(
-                        "{}, {}",
-                        course.chrome_string(frame.caption_prefs().size.label_key()),
-                        course.chrome_string(frame.caption_prefs().background.label_key()),
-                    )),
+                    Some(match frame.caption_menu_highlight_key() {
+                        // Open: announce the row the cursor is on, so a screen-reader
+                        // learner knows what Enter will pick.
+                        Some(key) => course.chrome_string(key).to_owned(),
+                        None => format!(
+                            "{}, {}",
+                            course.chrome_string(frame.caption_prefs().size.label_key()),
+                            course.chrome_string(frame.caption_prefs().background.label_key()),
+                        ),
+                    }),
                     None,
                     None,
                 ),
@@ -3080,7 +3085,8 @@ fn target_node(
                 options,
                 checked: None,
                 pressed,
-                expanded: None,
+                expanded: matches!(button, ChromeButton::CaptionStyle)
+                    .then(|| frame.caption_menu_open()),
                 hint,
                 parent: None,
                 labelled_by: None,

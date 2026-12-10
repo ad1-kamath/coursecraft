@@ -3426,3 +3426,51 @@ fn web_cursor_override_rides_a_stylesheet_custom_property() {
     assert_eq!(web_cursor_css(None), "");
     assert!(WEB_CURSOR_STYLE_RULE.contains("var(--cc-cursor)"));
 }
+
+#[test]
+fn an_open_caption_menu_hides_dom_overlays() {
+    use coursecraft_render::focus::{ChromeButton, ExternalFocus, FocusTarget};
+    let raw = r##"{
+      "schema_version": 1, "id": "c-cap", "title": "Cap",
+      "slide_size": { "w": 960, "h": 540 },
+      "scenes": [{ "id": "sc1", "title": "Scene", "slides": [{
+        "id": "s1", "title": "One", "duration_ms": 10000,
+        "objects": [{
+          "id": "a1", "name": "Audio",
+          "kind": { "type": "audio", "src": "a.wav", "autoplay": false, "captions": "a.vtt" },
+          "frame": { "x": 0.0, "y": 0.0, "w": 48.0, "h": 48.0 }
+        }]
+      }] }]
+    }"##;
+    let course: Course = serde_json::from_str(raw).expect("valid course");
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let mut frame = coursecraft_render::PlayerFrame::new();
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    let mut view = coursecraft_render::SlideView::new();
+    let mut run = |frame: &mut coursecraft_render::PlayerFrame| {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..Default::default()
+        };
+        let full = ctx.run_ui(raw, |ui| {
+            let _ = frame.show(ui, &player, &mut view, None);
+        });
+        full.drop_without_applying_deltas();
+    };
+    run(&mut frame);
+    run(&mut frame);
+    assert!(!crate::app::should_hide_dom_overlays(&player, &frame, false));
+    frame
+        .focus_mut()
+        .external(ExternalFocus::Activated(FocusTarget::Chrome(
+            ChromeButton::CaptionStyle,
+        )));
+    run(&mut frame);
+    assert!(frame.caption_menu_open(), "the Aa menu opened");
+    assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
+}

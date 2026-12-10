@@ -2474,6 +2474,9 @@ impl Preview {
                             self.lms_elapsed_ms,
                         );
                     }
+                    // A caption pick made in this frame reaches the DOM caption box now,
+                    // not one repaint later.
+                    self.media.set_caption_prefs(self.frame.caption_prefs());
                     self.media.layout_videos(&player, &self.view);
                     if player.take_preview_boundary() {
                         self.end_of_preview_popup = true;
