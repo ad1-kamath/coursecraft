@@ -281,3 +281,136 @@ fn a_bevel_on_a_fitted_picture_is_bounded_by_the_picture_not_its_frame() {
         "the centre stays clean: {a:?} {b:?}"
     );
 }
+
+/// Render `c` through the paint path with `profile`'s paint quality (as the editor and the
+/// player set it).
+fn render_with_profile(c: &Course, profile: &crate::design::PerfProfile) -> RgbaImage {
+    use crate::compose::compose;
+    use crate::layout::SlideTransform;
+    use crate::offscreen::render_ui;
+    use crate::paint::{Highlight, paint};
+    use coursecraft_logic::{Input, Player};
+    use egui::{Rect, pos2, vec2};
+
+    let play = c.for_play();
+    let mut player = Player::new(&play).expect("player");
+    player.handle(&Input::Start);
+    let items = compose(&player);
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
+    let transform = SlideTransform::fit(screen, c.slide_size).expect("fit");
+    let mut cache = crate::media::MediaCache::new();
+    render_ui(
+        1280,
+        720,
+        1.0,
+        |ctx| {
+            crate::design::set_render_profile(ctx, profile);
+        },
+        |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            paint(
+                &painter,
+                &transform,
+                &items,
+                Highlight::default(),
+                Some((&mut cache, &Red as &dyn MediaSource)),
+                Some(&c.theme),
+                Some(c.slide_background(c.slide("slide1").expect("slide"))),
+            );
+        },
+    )
+    .expect("render")
+}
+
+#[test]
+fn lite_mode_draws_a_3d_object_flat() {
+    use crate::design::{PerfProfile, PerformanceMode};
+    let lite = PerfProfile::for_editor(PerformanceMode::Lite, false, false, 1, 0);
+    assert!(!lite.projected_3d);
+    let standard = PerfProfile::for_editor(PerformanceMode::Standard, false, false, 1, 0);
+    assert!(standard.projected_3d);
+    for kind in [shape(), picture(), button()] {
+        let effect = json!({ "rot_y": 60 });
+        let flat = render_with_profile(&course(&kind, &Value::Null), &lite);
+        let tilted_lite = render_with_profile(&course(&kind, &effect), &lite);
+        assert_eq!(flat.pixels, tilted_lite.pixels, "Lite stays flat: {kind}");
+        let tilted = render_with_profile(&course(&kind, &effect), &standard);
+        assert_ne!(flat.pixels, tilted.pixels, "Standard projects: {kind}");
+    }
+}
+
+#[test]
+fn a_rotated_or_flipped_3d_object_still_draws_its_effect() {
+    let effect = json!({ "rot_y": 50, "depth": 30, "perspective": 40 });
+    for (field, value) in [
+        ("rotation", json!(30)),
+        ("flip_h", json!(true)),
+        ("flip_v", json!(true)),
+    ] {
+        let build = |with_effect: bool| {
+            let mut kind = shape();
+            if with_effect {
+                kind["effect_3d"] = effect.clone();
+            }
+            let json = json!({
+                "schema_version": 1, "id": "e3", "title": "3-D",
+                "slide_size": { "w": 1280, "h": 720 },
+                "scenes": [{ "id": "s1", "title": "Scene", "slides": [{
+                    "id": "slide1", "title": "Slide", "background": "#FFFFFF",
+                    "duration_ms": 3000,
+                    "objects": [{
+                        "id": "obj", "kind": kind, field: value,
+                        "frame": { "x": 100, "y": 100, "w": 200, "h": 100 }
+                    }]
+                }] }]
+            });
+            Course::from_json(&json.to_string()).expect("valid course")
+        };
+        let flat = render(&build(false));
+        let deep = render(&build(true));
+        assert_ne!(flat.pixels, deep.pixels, "{field}: the effect shows");
+        assert!(
+            deep.pixels.chunks(4).any(|p| p[0] > 150 && p[1] < 100),
+            "{field}: the object is drawn"
+        );
+    }
+}
+
+#[test]
+fn a_3d_object_in_an_animated_group_draws() {
+    let build = |with_effect: bool| {
+        let mut kind = shape();
+        if with_effect {
+            kind["effect_3d"] = json!({ "rot_y": 50, "depth": 20 });
+        }
+        let json = json!({
+            "schema_version": 1, "id": "e3", "title": "3-D",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{ "id": "s1", "title": "Scene", "slides": [{
+                "id": "slide1", "title": "Slide", "background": "#FFFFFF", "duration_ms": 3000,
+                "groups": [{ "id": "g1",
+                    "entrance": { "effect": { "type": "zoom" }, "duration_ms": 1000,
+                                  "easing": "linear" } }],
+                "objects": [
+                    { "id": "a", "group": "g1", "kind": kind,
+                      "frame": { "x": 200, "y": 260, "w": 200, "h": 200 } },
+                    { "id": "b", "group": "g1", "kind": shape(),
+                      "frame": { "x": 600, "y": 260, "w": 200, "h": 200 } }
+                ]
+            }] }]
+        });
+        Course::from_json(&json.to_string()).expect("valid course")
+    };
+    let opts = RenderOptions {
+        width: 1280,
+        mode: RenderMode::Player,
+        layers: Vec::new(),
+        at_ms: Some(500),
+    };
+    let flat = render_slide_rgba(&build(false), "slide1", &opts, &Red).expect("flat");
+    let deep = render_slide_rgba(&build(true), "slide1", &opts, &Red).expect("deep");
+    assert_ne!(flat.pixels, deep.pixels, "the grouped object is projected");
+    let reddish = |img: &RgbaImage| img.pixels.chunks(4).filter(|p| i32::from(p[0]) > i32::from(p[1]) + 30).count();
+    assert!(reddish(&flat) > 100, "the group draws at all: {}", reddish(&flat));
+    assert!(reddish(&deep) > 100, "the projected object draws: {}", reddish(&deep));
+}

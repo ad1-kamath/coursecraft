@@ -106,21 +106,34 @@ fn the_ribbon_menu_shares_its_pick_across_a_shape_and_a_text_box() {
     h.editor.selection.set_many(["box", "txt"]);
     h.editor.ui.ribbon.tab = "drawing_format";
     frames(&mut h, 3);
-    // A shadow reaches both objects; the effects that need a shape go to the shape only.
-    h.editor.run(
-        "object.set_shadow",
-        serde_json::json!({
-            "slide": "sl1", "objects": ["box", "txt"],
-            "shadow": { "color": "#00000066", "offset_x": 0, "offset_y": 4, "blur": 12 }
-        }),
-    );
-    h.editor.run(
-        "object.set_effects",
-        serde_json::json!({ "slide": "sl1", "objects": ["box"], "soft_edge": 10 }),
-    );
-    assert_eq!(effects(&h).1, Some(10.0));
+    // A shadow reaches both objects, through the menu itself.
+    let button = h.find_text("Shape Effect").expect("Shape Effect button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let entry = h.find_text("Shadow").expect("Shadow entry");
+    h.click_at(entry);
+    frames(&mut h, 2);
+    let soft = h.find_text("Soft").expect("Soft preset");
+    h.click_at(soft);
+    frames(&mut h, 2);
+    // Soft Edges need a shape: only the shape takes it.
+    let button = h.find_text("Shape Effect").expect("Shape Effect button");
+    h.click_at(button);
+    frames(&mut h, 2);
+    let entry = h.find_text("Soft Edges").expect("Soft Edges entry");
+    h.click_at(entry);
+    frames(&mut h, 2);
+    let preset = h.find_text("Soft edge 20 px").expect("preset");
+    h.click_at(preset);
+    frames(&mut h, 2);
+    assert_eq!(effects(&h).1, Some(20.0));
     let slide = h.editor.session.course.slide("sl1").expect("slide");
+    assert!(slide.object("box").expect("box").0.shadow.is_some());
     assert!(slide.object("txt").expect("txt").0.shadow.is_some());
+    assert!(matches!(
+        slide.object("txt").expect("txt").0.kind,
+        ObjectKind::Text { .. }
+    ));
 }
 
 #[test]

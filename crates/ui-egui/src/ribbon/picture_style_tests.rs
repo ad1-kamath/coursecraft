@@ -300,10 +300,18 @@ fn reset_picture_also_clears_reflection_and_soft_edge() {
     h.editor.run(
         "image.set_style",
         serde_json::json!({ "slide": "sl1", "object": "pic",
-            "reflection": { "size": 0.5 }, "soft_edge": 9 }),
+            "reflection": { "size": 0.5 }, "soft_edge": 9,
+            "effect_3d": { "rot_x": 20, "depth": 10 } }),
     );
     select(&mut h, "pic");
     let before = h.editor.session.course.clone();
+    assert!(
+        matches!(
+            &before.slide("sl1").expect("slide").object("pic").expect("pic").0.kind,
+            ObjectKind::Image { effect_3d: Some(_), .. }
+        ),
+        "the 3-D look is set before the reset"
+    );
     super::contextual::run(&mut h.editor, ContextOp::ResetPicture, &mut Vec::new());
     let slide = h.editor.session.course.slide("sl1").expect("slide");
     assert!(matches!(
