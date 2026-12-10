@@ -3603,7 +3603,9 @@ fn existing_example_round_trips_without_master_or_template_keys() {
 }
 
 fn shape_with_outline_and_text() -> crate::ObjectKind {
-    crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    crate::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: crate::ShapeKind::Rectangle,
         fill: crate::Color("#00000000".to_owned()),
         fill_style: None,
@@ -3690,7 +3692,9 @@ fn shape_outline_and_text_round_trip() {
 
 #[test]
 fn a_plain_shape_omits_the_new_fields_and_stays_byte_identical() {
-    let plain = crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    let plain = crate::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: crate::ShapeKind::Ellipse,
         fill: crate::Color("#D0D7DE".to_owned()),
         fill_style: None,
@@ -3706,7 +3710,9 @@ fn a_plain_shape_omits_the_new_fields_and_stays_byte_identical() {
 
 #[test]
 fn shape_adjust_round_trips_and_clamps_per_kind() {
-    let mut kind = crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    let mut kind = crate::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: crate::ShapeKind::RoundedRectangle,
         fill: crate::Color("#D0D7DE".to_owned()),
         fill_style: None,
@@ -3774,7 +3780,9 @@ fn invalid_outline_and_shape_text_are_rejected() {
     });
     assert!(errors(&c).iter().any(|e| e.contains("outline width")));
 
-    c.scenes[0].slides[0].objects.last_mut().unwrap().kind = crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    c.scenes[0].slides[0].objects.last_mut().unwrap().kind = crate::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: crate::ShapeKind::LineHorizontal,
         fill: crate::Color("#00000000".to_owned()),
         fill_style: None,
@@ -4003,7 +4011,9 @@ fn opacity_and_effects_round_trip_and_old_files_omit_them() {
     assert!(!saved.contains("\"fill_style\""));
     assert_eq!(Course::from_json(&saved).unwrap(), old);
 
-    let mut course = course_with_media(crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    let mut course = course_with_media(crate::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: crate::ShapeKind::Ellipse,
         fill: crate::Color("#112233".into()),
         fill_style: Some(crate::FillStyle::Linear {
@@ -4047,7 +4057,9 @@ fn opacity_and_effects_round_trip_and_old_files_omit_them() {
 
 #[test]
 fn opacity_effects_and_gradient_stops_are_repaired_on_load() {
-    let mut course = course_with_media(crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    let mut course = course_with_media(crate::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: crate::ShapeKind::Rectangle,
         fill: crate::Color("#000000".into()),
         fill_style: Some(crate::FillStyle::Linear {
@@ -6645,7 +6657,9 @@ fn off_slide_object_warnings_cover_base_layer_master_and_exclusions() {
         let mut obj = template.clone();
         obj.id = id.to_owned();
         obj.name = id.to_owned();
-        obj.kind = ObjectKind::Shape { reflection: None, soft_edge: None, 
+        obj.kind = ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: ShapeKind::Rectangle,
             fill: Color("#2F6FEB".to_owned()),
             fill_style: None,
@@ -8389,7 +8403,9 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
     let master = with_master(&mut c, "m1");
     master.objects.push(make_obj(
         "m-rect",
-        crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+        crate::ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: crate::ShapeKind::Rectangle,
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
@@ -8565,7 +8581,9 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         let slide = &mut c.scenes[0].slides[0];
         let mut obj = make_obj(
             "bad-drag",
-            crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+            crate::ObjectKind::Shape {
+                reflection: None,
+                soft_edge: None,
                 shape: crate::ShapeKind::Rectangle,
                 fill: crate::Color("#2F6FEB".into()),
                 fill_style: None,
@@ -8639,7 +8657,9 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         let slide = &mut c.scenes[0].slides[0];
         slide.objects.push(make_obj(
             "dd-item",
-            crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+            crate::ObjectKind::Shape {
+                reflection: None,
+                soft_edge: None,
                 shape: crate::ShapeKind::Rectangle,
                 fill: crate::Color("#2F6FEB".into()),
                 fill_style: None,
@@ -8651,7 +8671,9 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         ));
         slide.objects.push(make_obj(
             "dd-target",
-            crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+            crate::ObjectKind::Shape {
+                reflection: None,
+                soft_edge: None,
                 shape: crate::ShapeKind::Rectangle,
                 fill: crate::Color("#CCCCCC".into()),
                 fill_style: None,
@@ -8685,7 +8707,9 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
     {
         let mut c = Course::from_json(HELLO).expect("hello");
         let slide = &mut c.scenes[0].slides[0];
-        let rect_kind = || crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+        let rect_kind = || crate::ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: crate::ShapeKind::Rectangle,
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
@@ -8795,7 +8819,9 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
 
     let mut shape_obj = make_obj(
         "btn-bg",
-        crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+        crate::ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: crate::ShapeKind::RoundedRectangle,
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
@@ -8872,7 +8898,9 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     );
     let button_obj = make_obj(
         "btn-sub",
-        crate::ObjectKind::Button { reflection: None, soft_edge: None, 
+        crate::ObjectKind::Button {
+            reflection: None,
+            soft_edge: None,
             icon: None,
             label: "Go".into(),
             fill: crate::Color("#2F6FEB".into()),
@@ -8915,7 +8943,9 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     .expect("layer");
     let mut layer_shape = make_obj(
         "l-bg",
-        crate::ObjectKind::Shape { reflection: None, soft_edge: None, 
+        crate::ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: crate::ShapeKind::Rectangle,
             fill: crate::Color("#1F1F1F".into()),
             fill_style: None,

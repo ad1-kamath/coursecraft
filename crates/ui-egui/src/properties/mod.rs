@@ -5328,6 +5328,7 @@ fn show_object_properties(
             outline,
             text,
             adjust,
+            ..
         } => {
             let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
             let kind_with = |shape: ShapeKind, fill: &str| -> Json {
@@ -6739,6 +6740,29 @@ fn show_object_properties(
         effects_hidden_reason(obj, state_ctx_ref),
         actions_to_run,
     );
+    // A shape's or button's reflection and soft edge are not part of a state.
+    if state_ctx_ref.is_none()
+        && let ObjectKind::Shape {
+            reflection,
+            soft_edge,
+            ..
+        }
+        | ObjectKind::Button {
+            reflection,
+            soft_edge,
+            ..
+        } = &obj.kind
+    {
+        crate::picture_style::effect_rows(
+            ui,
+            &slide.id,
+            &obj.id,
+            reflection.as_ref(),
+            *soft_edge,
+            "object.set_effects",
+            actions_to_run,
+        );
+    }
 
     show_drag_controls(ui, props, slide, obj, actions_to_run);
 

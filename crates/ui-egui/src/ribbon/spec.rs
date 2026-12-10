@@ -656,6 +656,8 @@ pub enum UiMenu {
     PictureBorder,
     /// Picture Tools › Picture Effects ▾.
     PictureEffects,
+    /// Drawing Tools and Button Tools › Shape Effects ▾.
+    ShapeEffects,
     /// Shape Format › Change Shape ▾.
     ChangeShape,
     /// Video Tools › Show Video ▾.
@@ -1159,12 +1161,13 @@ const HOME_SLIDE: &[Group] = &[
                 Small,
                 SHAPE_OUTLINE,
             ),
-            item(
+            split(
                 "drawing.effect",
                 "Shape Effect",
                 Icon::Sparkle,
-                Small,
+                SmallSplit,
                 SHAPE_EFFECT,
+                Menu::Ui(UiMenu::ShapeEffects),
             ),
         ],
     },
@@ -2851,12 +2854,13 @@ const DRAWING_FORMAT: &[Group] = &[
                 Small,
                 SHAPE_OUTLINE,
             ),
-            item(
+            split(
                 "drawing_fmt.effect",
                 "Shape Effect",
                 Icon::Sparkle,
-                Small,
+                SmallSplit,
                 SHAPE_EFFECT,
+                Menu::Ui(UiMenu::ShapeEffects),
             ),
         ],
     },
@@ -2944,12 +2948,13 @@ const BUTTON_FORMAT: &[Group] = &[
                 Small,
                 NotYet("button borders"),
             ),
-            item(
+            split(
                 "button_fmt.effects",
                 "Button Effects",
                 Icon::Sparkle,
-                Small,
+                SmallSplit,
                 SHAPE_EFFECT,
+                Menu::Ui(UiMenu::ShapeEffects),
             ),
         ],
     },

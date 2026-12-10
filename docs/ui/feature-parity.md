@@ -16,7 +16,7 @@
 | Project and file | 11 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 22 | 3 | 0 | 0 |
-| Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
+| Shapes, pictures and buttons | 29 | 1 | 1 | 0 |
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 19 | 3 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **216** | **24** | **5** | **12** |
+| **Total** | **217** | **23** | **5** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -124,9 +124,9 @@ Counted from the tables below; recount when a row changes.
 | Recolour | `image.set_style` `{adjust.recolor}` for photos (greyscale, sepia, faded, duotone); `course.recolor` for SVG and icons | ✅ photos and vectors | — |
 | Reset picture | Picture Tools › Reset Picture clears the crop, the size, adjustments, reflection, soft edges and designer frames | ✅ | — |
 | Picture effects | Picture Tools › Picture Effects: shadow, glow, reflection and soft edge presets (`image.set_style`) | ✅ | — |
-| Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, Effects open Shape Style; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; no button border yet | 🟡 | M40 |
+| Button styles, fill, border, effects | Button Tools › Format: Button Fill opens the Format inspector, Button Effects ▾ has shadow, glow, reflection and soft edge presets; button text formatting (font, size, colour, alignment, wrap, direction, insets) in ribbon, Text panel, and Format inspector; no button border yet | 🟡 | M40 |
 | On Click on a button | trigger editor with the click event and selected button pre-filled | ✅ | — |
-| Reflection, soft edges | Pictures: Picture Tools › Picture Effects and the Format inspector (`image.set_style` `{reflection, soft_edge}`); shapes: not yet | 🟡 shapes | M40 |
+| Reflection, soft edges | Pictures: Picture Tools › Picture Effects and the Format inspector (`image.set_style` `{reflection, soft_edge}`); shapes and buttons: Drawing Tools and Button Tools › Shape Effects ▾ and the Format inspector's Effects rows (`object.set_effects`); the fill is feathered and mirrored, the outline and text are drawn as set | ✅ | M88 |
 | Change shape (keep format) | Shape Format › Change Shape (`shape.change_kind`) | ✅ | — |
 | Size and Position dialog | the Size and Position panel (`size_panel.rs`): width and height with an aspect lock, scale % (pictures from their original size), Reset to original size for pictures, rotation, flips, position from the top left or the centre, lock | ✅ | — |
 | Brightness, contrast | Picture Tools › Brightness, Contrast and the Format inspector (`image.set_style`, `docs/spec/course-model.md` › Picture adjustments) | ✅ | — |

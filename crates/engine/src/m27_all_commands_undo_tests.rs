@@ -107,7 +107,9 @@ fn plain_run(text: &str) -> coursecraft_course::TextRun {
 fn make_shape_obj(id: &str, x: f32, y: f32, w: f32, h: f32, fill: &str) -> Object {
     base_object(
         id,
-        ObjectKind::Shape { reflection: None, soft_edge: None, 
+        ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: coursecraft_course::ShapeKind::Rectangle,
             fill: Color(fill.into()),
             fill_style: None,
@@ -592,7 +594,9 @@ fn fixture_session() -> Session {
 
     let obj_icon_btn = base_object(
         "obj_icon_btn",
-        ObjectKind::Button { reflection: None, soft_edge: None, 
+        ObjectKind::Button {
+            reflection: None,
+            soft_edge: None,
             label: "Next".into(),
             fill: coursecraft_course::Color("#2E6F9E".into()),
             fill_style: None,

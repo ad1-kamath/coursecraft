@@ -3187,7 +3187,9 @@ mod tests {
             button_set: None,
             id: id.to_owned(),
             name: format!("Obj {id}"),
-            kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+            kind: ObjectKind::Shape {
+                reflection: None,
+                soft_edge: None,
                 shape: ShapeKind::Rectangle,
                 fill: Color("#2F6FEB".to_owned()),
                 fill_style: None,

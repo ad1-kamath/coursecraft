@@ -246,6 +246,8 @@ fn shape_text_font_size_and_spacing_drag_updates_course() {
     let mut badge = course.scenes[0].slides[0].objects[0].clone();
     badge.id = "badge".into();
     badge.kind = ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: coursecraft_course::ShapeKind::Rectangle,
         fill: coursecraft_course::Color("#2F6FEB".into()),
         fill_style: None,

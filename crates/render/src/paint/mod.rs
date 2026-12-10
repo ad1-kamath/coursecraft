@@ -395,17 +395,19 @@ fn effect_margin(item: &DrawItem, scale: f32) -> f32 {
             ..
         }
         | Visual::Shape {
-            fx: crate::compose::ObjectFx {
-                reflection: Some(r),
-                ..
-            },
+            fx:
+                crate::compose::ObjectFx {
+                    reflection: Some(r),
+                    ..
+                },
             ..
         }
         | Visual::Button {
-            fx: crate::compose::ObjectFx {
-                reflection: Some(r),
-                ..
-            },
+            fx:
+                crate::compose::ObjectFx {
+                    reflection: Some(r),
+                    ..
+                },
             ..
         } => (r.gap + r.size * item.rect.height()).max(0.0) * scale,
         _ => 0.0,

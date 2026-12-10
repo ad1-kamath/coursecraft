@@ -221,7 +221,9 @@ fn shape_object(id: &str, kind: ShapeKind, frame: ModelRect) -> Object {
         button_set: None,
         id: id.to_owned(),
         name: shape_label(kind).to_owned(),
-        kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+        kind: ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: kind,
             fill: Color("#D0D7DE".to_owned()),
             fill_style: None,
@@ -276,7 +278,9 @@ fn shape_with_text(
         button_set: None,
         id: id.to_owned(),
         name: text.to_owned(),
-        kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+        kind: ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: kind,
             fill,
             fill_style: None,
@@ -872,7 +876,9 @@ fn draw_slide(text_color: Color) -> Slide {
             button_set: None,
             id: id.to_owned(),
             name: label.to_owned(),
-            kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+            kind: ObjectKind::Shape {
+                reflection: None,
+                soft_edge: None,
                 shape: ShapeKind::Rectangle,
                 fill: Color("#D9D9D9".to_owned()),
                 fill_style: None,
@@ -1114,7 +1120,9 @@ fn no_fill_is_a_transparent_colour() {
         button_set: None,
         id: "shape".to_owned(),
         name: String::new(),
-        kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+        kind: ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: ShapeKind::Ellipse,
             fill: Color("#00000000".to_owned()),
             fill_style: None,

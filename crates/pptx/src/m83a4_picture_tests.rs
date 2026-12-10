@@ -413,3 +413,67 @@ fn scene3d_and_sp3d_add_one_import_report_row() {
         assert_eq!(items[0].note, "3D picture effect left out");
     }
 }
+
+/// M88 T4: `a:softEdge` and `a:reflection` on a shape reach the shape, capped.
+#[test]
+fn shape_soft_edge_and_reflection_import_and_cap_hostile_values() {
+    let shape = |id: u32, effects: &str| {
+        format!(
+            r#"<p:sp>
+  <p:nvSpPr><p:cNvPr id="{id}" name="Box {id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+  <p:spPr>
+    <a:xfrm><a:off x="914400" y="914400"/><a:ext cx="1828800" cy="914400"/></a:xfrm>
+    <a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>
+    <a:solidFill><a:srgbClr val="336699"/></a:solidFill>
+    {effects}
+  </p:spPr>
+</p:sp>"#
+        )
+    };
+    let normal = shape(
+        2,
+        r#"<a:effectLst>
+  <a:softEdge rad="127000"/>
+  <a:reflection blurRad="63500" stA="60000" endPos="45000" dist="38100"/>
+</a:effectLst>"#,
+    );
+    let hostile = shape(
+        3,
+        r#"<a:effectLst>
+  <a:softEdge rad="99999999999"/>
+  <a:reflection blurRad="99999999999" stA="999999" endPos="999999" dist="99999999999"/>
+</a:effectLst>"#,
+    );
+    let plain = shape(4, "");
+    let slide = slide_with_pics(&format!("{normal}{hostile}{plain}"));
+    let bytes = build_pptx(
+        &[&slide],
+        &[(
+            "ppt/slides/_rels/slide1.xml.rels",
+            pic_rels(false).as_bytes(),
+        )],
+    );
+    let imported = import_pptx(&bytes, "Shape effects").unwrap();
+    assert_no_validation_errors(&imported.course);
+    let objects = &imported.course.scenes[0].slides[0].objects;
+    assert_eq!(objects.len(), 3);
+    let effects = |i: usize| match &objects[i].kind {
+        ObjectKind::Shape {
+            soft_edge,
+            reflection,
+            ..
+        } => (*soft_edge, reflection.clone()),
+        other => panic!("expected shape, got {other:?}"),
+    };
+    let (soft, reflection) = effects(0);
+    assert!(soft.is_some_and(|w| w > 0.0 && w <= MAX_SOFT_EDGE));
+    let r = reflection.expect("reflection");
+    assert!((r.size - 0.45).abs() < 1e-4 && (r.opacity - 0.60).abs() < 1e-4);
+    assert!(r.gap > 0.0 && r.blur > 0.0);
+    let (soft, reflection) = effects(1);
+    assert!((soft.expect("capped") - MAX_SOFT_EDGE).abs() < 1e-4);
+    let r = reflection.expect("capped reflection");
+    assert!((r.gap - MAX_REFLECTION_GAP).abs() < 1e-4);
+    assert!((r.blur - MAX_REFLECTION_BLUR).abs() < 1e-4);
+    assert_eq!(effects(2), (None, None));
+}

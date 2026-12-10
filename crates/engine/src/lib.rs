@@ -1004,8 +1004,6 @@ mod m77_question_layout_tests;
 #[cfg(test)]
 mod m83_frame_tests;
 #[cfg(test)]
-mod m88_shape_effects_tests;
-#[cfg(test)]
 mod m83_picture_effects_tests;
 #[cfg(test)]
 mod m83_picture_style_tests;
@@ -1021,6 +1019,8 @@ mod m85_media_edit_tests;
 mod m85_video_window_tests;
 #[cfg(test)]
 mod m88_layout_tests;
+#[cfg(test)]
+mod m88_shape_effects_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]

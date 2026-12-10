@@ -37,7 +37,15 @@ fn session() -> Session {
 }
 
 fn effects(s: &Session, id: &str) -> (Option<Reflection>, Option<f32>) {
-    match &s.course.slide("slide1").expect("s").object(id).expect("o").0.kind {
+    match &s
+        .course
+        .slide("slide1")
+        .expect("s")
+        .object(id)
+        .expect("o")
+        .0
+        .kind
+    {
         ObjectKind::Shape {
             reflection,
             soft_edge,
@@ -133,8 +141,11 @@ fn pictures_and_other_kinds_are_refused_and_nothing_changes() {
     }
     assert_eq!(s.course, before);
     assert!(
-        s.execute("object.set_effects", &json!({ "slide": "slide1", "object": "box" }))
-            .is_err()
+        s.execute(
+            "object.set_effects",
+            &json!({ "slide": "slide1", "object": "box" })
+        )
+        .is_err()
     );
 }
 

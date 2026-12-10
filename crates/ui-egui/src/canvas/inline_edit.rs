@@ -551,6 +551,8 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
             outline,
             text,
             adjust,
+            reflection,
+            soft_edge,
         } if coursecraft_course::shape_allows_text(*shape) => {
             let shape_text = match text {
                 Some(text) => {
@@ -604,6 +606,8 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
                 outline: outline.clone(),
                 text: Some(shape_text),
                 adjust: adjust.clone(),
+                reflection: reflection.clone(),
+                soft_edge: *soft_edge,
             };
             if let Ok(kind) = serde_json::to_value(kind) {
                 editor.run(

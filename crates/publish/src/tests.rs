@@ -2284,7 +2284,9 @@ fn a_picture_shape_fill_is_packaged_as_media() {
         button_set: None,
         id: "shape1".into(),
         name: "Photo shape".into(),
-        kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+        kind: ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: coursecraft_course::ShapeKind::Ellipse,
             fill: coursecraft_course::Color("#D9D9D9".into()),
             fill_style: Some(coursecraft_course::FillStyle::Picture {
@@ -4935,7 +4937,9 @@ fn m66_publish_collects_button_only_font_face() {
             button_set: None,
             id: "b1".into(),
             name: "Button".into(),
-            kind: coursecraft_course::ObjectKind::Button { reflection: None, soft_edge: None, 
+            kind: coursecraft_course::ObjectKind::Button {
+                reflection: None,
+                soft_edge: None,
                 icon: None,
                 label: "Go".into(),
                 fill: coursecraft_course::Color("#2F6FEB".into()),

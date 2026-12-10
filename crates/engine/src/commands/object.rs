@@ -3614,8 +3614,10 @@ pub(super) fn object_set_effects(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let ids = object_or_objects_param(C, p)?;
     let params = obj(C, p)?;
-    let (set_reflection, set_soft_edge) =
-        (params.contains_key("reflection"), params.contains_key("soft_edge"));
+    let (set_reflection, set_soft_edge) = (
+        params.contains_key("reflection"),
+        params.contains_key("soft_edge"),
+    );
     if !(set_reflection || set_soft_edge) {
         return Err(bad(C, "give at least one of `reflection`, `soft_edge`"));
     }
@@ -3639,10 +3641,7 @@ pub(super) fn object_set_effects(s: &mut Session, p: &Json) -> Result<Json> {
                     ));
                 }
                 _ => {
-                    return Err(bad(
-                        C,
-                        format!("object {id:?} is not a shape or a button"),
-                    ));
+                    return Err(bad(C, format!("object {id:?} is not a shape or a button")));
                 }
             }
         }

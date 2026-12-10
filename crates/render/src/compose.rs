@@ -388,7 +388,10 @@ pub struct ObjectFx {
 impl ObjectFx {
     /// Resolve the model values, dropping non-positive soft edges.
     #[must_use]
-    pub fn new(reflection: Option<&coursecraft_course::Reflection>, soft_edge: Option<f32>) -> Self {
+    pub fn new(
+        reflection: Option<&coursecraft_course::Reflection>,
+        soft_edge: Option<f32>,
+    ) -> Self {
         Self {
             reflection: reflection.map(coursecraft_course::Reflection::sanitised),
             soft_edge: soft_edge
@@ -2968,7 +2971,8 @@ fn compose_state_extra(
                 theme,
                 (default_txt_color, default_btn_color),
             );
-            Visual::Shape { fx: Default::default(), 
+            Visual::Shape {
+                fx: Default::default(),
                 shape: *shape,
                 adjust: adjust.clone(),
                 fill: resolved_fill,
@@ -4767,7 +4771,8 @@ fn compose_inner(
             let pill = DrawItem {
                 hit: Hit::None,
                 rect: label.rect.expand2(LABEL_PAD),
-                visual: Visual::Shape { fx: Default::default(), 
+                visual: Visual::Shape {
+                    fx: Default::default(),
                     shape: coursecraft_course::ShapeKind::RoundedRectangle,
                     adjust: Vec::new(),
                     fill: egui::Color32::from_rgba_unmultiplied(255, 255, 255, 217),
@@ -5320,7 +5325,8 @@ fn background_item_with_master(
         &mut items,
         Hit::None,
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(slide_w, slide_h)),
-        Visual::Shape { fx: Default::default(), 
+        Visual::Shape {
+            fx: Default::default(),
             shape: coursecraft_course::ShapeKind::Rectangle,
             adjust: Vec::new(),
             fill: egui::Color32::TRANSPARENT,

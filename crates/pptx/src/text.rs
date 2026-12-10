@@ -50,6 +50,10 @@ pub(crate) struct ExtractedShape {
     pub(crate) is_custom: bool,
     pub(crate) shadow: Option<Shadow>,
     pub(crate) glow: Option<Glow>,
+    /// `a:effectLst/a:softEdge` in slide pixels.
+    pub(crate) soft_edge: Option<f32>,
+    /// `a:effectLst/a:reflection`.
+    pub(crate) reflection: Option<coursecraft_course::Reflection>,
 }
 
 /// Extract notes body text from a notes slide XML document.

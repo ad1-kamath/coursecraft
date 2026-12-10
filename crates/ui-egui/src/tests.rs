@@ -2769,6 +2769,8 @@ fn describe_covers_all_action_and_event_variants() {
                 id: "btn-start".to_owned(),
                 name: String::new(),
                 kind: ObjectKind::Button {
+                    reflection: None,
+                    soft_edge: None,
                     icon: None,
                     label: "Start".to_owned(),
                     fill: coursecraft_course::Color("#2F6FEB".to_owned()),
@@ -15793,6 +15795,13 @@ fn inspector_draggable_toggle_writes_the_command_and_undoes() {
         .and_then(|(object, _)| object.drag.clone())
         .expect("drag enabled");
     assert!(drag.snap && drag.return_on_miss);
+    for _ in 0..8 {
+        if harness.find_text("Return on miss").is_some() {
+            break;
+        }
+        harness.scroll_over(panel.center(), -120.0);
+        harness.idle_frame();
+    }
     assert!(harness.find_text("Snap to center").is_some());
     assert!(harness.find_text("Return on miss").is_some());
 

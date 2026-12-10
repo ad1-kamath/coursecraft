@@ -399,7 +399,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
 }
 
 /// Shadow presets: name, colour, offset x, offset y, blur.
-const SHADOWS: [(&str, &str, f32, f32, f32); 4] = [
+pub(crate) const SHADOWS: [(&str, &str, f32, f32, f32); 4] = [
     ("Soft", "#00000066", 0.0, 4.0, 12.0),
     ("Lifted", "#00000055", 0.0, 12.0, 24.0),
     ("Hard", "#00000080", 6.0, 6.0, 0.0),
@@ -407,14 +407,14 @@ const SHADOWS: [(&str, &str, f32, f32, f32); 4] = [
 ];
 
 /// Glow sizes: name and radius in slide pixels.
-const GLOWS: [(&str, f32); 3] = [
+pub(crate) const GLOWS: [(&str, f32); 3] = [
     ("Small glow", 6.0),
     ("Medium glow", 12.0),
     ("Large glow", 24.0),
 ];
 
 /// Reflection presets: name, size (fraction of the height), opacity, gap, blur.
-const REFLECTIONS: [(&str, f32, f32, f32, f32); 5] = [
+pub(crate) const REFLECTIONS: [(&str, f32, f32, f32, f32); 5] = [
     ("Faint reflection", 0.3, 0.35, 0.0, 0.0),
     ("Short reflection", 0.4, 0.55, 0.0, 0.0),
     ("Half reflection", 0.5, 0.5, 0.0, 2.0),
@@ -423,7 +423,7 @@ const REFLECTIONS: [(&str, f32, f32, f32, f32); 5] = [
 ];
 
 /// Soft edge presets: name and feather width in slide pixels.
-const SOFT_EDGES: [(&str, f32); 5] = [
+pub(crate) const SOFT_EDGES: [(&str, f32); 5] = [
     ("Soft edge 4 px", 4.0),
     ("Soft edge 10 px", 10.0),
     ("Soft edge 20 px", 20.0),
@@ -530,14 +530,16 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     options_entry(editor, ui);
 }
 
-/// The Format inspector's reflection and soft edge rows. Each committed edit is one
-/// `image.set_style`; turning the reflection on starts from the "Half reflection" values.
+/// The Format inspector's reflection and soft edge rows. Each committed edit is one `command`
+/// (`image.set_style` for pictures, `object.set_effects` for shapes and buttons); turning the
+/// reflection on starts from the "Half reflection" values.
 pub(crate) fn effect_rows(
     ui: &mut Ui,
     slide: &str,
     object: &str,
     reflection: Option<&Reflection>,
     soft_edge: Option<f32>,
+    command: &'static str,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     use crate::properties::inspector_row;
@@ -548,10 +550,10 @@ pub(crate) fn effect_rows(
                 map.insert(key.clone(), value.clone());
             }
         }
-        actions.push(("image.set_style", params));
+        actions.push((command, params));
     };
     inspector_row(ui, tl!("Soft edge"), |ui| {
-        let id = egui::Id::unique(("picture_soft_edge", object));
+        let id = egui::Id::unique((command, "soft_edge", object));
         if let Some(width) = crate::grid_panel::committed_number(
             ui,
             id,
@@ -622,7 +624,7 @@ pub(crate) fn effect_rows(
     ];
     for (label, key, value, lo, hi, unit, divisor) in rows {
         inspector_row(ui, tl!(label), |ui| {
-            let id = egui::Id::unique(("picture_reflection", object, key));
+            let id = egui::Id::unique((command, "reflection", object, key));
             if let Some(entered) = crate::grid_panel::committed_number(ui, id, value, lo..=hi, unit)
             {
                 let mut next = current.clone();

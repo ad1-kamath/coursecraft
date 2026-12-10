@@ -56,7 +56,7 @@ Modes replace the tab strip:
 | Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Shape Style panel, which sets fill, outline and effects |
 | | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
 | | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens the Shape Style panel at Outline |
-| | Shape Effect | SS | `object.set_shadow`, `object.set_glow` | 🟡 | opens the Shape Style panel; ▸ Shadow ✅, Glow ✅, Reflection ⛔, Soft Edges ⛔ |
+| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge}` | ✅ | the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets) and Soft Edges (five widths) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… opens the Shape Style panel, where the Format inspector's Effects section has the exact values |
 | Arrange and Align | Arrange | SS | `object.reorder`, `group.set_interactive` | ✅ | Bring to Front/Forward, Send Backward/to Back, Group/Ungroup, Make button from group / Remove button behaviour |
 | | Group | SS | `object.group`, `object.ungroup` | ✅ | |
 | | Make button from group / Remove button behaviour | S | `group.set_interactive` | ✅ | CourseCraft extra; shares button states and triggers across the selected group |

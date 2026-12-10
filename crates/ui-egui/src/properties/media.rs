@@ -206,6 +206,7 @@ pub(super) fn show_image_properties(
             target.obj_id,
             target.reflection,
             target.soft_edge,
+            "image.set_style",
             actions,
         );
     }

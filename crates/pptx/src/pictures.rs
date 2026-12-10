@@ -223,8 +223,8 @@ fn extract_picture_adjust(blip: &XmlNode, theme: &ThemePalette) -> Option<Pictur
     if adj.is_identity() { None } else { Some(adj) }
 }
 
-/// Extract soft-edge width and reflection from `p:spPr/a:effectLst`.
-fn extract_picture_effects(
+/// Extract soft-edge width and reflection from `p:spPr/a:effectLst` (pictures and shapes).
+pub(crate) fn extract_picture_effects(
     sp_pr: &XmlNode,
     layout: SlideLayout,
 ) -> (Option<f32>, Option<Reflection>) {

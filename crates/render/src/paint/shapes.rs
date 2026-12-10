@@ -892,6 +892,7 @@ fn sample_gradient_side(
 }
 
 /// Paint a linear, radial, or pattern fill inside a shape's outline using [`ShapeMeshCache`].
+#[allow(clippy::too_many_arguments)]
 pub(super) fn paint_gradient_fill(
     painter: &Painter,
     rect: Rect,

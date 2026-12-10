@@ -3626,7 +3626,9 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
         button_set: None,
         id,
         name: label.to_owned(),
-        kind: ObjectKind::Button { reflection: None, soft_edge: None, 
+        kind: ObjectKind::Button {
+            reflection: None,
+            soft_edge: None,
             icon: None,
             label: label.to_owned(),
             fill,
@@ -4016,7 +4018,9 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         button_set: None,
         id: border_id,
         name: "Border".to_owned(),
-        kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
+        kind: ObjectKind::Shape {
+            reflection: None,
+            soft_edge: None,
             shape: ShapeKind::RoundedRectangle,
             fill: Color("#00000000".to_owned()),
             fill_style: None,

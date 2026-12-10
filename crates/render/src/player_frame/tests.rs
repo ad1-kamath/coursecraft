@@ -2310,7 +2310,9 @@ fn rendered_bottom_edge_textbox_is_fully_visible_above_bar() {
         w: 800.0,
         h: 80.0,
     };
-    box_obj.kind = coursecraft_course::ObjectKind::Shape { reflection: None, soft_edge: None, 
+    box_obj.kind = coursecraft_course::ObjectKind::Shape {
+        reflection: None,
+        soft_edge: None,
         shape: coursecraft_course::ShapeKind::Rectangle,
         fill: coursecraft_course::Color("#E02020".to_owned()),
         fill_style: None,
