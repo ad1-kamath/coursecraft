@@ -3464,7 +3464,9 @@ fn an_open_caption_menu_hides_dom_overlays() {
     };
     run(&mut frame);
     run(&mut frame);
-    assert!(!crate::app::should_hide_dom_overlays(&player, &frame, false));
+    assert!(!crate::app::should_hide_dom_overlays(
+        &player, &frame, false
+    ));
     frame
         .focus_mut()
         .external(ExternalFocus::Activated(FocusTarget::Chrome(

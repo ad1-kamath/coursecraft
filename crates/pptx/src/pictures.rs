@@ -294,9 +294,7 @@ pub(crate) fn extract_effect_3d(
     }
     if let Some(sp3d) = sp_pr.child("sp3d") {
         // Scale and cap in f64 before narrowing, so an overflowing number lands on the cap.
-        let px = |v: f64, cap: f32| {
-            (finite(v) * layout.scale).clamp(0.0, f64::from(cap)) as f32
-        };
+        let px = |v: f64, cap: f32| (finite(v) * layout.scale).clamp(0.0, f64::from(cap)) as f32;
         effect.depth = px(
             attr_f64(sp3d, "extrusionH").unwrap_or(0.0),
             coursecraft_course::MAX_3D_DEPTH,

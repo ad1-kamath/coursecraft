@@ -4280,7 +4280,10 @@ fn the_caption_menu_focus_ring_follows_the_keyboard_not_the_mouse() {
     };
     harness.run(&player, click(row(2)));
     harness.run(&player, Vec::new());
-    assert_eq!(harness.frame.caption_menu_cursor, 2, "a click moves the cursor");
+    assert_eq!(
+        harness.frame.caption_menu_cursor, 2,
+        "a click moves the cursor"
+    );
     assert!(!ring(&harness), "a click leaves no ring on any row");
     // A keyboard learner: Tab to the Aa button, Enter to open the menu.
     let mut keys = Harness::new(1280.0, 720.0);
@@ -4313,8 +4316,14 @@ fn an_open_caption_menu_holds_back_left_right_and_m() {
             !out.inputs.contains(&Input::Next) && !out.inputs.contains(&Input::Previous),
             "{k:?} must not move slides under the menu"
         );
-        assert!(!harness.frame.drawer_open(), "{k:?} must not open the drawer");
-        assert!(harness.frame.caption_menu_open, "{k:?} leaves the menu open");
+        assert!(
+            !harness.frame.drawer_open(),
+            "{k:?} must not open the drawer"
+        );
+        assert!(
+            harness.frame.caption_menu_open,
+            "{k:?} leaves the menu open"
+        );
     }
 }
 

@@ -97,7 +97,11 @@ fn reset_to_master_restores_shape_and_button_effects() {
         json!({ "type": "button", "label": "Go" }),
     );
     assert_eq!(fx_of(&s, "slide1", "box"), (None, None, None));
-    ok(&mut s, "slide.reset_to_master", json!({ "slide": "slide1" }));
+    ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
     for id in ["box", "btn"] {
         let (reflection, soft, e3) = fx_of(&s, "slide1", id);
         assert!(reflection.is_some(), "{id} reflection");
@@ -116,7 +120,12 @@ fn the_format_painter_carries_effects_and_button_borders() {
         with_fx(json!({ "type": "button", "label": "A",
             "outline": { "color": "#00AA00", "width": 3.0 } })),
     );
-    add(&mut s, "slide1", "b2", json!({ "type": "button", "label": "B" }));
+    add(
+        &mut s,
+        "slide1",
+        "b2",
+        json!({ "type": "button", "label": "B" }),
+    );
     add(
         &mut s,
         "slide1",
@@ -153,7 +162,12 @@ fn the_format_painter_carries_effects_and_button_borders() {
     paint(&mut s, "pic", "pic2");
     assert_eq!(fx_of(&s, "slide1", "pic2").1, Some(12.0));
     // Painting from a plain button clears the target's effects and border.
-    add(&mut s, "slide1", "plain", json!({ "type": "button", "label": "P" }));
+    add(
+        &mut s,
+        "slide1",
+        "plain",
+        json!({ "type": "button", "label": "P" }),
+    );
     paint(&mut s, "plain", "b2");
     assert_eq!(fx_of(&s, "slide1", "b2"), (None, None, None));
     assert!(button_outline(&s, "b2").is_none());

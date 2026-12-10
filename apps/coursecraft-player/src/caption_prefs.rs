@@ -5,7 +5,8 @@
 
 use coursecraft_course::CaptionPrefs;
 
-/// Storage key for one course's caption choice.
+/// Storage key for one course's caption choice in the browser.
+#[cfg(any(target_arch = "wasm32", test))]
 #[must_use]
 pub fn storage_key(course_id: &str) -> String {
     format!("coursecraft:captions:{course_id}")

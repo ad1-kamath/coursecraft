@@ -741,7 +741,13 @@ fn show_caption_style_rows(
         }
     });
     let saved_colours = (
-        editor.session.course.player.caption_style.text_color.clone(),
+        editor
+            .session
+            .course
+            .player
+            .caption_style
+            .text_color
+            .clone(),
         editor
             .session
             .course
@@ -1907,7 +1913,15 @@ mod tests {
         use super::caption_hex;
         assert_eq!(caption_hex(" #FFCC00 ").as_deref(), Some("#FFCC00"));
         assert_eq!(caption_hex("#FFCC0080").as_deref(), Some("#FFCC00"));
-        for bad in ["", "red", "#FFF", "#GGGGGG", "FFCC00", "#FFCC00FFFF", "#FFCC00ZZ"] {
+        for bad in [
+            "",
+            "red",
+            "#FFF",
+            "#GGGGGG",
+            "FFCC00",
+            "#FFCC00FFFF",
+            "#FFCC00ZZ",
+        ] {
             assert_eq!(caption_hex(bad), None, "{bad:?}");
         }
     }

@@ -11428,18 +11428,23 @@ fn the_caption_font_is_used_and_a_bad_caption_style_is_an_error() {
     let mut c = Course::from_json(HELLO).unwrap();
     c.player.caption_style.font = Some("Georgia".into());
     let used = crate::used_font_weights(&c);
-    assert!(used.contains(&("Georgia".to_owned(), 400, false)), "{used:?}");
     assert!(
-        !c.validate().iter().any(|i| i.path.contains("caption_style/font") && i.severity == crate::Severity::Error),
+        used.contains(&("Georgia".to_owned(), 400, false)),
+        "{used:?}"
+    );
+    assert!(
+        !c.validate()
+            .iter()
+            .any(|i| i.path.contains("caption_style/font") && i.severity == crate::Severity::Error),
         "an unknown font is a warning, not an error"
     );
     c.player.caption_style.size_permille = 60_000;
     c.player.caption_style.text_color = "red".into();
     let issues = c.validate();
     assert!(
-        issues
-            .iter()
-            .any(|i| i.path.contains("player/caption_style") && i.severity == crate::Severity::Error),
+        issues.iter().any(
+            |i| i.path.contains("player/caption_style") && i.severity == crate::Severity::Error
+        ),
         "{issues:?}"
     );
 }

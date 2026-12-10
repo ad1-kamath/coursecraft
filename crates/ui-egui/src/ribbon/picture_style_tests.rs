@@ -307,8 +307,17 @@ fn reset_picture_also_clears_reflection_and_soft_edge() {
     let before = h.editor.session.course.clone();
     assert!(
         matches!(
-            &before.slide("sl1").expect("slide").object("pic").expect("pic").0.kind,
-            ObjectKind::Image { effect_3d: Some(_), .. }
+            &before
+                .slide("sl1")
+                .expect("slide")
+                .object("pic")
+                .expect("pic")
+                .0
+                .kind,
+            ObjectKind::Image {
+                effect_3d: Some(_),
+                ..
+            }
         ),
         "the 3-D look is set before the reset"
     );

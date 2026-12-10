@@ -116,5 +116,8 @@ fn an_inert_effect_loads_as_none_and_a_non_finite_bevel_is_no_bevel() {
     let mut kind = kinds()[0].clone();
     kind["effect_3d"] = json!({ "bevel": {} });
     let course = Course::from_json(&course_json(&kind)).expect("loads");
-    assert_eq!(effect_of(&course).and_then(|e| e.bevel).map(|b| b.width), Some(8.0));
+    assert_eq!(
+        effect_of(&course).and_then(|e| e.bevel).map(|b| b.width),
+        Some(8.0)
+    );
 }

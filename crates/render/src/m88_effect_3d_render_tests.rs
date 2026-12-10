@@ -410,7 +410,20 @@ fn a_3d_object_in_an_animated_group_draws() {
     let flat = render_slide_rgba(&build(false), "slide1", &opts, &Red).expect("flat");
     let deep = render_slide_rgba(&build(true), "slide1", &opts, &Red).expect("deep");
     assert_ne!(flat.pixels, deep.pixels, "the grouped object is projected");
-    let reddish = |img: &RgbaImage| img.pixels.chunks(4).filter(|p| i32::from(p[0]) > i32::from(p[1]) + 30).count();
-    assert!(reddish(&flat) > 100, "the group draws at all: {}", reddish(&flat));
-    assert!(reddish(&deep) > 100, "the projected object draws: {}", reddish(&deep));
+    let reddish = |img: &RgbaImage| {
+        img.pixels
+            .chunks(4)
+            .filter(|p| i32::from(p[0]) > i32::from(p[1]) + 30)
+            .count()
+    };
+    assert!(
+        reddish(&flat) > 100,
+        "the group draws at all: {}",
+        reddish(&flat)
+    );
+    assert!(
+        reddish(&deep) > 100,
+        "the projected object draws: {}",
+        reddish(&deep)
+    );
 }
