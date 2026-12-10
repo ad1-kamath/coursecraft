@@ -93,6 +93,41 @@ fn inject_standard_meta(html: &[u8], id: &str) -> Option<Vec<u8>> {
     Some(out.into_bytes())
 }
 
+/// The bytes a player file is packaged as: `index.html` gains the standard meta tag,
+/// every other file is shared unchanged.
+fn launch_page_bytes(file: &PackageFile, standard: PackageStandard) -> Arc<[u8]> {
+    if file.path == "index.html" {
+        inject_standard_meta(&file.bytes, standard_id(standard))
+            .map_or_else(|| Arc::clone(&file.bytes), Arc::from)
+    } else {
+        Arc::clone(&file.bytes)
+    }
+}
+
+/// The `adlcp:masteryscore` a SCORM manifest declares, if any.
+///
+/// None for a course that tracks slides viewed only, and for SCORM 1.2 in a
+/// completed/incomplete status mode: that mode never reports passed or failed, so
+/// a mastery score would promise a result the LMS never gets. `Auto` and the
+/// passed modes keep it. The mode is read from the course's last publish
+/// settings, the same place the runtime reads it from.
+fn scorm_mastery_score(course: &Course, standard: Standard) -> Option<u8> {
+    let completion_status_mode = matches!(standard, Standard::Scorm12)
+        && course.editor.last_publish.as_ref().is_some_and(|p| {
+            matches!(
+                p.lms_status,
+                coursecraft_course::LmsStatus::CompletedIncomplete
+                    | coursecraft_course::LmsStatus::CompletedFailed
+            )
+        });
+    let slides_only = course.tracking.slides_viewed.is_some() && course.tracking.quiz.is_none();
+    if slides_only || completion_status_mode {
+        None
+    } else {
+        course.quiz.map(|q| q.passing_percent)
+    }
+}
+
 /// A single file in a package, holding its relative package path and contents
 /// backed by a shared [`Arc`] buffer so media and player bytes are never copied
 /// during packaging.
@@ -439,12 +474,7 @@ fn build_package_entries(
         }
         // The launch page states the package standard itself, so a failed fetch of
         // the marker file can never turn tracking into SCORM 1.2 by accident.
-        let bytes = if player_file.path == "index.html" {
-            inject_standard_meta(&player_file.bytes, standard_id(standard))
-                .map_or_else(|| Arc::clone(&player_file.bytes), Arc::from)
-        } else {
-            Arc::clone(&player_file.bytes)
-        };
+        let bytes = launch_page_bytes(player_file, standard);
         files.push(PackageFile {
             path: player_file.path.clone(),
             bytes,
@@ -799,24 +829,7 @@ fn build_package_entries(
         manifest_files.sort();
         manifest_files.dedup();
 
-        // SCORM 1.2 with a completed/incomplete status mode never reports passed or
-        // failed, so a mastery score would promise a result the LMS never gets.
-        let completion_status_mode = matches!(scorm_standard, Standard::Scorm12)
-            && course.editor.last_publish.as_ref().is_some_and(|p| {
-                matches!(
-                    p.lms_status,
-                    coursecraft_course::LmsStatus::CompletedIncomplete
-                        | coursecraft_course::LmsStatus::CompletedFailed
-                )
-            });
-        let mastery_score = if (course.tracking.slides_viewed.is_some()
-            && course.tracking.quiz.is_none())
-            || completion_status_mode
-        {
-            None
-        } else {
-            course.quiz.map(|q| q.passing_percent)
-        };
+        let mastery_score = scorm_mastery_score(course, scorm_standard);
 
         let spec = coursecraft_scorm::ManifestSpec {
             identifier: format!("coursecraft.{}", course.id),

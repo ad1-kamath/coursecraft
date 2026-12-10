@@ -1079,16 +1079,19 @@ impl PlayerApp {
                         crate::lms::log_warn(&warning);
                     }
                     match crate::load::parse_course(&web.course_json, "course.json") {
-                        Ok(course) => match standard {
-                            coursecraft_lms::ReportingStandard::Scorm(standard) => {
-                                self.start_scorm(course, standard)
+                        Ok(course) => {
+                            crate::errors::set_strings(&course);
+                            match standard {
+                                coursecraft_lms::ReportingStandard::Scorm(standard) => {
+                                    self.start_scorm(course, standard)
+                                }
+                                coursecraft_lms::ReportingStandard::Xapi(flavor) => {
+                                    self.start_xapi(course, flavor);
+                                }
+                                coursecraft_lms::ReportingStandard::Lti => self.start_lti(course),
+                                coursecraft_lms::ReportingStandard::Web => self.start_web(course),
                             }
-                            coursecraft_lms::ReportingStandard::Xapi(flavor) => {
-                                self.start_xapi(course, flavor);
-                            }
-                            coursecraft_lms::ReportingStandard::Lti => self.start_lti(course),
-                            coursecraft_lms::ReportingStandard::Web => self.start_web(course),
-                        },
+                        }
                         Err(e) => {
                             self.state = State::Failed(e);
                         }

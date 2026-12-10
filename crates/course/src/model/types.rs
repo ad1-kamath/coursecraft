@@ -114,6 +114,11 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
         "reloadToRecord",
         "This page was restored after its session ended, so progress is not being recorded. Reload the page to keep going.",
     ),
+    (
+        "playerError",
+        "Something went wrong with this course. Reload the page to try again.",
+    ),
+    ("reloadPage", "Reload"),
     ("dismissNotice", "Dismiss"),
     ("reviewing", "Reviewing answers"),
     ("reviewQuestion", "Question {n} of {total}"),

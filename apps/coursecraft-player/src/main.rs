@@ -19,6 +19,8 @@ mod caption_prefs;
 #[cfg(all(target_arch = "wasm32", feature = "conformance-hook"))]
 mod drive;
 #[cfg(any(target_arch = "wasm32", test))]
+mod errors;
+#[cfg(any(target_arch = "wasm32", test))]
 mod lifecycle;
 #[cfg(target_arch = "wasm32")]
 mod lms;
@@ -143,6 +145,11 @@ fn show_loading_error(message: &str) {
     if let Some(spinner) = document.get_element_by_id(LOADING_SPINNER_ID) {
         spinner.remove();
     }
+    // Shows the Reload button the launch page keeps hidden until something fails.
+    if let Some(overlay) = document.get_element_by_id(LOADING_OVERLAY_ID) {
+        overlay.set_class_name("cc-failed");
+        let _ = overlay.set_attribute("role", "alert");
+    }
     if let Some(target) = document
         .get_element_by_id(LOADING_TEXT_ID)
         .or_else(|| document.get_element_by_id(LOADING_OVERLAY_ID))
@@ -173,6 +180,8 @@ fn main() -> eframe::Result {
 fn main() {
     use eframe::wasm_bindgen::JsCast as _;
 
+    // First, so eframe's own panic hook chains to it.
+    errors::install_panic_hook();
     wasm_bindgen_futures::spawn_local(async {
         let canvas = web_sys::window()
             .and_then(|w| w.document())
