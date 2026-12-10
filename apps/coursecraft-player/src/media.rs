@@ -485,6 +485,29 @@ impl WebMediaState {
     }
 }
 
+/// Hand `src` to a timer through `schedule` (which returns whether the timer was
+/// set), or give the entry up as missing so the player offers Retry instead of
+/// leaving it pending for good. Returns `true` when the entry was given up.
+///
+/// The state lock is never held while `schedule` runs, so `schedule` may lock it
+/// (a `std` mutex is not re-entrant).
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn schedule_retry_or_give_up(
+    state: &std::sync::Mutex<WebMediaState>,
+    src: String,
+    schedule: impl FnOnce(String) -> bool,
+) -> bool {
+    if schedule(src.clone()) {
+        return false;
+    }
+    let mut s = match state.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    s.insert_missing(src);
+    true
+}
+
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_media_url(src: &str) -> String {
     coursecraft_course::media_url(src)
@@ -538,7 +561,8 @@ impl WebMediaSource {
         }
     }
 
-    /// Put `src` back in the fetch queue after `delay_ms`.
+    /// Put `src` back in the fetch queue after `delay_ms`. The state lock must not be
+    /// held by the caller. If no timer can be set the entry becomes missing.
     fn retry_later(
         state: &Arc<std::sync::Mutex<WebMediaState>>,
         ctx: &egui::Context,
@@ -547,32 +571,38 @@ impl WebMediaSource {
     ) {
         use eframe::wasm_bindgen::JsCast as _;
 
-        let Some(window) = web_sys::window() else {
-            // No timer: give up now rather than leave the entry pending for good.
-            let mut s = match state.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
+        let timer_state = Arc::clone(state);
+        let timer_ctx = ctx.clone();
+        let gave_up = schedule_retry_or_give_up(state, src, move |src| {
+            let Some(window) = web_sys::window() else {
+                return false;
             };
-            s.insert_missing(src);
-            return;
-        };
-        let state = Arc::clone(state);
-        let ctx = ctx.clone();
-        let callback = eframe::wasm_bindgen::closure::Closure::once_into_js(move || {
-            {
-                let mut s = match state.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
-                s.requeue(&src);
-            }
-            Self::maybe_start_next(&state, &ctx);
-            ctx.request_repaint();
+            let callback = eframe::wasm_bindgen::closure::Closure::once_into_js({
+                let state = Arc::clone(&timer_state);
+                let ctx = timer_ctx.clone();
+                move || {
+                    {
+                        let mut s = match state.lock() {
+                            Ok(guard) => guard,
+                            Err(poisoned) => poisoned.into_inner(),
+                        };
+                        s.requeue(&src);
+                    }
+                    Self::maybe_start_next(&state, &ctx);
+                    ctx.request_repaint();
+                }
+            });
+            let delay = i32::try_from(delay_ms).unwrap_or(i32::MAX);
+            window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    callback.unchecked_ref(),
+                    delay,
+                )
+                .is_ok()
         });
-        let delay = i32::try_from(delay_ms).unwrap_or(i32::MAX);
-        let scheduled = window
-            .set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), delay);
-        let _ = scheduled;
+        if gave_up {
+            ctx.request_repaint();
+        }
     }
 
     fn maybe_start_next(state: &Arc<std::sync::Mutex<WebMediaState>>, ctx: &egui::Context) {
@@ -604,7 +634,7 @@ impl WebMediaSource {
                 request.credentials = ehttp::Credentials::SameOrigin;
             }
             ehttp::fetch(request, move |response| {
-                {
+                let retry = {
                     let mut s = match state_cb.lock() {
                         Ok(guard) => guard,
                         Err(poisoned) => poisoned.into_inner(),
@@ -613,14 +643,18 @@ impl WebMediaSource {
                     match response {
                         Ok(resp) if resp.status == 200 => {
                             s.insert_ready(src_cb, resp.bytes.into());
+                            None
                         }
                         other => {
                             let status = other.ok().map(|resp| resp.status);
-                            if let Some(delay) = s.record_failure(src_cb.clone(), status) {
-                                Self::retry_later(&state_cb, &ctx_cb, src_cb, delay);
-                            }
+                            s.record_failure(src_cb.clone(), status)
+                                .map(|delay| (src_cb, delay))
                         }
                     }
+                };
+                // The lock is released: scheduling the retry may lock the state again.
+                if let Some((src, delay)) = retry {
+                    Self::retry_later(&state_cb, &ctx_cb, src, delay);
                 }
                 ctx_cb.request_repaint();
                 Self::maybe_start_next(&state_cb, &ctx_cb);
@@ -663,6 +697,34 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn web_state() -> std::sync::Mutex<WebMediaState> {
+        std::sync::Mutex::new(WebMediaState::with_max_bytes(1024))
+    }
+
+    #[test]
+    fn m89_fix_retry_scheduler_runs_without_the_state_lock_and_a_failed_timer_gives_up() {
+        let state = web_state();
+        // The scheduler runs with the lock free (it may lock the state itself)...
+        let mut lock_was_free = false;
+        let gave_up = schedule_retry_or_give_up(&state, "a.mp3".to_owned(), |_| {
+            lock_was_free = state.try_lock().is_ok();
+            true
+        });
+        assert!(lock_was_free);
+        assert!(!gave_up);
+        assert!(!matches!(
+            state.lock().expect("lock").entries.get("a.mp3"),
+            Some(&WebEntryStatus::Missing)
+        ));
+        // ...and a timer that cannot be set turns the entry into Missing (Retry prompt).
+        let gave_up = schedule_retry_or_give_up(&state, "a.mp3".to_owned(), |_| false);
+        assert!(gave_up);
+        assert!(matches!(
+            state.lock().expect("lock").entries.get("a.mp3"),
+            Some(&WebEntryStatus::Missing)
+        ));
     }
 
     #[test]
