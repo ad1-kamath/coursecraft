@@ -61,4 +61,4 @@ src/{app,load,lms,lrs,main,media,tests,lifecycle,errors,media_prompt}.rs}; docs/
 Golden lock unchanged (no engine commands). No editor UI change, so docs/ui untouched.
 
 ## Gate
-`cargo xtask ci`: see final line below.
+`cargo xtask ci` passes (fmt, clippy -D warnings, tests, layers). Wasm-only code was also checked with `cargo check -p coursecraft-player --target wasm32-unknown-unknown`.

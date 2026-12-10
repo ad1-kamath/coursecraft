@@ -122,7 +122,7 @@ pub(crate) fn register(commit: impl Fn() + 'static, terminate: impl Fn() + 'stat
         )
     };
 
-    let mut add = |name: &str, make: Box<dyn Fn(&JsValue) -> Option<PageEvent>>| {
+    let add = |name: &str, make: Box<dyn Fn(&JsValue) -> Option<PageEvent>>| {
         let dispatch = Rc::clone(&dispatch);
         let closure = Closure::<dyn FnMut(JsValue)>::wrap(Box::new(move |event: JsValue| {
             if let Some(event) = make(&event) {
