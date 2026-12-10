@@ -5542,3 +5542,44 @@ fn m43_s4_publish_trims_external_lrs_fields_and_strips_disabled_credentials() {
         "disabled external_lrs credentials must be stripped from published course.json"
     );
 }
+
+#[test]
+fn m89_scorm12_mastery_score_follows_status_mode() {
+    use coursecraft_course::{LmsStatus, PublishSettings, QuizSettings};
+
+    let player_files = fake_player();
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let cases = [
+        (LmsStatus::Auto, true),
+        (LmsStatus::AutoKeepCompleted, true),
+        (LmsStatus::PassedIncomplete, true),
+        (LmsStatus::PassedFailed, true),
+        (LmsStatus::CompletedIncomplete, false),
+        (LmsStatus::CompletedFailed, false),
+    ];
+    for (mode, expect_mastery) in cases {
+        let mut course = minimal_course("Status Mode");
+        course.quiz = Some(QuizSettings {
+            passing_percent: 80,
+        });
+        course.editor.last_publish = Some(PublishSettings {
+            standard: "scorm12".into(),
+            lms_status: mode,
+            ..PublishSettings::default()
+        });
+        let json = course.to_json_compact().expect("compact");
+        let input = PackageInput {
+            course: &course,
+            course_json: &json,
+            player_files: &player_files,
+            media: &no_media,
+            transcoder: None,
+            progress: None,
+            cancel: None,
+        };
+        let files = build_package_standard(&input, PackageStandard::Scorm(Standard::Scorm12))
+            .expect("scorm12");
+        let xml = tr_12_find_text(&files, "imsmanifest.xml");
+        assert_eq!(xml.contains("masteryscore"), expect_mastery, "{mode:?}: {xml}");
+    }
+}

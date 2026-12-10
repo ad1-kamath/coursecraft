@@ -762,12 +762,24 @@ fn build_package_entries(
         manifest_files.sort();
         manifest_files.dedup();
 
-        let mastery_score =
-            if course.tracking.slides_viewed.is_some() && course.tracking.quiz.is_none() {
-                None
-            } else {
-                course.quiz.map(|q| q.passing_percent)
-            };
+        // SCORM 1.2 with a completed/incomplete status mode never reports passed or
+        // failed, so a mastery score would promise a result the LMS never gets.
+        let completion_status_mode = matches!(scorm_standard, Standard::Scorm12)
+            && course.editor.last_publish.as_ref().is_some_and(|p| {
+                matches!(
+                    p.lms_status,
+                    coursecraft_course::LmsStatus::CompletedIncomplete
+                        | coursecraft_course::LmsStatus::CompletedFailed
+                )
+            });
+        let mastery_score = if (course.tracking.slides_viewed.is_some()
+            && course.tracking.quiz.is_none())
+            || completion_status_mode
+        {
+            None
+        } else {
+            course.quiz.map(|q| q.passing_percent)
+        };
 
         let spec = coursecraft_scorm::ManifestSpec {
             identifier: format!("coursecraft.{}", course.id),
