@@ -6,6 +6,7 @@
   <title>CourseCraft player</title>
   <link data-trunk rel="rust" href="Cargo.toml" data-bin="coursecraft-player" data-cargo-profile="wasm-release">
   <link data-trunk rel="copy-file" href="../../examples/hello-course/course.json">
+  <link data-trunk rel="copy-file" href="loading_guard.js">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0E0E10; }
     #coursecraft_canvas { width: 100%; height: 100%; display: block; }
@@ -65,36 +66,12 @@
   <div id="coursecraft_loading" role="status" aria-live="polite">
     <div id="coursecraft_loading_spinner" aria-hidden="true"></div>
     <p id="coursecraft_loading_text">Loading course…</p>
-    <button id="coursecraft_loading_reload" type="button" onclick="location.reload()">Reload</button>
+    <button id="coursecraft_loading_reload" type="button">Reload</button>
     <noscript>
       <style>#coursecraft_loading_spinner { display: none; } #coursecraft_loading_text { display: none; }</style>
       <p>This course needs JavaScript. Turn JavaScript on in your browser, then reload this page.</p>
     </noscript>
   </div>
-  <script>
-    // Until the player removes the loading screen, anything that goes wrong shows
-    // a readable message and a Reload button instead of a spinner that never stops.
-    // Once the screen is gone these do nothing (the player has its own error overlay).
-    (function () {
-      var LOAD_TIMEOUT_MS = 45000;
-      function fail(message) {
-        var overlay = document.getElementById("coursecraft_loading");
-        if (!overlay) { return; }
-        var text = document.getElementById("coursecraft_loading_text");
-        if (text) { text.textContent = message; }
-        overlay.className = "cc-failed";
-        overlay.setAttribute("role", "alert");
-      }
-      window.addEventListener("error", function () {
-        fail("Something went wrong while loading the course. Reload the page to try again.");
-      });
-      window.addEventListener("unhandledrejection", function () {
-        fail("Something went wrong while loading the course. Reload the page to try again.");
-      });
-      window.setTimeout(function () {
-        fail("The course is taking too long to load. Check your connection, then reload the page.");
-      }, LOAD_TIMEOUT_MS);
-    })();
-  </script>
+  <script src="loading_guard.js"></script>
 </body>
 </html>

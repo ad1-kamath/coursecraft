@@ -158,12 +158,14 @@ mod tests {
     #[test]
     fn m89_launch_page_never_spins_forever() {
         let html = include_str!("../index.html");
+        let js = include_str!("../loading_guard.js");
         assert!(html.contains("<noscript>"), "no JavaScript message");
-        assert!(html.contains("unhandledrejection"));
-        assert!(html.contains("addEventListener(\"error\""));
-        assert!(html.contains("LOAD_TIMEOUT_MS = 45000"), "load timeout");
         assert!(html.contains("coursecraft_loading_reload"), "reload button");
-        assert!(html.contains("location.reload()"));
+        assert!(html.contains("loading_guard.js"));
+        assert!(js.contains("unhandledrejection"));
+        assert!(js.contains("addEventListener(\"error\""));
+        assert!(js.contains("LOAD_TIMEOUT_MS = 45000"), "load timeout");
+        assert!(js.contains("location.reload()"));
     }
 
     #[test]

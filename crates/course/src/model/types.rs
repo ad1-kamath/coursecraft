@@ -121,7 +121,10 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("reloadPage", "Reload"),
     ("mediaBlocked", "Your browser blocked automatic playback."),
     ("mediaTapToPlay", "Tap to play"),
-    ("mediaLoadFailed", "This audio or video could not be loaded."),
+    (
+        "mediaLoadFailed",
+        "This audio or video could not be loaded.",
+    ),
     ("mediaRetry", "Retry"),
     ("dismissNotice", "Dismiss"),
     ("reviewing", "Reviewing answers"),

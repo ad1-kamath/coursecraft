@@ -2739,7 +2739,13 @@ fn web_player_index_html_has_loading_indicator_and_reduced_motion() {
     assert!(html.contains(&format!("id=\"{}\"", crate::LOADING_TEXT_ID)));
     assert!(html.contains("Loading course…"));
     assert!(html.contains("prefers-reduced-motion: reduce"));
-    assert!(!html.to_ascii_lowercase().contains("<script"));
+    // No inline script (an LMS may forbid it): the loading guard is its own file.
+    assert!(
+        html.to_ascii_lowercase()
+            .matches("<script")
+            .all(|_| html.contains("<script src=\"loading_guard.js\">"))
+    );
+    assert_eq!(html.to_ascii_lowercase().matches("<script").count(), 1);
     assert!(!crate::LOADING_START_ERROR.is_empty());
     assert!(!crate::LOADING_START_ERROR.contains('<'));
 }
