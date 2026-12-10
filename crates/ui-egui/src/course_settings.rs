@@ -541,6 +541,14 @@ pub struct CourseSettingsState {
     /// The course-wide "Swipe to navigate" switch: on only when both swipe
     /// directions are on (a slide may still part them).
     pub swipe_to_navigate: bool,
+    /// The author's caption defaults (Player tab › Captions).
+    pub caption_font: Option<String>,
+    /// Caption size in per cent of the displayed slide height.
+    pub caption_size_pct: f32,
+    pub caption_text: String,
+    pub caption_background: String,
+    pub caption_opacity: f32,
+    pub caption_position: coursecraft_course::CaptionPosition,
     pub logo: Option<String>,
     pub resources: crate::resources_ui::ResourceBuffers,
     pub open_resources: bool,
@@ -578,6 +586,13 @@ impl CourseSettingsState {
         self.show_volume = course.player.show_volume;
         self.show_captions = course.player.show_captions;
         self.swipe_to_navigate = course.player.swipe_prev && course.player.swipe_next;
+        let caption = &course.player.caption_style;
+        self.caption_font = caption.font.clone();
+        self.caption_size_pct = f32::from(caption.size_permille) / 10.0;
+        self.caption_text = caption.text_color.clone();
+        self.caption_background = caption.background_color.clone();
+        self.caption_opacity = f32::from(caption.background_opacity);
+        self.caption_position = caption.position;
         self.logo = course.player.logo.clone();
         self.cover = course.player.cover.clone();
         self.layout = course.player.layout;
@@ -640,6 +655,174 @@ fn course_player_params(state: &CourseSettingsState, update_swipe: bool) -> serd
     params
 }
 
+/// The caption look the author can set for the whole course. Returns the
+/// `caption_style` patch for `course.set_player` when one control changed, so
+/// one edit is one undo step.
+fn show_caption_style_rows(
+    ui: &mut egui::Ui,
+    form: &Form,
+    editor: &mut crate::Editor,
+) -> Option<serde_json::Value> {
+    use crate::font_picker::{FontPickerAction, show_font_picker};
+    use coursecraft_course::CaptionPosition;
+    let mut patch: Option<serde_json::Value> = None;
+    editor.ui.properties_lists.ensure(
+        editor.session.revision,
+        &editor.session.course,
+        &editor.media,
+    );
+    form.row(ui, crate::tl!("Caption font"), |ui, _| {
+        ui.horizontal(|ui| {
+            let shown = editor
+                .ui
+                .course_settings
+                .caption_font
+                .clone()
+                .unwrap_or_else(|| crate::tl!("Player font").to_owned());
+            let state = &mut editor.ui;
+            let picked = show_font_picker(
+                ui,
+                "course_caption_font",
+                &shown,
+                &state.properties_lists.font_families,
+                &mut state.properties.recent_fonts,
+                state.system_fonts.as_deref(),
+                &mut state.properties.system_fonts_list_requested,
+                &mut state.properties.system_font_search,
+                &mut editor.pending_requests,
+            );
+            let name = match picked {
+                Some(FontPickerAction::PickCourseOrRecent(name)) => Some(name),
+                Some(FontPickerAction::PickSystem(name)) => {
+                    editor
+                        .pending_requests
+                        .push(crate::EditorRequest::AddSystemFont {
+                            family: name.clone(),
+                            apply: None,
+                        });
+                    Some(name)
+                }
+                Some(FontPickerAction::AddFont) => {
+                    editor
+                        .pending_requests
+                        .push(crate::EditorRequest::PickFonts);
+                    None
+                }
+                None => None,
+            };
+            if let Some(name) = name {
+                patch = Some(serde_json::json!({ "font": name }));
+            }
+            if editor.ui.course_settings.caption_font.is_some()
+                && ui.button(crate::tl!("Use player font")).clicked()
+            {
+                patch = Some(serde_json::json!({ "font": null }));
+            }
+        });
+    });
+    form.row(ui, crate::tl!("Caption size"), |ui, _| {
+        let mut pct = editor.ui.course_settings.caption_size_pct;
+        let response = ui
+            .add(
+                DragValue::new(&mut pct)
+                    .range(1.5..=15.0)
+                    .speed(0.1)
+                    .max_decimals(1)
+                    .suffix(" %"),
+            )
+            .on_hover_text(crate::tl!(
+                "Text height as a share of the slide height as it is shown, so captions grow on a big display."
+            ));
+        editor.ui.course_settings.caption_size_pct = pct;
+        if (response.drag_stopped() || (response.changed() && !response.dragged()))
+            && pct.is_finite()
+        {
+            patch = Some(serde_json::json!({ "size_permille": (pct * 10.0).round() as i64 }));
+        }
+    });
+    for (label, key, id_salt) in [
+        (
+            crate::tl!("Text colour"),
+            "text_color",
+            "course_caption_text",
+        ),
+        (
+            crate::tl!("Box colour"),
+            "background_color",
+            "course_caption_background",
+        ),
+    ] {
+        form.row(ui, label, |ui, _| {
+            let buffer = if key == "text_color" {
+                &mut editor.ui.course_settings.caption_text
+            } else {
+                &mut editor.ui.course_settings.caption_background
+            };
+            let (response, _) = crate::properties::show_color_field(ui, "", buffer, id_salt);
+            if crate::properties::is_committed(&response, ui)
+                && let Some(hex) = caption_hex(buffer)
+            {
+                patch = Some(serde_json::json!({ key: hex }));
+            }
+        });
+    }
+    form.row(ui, crate::tl!("Box opacity"), |ui, _| {
+        let mut opacity = editor.ui.course_settings.caption_opacity;
+        let response = ui.add(
+            DragValue::new(&mut opacity)
+                .range(0.0..=100.0)
+                .speed(1.0)
+                .max_decimals(0)
+                .suffix(" %"),
+        );
+        editor.ui.course_settings.caption_opacity = opacity;
+        if (response.drag_stopped() || (response.changed() && !response.dragged()))
+            && opacity.is_finite()
+        {
+            patch = Some(serde_json::json!({ "background_opacity": opacity.round() as i64 }));
+        }
+    });
+    form.row(ui, crate::tl!("Position"), |ui, _| {
+        let mut position = editor.ui.course_settings.caption_position;
+        let label = |p: CaptionPosition| match p {
+            CaptionPosition::Bottom => crate::tl!("Bottom"),
+            CaptionPosition::Top => crate::tl!("Top"),
+        };
+        crate::widgets::styled_combo(
+            ui,
+            "course_caption_position",
+            crate::widgets::COMBO_MIN_WIDTH,
+        )
+        .selected_text(label(position))
+        .show_ui(ui, |ui| {
+            for choice in [CaptionPosition::Bottom, CaptionPosition::Top] {
+                ui.selectable_value(&mut position, choice, label(choice));
+            }
+        });
+        if position != editor.ui.course_settings.caption_position {
+            editor.ui.course_settings.caption_position = position;
+            patch = Some(serde_json::json!({
+                "position": if position == CaptionPosition::Top { "top" } else { "bottom" }
+            }));
+        }
+    });
+    patch
+}
+
+/// The colour the caption setting stores: `#RRGGBB`. A picked colour that
+/// carries an alpha part keeps only its colour (opacity has its own setting);
+/// anything else is not saved.
+fn caption_hex(text: &str) -> Option<String> {
+    let text = text.trim();
+    let colour = match text.len() {
+        7 => text,
+        9 => text.get(..7)?,
+        _ => return None,
+    };
+    coursecraft_course::caption_style::parse_rgb(colour)?;
+    Some(colour.to_owned())
+}
+
 /// Render the Course Settings modal window dialog.
 pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.show_course_settings_window {
@@ -655,6 +838,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let mut close = false;
     let mut update_course = false;
     let mut update_player = false;
+    let mut caption_patch: Option<serde_json::Value> = None;
     let mut update_swipe = false;
     let mut update_quiz = false;
     let mut add_finish = false;
@@ -719,6 +903,12 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         crate::tl!("Menu access"),
                         crate::tl!("Seekbar"),
                         crate::tl!("Next unlocks"),
+                        crate::tl!("Caption font"),
+                        crate::tl!("Caption size"),
+                        crate::tl!("Text colour"),
+                        crate::tl!("Box colour"),
+                        crate::tl!("Box opacity"),
+                        crate::tl!("Position"),
                         crate::tl!("Passing score"),
                         crate::tl!("Volume"),
                         crate::tl!(crate::tl!("Preset")),
@@ -1137,6 +1327,15 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                             None,
                         ));
                         ui.add_space(8.0);
+                        ui.separator();
+                        ui.heading(crate::tl!("Captions"));
+                        ui.label(crate::tl!(
+                            "How captions look by default. Learners can still make them larger from the Aa button in the player."
+                        ));
+                        if let Some(patch) = show_caption_style_rows(ui, &form, editor) {
+                            caption_patch = Some(patch);
+                        }
+                        ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             if ui.button(crate::tl!("Save Player…")).clicked() {
                                 export_player = true;
@@ -1246,6 +1445,12 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
         editor.run(
             "course.set_player",
             course_player_params(&editor.ui.course_settings, update_swipe),
+        );
+    }
+    if let Some(patch) = caption_patch {
+        editor.run(
+            "course.set_player",
+            serde_json::json!({ "caption_style": patch }),
         );
     }
     if update_quiz {
@@ -1673,6 +1878,55 @@ mod tests {
     use super::CourseSettingsTab;
     use crate::test_harness::{TestHarness, capture_layers, check_nested_scrolls};
     use coursecraft_course::{CHROME_STRINGS, Course};
+
+    #[test]
+    fn caption_colours_keep_only_a_strict_hex_and_drop_a_picked_alpha() {
+        use super::caption_hex;
+        assert_eq!(caption_hex(" #FFCC00 ").as_deref(), Some("#FFCC00"));
+        assert_eq!(caption_hex("#FFCC0080").as_deref(), Some("#FFCC00"));
+        for bad in ["", "red", "#FFF", "#GGGGGG", "FFCC00", "#FFCC00FFFF"] {
+            assert_eq!(caption_hex(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_caption_controls_read_the_saved_style_and_write_one_undo_step() {
+        use super::CourseSettingsState;
+        let mut h = TestHarness::new_with_size(
+            Course::from_json(
+                r##"{
+                  "schema_version": 1, "id": "cap-settings", "title": "Caps",
+                  "player": { "caption_style": { "size_permille": 80, "position": "top", "text_color": "#FFFF00" } },
+                  "scenes": [{ "id": "sc", "title": "Scene", "slides": [
+                    { "id": "s1", "title": "Slide 1" }
+                  ] }]
+                }"##,
+            )
+            .expect("valid course"),
+            (1280.0, 900.0),
+        );
+        let mut state = CourseSettingsState::default();
+        state.sync(&h.editor.session.course, 1);
+        assert!((state.caption_size_pct - 8.0).abs() < 0.001);
+        assert_eq!(state.caption_text, "#FFFF00");
+        assert_eq!(
+            state.caption_position,
+            coursecraft_course::CaptionPosition::Top
+        );
+        // The dialog commits through the one command.
+        h.editor.run(
+            "course.set_player",
+            serde_json::json!({ "caption_style": { "size_permille": 60 } }),
+        );
+        let style = &h.editor.session.course.player.caption_style;
+        assert_eq!(style.size_permille, 60);
+        assert_eq!(style.text_color, "#FFFF00", "other settings are kept");
+        h.editor.session.undo().expect("undo");
+        assert_eq!(
+            h.editor.session.course.player.caption_style.size_permille,
+            80
+        );
+    }
 
     #[test]
     fn an_unrelated_player_edit_keeps_asymmetric_swipe_directions() {
