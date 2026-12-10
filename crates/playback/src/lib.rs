@@ -1003,6 +1003,101 @@ pub enum MediaKind {
     Video,
 }
 
+/// The caption look a web backend paints its caption box with, already
+/// resolved to screen pixels by the player (see `resolve_caption_style` in the
+/// course crate). Plain data so this crate needs no course types.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionLook {
+    /// Font family name; `None` uses the system UI font.
+    pub font: Option<String>,
+    /// Font size in screen pixels.
+    pub font_px: f32,
+    /// Text colour.
+    pub text: [u8; 3],
+    /// Background colour.
+    pub background: [u8; 3],
+    /// Background opacity, `0.0..=1.0`.
+    pub background_alpha: f32,
+    /// The box sits at the top of the video instead of the bottom.
+    pub top: bool,
+    /// Padding inside the box, in pixels.
+    pub padding_px: f32,
+    /// Corner radius in pixels.
+    pub radius_px: f32,
+    /// Gap between the box and the video edge, in pixels.
+    pub margin_px: f32,
+}
+
+impl Default for CaptionLook {
+    fn default() -> Self {
+        Self {
+            font: None,
+            font_px: 16.0,
+            text: [255, 255, 255],
+            background: [0, 0, 0],
+            background_alpha: 0.78,
+            top: false,
+            padding_px: 5.0,
+            radius_px: 4.0,
+            margin_px: 8.0,
+        }
+    }
+}
+
+/// The CSS declarations that place and paint the DOM caption box over a video
+/// at `rect` (`[x, y, w, h]` in CSS pixels). Pure so it can be tested without a
+/// browser; non-finite numbers fall back to safe values.
+#[must_use]
+pub fn caption_css(look: &CaptionLook, rect: [f32; 4]) -> Vec<(&'static str, String)> {
+    let [x, y, w, h] = rect.map(|v| if v.is_finite() { v } else { 0.0 });
+    let px = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    let family = look
+        .font
+        .as_deref()
+        .map(|name| {
+            name.chars()
+                .filter(|c| !matches!(c, '"' | '\\' | ';' | '{' | '}' | '<' | '>' | '\n' | '\r'))
+                .collect::<String>()
+        })
+        .filter(|name| !name.trim().is_empty())
+        .map_or_else(
+            || "system-ui, -apple-system, 'Segoe UI', sans-serif".to_owned(),
+            |name| format!("\"{name}\", system-ui, -apple-system, 'Segoe UI', sans-serif"),
+        );
+    let alpha = if look.background_alpha.is_finite() {
+        look.background_alpha.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let [tr, tg, tb] = look.text;
+    let [br, bg, bb] = look.background;
+    let margin = px(look.margin_px);
+    let (top, transform) = if look.top {
+        (y + margin, "none")
+    } else {
+        (y + h - margin, "translateY(-100%)")
+    };
+    vec![
+        ("left", format!("{}px", x + w * 0.05)),
+        ("width", format!("{}px", w * 0.9)),
+        ("top", format!("{top}px")),
+        ("transform", transform.to_owned()),
+        ("font-family", family),
+        ("font-size", format!("{}px", px(look.font_px))),
+        ("color", format!("rgb({tr}, {tg}, {tb})")),
+        ("background", format!("rgba({br}, {bg}, {bb}, {alpha:.3})")),
+        (
+            "padding",
+            format!(
+                "{0}px {1}px",
+                px(look.padding_px) * 0.6,
+                px(look.padding_px) * 1.6
+            ),
+        ),
+        ("border-radius", format!("{}px", px(look.radius_px))),
+    ]
+}
+
 /// Abstract media playback backend.
 pub trait MediaBackend {
     /// Play or resume media playback.
@@ -1045,6 +1140,10 @@ pub trait MediaBackend {
     /// Wasm video only: show or clear the caption text drawn over one video.
     /// The default does nothing, which is right for audio and for desktop.
     fn show_caption(&mut self, _object: &str, _text: Option<&str>) {}
+    /// Wasm video only: the resolved caption look for every caption box. The
+    /// default does nothing, which is right for desktop (the player frame
+    /// draws those captions).
+    fn set_caption_look(&mut self, _look: &CaptionLook) {}
     /// Whether this backend draws video captions itself (a DOM box over the
     /// video). When `false`, the player frame draws video captions like audio
     /// ones. Default `false`, which is right for desktop.
@@ -1287,6 +1386,17 @@ impl MediaBackend for NullBackend {
     fn layout_video(&mut self, object: &str, rect: Option<[f32; 4]>) {
         if let Ok(mut inner) = self.inner.lock() {
             inner.calls.push(format!("layout_video:{object}:{rect:?}"));
+        }
+    }
+
+    fn set_caption_look(&mut self, look: &CaptionLook) {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.calls.push(format!(
+                "caption_look:{:.1}:{}:{:.2}",
+                look.font_px,
+                if look.top { "top" } else { "bottom" },
+                look.background_alpha
+            ));
         }
     }
 }
@@ -2176,6 +2286,8 @@ pub struct WebBackend {
     object_volumes: std::collections::HashMap<String, f32>,
     /// Playback rate applied to every element.
     rate: f64,
+    /// The resolved caption look applied on every layout pass.
+    caption_look: CaptionLook,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2198,6 +2310,7 @@ impl WebBackend {
             volume: 1.0,
             object_volumes: std::collections::HashMap::new(),
             rate: 1.0,
+            caption_look: CaptionLook::default(),
         }
     }
 
@@ -2605,14 +2718,9 @@ impl MediaBackend for WebBackend {
                     let _ = style.set_property("height", &format!("{h}px"));
                     if let Some(caption) = &track.caption {
                         let caption_style = caption.style();
-                        let _ = caption_style.set_property("left", &format!("{}px", x + w * 0.05));
-                        let _ = caption_style.set_property("width", &format!("{}px", w * 0.9));
-                        // Scale with the video, or a small video is mostly caption box.
-                        let _ = caption_style.set_property(
-                            "font-size",
-                            &format!("{}px", (h * 0.075).clamp(11.0, 28.0)),
-                        );
-                        let _ = caption_style.set_property("top", &format!("{}px", y + h - 8.0));
+                        for (name, value) in caption_css(&self.caption_look, [x, y, w, h]) {
+                            let _ = caption_style.set_property(name, &value);
+                        }
                         let _ = caption_style.set_property(
                             "display",
                             if track.caption_visible {
@@ -2630,6 +2738,12 @@ impl MediaBackend for WebBackend {
                     }
                 }
             }
+        }
+    }
+
+    fn set_caption_look(&mut self, look: &CaptionLook) {
+        if self.caption_look != *look {
+            self.caption_look = look.clone();
         }
     }
 

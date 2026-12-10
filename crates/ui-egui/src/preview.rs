@@ -1848,6 +1848,8 @@ impl Preview {
                                             frame.can_speed = media_driver.supports_rate();
                                             frame.can_fullscreen = true;
                                             frame.fullscreen = *fullscreen;
+                                            // The learner's caption choice reaches the DOM caption box.
+                                            media_driver.set_caption_prefs(frame.caption_prefs());
                                             let caption = media_driver.caption_frame(
                                                 &player,
                                                 media.as_ref().map(|(_, source)| *source),

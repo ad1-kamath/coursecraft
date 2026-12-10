@@ -47,6 +47,8 @@ pub enum ChromeButton {
     Outline,
     /// Turn captions on or off.
     Captions,
+    /// Open the learner's caption size and background menu.
+    CaptionStyle,
     /// Change the playback speed.
     Speed,
     Previous,
@@ -92,6 +94,8 @@ pub enum ChromeRequest {
     StartOver,
     /// Move keyboard focus into the glossary search field.
     FocusGlossarySearch,
+    /// Open or close the caption size and background menu.
+    ToggleCaptionMenu,
 }
 
 /// Which transport controls the strip laid out this frame.
@@ -106,6 +110,8 @@ pub struct ChromeVisibility {
     pub volume: bool,
     pub volume_slider: bool,
     pub captions: bool,
+    /// The caption style button beside the captions button.
+    pub caption_style: bool,
     pub outline: bool,
     pub previous: bool,
     pub next: bool,
@@ -128,6 +134,7 @@ impl ChromeVisibility {
             volume: false,
             volume_slider: false,
             captions: false,
+            caption_style: false,
             outline: false,
             previous: false,
             next: false,
@@ -148,6 +155,8 @@ impl Default for ChromeVisibility {
             volume: true,
             volume_slider: true,
             captions: true,
+            // Opt-in like speed: only a layout that placed it turns this on.
+            caption_style: false,
             outline: true,
             previous: true,
             next: true,
@@ -449,6 +458,9 @@ fn push_strip_targets(
     }
     if visibility.captions && crate::media_driver::slide_has_captions(slide) {
         list.push(FocusTarget::Chrome(ChromeButton::Captions));
+        if visibility.caption_style {
+            list.push(FocusTarget::Chrome(ChromeButton::CaptionStyle));
+        }
     }
     if started && visibility.speed && player.course().player.show_speed {
         list.push(FocusTarget::Chrome(ChromeButton::Speed));
@@ -2507,6 +2519,9 @@ impl FocusManager {
             }
             Some(FocusTarget::Chrome(ChromeButton::Captions)) => {
                 *captions_on = !*captions_on;
+            }
+            Some(FocusTarget::Chrome(ChromeButton::CaptionStyle)) => {
+                self.chrome_request = Some(ChromeRequest::ToggleCaptionMenu);
             }
             Some(FocusTarget::Chrome(ChromeButton::Speed)) => {
                 inputs.push(Input::SetSpeed {

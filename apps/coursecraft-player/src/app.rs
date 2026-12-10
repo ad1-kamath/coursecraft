@@ -184,6 +184,8 @@ pub struct Playing {
     /// Last slide id for which next-slide image prefetching was triggered (wasm only).
     #[cfg(target_arch = "wasm32")]
     last_prefetched_slide_id: Option<String>,
+    /// The caption choice last saved, to save again only when it changes.
+    caption_prefs_saved: coursecraft_course::CaptionPrefs,
 }
 
 impl Drop for Playing {
@@ -266,6 +268,7 @@ impl Playing {
             show_log: false,
             ended: false,
             log_effects,
+            caption_prefs_saved: coursecraft_course::CaptionPrefs::default(),
         })
     }
 
@@ -313,6 +316,8 @@ impl Playing {
         #[cfg(feature = "conformance-hook")]
         crate::drive::install(&ctx);
         let mut frame = PlayerFrame::new();
+        let caption_prefs = crate::caption_prefs::load(&course.id);
+        frame.set_caption_prefs(caption_prefs);
         if a11y.is_some() {
             frame.focus_mut().set_dom_focus_owner(true);
         }
@@ -353,6 +358,7 @@ impl Playing {
             web_objects: crate::web_object::WebObjects::new(),
             last_slide_id: None,
             last_prefetched_slide_id: None,
+            caption_prefs_saved: caption_prefs,
         }
     }
 
@@ -1547,6 +1553,15 @@ impl Playing {
                     Some((&mut playing.media_cache, &source as &dyn MediaSource)),
                 );
             });
+        // The learner's caption size and background: the DOM caption box follows
+        // the frame, and the choice is kept in the browser per course.
+        let caption_prefs = playing.frame.caption_prefs();
+        playing.media.set_caption_prefs(caption_prefs);
+        if caption_prefs != playing.caption_prefs_saved {
+            playing.caption_prefs_saved = caption_prefs;
+            #[cfg(target_arch = "wasm32")]
+            crate::caption_prefs::save(&playing.player.course().id, caption_prefs);
+        }
 
         #[cfg(target_arch = "wasm32")]
         playing.sync_web_media_prefetch();

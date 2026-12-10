@@ -209,6 +209,9 @@ pub struct MediaDriver {
     captions: CaptionStore,
     shown_video: Option<String>,
     shown_text: Option<String>,
+    /// The learner's caption choice, resolved with the author style into the
+    /// look the DOM caption box is painted with.
+    caption_prefs: coursecraft_course::CaptionPrefs,
 }
 
 impl Default for MediaDriver {
@@ -234,6 +237,7 @@ impl MediaDriver {
             captions: CaptionStore::new(),
             shown_video: None,
             shown_text: None,
+            caption_prefs: coursecraft_course::CaptionPrefs::default(),
         }
     }
 
@@ -544,6 +548,13 @@ impl MediaDriver {
         inputs
     }
 
+    /// Set the learner's caption size and background choice (read from
+    /// [`crate::PlayerFrame::caption_prefs`]); it reaches the DOM caption box on the
+    /// next layout pass.
+    pub fn set_caption_prefs(&mut self, prefs: coursecraft_course::CaptionPrefs) {
+        self.caption_prefs = prefs;
+    }
+
     /// Position the current slide's video elements over the slide, hiding videos
     /// whose object is not on screen (including those of slides left behind).
     pub fn layout_videos(&mut self, player: &Player<'_>, view: &SlideView) {
@@ -572,6 +583,16 @@ impl MediaDriver {
         } else {
             view.last_transform()
         };
+        // One caption look for every video: the author style, the learner's
+        // choice and the displayed slide height.
+        if let Some(t) = view.last_transform() {
+            let look = coursecraft_course::resolve_caption_style(
+                &player.course().player.caption_style,
+                self.caption_prefs,
+                t.slide_rect().height(),
+            );
+            self.backend.set_caption_look(&caption_look(&look));
+        }
         // HTML video sits above the canvas and can't follow a sliding slide, so it
         // stays hidden until the transition ends.
         let transitioning = view.transition_active();
@@ -749,6 +770,24 @@ impl MediaDriver {
     }
 }
 
+/// The resolved caption look as the backend paints it.
+#[must_use]
+pub fn caption_look(
+    look: &coursecraft_course::ResolvedCaption,
+) -> coursecraft_playback::CaptionLook {
+    coursecraft_playback::CaptionLook {
+        font: look.font.clone(),
+        font_px: look.font_px,
+        text: look.text,
+        background: look.background,
+        background_alpha: look.background_alpha,
+        top: look.top,
+        padding_px: look.padding_px,
+        radius_px: look.radius_px,
+        margin_px: look.margin_px,
+    }
+}
+
 fn video_screen_rect(view: &SlideView, lightbox_open: bool, object: &str) -> Option<Rect> {
     let transform = if lightbox_open {
         view.lightbox_transform()
@@ -854,6 +893,70 @@ mod tests {
             Some("layout_video:vid1:None"),
             "expected vid1 to be hidden when overlays are hidden: {:?}",
             backend.recorded_calls()
+        );
+    }
+
+    #[test]
+    fn t7_layout_passes_the_resolved_caption_look_to_the_backend() {
+        use coursecraft_course::{CaptionBackground, CaptionPrefs, CaptionSize};
+        let mut course = Course::from_json(
+            r#"{
+              "schema_version": 1, "id": "t7-look", "title": "T7",
+              "scenes": [{ "id": "sc1", "title": "Scene", "slides": [{
+                "id": "s1", "title": "Slide", "duration_ms": 5000,
+                "objects": [{ "id": "vid1",
+                  "kind": { "type": "video", "src": "media/clip.mp4" },
+                  "frame": { "x": 100.0, "y": 80.0, "w": 640.0, "h": 360.0 } }]
+              }] }]
+            }"#,
+        )
+        .expect("valid course");
+        course.player.caption_style = coursecraft_course::CaptionStyle::sanitized(
+            None,
+            60,
+            "#FFFFFF",
+            "#000000",
+            50,
+            coursecraft_course::CaptionPosition::Top,
+        );
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let ctx = egui::Context::default();
+        let mut frame = PlayerFrame::new();
+        let mut view = SlideView::new();
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))),
+            ..Default::default()
+        };
+        let full = ctx.run_ui(raw, |ui| {
+            let _ = frame.show(ui, &player, &mut view, None);
+        });
+        full.drop_without_applying_deltas();
+        let slide_h = view
+            .last_transform()
+            .expect("transform")
+            .slide_rect()
+            .height();
+
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        driver.layout_videos_with_visibility(&player, &view, false);
+        let expect = |size: f32, bg: f32| format!("caption_look:{size:.1}:top:{bg:.2}");
+        let calls = backend.recorded_calls();
+        assert!(
+            calls.contains(&expect(slide_h * 0.06, 0.5)),
+            "author size, position and opacity: {calls:?}"
+        );
+
+        driver.set_caption_prefs(CaptionPrefs {
+            size: CaptionSize::Large,
+            background: CaptionBackground::Solid,
+        });
+        driver.layout_videos_with_visibility(&player, &view, false);
+        let calls = backend.recorded_calls();
+        assert!(
+            calls.contains(&expect(slide_h * 0.06 * 1.5, 1.0)),
+            "learner size and background: {calls:?}"
         );
     }
 

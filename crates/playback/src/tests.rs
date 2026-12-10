@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{MediaBackend, MediaKind, NullBackend, tiny_wav_bytes};
+use crate::{CaptionLook, MediaBackend, MediaKind, NullBackend, caption_css, tiny_wav_bytes};
 
 #[test]
 fn null_backend_state_machine() {
@@ -1347,4 +1347,61 @@ fn reuse_only_same_src_not_ended() {
     assert!(crate::reuse_track("a.mp3", "a.mp3", false));
     assert!(!crate::reuse_track("a.mp3", "b.mp3", false));
     assert!(!crate::reuse_track("a.mp3", "a.mp3", true));
+}
+
+#[test]
+fn caption_css_places_the_box_at_the_bottom_or_top_of_the_video() {
+    let look = CaptionLook {
+        font_px: 42.0,
+        margin_px: 20.0,
+        ..CaptionLook::default()
+    };
+    let rect = [100.0, 50.0, 800.0, 450.0];
+    let css = caption_css(&look, rect);
+    let get = |css: &[(&'static str, String)], key: &str| {
+        css.iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(get(&css, "font-size"), "42px");
+    assert_eq!(get(&css, "top"), "480px");
+    assert_eq!(get(&css, "transform"), "translateY(-100%)");
+    assert_eq!(get(&css, "left"), "140px");
+    assert_eq!(get(&css, "width"), "720px");
+    let top = caption_css(&CaptionLook { top: true, ..look }, rect);
+    assert_eq!(get(&top, "top"), "70px");
+    assert_eq!(get(&top, "transform"), "none");
+}
+
+#[test]
+fn caption_css_paints_colours_font_and_survives_hostile_numbers() {
+    let look = CaptionLook {
+        font: Some("Evil\"; x: y}".to_owned()),
+        text: [255, 255, 0],
+        background: [1, 2, 3],
+        background_alpha: f32::NAN,
+        font_px: f32::INFINITY,
+        ..CaptionLook::default()
+    };
+    let css = caption_css(&look, [f32::NAN, 0.0, 100.0, 100.0]);
+    let value = |key: &str| {
+        css.iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(value("color"), "rgb(255, 255, 0)");
+    assert_eq!(value("background"), "rgba(1, 2, 3, 0.000)");
+    assert_eq!(value("font-size"), "0px");
+    assert!(
+        value("font-family").starts_with("\"Evil x: y\""),
+        "{}",
+        value("font-family")
+    );
+    assert!(!value("font-family").contains(';'));
+    assert!(
+        css.iter()
+            .all(|(_, v)| !v.contains("NaN") && !v.contains("inf"))
+    );
 }

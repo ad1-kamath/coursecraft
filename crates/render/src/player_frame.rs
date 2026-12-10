@@ -5,7 +5,7 @@
 //! navigation inputs the runtime already understands, and only while the course
 //! has started and the course's `player` flags allow it.
 
-use coursecraft_course::fill;
+use coursecraft_course::{CaptionPrefs, fill};
 use coursecraft_logic::{Input, Player};
 use egui::{
     Align2, Color32, CornerRadius, Event, FontFamily, FontId, Id, Pos2, Rect, RichText, ScrollArea,
@@ -26,6 +26,8 @@ use crate::focus::ChromeVisibility;
 use crate::icons::Icon;
 use crate::media::{MediaCache, MediaSource};
 use crate::view::SlideView;
+
+mod caption_menu;
 
 /// Height of the floating control strip.
 pub const STRIP_HEIGHT: f32 = 44.0;
@@ -48,6 +50,9 @@ const STRIP_BUTTON: f32 = 36.0;
 const STRIP_GAP: f32 = 4.0;
 const SPEED_BUTTON: f32 = 44.0;
 const SPEED_ROW: f32 = 30.0;
+const CAPTION_MENU_ROW: f32 = 30.0;
+const CAPTION_MENU_HEADER: f32 = 26.0;
+const CAPTION_MENU_WIDTH: f32 = 176.0;
 const TITLE_MAX: f32 = 280.0;
 const SEEK_MIN: f32 = 32.0;
 const SEEK_TRACK: f32 = 4.0;
@@ -185,6 +190,15 @@ pub struct PlayerFrame {
     /// Show captions. A chrome preference, not runtime state; it persists across
     /// slides for the session and defaults to off.
     pub captions_on: bool,
+    /// The learner's own caption size and background choice. Kept by the host
+    /// (browser storage per course on the web, the session in the desktop
+    /// player), never in the course and never sent to an LMS. The host reads it
+    /// back after each frame and saves it when [`PlayerFrame::caption_prefs`]
+    /// changed.
+    caption_prefs: CaptionPrefs,
+    caption_menu_open: bool,
+    /// The highlighted row of the open caption menu (index into [`caption_choices`]).
+    caption_menu_cursor: usize,
     /// Player volume for the session, `0.0`–`1.0`, default 100%.
     volume: f32,
     /// The last audible level, so unmuting restores it.
@@ -256,6 +270,9 @@ impl Default for PlayerFrame {
             ended: false,
             awaiting_start: false,
             captions_on: false,
+            caption_prefs: CaptionPrefs::default(),
+            caption_menu_open: false,
+            caption_menu_cursor: 0,
             volume: 1.0,
             last_volume: 1.0,
             volume_changed: false,
@@ -340,6 +357,17 @@ impl PlayerFrame {
     #[must_use]
     pub fn start_button_rect(&self) -> Option<Rect> {
         self.last_start_button
+    }
+
+    /// The learner's caption size and background choice.
+    #[must_use]
+    pub fn caption_prefs(&self) -> CaptionPrefs {
+        self.caption_prefs
+    }
+
+    /// Set the learner's caption choice, for example from saved preferences.
+    pub fn set_caption_prefs(&mut self, prefs: CaptionPrefs) {
+        self.caption_prefs = prefs;
     }
 
     /// Where the player logo was drawn on the most recent frame.
@@ -510,6 +538,7 @@ impl PlayerFrame {
     pub fn restart(&mut self) {
         self.ended = false;
         self.caption = None;
+        self.caption_menu_open = false;
         self.last_activity = 0.0;
         self.last_time = 0.0;
         self.initialized = false;
@@ -578,6 +607,7 @@ impl PlayerFrame {
         if !show_bar {
             self.drawer_open = false;
             self.speed_open = false;
+            self.caption_menu_open = false;
         }
         let show_menu = settings.menu_available() && started;
         let show_nav = settings.nav_available() && started;
@@ -682,6 +712,10 @@ impl PlayerFrame {
                 (crate::focus::ChromeButton::Mute, layout.volume),
                 (crate::focus::ChromeButton::Volume, layout.volume_slider),
                 (crate::focus::ChromeButton::Captions, layout.captions),
+                (
+                    crate::focus::ChromeButton::CaptionStyle,
+                    layout.caption_style,
+                ),
                 (crate::focus::ChromeButton::Speed, layout.speed),
                 (crate::focus::ChromeButton::Outline, layout.outline),
                 (crate::focus::ChromeButton::Previous, layout.previous),
@@ -737,8 +771,23 @@ impl PlayerFrame {
                     crate::focus::ChromeRequest::FocusGlossarySearch => {
                         self.focus_glossary_search = true;
                     }
+                    crate::focus::ChromeRequest::ToggleCaptionMenu => {
+                        self.caption_menu_open = !self.caption_menu_open;
+                        self.caption_menu_cursor = caption_menu::initial_cursor(self.caption_prefs);
+                    }
                 }
             }
+        }
+        if self.caption_menu_open
+            && self.focus.keyboard_mode()
+            && !matches!(
+                self.focus.focused(),
+                Some(crate::focus::FocusTarget::Chrome(
+                    crate::focus::ChromeButton::CaptionStyle
+                ))
+            )
+        {
+            self.caption_menu_open = false;
         }
         // Object focus only matters while the learner is working by keyboard.
         // Report what the runtime does not already know, including clearing it
@@ -800,6 +849,12 @@ impl PlayerFrame {
         {
             // The popup is drawn above the slide; keep its presses off the slide.
             covered.push(speed_popup_rect(full, anchor));
+        }
+        if self.caption_menu_open
+            && self.strip_opacity > 0.01
+            && let Some(anchor) = layout.as_ref().and_then(|l| l.caption_style)
+        {
+            covered.push(caption_menu::menu_rect(full, anchor));
         }
         let (notice_text, notice_banner) = self.notice_area(ui, player, full, &mut covered);
         let review_text = review_banner_text(player);
@@ -901,7 +956,7 @@ impl PlayerFrame {
             self.focus
                 .paint(ui, player, view.last_items(), focus_transform.as_ref());
         }
-        self.show_captions(ui, layout.as_ref(), slide_rect, transform.as_ref());
+        self.show_captions(ui, player, layout.as_ref(), slide_rect);
 
         if self.ended {
             if self.can_restart {
@@ -983,6 +1038,9 @@ impl PlayerFrame {
                     &mut self.fullscreen_toggle,
                     self.fullscreen,
                     logo.as_ref().map(|(texture, _)| texture),
+                    &mut self.caption_menu_open,
+                    &mut self.caption_menu_cursor,
+                    &mut self.caption_prefs,
                 );
             } else {
                 self.last_strip_rect = None;
@@ -1195,6 +1253,34 @@ impl PlayerFrame {
         if ui.ctx().text_edit_focused() || egui::Popup::is_any_open(ui.ctx()) {
             return Vec::new();
         }
+        if self.caption_menu_open {
+            // The caption menu is modal for the keys it uses.
+            let key = ui.input_mut(|i| {
+                let none = egui::Modifiers::NONE;
+                if i.consume_key(none, egui::Key::ArrowUp) {
+                    Some(caption_menu::MenuKey::Up)
+                } else if i.consume_key(none, egui::Key::ArrowDown) {
+                    Some(caption_menu::MenuKey::Down)
+                } else if i.consume_key(none, egui::Key::Enter)
+                    || i.consume_key(none, egui::Key::Space)
+                {
+                    Some(caption_menu::MenuKey::Pick)
+                } else if i.consume_key(none, egui::Key::Escape) {
+                    Some(caption_menu::MenuKey::Close)
+                } else {
+                    None
+                }
+            });
+            if let Some(key) = key {
+                caption_menu::menu_key(
+                    key,
+                    &mut self.caption_menu_open,
+                    &mut self.caption_menu_cursor,
+                    &mut self.caption_prefs,
+                );
+                return Vec::new();
+            }
+        }
         // Menu and caption keys are consumed here so a trigger's key forwarding
         // cannot also see them. Escape is left unconsumed when it closes
         // nothing, so the host (for example the editor preview) can use it.
@@ -1326,9 +1412,9 @@ impl PlayerFrame {
     fn show_captions(
         &self,
         ui: &Ui,
+        player: &Player<'_>,
         layout: Option<&StripLayout>,
         slide_rect: Rect,
-        transform: Option<&crate::layout::SlideTransform>,
     ) {
         if self.ended || !self.captions_on {
             return;
@@ -1344,7 +1430,8 @@ impl PlayerFrame {
         } else {
             None
         };
-        draw_caption(ui, &caption.text, slide_rect, transform, strip_top);
+        let look = caption_menu::frame_look(player, self.caption_prefs, slide_rect);
+        caption_menu::draw_caption(ui, &caption.text, slide_rect, strip_top, &look);
     }
 
     fn update_visibility(
@@ -1360,6 +1447,7 @@ impl PlayerFrame {
             || self.reduced_motion
             || self.drawer_open
             || self.speed_open
+            || self.caption_menu_open
             || over_strip
             || focused
             || paused
@@ -1400,6 +1488,7 @@ fn strip_has_focus(ui: &Ui) -> bool {
                 "mute",
                 "volume",
                 "captions",
+                "caption-style",
                 "outline",
                 "previous",
                 "next",
@@ -1436,55 +1525,6 @@ fn activity(ui: &Ui) -> bool {
 
 fn valid_rect(rect: Rect) -> bool {
     rect.is_positive() && rect.is_finite()
-}
-
-/// Draw one caption line box over the slide, above the strip.
-fn draw_caption(
-    ui: &Ui,
-    text: &str,
-    slide_rect: Rect,
-    transform: Option<&crate::layout::SlideTransform>,
-    strip_top: Option<f32>,
-) {
-    if !valid_rect(slide_rect) || text.is_empty() {
-        return;
-    }
-    let scale = transform.map_or(1.0, crate::layout::SlideTransform::scale);
-    if !scale.is_finite() || scale <= 0.0 {
-        return;
-    }
-    let font = FontId::new(
-        (SIZE_BODY * scale).clamp(1.0, 400.0),
-        FontFamily::Name("inter".into()),
-    );
-    let max_width = (slide_rect.width() * 0.8).max(1.0);
-    let painter = ui.painter().with_clip_rect(slide_rect);
-    let galley = painter.layout(text.to_owned(), font, Color32::WHITE, max_width);
-    let padding = 6.0 * scale;
-    let mut bottom = slide_rect.bottom() - 24.0 * scale;
-    if let Some(top) = strip_top
-        && top.is_finite()
-    {
-        bottom = bottom.min(top - 12.0);
-    }
-    let size = galley.size();
-    let rect = Rect::from_min_size(
-        Pos2::new(
-            slide_rect.center().x - (size.x + padding * 2.0) * 0.5,
-            bottom - size.y - padding * 2.0,
-        ),
-        vec2(size.x + padding * 2.0, size.y + padding * 2.0),
-    );
-    if !valid_rect(rect) {
-        return;
-    }
-    let radius = CornerRadius::same((4.0 * scale).clamp(0.0, 255.0) as u8);
-    painter.rect_filled(rect, radius, Color32::from_black_alpha(0xC0));
-    painter.galley(
-        Pos2::new(rect.center().x - size.x * 0.5, rect.top() + padding),
-        galley,
-        Color32::WHITE,
-    );
 }
 
 /// The review banner's text: the current question's place among the answered
@@ -1690,6 +1730,7 @@ struct StripLayout {
     volume: Option<Rect>,
     volume_slider: Option<Rect>,
     captions: Option<Rect>,
+    caption_style: Option<Rect>,
     outline: Option<Rect>,
     title: Option<Rect>,
     counter: Option<Rect>,
@@ -1717,6 +1758,7 @@ fn strip_width(
     started: bool,
     show_seekbox: bool,
     show_captions: bool,
+    show_caption_style: bool,
     show_menu: bool,
     show_nav: bool,
     show_title: bool,
@@ -1756,6 +1798,9 @@ fn strip_width(
         widths.push(VOLUME_SLIDER_WIDTH);
     }
     if show_captions {
+        widths.push(STRIP_BUTTON);
+    }
+    if show_captions && show_caption_style {
         widths.push(STRIP_BUTTON);
     }
     if show_menu {
@@ -1844,6 +1889,7 @@ fn strip_layout(
     let mut show_volume_slider = show_volume;
     let mut show_time = show_seekbox;
     let mut show_replay = started;
+    let mut show_caption_style = show_captions;
     let mut show_speed = can_speed && started && settings.show_speed;
     let mut show_fullscreen = can_fullscreen && started && settings.show_fullscreen;
 
@@ -1854,6 +1900,7 @@ fn strip_layout(
             started,
             show_seekbox,
             show_captions,
+            show_caption_style,
             show_menu,
             show_nav,
             show_title,
@@ -1880,6 +1927,7 @@ fn strip_layout(
             &mut show_fullscreen,
             &mut show_volume_slider,
             &mut show_time,
+            &mut show_caption_style,
             &mut show_replay,
             &mut show_captions,
             &mut show_volume,
@@ -1903,6 +1951,7 @@ fn strip_layout(
         started,
         true,
         show_captions,
+        show_caption_style,
         show_menu,
         show_nav,
         show_title,
@@ -1928,6 +1977,7 @@ fn strip_layout(
         started,
         show_seekbox,
         show_captions,
+        show_caption_style,
         show_menu,
         show_nav,
         show_title,
@@ -1972,6 +2022,7 @@ fn strip_layout(
     let volume = show_volume.then(|| place(STRIP_BUTTON));
     let volume_slider = (started && show_volume_slider).then(|| place(VOLUME_SLIDER_WIDTH));
     let captions = show_captions.then(|| place(STRIP_BUTTON));
+    let caption_style = (show_captions && show_caption_style).then(|| place(STRIP_BUTTON));
     let speed = show_speed.then(|| place(SPEED_BUTTON));
     let outline = show_menu.then(|| place(STRIP_BUTTON));
     let title = show_title.then(|| place(title_width));
@@ -1987,6 +2038,7 @@ fn strip_layout(
         volume: volume.is_some(),
         volume_slider: volume_slider.is_some(),
         captions: captions.is_some(),
+        caption_style: caption_style.is_some(),
         outline: outline.is_some(),
         previous: previous.is_some(),
         next: next.is_some(),
@@ -2006,6 +2058,7 @@ fn strip_layout(
         volume,
         volume_slider,
         captions,
+        caption_style,
         outline,
         title,
         counter,
@@ -2232,6 +2285,9 @@ fn draw_strip(
     fullscreen_toggle: &mut bool,
     fullscreen_on: bool,
     logo: Option<&TextureHandle>,
+    caption_menu_open: &mut bool,
+    caption_menu_cursor: &mut usize,
+    caption_prefs: &mut CaptionPrefs,
 ) {
     let (bar, text, accent) = bar_colors(player);
     let mut child = ui.new_child(
@@ -2407,6 +2463,73 @@ fn draw_strip(
             text,
             accent,
             bar,
+        );
+        draw_caption_style(
+            &child,
+            player,
+            full,
+            layout,
+            focus,
+            caption_menu_open,
+            caption_menu_cursor,
+            caption_prefs,
+            text,
+            accent,
+            bar,
+        );
+    }
+}
+
+/// The "Aa" caption style button and its menu.
+#[allow(clippy::too_many_arguments)]
+fn draw_caption_style(
+    ui: &Ui,
+    player: &Player<'_>,
+    full: Rect,
+    layout: &StripLayout,
+    focus: &crate::focus::FocusManager,
+    open: &mut bool,
+    cursor: &mut usize,
+    prefs: &mut CaptionPrefs,
+    text: Color32,
+    accent: Color32,
+    bar: Color32,
+) {
+    let Some(rect) = layout.caption_style else {
+        *open = false;
+        return;
+    };
+    let course = player.course();
+    let was_open = *open;
+    if button(
+        ui,
+        rect,
+        "caption-style",
+        Icon::TextAa,
+        if was_open {
+            contrasting_fg(accent)
+        } else {
+            text
+        },
+        true,
+        was_open.then_some(accent),
+        course.chrome_string("captionStyle"),
+    ) {
+        *open = !*open;
+        if *open {
+            *cursor = caption_menu::initial_cursor(*prefs);
+        }
+    }
+    focus.paint_chrome(
+        ui,
+        rect,
+        &crate::focus::ChromeButton::CaptionStyle,
+        accent,
+        bar,
+    );
+    if *open {
+        caption_menu::draw_caption_menu(
+            ui, player, full, rect, prefs, open, *cursor, text, accent, bar,
         );
     }
 }

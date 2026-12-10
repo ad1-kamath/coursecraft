@@ -2850,6 +2850,21 @@ fn target_node(
                     Some(frame.captions_on()),
                     None,
                 ),
+                ChromeButton::CaptionStyle => (
+                    course.chrome_string("captionStyle").to_owned(),
+                    frame
+                        .chrome_rect(button)
+                        .or_else(|| frame.strip_rect())
+                        .unwrap_or(Rect::NOTHING),
+                    AccessRole::Button,
+                    Some(format!(
+                        "{}, {}",
+                        course.chrome_string(frame.caption_prefs().size.label_key()),
+                        course.chrome_string(frame.caption_prefs().background.label_key()),
+                    )),
+                    None,
+                    None,
+                ),
                 ChromeButton::Outline => (
                     course.chrome_string("courseOutline").to_owned(),
                     frame
@@ -3086,6 +3101,7 @@ fn chrome_key(button: &ChromeButton) -> String {
         ChromeButton::Mute => "mute".to_owned(),
         ChromeButton::Volume => "volume".to_owned(),
         ChromeButton::Captions => "captions".to_owned(),
+        ChromeButton::CaptionStyle => "caption-style".to_owned(),
         ChromeButton::Outline => "outline".to_owned(),
         ChromeButton::Previous => "previous".to_owned(),
         ChromeButton::Next => "next".to_owned(),

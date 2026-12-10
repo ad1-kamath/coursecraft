@@ -1083,6 +1083,10 @@ fn narrow_widths_drop_controls_in_the_documented_order() {
 
     let desktop = visible(1280.0);
     assert!(desktop.replay && desktop.volume_slider && desktop.next);
+    // The caption style button drops before Replay does, so a phone keeps its
+    // transport controls; a desktop strip has it.
+    assert!(!narrow.caption_style, "the Aa button drops at 320");
+    assert!(desktop.caption_style, "the Aa button fits a desktop strip");
 }
 
 #[test]
@@ -4161,4 +4165,212 @@ fn m43_s1_layout_docks_sidebar_per_device_size() {
         "scaled dock width {} should stay proportional",
         dock.width()
     );
+}
+
+fn caption_style_button(frame: &PlayerFrame) -> Option<Rect> {
+    frame.chrome_rect(&crate::focus::ChromeButton::CaptionStyle)
+}
+
+#[test]
+fn caption_style_button_sits_beside_cc_and_only_with_captions() {
+    let (_course, player) = hello();
+    let mut plain = Harness::new(1280.0, 720.0);
+    plain.run(&player, Vec::new());
+    assert!(caption_style_button(&plain.frame).is_none());
+
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let cc = captions_button(&harness.frame).expect("CC button");
+    let style = caption_style_button(&harness.frame).expect("Aa button");
+    assert!(style.left() > cc.right() - 0.01);
+    assert!(
+        harness
+            .frame
+            .strip_rect()
+            .expect("strip")
+            .contains_rect(style)
+    );
+    // The focus list offers it, right after the captions button.
+    let list = harness.frame.focus().list();
+    let cc_at = list
+        .iter()
+        .position(|t| *t == FocusTarget::Chrome(ChromeButton::Captions));
+    let aa_at = list
+        .iter()
+        .position(|t| *t == FocusTarget::Chrome(ChromeButton::CaptionStyle));
+    assert!(cc_at.is_some() && aa_at == cc_at.map(|i| i + 1), "{list:?}");
+}
+
+#[test]
+fn caption_menu_opens_by_click_picks_a_size_and_a_background_and_closes_outside() {
+    use coursecraft_course::{CaptionBackground, CaptionPrefs, CaptionSize};
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    assert_eq!(harness.frame.caption_prefs(), CaptionPrefs::default());
+    let style = caption_style_button(&harness.frame).expect("Aa button");
+    harness.run(&player, click(style.center()));
+    assert!(harness.frame.caption_menu_open);
+    let popup =
+        super::caption_menu::menu_rect(Rect::from_min_size(pos2(0.0, 0.0), harness.size), style);
+    // Rows: header, 4 sizes, header, 3 backgrounds.
+    let row = |index: usize| {
+        let headers = if index < 4 { 1.0 } else { 2.0 };
+        pos2(
+            popup.center().x,
+            popup.top() + 4.0 + 26.0 * headers + 30.0 * index as f32 + 15.0,
+        )
+    };
+    harness.run(&player, Vec::new());
+    harness.run(&player, click(row(2)));
+    assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
+    assert!(
+        harness.frame.caption_menu_open,
+        "a pick leaves the menu open"
+    );
+    harness.run(&player, click(row(6)));
+    assert_eq!(
+        harness.frame.caption_prefs().background,
+        CaptionBackground::None
+    );
+    harness.run(&player, click(pos2(20.0, 20.0)));
+    assert!(
+        !harness.frame.caption_menu_open,
+        "an outside press closes it"
+    );
+    assert!(
+        !harness.frame.captions_on(),
+        "the menu never toggles captions"
+    );
+}
+
+#[test]
+fn caption_menu_is_keyboard_operable() {
+    use coursecraft_course::CaptionSize;
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    let mut reached = false;
+    for _ in 0..30 {
+        harness.run(&player, vec![key(egui::Key::Tab)]);
+        harness.run(&player, Vec::new());
+        if harness.frame.focus().chrome_focused() == Some(&ChromeButton::CaptionStyle) {
+            reached = true;
+            break;
+        }
+    }
+    assert!(reached, "Tab reaches the caption style button");
+    harness.run(&player, vec![key(egui::Key::Enter)]);
+    assert!(harness.frame.caption_menu_open, "Enter opens the menu");
+    harness.run(&player, vec![key(egui::Key::ArrowDown)]);
+    harness.run(&player, vec![key(egui::Key::Enter)]);
+    assert!(!harness.frame.caption_menu_open, "Enter picks and closes");
+    assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
+    // Escape closes without a change.
+    harness.run(&player, vec![key(egui::Key::Enter)]);
+    assert!(harness.frame.caption_menu_open);
+    harness.run(&player, vec![key(egui::Key::ArrowDown)]);
+    harness.run(&player, vec![key(egui::Key::Escape)]);
+    assert!(!harness.frame.caption_menu_open);
+    assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
+}
+
+fn caption_box_height(harness: &mut Harness, player: &Player<'_>) -> f32 {
+    harness.frame.captions_on = true;
+    harness
+        .frame
+        .set_caption_frame(Some(crate::media_driver::CaptionFrame {
+            object: "audio1".to_owned(),
+            kind: coursecraft_playback::MediaKind::Audio,
+            text: "Caption".to_owned(),
+            rect: None,
+            dom: false,
+        }));
+    harness.run(player, Vec::new());
+    harness.run(player, Vec::new());
+    // The caption box is the tallest white-ish translucent-black rect drawn
+    // over the slide: measure the galley text height instead.
+    harness
+        .last_shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Text(text) if text.galley.job.text == "Caption" => {
+                Some(text.galley.size().y)
+            }
+            _ => None,
+        })
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn frame_drawn_captions_follow_the_resolved_style_and_the_learner_size() {
+    use coursecraft_course::{CaptionPrefs, CaptionSize};
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    let medium = caption_box_height(&mut harness, &player);
+    assert!(medium > 0.0, "the caption text was drawn");
+    harness.frame.set_caption_prefs(CaptionPrefs {
+        size: CaptionSize::ExtraLarge,
+        ..CaptionPrefs::default()
+    });
+    let extra = caption_box_height(&mut harness, &player);
+    assert!(
+        extra > medium * 1.6,
+        "extra large ({extra}) must be about twice medium ({medium})"
+    );
+    // A bigger display gives bigger captions: there is no fixed cap.
+    let mut big = Harness::new(2560.0, 1440.0);
+    let big_medium = caption_box_height(&mut big, &player);
+    assert!(big_medium > medium * 1.5, "{big_medium} vs {medium}");
+}
+
+#[test]
+fn author_caption_position_and_colour_reach_the_frame_drawn_caption() {
+    let mut course = Course::from_json(CAPTIONS_JSON).expect("valid course");
+    course.player.caption_style = coursecraft_course::CaptionStyle::sanitized(
+        None,
+        50,
+        "#FFFF00",
+        "#000000",
+        78,
+        coursecraft_course::CaptionPosition::Top,
+    );
+    let boxed: &'static Course = Box::leak(Box::new(course));
+    let mut player = Player::new(boxed).expect("valid player");
+    player.handle(&Input::Start);
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.frame.captions_on = true;
+    harness
+        .frame
+        .set_caption_frame(Some(crate::media_driver::CaptionFrame {
+            object: "audio1".to_owned(),
+            kind: coursecraft_playback::MediaKind::Audio,
+            text: "Caption".to_owned(),
+            rect: None,
+            dom: false,
+        }));
+    let output = harness.run(&player, Vec::new());
+    let output = harness
+        .run(&player, Vec::new())
+        .slide_rect
+        .top()
+        .min(output.slide_rect.top());
+    let text = harness
+        .last_shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Text(text) if text.galley.job.text == "Caption" => Some((
+                text.pos,
+                text.galley.job.sections.first().map(|s| s.format.color),
+            )),
+            _ => None,
+        })
+        .expect("caption drawn");
+    assert!(
+        text.0.y < output + 120.0,
+        "top position: {:?} vs {output}",
+        text.0
+    );
+    assert_eq!(text.1, Some(egui::Color32::from_rgb(255, 255, 0)));
 }
