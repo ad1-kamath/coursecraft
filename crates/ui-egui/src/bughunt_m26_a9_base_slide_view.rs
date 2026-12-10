@@ -174,6 +174,7 @@ fn a9_4_dimming_and_hiding_all_base_object_kinds() {
     grad.kind = ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: ShapeKind::Rectangle,
         fill: Color("#FF0000".into()),
         fill_style: Some(FillStyle::Linear {

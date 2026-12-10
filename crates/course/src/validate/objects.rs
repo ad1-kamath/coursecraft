@@ -965,6 +965,48 @@ fn check_picture_effects(
     }
 }
 
+fn check_effect_3d(cx: &mut Ctx<'_>, effect: Option<&crate::Effect3d>) {
+    let Some(effect) = effect else {
+        return;
+    };
+    let max_tilt = crate::MAX_3D_TILT;
+    let numbers = [
+        ("rot_x", effect.rot_x, -max_tilt, max_tilt),
+        ("rot_y", effect.rot_y, -max_tilt, max_tilt),
+        ("perspective", effect.perspective, 0.0, crate::MAX_3D_PERSPECTIVE),
+        ("depth", effect.depth, 0.0, crate::MAX_3D_DEPTH),
+    ];
+    for (name, value, min, max) in numbers {
+        if !value.is_finite() || !(min..=max).contains(&value) {
+            cx.err_at(
+                &format!("kind/effect_3d/{name}"),
+                format!("3-D {name} must be a finite number in {min}..={max}"),
+            );
+        }
+    }
+    if let Some(color) = &effect.depth_color
+        && !color.is_valid()
+    {
+        cx.err_at(
+            "kind/effect_3d/depth_color",
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+        );
+    }
+    if let Some(bevel) = &effect.bevel {
+        for (name, value) in [("width", bevel.width), ("height", bevel.height)] {
+            if !value.is_finite() || !(0.0..=crate::MAX_BEVEL_SIZE).contains(&value) {
+                cx.err_at(
+                    &format!("kind/effect_3d/bevel/{name}"),
+                    format!(
+                        "bevel {name} must be a finite number in 0..={}",
+                        crate::MAX_BEVEL_SIZE
+                    ),
+                );
+            }
+        }
+    }
+}
+
 fn check_picture_frame(cx: &mut Ctx<'_>, frame: &crate::PictureFrame) {
     for (name, color) in [("color", &frame.color), ("accent", &frame.accent)] {
         if let Some(color) = color
@@ -1587,8 +1629,10 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             adjust: _,
             reflection,
             soft_edge,
+            effect_3d,
         } => {
             check_picture_effects(cx, reflection.as_ref(), *soft_edge);
+            check_effect_3d(cx, effect_3d.as_ref());
             if let Some(fill_style) = fill_style {
                 check_fill_style(cx, fill_style);
             }
@@ -1603,9 +1647,11 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
             frame,
             ..
         } => {
+            check_effect_3d(cx, effect_3d.as_ref());
             if let Some(frame) = frame {
                 cx.with_field("kind", |cx| {
                     cx.with_field("frame", |cx| check_picture_frame(cx, frame));
@@ -1742,8 +1788,10 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             icon,
             reflection,
             soft_edge,
+            effect_3d,
         } => {
             check_picture_effects(cx, reflection.as_ref(), *soft_edge);
+            check_effect_3d(cx, effect_3d.as_ref());
             check_button_kind(course, cx, fill, fill_style.as_ref(), style.as_ref());
             check_button_icon(cx, &o.id, label, icon.as_ref());
         }

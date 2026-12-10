@@ -611,6 +611,7 @@ fn big_slide_reroutes_quickly() {
                 ObjectKind::Shape {
                     reflection: None,
                     soft_edge: None,
+                    effect_3d: None,
                     shape: ShapeKind::Rectangle,
                     fill: Color("#D9D9D9".into()),
                     fill_style: None,

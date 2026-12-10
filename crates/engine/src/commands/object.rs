@@ -3472,6 +3472,24 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+/// Read the `effect_3d` parameter: sanitised, and an effect that changes nothing is stored as
+/// none. The extrusion colour must be a valid colour.
+fn effect_3d_param(c: &str, p: &Json) -> Result<Option<coursecraft_course::Effect3d>> {
+    let Some(effect) = opt::<coursecraft_course::Effect3d>(c, p, "effect_3d")? else {
+        return Ok(None);
+    };
+    if let Some(color) = &effect.depth_color
+        && !color.is_valid()
+    {
+        return Err(bad(
+            c,
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", color.0),
+        ));
+    }
+    let effect = effect.sanitised();
+    Ok((!effect.is_inert()).then_some(effect))
+}
+
 /// `image.set_style`: change the look of one or more pictures in one undo step.
 ///
 /// Every field is optional: a missing field is left alone, `null` clears it.
@@ -3480,7 +3498,8 @@ pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {
 /// (slide pixels, `0` clears) are its mirrored copy and feathered edge; `frame` is a
 /// designer frame (`{kind, color?, accent?, thickness?}`). A neutral `adjust`
 /// (all values zero, no recolour) is stored as no adjustment. `zoomable` turns Zoom
-/// Picture on or off (`null` is off).
+/// Picture on or off (`null` is off). `effect_3d` is the 3-D look (`{rot_x?, rot_y?, perspective?,
+/// depth?, depth_color?, bevel?}`, `null` or an all-zero value clears it).
 pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "image.set_style";
     let was_valid = s.is_playable();
@@ -3501,6 +3520,8 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
         .map(coursecraft_course::clamp_soft_edge)
         .filter(|w| *w > 0.0);
     let zoomable: Option<bool> = opt(C, p, "zoomable")?;
+    let effect_3d = effect_3d_param(C, p)?;
+    let set_effect_3d = has("effect_3d");
     let frame: Option<PictureFrame> = opt::<PictureFrame>(C, p, "frame")?.map(|f| f.sanitised());
     if let Some(frame) = &frame {
         for color in [&frame.color, &frame.accent].into_iter().flatten() {
@@ -3530,11 +3551,12 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
         || set_zoomable
         || set_reflection
         || set_soft_edge
+        || set_effect_3d
         || set_frame)
     {
         return Err(bad(
             C,
-            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`, `frame`, `zoomable`",
+            "give at least one of `adjust`, `shape`, `outline`, `shadow`, `glow`, `reflection`, `soft_edge`, `effect_3d`, `frame`, `zoomable`",
         ));
     }
     let mut changed = 0;
@@ -3556,6 +3578,7 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
                 outline: current_outline,
                 reflection: current_reflection,
                 soft_edge: current_soft_edge,
+                effect_3d: current_effect_3d,
                 zoomable: current_zoomable,
                 frame: current_frame,
                 ..
@@ -3572,6 +3595,9 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
                 }
                 if set_soft_edge {
                     *current_soft_edge = soft_edge;
+                }
+                if set_effect_3d {
+                    current_effect_3d.clone_from(&effect_3d);
                 }
                 if set_adjust {
                     *current_adjust = adjust.clone();
@@ -3607,20 +3633,27 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
 /// Every field is optional: a missing field is left alone, `null` clears it. `reflection` is
 /// `{size?, opacity?, gap?, blur?}` and `soft_edge` a width in slide pixels (`0` clears), the
 /// same values a picture takes in `image.set_style`. Pictures keep using `image.set_style`;
-/// this command refuses them, and every other kind.
+/// this command refuses them, and every other kind. `effect_3d` is the 3-D look
+/// (`{rot_x?, rot_y?, perspective?, depth?, depth_color?, bevel?}`; `null` or an all-zero
+/// value clears it), also the same as a picture's.
 pub(super) fn object_set_effects(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.set_effects";
     let was_valid = s.is_playable();
     let sid: String = req(C, p, "slide")?;
     let ids = object_or_objects_param(C, p)?;
     let params = obj(C, p)?;
-    let (set_reflection, set_soft_edge) = (
+    let (set_reflection, set_soft_edge, set_effect_3d) = (
         params.contains_key("reflection"),
         params.contains_key("soft_edge"),
+        params.contains_key("effect_3d"),
     );
-    if !(set_reflection || set_soft_edge) {
-        return Err(bad(C, "give at least one of `reflection`, `soft_edge`"));
+    if !(set_reflection || set_soft_edge || set_effect_3d) {
+        return Err(bad(
+            C,
+            "give at least one of `reflection`, `soft_edge`, `effect_3d`",
+        ));
     }
+    let effect_3d = effect_3d_param(C, p)?;
     let reflection: Option<Reflection> =
         opt::<Reflection>(C, p, "reflection")?.map(|r| r.sanitised());
     let soft_edge: Option<f32> = opt::<f32>(C, p, "soft_edge")?
@@ -3651,14 +3684,19 @@ pub(super) fn object_set_effects(s: &mut Session, p: &Json) -> Result<Json> {
             if let ObjectKind::Shape {
                 reflection: current_reflection,
                 soft_edge: current_soft_edge,
+                effect_3d: current_effect_3d,
                 ..
             }
             | ObjectKind::Button {
                 reflection: current_reflection,
                 soft_edge: current_soft_edge,
+                effect_3d: current_effect_3d,
                 ..
             } = &mut object.kind
             {
+                if set_effect_3d {
+                    current_effect_3d.clone_from(&effect_3d);
+                }
                 if set_reflection {
                     *current_reflection = reflection.clone();
                 }

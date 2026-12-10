@@ -266,6 +266,7 @@ fn a1_3_shape_with_text_enter_blur_and_line_spacing() {
         ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: coursecraft_course::Color("#2F6FEB".into()),
             fill_style: None,
@@ -411,6 +412,7 @@ fn a1_4_multi_select_mixed_sizes_and_shape_text() {
         ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: coursecraft_course::Color("#336699".into()),
             fill_style: None,

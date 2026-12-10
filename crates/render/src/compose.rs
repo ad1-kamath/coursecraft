@@ -383,6 +383,18 @@ pub struct ObjectFx {
     pub reflection: Option<coursecraft_course::Reflection>,
     /// Feather width at the object's edge in slide pixels.
     pub soft_edge: Option<f32>,
+    /// Tilt, perspective, extrusion and bevel (clamped on load; inert values are dropped).
+    pub effect_3d: Option<coursecraft_course::Effect3d>,
+}
+
+/// Resolve a model 3-D effect: clamped, and `None` when it changes nothing.
+#[must_use]
+pub fn resolve_effect_3d(
+    effect: Option<&coursecraft_course::Effect3d>,
+) -> Option<coursecraft_course::Effect3d> {
+    effect
+        .map(coursecraft_course::Effect3d::sanitised)
+        .filter(|e| !e.is_inert())
 }
 
 impl ObjectFx {
@@ -391,19 +403,21 @@ impl ObjectFx {
     pub fn new(
         reflection: Option<&coursecraft_course::Reflection>,
         soft_edge: Option<f32>,
+        effect_3d: Option<&coursecraft_course::Effect3d>,
     ) -> Self {
         Self {
             reflection: reflection.map(coursecraft_course::Reflection::sanitised),
             soft_edge: soft_edge
                 .map(coursecraft_course::clamp_soft_edge)
                 .filter(|w| *w > 0.0),
+            effect_3d: resolve_effect_3d(effect_3d),
         }
     }
 
-    /// Whether neither effect is set.
+    /// Whether no effect is set.
     #[must_use]
     pub fn is_none(&self) -> bool {
-        self.reflection.is_none() && self.soft_edge.is_none()
+        self.reflection.is_none() && self.soft_edge.is_none() && self.effect_3d.is_none()
     }
 }
 
@@ -468,6 +482,8 @@ pub enum Visual {
         reflection: Option<coursecraft_course::Reflection>,
         /// Feather width at the picture's edge in slide pixels.
         soft_edge: Option<f32>,
+        /// Tilt, perspective, extrusion and bevel of the picture.
+        effect_3d: Option<coursecraft_course::Effect3d>,
         /// Designer frame drawn around the picture.
         frame: Option<ResolvedFrame>,
     },
@@ -2315,6 +2331,7 @@ fn compose_object_opts(
             icon,
             reflection,
             soft_edge,
+            effect_3d,
         } => {
             let state_fill = state_overrides.fill.and_then(parse_color);
             let resolved_label = state_overrides
@@ -2351,7 +2368,7 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
-                fx: ObjectFx::new(reflection.as_ref(), *soft_edge),
+                fx: ObjectFx::new(reflection.as_ref(), *soft_edge, effect_3d.as_ref()),
                 // States restyle the label and fill only; the icon keeps its colour.
                 icon: icon
                     .as_ref()
@@ -2377,6 +2394,7 @@ fn compose_object_opts(
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
         } => {
             let state_fill = state_overrides.fill.and_then(parse_color);
             let resolved_fill =
@@ -2411,7 +2429,7 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
-                fx: ObjectFx::new(reflection.as_ref(), *soft_edge),
+                fx: ObjectFx::new(reflection.as_ref(), *soft_edge, effect_3d.as_ref()),
             }
         }
         ObjectKind::Path { path } => {
@@ -2453,9 +2471,11 @@ fn compose_object_opts(
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
             frame,
             ..
         } => Visual::Image {
+            effect_3d: resolve_effect_3d(effect_3d.as_ref()),
             frame: frame.as_ref().map(|f| ResolvedFrame {
                 kind: f.kind,
                 color: f.color.as_ref().and_then(crate::color::parse_color),
@@ -3004,6 +3024,7 @@ fn compose_state_extra(
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
         },
         coursecraft_course::StateExtraKind::Text {
@@ -3315,6 +3336,7 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                             adjust: None,
                             reflection: None,
                             soft_edge: None,
+                            effect_3d: None,
                             frame: None,
                         },
                         view.dimmed,

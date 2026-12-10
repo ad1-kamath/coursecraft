@@ -6,6 +6,7 @@ mod effects;
 mod frames;
 mod picture_fx;
 mod shapes;
+mod three_d;
 
 pub(crate) use charts_tables::{cell_text_rect, fraction_rect, table_owner_grid};
 pub use controls::{
@@ -418,7 +419,34 @@ fn effect_margin(item: &DrawItem, scale: f32) -> f32 {
         }
         _ => 0.0,
     };
-    shadow.max(glow).max(reflection).max(frame).max(0.0)
+    let three_d = match &item.visual {
+        Visual::Image {
+            effect_3d: Some(e), ..
+        }
+        | Visual::Shape {
+            fx: crate::compose::ObjectFx {
+                effect_3d: Some(e), ..
+            },
+            ..
+        }
+        | Visual::Button {
+            fx: crate::compose::ObjectFx {
+                effect_3d: Some(e), ..
+            },
+            ..
+        } => {
+            let extent = item.rect.width().max(item.rect.height()).max(0.0);
+            let tilted = e.rot_x != 0.0 || e.rot_y != 0.0;
+            (if tilted { 0.65 * extent } else { 0.0 } + e.depth) * scale
+        }
+        _ => 0.0,
+    };
+    shadow
+        .max(glow)
+        .max(reflection)
+        .max(frame)
+        .max(three_d)
+        .max(0.0)
 }
 
 /// Paint slide draw items through a [`SlideTransform`], optionally shifted by `offset`.
@@ -1250,6 +1278,12 @@ fn paint_single_item(
                 object_fx.reflection.as_ref(),
                 scale,
                 screen_rect.size(),
+            )
+            .with_3d(
+                object_fx.effect_3d.as_ref(),
+                screen_rect,
+                scale,
+                crate::design::paint_quality(painter.ctx()).projected_3d,
             );
             let fill_fx = fill_fx.is_active().then_some(fill_fx);
             let has_fill = (!solid_override && fill_style.is_some()) || effective_fill.a() > 0;
@@ -1466,6 +1500,12 @@ fn paint_single_item(
                 object_fx.reflection.as_ref(),
                 scale,
                 screen_rect.size(),
+            )
+            .with_3d(
+                object_fx.effect_3d.as_ref(),
+                screen_rect,
+                scale,
+                crate::design::paint_quality(painter.ctx()).projected_3d,
             );
             let fill_fx = fill_fx.is_active().then_some(fill_fx);
             let has_fill = (!solid_override && fill_style.is_some()) || effective_fill.a() > 0;
@@ -1837,6 +1877,7 @@ fn paint_single_item(
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
             frame,
         } => 'image: {
             let (shape_kind, effect_rect) = match frame {
@@ -1850,7 +1891,13 @@ fn paint_single_item(
                 Some(_) => (ShapeKind::Rectangle, screen_rect),
                 None => (shape.unwrap_or(ShapeKind::Rectangle), screen_rect),
             };
-            let fx = picture_fx::fx_for(*soft_edge, reflection.as_ref(), scale, screen_rect.size());
+            let fx = picture_fx::fx_for(*soft_edge, reflection.as_ref(), scale, screen_rect.size())
+                .with_3d(
+                    effect_3d.as_ref().filter(|_| frame.is_none()),
+                    screen_rect,
+                    scale,
+                    crate::design::paint_quality(painter.ctx()).projected_3d,
+                );
             if let Some(shadow) = &item.shadow {
                 paint_shape_effect(
                     &item_painter,

@@ -81,6 +81,9 @@ pub struct PerfProfile {
     pub shape_mesh_cache_entries: usize,
     /// Blur/glow approximation layers (editor-only; published player always uses Standard).
     pub max_effect_layers: usize,
+    /// Whether 3-D tilt, depth and bevel are projected (editor-only; Lite draws them flat, the
+    /// published player always uses Standard).
+    pub projected_3d: bool,
     /// Maximum triangle edge length in points for gradient subdivision (editor-only; published player always uses Standard).
     pub gradient_max_edge: f32,
     /// Whether pulsing marker rings animate (editor-only; published player respects `reduced_motion` only).
@@ -125,6 +128,7 @@ impl PerfProfile {
                 text_layout_cache_entries: 96,
                 shape_mesh_cache_entries: 96,
                 max_effect_layers: 2,
+                projected_3d: false,
                 gradient_max_edge: 24.0,
                 marker_pulse: false,
                 web_media_cache_bytes: 32 * Self::MIB_USIZE,
@@ -138,6 +142,7 @@ impl PerfProfile {
                 text_layout_cache_entries: 128,
                 shape_mesh_cache_entries: 128,
                 max_effect_layers: 4,
+                projected_3d: true,
                 gradient_max_edge: 16.0,
                 marker_pulse: true,
                 web_media_cache_bytes: 64 * Self::MIB_USIZE,
@@ -151,6 +156,7 @@ impl PerfProfile {
                 text_layout_cache_entries: 256,
                 shape_mesh_cache_entries: 256,
                 max_effect_layers: 6,
+                projected_3d: true,
                 gradient_max_edge: 12.0,
                 marker_pulse: true,
                 web_media_cache_bytes: 64 * Self::MIB_USIZE,
@@ -174,6 +180,7 @@ impl PerfProfile {
                 text_layout_cache_entries: 96,
                 shape_mesh_cache_entries: 96,
                 max_effect_layers: 6,
+                projected_3d: true,
                 gradient_max_edge: 12.0,
                 marker_pulse: true,
                 web_media_cache_bytes: 32 * Self::MIB_USIZE,
@@ -187,6 +194,7 @@ impl PerfProfile {
                 text_layout_cache_entries: 128,
                 shape_mesh_cache_entries: 128,
                 max_effect_layers: 6,
+                projected_3d: true,
                 gradient_max_edge: 12.0,
                 marker_pulse: true,
                 web_media_cache_bytes: 64 * Self::MIB_USIZE,
@@ -200,6 +208,7 @@ impl PerfProfile {
                 text_layout_cache_entries: 256,
                 shape_mesh_cache_entries: 256,
                 max_effect_layers: 6,
+                projected_3d: true,
                 gradient_max_edge: 12.0,
                 marker_pulse: true,
                 web_media_cache_bytes: 64 * Self::MIB_USIZE,
@@ -215,6 +224,8 @@ impl PerfProfile {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PaintQuality {
     pub max_effect_layers: usize,
+    /// Whether 3-D effects are projected (false draws pictures and shapes flat).
+    pub projected_3d: bool,
     pub gradient_max_edge: f32,
     pub marker_pulse: bool,
 }
@@ -223,6 +234,7 @@ impl Default for PaintQuality {
     fn default() -> Self {
         Self {
             max_effect_layers: 6,
+            projected_3d: true,
             gradient_max_edge: 12.0,
             marker_pulse: true,
         }
@@ -545,6 +557,7 @@ pub fn set_render_profile(ctx: &egui::Context, profile: &PerfProfile) {
     let prev = paint_quality(ctx);
     let next = PaintQuality {
         max_effect_layers: profile.max_effect_layers.max(1),
+        projected_3d: profile.projected_3d,
         gradient_max_edge: if profile.gradient_max_edge.is_finite()
             && profile.gradient_max_edge > 0.0
         {

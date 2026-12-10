@@ -757,6 +757,174 @@ pub fn clamp_soft_edge(value: f32) -> f32 {
     finite_clamp(value, 0.0, MAX_SOFT_EDGE, 0.0)
 }
 
+/// Largest tilt of a 3-D effect, in degrees, either way.
+pub const MAX_3D_TILT: f32 = 80.0;
+/// Largest 3-D perspective strength (`0` is orthographic).
+pub const MAX_3D_PERSPECTIVE: f32 = 100.0;
+/// Largest 3-D extrusion depth, in slide pixels.
+pub const MAX_3D_DEPTH: f32 = 200.0;
+/// Largest bevel width or height, in slide pixels.
+pub const MAX_BEVEL_SIZE: f32 = 60.0;
+
+/// How a bevel shades the band along an object's edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BevelProfile {
+    /// A smooth ramp from the edge into the face.
+    #[default]
+    Round,
+    /// One flat tone across the band, a sloped cut.
+    Chamfer,
+    /// Two flat tones, a stair of two steps.
+    Step,
+}
+
+impl BevelProfile {
+    /// Every profile, in menu order.
+    pub const ALL: [Self; 3] = [Self::Round, Self::Chamfer, Self::Step];
+}
+
+/// A shaded band along the edge of a picture or shape. Clamped when loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bevel {
+    #[serde(default)]
+    pub profile: BevelProfile,
+    /// Width of the band, `0..=60` slide pixels.
+    #[serde(default = "default_bevel_size", deserialize_with = "deserialize_bevel_size")]
+    pub width: f32,
+    /// How strongly the band is shaded (its relief), `0..=60` slide pixels.
+    #[serde(default = "default_bevel_size", deserialize_with = "deserialize_bevel_size")]
+    pub height: f32,
+}
+
+fn default_bevel_size() -> f32 {
+    8.0
+}
+
+fn deserialize_bevel_size<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, 0.0, MAX_BEVEL_SIZE, default_bevel_size()))
+}
+
+impl Default for Bevel {
+    fn default() -> Self {
+        Self {
+            profile: BevelProfile::Round,
+            width: default_bevel_size(),
+            height: default_bevel_size(),
+        }
+    }
+}
+
+impl Bevel {
+    /// A copy with every number clamped (non-finite becomes the default).
+    #[must_use]
+    pub fn sanitised(&self) -> Self {
+        Self {
+            profile: self.profile,
+            width: finite_clamp(self.width, 0.0, MAX_BEVEL_SIZE, default_bevel_size()),
+            height: finite_clamp(self.height, 0.0, MAX_BEVEL_SIZE, default_bevel_size()),
+        }
+    }
+
+    /// Whether the bevel draws nothing.
+    #[must_use]
+    pub fn is_flat(&self) -> bool {
+        !(self.width > 0.0 && self.height > 0.0)
+    }
+}
+
+/// A 3-D look for a picture or a shape: the flat face is tilted and projected, optionally
+/// with an extruded side and a bevelled edge. Every number is clamped when loaded; a value
+/// that is not finite loads as 0. See `docs/spec/course-model.md`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Effect3d {
+    /// Tilt about the horizontal axis (top away from the viewer when positive), `-80..=80` degrees.
+    #[serde(default, deserialize_with = "deserialize_tilt", skip_serializing_if = "is_zero_f32")]
+    pub rot_x: f32,
+    /// Turn about the vertical axis (right side away from the viewer when positive), `-80..=80`.
+    #[serde(default, deserialize_with = "deserialize_tilt", skip_serializing_if = "is_zero_f32")]
+    pub rot_y: f32,
+    /// Perspective strength, `0..=100`; `0` is orthographic.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_perspective",
+        skip_serializing_if = "is_zero_f32"
+    )]
+    pub perspective: f32,
+    /// Extrusion depth in slide pixels, `0..=200`.
+    #[serde(default, deserialize_with = "deserialize_depth", skip_serializing_if = "is_zero_f32")]
+    pub depth: f32,
+    /// Colour of the extruded sides. Omitted takes a neutral grey.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_color: Option<Color>,
+    /// Shaded edge band. Omitted for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bevel: Option<Bevel>,
+}
+
+fn deserialize_tilt<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, -MAX_3D_TILT, MAX_3D_TILT, 0.0))
+}
+
+fn deserialize_perspective<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, 0.0, MAX_3D_PERSPECTIVE, 0.0))
+}
+
+fn deserialize_depth<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = f32::deserialize(deserializer)?;
+    Ok(finite_clamp(value, 0.0, MAX_3D_DEPTH, 0.0))
+}
+
+impl Effect3d {
+    /// A copy with every number clamped (non-finite becomes 0, a flat bevel is dropped).
+    #[must_use]
+    pub fn sanitised(&self) -> Self {
+        Self {
+            rot_x: finite_clamp(self.rot_x, -MAX_3D_TILT, MAX_3D_TILT, 0.0),
+            rot_y: finite_clamp(self.rot_y, -MAX_3D_TILT, MAX_3D_TILT, 0.0),
+            perspective: finite_clamp(self.perspective, 0.0, MAX_3D_PERSPECTIVE, 0.0),
+            depth: finite_clamp(self.depth, 0.0, MAX_3D_DEPTH, 0.0),
+            depth_color: self.depth_color.clone(),
+            bevel: self
+                .bevel
+                .map(|b| b.sanitised())
+                .filter(|b| !b.is_flat()),
+        }
+    }
+
+    /// Whether the effect changes nothing about how the object is drawn.
+    #[must_use]
+    pub fn is_inert(&self) -> bool {
+        let s = self.sanitised();
+        s.rot_x == 0.0 && s.rot_y == 0.0 && s.depth == 0.0 && s.bevel.is_none()
+    }
+}
+
+fn deserialize_effect_3d<'de, D>(deserializer: D) -> Result<Option<Effect3d>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<Effect3d>::deserialize(deserializer)?;
+    Ok(value.map(|e| e.sanitised()))
+}
+
 fn deserialize_reflection_size<'de, D>(deserializer: D) -> Result<f32, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -2236,6 +2404,13 @@ pub enum ObjectKind {
             deserialize_with = "deserialize_soft_edge"
         )]
         soft_edge: Option<f32>,
+        /// Optional 3-D look (tilt, perspective, depth, bevel). Omitted when unset.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_effect_3d"
+        )]
+        effect_3d: Option<Effect3d>,
     },
     Image {
         src: String,
@@ -2265,6 +2440,13 @@ pub enum ObjectKind {
             deserialize_with = "deserialize_soft_edge"
         )]
         soft_edge: Option<f32>,
+        /// Optional 3-D look (tilt, perspective, depth, bevel). Omitted when unset.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_effect_3d"
+        )]
+        effect_3d: Option<Effect3d>,
         /// A click, Enter or Space opens the picture enlarged over the slide
         /// (see "Zoom picture" in `docs/spec/triggers.md`). Omitted when false.
         #[serde(default, skip_serializing_if = "is_false")]
@@ -2482,6 +2664,13 @@ pub enum ObjectKind {
             deserialize_with = "deserialize_soft_edge"
         )]
         soft_edge: Option<f32>,
+        /// Optional 3-D look (tilt, perspective, depth, bevel). Omitted when unset.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_effect_3d"
+        )]
+        effect_3d: Option<Effect3d>,
     },
     Path {
         #[serde(flatten)]

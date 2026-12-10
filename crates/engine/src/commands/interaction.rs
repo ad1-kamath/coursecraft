@@ -81,6 +81,7 @@ pub(super) fn interaction_button(
         kind: ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label,
             fill: normal,
@@ -173,6 +174,7 @@ fn interaction_shape(
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape,
             fill,
             fill_style: None,
@@ -236,6 +238,7 @@ fn interaction_plain_button(
         kind: ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label,
             fill: theme.accent.clone(),

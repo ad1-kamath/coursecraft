@@ -223,6 +223,7 @@ fn reset_picture_clears_the_adjustments_and_the_crop_in_one_step() {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             crop: None,
             ..
@@ -310,6 +311,7 @@ fn reset_picture_also_clears_reflection_and_soft_edge() {
         ObjectKind::Image {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             ..
         }

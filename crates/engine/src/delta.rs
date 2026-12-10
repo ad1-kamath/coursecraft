@@ -3190,6 +3190,7 @@ mod tests {
             kind: ObjectKind::Shape {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 shape: ShapeKind::Rectangle,
                 fill: Color("#2F6FEB".to_owned()),
                 fill_style: None,

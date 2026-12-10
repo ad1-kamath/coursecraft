@@ -90,6 +90,7 @@ fn a2_1_four_eight_and_ten_stop_linear_and_radial_gradients() {
     big.kind = ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: ShapeKind::Rectangle,
         fill: Color("#FF0000".into()),
         fill_style: None,
@@ -416,6 +417,7 @@ fn a2_8_duplicate_copy_paste_and_format_painter_with_4_stop_gradient() {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color("#FF0000".into()),
             fill_style: Some(FillStyle::Linear {
@@ -588,6 +590,7 @@ fn a2_4_same_position_hard_step_stops_and_reorder() {
     s1.kind = ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: ShapeKind::Rectangle,
         fill: Color("#FF0000".into()),
         fill_style: Some(FillStyle::Linear {
@@ -668,6 +671,7 @@ fn a2_9_multi_select_preserves_gradient_stops() {
     s1.kind = ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: ShapeKind::Rectangle,
         fill: Color("#FF0000".into()),
         fill_style: Some(FillStyle::Linear {
@@ -696,6 +700,7 @@ fn a2_9_multi_select_preserves_gradient_stops() {
     s2.kind = ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: ShapeKind::Rectangle,
         fill: Color("#112233".into()),
         fill_style: None,

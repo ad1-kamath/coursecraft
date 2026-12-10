@@ -42,12 +42,31 @@ pub(super) struct PictureFx {
     /// Soft edge width in screen points (0 for none).
     pub soft: f32,
     pub reflection: Option<ReflectionPx>,
+    /// Tilt, perspective, extrusion and bevel.
+    pub three_d: Option<super::three_d::Projection3d>,
 }
 
 impl PictureFx {
     /// Whether anything needs drawing beyond the plain picture.
     pub(super) fn is_active(&self) -> bool {
-        (self.soft.is_finite() && self.soft >= MIN_FEATHER) || self.reflection.is_some()
+        (self.soft.is_finite() && self.soft >= MIN_FEATHER)
+            || self.reflection.is_some()
+            || self.three_d.is_some()
+    }
+
+    /// Add a 3-D look for an object drawn in `rect` (unless `enabled` is false, as in Lite).
+    #[must_use]
+    pub(super) fn with_3d(
+        mut self,
+        effect: Option<&coursecraft_course::Effect3d>,
+        rect: egui::Rect,
+        scale: f32,
+        enabled: bool,
+    ) -> Self {
+        self.three_d = effect
+            .filter(|_| enabled)
+            .and_then(|e| super::three_d::Projection3d::new(e, rect, scale));
+        self
     }
 }
 
@@ -74,7 +93,7 @@ fn distance_to_segment(p: Pt, a: Pt, b: Pt) -> f32 {
     (dx * dx + dy * dy).sqrt()
 }
 
-fn lerp_vertex(a: &Vertex, b: &Vertex, u: f32) -> Vertex {
+pub(super) fn lerp_vertex(a: &Vertex, b: &Vertex, u: f32) -> Vertex {
     let mix = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * u).round() as u8;
     Vertex {
         pos: pos2(
@@ -94,7 +113,7 @@ fn lerp_vertex(a: &Vertex, b: &Vertex, u: f32) -> Vertex {
     }
 }
 
-fn triangles(mesh: &Mesh) -> Vec<[Vertex; 3]> {
+pub(super) fn triangles(mesh: &Mesh) -> Vec<[Vertex; 3]> {
     mesh.indices
         .as_chunks::<3>()
         .0
@@ -109,7 +128,7 @@ fn triangles(mesh: &Mesh) -> Vec<[Vertex; 3]> {
         .collect()
 }
 
-fn mesh_from(texture_id: egui::TextureId, tris: &[[Vertex; 3]]) -> Mesh {
+pub(super) fn mesh_from(texture_id: egui::TextureId, tris: &[[Vertex; 3]]) -> Mesh {
     let mut out = Mesh {
         texture_id,
         ..Mesh::default()
@@ -885,7 +904,7 @@ pub(super) fn add_picture_mesh(
     } else {
         mesh.clone()
     };
-    if let Some(reflection) = &fx.reflection {
+    let mirrored = fx.reflection.as_ref().map(|reflection| {
         let blur = if reflection.blur.is_finite() {
             reflection.blur
         } else {
@@ -896,10 +915,14 @@ pub(super) fn add_picture_mesh(
         } else {
             base.clone()
         };
-        let mirrored = mirror_fade_mesh(&source, axis_y, reflection);
-        if !mirrored.is_empty() {
-            painter.add(egui::Shape::mesh(mirrored));
-        }
+        mirror_fade_mesh(&source, axis_y, reflection)
+    });
+    if let Some(proj) = &fx.three_d {
+        super::three_d::paint(painter, proj, &base, mirrored.as_ref(), contours);
+        return;
+    }
+    if let Some(mirrored) = mirrored.filter(|m| !m.is_empty()) {
+        painter.add(egui::Shape::mesh(mirrored));
     }
     painter.add(egui::Shape::mesh(base));
 }
@@ -934,7 +957,11 @@ pub(super) fn fx_for(
             blur: cap_feather(r.blur * scale, size),
         }
     });
-    PictureFx { soft, reflection }
+    PictureFx {
+        soft,
+        reflection,
+        three_d: None,
+    }
 }
 
 /// Paint a plain rectangular picture as a mesh, so it can take a soft edge and a reflection.

@@ -595,6 +595,7 @@ mod tests {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             src: "media/5c15cb.png".into(),
             alt: String::new(),

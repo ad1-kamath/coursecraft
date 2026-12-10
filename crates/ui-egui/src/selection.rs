@@ -467,6 +467,7 @@ mod tests {
             kind: coursecraft_course::ObjectKind::Button {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 icon: None,
                 label: id.into(),
                 fill: coursecraft_course::Color("#2F6FEB".into()),

@@ -37,6 +37,7 @@ fn targets(editor: &Editor) -> Option<Targets> {
         glow: None,
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
     };
     for id in editor.selection.ids() {
         let Some((object, _)) = slide.object(&id) else {

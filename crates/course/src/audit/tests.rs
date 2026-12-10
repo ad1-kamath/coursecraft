@@ -90,6 +90,7 @@ fn button(id: &str, label: &str, fill: &str) -> Object {
         ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label: label.to_owned(),
             fill: Color(fill.to_owned()),
@@ -108,6 +109,7 @@ fn image(id: &str, alt: &str) -> Object {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             src: "image.png".to_owned(),
             alt: alt.to_owned(),
@@ -125,6 +127,7 @@ fn shape(id: &str, fill: &str, frame: (f32, f32, f32, f32)) -> Object {
         ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color(fill.to_owned()),
             fill_style: None,
@@ -142,6 +145,7 @@ fn shape_with_text(id: &str, fill: &str, color: &str, content: &str) -> Object {
         ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color(fill.to_owned()),
             fill_style: None,
@@ -493,6 +497,7 @@ fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             src: "photo.png".to_owned(),
             alt: "A photo".to_owned(),
@@ -949,6 +954,7 @@ fn crowded_course() -> Course {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             src: "photo.png".to_owned(),
             alt: "A photo".to_owned(),
@@ -1202,6 +1208,7 @@ fn m47_s2_audit_yellow_button_passes_and_mid_grey_button_fails_contrast() {
             ObjectKind::Button {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 icon: None,
                 label: "Continue".to_owned(),
                 fill: Color(fill.to_owned()),
@@ -1705,6 +1712,7 @@ fn m67_s2_audit_hotspot_alternative_none_only_correct_mixed_outside_overlap() {
                 adjust: None,
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 frame: None,
                 src: "map.png".to_owned(),
                 alt: "Map".to_owned(),

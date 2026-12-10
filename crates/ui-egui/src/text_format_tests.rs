@@ -248,6 +248,7 @@ fn shape_text_font_size_and_spacing_drag_updates_course() {
     badge.kind = ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: coursecraft_course::ShapeKind::Rectangle,
         fill: coursecraft_course::Color("#2F6FEB".into()),
         fill_style: None,

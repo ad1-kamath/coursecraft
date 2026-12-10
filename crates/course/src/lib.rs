@@ -123,7 +123,7 @@ pub use model::{
     PictureAdjust, PictureFillMode, PictureFrame, PlaceholderKind, PlayerLayout, PlayerSettings,
     PlayerTheme, Point, PublishSettings, Question, QuestionBank, QuestionKind, QuizSettings,
     QuizTracking, RANDOM_BOUND_LIMIT, REFLECTION_SIZE_RANGE, RadioOption, RandomRange, Recolor,
-    Rect, Reflection, Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION,
+    Rect, Reflection, Resource, ResourceTarget, RevealShape, RevisitMode, SCHEMA_VERSION, Bevel, BevelProfile, Effect3d, MAX_3D_DEPTH, MAX_3D_PERSPECTIVE, MAX_3D_TILT, MAX_BEVEL_SIZE,
     SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING, SPOTLIGHT_MAX_PADDING, Scene, Scoring,
     ScrollBar, SeekMode, SeekbarBehaviour, Sequence, Shadow, ShapeKind, ShapeText, Size, Slide,
     SlideCue, SlideCursor, SlidePlayerOverrides, SlideTarget, SlidesViewedTracking, SpotlightHole,
@@ -1255,6 +1255,8 @@ mod m85_compression_tests;
 mod m85_media_edit_tests;
 #[cfg(test)]
 mod m85_video_window_tests;
+#[cfg(test)]
+mod m88_effect_3d_tests;
 #[cfg(test)]
 mod m88_shape_effects_tests;
 #[cfg(test)]

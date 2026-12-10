@@ -7288,6 +7288,7 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
             kind: ObjectKind::Button {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 icon: None,
                 label: "Self".into(),
                 fill: coursecraft_course::Color("#2F6FEB".into()),
@@ -11012,6 +11013,7 @@ fn hello_with_try_again() -> Course {
             kind: ObjectKind::Button {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 icon: None,
                 label: "Try Again".into(),
                 fill: Color("#3B82F6".into()),
@@ -13237,6 +13239,7 @@ fn gb_03_course() -> Course {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color("#2F6FEB".into()),
             fill_style: None,
@@ -13677,6 +13680,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color("#2F6FEB".into()),
             fill_style: None,
@@ -13722,6 +13726,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     btn_before.kind = ObjectKind::Button {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         icon: None,
         label: "Before".into(),
         fill: Color("#2F6FEB".into()),
@@ -13734,6 +13739,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     member_btn.kind = ObjectKind::Button {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         icon: None,
         label: "Inside".into(),
         fill: Color("#2F6FEB".into()),
@@ -14089,6 +14095,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color("#2F6FEB".into()),
             fill_style: None,

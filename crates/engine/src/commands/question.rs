@@ -76,6 +76,7 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
         kind: ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label: "Finish".to_owned(),
             fill: theme.accent.clone(),

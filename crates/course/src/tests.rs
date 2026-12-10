@@ -2178,6 +2178,7 @@ fn course_with_image_crop(crop: Option<crate::CropRect>) -> Course {
         adjust: None,
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         frame: None,
         src: "media/pic.png".into(),
         alt: "A picture".into(),
@@ -3606,6 +3607,7 @@ fn shape_with_outline_and_text() -> crate::ObjectKind {
     crate::ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: crate::ShapeKind::Rectangle,
         fill: crate::Color("#00000000".to_owned()),
         fill_style: None,
@@ -3695,6 +3697,7 @@ fn a_plain_shape_omits_the_new_fields_and_stays_byte_identical() {
     let plain = crate::ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: crate::ShapeKind::Ellipse,
         fill: crate::Color("#D0D7DE".to_owned()),
         fill_style: None,
@@ -3713,6 +3716,7 @@ fn shape_adjust_round_trips_and_clamps_per_kind() {
     let mut kind = crate::ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: crate::ShapeKind::RoundedRectangle,
         fill: crate::Color("#D0D7DE".to_owned()),
         fill_style: None,
@@ -3783,6 +3787,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
     c.scenes[0].slides[0].objects.last_mut().unwrap().kind = crate::ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: crate::ShapeKind::LineHorizontal,
         fill: crate::Color("#00000000".to_owned()),
         fill_style: None,
@@ -4014,6 +4019,7 @@ fn opacity_and_effects_round_trip_and_old_files_omit_them() {
     let mut course = course_with_media(crate::ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: crate::ShapeKind::Ellipse,
         fill: crate::Color("#112233".into()),
         fill_style: Some(crate::FillStyle::Linear {
@@ -4060,6 +4066,7 @@ fn opacity_effects_and_gradient_stops_are_repaired_on_load() {
     let mut course = course_with_media(crate::ObjectKind::Shape {
         reflection: None,
         soft_edge: None,
+        effect_3d: None,
         shape: crate::ShapeKind::Rectangle,
         fill: crate::Color("#000000".into()),
         fill_style: Some(crate::FillStyle::Linear {
@@ -6660,6 +6667,7 @@ fn off_slide_object_warnings_cover_base_layer_master_and_exclusions() {
         obj.kind = ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Rectangle,
             fill: Color("#2F6FEB".to_owned()),
             fill_style: None,
@@ -8406,6 +8414,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         crate::ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: crate::ShapeKind::Rectangle,
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
@@ -8584,6 +8593,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
             crate::ObjectKind::Shape {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 shape: crate::ShapeKind::Rectangle,
                 fill: crate::Color("#2F6FEB".into()),
                 fill_style: None,
@@ -8615,6 +8625,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 adjust: None,
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 frame: None,
                 src: "pic.png".into(),
                 alt: "Map".into(),
@@ -8660,6 +8671,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
             crate::ObjectKind::Shape {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 shape: crate::ShapeKind::Rectangle,
                 fill: crate::Color("#2F6FEB".into()),
                 fill_style: None,
@@ -8674,6 +8686,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
             crate::ObjectKind::Shape {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 shape: crate::ShapeKind::Rectangle,
                 fill: crate::Color("#CCCCCC".into()),
                 fill_style: None,
@@ -8710,6 +8723,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
         let rect_kind = || crate::ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: crate::ShapeKind::Rectangle,
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
@@ -8822,6 +8836,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
         crate::ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: crate::ShapeKind::RoundedRectangle,
             fill: crate::Color("#2F6FEB".into()),
             fill_style: None,
@@ -8856,6 +8871,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             frame: None,
             src: "arrow.png".into(),
             alt: "Arrow".into(),
@@ -8901,6 +8917,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
         crate::ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label: "Go".into(),
             fill: crate::Color("#2F6FEB".into()),
@@ -8946,6 +8963,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
         crate::ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: crate::ShapeKind::Rectangle,
             fill: crate::Color("#1F1F1F".into()),
             fill_style: None,

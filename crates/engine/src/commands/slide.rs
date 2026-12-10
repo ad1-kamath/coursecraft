@@ -1052,6 +1052,7 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
             adjust: None,
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             zoomable: false,
             frame: None,
         },
@@ -1654,6 +1655,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 adjust,
                 reflection,
                 soft_edge,
+                effect_3d,
                 zoomable,
                 frame,
                 ..
@@ -1665,6 +1667,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 adjust: m_adjust,
                 reflection: m_reflection,
                 soft_edge: m_soft_edge,
+                effect_3d: m_effect_3d,
                 zoomable: m_zoomable,
                 frame: m_frame,
                 ..
@@ -1676,6 +1679,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             adjust.clone_from(m_adjust);
             reflection.clone_from(m_reflection);
             soft_edge.clone_from(m_soft_edge);
+            effect_3d.clone_from(m_effect_3d);
             *zoomable = *m_zoomable;
             frame.clone_from(m_frame);
         }
@@ -2383,6 +2387,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
                     adjust: None,
                     reflection: None,
                     soft_edge: None,
+                    effect_3d: None,
                     frame: None,
                     src: "placeholder.png".to_owned(),
                     alt: "Choose an image".to_owned(),
@@ -3629,6 +3634,7 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
         kind: ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label: label.to_owned(),
             fill,
@@ -4021,6 +4027,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::RoundedRectangle,
             fill: Color("#00000000".to_owned()),
             fill_style: None,

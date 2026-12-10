@@ -224,6 +224,7 @@ fn shape_object(id: &str, kind: ShapeKind, frame: ModelRect) -> Object {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: kind,
             fill: Color("#D0D7DE".to_owned()),
             fill_style: None,
@@ -281,6 +282,7 @@ fn shape_with_text(
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: kind,
             fill,
             fill_style: None,
@@ -879,6 +881,7 @@ fn draw_slide(text_color: Color) -> Slide {
             kind: ObjectKind::Shape {
                 reflection: None,
                 soft_edge: None,
+                effect_3d: None,
                 shape: ShapeKind::Rectangle,
                 fill: Color("#D9D9D9".to_owned()),
                 fill_style: None,
@@ -1123,6 +1126,7 @@ fn no_fill_is_a_transparent_colour() {
         kind: ObjectKind::Shape {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             shape: ShapeKind::Ellipse,
             fill: Color("#00000000".to_owned()),
             fill_style: None,

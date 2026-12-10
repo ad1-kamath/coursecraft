@@ -130,6 +130,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                         adjust: None,
                         reflection: None,
                         soft_edge: None,
+                        effect_3d: None,
                         frame: None,
                         src: "placeholder.png".to_owned(),
                         alt: "Choose an image for the hotspot".to_owned(),
@@ -188,6 +189,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     kind: ObjectKind::Button {
                         reflection: None,
                         soft_edge: None,
+                        effect_3d: None,
                         icon: None,
                         label: "Drag me".to_owned(),
                         fill: theme.accent.clone(),
@@ -240,6 +242,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     kind: ObjectKind::Shape {
                         reflection: None,
                         soft_edge: None,
+                        effect_3d: None,
                         shape: ShapeKind::RoundedRectangle,
                         fill: theme.accent.clone(),
                         fill_style: None,
@@ -364,6 +367,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
         kind: ObjectKind::Button {
             reflection: None,
             soft_edge: None,
+            effect_3d: None,
             icon: None,
             label: "Submit".to_owned(),
             fill: theme.accent.clone(),

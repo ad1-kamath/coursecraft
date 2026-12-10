@@ -30,7 +30,7 @@ pub use objects::{
     Orientation, Outline, PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS,
     PICTURE_ADJUST_LIMIT, Paragraph, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust,
     PictureFillMode, PictureFrame, PlaceholderKind, Point, REFLECTION_SIZE_RANGE, RadioOption,
-    Recolor, Reflection, RevealShape, SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING,
+    Recolor, Reflection, RevealShape, Bevel, BevelProfile, Effect3d, MAX_3D_DEPTH, MAX_3D_PERSPECTIVE, MAX_3D_TILT, MAX_BEVEL_SIZE, SPOTLIGHT_DEFAULT_OPACITY, SPOTLIGHT_DEFAULT_PADDING,
     SPOTLIGHT_MAX_PADDING, ScrollBar, Sequence, Shadow, ShapeKind, ShapeText, SpotlightHole,
     StateDef, StateExtra, StateExtraKind, TABLE_CELL_MARGIN, TABLE_MAX_AXIS, TABLE_MAX_CELLS,
     TABLE_MIN_FRACTION, TableBorders, TableCell, TablePreset, TableRow, TableStyle, TextRun,
