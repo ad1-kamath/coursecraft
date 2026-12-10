@@ -760,6 +760,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
                 Err("AI agent connection is desktop-only")
             }
         }
+        // Shape Effect and Button Effects write the base object, never a state.
+        UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None) if state => Err(STATE),
         UiAction::PanelAt(..) => Ok(()),
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),

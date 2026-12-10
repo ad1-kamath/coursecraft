@@ -124,6 +124,22 @@ fn the_ribbon_menu_shares_its_pick_across_a_shape_and_a_text_box() {
 }
 
 #[test]
+fn shape_effect_is_unavailable_while_editing_a_state() {
+    use crate::ribbon::spec::UiAction;
+    let mut h = harness();
+    select(&mut h, "box");
+    let action = UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None);
+    assert!(crate::ribbon::ui_available(&h.editor, action).is_ok());
+    h.editor.ui.editing_state = Some(crate::StateEditSession {
+        slide_id: "sl1".to_owned(),
+        object_id: "box".to_owned(),
+        state_name: "hover".to_owned(),
+        selected_extra: None,
+    });
+    assert!(crate::ribbon::ui_available(&h.editor, action).is_err());
+}
+
+#[test]
 fn the_inspector_shows_reflection_and_soft_edge_rows_for_a_shape() {
     let mut h = TestHarness::new(harness().editor.session.course.clone());
     h.editor.selection.set_many(["box"]);
