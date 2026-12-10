@@ -2,10 +2,10 @@
 //! starts with. Pure builders, shared by the editor commands and importers.
 
 use crate::{
-    Action, Align, Autofit, Choice, CmpOp, Color, Condition, DragItem, Event, HotspotRegion,
-    HotspotShape, Layer, MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question,
-    QuestionKind, Rect, RevisitMode, Scoring, SeekMode, ShapeKind, Size, Slide, Theme, Timing,
-    Trigger, VAlign, Value,
+    Action, Align, Autofit, Choice, CmpOp, Color, Condition, DragItem, Event, FeedbackKind,
+    HotspotRegion, HotspotShape, Layer, MatchPair, NumericAnswer, NumericCondition, Object,
+    ObjectKind, Question, QuestionKind, Rect, RevisitMode, Scoring, SeekMode, ShapeKind, Size,
+    Slide, Theme, Timing, Trigger, VAlign, Value,
 };
 
 /// The first `prefix<N>` not in `taken`.
@@ -457,80 +457,172 @@ pub fn feedback_text_frame(slide_size: Size, question: Option<&Question>) -> Rec
     }
 }
 
+/// One hidden feedback layer named `name` holding `text`, pushed on `slide`.
+fn make_feedback_layer(
+    slide: &mut Slide,
+    theme: &Theme,
+    frame: Rect,
+    name: &str,
+    text: &str,
+) -> String {
+    let layer_id = fresh_id(name, slide.local_ids());
+    let text_id = fresh_id("feedback_text", slide.local_ids());
+    slide.layers.push(Layer {
+        id: layer_id.clone(),
+        name: name.to_owned(),
+        duration_ms: 5000,
+        objects: vec![Object {
+            button_set: None,
+            id: text_id,
+            name: format!("{name} feedback"),
+            kind: ObjectKind::Text {
+                text: text.to_owned(),
+                style: crate::TextStyle {
+                    size: 28.0,
+                    bold: true,
+                    color: theme.text.clone(),
+                    ..crate::TextStyle::default()
+                },
+                runs: Vec::new(),
+                paragraphs: Vec::new(),
+                autofit: Autofit::None,
+                text_style: None,
+                outline: None,
+                point_text: false,
+            },
+            frame,
+            timing: Timing::default(),
+            states: Vec::new(),
+            initial_state: "normal".into(),
+            state_transition_ms: 0,
+            entrance: None,
+            exit: None,
+            motion_paths: Vec::new(),
+            emphasis: Vec::new(),
+            focus_order: None,
+            decorative: false,
+            description: None,
+            group: None,
+            panel: None,
+            rotation: 0.0,
+            flip_h: false,
+            flip_v: false,
+            opacity: 1.0,
+            shadow: None,
+            glow: None,
+            drag: None,
+            locked: false,
+            editor_hidden: false,
+            placeholder: None,
+        }],
+        triggers: Vec::new(),
+        hide_other_layers: true,
+        pause_base_timeline: false,
+        prevent_base_clicks: false,
+        hide_base_objects: false,
+        hide_when_timeline_ends: false,
+        allow_seek: SeekMode::Auto,
+        revisit: RevisitMode::Auto,
+        cue_points: Vec::new(),
+        groups: Vec::new(),
+    });
+    layer_id
+}
+
 /// Add the two hidden feedback layers and point the question at them.
 pub fn add_feedback_layers(slide: &mut Slide, theme: &Theme, slide_size: Size) -> (String, String) {
     let frame = feedback_text_frame(slide_size, slide.question.as_ref());
-    let make_layer = |slide: &mut Slide, name: &str, text: &str| {
-        let layer_id = fresh_id(name, slide.local_ids());
-        let text_id = fresh_id("feedback_text", slide.local_ids());
-        slide.layers.push(Layer {
-            id: layer_id.clone(),
-            name: name.to_owned(),
-            duration_ms: 5000,
-            objects: vec![Object {
-                button_set: None,
-                id: text_id,
-                name: format!("{name} feedback"),
-                kind: ObjectKind::Text {
-                    text: text.to_owned(),
-                    style: crate::TextStyle {
-                        size: 28.0,
-                        bold: true,
-                        color: theme.text.clone(),
-                        ..crate::TextStyle::default()
-                    },
-                    runs: Vec::new(),
-                    paragraphs: Vec::new(),
-                    autofit: Autofit::None,
-                    text_style: None,
-                    outline: None,
-                    point_text: false,
-                },
-                frame,
-                timing: Timing::default(),
-                states: Vec::new(),
-                initial_state: "normal".into(),
-                state_transition_ms: 0,
-                entrance: None,
-                exit: None,
-                motion_paths: Vec::new(),
-                emphasis: Vec::new(),
-                focus_order: None,
-                decorative: false,
-                description: None,
-                group: None,
-                panel: None,
-                rotation: 0.0,
-                flip_h: false,
-                flip_v: false,
-                opacity: 1.0,
-                shadow: None,
-                glow: None,
-                drag: None,
-                locked: false,
-                editor_hidden: false,
-                placeholder: None,
-            }],
-            triggers: Vec::new(),
-            hide_other_layers: true,
-            pause_base_timeline: false,
-            prevent_base_clicks: false,
-            hide_base_objects: false,
-            hide_when_timeline_ends: false,
-            allow_seek: SeekMode::Auto,
-            revisit: RevisitMode::Auto,
-            cue_points: Vec::new(),
-            groups: Vec::new(),
-        });
-        layer_id
-    };
-    let correct = make_layer(slide, "Correct", "Correct!");
-    let incorrect = make_layer(slide, "Incorrect", "Not quite.");
+    let correct = make_feedback_layer(slide, theme, frame, "Correct", "Correct!");
+    let incorrect = make_feedback_layer(slide, theme, frame, "Incorrect", "Not quite.");
     if let Some(question) = slide.question.as_mut() {
         question.correct_layer = Some(correct.clone());
         question.incorrect_layer = Some(incorrect.clone());
     }
     (correct, incorrect)
+}
+
+/// Point the question at its correct and incorrect layers, creating any that are
+/// missing. A side whose reference is missing or dangling first reconnects an
+/// existing layer with that side's generated name that nothing points at (so
+/// switching feedback off and back on keeps the layers the author already has,
+/// edited text and all) and only mints a new layer when there is none. Returns
+/// the two layer ids and the kinds whose layer was newly created.
+pub fn ensure_feedback_layers(
+    slide: &mut Slide,
+    theme: &Theme,
+    slide_size: Size,
+) -> (String, String, Vec<FeedbackKind>) {
+    let frame = feedback_text_frame(slide_size, slide.question.as_ref());
+    let mut created = Vec::new();
+    let mut assigned: Vec<String> = Vec::new();
+    for kind in [FeedbackKind::Correct, FeedbackKind::Incorrect] {
+        let name = kind.generated_name();
+        let text = if kind == FeedbackKind::Correct {
+            "Correct!"
+        } else {
+            "Not quite."
+        };
+        let existing = slide.question.as_ref().and_then(|q| match kind {
+            FeedbackKind::Correct => q.correct_layer.clone(),
+            FeedbackKind::Incorrect => q.incorrect_layer.clone(),
+            FeedbackKind::TryAgain => q.try_again_layer.clone(),
+        });
+        if let Some(id) = existing
+            .as_ref()
+            .filter(|id| slide.layers.iter().any(|l| &l.id == *id))
+        {
+            assigned.push(id.clone());
+            continue;
+        }
+        let mut referenced: std::collections::BTreeSet<String> = assigned.iter().cloned().collect();
+        if let Some(q) = slide.question.as_ref() {
+            for reference in [
+                q.correct_layer.as_ref(),
+                q.incorrect_layer.as_ref(),
+                q.try_again_layer.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                referenced.insert(reference.clone());
+            }
+            for choice in &q.choices {
+                if let Some(layer) = &choice.feedback_layer {
+                    referenced.insert(layer.clone());
+                }
+            }
+        }
+        let orphan = slide
+            .layers
+            .iter()
+            .find(|l| l.name.trim().eq_ignore_ascii_case(name) && !referenced.contains(&l.id))
+            .map(|l| l.id.clone());
+        let id = match orphan {
+            Some(id) => id,
+            None => {
+                created.push(kind);
+                make_feedback_layer(slide, theme, frame, name, text)
+            }
+        };
+        if let Some(q) = slide.question.as_mut() {
+            match kind {
+                FeedbackKind::Correct => q.correct_layer = Some(id.clone()),
+                FeedbackKind::Incorrect => q.incorrect_layer = Some(id.clone()),
+                FeedbackKind::TryAgain => q.try_again_layer = Some(id.clone()),
+            }
+        }
+        assigned.push(id);
+    }
+    let (correct, incorrect) = slide.question.as_ref().map_or_else(
+        || (String::new(), String::new()),
+        |q| {
+            (
+                q.correct_layer.clone().unwrap_or_default(),
+                q.incorrect_layer.clone().unwrap_or_default(),
+            )
+        },
+    );
+    (correct, incorrect, created)
 }
 
 fn fresh_choice_id(choices: &[Choice]) -> String {

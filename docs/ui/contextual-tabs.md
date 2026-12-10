@@ -203,11 +203,11 @@ them.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Feedback | Feedback Layouts | L | `ui:view.feedback_layouts` | ✅ opens the Feedback Layouts view |
-| Display | Feedback ▾: By question / By choice / None | SS | `question.add_feedback_layers` (when the question has no layers yet), `question.set` | ✅ | menu only; By choice (multiple choice and true/false) gives each choice the correct or incorrect layer, By question takes the layers off the choices, None clears every layer reference (no layer is deleted); the check mark follows the layer references (`Question::feedback_mode`) |
+| Display | Feedback ▾: By question / By choice / None | SS | `question.set_feedback_mode` | ✅ | menu only; By choice (multiple choice and true/false) gives each choice the correct or incorrect layer, By question takes the layers off the choices, None clears every layer reference (no layer is deleted, and switching back reconnects the existing Correct/Incorrect/Try Again layers by name instead of creating duplicates); the check mark follows the layer references (`Question::feedback_mode`); every switch is one undo step |
 | | Shuffle: Answers / None | C | `question.set` `{shuffle}` | ✅ | Shuffle Answers toggle, wired |
 | | Results Slide ▾ | SS | `results.insert` | ✅ | menu only: Insert results slide (after this slide) and Go to each existing results slide. A question has no field naming its results slide (every graded question counts toward the one quiz score), so there is no `question.set {results}` |
 | Scoring | Score ▾: By question / By choice / Partial credit | SS | `question.set` `{scoring, choices[].points}` | ✅ | menu only, offering what the kind allows (`Question::scoring_options`); By choice on a question whose choices are all worth 0 prices the correct choices (`Question::set_scoring`) |
-| | Attempts ▾: 1, 2, 3, 5, Unlimited | SS | `question.set` `{attempts}` | ✅ | menu only; any other number is set in the Question panel or the form |
+| | Attempts ▾: 1, 2, 3, 5, Unlimited | SS | `question.set` `{attempts}` | ✅ | menu only; any other number is set in the Question panel or the form; on a survey question (which locks after one submit) the menu shows "This question is not graded" instead |
 | View | Form View, Slide View | T×2 | `ui:question.form_view` (session setting, not in the course) | ✅ | pressed for the current view; also the Form View \| Slide View buttons in the Question panel |
 | Question | Edit Question | L | `ContextOp::QuestionPanel` | ✅ | opens the Question panel; the group is called Question in the ribbon. Insert Question has no ribbon control (⛔, not drawn) |
 | Publish | Player / Preview / Publish | | | ✅ | |
@@ -260,8 +260,9 @@ Body layout, top to bottom:
   The **Picture** cell (M41): **Add picture…** opens the image picker and sets the answer's picture
   (`question.set_choice_picture`; one undo step, replacing a picture keeps its alt text); once set,
   the cell shows the file, an **Alt text** field (one command per edit) and Remove. An answer drawn
-  by a text box shows "Drawn by a text box" instead of Add picture, and an existing picture on it
-  shows "Not shown: a text box draws this answer", because that answer's picture is not drawn.
+  by an object on the slide shows "Drawn by a text box" (or "Drawn by a button") instead of Add
+  picture, and an existing picture on it shows "Not shown: an object on the slide draws this
+  answer", because that answer's picture is not drawn.
 - **Feedback and branching** grid, rows Correct and Incorrect (feedback by question; one row per
   choice A, B, C… for feedback by choice) and Try again (when attempts is not 1 or the question has a
   Try Again layer); none when feedback is None. Columns: **Layer** (a picker; per choice, the layer is
@@ -272,11 +273,15 @@ Body layout, top to bottom:
   and an audio clip autoplays, so it plays when the layer shows), **Go to** and **Points**. Go to is the jump after the
   layer: Stay on slide, Next slide, Previous slide or a slide, kept as a `jump_to_slide` trigger on the
   layer that fires when the layer's own timeline ends (`trigger.add`, `trigger.update`,
-  `trigger.delete`); it is the same trigger the Triggers panel shows. Points: the question's points on
+  `trigger.delete`); only that trigger is read as the Go to (a button's click jump on the layer is
+  the author's own and is never shown or removed as a Go to); it is the same trigger the Triggers
+  panel shows. Points: the question's points on
   the Correct row (editable; the total across the choices when scoring is by choice), 0 on Incorrect,
   and "—" on Try again; by choice, each choice's own points.
-- **Display and scoring**: Feedback (By question / By choice / None), Shuffle, Attempts, Points,
-  Score (By question / By choice / Partial credit) and Practice, as ordinary controls.
+- **Display and scoring**: Feedback (By question / By choice / None; also on survey questions,
+  which use their correct layer), Shuffle, Attempts (hidden on survey questions, which lock after
+  one submit), Points, Score (By question / By choice / Partial credit) and Practice, as ordinary
+  controls.
 
 Left out: the Question form tab's own groups (the Design strip stays), and video on a feedback
 layer (a picture or an audio clip only; a video can still be added to the layer in Slide View).

@@ -65,6 +65,7 @@ pub(crate) fn pick_media(editor: &mut Editor, slide: &str, layer: Option<&str>, 
     editor.pending_image_pick = Some(PendingImagePick::FormMedia {
         slide: slide.to_owned(),
         layer: layer.map(str::to_owned),
+        kind,
     });
     editor.request(match kind {
         PickKind::Picture => EditorRequest::PickImage,
@@ -164,10 +165,38 @@ fn taken(slide: &Slide, layer: Option<&str>, size: (f32, f32)) -> Vec<Rect> {
 /// A frame of at most `want` that touches nothing in `taken`, searched from the right
 /// edge down and then leftwards; the bottom-right corner when the slide has no free spot.
 fn free_frame(slide_size: (f32, f32), want: (f32, f32), taken: &[Rect]) -> Rect {
+    free_frame_inner(slide_size, want, taken)
+}
+
+/// Test seam for [`free_frame`].
+#[cfg(test)]
+pub(crate) fn free_frame_for_test(
+    slide_size: (f32, f32),
+    want: (f32, f32),
+    taken: &[Rect],
+) -> Rect {
+    free_frame(slide_size, want, taken)
+}
+
+fn free_frame_inner(slide_size: (f32, f32), want: (f32, f32), taken: &[Rect]) -> Rect {
     const MARGIN: f32 = 24.0;
     const STEP: f32 = 24.0;
-    let (slide_w, slide_h) = slide_size;
-    let mut size = want;
+    const MAX_SLIDE: f32 = 8192.0;
+    // An unvalidated course can carry a huge or non-finite slide size: at
+    // 2^29 slide px the f32 ULP exceeds STEP and `x -= STEP` never moves.
+    let clamped = |v: f32| {
+        if v.is_finite() {
+            v.clamp(1.0, MAX_SLIDE)
+        } else {
+            1.0
+        }
+    };
+    let slide_w = clamped(slide_size.0);
+    let slide_h = clamped(slide_size.1);
+    let finite_want = |v: f32| {
+        if v.is_finite() && v > 0.0 { v } else { 1.0 }
+    };
+    let mut size = (finite_want(want.0), finite_want(want.1));
     for _ in 0..3 {
         let (w, h) = (size.0.round().max(1.0), size.1.round().max(1.0));
         if w + 2.0 * MARGIN <= slide_w && h + 2.0 * MARGIN <= slide_h {

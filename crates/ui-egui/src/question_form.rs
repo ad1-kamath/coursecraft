@@ -80,8 +80,95 @@ pub(crate) fn set_form_view(editor: &mut crate::Editor, on: bool) {
     if editor.ui.question_form_view == on {
         return;
     }
-    question::flush_pending_edits(editor);
+    editor.flush_pending_edits();
     editor.ui.question_form_view = on;
+}
+
+/// Buffered form edits (feedback text, answer-picture alt text, media alt text)
+/// collected against a pre-flush course snapshot.
+pub(crate) struct PendingFormEdits {
+    commands: Vec<(&'static str, Json)>,
+}
+
+/// The dirty form buffers for the slide they were read from, when that slide is
+/// still at `expected_rev`. `None` when the buffers are stale (an outside
+/// command moved the course on) or nothing is dirty.
+pub(crate) fn collect_pending_edits(
+    editor: &crate::Editor,
+    expected_rev: u64,
+) -> Option<PendingFormEdits> {
+    let (rev, slide_id) = editor.ui.question_form.bufs_key.as_ref()?;
+    if *rev != expected_rev {
+        return None;
+    }
+    let slide = editor.session.course.slide(slide_id)?;
+    let mut commands: Vec<(&'static str, Json)> = Vec::new();
+    for (layer_id, (object_id, buf)) in &editor.ui.question_form.text_bufs {
+        let current = slide
+            .layers
+            .iter()
+            .find(|l| &l.id == layer_id)
+            .and_then(main_text);
+        if let Some((current_object, current_text)) = current
+            && current_object == *object_id
+            && current_text != *buf
+        {
+            commands.push((
+                "text.set",
+                json!({ "slide": slide_id, "object": object_id, "text": buf }),
+            ));
+        }
+    }
+    if let Some(q) = &slide.question {
+        for (choice_id, buf) in &editor.ui.question_form.choice_alt_bufs {
+            let Some(choice) = q.choices.iter().find(|c| &c.id == choice_id) else {
+                continue;
+            };
+            let Some(picture) = &choice.picture else {
+                continue;
+            };
+            if picture.alt != *buf {
+                commands.push((
+                    "question.set_choice_picture",
+                    json!({
+                        "slide": slide_id, "choice": choice_id,
+                        "src": picture.src, "alt": buf,
+                    }),
+                ));
+            }
+        }
+    }
+    for (object_id, buf) in &editor.ui.question_form.media_alt_bufs {
+        let current_alt = slide.object(object_id).and_then(|(o, _)| match &o.kind {
+            ObjectKind::Image { alt, .. } => Some(alt.clone()),
+            _ => None,
+        });
+        if let Some(alt) = current_alt
+            && alt != *buf
+            && let Some(kind) = kind_with_alt(slide, object_id, buf)
+        {
+            commands.push((
+                "object.update",
+                json!({ "slide": slide_id, "object": object_id, "kind": kind }),
+            ));
+        }
+    }
+    (!commands.is_empty()).then_some(PendingFormEdits { commands })
+}
+
+pub(crate) fn apply_pending_edits(editor: &mut crate::Editor, pending: Option<PendingFormEdits>) {
+    let Some(pending) = pending else {
+        return;
+    };
+    for (command, params) in pending.commands {
+        editor.run(command, params);
+    }
+}
+
+/// Flush any half-typed form edits that have not lost focus yet.
+pub(crate) fn flush_pending_edits(editor: &mut crate::Editor) {
+    let pending = collect_pending_edits(editor, editor.session.revision);
+    apply_pending_edits(editor, pending);
 }
 
 /// The Form View | Slide View toggle (Question panel header). `reversed` is for a
@@ -143,7 +230,10 @@ fn edit_question(
 }
 
 /// Feedback By question / By choice / None for the selected question (Question Tools ›
-/// Design and the form). A mode that needs the correct and incorrect layers adds them first.
+/// Design and the form). One `question.set_feedback_mode` command: it reconnects
+/// the existing Correct/Incorrect layers when feedback was off (or creates the
+/// missing ones) and rewrites the references, so every switch is one undo step
+/// and no duplicate layers are minted.
 pub(crate) fn apply_feedback_mode(editor: &mut crate::Editor, mode: FeedbackMode) {
     question::flush_pending_edits(editor);
     let Some((slide, q)) = selected_question(editor) else {
@@ -152,10 +242,15 @@ pub(crate) fn apply_feedback_mode(editor: &mut crate::Editor, mode: FeedbackMode
     if q.feedback_mode() == mode || (mode == FeedbackMode::ByChoice && !q.takes_choice_feedback()) {
         return;
     }
-    if mode != FeedbackMode::None && q.correct_layer.is_none() && q.incorrect_layer.is_none() {
-        editor.run("question.add_feedback_layers", json!({ "slide": slide }));
-    }
-    edit_question(editor, |q| q.set_feedback_mode(mode));
+    let mode_name = match mode {
+        FeedbackMode::ByQuestion => "by_question",
+        FeedbackMode::ByChoice => "by_choice",
+        FeedbackMode::None => "none",
+    };
+    editor.run(
+        "question.set_feedback_mode",
+        json!({ "slide": slide, "mode": mode_name }),
+    );
 }
 
 /// Score By question (all or nothing), By choice (points per answer) or partial credit.
@@ -199,19 +294,32 @@ fn main_text(layer: &Layer) -> Option<(String, String)> {
     })
 }
 
-/// The jump a layer makes: its first `jump_to_slide` trigger.
+/// The jump a layer makes after it finishes: its first active, unconditional
+/// `jump_to_slide` trigger fired by the layer's own timeline ending. Other
+/// triggers on the layer (a button's click jump, a conditional or disabled
+/// jump) are the author's own and never count as the Go to.
 fn jump_of(layer: &Layer) -> Option<(usize, &Trigger, &SlideTarget)> {
-    layer
-        .triggers
-        .iter()
-        .enumerate()
-        .find_map(|(i, t)| match &t.action {
-            Action::JumpToSlide { target } => Some((i, t, target)),
-            _ => None,
-        })
+    layer.triggers.iter().enumerate().find_map(|(i, t)| match &t.action {
+        Action::JumpToSlide { target }
+            if !t.disabled
+                && t.condition.is_none()
+                && matches!(&t.when, Event::TimelineEnds { layer: Some(id) } if id == &layer.id) =>
+        {
+            Some((i, t, target))
+        }
+        _ => None,
+    })
 }
 
 fn refresh_buffers(editor: &mut crate::Editor, slide: &Slide) {
+    // Switching slides must not silently drop a half-typed edit: flush the old
+    // slide's buffers (still guarded by their revision) before overwriting.
+    if let Some((rev, old_slide)) = editor.ui.question_form.bufs_key.clone()
+        && old_slide != slide.id
+        && rev == editor.session.revision
+    {
+        flush_pending_edits(editor);
+    }
     let key = (editor.session.revision, slide.id.clone());
     if editor.ui.question_form.bufs_key.as_ref() == Some(&key) {
         return;
@@ -354,10 +462,18 @@ pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
 
     if committed {
         let updated = editor.ui.question.to_question();
-        editor.run(
-            "question.set",
-            json!({ "slide": slide.id, "question": updated }),
-        );
+        if editor
+            .run(
+                "question.set",
+                json!({ "slide": slide.id, "question": updated }),
+            )
+            .is_none()
+        {
+            // The edit was refused and `session.revision` did not move, so the
+            // synced-revision guard would keep the invalid buffer forever.
+            // Force a resync from the valid course on the next frame.
+            editor.ui.question.last_synced_revision = u64::MAX;
+        }
     }
     for (command, params) in structural.into_iter().chain(later) {
         editor.run(command, params);
@@ -504,7 +620,25 @@ fn choices_grid(
                         ui.radio(is_correct, "")
                     } else {
                         let mut checked = is_correct;
-                        let r = ui.checkbox(&mut checked, "");
+                        // The only correct choice cannot be unchecked: a
+                        // multiple response question needs at least one.
+                        let sole_correct = is_correct
+                            && editor
+                                .ui
+                                .question
+                                .choices
+                                .iter()
+                                .filter(|c| c.correct)
+                                .count()
+                                == 1;
+                        let r = if sole_correct {
+                            ui.add_enabled(false, egui::Checkbox::new(&mut checked, ""))
+                                .on_disabled_hover_text(crate::tl!(
+                                    "At least one choice must be correct"
+                                ))
+                        } else {
+                            ui.checkbox(&mut checked, "")
+                        };
                         if r.changed()
                             && let Some(c) = editor.ui.question.choices.get_mut(idx)
                         {
@@ -553,7 +687,7 @@ fn choices_grid(
                         .selected_text(question::layer_label(slide, c.feedback_layer.as_deref()))
                         .show_ui(ui, |ui| {
                             if ui
-                                .selectable_label(c.feedback_layer.is_none(), "(None)")
+                                .selectable_label(c.feedback_layer.is_none(), crate::tl!("(None)"))
                                 .clicked()
                                 && c.feedback_layer.is_some()
                             {
@@ -596,8 +730,8 @@ fn choices_grid(
                             ui,
                             Icon::ArrowUp,
                             idx > 0,
-                            "Move up",
-                            "Already first",
+                            crate::tl!("Move up"),
+                            crate::tl!("Already first"),
                         )
                         .clicked()
                         {
@@ -607,25 +741,19 @@ fn choices_grid(
                             ui,
                             Icon::ArrowDown,
                             idx + 1 < count,
-                            "Move down",
-                            "Already last",
+                            crate::tl!("Move down"),
+                            crate::tl!("Already last"),
                         )
                         .clicked()
                         {
                             swap = Some((idx, idx + 1));
                         }
-                        let min = if marks { 2 } else { 1 };
-                        let reason = if marks {
-                            "At least two choices are required"
-                        } else {
-                            "At least one choice is required"
-                        };
                         if crate::widgets::icon_button_danger_reason(
                             ui,
                             Icon::Trash,
-                            count > min,
-                            "Remove choice",
-                            reason,
+                            count > 2,
+                            crate::tl!("Remove choice"),
+                            crate::tl!("At least two choices are required"),
                         )
                         .clicked()
                         {
@@ -639,7 +767,7 @@ fn choices_grid(
 
     if list_edit
         && (marks || count < 11)
-        && crate::quiet_primary_button(ui, "+ Add choice").clicked()
+        && crate::quiet_primary_button(ui, crate::tl!("+ Add choice")).clicked()
     {
         let id = question::next_choice_id(&editor.ui.question.choices);
         let first = editor.ui.question.choices.is_empty();
@@ -664,7 +792,6 @@ fn choices_grid(
     {
         editor.ui.question.choices.remove(idx);
         if marks
-            && single
             && !editor.ui.question.choices.iter().any(|c| c.correct)
             && let Some(first) = editor.ui.question.choices.first_mut()
         {
@@ -737,6 +864,7 @@ fn feedback_rows(saved: &coursecraft_course::Question) -> Vec<FeedbackRow> {
         }
     }
     if saved.feedback_mode() != FeedbackMode::None
+        && !saved.is_survey()
         && (saved.attempts != 1 || saved.try_again_layer.is_some())
     {
         rows.push(FeedbackRow {
@@ -788,8 +916,8 @@ fn feedback_grid(
             for (n, row) in rows.iter().enumerate() {
                 ui.label(&row.label);
                 layer_cell(editor, ui, slide, row, n, committed);
-                text_cell(editor, ui, row, later);
-                feedback_media_cell(editor, ui, slide, row, later);
+                text_cell(editor, ui, row, n, later);
+                feedback_media_cell(editor, ui, slide, row, n, later);
                 goto_cell(editor, ui, slide, row, n, later);
                 match &row.points {
                     PointsCell::Question => {
@@ -838,7 +966,11 @@ fn layer_cell(
         .truncate()
         .selected_text(question::layer_label(slide, current.as_deref()))
         .show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), "(None)").clicked() && current.is_some() {
+            if ui
+                .selectable_label(current.is_none(), crate::tl!("(None)"))
+                .clicked()
+                && current.is_some()
+            {
                 *current = None;
                 *committed = true;
             }
@@ -856,6 +988,7 @@ fn text_cell(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     row: &FeedbackRow,
+    n: usize,
     later: &mut Vec<(&'static str, Json)>,
 ) {
     let slide_id = editor.ui.question.last_synced_slide.clone();
@@ -872,7 +1005,7 @@ fn text_cell(
         TextEdit::multiline(buf)
             .desired_rows(1)
             .desired_width(320.0)
-            .id_salt(("question_form_feedback_text", layer)),
+            .id_salt(("question_form_feedback_text", n, layer)),
     );
     let (object, text) = (object.clone(), buf.clone());
     editor.ui.question_form.feedback_text_rects.push(r.rect);
@@ -884,7 +1017,12 @@ fn text_cell(
             .and_then(|s| s.layers.iter().find(|l| l.id == layer))
             .and_then(main_text)
             .map(|(_, t)| t);
-        if current.as_deref() != Some(text.as_str()) {
+        if current.as_deref() != Some(text.as_str())
+            && !later.iter().any(|(command, params)| {
+                *command == "text.set"
+                    && params.get("object").and_then(Json::as_str) == Some(object.as_str())
+            })
+        {
             later.push((
                 "text.set",
                 json!({ "slide": slide_id, "object": object, "text": text }),
@@ -997,29 +1135,27 @@ fn settings(
         return;
     };
     ui.horizontal_wrapped(|ui| {
-        if !saved.is_survey() {
-            ui.label(crate::tl!("Feedback"));
-            let now = saved.feedback_mode();
-            crate::widgets::styled_combo(ui, "question_form_feedback_mode", 120.0)
-                .selected_text(crate::tl!(feedback_mode_label(now)))
-                .show_ui(ui, |ui| {
-                    let mut modes = vec![FeedbackMode::ByQuestion];
-                    if saved.takes_choice_feedback() {
-                        modes.push(FeedbackMode::ByChoice);
+        ui.label(crate::tl!("Feedback"));
+        let now = saved.feedback_mode();
+        crate::widgets::styled_combo(ui, "question_form_feedback_mode", 120.0)
+            .selected_text(crate::tl!(feedback_mode_label(now)))
+            .show_ui(ui, |ui| {
+                let mut modes = vec![FeedbackMode::ByQuestion];
+                if saved.takes_choice_feedback() {
+                    modes.push(FeedbackMode::ByChoice);
+                }
+                modes.push(FeedbackMode::None);
+                for mode in modes {
+                    if ui
+                        .selectable_label(mode == now, crate::tl!(feedback_mode_label(mode)))
+                        .clicked()
+                        && mode != now
+                    {
+                        *mode_change = Some(mode);
                     }
-                    modes.push(FeedbackMode::None);
-                    for mode in modes {
-                        if ui
-                            .selectable_label(mode == now, crate::tl!(feedback_mode_label(mode)))
-                            .clicked()
-                            && mode != now
-                        {
-                            *mode_change = Some(mode);
-                        }
-                    }
-                });
-            ui.add_space(12.0);
-        }
+                }
+            });
+        ui.add_space(12.0);
         question::shuffle_ui(editor, ui, committed);
         ui.add_space(12.0);
         question::attempts_ui(editor, ui, &slide, committed);
@@ -1150,6 +1286,7 @@ fn media_list(
     ui: &mut Ui,
     slide: &Slide,
     layer: Option<&str>,
+    row_index: Option<usize>,
     later: &mut Vec<(&'static str, Json)>,
 ) {
     let p = coursecraft_render::palette(ui.ctx());
@@ -1175,7 +1312,10 @@ fn media_list(
                     TextEdit::singleline(buf)
                         .hint_text(crate::tl!("Alt text"))
                         .desired_width(if feedback { 110.0 } else { 220.0 })
-                        .id_salt(("question_form_media_alt", &item.id)),
+                        .id_salt(match row_index {
+                            Some(n) => ("question_form_media_alt", n, item.id.clone()),
+                            None => ("question_form_media_alt", usize::MAX, item.id.clone()),
+                        }),
                 );
                 let text = buf.clone();
                 if !feedback {
@@ -1191,8 +1331,13 @@ fn media_list(
                     ));
                 }
             }
-            let remove =
-                crate::widgets::icon_button_danger_reason(ui, Icon::Trash, true, "Remove", "");
+            let remove = crate::widgets::icon_button_danger_reason(
+                ui,
+                Icon::Trash,
+                true,
+                crate::tl!("Remove"),
+                "",
+            );
             if feedback {
                 editor
                     .ui
@@ -1223,7 +1368,7 @@ fn question_media_section(
         ui.label(RichText::new(crate::tl!("Insert")).strong());
         insert_menus(editor, ui, slide, None, false);
     });
-    media_list(editor, ui, slide, None, later);
+    media_list(editor, ui, slide, None, None, later);
 }
 
 /// The Media cell of a feedback row: the layer's pictures and audio clips and an Add menu.
@@ -1232,6 +1377,7 @@ fn feedback_media_cell(
     ui: &mut Ui,
     slide: &Slide,
     row: &FeedbackRow,
+    n: usize,
     later: &mut Vec<(&'static str, Json)>,
 ) {
     let Some(layer) = row
@@ -1243,7 +1389,7 @@ fn feedback_media_cell(
         return;
     };
     ui.vertical(|ui| {
-        media_list(editor, ui, slide, Some(layer), later);
+        media_list(editor, ui, slide, Some(layer), Some(n), later);
         insert_menus(editor, ui, slide, Some(layer), true);
     });
 }
@@ -1262,15 +1408,20 @@ fn picture_cell(
     let choice = saved.choices.get(idx);
     let picture = choice.and_then(|c| c.picture.clone());
     let by_object = choice.is_some_and(|c| c.object.is_some());
+    let drawn_label = choice
+        .and_then(|c| c.object.as_deref())
+        .and_then(|id| slide.object(id))
+        .map_or("Drawn by an object", |(o, _)| match &o.kind {
+            ObjectKind::Button { .. } => "Drawn by a button",
+            ObjectKind::Text { .. } => "Drawn by a text box",
+            _ => "Drawn by an object",
+        });
     ui.horizontal(|ui| {
         let Some(picture) = picture else {
             if by_object {
-                ui.label(
-                    coursecraft_render::caption(crate::tl!("Drawn by a text box"))
-                        .color(p.text_secondary),
-                )
+                ui.label(coursecraft_render::caption(crate::tl!(drawn_label)).color(p.text_secondary))
                 .on_hover_text(crate::tl!(
-                    "A picture is not shown for an answer drawn by a text box. Reset the layout to add one."
+                    "A picture is not shown for an answer drawn by an object on the slide. Reset the layout to add one."
                 ));
             } else {
                 let r = ui
@@ -1310,7 +1461,7 @@ fn picture_cell(
             ui,
             Icon::Trash,
             true,
-            "Remove picture",
+            crate::tl!("Remove picture"),
             "",
         );
         editor
@@ -1326,8 +1477,10 @@ fn picture_cell(
         }
         if by_object {
             ui.label(
-                coursecraft_render::caption(crate::tl!("Not shown: a text box draws this answer"))
-                    .color(p.warning),
+                coursecraft_render::caption(crate::tl!(
+                    "Not shown: an object on the slide draws this answer"
+                ))
+                .color(p.warning),
             );
         }
     });

@@ -136,6 +136,60 @@ fn an_answer_picture_is_a_media_reference_that_is_kept_and_packaged() {
 }
 
 #[test]
+fn answer_picture_alt_text_is_walked_replaced_and_audited() {
+    let c = course("multiple_choice", ok_picture());
+    let items = crate::course_strings(&c);
+    let item = items
+        .iter()
+        .find(|i| i.location.field == "question/choice/a/picture/alt")
+        .expect("picture alt is walked");
+    assert_eq!(item.text, "A red apple");
+    assert_eq!(item.location.slide.as_deref(), Some("slide1"));
+    let (hits, _) = crate::find_in_course(&c, "red apple", false, false);
+    assert!(
+        hits.iter()
+            .any(|h| h.field == "question/choice/a/picture/alt"),
+        "{hits:?}"
+    );
+    // Replacement through the location lands on the picture's alt.
+    let mut edited = c.clone();
+    let target = crate::string_mut(&mut edited, &item.location).expect("alt target");
+    let outcome = crate::replace_in_target(target, "red apple", "green pear", false, false, 500);
+    assert_eq!(outcome.replaced, 1);
+    assert_eq!(
+        edited.scenes[0].slides[0]
+            .question
+            .as_ref()
+            .expect("question")
+            .choices[0]
+            .picture
+            .as_ref()
+            .expect("picture")
+            .alt,
+        "A green pear"
+    );
+    // The alt-text audit flags a drawn answer picture with no alt text.
+    let blank = course(
+        "multiple_choice",
+        serde_json::json!({ "src": "apple.png", "alt": "" }),
+    );
+    assert!(
+        blank
+            .audit()
+            .findings
+            .iter()
+            .any(|f| f.check == "alt-text" && f.message.contains("Alpha")),
+        "{:?}",
+        blank.audit().findings
+    );
+    assert!(
+        !c.audit().findings.iter().any(|f| f.check == "alt-text"),
+        "{:?}",
+        c.audit().findings
+    );
+}
+
+#[test]
 fn changing_the_kind_drops_answer_pictures() {
     let mut c = course("multiple_choice", ok_picture());
     let slide = &mut c.scenes[0].slides[0];

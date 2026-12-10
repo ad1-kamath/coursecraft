@@ -239,6 +239,101 @@ pub(super) fn question_add_feedback_layers(s: &mut Session, p: &Json) -> Result<
     Ok(json!({ "correct": correct, "incorrect": incorrect }))
 }
 
+/// Set a question's feedback mode (`by_question`, `by_choice` or `none`) in one
+/// undo step. A mode that needs the correct and incorrect layers first points the
+/// question at them (reconnecting an existing layer with the generated name when
+/// nothing points at it, creating a missing one otherwise, and reconnecting a
+/// `Try Again` layer by name the same way), so switching to None and back keeps
+/// the author's layers. Layers are never deleted.
+pub(super) fn question_set_feedback_mode(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_feedback_mode";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let mode_name: String = req(C, p, "mode")?;
+    let mode = match mode_name.as_str() {
+        "by_question" => coursecraft_course::FeedbackMode::ByQuestion,
+        "by_choice" => coursecraft_course::FeedbackMode::ByChoice,
+        "none" => coursecraft_course::FeedbackMode::None,
+        _ => {
+            return Err(EngineError::Invalid(format!(
+                "\"mode\" must be \"by_question\", \"by_choice\" or \"none\", found {mode_name:?}"
+            )));
+        }
+    };
+    let theme = s.course.theme.clone();
+    let slide_size = s.course.slide_size;
+    let slide = slide_mut(s, &sid)?;
+    let Some(question) = slide.question.as_ref() else {
+        return Err(EngineError::NotFound(format!(
+            "slide {sid:?} has no question"
+        )));
+    };
+    if mode == coursecraft_course::FeedbackMode::ByChoice && !question.takes_choice_feedback() {
+        return Err(EngineError::Invalid(
+            "feedback by choice is only for multiple choice and true/false questions".into(),
+        ));
+    }
+    let mut created: Vec<FeedbackKind> = Vec::new();
+    let (correct, incorrect) = if mode == coursecraft_course::FeedbackMode::None {
+        (String::new(), String::new())
+    } else {
+        let (correct, incorrect, made) =
+            coursecraft_course::scaffold::ensure_feedback_layers(slide, &theme, slide_size);
+        created = made;
+        // Reconnect a Try Again layer left behind by feedback None, by its
+        // generated name, when nothing points at it.
+        let try_again = slide
+            .question
+            .as_ref()
+            .and_then(|q| q.try_again_layer.clone());
+        if try_again.is_none()
+            && let Some(q) = slide.question.as_ref()
+        {
+            let mut referenced: BTreeSet<String> = BTreeSet::new();
+            for reference in [
+                q.correct_layer.as_ref(),
+                q.incorrect_layer.as_ref(),
+                q.try_again_layer.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                referenced.insert(reference.clone());
+            }
+            for choice in &q.choices {
+                if let Some(layer) = &choice.feedback_layer {
+                    referenced.insert(layer.clone());
+                }
+            }
+            let orphan = slide
+                .layers
+                .iter()
+                .find(|l| {
+                    l.name.trim().eq_ignore_ascii_case("Try Again") && !referenced.contains(&l.id)
+                })
+                .map(|l| l.id.clone());
+            if let Some(id) = orphan
+                && let Some(q) = slide.question.as_mut()
+            {
+                q.try_again_layer = Some(id);
+            }
+        }
+        (correct, incorrect)
+    };
+    if let Some(q) = slide.question.as_mut() {
+        q.set_feedback_mode(mode);
+    }
+    if !created.is_empty() {
+        super::feedback_layouts::fill_generated(s, &sid, &created)?;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({
+        "mode": mode_name,
+        "correct": correct,
+        "incorrect": incorrect,
+    }))
+}
+
 pub(super) fn question_add_try_again_layer(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "question.add_try_again_layer";
     let was_valid = s.is_playable();

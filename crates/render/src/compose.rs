@@ -3141,16 +3141,21 @@ fn choice_picture_rect(
 ) -> Option<egui::Rect> {
     const PAD: f32 = 4.0;
     const MARK_WIDTH: f32 = 44.0;
-    let side = (row.height() - 2.0 * PAD).min(row.width() * 0.4);
+    let left_limit = row.min.x + MARK_WIDTH;
+    let right_limit = row.max.x - reserve_right - PAD;
+    let avail_w = right_limit - left_limit;
+    let side = (row.height() - 2.0 * PAD)
+        .min(row.width() * 0.4)
+        .min(avail_w);
     if !side.is_finite() || side < 8.0 {
         return None;
     }
     let x = if beside_text {
-        row.max.x - reserve_right - PAD - side
+        right_limit - side
     } else {
-        row.min.x + MARK_WIDTH
+        left_limit
     };
-    if x + side > row.max.x {
+    if x < left_limit || x + side > right_limit + 0.01 {
         return None;
     }
     Some(egui::Rect::from_min_size(
@@ -3206,11 +3211,11 @@ fn compose_question(view: &QuestionCompose<'_>, items: &mut Vec<DrawItem>) {
                         } else {
                             0.0
                         };
-                        choice_picture_rect(row_rect, !choice.text.is_empty(), reserve)
+                        choice_picture_rect(row_rect, !choice.text.trim().is_empty(), reserve)
                             .map(|r| (picture, r))
                     });
                 let picture_inset = match &picture {
-                    Some((_, rect)) if !choice.text.is_empty() => {
+                    Some((_, rect)) if !choice.text.trim().is_empty() => {
                         (row_rect.max.x - rect.min.x).max(0.0)
                     }
                     _ => 0.0,

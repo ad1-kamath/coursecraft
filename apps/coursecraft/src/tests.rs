@@ -18,7 +18,7 @@ use coursecraft_course::Course;
 use coursecraft_engine::Session;
 use coursecraft_publish::{PACKAGE_MARKER, PackageFile, PackageStandard};
 use coursecraft_scorm::Standard;
-use coursecraft_ui_egui::{EditorRequest, SpeechSource};
+use coursecraft_ui_egui::{EditorRequest, PendingImagePick, SpeechSource};
 use coursecraft_xapi::Flavor;
 use std::path::{Path, PathBuf};
 
@@ -2363,6 +2363,54 @@ fn pick_audio_records_read_error_in_last_error_and_error_history() {
     );
     assert_eq!(app.editor.ui.error_history.len(), 2);
     assert_eq!(app.editor.ui.error_history[1], last_bg);
+}
+
+#[test]
+fn cancelled_or_unreadable_audio_and_video_picks_clear_the_pending_form_pick() {
+    let dir = scratch_dir("test-pick-cancel-clears-form-pick");
+    let ctx = egui::Context::default();
+    let mut app = test_app(None);
+    let armed = || {
+        Some(PendingImagePick::FormMedia {
+            slide: "slide1".into(),
+            layer: None,
+            kind: coursecraft_ui_egui::question_media::PickKind::Audio,
+        })
+    };
+
+    // Audio read error clears an armed form pick.
+    app.editor.pending_image_pick = armed();
+    app.test_picked_audio = Some(dir.join("missing-slide.mp3"));
+    app.handle_request(EditorRequest::PickAudio, &ctx);
+    assert!(
+        app.editor.pending_image_pick.is_none(),
+        "unreadable audio cleared the pick"
+    );
+
+    // Audio cancelled (no test seam path) clears it too.
+    app.editor.pending_image_pick = armed();
+    app.test_picked_audio = None;
+    app.handle_request(EditorRequest::PickAudio, &ctx);
+    assert!(
+        app.editor.pending_image_pick.is_none(),
+        "cancelled audio cleared the pick"
+    );
+
+    // Video read error and cancel (through the test seam) clear it as well.
+    app.editor.pending_image_pick = armed();
+    app.test_picked_video = Some(dir.join("missing-clip.mp4"));
+    app.handle_request(EditorRequest::PickVideo, &ctx);
+    assert!(
+        app.editor.pending_image_pick.is_none(),
+        "unreadable video cleared the pick"
+    );
+    app.editor.pending_image_pick = armed();
+    app.test_picked_video = None;
+    app.handle_request(EditorRequest::PickVideo, &ctx);
+    assert!(
+        app.editor.pending_image_pick.is_none(),
+        "cancelled video cleared the pick"
+    );
 }
 
 #[test]

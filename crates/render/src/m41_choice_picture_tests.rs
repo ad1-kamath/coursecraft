@@ -344,3 +344,106 @@ fn the_picture_animates_with_the_question_rows() {
     assert!(row_anim.is_some(), "the entrance is playing");
     assert_eq!(pic_anim, row_anim, "the picture is part of the block");
 }
+
+#[test]
+fn a_narrow_placed_row_shrinks_its_picture_clear_of_the_mark() {
+    let c = course_with(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Which?",
+        "choices": [
+            { "id": "a", "text": "Alpha", "correct": true,
+              "frame": { "x": 600, "y": 300, "w": 60, "h": 56 },
+              "picture": { "src": "alpha.png", "alt": "Apple" } },
+            { "id": "b", "text": "Beta" }
+        ]
+    }));
+    let player = started(&c);
+    let items = compose(&player);
+    let a_row = row(&items, "a");
+    let pic = picture(&items, "alpha.png").expect("shrunk picture");
+    assert!(a_row.rect.contains_rect(pic.rect), "{:?}", pic.rect);
+    assert!(
+        pic.rect.min.x >= a_row.rect.min.x + 44.0 - 0.01,
+        "picture {:?} covers the radio at {:?}",
+        pic.rect,
+        a_row.rect
+    );
+}
+
+fn reviewed<'a>(items: &'a [DrawItem], id: &str) -> &'a DrawItem {
+    items
+        .iter()
+        .find(|i| {
+            i.hit == Hit::QuestionChrome(id.to_owned())
+                && matches!(i.visual, Visual::ChoiceRow { .. })
+        })
+        .expect("review row")
+}
+
+#[test]
+fn narrow_placed_rows_in_review_omit_or_shrink_the_picture_away_from_the_mark() {
+    // Beside text, w=80 in review: no room between the radio and the review
+    // mark, so the picture is omitted instead of overflowing the row.
+    let c = course_with(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Which?",
+        "choices": [
+            { "id": "a", "text": "Alpha", "correct": true,
+              "frame": { "x": 600, "y": 300, "w": 80, "h": 56 },
+              "picture": { "src": "alpha.png", "alt": "Apple" } },
+            { "id": "b", "text": "Beta" }
+        ]
+    }));
+    let mut player = started(&c);
+    player.handle(&Input::SelectChoice { choice: "a".into() });
+    player.handle(&Input::Click {
+        object: "btn-submit".into(),
+    });
+    player.handle(&Input::Click {
+        object: "btn-review".into(),
+    });
+    assert!(player.is_reviewing());
+    let items = compose(&player);
+    let a_row = reviewed(&items, "a");
+    assert!(
+        picture(&items, "alpha.png").is_none(),
+        "no room in review: {:?}",
+        a_row.rect
+    );
+
+    // Picture-only, w=120 in review: the picture shrinks to sit strictly
+    // between the radio and the review mark.
+    let c = course_with(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Which?",
+        "choices": [
+            { "id": "a", "text": "", "correct": true,
+              "frame": { "x": 600, "y": 300, "w": 120, "h": 56 },
+              "picture": { "src": "alpha.png", "alt": "Apple" } },
+            { "id": "b", "text": "Beta" }
+        ]
+    }));
+    let mut player = started(&c);
+    player.handle(&Input::SelectChoice { choice: "a".into() });
+    player.handle(&Input::Click {
+        object: "btn-submit".into(),
+    });
+    player.handle(&Input::Click {
+        object: "btn-review".into(),
+    });
+    assert!(player.is_reviewing());
+    let items = compose(&player);
+    let a_row = reviewed(&items, "a");
+    let pic = picture(&items, "alpha.png").expect("shrunk picture in review");
+    let reserve = 8.0 + 0.6 * a_row.rect.height() + 4.0;
+    assert!(
+        pic.rect.min.x >= a_row.rect.min.x + 44.0 - 0.01,
+        "picture {:?} covers the radio",
+        pic.rect
+    );
+    assert!(
+        pic.rect.max.x <= a_row.rect.max.x - reserve - 4.0 + 0.01,
+        "picture {:?} overlaps the review mark",
+        pic.rect
+    );
+}

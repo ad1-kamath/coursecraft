@@ -364,7 +364,7 @@ impl QuestionState {
 /// Closed-combo label for an optional layer reference: the layer's name (id as fallback).
 pub(crate) fn layer_label(slide: &Slide, id: Option<&str>) -> String {
     match id {
-        None => "(None)".to_owned(),
+        None => crate::tl!("(None)").to_owned(),
         Some(id) => slide
             .layer(id)
             .map(|l| l.name.as_str())

@@ -2375,12 +2375,17 @@ impl Editor {
         }
 
         if let Some(
-            pick @ (PendingImagePick::ChoicePicture { .. } | PendingImagePick::FormMedia { .. }),
+            pick @ (PendingImagePick::ChoicePicture { .. }
+            | PendingImagePick::FormMedia {
+                kind: question_media::PickKind::Picture,
+                ..
+            }),
         ) = pending_pick
         {
             let natural = (natural_width, natural_height);
             return self.import_form_picture(pick, file_name, bytes, natural, shrunk.as_ref());
         }
+        self.restore_form_media_pick(&pending_pick);
 
         if let Some(PendingImagePick::SlideCursor { slide: slide_id }) = pending_pick {
             let slide_exists = self.session.course.play_slide(&slide_id).is_some();
@@ -2528,6 +2533,15 @@ impl Editor {
         Some(src)
     }
 
+    /// Put an unconsumed form-media pick back: a picture import must not
+    /// consume a video or audio pick, so the file the menu asked for can
+    /// still arrive.
+    fn restore_form_media_pick(&mut self, pending_pick: &Option<PendingImagePick>) {
+        if matches!(pending_pick, Some(PendingImagePick::FormMedia { .. })) {
+            self.pending_image_pick = pending_pick.clone();
+        }
+    }
+
     /// Finish an image import started from the question form: an answer's picture
     /// (`question.set_choice_picture`) or a picture object on the question slide or one of
     /// its feedback layers (`object.add`). The bytes are dropped again when the command fails.
@@ -2558,6 +2572,7 @@ impl Editor {
             PendingImagePick::FormMedia {
                 slide: slide_id,
                 layer,
+                kind: _,
             } => {
                 self.media.push(src.clone(), bytes.into());
                 question_media::place(
@@ -2865,17 +2880,49 @@ impl Editor {
         }
         if matches!(
             self.pending_image_pick,
-            Some(PendingImagePick::FormMedia { .. })
-        ) && let Some(PendingImagePick::FormMedia {
-            slide: slide_id,
-            layer,
-        }) = self.pending_image_pick.take()
+            Some(PendingImagePick::FormMedia {
+                kind: question_media::PickKind::Audio,
+                ..
+            })
+        ) && kind == MediaKind::Audio
+            && let Some(PendingImagePick::FormMedia {
+                slide: slide_id,
+                layer,
+                kind: _,
+            }) = self.pending_image_pick.take()
         {
-            let form_kind = match kind {
-                MediaKind::Audio => question_media::FormMediaKind::Audio,
-                MediaKind::Video => question_media::FormMediaKind::Video,
-            };
-            if !question_media::place(self, &slide_id, layer.as_deref(), form_kind, &src) {
+            if !question_media::place(
+                self,
+                &slide_id,
+                layer.as_deref(),
+                question_media::FormMediaKind::Audio,
+                &src,
+            ) {
+                self.media.retain(|(name, _)| name != &src);
+                return None;
+            }
+            return Some(src);
+        }
+        if matches!(
+            self.pending_image_pick,
+            Some(PendingImagePick::FormMedia {
+                kind: question_media::PickKind::Video,
+                ..
+            })
+        ) && kind == MediaKind::Video
+            && let Some(PendingImagePick::FormMedia {
+                slide: slide_id,
+                layer,
+                kind: _,
+            }) = self.pending_image_pick.take()
+        {
+            if !question_media::place(
+                self,
+                &slide_id,
+                layer.as_deref(),
+                question_media::FormMediaKind::Video,
+                &src,
+            ) {
                 self.media.retain(|(name, _)| name != &src);
                 return None;
             }
@@ -3228,9 +3275,11 @@ impl Editor {
         let expected_rev = self.session.revision;
         let props = properties::collect_pending_edits(self, expected_rev);
         let question = question::collect_pending_edits(self, expected_rev);
+        let form = question_form::collect_pending_edits(self, expected_rev);
         let states = states::collect_pending_edits(self, expected_rev);
         properties::apply_pending_edits(self, props);
         question::apply_pending_edits(self, question);
+        question_form::apply_pending_edits(self, form);
         states::apply_pending_edits(self, states);
     }
 

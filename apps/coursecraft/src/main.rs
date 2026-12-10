@@ -246,6 +246,9 @@ pub(crate) struct EditorApp {
     /// A file returned by the audio picker in tests instead of opening a dialog.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) test_picked_audio: Option<PathBuf>,
+    /// A file returned by the video picker in tests instead of opening a dialog.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) test_picked_video: Option<PathBuf>,
     /// Files returned by the media-library import picker in tests.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) test_picked_media_files: Option<Vec<PathBuf>>,

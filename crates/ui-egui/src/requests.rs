@@ -1,7 +1,11 @@
 //! Request types returned by [`crate::Editor`] to the application shell.
 
 use crate::dock;
+use crate::question_media::PickKind;
 use crate::{ExampleId, PublishStandard, ReviewFormat, ReviewOptionsView, TemplateId};
+
+/// Which kind of file a [`PendingImagePick::FormMedia`] pick waits for.
+pub type FormPickKind = PickKind;
 
 /// What an AI request is for. Later AI features add variants here.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -423,12 +427,16 @@ pub enum PendingImagePick {
         choice: String,
     },
     /// Add the picked picture, video or audio clip to a question slide as a normal
-    /// object: on its base layer (`layer: None`) or on a feedback layer.
+    /// object: on its base layer (`layer: None`) or on a feedback layer. Only a
+    /// pick of `kind` may consume it, so a dropped or mistyped-resolution file
+    /// of another kind never lands in the wrong place.
     FormMedia {
         /// The question slide.
         slide: String,
         /// The feedback layer that gets the object, or `None` for the base layer.
         layer: Option<String>,
+        /// Which file the menu asked for.
+        kind: FormPickKind,
     },
     /// Import a picture as a slide's custom cursor (`slide.update {cursor}`).
     SlideCursor {

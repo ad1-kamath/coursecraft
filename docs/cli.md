@@ -447,6 +447,7 @@ results.insert       Insert/Results slide     -          {"after"?: slide id}
 certificate.insert   Insert/Certificate slide -          {"after"?: slide id}
 question.add_submit_button -                        -          {"slide": id}
 question.add_feedback_layers -                        -          {"slide": id}
+question.set_feedback_mode -                        -          {"slide": id, "mode": "by_question"|"by_choice"|"none"}
 question.add_try_again_layer -                        -          {"slide": id}
 question.set         -                        -          {"slide": id, "question": Question}
 question.delete      Edit/Delete question     -          {"slide": id}

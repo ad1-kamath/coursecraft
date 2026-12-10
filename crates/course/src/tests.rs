@@ -11422,4 +11422,10 @@ fn per_answer_worth_nothing_and_misordered_points_warn() {
             .any(|m| m.contains("per_answer") || m.contains("fewer points")),
         "{w:?}"
     );
+    // A practice question is worth nothing on purpose: no "worth 0" warning.
+    let w = warns(&|q| {
+        q.practice = true;
+        q.choices.iter_mut().for_each(|c| c.points = 0);
+    });
+    assert!(!w.iter().any(|m| m.contains("worth 0")), "{w:?}");
 }

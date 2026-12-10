@@ -129,6 +129,65 @@ fn xliff_exports_and_imports_every_table_cell() {
 }
 
 #[test]
+fn choice_picture_alt_text_exports_and_imports() {
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "cp-alt",
+        "title": "Pictures",
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide",
+                "question": {
+                    "kind": "multiple_choice",
+                    "prompt": "Which?",
+                    "choices": [
+                        { "id": "a", "text": "Alpha", "correct": true,
+                          "picture": { "src": "apple.png", "alt": "A red apple" } },
+                        { "id": "b", "text": "Beta" }
+                    ]
+                }
+            }]
+        }]
+    });
+    let course = Course::from_json(&json.to_string()).expect("valid course");
+    let doc = export_doc(&course, "fr");
+    let ids: Vec<&str> = doc.units.iter().map(|unit| unit.id.as_str()).collect();
+    assert!(
+        ids.contains(&"slide/s1/question/choice/a/picture/alt"),
+        "{ids:?}"
+    );
+    let copied = copy_targets(&doc);
+    let (translated, report) = apply_xliff(&course, &copied);
+    assert_eq!(report.applied, doc.units.len(), "{report:?}");
+    let mut expected = course.clone();
+    expected.language = Some("fr".to_owned());
+    assert_eq!(translated, expected);
+    // A translated target lands on the picture's alt, not the choice text.
+    let mut doc = export_doc(&course, "fr");
+    for unit in &mut doc.units {
+        if unit.id == "slide/s1/question/choice/a/picture/alt" {
+            unit.target = Some(unit.source.clone());
+        }
+    }
+    let (translated, report) = apply_xliff(&course, &doc);
+    assert_eq!(report.applied, 1, "{report:?}");
+    let q = translated
+        .slide("s1")
+        .expect("slide")
+        .question
+        .as_ref()
+        .expect("question");
+    assert_eq!(q.choices[0].text, "Alpha");
+    assert_eq!(
+        q.choices[0].picture.as_ref().expect("picture").alt,
+        "A red apple"
+    );
+}
+
+#[test]
 fn round_trip_source_to_target_changes_only_the_language() {
     let course = showcase();
     let doc = export_doc(&course, "fr");
