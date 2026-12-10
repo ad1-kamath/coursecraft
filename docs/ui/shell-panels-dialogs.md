@@ -39,9 +39,9 @@ Top to bottom:
 
 | Feature | Status | Notes |
 |---|---|---|
-| Scene combo; mouse wheel switches scenes | ⛔ | `slides.rs` lists scenes as headers; no combo box or wheel switching |
+| Scene combo; mouse wheel switches scenes | ✅ | `show_scene_combo` in `slides.rs`; shown with two or more scenes; the wheel steps one scene per notch, clamped |
 | Thumbnails numbered `scene.slide Title` | ✅ | |
-| Flow arrows between slides; link icon at the end | ⛔ | from slide navigation triggers |
+| Flow arrows between slides; link icon at the end | ✅ | `slide_flow.rs` (pure, capped) from the course map: jumps and slide links; View › Flow arrows |
 | Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as start slide | 🟡 | |
 | Undock | ⛔ | |
 

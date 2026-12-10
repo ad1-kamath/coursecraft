@@ -55,6 +55,7 @@ pub mod fonts;
 #[cfg(test)]
 mod import_resize_tests;
 pub mod kokoro_voice;
+pub mod slide_flow;
 pub mod system_voice;
 #[macro_use]
 pub mod i18n;
@@ -388,6 +389,8 @@ mod m85_record_webcam_tests;
 mod m85_video_editor_tests;
 #[cfg(test)]
 mod m85_video_window_tests;
+#[cfg(test)]
+mod m88_t2_tests;
 #[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
@@ -921,6 +924,11 @@ impl Editor {
         self.ui.anim_preview.set_hover_enabled(enabled);
     }
 
+    /// Set whether the Scenes panel draws slide-flow arrows (a saved view preference).
+    pub fn set_flow_arrows(&mut self, enabled: bool) {
+        self.ui.prefs.flow_arrows = enabled;
+    }
+
     /// Set the unit font sizes are shown in.
     pub fn set_text_unit(&mut self, unit: text_units::TextUnit) {
         self.ui.prefs.text_unit = unit;
@@ -1315,6 +1323,18 @@ impl Editor {
             self.ui.show_welcome = false;
             self.ui.has_loaded_course = true;
         }
+    }
+
+    /// Close the project: put `blank` in its place and show the start page with no course
+    /// open, as on first start (the File page Start section; the entries that need a course
+    /// are drawn disabled).
+    pub fn close_project(&mut self, blank: Course) {
+        self.replace_course(blank);
+        self.set_media(Vec::new());
+        self.ui.show_welcome = true;
+        self.ui.has_loaded_course = false;
+        self.ui.file_page.open = false;
+        self.ui.file_page.section = file_page::FileSection::Start;
     }
 
     /// Configure whether the welcome screen mode is active.

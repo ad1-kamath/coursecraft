@@ -10850,7 +10850,9 @@ fn scene_header_renames_and_delete_confirms_slides() {
     let mut harness = TestHarness::new(session.course);
     harness.idle_frame();
 
-    let left = harness.left_panel_rect();
+    // Below the scene combo, which shows the current scene's title too.
+    let mut left = harness.left_panel_rect();
+    left.min.y += crate::slides::SCENE_COMBO_HEIGHT;
     let header = harness
         .find_text_in("Scene 1", left)
         .expect("first scene header");
@@ -10873,7 +10875,8 @@ fn scene_header_renames_and_delete_confirms_slides() {
         Some("Renamed")
     );
 
-    let left = harness.left_panel_rect();
+    let mut left = harness.left_panel_rect();
+    left.min.y += crate::slides::SCENE_COMBO_HEIGHT;
     let header = harness
         .find_text_in("Renamed", left)
         .expect("renamed scene header");

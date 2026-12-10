@@ -13,7 +13,7 @@
 
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
-| Project and file | 10 | 2 | 1 | 2 |
+| Project and file | 11 | 2 | 0 | 2 |
 | Structure: scenes, slides, masters | 17 | 2 | 0 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 28 | 2 | 1 | 0 |
@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 16 | 1 | 0 | 0 |
 | Player, preview, publish | 27 | 2 | 0 | 2 |
-| Editor shell and panels | 16 | 9 | 3 | 0 |
+| Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **209** | **27** | **8** | **12** |
+| **Total** | **213** | **26** | **5** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -43,7 +43,7 @@ Counted from the tables below; recount when a row changes.
 | Import questions (CSV / spreadsheet) | File › Import | ✅ | — |
 | Translation export / import (XLIFF) | File › Translation | ✅ | — |
 | Version history, autosave and recovery | `version_history.rs` | ✅ | — |
-| Close project (without quitting) | — | ⛔ | M38 |
+| Close project (without quitting) | File › Close and Ctrl+W (desktop): the unsaved-changes prompt, then the start page with no course open (`Editor::close_project`, `EditorRequest::Close`) | ✅ | M88 |
 | Slide size and default size | Slide Size dialog | ✅ | — |
 | Project info (title, author, description) | Course settings | ✅ | — |
 | Team Slides (shared cloud library) | — | — | — |
@@ -294,14 +294,14 @@ Counted from the tables below; recount when a row changes.
 | Live hover previews on the slide | `hover_preview.rs` (Themes, Theme fonts, Text styles, Slide layouts, Transitions; toggled in Preferences) | ✅ | — |
 | Keyboard shortcuts sheet | `shortcuts.rs` | ✅ | — |
 | Light / dark editor | View › Theme | ✅ | — |
-| Scenes panel with scene combo | `slides.rs`: scenes are headers in the slide list; no scene combo box | 🟡 | M38 |
+| Scenes panel with scene combo | `slides.rs`: a combo at the top of the panel (with two or more scenes) lists the scenes; choosing one selects its first slide and scrolls the list to its header | ✅ | M88 |
 | Triggers panel | `triggers.rs` | ✅ | — |
 | Slide layers panel | `layers.rs`; docked, a panel of its own to the right of the Timeline's group | ✅ | — |
 | Timeline, States, Notes tabs | `timeline.rs`, `states.rs`; docked, Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, tabbed together by default (`dock.rs`); with the Notes panel open the Slide inspector leaves the notes to it | ✅ | — |
 | Canvas zoom and fit | | ✅ | — |
 | Tooltips with name, shortcut and help | | 🟡 | M38 |
 | Status bar: slide n of m, size, theme, zoom | `status.rs` | 🟡 | M38 |
-| Scene combo: mouse wheel switches scenes | no scene combo yet | ⛔ | M38 |
+| Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
 | Right-click menus complete (canvas, timeline, scenes) | | 🟡 | M38 |
 | Collapse panels | | 🟡 | M38 |
 | Slide Properties in the Course Map | | 🟡 | M38 |
@@ -314,7 +314,7 @@ Counted from the tables below; recount when a row changes.
 | Copy system info for bug reports | Help › Copy System Info (`system_info.rs`): version, OS, build architecture, Windows x64-on-Arm hints, GPU, backend and driver; desktop only | ✅ | — |
 | Graphics renderer choice | Preferences › Graphics (Automatic, DirectX 12, Vulkan, Metal, OpenGL; only those the OS has), `--renderer <auto\|dx12\|vulkan\|metal\|gl>`, `COURSECRAFT_RENDERER`; flag beats variable beats preference; takes effect on the next start, falls back to Automatic if the chosen one cannot start; desktop only | ✅ | — |
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
-| Slide-flow arrows in the Scenes panel | — | ⛔ | M38 |
+| Slide-flow arrows in the Scenes panel | `slide_flow.rs` + `slides.rs`: thin arrows in the left gutter for jumps and slide links inside a scene (not the plain move to the next slide); a link icon with a tooltip for another scene or an `open_url`; View › Flow arrows (on by default, saved in the preferences); capped at 400 arrows | ✅ | M88 |
 | Comments tab | — | ⛔ needs review workflow | — |
 
 ## AI

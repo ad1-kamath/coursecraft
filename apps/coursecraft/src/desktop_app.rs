@@ -17,6 +17,8 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PendingAction {
     New,
+    /// Close the course and return to the start page.
+    Close,
     Open,
     /// Open a specific project file or folder (for example from drag-and-drop).
     OpenPath(PathBuf),
@@ -218,6 +220,7 @@ impl EditorApp {
         editor.set_updates_available(true);
         editor.set_auto_check_updates(prefs.auto_check_updates);
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
+        editor.set_flow_arrows(prefs.flow_arrows);
         editor.set_preview_device(prefs.preview_device);
         editor.set_text_unit(prefs.text_unit);
         editor.set_renderer(prefs.renderer);
@@ -965,6 +968,12 @@ impl EditorApp {
                 self.project = Project::new(self.editor.session.revision);
                 self.reset_autosaver();
             }
+            PendingAction::Close => {
+                let course = self.prefs.blank_course();
+                self.editor.close_project(course);
+                self.project = Project::new(self.editor.session.revision);
+                self.reset_autosaver();
+            }
             PendingAction::Open => {
                 if let Some(path) = self.pick_open_file_path() {
                     self.initiate_open(path);
@@ -1234,6 +1243,7 @@ impl EditorApp {
             && matches!(
                 req,
                 EditorRequest::New
+                    | EditorRequest::Close
                     | EditorRequest::Open
                     | EditorRequest::Save
                     | EditorRequest::SaveAs
@@ -1264,6 +1274,7 @@ impl EditorApp {
         }
         match req {
             EditorRequest::New => self.guard_unsaved(PendingAction::New, ctx),
+            EditorRequest::Close => self.guard_unsaved(PendingAction::Close, ctx),
             EditorRequest::Open => self.guard_unsaved(PendingAction::Open, ctx),
             EditorRequest::OpenFolder => self.guard_unsaved(PendingAction::OpenFolder, ctx),
             EditorRequest::SaveAsFolder => {
@@ -1673,6 +1684,11 @@ impl EditorApp {
             EditorRequest::CheckForUpdates => self.check_for_updates(),
             EditorRequest::SetAutoCheckUpdates(enabled) => self.set_auto_check_updates(enabled),
             EditorRequest::SetPreviewOnHover(enabled) => self.set_preview_choices_on_hover(enabled),
+            EditorRequest::SetFlowArrows(enabled) => {
+                self.prefs.flow_arrows = enabled;
+                self.editor.set_flow_arrows(enabled);
+                self.save_prefs();
+            }
             EditorRequest::SetPreviewDevice(device) => {
                 self.prefs.preview_device = device;
                 self.editor.set_preview_device(device);

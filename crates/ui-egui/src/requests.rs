@@ -107,6 +107,8 @@ impl PlayerImage {
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorRequest {
     New,
+    /// Close the course (after the unsaved-changes prompt) and return to the start page.
+    Close,
     Open,
     Save,
     SaveAs,
@@ -381,6 +383,8 @@ pub enum EditorRequest {
     SetAutoCheckUpdates(bool),
     /// Persist whether hovering gallery/picker choices previews them live on the slide.
     SetPreviewOnHover(bool),
+    /// Show or hide the slide-flow arrows in the Scenes panel (saved in the preferences).
+    SetFlowArrows(bool),
     /// Persist the unit font sizes are shown in.
     SetTextUnit(crate::text_units::TextUnit),
     /// Persist the graphics renderer used the next time the desktop app starts.

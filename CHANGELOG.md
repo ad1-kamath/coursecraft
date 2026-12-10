@@ -4,6 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Close project: File › Close (and Ctrl+W on desktop) asks to save unsaved changes, then returns to the start page with no course open. The Scenes panel gets a scene combo at the top (with two or more scenes): choose a scene to jump to it, or turn the mouse wheel over it to step through the scenes. Slide-flow arrows in the Scenes panel gutter show where jumps and slide links lead inside a scene, with a link icon for another scene or a web address; View › Flow arrows turns them off.
 - Slide layouts inside masters: a master can now hold layouts (a master whose own `master` names a top-level parent). A slide using a layout draws the parent master's objects, then the layout's, then its own, takes its background from the slide, else the layout, else the parent, plays objects and triggers from both, and can hide the parent's graphics with the layout's own Hide background graphics flag. Placeholders fill and Reset slide to master work through the layout and then the parent. Agents and scripts use `master.add_layout`, `master.duplicate_layout` and `master.update {hide_master_graphics}`; deleting a master deletes its layouts. The editor panels for layouts follow in a later step.
 
 ## 0.10.0

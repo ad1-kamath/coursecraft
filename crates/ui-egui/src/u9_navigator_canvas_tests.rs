@@ -187,7 +187,11 @@ fn t4_1_navigator_long_titles_truncate_with_tooltip_across_widths_and_themes() {
             let texts = painted_texts_in(&mut h, left);
             let scene_title_rect = texts
                 .iter()
-                .find(|(t, _, _)| t.starts_with("Scene One"))
+                // The header in the list, not the scene combo above it.
+                .find(|(t, r, _)| {
+                    t.starts_with("Scene One")
+                        && r.min.y > left.min.y + crate::slides::SCENE_COMBO_HEIGHT
+                })
                 .map(|(t, r, e)| (t.clone(), *r, *e))
                 .expect("scene title painted in left panel");
             assert!(

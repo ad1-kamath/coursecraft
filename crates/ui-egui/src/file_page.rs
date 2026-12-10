@@ -87,6 +87,7 @@ fn loads_course(request: &EditorRequest) -> bool {
     matches!(
         request,
         EditorRequest::New
+            | EditorRequest::Close
             | EditorRequest::Open
             | EditorRequest::OpenFolder
             | EditorRequest::OpenRecent(_)
@@ -449,12 +450,9 @@ fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &m
         ui,
         Icon::X,
         "Close",
-        false,
-        &craft_i18n::fmt(
-            tl!("Not available yet: {reason}"),
-            &[("reason", tl!("closing a course (New replaces it)"))],
-        ),
-        Pick::Back,
+        desktop && !no_course,
+        course_why(disabled),
+        Pick::Request(EditorRequest::Close),
     );
     act(
         ui,

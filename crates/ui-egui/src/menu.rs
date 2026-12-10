@@ -925,6 +925,21 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
 
             ui.separator();
+            if menu_button(
+                ui,
+                crate::tl!("Close"),
+                Some(shortcut_for_action(ShortcutAction::CloseCourse)),
+                desktop_file_ops && !editor.ui.show_welcome,
+                Some(crate::tl!(
+                    "Close is desktop-only, and needs an open course"
+                )),
+            )
+            .clicked()
+            {
+                editor.flush_pending_edits();
+                requests.push(EditorRequest::Close);
+                ui.close();
+            }
             if ui
                 .add_enabled(desktop_file_ops, Button::new(crate::tl!("Quit")))
                 .on_disabled_hover_text(crate::tl!(
@@ -1047,6 +1062,14 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             });
             ui.separator();
             ui.checkbox(&mut editor.ui.snap_to_guides, "Snap to guides");
+            let mut flow_arrows = editor.ui.prefs.flow_arrows;
+            if ui
+                .checkbox(&mut flow_arrows, crate::tl!("Flow arrows"))
+                .changed()
+            {
+                editor.set_flow_arrows(flow_arrows);
+                requests.push(EditorRequest::SetFlowArrows(flow_arrows));
+            }
             ui.separator();
             let mut show_rulers = editor.session.course.editor.show_rulers;
             if ui.checkbox(&mut show_rulers, "Rulers").changed() {

@@ -320,6 +320,8 @@ pub enum UiAction {
     Guides,
     SnapToGrid,
     SnapToGuides,
+    /// Draw slide-flow arrows in the Scenes panel.
+    FlowArrows,
     /// Show or hide a dock panel.
     Panel(crate::dock::Panel),
     /// A ↘ launcher: open a panel (a settings panel at one of its sections)
@@ -2011,6 +2013,13 @@ const VIEW: &[Group] = &[
                 Icon::SelectionPlus,
                 Small,
                 Ui(UiAction::SnapToGuides),
+            ),
+            item(
+                "view.flow_arrows",
+                "Flow arrows",
+                Icon::ArrowRight,
+                Small,
+                Ui(UiAction::FlowArrows),
             ),
         ],
     },

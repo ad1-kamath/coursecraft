@@ -1523,6 +1523,7 @@ impl EditorApp {
                     }
                     EditorRequest::SetRecentCommands(_)
                     | EditorRequest::SetPreviewOnHover(_)
+                    | EditorRequest::SetFlowArrows(_)
                     | EditorRequest::SetTextUnit(_) => {}
                     _ => {}
                 }
