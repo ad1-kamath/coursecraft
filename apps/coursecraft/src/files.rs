@@ -344,7 +344,12 @@ pub fn write_atomic_with(
 
 static TMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn create_unique_temp(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+/// `private` creates the file readable by its owner only (mode 0600 on Unix), so a
+/// secret is never briefly readable by others.
+pub(crate) fn create_unique_temp(
+    path: &Path,
+    private: bool,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let pid = std::process::id();
     for attempt in 0..16 {
@@ -354,11 +359,16 @@ fn create_unique_temp(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> 
             let seq = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             path.with_file_name(format!("{file_name}.tmp-{pid}-{seq}"))
         };
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-        {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        match options.open(&tmp) {
             Ok(file) => return Ok((tmp, file)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e)
@@ -387,7 +397,32 @@ pub(crate) fn write_atomic_stream_with(
     verify: Option<&Verify<'_>>,
     hooks: &Hooks<'_>,
 ) -> std::io::Result<()> {
-    let (tmp, file) = create_unique_temp(path)?;
+    write_atomic_stream_mode(path, write_file, verify, hooks, false)
+}
+
+/// [`write_atomic`] for a file that holds secrets: the temp file is created readable
+/// by its owner only, so there is no moment when others can read it.
+///
+/// # Errors
+/// Returns the underlying I/O error if the write or rename fails.
+pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_stream_mode(
+        path,
+        &mut |file| std::io::Write::write_all(file, bytes),
+        None,
+        &Hooks::default(),
+        true,
+    )
+}
+
+fn write_atomic_stream_mode(
+    path: &Path,
+    write_file: &mut dyn FnMut(&mut std::fs::File) -> std::io::Result<()>,
+    verify: Option<&Verify<'_>>,
+    hooks: &Hooks<'_>,
+    private: bool,
+) -> std::io::Result<()> {
+    let (tmp, file) = create_unique_temp(path, private)?;
     let result = write_and_swap(path, &tmp, file, write_file, verify, hooks);
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);

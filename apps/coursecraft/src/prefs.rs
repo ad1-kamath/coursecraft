@@ -582,16 +582,102 @@ pub use coursecraft_control::{
     is_portable_exe, resolve_config_location,
 };
 
+/// What reading `prefs.json` found.
+struct PrefsRead {
+    prefs: Prefs,
+    /// The file existed but could not be read whole: invalid JSON, or a field of the
+    /// wrong type (that field, and only that field, falls back to its default).
+    damaged: bool,
+}
+
+/// Read `prefs.json` without touching the file. A missing file is normal (defaults, not
+/// damaged). A damaged one keeps every field that still reads, field by field.
+fn read_prefs(config_dir: &Path) -> PrefsRead {
+    let Ok(data) = std::fs::read(config_dir.join("prefs.json")) else {
+        return PrefsRead {
+            prefs: Prefs::default(),
+            damaged: false,
+        };
+    };
+    if let Ok(prefs) = serde_json::from_slice::<Prefs>(&data) {
+        return PrefsRead {
+            prefs,
+            damaged: false,
+        };
+    }
+    let Ok(serde_json::Value::Object(file)) = serde_json::from_slice::<serde_json::Value>(&data)
+    else {
+        return PrefsRead {
+            prefs: Prefs::default(),
+            damaged: true,
+        };
+    };
+    // Every field of `Prefs` has a default, so a map of just the fields that read
+    // cleanly always loads. Add the file's fields one at a time and keep each that
+    // still loads.
+    let mut accepted = serde_json::Map::new();
+    for (key, value) in file {
+        let mut trial = accepted.clone();
+        trial.insert(key, value);
+        if serde_json::from_value::<Prefs>(serde_json::Value::Object(trial.clone())).is_ok() {
+            accepted = trial;
+        }
+    }
+    PrefsRead {
+        prefs: serde_json::from_value(serde_json::Value::Object(accepted)).unwrap_or_default(),
+        damaged: true,
+    }
+}
+
 /// Load preferences from `prefs.json` inside the specified directory.
 ///
-/// Missing or corrupt files safely return default preferences without crashing.
+/// Never touches the file and never crashes: a missing file gives the defaults, and a
+/// damaged one gives every field that still reads. Use [`load_prefs_recovering`] where
+/// the author should be told and the damaged file kept.
 #[must_use]
 pub fn load_prefs(config_dir: &Path) -> Prefs {
-    let prefs_file = config_dir.join("prefs.json");
-    let Ok(data) = std::fs::read(&prefs_file) else {
-        return Prefs::default();
+    read_prefs(config_dir).prefs
+}
+
+/// Load preferences at startup. A damaged `prefs.json` is renamed to
+/// `prefs.json.corrupt-<unix seconds>` (so it is never silently overwritten), the fields
+/// that still read are kept, automation stays off, and the second value is a message to
+/// show the author once.
+#[must_use]
+pub fn load_prefs_recovering(config_dir: &Path) -> (Prefs, Option<String>) {
+    let PrefsRead { mut prefs, damaged } = read_prefs(config_dir);
+    if !damaged {
+        return (prefs, None);
+    }
+    // A control server started from a damaged file would be a guess.
+    prefs.automation_enabled = false;
+    let file = config_dir.join("prefs.json");
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let kept = (0..100u32).find_map(|n| {
+        let name = if n == 0 {
+            format!("prefs.json.corrupt-{secs}")
+        } else {
+            format!("prefs.json.corrupt-{secs}-{n}")
+        };
+        let target = config_dir.join(name);
+        (!target.exists() && std::fs::rename(&file, &target).is_ok()).then_some(target)
+    });
+    let notice = match kept {
+        Some(path) => coursecraft_ui_egui::i18n::translate_with(
+            "CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off. The damaged file was kept as {path}.",
+            &[(
+                "path",
+                &coursecraft_ui_egui::i18n::ltr(&path.display().to_string()),
+            )],
+        ),
+        None => coursecraft_ui_egui::i18n::translate_with(
+            "CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off.",
+            &[],
+        ),
     };
-    serde_json::from_slice(&data).unwrap_or_default()
+    (prefs, Some(notice))
 }
 
 /// Save preferences to `prefs.json` inside the specified directory.
@@ -604,21 +690,10 @@ pub fn save_prefs(config_dir: &Path, prefs: &Prefs) -> Result<(), String> {
     }
     let prefs_file = config_dir.join("prefs.json");
     let json = serde_json::to_string_pretty(prefs).map_err(|e| e.to_string())?;
-    crate::files::write_atomic(&prefs_file, json.as_bytes())
+    // Created private from the start: the file may hold API keys.
+    crate::files::write_atomic_private(&prefs_file, json.as_bytes())
         .map_err(|e| format!("Failed to write preferences: {e}"))?;
 
-    #[cfg(unix)]
-    if prefs.ai.as_ref().is_some_and(|ai| !ai.api_key.is_empty())
-        || prefs
-            .elevenlabs
-            .as_ref()
-            .is_some_and(|elevenlabs| !elevenlabs.api_key.is_empty())
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let permissions = std::fs::Permissions::from_mode(0o600);
-        std::fs::set_permissions(&prefs_file, permissions)
-            .map_err(|e| format!("Failed to secure preferences: {e}"))?;
-    }
     Ok(())
 }
 

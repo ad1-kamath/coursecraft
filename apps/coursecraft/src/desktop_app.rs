@@ -191,10 +191,10 @@ pub(crate) fn control_waker(
 impl EditorApp {
     pub(crate) fn new_desktop(course: Course, config_dir: Option<PathBuf>) -> Self {
         let kokoro = crate::kokoro_runtime::Runtime::new(config_dir.as_deref());
-        let prefs = config_dir
-            .as_ref()
-            .map(|d| prefs::load_prefs(d))
-            .unwrap_or_default();
+        let (prefs, prefs_notice) = config_dir.as_ref().map_or_else(
+            || (prefs::Prefs::default(), None),
+            |d| prefs::load_prefs_recovering(d),
+        );
 
         let mut editor = Editor::new(course);
         // In the user's own config folder, so other accounts can't plant files.
@@ -316,7 +316,7 @@ impl EditorApp {
             save_epoch: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             pending_action: None,
             restore_prompt: None,
-            error_modal: None,
+            error_modal: prefs_notice,
             conflict_prompt: None,
             open_latest_offer: None,
             allow_close: false,

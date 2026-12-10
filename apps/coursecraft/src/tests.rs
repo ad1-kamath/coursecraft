@@ -2894,3 +2894,96 @@ fn m79_desktop_scorm_import_runs_on_worker_thread_and_finishes() {
     );
     assert!(!app.editor.session.course.scenes.is_empty());
 }
+
+// ---- M89 T2: a damaged prefs.json is kept and reported ----
+
+#[test]
+fn m89_t2_damaged_prefs_is_kept_reported_and_keeps_automation_off() {
+    use crate::prefs::load_prefs_recovering;
+    let dir = scratch_dir("m89-t2-prefs-corrupt");
+    let prefs_file = dir.join("prefs.json");
+    let junk = b"{ \"recent\": [ invalid json";
+    std::fs::write(&prefs_file, junk).expect("write corrupt prefs");
+
+    let (prefs, notice) = load_prefs_recovering(&dir);
+    assert_eq!(prefs.automation_enabled, false, "automation stays off");
+    assert!(notice.is_some(), "the author is told");
+    assert!(!prefs_file.exists(), "the damaged file is moved aside");
+    let kept: Vec<_> = std::fs::read_dir(&dir)
+        .expect("dir")
+        .filter_map(Result::ok)
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("prefs.json.corrupt-")
+        })
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(std::fs::read(kept[0].path()).expect("read"), junk);
+
+    // Told once: with the file moved aside the next start is quiet.
+    let (_, again) = load_prefs_recovering(&dir);
+    assert!(again.is_none());
+}
+
+#[test]
+fn m89_t2_one_bad_field_does_not_drop_the_others() {
+    use crate::prefs::load_prefs_recovering;
+    let dir = scratch_dir("m89-t2-prefs-one-bad-field");
+    std::fs::write(
+        dir.join("prefs.json"),
+        br#"{"recent":["a.ccraft","b.ccraft"],"automation_enabled":"yes please","autosave_minutes":7,"theme":"light"}"#,
+    )
+    .expect("write");
+    let (prefs, notice) = load_prefs_recovering(&dir);
+    assert_eq!(prefs.recent, ["a.ccraft", "b.ccraft"]);
+    assert_eq!(prefs.autosave_minutes, 7);
+    assert_eq!(prefs.theme, crate::prefs::ThemePref::Light);
+    assert!(
+        !prefs.automation_enabled,
+        "the bad field is not trusted, and automation stays off"
+    );
+    assert!(notice.is_some());
+    // The plain loader (used to peek at the renderer) never touches the file.
+    std::fs::write(
+        dir.join("prefs.json"),
+        br#"{"autosave_minutes":"x","recent":["z"]}"#,
+    )
+    .expect("write");
+    assert_eq!(crate::prefs::load_prefs(&dir).recent, ["z"]);
+    assert!(dir.join("prefs.json").exists());
+}
+
+#[test]
+fn m89_t2_a_good_prefs_file_is_left_alone() {
+    use crate::prefs::load_prefs_recovering;
+    let dir = scratch_dir("m89-t2-prefs-good");
+    let mut prefs = Prefs::default();
+    prefs.recent.push("a.ccraft".to_owned());
+    save_prefs(&dir, &prefs).expect("save");
+    let (loaded, notice) = load_prefs_recovering(&dir);
+    assert_eq!(loaded, prefs);
+    assert!(notice.is_none());
+    assert!(dir.join("prefs.json").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn m89_t2_prefs_are_never_readable_by_others() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch_dir("m89-t2-prefs-mode");
+    // No keys in the prefs: the file is still private.
+    save_prefs(&dir, &Prefs::default()).expect("save");
+    let mode = std::fs::metadata(dir.join("prefs.json"))
+        .expect("meta")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600);
+    // The temp file it was written through is created private too.
+    let (path, file) =
+        crate::files::create_unique_temp(&dir.join("probe.json"), true).expect("temp");
+    drop(file);
+    let probe_mode = std::fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
+    assert_eq!(probe_mode, 0o600);
+}
