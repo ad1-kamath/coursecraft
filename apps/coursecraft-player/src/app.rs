@@ -253,11 +253,15 @@ impl Playing {
         let default_path = std::path::Path::new("course.json");
         let path = course_path.unwrap_or(default_path);
         let media_source = crate::media::DesktopMediaSource::new(path);
+        // The learner's caption choice from the last run, kept per course.
+        let caption_prefs = crate::caption_prefs::load(&course.id);
+        let mut frame = PlayerFrame::new();
+        frame.set_caption_prefs(caption_prefs);
 
         Ok(Self {
             player,
             view: SlideView::new(),
-            frame: PlayerFrame::new(),
+            frame,
             ticker: Ticker::new(),
             swipe_tracker: crate::swipe::SwipeTracker::new(),
             last_frame_time: None,
@@ -268,7 +272,7 @@ impl Playing {
             show_log: false,
             ended: false,
             log_effects,
-            caption_prefs_saved: coursecraft_course::CaptionPrefs::default(),
+            caption_prefs_saved: caption_prefs,
         })
     }
 
@@ -1554,12 +1558,11 @@ impl Playing {
                 );
             });
         // The learner's caption size and background: the DOM caption box follows
-        // the frame, and the choice is kept in the browser per course.
+        // the frame, and the choice is kept per course (browser storage or the desktop prefs file).
         let caption_prefs = playing.frame.caption_prefs();
         playing.media.set_caption_prefs(caption_prefs);
         if caption_prefs != playing.caption_prefs_saved {
             playing.caption_prefs_saved = caption_prefs;
-            #[cfg(target_arch = "wasm32")]
             crate::caption_prefs::save(&playing.player.course().id, caption_prefs);
         }
 
