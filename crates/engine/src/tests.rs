@@ -12105,7 +12105,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 245, "unexpected registry command count");
+    assert_eq!(cmds.len(), 247, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -13718,7 +13718,12 @@ fn r5_01_registry_golden_lock() {
         ("feedback_layouts.apply", true, UndoScope::FullCourse, false),
         ("master.add", true, UndoScope::FullCourse, false),
         ("master.add_layout", true, UndoScope::FullCourse, false),
-        ("master.duplicate_layout", true, UndoScope::FullCourse, false),
+        (
+            "master.duplicate_layout",
+            true,
+            UndoScope::FullCourse,
+            false,
+        ),
         ("master.delete", true, UndoScope::FullCourse, false),
         ("master.update", true, UndoScope::FullCourse, false),
         ("master.delete_unused", true, UndoScope::FullCourse, false),

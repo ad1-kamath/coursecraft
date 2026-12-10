@@ -1,5 +1,7 @@
 //! Serde types for `course.json`. See `docs/spec/course-model.md`.
 
+#[cfg(test)]
+mod masters_layout_tests;
 mod masters_play;
 #[cfg(test)]
 mod masters_play_tests;

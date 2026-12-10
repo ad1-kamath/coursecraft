@@ -91,8 +91,10 @@ coursecraft-cli editor command.run '{"id": "template.add_slide", "params": {"tem
 | Command | Params | Notes |
 |---|---|---|
 | `master.add` | `{title?}` | Returns `{"id"}`. Default title `Master N`. |
-| `master.delete` | `{master}` | Also clears `slide.master` on every slide using it. One undo step. |
-| `master.update` | `{master, preserve}` | Sets the preserved flag that `master.delete_unused` honours. One undo step. |
+| `master.delete` | `{master}` | Also deletes the master's layouts and clears `slide.master` on every slide using any of them. One undo step. |
+| `master.add_layout` | `{master, title?, id?}` | Adds a slide layout under a top-level master (a master whose own `master` names it). Returns `{id}`. Default title `Layout N`. One undo step. |
+| `master.duplicate_layout` | `{layout, title?}` | Copies a layout (fresh object ids) under the same parent. Returns `{id}`. |
+| `master.update` | `{master, preserve?, hide_master_graphics?}` | Sets the preserved flag that `master.delete_unused` honours, and, on a layout, whether it hides its parent master's objects. One undo step. |
 | `master.delete_unused` | `{}` | Removes every master no slide, bank slide or template uses, except preserved ones. One undo step; returns `{removed: [ids]}` (empty when nothing goes). |
 | `master.add_placeholder` | `{master, kind, frame?, id?}` | Adds an authoring placeholder (`text`, `picture`, `media`, `content` or `title`; at most one title per master). Returns `{id}`. |
 | `master.set_title_placeholder` | `{master, enabled}` | Adds or removes the master's single title placeholder. Returns `{id}` or `{id: null}`. |

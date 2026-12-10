@@ -296,8 +296,10 @@ feedback_layouts.init -                       -          {}
 feedback_layouts.reset -                      -          {"kind": "correct"|"incorrect"|"try_again"}
 feedback_layouts.apply -                      -          {"kind": "correct"|"incorrect"|"try_again"}
 master.add           -                        -          {"title"?: string}
+master.add_layout    -                        -          {"master": id, "title"?: string, "id"?: id}
+master.duplicate_layout -                        -          {"layout": id, "title"?: string}
 master.delete        -                        -          {"master": id}
-master.update        -                        -          {"master": id, "preserve": bool}
+master.update        -                        -          {"master": id, "preserve"?: bool, "hide_master_graphics"?: bool}
 master.delete_unused -                        -          {}
 master.add_placeholder -                        -          {"master": id, "kind": "text"|"picture"|"media"|"content"|"title", "frame"?: Rect, "id"?: id}
 master.set_title_placeholder -                        -          {"master": id, "enabled": bool}

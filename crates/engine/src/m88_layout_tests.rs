@@ -1,0 +1,288 @@
+//! M88 T1: slide layouts inside masters: the engine commands.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::Session;
+use serde_json::{Value as Json, json};
+
+fn ok(s: &mut Session, id: &str, p: Json) -> Json {
+    s.execute(id, &p)
+        .unwrap_or_else(|e| panic!("{id} failed: {e}"))
+}
+
+fn id_of(v: &Json) -> String {
+    v["id"].as_str().expect("id").to_owned()
+}
+
+/// A session with master `parent`, and a layout under it.
+fn setup() -> (Session, String, String) {
+    let mut s = Session::blank("M88 layouts");
+    let parent = id_of(&ok(&mut s, "master.add", json!({ "title": "Parent" })));
+    let layout = id_of(&ok(
+        &mut s,
+        "master.add_layout",
+        json!({ "master": parent, "title": "Title only" }),
+    ));
+    (s, parent, layout)
+}
+
+fn add_text(s: &mut Session, master: &str, id: &str, x: u32) {
+    ok(
+        s,
+        "object.add",
+        json!({ "slide": master, "id": id,
+            "kind": { "type": "text", "text": id },
+            "frame": { "x": x, "y": 10, "w": 100, "h": 40 } }),
+    );
+}
+
+#[test]
+fn add_layout_links_to_the_parent_inherits_nothing_and_undoes() {
+    let mut s = Session::blank("M88");
+    let parent = id_of(&ok(&mut s, "master.add", json!({})));
+    add_text(&mut s, &parent, "title_p", 0);
+    let before = s.course.clone();
+    let layout = id_of(&ok(
+        &mut s,
+        "master.add_layout",
+        json!({ "master": parent, "title": "Two columns" }),
+    ));
+    let l = s.course.master(&layout).expect("layout");
+    assert_eq!(l.master.as_deref(), Some(parent.as_str()));
+    assert_eq!(l.title, "Two columns");
+    assert!(l.objects.is_empty() && l.triggers.is_empty());
+    assert!(s.course.is_layout(&layout));
+    // Layouts sit right after their parent.
+    let order: Vec<&str> = s.course.masters.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(order, [parent.as_str(), layout.as_str()]);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn add_layout_takes_a_chosen_id_and_default_titles() {
+    let (mut s, parent, _) = setup();
+    let second = ok(
+        &mut s,
+        "master.add_layout",
+        json!({ "master": parent, "id": "my_layout" }),
+    );
+    assert_eq!(second["id"], json!("my_layout"));
+    assert_eq!(s.course.master("my_layout").expect("m").title, "Layout 2");
+    assert!(
+        s.execute(
+            "master.add_layout",
+            &json!({ "master": parent, "id": "my_layout" })
+        )
+        .is_err(),
+        "id already taken"
+    );
+    assert!(
+        s.execute(
+            "master.add_layout",
+            &json!({ "master": parent, "id": "bad id!" })
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn add_layout_refuses_a_missing_parent_and_a_layout_as_parent() {
+    let (mut s, _, layout) = setup();
+    assert!(
+        s.execute("master.add_layout", &json!({ "master": "nope" }))
+            .is_err()
+    );
+    assert!(
+        s.execute("master.add_layout", &json!({ "master": layout }))
+            .is_err(),
+        "one level only"
+    );
+}
+
+#[test]
+fn slides_can_use_a_layout() {
+    let (mut s, parent, layout) = setup();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": layout }),
+    );
+    assert_eq!(
+        s.course.scenes[0].slides[0].master.as_deref(),
+        Some(layout.as_str())
+    );
+    let chain: Vec<&str> = s
+        .course
+        .master_chain(&layout)
+        .iter()
+        .map(|m| m.id.as_str())
+        .collect();
+    assert_eq!(chain, [parent.as_str(), layout.as_str()]);
+    assert!(
+        s.course
+            .validate()
+            .iter()
+            .all(|i| i.path != "/scenes/0/slides/0/master")
+    );
+}
+
+#[test]
+fn deleting_a_master_deletes_its_layouts_and_undo_restores_everything() {
+    let (mut s, parent, layout) = setup();
+    let other = id_of(&ok(&mut s, "master.add", json!({ "title": "Other" })));
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": layout }),
+    );
+    let before = s.course.clone();
+    ok(&mut s, "master.delete", json!({ "master": parent }));
+    let left: Vec<&str> = s.course.masters.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(left, [other.as_str()]);
+    assert_eq!(s.course.scenes[0].slides[0].master, None);
+    assert!(!s.course.scenes[0].slides[0].hide_master_graphics);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+    assert_eq!(
+        s.course.scenes[0].slides[0].master.as_deref(),
+        Some(layout.as_str())
+    );
+}
+
+#[test]
+fn deleting_one_layout_keeps_the_parent_and_unlinks_its_slides() {
+    let (mut s, parent, layout) = setup();
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": layout }),
+    );
+    ok(&mut s, "master.delete", json!({ "master": layout }));
+    assert!(s.course.master(&parent).is_some());
+    assert!(s.course.master(&layout).is_none());
+    assert_eq!(s.course.scenes[0].slides[0].master, None);
+}
+
+#[test]
+fn duplicate_layout_copies_objects_under_the_same_parent() {
+    let (mut s, parent, layout) = setup();
+    add_text(&mut s, &layout, "headline", 20);
+    let before = s.course.clone();
+    let copy = id_of(&ok(
+        &mut s,
+        "master.duplicate_layout",
+        json!({ "layout": layout }),
+    ));
+    assert_ne!(copy, layout);
+    let c = s.course.master(&copy).expect("copy");
+    assert_eq!(c.master.as_deref(), Some(parent.as_str()));
+    assert_eq!(c.title, "Title only copy");
+    assert_eq!(c.objects.len(), 1);
+    assert!(s.course.is_layout(&copy));
+    // The copy sits right after the original.
+    let order: Vec<&str> = s.course.masters.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(order, [parent.as_str(), layout.as_str(), copy.as_str()]);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+    // A plain master is not a layout.
+    assert!(
+        s.execute("master.duplicate_layout", &json!({ "layout": parent }))
+            .is_err()
+    );
+}
+
+#[test]
+fn update_sets_the_layout_hide_flag_only_on_layouts() {
+    let (mut s, parent, layout) = setup();
+    let out = ok(
+        &mut s,
+        "master.update",
+        json!({ "master": layout, "hide_master_graphics": true }),
+    );
+    assert_eq!(out["hide_master_graphics"], json!(true));
+    assert!(s.course.master(&layout).expect("l").hide_master_graphics);
+    assert!(
+        s.execute(
+            "master.update",
+            &json!({ "master": parent, "hide_master_graphics": true })
+        )
+        .is_err()
+    );
+    // `preserve` stays required on its own.
+    assert!(
+        s.execute("master.update", &json!({ "master": layout }))
+            .is_err()
+    );
+    ok(&mut s, "edit.undo", json!({}));
+    assert!(!s.course.master(&layout).expect("l").hide_master_graphics);
+}
+
+#[test]
+fn placeholders_fill_from_the_layout_then_the_parent_and_reset_through_the_chain() {
+    let (mut s, parent, layout) = setup();
+    ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({ "master": parent, "kind": "text", "id": "from_parent",
+            "frame": { "x": 10, "y": 10, "w": 300, "h": 50 } }),
+    );
+    ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({ "master": layout, "kind": "text", "id": "from_layout",
+            "frame": { "x": 50, "y": 200, "w": 400, "h": 60 } }),
+    );
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": layout }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({ "slide": "slide1", "placeholder": "from_layout" }),
+    );
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({ "slide": "slide1", "placeholder": "from_parent" }),
+    );
+    let slide = &s.course.scenes[0].slides[0];
+    assert_eq!(slide.object("from_layout").expect("l").0.frame.x, 50.0);
+    assert_eq!(slide.object("from_parent").expect("p").0.frame.x, 10.0);
+    // Move both, then reset against the layout first, then the parent.
+    for id in ["from_layout", "from_parent"] {
+        ok(
+            &mut s,
+            "object.set_frame",
+            json!({ "slide": "slide1", "object": id,
+                "frame": { "x": 700, "y": 400, "w": 100, "h": 40 } }),
+        );
+    }
+    let out = ok(
+        &mut s,
+        "slide.reset_to_master",
+        json!({ "slide": "slide1" }),
+    );
+    assert_eq!(out["reset"], json!(2));
+    let slide = &s.course.scenes[0].slides[0];
+    assert_eq!(slide.object("from_layout").expect("l").0.frame.x, 50.0);
+    assert_eq!(slide.object("from_parent").expect("p").0.frame.x, 10.0);
+}
+
+#[test]
+fn new_placeholder_ids_avoid_the_parent_and_layout_ids() {
+    let (mut s, parent, layout) = setup();
+    let a = id_of(&ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({ "master": parent, "kind": "text" }),
+    ));
+    let b = id_of(&ok(
+        &mut s,
+        "master.add_placeholder",
+        json!({ "master": layout, "kind": "text" }),
+    ));
+    assert_ne!(a, b);
+}

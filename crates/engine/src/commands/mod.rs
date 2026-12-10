@@ -2858,11 +2858,7 @@ pub(super) fn master_link_ids(course: &Course, sid: &str) -> BTreeSet<String> {
             .iter()
             .flat_map(|sc| sc.slides.iter())
             .chain(course.banks.iter().flat_map(|b| b.slides.iter()))
-            .filter(|sl| {
-                sl.master
-                    .as_deref()
-                    .is_some_and(|m| users.iter().any(|u| *u == m))
-            })
+            .filter(|sl| sl.master.as_deref().is_some_and(|m| users.contains(&m)))
         {
             add(slide);
         }

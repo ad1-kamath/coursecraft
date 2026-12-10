@@ -249,102 +249,98 @@ fn fresh_master_id(id: &str, taken: &BTreeSet<String>) -> String {
 /// graphics are hidden on this slide (it contributes no objects, and only the triggers that
 /// name none of them).
 fn apply_master(slide: &mut Slide, m: &Slide, hidden: bool) {
-        let moving_all = m.master_playing_objects();
-        if m.triggers.is_empty() && moving_all.is_empty() {
-            return;
-        }
-        // A slide that hides its master's graphics gets none of the master's
-        // objects, and only the master triggers that name none of them
-        // (`master_triggers_kept_on_slide`).
-        let moving: BTreeSet<&str> = if hidden {
-            BTreeSet::new()
-        } else {
-            moving_all
-        };
-        // Ids the copies carry: the moving objects and the groups they belong to.
-        let moved_groups: BTreeSet<&str> = m
-            .objects
-            .iter()
-            .filter(|o| moving.contains(o.id.as_str()))
-            .filter_map(|o| o.group.as_deref())
-            .collect();
-        // A copied id the slide already uses is renamed for this slide only.
-        let mut taken: BTreeSet<String> = slide
-            .local_ids()
-            .chain(slide.objects.iter().filter_map(|o| o.group.as_deref()))
-            .chain(
-                slide
-                    .layers
-                    .iter()
-                    .flat_map(|l| l.objects.iter().filter_map(|o| o.group.as_deref())),
-            )
-            .chain(moving.iter().copied())
-            .chain(moved_groups.iter().copied())
-            .map(str::to_owned)
-            .collect();
-        let slide_ids: BTreeSet<String> = slide
-            .local_ids()
-            .chain(slide.objects.iter().filter_map(|o| o.group.as_deref()))
-            .chain(
-                slide
-                    .layers
-                    .iter()
-                    .flat_map(|l| l.objects.iter().filter_map(|o| o.group.as_deref())),
-            )
-            .map(str::to_owned)
-            .collect();
-        let mut map = BTreeMap::new();
-        for id in m
-            .objects
-            .iter()
-            .map(|o| o.id.as_str())
-            .filter(|id| moving.contains(id))
-            .chain(moved_groups.iter().copied())
-        {
-            if slide_ids.contains(id) && !map.contains_key(id) {
-                let new = fresh_master_id(id, &taken);
-                taken.insert(new.clone());
-                map.insert(id.to_owned(), new);
-            }
-        }
-        let triggers = m
-            .master_triggers_kept(&slide.id, hidden)
-            .into_iter()
-            .filter_map(|i| m.triggers.get(i))
-            .filter(|t| !m.master_trigger_names_placeholder(t))
-            .cloned()
-            .map(|mut t| {
-                rename_trigger_refs(&mut t, &map);
-                t
-            });
-        slide.triggers.splice(0..0, triggers);
-        let at = usize::from(
+    let moving_all = m.master_playing_objects();
+    if m.triggers.is_empty() && moving_all.is_empty() {
+        return;
+    }
+    // A slide that hides its master's graphics gets none of the master's
+    // objects, and only the master triggers that name none of them
+    // (`master_triggers_kept_on_slide`).
+    let moving: BTreeSet<&str> = if hidden { BTreeSet::new() } else { moving_all };
+    // Ids the copies carry: the moving objects and the groups they belong to.
+    let moved_groups: BTreeSet<&str> = m
+        .objects
+        .iter()
+        .filter(|o| moving.contains(o.id.as_str()))
+        .filter_map(|o| o.group.as_deref())
+        .collect();
+    // A copied id the slide already uses is renamed for this slide only.
+    let mut taken: BTreeSet<String> = slide
+        .local_ids()
+        .chain(slide.objects.iter().filter_map(|o| o.group.as_deref()))
+        .chain(
             slide
-                .objects
-                .first()
-                .is_some_and(|o| o.id.starts_with("background")),
+                .layers
+                .iter()
+                .flat_map(|l| l.objects.iter().filter_map(|o| o.group.as_deref())),
         )
-        .min(slide.objects.len());
-        let objects = m
+        .chain(moving.iter().copied())
+        .chain(moved_groups.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    let slide_ids: BTreeSet<String> = slide
+        .local_ids()
+        .chain(slide.objects.iter().filter_map(|o| o.group.as_deref()))
+        .chain(
+            slide
+                .layers
+                .iter()
+                .flat_map(|l| l.objects.iter().filter_map(|o| o.group.as_deref())),
+        )
+        .map(str::to_owned)
+        .collect();
+    let mut map = BTreeMap::new();
+    for id in m
+        .objects
+        .iter()
+        .map(|o| o.id.as_str())
+        .filter(|id| moving.contains(id))
+        .chain(moved_groups.iter().copied())
+    {
+        if slide_ids.contains(id) && !map.contains_key(id) {
+            let new = fresh_master_id(id, &taken);
+            taken.insert(new.clone());
+            map.insert(id.to_owned(), new);
+        }
+    }
+    let triggers = m
+        .master_triggers_kept(&slide.id, hidden)
+        .into_iter()
+        .filter_map(|i| m.triggers.get(i))
+        .filter(|t| !m.master_trigger_names_placeholder(t))
+        .cloned()
+        .map(|mut t| {
+            rename_trigger_refs(&mut t, &map);
+            t
+        });
+    slide.triggers.splice(0..0, triggers);
+    let at = usize::from(
+        slide
             .objects
-            .iter()
-            .filter(|o| moving.contains(o.id.as_str()))
-            .cloned()
-            .map(|mut o| {
-                rename_object(&mut o, &map);
-                o
-            });
-        slide.objects.splice(at..at, objects);
-        let groups = m
-            .groups
-            .iter()
-            .filter(|g| moved_groups.contains(g.id.as_str()))
-            .cloned()
-            .map(|mut g| {
-                rename(&mut g.id, &map);
-                g
-            });
-        slide.groups.extend(groups);
+            .first()
+            .is_some_and(|o| o.id.starts_with("background")),
+    )
+    .min(slide.objects.len());
+    let objects = m
+        .objects
+        .iter()
+        .filter(|o| moving.contains(o.id.as_str()))
+        .cloned()
+        .map(|mut o| {
+            rename_object(&mut o, &map);
+            o
+        });
+    slide.objects.splice(at..at, objects);
+    let groups = m
+        .groups
+        .iter()
+        .filter(|g| moved_groups.contains(g.id.as_str()))
+        .cloned()
+        .map(|mut g| {
+            rename(&mut g.id, &map);
+            g
+        });
+    slide.groups.extend(groups);
 }
 
 impl Slide {

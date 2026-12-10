@@ -798,7 +798,10 @@ pub(super) fn master_add_layout(s: &mut Session, p: &Json) -> Result<Json> {
         Some(id) => {
             validate_id(C, &id)?;
             if s.course.all_slide_ids().any(|taken| taken == id) {
-                return Err(bad(C, format!("id {id:?} is already used by a slide or master")));
+                return Err(bad(
+                    C,
+                    format!("id {id:?} is already used by a slide or master"),
+                ));
             }
             id
         }

@@ -215,7 +215,11 @@ fn walk_course<S: StringSink>(course: &Course, out: &mut S) {
             } else {
                 master.title.as_str()
             };
-            format!("Master \"{name}\"")
+            if course.is_layout(&master.id) {
+                format!("Layout \"{name}\"")
+            } else {
+                format!("Master \"{name}\"")
+            }
         } else {
             String::new()
         };

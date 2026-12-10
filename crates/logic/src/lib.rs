@@ -3046,42 +3046,42 @@ fn clock_next_wake(
 
     if layer_id.is_none() {
         for master in masters.iter().copied() {
-        for obj in &master.objects {
-            if obj.is_placeholder() || obj.start_state() == "hidden" {
-                continue;
+            for obj in &master.objects {
+                if obj.is_placeholder() || obj.start_state() == "hidden" {
+                    continue;
+                }
+                if let Some(wake) = inspect_anim(
+                    obj.timing,
+                    obj.entrance.as_ref(),
+                    obj.exit.as_ref(),
+                    &obj.emphasis,
+                ) {
+                    return Some(wake);
+                }
             }
-            if let Some(wake) = inspect_anim(
-                obj.timing,
-                obj.entrance.as_ref(),
-                obj.exit.as_ref(),
-                &obj.emphasis,
-            ) {
-                return Some(wake);
+            for group in &master.groups {
+                if !group.has_animation() {
+                    continue;
+                }
+                if !master.objects.iter().any(|o| {
+                    !o.is_placeholder()
+                        && o.group.as_deref() == Some(group.id.as_str())
+                        && o.start_state() != "hidden"
+                }) {
+                    continue;
+                }
+                let Some(timing) = master.group_timing(&group.id, None) else {
+                    continue;
+                };
+                if let Some(wake) = inspect_anim(
+                    timing,
+                    group.entrance.as_ref(),
+                    group.exit.as_ref(),
+                    &group.emphasis,
+                ) {
+                    return Some(wake);
+                }
             }
-        }
-        for group in &master.groups {
-            if !group.has_animation() {
-                continue;
-            }
-            if !master.objects.iter().any(|o| {
-                !o.is_placeholder()
-                    && o.group.as_deref() == Some(group.id.as_str())
-                    && o.start_state() != "hidden"
-            }) {
-                continue;
-            }
-            let Some(timing) = master.group_timing(&group.id, None) else {
-                continue;
-            };
-            if let Some(wake) = inspect_anim(
-                timing,
-                group.entrance.as_ref(),
-                group.exit.as_ref(),
-                &group.emphasis,
-            ) {
-                return Some(wake);
-            }
-        }
         }
     }
 
@@ -3224,6 +3224,8 @@ mod m78a_tests;
 mod m83c_tests;
 #[cfg(test)]
 mod m85_video_window_tests;
+#[cfg(test)]
+mod m88_layout_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

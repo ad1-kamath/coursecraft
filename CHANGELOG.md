@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+- Slide layouts inside masters: a master can now hold layouts (a master whose own `master` names a top-level parent). A slide using a layout draws the parent master's objects, then the layout's, then its own, takes its background from the slide, else the layout, else the parent, plays objects and triggers from both, and can hide the parent's graphics with the layout's own Hide background graphics flag. Placeholders fill and Reset slide to master work through the layout and then the parent. Agents and scripts use `master.add_layout`, `master.duplicate_layout` and `master.update {hide_master_graphics}`; deleting a master deletes its layouts. The editor panels for layouts follow in a later step.
+
 ## 0.10.0
 
 Course structure, masters and questions: start sections, reset slide to master, placeholders and hidden background graphics, feedback layouts, swipe navigation, custom mouse cursors, numeric and word bank questions, a question form view with scoring by choice, pictures and media in questions, and converting any slide into a graded question. Also deeper animation and timeline tools, preview device sizes and AI authoring tools, and YouTube and Vimeo embeds playing again. Thanks to yudark for the video embed and object state reports.
