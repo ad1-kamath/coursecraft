@@ -2588,3 +2588,63 @@ fn paint_inline_markers(
         coursecraft_render::paint_marker(ui.painter(), marker, input.text_color);
     }
 }
+
+impl Editor {
+    /// A stamp of the text being typed in the inline editor, or `None` when nothing is
+    /// being typed or the text is the same as when the edit began. It changes with every
+    /// edit of the buffer, so autosave can tell new typing from what it already saved.
+    #[must_use]
+    pub fn pending_inline_stamp(&self) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        let edit = self.ui.inline_edit.as_ref()?;
+        if edit.buffer == edit.original {
+            return None;
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (
+            &edit.slide,
+            &edit.object,
+            edit.cell,
+            &edit.state_name,
+            &edit.buffer,
+        )
+            .hash(&mut hasher);
+        Some(hasher.finish())
+    }
+
+    /// The course as autosave should write it: the session's course plus the text the
+    /// author is typing right now, which is not in the course until the edit ends.
+    ///
+    /// The live editor is left exactly as it was: the edit stays open, and no undo
+    /// step, revision, selection or error message is added. The typed text is applied
+    /// by the normal commit code on a scratch session that is thrown away.
+    pub fn course_for_autosave(&mut self) -> coursecraft_course::Course {
+        let course = self.session.course.clone();
+        if self.pending_inline_stamp().is_none() {
+            return course;
+        }
+        let edit = self.ui.inline_edit.clone();
+        let measured = self.ui.inline_edit_measured_size.clone();
+        let live_rect = self.ui.inline_edit_live_rect;
+        let selection = self.selection.clone();
+        let pending_undo_redo = self.ui.pending_undo_redo;
+        let last_error = self.ui.last_error.clone();
+        let errors = self.ui.error_history.len();
+
+        let mut scratch = coursecraft_engine::Session::new(course.clone());
+        std::mem::swap(&mut self.session, &mut scratch);
+        commit_inline_edit(self);
+        std::mem::swap(&mut self.session, &mut scratch);
+        // `scratch` now holds the session that took the commit.
+        let snapshot = scratch.course;
+
+        self.ui.inline_edit = edit;
+        self.ui.inline_edit_measured_size = measured;
+        self.ui.inline_edit_live_rect = live_rect;
+        self.selection = selection;
+        self.ui.pending_undo_redo = pending_undo_redo;
+        self.ui.last_error = last_error;
+        self.ui.error_history.truncate(errors);
+        snapshot
+    }
+}

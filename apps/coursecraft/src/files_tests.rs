@@ -908,6 +908,7 @@ fn u07_background_autosave_coalesces_overlapping_triggers() {
     tx.send(crate::AutosaveOutcome {
         revision: 5,
         epoch,
+        pending: None,
         result: Ok(true),
     })
     .expect("send outcome");
@@ -958,6 +959,7 @@ fn u07_background_autosave_coalesces_overlapping_triggers() {
         .send(crate::AutosaveOutcome {
             revision: 99,
             epoch: epoch_before_save,
+            pending: None,
             result: Ok(true),
         })
         .expect("send stale outcome");
@@ -1247,4 +1249,115 @@ fn m55a_m02_open_from_reports_missing_and_unreadable_ccraft_as_read_failure() {
             );
         }
     }
+}
+
+/// M89 T2: text still being typed reaches the autosave, and counts as an unsaved
+/// change even though the course revision has not moved.
+#[test]
+fn m89_t2_autosave_includes_text_being_typed() {
+    use coursecraft_ui_egui::canvas::InlineEdit;
+
+    let dir = scratch_dir("m89-t2-autosave-typing");
+    let project_path = dir.join("deck.ccraft");
+    let mut app = crate::EditorApp::new_desktop(course_titled("Typing"), Some(dir.clone()));
+    app.project.path = Some(project_path.clone());
+    app.project.saved_revision = app.editor.session.revision;
+    assert!(
+        !app.project.is_dirty(&app.editor.session),
+        "nothing is unsaved yet"
+    );
+
+    let slide = app
+        .editor
+        .session
+        .course
+        .slides()
+        .next()
+        .expect("slide")
+        .id
+        .clone();
+    let object = app
+        .editor
+        .session
+        .course
+        .slides()
+        .next()
+        .and_then(|s| {
+            s.objects
+                .iter()
+                .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+        })
+        .expect("a text object")
+        .id
+        .clone();
+    app.editor.ui.inline_edit = Some(InlineEdit {
+        slide: slide.clone(),
+        object: object.clone(),
+        buffer: "Typed but never committed".to_owned(),
+        original: "old".to_owned(),
+        is_button: false,
+        is_shape: false,
+        cell: None,
+        just_entered: false,
+        live_runs: Vec::new(),
+        live_paragraphs: Vec::new(),
+        last_revision: app.editor.session.revision,
+        state_name: None,
+        extra_id: None,
+    });
+
+    let ctx = egui::Context::default();
+    let step = |app: &mut crate::EditorApp, time: f64| {
+        ctx.begin_pass(egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        });
+        app.update_autosave(&ctx);
+        ctx.end_pass().drop_without_applying_deltas();
+    };
+    let wait = |app: &mut crate::EditorApp, time: f64| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while app.autosave_rx.is_some() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+            step(app, time);
+        }
+        assert!(app.autosave_rx.is_none(), "autosave finished");
+    };
+
+    step(&mut app, 120.0);
+    assert!(
+        app.autosave_rx.is_some(),
+        "typing alone triggers an autosave"
+    );
+    wait(&mut app, 121.0);
+
+    let auto_path = crate::autosave::autosave_path_for_project(Some(&project_path), &dir);
+    let file = std::fs::File::open(&auto_path).expect("open autosave");
+    let saved = coursecraft_format::read_course(std::io::BufReader::new(file)).expect("read");
+    let text = match &saved
+        .slide(&slide)
+        .and_then(|s| s.object(&object))
+        .expect("object")
+        .0
+        .kind
+    {
+        coursecraft_course::ObjectKind::Text { text, .. } => text.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(text, "Typed but never committed");
+    // The live course was not changed by the autosave.
+    assert!(!app.project.is_dirty(&app.editor.session));
+    assert!(app.editor.ui.inline_edit.is_some());
+
+    // Nothing new was typed: the next tick does not write again.
+    step(&mut app, 240.0);
+    assert!(app.autosave_rx.is_none(), "same typing is not saved twice");
+
+    // More typing is saved again.
+    if let Some(edit) = app.editor.ui.inline_edit.as_mut() {
+        edit.buffer.push('!');
+    }
+    step(&mut app, 360.0);
+    assert!(app.autosave_rx.is_some(), "new typing is autosaved");
+    wait(&mut app, 361.0);
 }

@@ -429,6 +429,8 @@ pub struct AutosaveTarget<'a> {
 pub struct Autosaver {
     pub last_autosave_time: f64,
     pub last_autosaved_revision: Option<u64>,
+    /// Stamp of the not-yet-committed typing the last autosave included, if any.
+    pub last_autosaved_pending: Option<u64>,
     /// Minutes between autosaves. `None` keeps the default; `Some(0)` turns it off.
     pub interval_minutes: Option<u32>,
 }
@@ -462,6 +464,20 @@ impl Autosaver {
     /// Returns `true` when the autosave interval has elapsed, the project is dirty,
     /// and `current_revision` has not already been autosaved.
     pub fn take_due(&mut self, current_time: f64, is_dirty: bool, current_revision: u64) -> bool {
+        self.take_due_pending(current_time, is_dirty, current_revision, None)
+    }
+
+    /// Like [`Autosaver::take_due`], for an editor that may hold text being typed that is
+    /// not in the course yet. `pending` is the stamp of that text (`None` when there is
+    /// none). Typing the last autosave did not include makes the project dirty, even
+    /// though the revision has not moved.
+    pub fn take_due_pending(
+        &mut self,
+        current_time: f64,
+        is_dirty: bool,
+        current_revision: u64,
+        pending: Option<u64>,
+    ) -> bool {
         let Some(interval) = self.interval_secs() else {
             return false;
         };
@@ -469,7 +485,9 @@ impl Autosaver {
             return false;
         }
         self.last_autosave_time = current_time;
-        is_dirty && self.last_autosaved_revision != Some(current_revision)
+        let new_revision = is_dirty && self.last_autosaved_revision != Some(current_revision);
+        let new_typing = pending.is_some() && pending != self.last_autosaved_pending;
+        new_revision || new_typing
     }
 
     /// Check if autosave should be performed and write it if so.

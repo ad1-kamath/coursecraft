@@ -62,6 +62,8 @@ pub(crate) struct ConflictPrompt {
 pub(crate) struct AutosaveOutcome {
     pub(crate) revision: u64,
     pub(crate) epoch: u64,
+    /// Stamp of the typed-but-uncommitted text the autosave included, if any.
+    pub(crate) pending: Option<u64>,
     pub(crate) result: Result<bool, String>,
 }
 
@@ -1032,7 +1034,12 @@ impl EditorApp {
                 Ok(outcome) => {
                     let current_epoch = self.save_epoch.load(std::sync::atomic::Ordering::Acquire);
                     if matches!(outcome.result, Ok(true)) && outcome.epoch == current_epoch {
-                        self.autosaver.last_autosaved_revision = Some(outcome.revision);
+                        // A save that held typing not yet in the course does not stand
+                        // for its revision: the typing may still be abandoned.
+                        self.autosaver.last_autosaved_pending = outcome.pending;
+                        if outcome.pending.is_none() {
+                            self.autosaver.last_autosaved_revision = Some(outcome.revision);
+                        }
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
@@ -1043,10 +1050,15 @@ impl EditorApp {
         }
 
         let current_time = ctx.input(|i| i.time);
+        // Text the author is still typing is not in the course until the edit ends, but
+        // it must reach the autosave and count as an unsaved change.
+        let pending = self.editor.pending_inline_stamp();
         let is_dirty = self.project.is_dirty(&self.editor.session);
         let rev = self.editor.session.revision;
         if self.autosave_rx.is_none()
-            && self.autosaver.take_due(current_time, is_dirty, rev)
+            && self
+                .autosaver
+                .take_due_pending(current_time, is_dirty, rev, pending)
             && let Some(auto_path) = autosave::autosave_target_path(
                 self.project.path.as_deref(),
                 self.config_dir.as_deref(),
@@ -1055,7 +1067,7 @@ impl EditorApp {
             if self.project.path.is_none() {
                 autosave::write_owner_marker(&auto_path);
             }
-            let course = self.editor.session.course.clone();
+            let course = self.editor.course_for_autosave();
             let media = self.editor.used_media();
             let epoch = self.save_epoch.load(std::sync::atomic::Ordering::Acquire);
             let epoch_ref = std::sync::Arc::clone(&self.save_epoch);
@@ -1070,6 +1082,7 @@ impl EditorApp {
                     let _ = tx.send(AutosaveOutcome {
                         revision: rev,
                         epoch,
+                        pending,
                         result,
                     });
                     ctx_wake.request_repaint();
@@ -1079,7 +1092,9 @@ impl EditorApp {
                 self.autosave_rx = Some(rx);
             }
         }
-        if is_dirty && let Some(wait) = self.autosaver.secs_until_next(current_time) {
+        if (is_dirty || pending.is_some())
+            && let Some(wait) = self.autosaver.secs_until_next(current_time)
+        {
             // Autosave is a timer, so never wake the UI more often than once
             // a second just to check it. The extra half second is the usual
             // margin; the floor keeps a nearly-due timer from busy-polling.
