@@ -117,6 +117,20 @@ pub(crate) fn applies(editor: &Editor) -> bool {
         .any(|(object, _)| takes_part(object))
 }
 
+/// `name` cut to at most [`MAX_NAME`] UTF-8 bytes on a character boundary: the text field
+/// limits characters, but `object.set_button_set` limits bytes, so a long multi-byte name
+/// would pass the field and then be refused.
+fn clamp_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if out.len().saturating_add(c.len_utf8()) > MAX_NAME {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn run(editor: &mut Editor, t: &Targets, name: Option<&str>) {
     editor.run(
         "object.set_button_set",
@@ -143,6 +157,7 @@ pub(crate) fn menu(editor: &mut Editor, ui: &mut Ui) {
             .char_limit(MAX_NAME)
             .desired_width(160.0),
     );
+    name = clamp_name(&name);
     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     let clean = name.trim().to_owned();
     let create = ui
@@ -184,5 +199,24 @@ pub(crate) fn menu(editor: &mut Editor, ui: &mut Ui) {
     {
         run(editor, &t, None);
         ui.close();
+    }
+}
+
+#[cfg(test)]
+mod fixa_tests {
+    use super::*;
+
+    #[test]
+    fn clamp_name_keeps_multi_byte_names_within_the_byte_limit() {
+        // 30 two-byte characters are 60 bytes: fine. 40 of them are 80 bytes: cut at 64.
+        let short = "é".repeat(30);
+        assert_eq!(clamp_name(&short), short);
+        let long = "é".repeat(40);
+        let cut = clamp_name(&long);
+        assert!(cut.len() <= MAX_NAME);
+        assert_eq!(cut.chars().count(), MAX_NAME / 2);
+        // A three-byte character that would straddle the limit is dropped whole.
+        let wide = format!("{}{}", "a".repeat(MAX_NAME - 1), "€");
+        assert_eq!(clamp_name(&wide), "a".repeat(MAX_NAME - 1));
     }
 }

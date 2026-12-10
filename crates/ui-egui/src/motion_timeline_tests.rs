@@ -55,7 +55,7 @@ fn the_timeline_view_moves_an_object_along_a_path_that_starts_on_the_timeline() 
     let slide = c.slide("sl").expect("slide");
     let base = coursecraft_render::compose_authoring(&c, slide, None);
     let x_at = |ms: u32| {
-        timeline_animated_items(&base, slide, None, c.slide_size, ms)
+        timeline_animated_items(&base, slide, &[], c.slide_size, ms)
             .iter()
             .find(|i| i.hit == Hit::Object("a".into()))
             .map(|i| i.rect.min.x)

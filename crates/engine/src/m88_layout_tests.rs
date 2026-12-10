@@ -372,3 +372,177 @@ fn add_with_layout_does_not_fill_a_title_the_layout_hides() {
     ));
     assert!(s.course.slide(&id).expect("slide").objects.is_empty());
 }
+
+#[test]
+fn fixa_duplicate_layout_and_slide_avoid_the_parent_master_ids() {
+    let (mut s, parent, layout) = setup();
+    add_text(&mut s, &parent, "text1", 0);
+    add_text(&mut s, &layout, "text2", 0);
+    let copy = id_of(&ok(
+        &mut s,
+        "master.duplicate_layout",
+        json!({ "layout": layout }),
+    ));
+    let c = s.course.master(&copy).expect("copy");
+    assert!(c.objects.iter().all(|o| o.id != "text1"), "{:?}", c.objects);
+    let clashes = |s: &Session| {
+        s.course
+            .validate()
+            .into_iter()
+            .filter(|i| i.message.contains("both have"))
+            .collect::<Vec<_>>()
+    };
+    assert!(clashes(&s).is_empty(), "{:?}", clashes(&s));
+
+    // A slide on the layout, duplicated, also avoids the chain's ids.
+    let slide = id_of(&ok(&mut s, "slide.add", json!({})));
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [slide], "master": layout }),
+    );
+    add_text(&mut s, &slide, "text3", 0);
+    let dup = id_of(&ok(&mut s, "slide.duplicate", json!({ "slide": slide })));
+    let d = s.course.slide(&dup).expect("dup");
+    assert!(
+        d.objects.iter().all(|o| o.id != "text1" && o.id != "text2"),
+        "{:?}",
+        d.objects
+    );
+    let clashes = |s: &Session| {
+        s.course
+            .validate()
+            .into_iter()
+            .filter(|i| i.message.contains("both have"))
+            .collect::<Vec<_>>()
+    };
+    assert!(clashes(&s).is_empty(), "{:?}", clashes(&s));
+}
+
+#[test]
+fn fixa_add_with_layout_after_a_slide_on_a_master_with_a_late_video_cue() {
+    let mut s = Session::blank("M88");
+    let video_master = id_of(&ok(&mut s, "master.add", json!({ "title": "Video" })));
+    ok(
+        &mut s,
+        "slide.set_duration",
+        json!({ "slide": video_master, "ms": 20000 }),
+    );
+    let video = id_of(&ok(
+        &mut s,
+        "object.add",
+        json!({ "slide": video_master, "kind": { "type": "video", "src": "clip.mp4" },
+            "frame": { "x": 0, "y": 0, "w": 160, "h": 90 } }),
+    ));
+    ok(
+        &mut s,
+        "video.add_cue",
+        json!({ "slide": video_master, "object": video, "at_ms": 8000, "name": "C" }),
+    );
+    let clean = id_of(&ok(&mut s, "master.add", json!({ "title": "Clean" })));
+    let first = s.course.slides().next().expect("slide").id.clone();
+    ok(
+        &mut s,
+        "slide.set_duration",
+        json!({ "slide": first, "ms": 10000 }),
+    );
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [first], "master": video_master }),
+    );
+    let new = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "layout": clean, "after": first }),
+    ));
+    assert_eq!(
+        s.course.slide(&new).expect("new").master.as_deref(),
+        Some(clean.as_str())
+    );
+}
+
+fn push_object(s: &mut Session, master: &str, v: Json) {
+    let object: coursecraft_course::Object = serde_json::from_value(v).expect("object");
+    s.course
+        .masters
+        .iter_mut()
+        .find(|m| m.id == master)
+        .expect("master")
+        .objects
+        .push(object);
+}
+
+fn placeholder_json(id: &str) -> Json {
+    json!({ "id": id, "placeholder": "text",
+        "kind": { "type": "text", "text": "" },
+        "frame": { "x": 0, "y": 0, "w": 100, "h": 40 } })
+}
+
+fn slide_on(s: &mut Session, layout: &str) -> String {
+    let slide = id_of(&ok(s, "slide.add", json!({})));
+    ok(
+        s,
+        "slide.set_master",
+        json!({ "slides": [slide], "master": layout }),
+    );
+    slide
+}
+
+#[test]
+fn fixa_fill_and_reset_ignore_a_parent_hidden_by_its_layout() {
+    let (mut s, parent, layout) = setup();
+    push_object(&mut s, &parent, placeholder_json("hidden_ph"));
+    s.course
+        .masters
+        .iter_mut()
+        .find(|m| m.id == layout)
+        .expect("layout")
+        .hide_master_graphics = true;
+    let slide = slide_on(&mut s, &layout);
+    assert!(
+        s.execute(
+            "slide.fill_placeholder",
+            &json!({ "slide": slide, "placeholder": "hidden_ph" })
+        )
+        .is_err(),
+        "the hidden parent's placeholder is not offered"
+    );
+    // Reset does not touch a slide object that only matches the hidden parent's object.
+    push_object(
+        &mut s,
+        &parent,
+        json!({ "id": "bar", "kind": { "type": "text", "text": "Parent" },
+            "frame": { "x": 0, "y": 100, "w": 100, "h": 40 } }),
+    );
+    add_text(&mut s, &slide, "bar", 50);
+    let before = s.course.slide(&slide).expect("slide").objects.clone();
+    let out = ok(&mut s, "slide.reset_to_master", json!({ "slide": slide }));
+    assert_eq!(out["reset"], json!(0));
+    assert_eq!(s.course.slide(&slide).expect("slide").objects, before);
+}
+
+#[test]
+fn fixa_a_layout_object_sharing_a_parent_placeholder_id_does_not_block_filling_it() {
+    let (mut s, parent, layout) = setup();
+    push_object(&mut s, &parent, placeholder_json("p"));
+    push_object(
+        &mut s,
+        &layout,
+        json!({ "id": "p", "kind": { "type": "text", "text": "Layout" },
+            "frame": { "x": 0, "y": 200, "w": 100, "h": 40 } }),
+    );
+    let slide = slide_on(&mut s, &layout);
+    let shown: Vec<String> = s
+        .course
+        .slide_placeholders(s.course.slide(&slide).expect("slide"))
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    assert_eq!(shown, ["p"], "the canvas offers the parent's placeholder");
+    ok(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({ "slide": slide, "placeholder": "p" }),
+    );
+}

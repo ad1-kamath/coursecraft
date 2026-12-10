@@ -327,6 +327,27 @@ fn delete_dialog_counts_slides_on_the_layouts_of_the_master() {
 }
 
 #[test]
+fn fixa_delete_dialog_counts_question_bank_slides() {
+    let mut c = course();
+    // Only a bank slide uses m2: the confirmation must still appear.
+    for sc in &mut c.scenes {
+        for sl in &mut sc.slides {
+            if sl.master.as_deref() == Some("m2") {
+                sl.master = None;
+            }
+        }
+    }
+    c.banks = serde_json::from_value(json!([{ "id": "b1", "title": "Bank", "slides": [
+        { "id": "bs1", "title": "Q", "master": "m2", "objects": [] }
+    ] }]))
+    .expect("bank");
+    let mut h = TestHarness::new_with_size(c, (1600.0, 1000.0));
+    h.idle_frame();
+    crate::slides::request_master_delete(&mut h.editor, "m2");
+    assert_eq!(h.editor.ui.pending_delete_master.as_deref(), Some("m2"));
+}
+
+#[test]
 fn thumbnail_of_a_slide_on_a_layout_follows_the_parent_master() {
     let mut h = harness();
     h.idle_frame();
@@ -386,5 +407,45 @@ fn a_layout_row_thumbnail_draws_its_parent_underneath() {
             .iter()
             .any(|item| format!("{:?}", item.visual).contains("Parent bar")),
         "the parent master's object is under the layout's thumbnail"
+    );
+}
+
+#[test]
+fn fixa_timeline_scrub_animates_parent_and_layout_objects_each_at_its_own_time() {
+    // The parent's and the layout's first object share kind and frame; the parent fades in
+    // from 0 ms, the layout's only at 4000 ms. At 500 ms the parent is mid-fade and the
+    // layout's object is not on yet.
+    let fade = json!({ "effect": { "type": "fade" }, "duration_ms": 1000, "easing": "linear" });
+    let obj = |id: &str, start: u32| {
+        json!({ "id": id, "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" },
+            "frame": { "x": 100, "y": 80, "w": 300, "h": 120 },
+            "timing": { "start_ms": start }, "entrance": fade })
+    };
+    let c: Course = serde_json::from_value(json!({
+        "schema_version": 1, "id": "fixa", "title": "T",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [
+            { "id": "m1", "title": "Parent", "duration_ms": 5000, "objects": [obj("pa", 0)] },
+            { "id": "l1", "title": "Layout", "master": "m1", "duration_ms": 5000,
+              "objects": [obj("la", 4000)] }
+        ],
+        "scenes": [{ "id": "sc", "title": "S", "slides": [
+            { "id": "s1", "title": "One", "master": "l1", "duration_ms": 5000 } ] }]
+    }))
+    .expect("course");
+    let slide = c.slide("s1").expect("s1");
+    let base = coursecraft_render::compose_authoring_layers_opts(&c, slide, None, &[], false, true);
+    let masters = c.slide_masters(slide);
+    assert_eq!(masters.len(), 2);
+    let played = crate::canvas::timeline_animated_items(&base, slide, &masters, c.slide_size, 500);
+    let mids = played
+        .iter()
+        .filter(|i| (i.opacity - 0.5).abs() < 0.05)
+        .count();
+    assert_eq!(mids, 1, "the parent object is mid-fade");
+    assert!(
+        played.iter().all(|i| i.opacity < 0.9),
+        "no object is fully on yet: {:?}",
+        played.iter().map(|i| i.opacity).collect::<Vec<_>>()
     );
 }

@@ -1044,7 +1044,11 @@ fn show_scene_combo(editor: &mut Editor, ui: &mut Ui) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, crate::tl!("Scene")));
     if let Some(id) = chosen {
         editor.select_scene(&id);
-    } else if ui.rect_contains_pointer(resp.rect) && combo.inner.is_none() {
+    } else if resp.hovered()
+        && combo.inner.is_none()
+        && !editor.modal_dialog_open()
+        && !egui::Popup::is_any_open(ui.ctx())
+    {
         let dy = wheel_travel(ui);
         let step = wheel_scene_step(&mut editor.ui.scene_wheel_accum, dy);
         if step != 0 {
@@ -1912,6 +1916,7 @@ fn slides_using_master(course: &Course, master_id: &str) -> usize {
     course
         .slides()
         .chain(course.templates.iter())
+        .chain(course.banks.iter().flat_map(|b| b.slides.iter()))
         .filter(|slide| {
             slide
                 .master

@@ -841,14 +841,15 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 .course
                 .slide(&editor.selection.slide)
                 .map(|slide| {
-                    let master = (!hide_base_view && !slide.hide_master_graphics)
-                        .then_some(slide.master.as_deref())
-                        .flatten()
-                        .and_then(|id| editor.session.course.master(id));
+                    let masters = if hide_base_view {
+                        Vec::new()
+                    } else {
+                        editor.session.course.slide_masters(slide)
+                    };
                     timeline_animated_items(
                         &cached_items,
                         slide,
-                        master,
+                        &masters,
                         editor.session.course.slide_size,
                         playhead_ms,
                     )
@@ -1026,14 +1027,14 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     let master_hidden = slide.hide_master_graphics
                         && slide.master.is_some()
                         && effective_master == slide.master.as_deref();
-                    let master = (!hide_base_view && !master_hidden)
-                        .then_some(effective_master)
-                        .flatten()
-                        .and_then(|id| editor.session.course.master(id));
+                    let masters = editor
+                        .session
+                        .course
+                        .slide_masters_with(effective_master, hide_base_view || master_hidden);
                     timeline_animated_items(
                         items,
                         slide,
-                        master,
+                        &masters,
                         editor.session.course.slide_size,
                         playhead_ms,
                     )
@@ -1446,7 +1447,7 @@ fn timeline_spotlight_item(
 pub(crate) fn timeline_animated_items(
     items: &[DrawItem],
     slide: &coursecraft_course::Slide,
-    master: Option<&coursecraft_course::Slide>,
+    masters: &[&coursecraft_course::Slide],
     slide_size: coursecraft_course::Size,
     playhead_ms: u32,
 ) -> Vec<DrawItem> {
@@ -1454,8 +1455,11 @@ pub(crate) fn timeline_animated_items(
         String,
         Option<Option<std::sync::Arc<coursecraft_render::GroupAnim>>>,
     > = std::collections::HashMap::new();
+    // The masters draw bottom first (parent, then layout), each emitting its objects in
+    // order before the slide's own items; walk them with one cursor per master in turn.
+    let mut master_idx = 0usize;
     let mut master_cursor = 0usize;
-    let mut in_master_prefix = master.is_some();
+    let mut in_master_prefix = !masters.is_empty();
     items
         .iter()
         .flat_map(|item| {
@@ -1483,15 +1487,26 @@ pub(crate) fn timeline_animated_items(
                     &mut group_cache,
                 );
             }
-            if in_master_prefix && let Some(master_slide) = master {
+            if in_master_prefix {
                 if item.hit == Hit::None {
-                    while let Some(obj) = master_slide.objects.get(master_cursor) {
-                        if is_emitted_master_object(obj) {
+                    // The next emitted object, moving on to the next master when this
+                    // one has none left.
+                    let mut next = None;
+                    while let Some(master_slide) = masters.get(master_idx).copied() {
+                        while let Some(obj) = master_slide.objects.get(master_cursor) {
+                            if is_emitted_master_object(obj) {
+                                break;
+                            }
+                            master_cursor += 1;
+                        }
+                        if let Some(obj) = master_slide.objects.get(master_cursor) {
+                            next = Some((master_slide, obj));
                             break;
                         }
-                        master_cursor += 1;
+                        master_idx += 1;
+                        master_cursor = 0;
                     }
-                    if let Some(obj) = master_slide.objects.get(master_cursor)
+                    if let Some((master_slide, obj)) = next
                         && item_matches_master_object(item, obj)
                     {
                         master_cursor += 1;

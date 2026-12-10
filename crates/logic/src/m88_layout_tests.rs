@@ -111,3 +111,19 @@ fn slide_hide_flag_drops_layout_and_parent_objects() {
     assert!(p.sample_master_object("l_text").is_none());
     assert!(p.sample_master_object("p_text").is_none());
 }
+
+#[test]
+fn fixa_a_layout_placeholder_does_not_shadow_a_parent_object_of_the_same_id() {
+    let mut c = course(false, false);
+    let placeholder: coursecraft_course::Object = serde_json::from_value(serde_json::json!({
+        "id": "p_text", "placeholder": "text",
+        "kind": { "type": "text", "text": "" },
+        "frame": { "x": 0.0, "y": 300.0, "w": 100.0, "h": 40.0 }
+    }))
+    .expect("placeholder");
+    c.masters[1].objects.push(placeholder);
+    let played = c.for_play().into_owned();
+    let mut p = player_for(&played);
+    p.handle(&Input::Tick { ms: 1000 });
+    assert!(p.sample_master_object("p_text").is_some());
+}

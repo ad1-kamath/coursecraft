@@ -256,24 +256,20 @@ fn collect_slide_media_srcs(
         }
     };
     coursecraft_course::visit_slide_media(slide, &mut collect);
-    if let Some(master_id) = &slide.master
-        && let Some(master) = course.master(master_id)
+    // Visible masters (parent then layout) keep their media; a hidden chain adds nothing.
+    for master in course.slide_masters(slide) {
+        coursecraft_course::visit_slide_media(master, &mut collect);
+    }
+    // The picture background that actually draws (slide, layout or parent), even when
+    // master graphics are hidden.
+    if include_role(coursecraft_course::MediaRole::PictureFill)
+        && let Some(src) = course
+            .slide_background_fill(slide)
+            .and_then(coursecraft_course::FillStyle::picture_src)
+        && !src.is_empty()
+        && !out.iter().any(|o| o == src)
     {
-        if !slide.hide_master_graphics {
-            coursecraft_course::visit_slide_media(master, &mut collect);
-        } else if slide.background.is_none()
-            && slide.background_fill.is_none()
-            && include_role(coursecraft_course::MediaRole::PictureFill)
-            && let Some(src) = master
-                .background_fill
-                .as_ref()
-                .and_then(coursecraft_course::FillStyle::picture_src)
-            && !src.is_empty()
-        {
-            // The master's picture background still applies on a hiding
-            // slide with no background override of its own.
-            out.push(src.to_owned());
-        }
+        out.push(src.to_owned());
     }
     out
 }

@@ -593,6 +593,50 @@ fn hidden_master_graphics_keep_the_master_picture_background_in_player_media() {
 }
 
 #[test]
+fn m88_fixa_parent_master_media_and_picture_background_are_protected() {
+    // A layout under a parent master: the parent's image and picture background
+    // are protected while visible; a hiding layout keeps only the background that
+    // still draws (the parent's, when the layout has none of its own).
+    let build = |layout_hides: bool| -> Course {
+        let raw = format!(
+            r##"{{
+      "schema_version": 1, "id": "c", "title": "T",
+      "slide_size": {{ "w": 960, "h": 540 }},
+      "masters": [
+        {{ "id": "m1", "title": "Parent",
+          "background_fill": {{ "type": "picture", "src": "parent-bg.png" }},
+          "objects": [{{ "id": "pobj", "name": "P",
+            "kind": {{ "type": "image", "src": "parent-obj.png", "alt": "" }},
+            "frame": {{ "x": 0.0, "y": 0.0, "w": 100.0, "h": 100.0 }} }}] }},
+        {{ "id": "l1", "title": "Layout", "master": "m1", "hide_master_graphics": {layout_hides} }}
+      ],
+      "scenes": [{{ "id": "sc", "title": "S", "slides": [
+        {{ "id": "s1", "title": "S1", "duration_ms": 5000, "master": "l1" }} ] }}]
+    }}"##
+        );
+        serde_json::from_str(&raw).expect("valid course")
+    };
+    let course = build(false);
+    let slide = &course.scenes[0].slides[0];
+    for srcs in [
+        crate::media::slide_image_srcs(&course, slide),
+        crate::media::slide_media_srcs(&course, slide),
+    ] {
+        assert!(srcs.iter().any(|s| s == "parent-obj.png"), "{srcs:?}");
+        assert!(srcs.iter().any(|s| s == "parent-bg.png"), "{srcs:?}");
+    }
+    let course = build(true);
+    let slide = &course.scenes[0].slides[0];
+    for srcs in [
+        crate::media::slide_image_srcs(&course, slide),
+        crate::media::slide_media_srcs(&course, slide),
+    ] {
+        assert!(!srcs.iter().any(|s| s == "parent-obj.png"), "{srcs:?}");
+        assert!(srcs.iter().any(|s| s == "parent-bg.png"), "{srcs:?}");
+    }
+}
+
+#[test]
 fn debug_logging_from_query_matches_exact_flag() {
     assert!(crate::load::debug_logging_from_query("?debug=1"));
     assert!(crate::load::debug_logging_from_query("?a=b&debug=1"));

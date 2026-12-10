@@ -96,6 +96,18 @@ fn combo_choice_and_wheel_switch_scenes() {
 }
 
 #[test]
+fn fixa_wheel_over_the_combo_is_ignored_while_a_dialog_is_open() {
+    let mut h = harness();
+    let first = h.editor.session.course.scenes[0].title.clone();
+    let combo = h
+        .find_text_in(&first, h.left_panel_rect())
+        .expect("combo shows the current scene");
+    h.editor.ui.show_course_settings_window = true;
+    h.scroll_over(combo, -50.0);
+    assert_eq!(scene_of_selected(&h), first, "a dialog is open: no switch");
+}
+
+#[test]
 fn single_scene_has_no_combo() {
     let course = Session::blank("One").course;
     assert!(!crate::slides::scene_combo_shown(&course));

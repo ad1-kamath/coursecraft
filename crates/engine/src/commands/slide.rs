@@ -255,6 +255,12 @@ fn clear_links_to_slides(course: &mut Course, gone: &BTreeSet<&str>) {
 }
 
 pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
+    slide_add_with_master(s, p, None)
+}
+
+/// `slide.add`, the new slide using `master` when given instead of inheriting `after`'s,
+/// so validation sees the final master link.
+fn slide_add_with_master(s: &mut Session, p: &Json, master: Option<&str>) -> Result<Json> {
     const C: &str = "slide.add";
     let was_valid = s.is_playable();
     let scene: Option<String> = opt(C, p, "scene")?;
@@ -297,10 +303,13 @@ pub(super) fn slide_add(s: &mut Session, p: &Json) -> Result<Json> {
         question: None,
         draw: None,
         notes: String::new(),
-        master: after
-            .as_deref()
-            .and_then(|after| s.course.play_slide(after))
-            .and_then(|slide| slide.master.clone()),
+        master: match master {
+            Some(m) => Some(m.to_owned()),
+            None => after
+                .as_deref()
+                .and_then(|after| s.course.play_slide(after))
+                .and_then(|slide| slide.master.clone()),
+        },
         revisit: RevisitMode::Auto,
         player: None,
     };
@@ -1285,17 +1294,23 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             "master {master_id:?} does not exist"
         )));
     }
-    // The slide's layout first, then its parent master when the layout has no object
-    // with that id.
+    // The placeholders the slide can actually fill (`Course::slide_placeholders`): those of
+    // the masters that draw under it, so a hidden parent's placeholder is out, and a
+    // non-placeholder object of the same id elsewhere in the chain never shadows one.
     let placeholder = s
         .course
-        .master_chain(&master_id)
-        .into_iter()
-        .rev()
-        .find_map(|m| m.objects.iter().find(|object| object.id == phid))
+        .play_slide(&sid)
+        .and_then(|slide| {
+            s.course
+                .slide_placeholders(slide)
+                .into_iter()
+                .find(|object| object.id == phid)
+        })
         .cloned()
         .ok_or_else(|| {
-            EngineError::NotFound(format!("object {phid:?} is not on master {master_id:?}"))
+            EngineError::NotFound(format!(
+                "object {phid:?} is not a visible placeholder of master {master_id:?}"
+            ))
         })?;
     let ph_kind = placeholder.placeholder.ok_or_else(|| {
         EngineError::Invalid(format!(
@@ -1807,10 +1822,11 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
             "master {master_id:?} does not exist"
         )));
     }
-    // Layout first, then its parent master.
+    // Layout first, then its parent master unless the layout hides master graphics (the
+    // slide's own hide flag is cleared below, so only the layout's counts).
     let chain: Vec<Slide> = s
         .course
-        .master_chain(&master_id)
+        .slide_masters_with(Some(&master_id), false)
         .into_iter()
         .rev()
         .cloned()
@@ -2515,13 +2531,12 @@ pub(super) fn slide_add_with_layout(s: &mut Session, p: &Json) -> Result<Json> {
             params[key] = json!(v);
         }
     }
-    let added = slide_add(s, &params)?;
+    let added = slide_add_with_master(s, &params, Some(&layout))?;
     let id = added
         .get("id")
         .and_then(Json::as_str)
         .ok_or_else(|| EngineError::Invalid("new slide has no id".into()))?
         .to_owned();
-    slide_mut(s, &id)?.master = Some(layout.clone());
     // The placeholders the slide can show: a layout that hides its master's graphics offers
     // only its own, as the canvas does.
     let title_placeholder = s
@@ -3421,7 +3436,10 @@ fn copy_slide(
     allow_missing_jump: bool,
 ) -> SlideCopy {
     // Seed with the source ids so the copy gets genuinely fresh ids too.
+    // Also keep clear of the ids a master link already uses (a layout's parent, a slide's
+    // master chain), so the copy never clashes with what it inherits.
     let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
+    taken.extend(super::master_link_ids(course, self_slide));
     let mut layer_map: BTreeMap<String, String> = BTreeMap::new();
     let mut object_map: BTreeMap<String, String> = BTreeMap::new();
 

@@ -247,7 +247,7 @@ fn m49_s5_anim_preview_and_timeline_play_work_in_master_view() {
 
     // 2. Timeline play in Master View
     let played_master =
-        timeline_animated_items(&base, master, None, h.editor.session.course.slide_size, 500);
+        timeline_animated_items(&base, master, &[], h.editor.session.course.slide_size, 500);
     let played_item = played_master
         .iter()
         .find(|i| i.hit == Hit::Object("m_rect".into()))
@@ -271,7 +271,7 @@ fn m49_s5_anim_preview_and_timeline_play_work_in_master_view() {
     let played_slide = timeline_animated_items(
         &slide_base,
         slide,
-        Some(master),
+        &[master],
         h.editor.session.course.slide_size,
         500,
     );
@@ -430,7 +430,7 @@ fn m49_s5_animation_painter_and_master_group_in_master_view_and_prefix_safety() 
     let played = timeline_animated_items(
         &slide_base,
         slide,
-        Some(master),
+        &[master],
         h.editor.session.course.slide_size,
         500,
     );
@@ -462,7 +462,7 @@ fn m49_s5_animation_painter_and_master_group_in_master_view_and_prefix_safety() 
     let played_hidden = timeline_animated_items(
         &hidden_base,
         slide,
-        None,
+        &[],
         h.editor.session.course.slide_size,
         0,
     );

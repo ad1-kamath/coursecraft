@@ -514,7 +514,7 @@ fn timeline_preview_shows_veil_only_inside_its_timing() {
     let slide = course.slide("sl1").expect("slide");
     let items = coursecraft_render::compose_authoring(course, slide, None);
     let veil_at = |ms| {
-        crate::canvas::timeline_animated_items(&items, slide, None, course.slide_size, ms)
+        crate::canvas::timeline_animated_items(&items, slide, &[], course.slide_size, ms)
             .into_iter()
             .find(|i| matches!(i.visual, Visual::Spotlight { .. }))
     };

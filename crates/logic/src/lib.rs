@@ -2656,18 +2656,20 @@ impl<'c> Player<'c> {
     }
 
     /// The master (a layout, else its parent) and object `object_id` that draw under `slide`:
-    /// none when the slide hides master graphics. A layout's object wins an id both have.
+    /// none when the slide hides master graphics. A layout's object wins an id both have;
+    /// placeholders never play, so they never shadow a playing object of the same id.
     fn find_master_object(
         &self,
         slide: &Slide,
         object_id: &str,
     ) -> Option<(&'c Slide, &'c coursecraft_course::Object)> {
         let course: &'c Course = self.course;
-        course
-            .slide_masters(slide)
-            .into_iter()
-            .rev()
-            .find_map(|m| m.objects.iter().find(|o| o.id == object_id).map(|o| (m, o)))
+        course.slide_masters(slide).into_iter().rev().find_map(|m| {
+            m.objects
+                .iter()
+                .find(|o| o.id == object_id && !o.is_placeholder())
+                .map(|o| (m, o))
+        })
     }
 
     /// Sample a slide master object's entrance, exit, and emphasis animations
