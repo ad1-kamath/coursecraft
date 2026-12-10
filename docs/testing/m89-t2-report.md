@@ -96,4 +96,5 @@ docs/automation.md, CHANGELOG.md. No command registry change, so no golden-lock 
 
 ## Gate
 
-See the last line of this file.
+`cargo xtask ci` (fmt, clippy -D warnings, tests, layers, wasm checks) passed (exit 0) on the final code. The
+only changes after that run are this report and docs.
