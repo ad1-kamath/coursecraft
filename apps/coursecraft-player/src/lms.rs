@@ -18,7 +18,7 @@ use std::rc::Rc;
 use coursecraft_course::Course;
 use coursecraft_lms::{CmiApi, LmsBridge, Standard, StartPlan};
 use coursecraft_logic::{Effect, HostInfo, Player, PlayerState};
-use eframe::wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
+use eframe::wasm_bindgen::{JsCast as _, JsValue};
 
 /// Reference-counted, mutable handle to an active LMS bridge and its API connection.
 pub type LmsHandle = Rc<RefCell<(LmsBridge, JsCmiApi)>>;
@@ -396,25 +396,26 @@ pub fn after_input(
 }
 
 fn register_page_close(lms: &LmsHandle, start_ms: f64) {
-    let Some(win) = web_sys::window() else {
-        return;
-    };
-    let lms_clone = Rc::clone(lms);
-    let closure = Closure::<dyn FnMut(JsValue)>::wrap(Box::new(move |_event| {
-        if let Ok(mut guard) = lms_clone.try_borrow_mut() {
-            let (bridge, api) = &mut *guard;
-            let session_ms = crate::app::compute_session_ms(start_ms, now_ms());
-            let warnings = bridge.finish_session(api, session_ms);
-            for w in warnings {
-                log_warn(&w);
+    let commit_handle = Rc::clone(lms);
+    let terminate_handle = Rc::clone(lms);
+    crate::lifecycle::register(
+        move || {
+            if let Ok(mut guard) = commit_handle.try_borrow_mut() {
+                let (bridge, api) = &mut *guard;
+                let session_ms = crate::app::compute_session_ms(start_ms, now_ms());
+                for w in bridge.checkpoint(api, session_ms) {
+                    log_warn(&w);
+                }
             }
-        }
-    }));
-    let js_fn: &js_sys::Function = closure.as_ref().unchecked_ref();
-    let _ = win.add_event_listener_with_callback("pagehide", js_fn);
-    let _ = win.add_event_listener_with_callback("beforeunload", js_fn);
-    // Leaking the closure via `Closure::forget` is intentional: the event listeners
-    // must remain active for the remaining lifetime of the page, which the browser
-    // tears down on navigation or close anyway.
-    closure.forget();
+        },
+        move || {
+            if let Ok(mut guard) = terminate_handle.try_borrow_mut() {
+                let (bridge, api) = &mut *guard;
+                let session_ms = crate::app::compute_session_ms(start_ms, now_ms());
+                for w in bridge.finish_session(api, session_ms) {
+                    log_warn(&w);
+                }
+            }
+        },
+    );
 }

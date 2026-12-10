@@ -3723,3 +3723,36 @@ fn m89_scorm2004_never_lowers_a_finished_status_on_reopen() {
         }
     }
 }
+
+#[test]
+fn m89_checkpoint_commits_without_finishing_and_finish_still_runs_once() {
+    for standard in [Standard::Scorm12, Standard::Scorm2004] {
+        let course = hello_course();
+        let mut api = FakeApi::new();
+        let mut bridge = LmsBridge::for_standard(standard);
+        let _ = bridge.start(&mut api, &course);
+        api.calls.clear();
+
+        let warnings = bridge.checkpoint(&mut api, 5_000);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(api.calls.contains(&Call::Commit), "{standard:?}");
+        assert!(
+            !api.calls.contains(&Call::Finish),
+            "{standard:?}: a checkpoint must not terminate: {:?}",
+            api.calls
+        );
+        // Checkpointing twice is fine and still never finishes.
+        let _ = bridge.checkpoint(&mut api, 6_000);
+        assert!(!api.calls.contains(&Call::Finish));
+
+        // The real end still runs exactly once.
+        let _ = bridge.finish_session(&mut api, 7_000);
+        let _ = bridge.finish_session(&mut api, 7_000);
+        let finishes = api.calls.iter().filter(|c| **c == Call::Finish).count();
+        assert_eq!(finishes, 1, "{standard:?}");
+        // After the end a checkpoint writes nothing.
+        let before = api.calls.len();
+        assert!(bridge.checkpoint(&mut api, 8_000).is_empty());
+        assert_eq!(api.calls.len(), before);
+    }
+}

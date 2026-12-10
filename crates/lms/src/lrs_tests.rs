@@ -1918,3 +1918,52 @@ fn progress_put_overwrites_a_saved_document_and_recovers_from_412() {
     assert_eq!(header(puts[0], "If-Match"), Some("*"));
     assert_eq!(header(puts[1], "If-None-Match"), Some("*"));
 }
+
+#[test]
+fn m89_checkpoint_flushes_with_keepalive_without_terminating() {
+    let course = hello_course();
+    let mut lrs = xapi_lrs();
+    let mut bridge = XapiBridge::new(xapi_params(), Flavor::Xapi, &course);
+    let (_plan, _warnings, now) = handshake(&mut bridge, &mut lrs, &course);
+    let state = answered_state(
+        "s-quiz",
+        LearnerResponse::Choices(vec!["b".into()]),
+        1,
+        true,
+    );
+    let _ = bridge.after_input(
+        &mut lrs,
+        &course,
+        &state,
+        &[answered_effect("s-quiz")],
+        0,
+        now,
+    );
+    lrs.requests.clear();
+    lrs.pending.clear();
+
+    let warnings = bridge.checkpoint(&mut lrs, &course, Some(&state), 30_000);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(
+        lrs.requests.iter().all(|r| r.keepalive),
+        "a checkpoint sends only keepalive requests"
+    );
+    assert!(
+        !lrs.statement_requests().is_empty(),
+        "queued statements are flushed"
+    );
+    assert!(
+        !verbs(&lrs).iter().any(|v| v == "terminated"),
+        "a checkpoint never terminates: {:?}",
+        verbs(&lrs)
+    );
+
+    // The session is still live: the real end sends `terminated` once.
+    let _ = bridge.finish_session(&mut lrs, &course, Some(&state), 60_000);
+    let terminated = verbs(&lrs).iter().filter(|v| *v == "terminated").count();
+    assert_eq!(terminated, 1);
+    // And after it a checkpoint is a no-op.
+    let before = lrs.requests.len();
+    let _ = bridge.checkpoint(&mut lrs, &course, Some(&state), 61_000);
+    assert_eq!(lrs.requests.len(), before);
+}

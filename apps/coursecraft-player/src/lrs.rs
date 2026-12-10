@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use coursecraft_course::{Course, ExternalLrsSettings};
 use coursecraft_lms::{ExternalLrsBridge, LrsApi, LrsMethod, LrsRequest, LrsResponse, XapiBridge};
 use coursecraft_logic::{Effect, PlayerState};
-use eframe::wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
+use eframe::wasm_bindgen::{JsCast as _, JsValue};
 
 /// Reference-counted, mutable handle to an xAPI bridge and its transport.
 pub type XapiHandle = Rc<RefCell<XapiHandleInner>>;
@@ -276,6 +276,25 @@ pub fn finish_session(handle: &XapiHandle, course: &Course) {
     }
 }
 
+/// Save the session from the stored state without ending it: queued statements
+/// and the progress document go out with `keepalive`, with no `terminated`.
+pub fn checkpoint_session(handle: &XapiHandle, course: &Course) {
+    let Ok(mut guard) = handle.try_borrow_mut() else {
+        return;
+    };
+    let XapiHandleInner {
+        bridge,
+        api,
+        state,
+        start_ms,
+    } = &mut *guard;
+    let session_ms = crate::app::compute_session_ms(*start_ms, crate::lms::now_ms());
+    let warnings = bridge.checkpoint(api, course, Some(state), session_ms);
+    for warning in warnings {
+        crate::lms::log_warn(&warning);
+    }
+}
+
 /// The launch's safe `returnURL`, if it supplied one.
 #[must_use]
 pub fn return_url(handle: &XapiHandle) -> Option<String> {
@@ -293,21 +312,15 @@ pub fn reporting_lost(handle: &XapiHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// Register `pagehide` and `beforeunload` once, finishing the session on close.
+/// Register the page lifecycle once: commit while the page may come back, end the
+/// session only on a `pagehide` that is not persisted (see `lifecycle`).
 pub fn register_page_close(handle: &XapiHandle, course: &'static Course) {
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let handle = Rc::clone(handle);
-    let closure = Closure::<dyn FnMut(JsValue)>::wrap(Box::new(move |_event| {
-        finish_session(&handle, course);
-    }));
-    let js_fn: &js_sys::Function = closure.as_ref().unchecked_ref();
-    let _ = window.add_event_listener_with_callback("pagehide", js_fn);
-    let _ = window.add_event_listener_with_callback("beforeunload", js_fn);
-    // The listeners must live for the rest of the page; the browser tears them
-    // down on navigation or close anyway.
-    closure.forget();
+    let commit_handle = Rc::clone(handle);
+    let terminate_handle = Rc::clone(handle);
+    crate::lifecycle::register(
+        move || checkpoint_session(&commit_handle, course),
+        move || finish_session(&terminate_handle, course),
+    );
 }
 
 /// Reference-counted, mutable handle to an optional external LRS bridge and its transport.
@@ -386,17 +399,21 @@ pub fn finish_external_session(handle: &ExternalLrsHandle) {
     bridge.finish_session(api, session_ms);
 }
 
-/// Register `pagehide` and `beforeunload` once, finishing the external LRS session on close.
-pub fn register_external_page_close(handle: &ExternalLrsHandle) {
-    let Some(window) = web_sys::window() else {
+/// Save the external LRS queue with `keepalive` without ending the session.
+pub fn checkpoint_external_session(handle: &ExternalLrsHandle) {
+    let Ok(mut guard) = handle.try_borrow_mut() else {
         return;
     };
-    let handle = Rc::clone(handle);
-    let closure = Closure::<dyn FnMut(JsValue)>::wrap(Box::new(move |_event| {
-        finish_external_session(&handle);
-    }));
-    let js_fn: &js_sys::Function = closure.as_ref().unchecked_ref();
-    let _ = window.add_event_listener_with_callback("pagehide", js_fn);
-    let _ = window.add_event_listener_with_callback("beforeunload", js_fn);
-    closure.forget();
+    let ExternalLrsHandleInner { bridge, api, .. } = &mut *guard;
+    bridge.checkpoint(api);
+}
+
+/// Register the page lifecycle once for the external LRS, as for the main bridge.
+pub fn register_external_page_close(handle: &ExternalLrsHandle) {
+    let commit_handle = Rc::clone(handle);
+    let terminate_handle = Rc::clone(handle);
+    crate::lifecycle::register(
+        move || checkpoint_external_session(&commit_handle),
+        move || finish_external_session(&terminate_handle),
+    );
 }

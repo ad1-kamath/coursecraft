@@ -837,6 +837,29 @@ impl LmsBridge {
         warnings
     }
 
+    /// Save the session without ending it: the exit value, the session time so
+    /// far and a commit, but no `Finish`/`Terminate`. Used when the page may go
+    /// away but could come back (`beforeunload`, a hidden tab, a page entering the
+    /// back/forward cache). A later [`LmsBridge::finish_session`] still runs once.
+    pub fn checkpoint(&mut self, api: &mut impl CmiApi, session_ms: u64) -> Vec<String> {
+        if !self.active || self.finished {
+            return Vec::new();
+        }
+        let mut warnings = Vec::new();
+        let exit_value = if self.completed {
+            self.mapping.exit_finished
+        } else {
+            self.mapping.exit_suspend
+        };
+        set_cmi(api, self.mapping.exit_key, exit_value, &mut warnings);
+        self.mapping
+            .write_session_time(api, session_ms, &mut warnings);
+        if !api.commit() {
+            warnings.push(format!("commit failed: {}", api.last_error()));
+        }
+        warnings
+    }
+
     /// Finish the LMS session.
     ///
     /// Sets the standard's exit value to `"suspend"` while not completed, or

@@ -382,6 +382,40 @@ impl XapiBridge {
         warnings
     }
 
+    /// Flush what is queued and the progress document with `keepalive`, without
+    /// ending the session: no `terminated`, the bridge stays live. Used when the
+    /// page may go away but might come back (`beforeunload`, hidden tab, a page
+    /// going into the back/forward cache).
+    ///
+    /// The queued statements are sent as copies and stay queued, so a request the
+    /// browser drops is retried by the normal path; a statement that arrives twice
+    /// is a `409`, which counts as sent.
+    pub fn checkpoint(
+        &mut self,
+        api: &mut impl LrsApi,
+        course: &Course,
+        state: Option<&PlayerState>,
+        _session_ms: u64,
+    ) -> Vec<String> {
+        let mut warnings = Vec::new();
+        if self.finished || !self.handshake_finished || !self.reporting {
+            warnings.extend(self.drain_warnings());
+            return warnings;
+        }
+        let write_progress = !self.is_browse() && state.is_some() && self.progress.dirty;
+        if write_progress && let Some(state) = state {
+            self.progress.suspend = Some(encode_suspend(course, state));
+        }
+        let mut all: Vec<QueuedStatement> = Vec::new();
+        if let Some(inflight) = &self.in_flight {
+            all.extend(inflight.statements.iter().cloned());
+        }
+        all.extend(self.queue.iter().cloned());
+        self.send_keepalive_finish(api, all, write_progress, &mut warnings);
+        warnings.extend(self.drain_warnings());
+        warnings
+    }
+
     /// Finish the session: enqueue `terminated`, flush everything with
     /// keepalive, and write progress once. Calling it again does nothing.
     pub fn finish_session(
@@ -1529,6 +1563,36 @@ impl ExternalLrsBridge {
         }
         all.extend(self.queue.drain(..));
 
+        let mut ignored_warnings = Vec::new();
+        let measured = measure_keepalive_statements(all, &mut ignored_warnings);
+        let batch =
+            select_keepalive_statements(measured, MAX_KEEPALIVE_BODY, &mut ignored_warnings);
+        if !batch.is_empty()
+            && let Ok(body) = statements_body(&batch)
+        {
+            let id = self.new_request();
+            api.send(LrsRequest {
+                id,
+                method: LrsMethod::Post,
+                url: self.statements_url(),
+                headers: self.json_headers(),
+                body: Some(body),
+                keepalive: true,
+            });
+        }
+    }
+
+    /// Send a copy of the queued statements with `keepalive` without ending the
+    /// session (no `terminated`). See [`XapiBridge::checkpoint`].
+    pub fn checkpoint(&mut self, api: &mut impl LrsApi) {
+        if self.finished || !self.reporting {
+            return;
+        }
+        let mut all: Vec<QueuedStatement> = Vec::new();
+        if let Some((_, inflight)) = &self.in_flight {
+            all.extend(inflight.statements.iter().cloned());
+        }
+        all.extend(self.queue.iter().cloned());
         let mut ignored_warnings = Vec::new();
         let measured = measure_keepalive_statements(all, &mut ignored_warnings);
         let batch =

@@ -110,6 +110,10 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
         "trackingOff",
         "Progress is not being recorded. You can keep going, but your results will not be saved.",
     ),
+    (
+        "reloadToRecord",
+        "This page was restored after its session ended, so progress is not being recorded. Reload the page to keep going.",
+    ),
     ("dismissNotice", "Dismiss"),
     ("reviewing", "Reviewing answers"),
     ("reviewQuestion", "Question {n} of {total}"),

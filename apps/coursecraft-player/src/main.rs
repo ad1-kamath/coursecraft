@@ -18,6 +18,8 @@ mod app;
 mod caption_prefs;
 #[cfg(all(target_arch = "wasm32", feature = "conformance-hook"))]
 mod drive;
+#[cfg(any(target_arch = "wasm32", test))]
+mod lifecycle;
 #[cfg(target_arch = "wasm32")]
 mod lms;
 mod load;

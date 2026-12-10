@@ -1459,6 +1459,17 @@ impl Playing {
         let playing = self;
         playing.media_cache.begin_frame();
 
+        // A page restored from the back/forward cache after its session ended.
+        #[cfg(target_arch = "wasm32")]
+        if crate::lifecycle::take_reload_needed() {
+            let text = playing
+                .player
+                .course()
+                .chrome_string("reloadToRecord")
+                .to_owned();
+            playing.frame.post_notice(text);
+        }
+
         #[cfg(target_arch = "wasm32")]
         if let Some(ref xapi) = playing.xapi {
             crate::lrs::update(xapi, playing.player.course());
