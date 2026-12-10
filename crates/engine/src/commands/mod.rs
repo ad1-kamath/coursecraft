@@ -1461,6 +1461,17 @@ static REGISTRY: &[Command] = &[
         run: object::image_set_style,
     },
     Command {
+        id: "object.set_effects",
+        label: "Set shape effects",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object"?: id, "objects"?: id[], "reflection"?: {size?: 0.05..1, opacity?: 0..1, gap?: 0..200, blur?: 0..50}|null, "soft_edge"?: 0..200|null}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::object_set_effects,
+    },
+    Command {
         id: "object.set_captions",
         label: "Set captions",
         menu: "",

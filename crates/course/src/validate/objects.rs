@@ -958,7 +958,7 @@ fn check_picture_effects(
         cx.err_at(
             "kind/soft_edge",
             format!(
-                "picture soft edge must be a finite number in 0..={}",
+                "soft edge must be a finite number in 0..={}",
                 crate::MAX_SOFT_EDGE
             ),
         );
@@ -1585,7 +1585,10 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             outline,
             text,
             adjust: _,
+            reflection,
+            soft_edge,
         } => {
+            check_picture_effects(cx, reflection.as_ref(), *soft_edge);
             if let Some(fill_style) = fill_style {
                 check_fill_style(cx, fill_style);
             }
@@ -1737,7 +1740,10 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             fill_style,
             style,
             icon,
+            reflection,
+            soft_edge,
         } => {
+            check_picture_effects(cx, reflection.as_ref(), *soft_edge);
             check_button_kind(course, cx, fill, fill_style.as_ref(), style.as_ref());
             check_button_icon(cx, &o.id, label, icon.as_ref());
         }

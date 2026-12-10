@@ -185,7 +185,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     button_set: None,
                     id,
                     name: "Drag me".to_owned(),
-                    kind: ObjectKind::Button {
+                    kind: ObjectKind::Button { reflection: None, soft_edge: None, 
                         icon: None,
                         label: "Drag me".to_owned(),
                         fill: theme.accent.clone(),
@@ -235,7 +235,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                     button_set: None,
                     id,
                     name: "Drop target".to_owned(),
-                    kind: ObjectKind::Shape {
+                    kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
                         shape: ShapeKind::RoundedRectangle,
                         fill: theme.accent.clone(),
                         fill_style: None,
@@ -357,7 +357,7 @@ pub fn add_submit_button(slide: &mut Slide, theme: &Theme, slide_size: Size) -> 
         button_set: None,
         id: id.clone(),
         name: "Submit".to_owned(),
-        kind: ObjectKind::Button {
+        kind: ObjectKind::Button { reflection: None, soft_edge: None, 
             icon: None,
             label: "Submit".to_owned(),
             fill: theme.accent.clone(),

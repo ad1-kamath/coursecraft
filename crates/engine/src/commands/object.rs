@@ -3601,6 +3601,84 @@ pub(super) fn image_set_style(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "changed": changed }))
 }
 
+/// `object.set_effects`: set or clear the reflection and soft edge of shapes and buttons in
+/// one undo step.
+///
+/// Every field is optional: a missing field is left alone, `null` clears it. `reflection` is
+/// `{size?, opacity?, gap?, blur?}` and `soft_edge` a width in slide pixels (`0` clears), the
+/// same values a picture takes in `image.set_style`. Pictures keep using `image.set_style`;
+/// this command refuses them, and every other kind.
+pub(super) fn object_set_effects(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.set_effects";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = object_or_objects_param(C, p)?;
+    let params = obj(C, p)?;
+    let (set_reflection, set_soft_edge) =
+        (params.contains_key("reflection"), params.contains_key("soft_edge"));
+    if !(set_reflection || set_soft_edge) {
+        return Err(bad(C, "give at least one of `reflection`, `soft_edge`"));
+    }
+    let reflection: Option<Reflection> =
+        opt::<Reflection>(C, p, "reflection")?.map(|r| r.sanitised());
+    let soft_edge: Option<f32> = opt::<f32>(C, p, "soft_edge")?
+        .map(coursecraft_course::clamp_soft_edge)
+        .filter(|w| *w > 0.0);
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        // Check every object first, so a refusal changes nothing.
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            match object.kind {
+                ObjectKind::Shape { .. } | ObjectKind::Button { .. } => {}
+                ObjectKind::Image { .. } => {
+                    return Err(bad(
+                        C,
+                        format!("object {id:?} is a picture: use `image.set_style`"),
+                    ));
+                }
+                _ => {
+                    return Err(bad(
+                        C,
+                        format!("object {id:?} is not a shape or a button"),
+                    ));
+                }
+            }
+        }
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            let before = object.clone();
+            if let ObjectKind::Shape {
+                reflection: current_reflection,
+                soft_edge: current_soft_edge,
+                ..
+            }
+            | ObjectKind::Button {
+                reflection: current_reflection,
+                soft_edge: current_soft_edge,
+                ..
+            } = &mut object.kind
+            {
+                if set_reflection {
+                    *current_reflection = reflection.clone();
+                }
+                if set_soft_edge {
+                    *current_soft_edge = soft_edge;
+                }
+            }
+            if *object != before {
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "changed": changed }))
+}
+
 /// Reject a crop that is not a positive, finite window inside the source picture.
 fn check_crop(rect: CropRect) -> Result<()> {
     const C: &str = "object.set_crop";

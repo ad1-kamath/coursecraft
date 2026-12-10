@@ -900,6 +900,7 @@ pub(super) fn paint_gradient_fill(
     style: &ResolvedFill,
     dimmed: bool,
     opacity: f32,
+    fx: Option<&super::picture_fx::PictureFx>,
 ) {
     if !rect.is_positive()
         || ![rect.min.x, rect.min.y, rect.max.x, rect.max.y]
@@ -948,7 +949,32 @@ pub(super) fn paint_gradient_fill(
         build_gradient_mesh(ctx, ppp, local_rect, &contours, style, dimmed, opacity)
             .unwrap_or_default()
     });
-    paint_translated_mesh(painter, &mesh, rect.min.to_vec2());
+    paint_mesh_with_fx(painter, &mesh, rect, kind, adjust, fx);
+}
+
+/// Paint a shape-local `base` mesh at `rect`, with a soft edge and reflection when `fx` asks.
+fn paint_mesh_with_fx(
+    painter: &Painter,
+    base: &egui::Mesh,
+    rect: Rect,
+    kind: ShapeKind,
+    adjust: &[f32],
+    fx: Option<&super::picture_fx::PictureFx>,
+) {
+    match fx {
+        Some(fx) if fx.is_active() => {
+            let Some(contours) = screen_contours(rect, kind, adjust) else {
+                paint_translated_mesh(painter, base, rect.min.to_vec2());
+                return;
+            };
+            let mut mesh = base.clone();
+            for vertex in &mut mesh.vertices {
+                vertex.pos += rect.min.to_vec2();
+            }
+            super::picture_fx::add_picture_mesh(painter, mesh, &contours, rect.max.y, fx);
+        }
+        _ => paint_translated_mesh(painter, base, rect.min.to_vec2()),
+    }
 }
 
 fn pattern_pixel(preset: &str, x: usize, y: usize, n: usize) -> bool {
@@ -1360,6 +1386,19 @@ pub(super) fn paint_picture_contours(
 /// when the frame is stretched. The mesh is clipped by the painter's existing
 /// clip rect, and works the same offscreen and in the wasm player.
 pub fn paint_shape(painter: &Painter, rect: Rect, kind: ShapeKind, adjust: &[f32], color: Color32) {
+    paint_shape_fx(painter, rect, kind, adjust, color, None);
+}
+
+/// [`paint_shape`] with an optional soft edge and reflection (always a mesh when `fx` is active,
+/// also for a plain rectangle).
+pub(super) fn paint_shape_fx(
+    painter: &Painter,
+    rect: Rect,
+    kind: ShapeKind,
+    adjust: &[f32],
+    color: Color32,
+    fx: Option<&super::picture_fx::PictureFx>,
+) {
     if color.a() == 0 {
         return;
     }
@@ -1370,7 +1409,8 @@ pub fn paint_shape(painter: &Painter, rect: Rect, kind: ShapeKind, adjust: &[f32
     {
         return;
     }
-    if kind == ShapeKind::Rectangle {
+    let fx_active = fx.is_some_and(super::picture_fx::PictureFx::is_active);
+    if kind == ShapeKind::Rectangle && !fx_active {
         painter.rect_filled(rect, CornerRadius::ZERO, color);
         return;
     }
@@ -1390,7 +1430,7 @@ pub fn paint_shape(painter: &Painter, rect: Rect, kind: ShapeKind, adjust: &[f32
         }
         fill_contours(&contours, color, ppp)
     });
-    paint_translated_mesh(painter, &mesh, rect.min.to_vec2());
+    paint_mesh_with_fx(painter, &mesh, rect, kind, adjust, fx);
 }
 
 /// Paint a shape's outline into `rect`.

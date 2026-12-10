@@ -130,7 +130,7 @@ pub use chrome::{
 pub use color::parse_color;
 pub use compose::{
     AnimLook, AuthoringPreviewOverride, DEFAULT_BUTTON_COLOR, DEFAULT_TEXT_COLOR, DrawItem,
-    GroupAnim, Hit, PlacedMask, ResolvedButtonTextStyle, ResolvedCellText, ResolvedLinkRect,
+    GroupAnim, Hit, ObjectFx, PlacedMask, ResolvedButtonTextStyle, ResolvedCellText, ResolvedLinkRect,
     ResolvedOutline, ResolvedPath, ResolvedShapeText, ResolvedTable, ResolvedTableCell,
     ResolvedTableRow, ResolvedTextRun, ReviewMark, Visual, apply_sample_to_items, compose,
     compose_authoring, compose_authoring_layers, compose_authoring_layers_opts,

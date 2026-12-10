@@ -87,7 +87,7 @@ fn text(id: &str, content: &str, size: f32, color: &str) -> Object {
 fn button(id: &str, label: &str, fill: &str) -> Object {
     object(
         id,
-        ObjectKind::Button {
+        ObjectKind::Button { reflection: None, soft_edge: None, 
             icon: None,
             label: label.to_owned(),
             fill: Color(fill.to_owned()),
@@ -120,7 +120,7 @@ fn image(id: &str, alt: &str) -> Object {
 fn shape(id: &str, fill: &str, frame: (f32, f32, f32, f32)) -> Object {
     object(
         id,
-        ObjectKind::Shape {
+        ObjectKind::Shape { reflection: None, soft_edge: None, 
             shape: ShapeKind::Rectangle,
             fill: Color(fill.to_owned()),
             fill_style: None,
@@ -135,7 +135,7 @@ fn shape(id: &str, fill: &str, frame: (f32, f32, f32, f32)) -> Object {
 fn shape_with_text(id: &str, fill: &str, color: &str, content: &str) -> Object {
     object(
         id,
-        ObjectKind::Shape {
+        ObjectKind::Shape { reflection: None, soft_edge: None, 
             shape: ShapeKind::Rectangle,
             fill: Color(fill.to_owned()),
             fill_style: None,
@@ -1193,7 +1193,7 @@ fn m47_s2_audit_yellow_button_passes_and_mid_grey_button_fails_contrast() {
     let make_button = |id: &str, fill: &str| {
         object(
             id,
-            ObjectKind::Button {
+            ObjectKind::Button { reflection: None, soft_edge: None, 
                 icon: None,
                 label: "Continue".to_owned(),
                 fill: Color(fill.to_owned()),

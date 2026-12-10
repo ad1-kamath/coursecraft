@@ -2225,6 +2225,17 @@ pub enum ObjectKind {
         /// Per-kind adjustment values. Empty means the kind's defaults.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         adjust: Vec<f32>,
+        /// Optional mirrored, fading copy below the shape (the fill; see
+        /// `docs/spec/course-model.md`). Omitted when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reflection: Option<Reflection>,
+        /// Optional feathered edge, in slide pixels (`0..=200`). Omitted when unset.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_soft_edge"
+        )]
+        soft_edge: Option<f32>,
     },
     Image {
         src: String,
@@ -2460,6 +2471,17 @@ pub enum ObjectKind {
         /// An icon drawn with the label, or alone. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         icon: Option<ButtonIcon>,
+        /// Optional mirrored, fading copy below the shape (the fill; see
+        /// `docs/spec/course-model.md`). Omitted when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reflection: Option<Reflection>,
+        /// Optional feathered edge, in slide pixels (`0..=200`). Omitted when unset.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_soft_edge"
+        )]
+        soft_edge: Option<f32>,
     },
     Path {
         #[serde(flatten)]

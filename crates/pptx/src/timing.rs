@@ -1252,7 +1252,7 @@ mod tests {
             button_set: None,
             id: id.to_owned(),
             name: name.to_owned(),
-            kind: ObjectKind::Shape {
+            kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
                 shape: ShapeKind::Rectangle,
                 fill: Color("#112233".to_owned()),
                 fill_style: None,

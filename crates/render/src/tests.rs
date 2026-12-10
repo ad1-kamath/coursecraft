@@ -421,7 +421,7 @@ fn compose_state_fill_overrides_on_tabs() {
         .expect("tab1 item");
     assert_eq!(
         tab1_initial.visual,
-        Visual::Button {
+        Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
@@ -449,7 +449,7 @@ fn compose_state_fill_overrides_on_tabs() {
         .expect("tab1 item after click");
     assert_eq!(
         tab1_visited.visual,
-        Visual::Button {
+        Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
@@ -629,7 +629,7 @@ fn make_dummy_item(hit: Hit, rect: Rect) -> DrawItem {
     DrawItem {
         hit,
         rect,
-        visual: Visual::Shape {
+        visual: Visual::Shape { fx: Default::default(), 
             shape: ShapeKind::Rectangle,
             adjust: Vec::new(),
             fill: Color32::from_rgb(100, 100, 100),
@@ -1243,7 +1243,7 @@ fn compose_with_hover_down_states_and_disabled() {
         .expect("btn-styled");
     assert_eq!(
         btn_item.visual,
-        Visual::Button {
+        Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
@@ -1264,7 +1264,7 @@ fn compose_with_hover_down_states_and_disabled() {
         .expect("shape-disabled");
     assert_eq!(
         shape_item.visual,
-        Visual::Shape {
+        Visual::Shape { fx: Default::default(), 
             shape: ShapeKind::Rectangle,
             adjust: Vec::new(),
             fill: Color32::from_rgb(0x11, 0x22, 0x33),
@@ -1462,7 +1462,7 @@ fn paint_button_hover_down_and_disabled_fills() {
     let item_btn = DrawItem {
         hit: Hit::Object("btn-1".to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 60.0)),
-        visual: Visual::Button {
+        visual: Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
@@ -1495,7 +1495,7 @@ fn paint_button_hover_down_and_disabled_fills() {
     let item_btn_disabled = DrawItem {
         hit: Hit::Object("btn-dis".to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 200.0), vec2(200.0, 60.0)),
-        visual: Visual::Button {
+        visual: Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
@@ -1988,7 +1988,7 @@ fn paint_smoke_dimmed_item_does_not_panic() {
     let dimmed_item = DrawItem {
         hit: Hit::Object("btn-dimmed".to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 60.0)),
-        visual: Visual::Button {
+        visual: Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),
@@ -3211,7 +3211,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
         DrawItem {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 70.0), egui::vec2(200.0, 50.0)),
-            visual: Visual::Button {
+            visual: Visual::Button { fx: Default::default(), 
                 icon: None,
                 runs: Vec::new(),
                 auto_ink: Vec::new(),
@@ -6936,7 +6936,7 @@ fn course_with_master() -> Course {
     master.background = Some(Color("#123456".to_owned()));
     let mut shape = master.objects[0].clone();
     shape.id = "master-shape".to_owned();
-    shape.kind = coursecraft_course::ObjectKind::Shape {
+    shape.kind = coursecraft_course::ObjectKind::Shape { reflection: None, soft_edge: None, 
         shape: coursecraft_course::ShapeKind::Rectangle,
         fill: Color("#FF0000".to_owned()),
         fill_style: None,
@@ -11373,7 +11373,7 @@ fn m47_s2_paint_button_label_contrasts_with_fill_and_states() {
     let make_btn = |id: &str, fill: Color32, hover_fill: Option<Color32>| DrawItem {
         hit: Hit::Object(id.to_owned()),
         rect: Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 60.0)),
-        visual: Visual::Button {
+        visual: Visual::Button { fx: Default::default(), 
             icon: None,
             runs: Vec::new(),
             auto_ink: Vec::new(),

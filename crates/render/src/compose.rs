@@ -373,6 +373,37 @@ pub struct ResolvedFrame {
     pub seed: u64,
 }
 
+/// Soft edge and reflection of a shape or button, resolved from the model (slide pixels).
+///
+/// Pictures keep theirs on [`Visual::Image`]; this is the same pair for the fill of shapes and
+/// buttons. It is also where further per-object effects (3-D) go.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ObjectFx {
+    /// Mirrored, fading copy below the object (capped on load).
+    pub reflection: Option<coursecraft_course::Reflection>,
+    /// Feather width at the object's edge in slide pixels.
+    pub soft_edge: Option<f32>,
+}
+
+impl ObjectFx {
+    /// Resolve the model values, dropping non-positive soft edges.
+    #[must_use]
+    pub fn new(reflection: Option<&coursecraft_course::Reflection>, soft_edge: Option<f32>) -> Self {
+        Self {
+            reflection: reflection.map(coursecraft_course::Reflection::sanitised),
+            soft_edge: soft_edge
+                .map(coursecraft_course::clamp_soft_edge)
+                .filter(|w| *w > 0.0),
+        }
+    }
+
+    /// Whether neither effect is set.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        self.reflection.is_none() && self.soft_edge.is_none()
+    }
+}
+
 /// Resolved presentation of a slide item.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Visual {
@@ -403,6 +434,8 @@ pub enum Visual {
         disabled: bool,
         /// An icon drawn with the label or alone (`ButtonIcon`).
         icon: Option<crate::button_icon::ButtonIconVisual>,
+        /// Soft edge and reflection of the fill.
+        fx: ObjectFx,
     },
     Shape {
         shape: ShapeKind,
@@ -415,6 +448,8 @@ pub enum Visual {
         down_fill: Option<egui::Color32>,
         down_has_fill_style: bool,
         disabled: bool,
+        /// Soft edge and reflection of the fill.
+        fx: ObjectFx,
     },
     Image {
         src: String,
@@ -2275,6 +2310,8 @@ fn compose_object_opts(
             fill_style,
             style,
             icon,
+            reflection,
+            soft_edge,
         } => {
             let state_fill = state_overrides.fill.and_then(parse_color);
             let resolved_label = state_overrides
@@ -2311,6 +2348,7 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
+                fx: ObjectFx::new(reflection.as_ref(), *soft_edge),
                 // States restyle the label and fill only; the icon keeps its colour.
                 icon: icon
                     .as_ref()
@@ -2334,6 +2372,8 @@ fn compose_object_opts(
             outline,
             text,
             adjust,
+            reflection,
+            soft_edge,
         } => {
             let state_fill = state_overrides.fill.and_then(parse_color);
             let resolved_fill =
@@ -2368,6 +2408,7 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
+                fx: ObjectFx::new(reflection.as_ref(), *soft_edge),
             }
         }
         ObjectKind::Path { path } => {
@@ -2927,7 +2968,7 @@ fn compose_state_extra(
                 theme,
                 (default_txt_color, default_btn_color),
             );
-            Visual::Shape {
+            Visual::Shape { fx: Default::default(), 
                 shape: *shape,
                 adjust: adjust.clone(),
                 fill: resolved_fill,
@@ -4726,7 +4767,7 @@ fn compose_inner(
             let pill = DrawItem {
                 hit: Hit::None,
                 rect: label.rect.expand2(LABEL_PAD),
-                visual: Visual::Shape {
+                visual: Visual::Shape { fx: Default::default(), 
                     shape: coursecraft_course::ShapeKind::RoundedRectangle,
                     adjust: Vec::new(),
                     fill: egui::Color32::from_rgba_unmultiplied(255, 255, 255, 217),
@@ -5279,7 +5320,7 @@ fn background_item_with_master(
         &mut items,
         Hit::None,
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(slide_w, slide_h)),
-        Visual::Shape {
+        Visual::Shape { fx: Default::default(), 
             shape: coursecraft_course::ShapeKind::Rectangle,
             adjust: Vec::new(),
             fill: egui::Color32::TRANSPARENT,

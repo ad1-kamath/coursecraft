@@ -1004,6 +1004,8 @@ mod m77_question_layout_tests;
 #[cfg(test)]
 mod m83_frame_tests;
 #[cfg(test)]
+mod m88_shape_effects_tests;
+#[cfg(test)]
 mod m83_picture_effects_tests;
 #[cfg(test)]
 mod m83_picture_style_tests;

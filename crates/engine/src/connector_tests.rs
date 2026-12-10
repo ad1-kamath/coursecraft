@@ -608,7 +608,7 @@ fn big_slide_reroutes_quickly() {
             id: format!("object{index}"),
             name: String::new(),
             kind: if target {
-                ObjectKind::Shape {
+                ObjectKind::Shape { reflection: None, soft_edge: None, 
                     shape: ShapeKind::Rectangle,
                     fill: Color("#D9D9D9".into()),
                     fill_style: None,

@@ -1161,7 +1161,7 @@ pub(crate) fn process_shape(
                 button_set: None,
                 id: shape_id,
                 name: shape_name,
-                kind: ObjectKind::Shape {
+                kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
                     shape: sk,
                     fill,
                     fill_style: shape_info.fill_style.clone(),
@@ -1275,7 +1275,7 @@ pub(crate) fn process_shape(
                     button_set: None,
                     id: shape_id,
                     name: shape_name,
-                    kind: ObjectKind::Shape {
+                    kind: ObjectKind::Shape { reflection: None, soft_edge: None, 
                         shape: sk,
                         fill,
                         fill_style: shape_info.fill_style.clone(),

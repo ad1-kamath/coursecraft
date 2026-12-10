@@ -350,7 +350,7 @@ fn m49_s2_group_fade_cache_updates_when_child_visual_changes() {
         let make = |id: &str, x: f32| crate::compose::DrawItem {
             hit: Hit::Object(id.into()),
             rect: egui::Rect::from_min_size(egui::pos2(x, 100.0), egui::vec2(100.0, 100.0)),
-            visual: crate::compose::Visual::Shape {
+            visual: crate::compose::Visual::Shape { fx: Default::default(), 
                 shape: coursecraft_course::ShapeKind::Rectangle,
                 adjust: Vec::new(),
                 fill,

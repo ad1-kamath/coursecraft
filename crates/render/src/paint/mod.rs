@@ -38,7 +38,9 @@ use effects::{
     paint_shape_outline_effect, paint_text_effect,
 };
 pub(crate) use shapes::image_target_px;
-use shapes::{paint_gradient_fill, paint_path, paint_path_silhouette, paint_picture_fill};
+use shapes::{
+    paint_gradient_fill, paint_path, paint_path_silhouette, paint_picture_fill, paint_shape_fx,
+};
 
 const DIM_FACTOR: f32 = 0.35;
 pub const DEFAULT_BACKGROUND_COLOR: egui::Color32 = egui::Color32::WHITE;
@@ -390,6 +392,20 @@ fn effect_margin(item: &DrawItem, scale: f32) -> f32 {
     let reflection = match &item.visual {
         Visual::Image {
             reflection: Some(r),
+            ..
+        }
+        | Visual::Shape {
+            fx: crate::compose::ObjectFx {
+                reflection: Some(r),
+                ..
+            },
+            ..
+        }
+        | Visual::Button {
+            fx: crate::compose::ObjectFx {
+                reflection: Some(r),
+                ..
+            },
             ..
         } => (r.gap + r.size * item.rect.height()).max(0.0) * scale,
         _ => 0.0,
@@ -1208,6 +1224,7 @@ fn paint_single_item(
             down_has_fill_style,
             disabled,
             icon: button_icon,
+            fx: object_fx,
         } => {
             let (effective_fill, solid_override) = resolve_pointer_fill(
                 *fill,
@@ -1226,6 +1243,13 @@ fn paint_single_item(
             let label_rect = icon_layout.and_then(|l| l.label).unwrap_or(screen_rect);
             let show_label = icon_layout.is_none_or(|l| l.label.is_some());
             let (button_kind, button_adjust) = button_shape(screen_rect, scale);
+            let fill_fx = picture_fx::fx_for(
+                object_fx.soft_edge,
+                object_fx.reflection.as_ref(),
+                scale,
+                screen_rect.size(),
+            );
+            let fill_fx = fill_fx.is_active().then_some(fill_fx);
             let has_fill = (!solid_override && fill_style.is_some()) || effective_fill.a() > 0;
             if has_fill {
                 if let Some(shadow) = &item.shadow {
@@ -1283,7 +1307,7 @@ fn paint_single_item(
                             op,
                             &mut media,
                             None,
-                            None,
+                            fill_fx.as_ref(),
                         );
                     }
                     Some(style) => {
@@ -1295,6 +1319,7 @@ fn paint_single_item(
                             style,
                             item.dimmed,
                             op,
+                            fill_fx.as_ref(),
                         );
                         drawn = true;
                     }
@@ -1302,8 +1327,19 @@ fn paint_single_item(
                 }
             }
             if !drawn {
-                let radius = (6.0 * scale).clamp(0.0, 255.0).round() as u8;
-                item_painter.rect_filled(screen_rect, CornerRadius::same(radius), fill_color);
+                if fill_fx.is_some() {
+                    paint_shape_fx(
+                        &item_painter,
+                        screen_rect,
+                        button_kind,
+                        &button_adjust,
+                        fill_color,
+                        fill_fx.as_ref(),
+                    );
+                } else {
+                    let radius = (6.0 * scale).clamp(0.0, 255.0).round() as u8;
+                    item_painter.rect_filled(screen_rect, CornerRadius::same(radius), fill_color);
+                }
             }
 
             if text_style.is_some() || !state_runs.is_empty() {
@@ -1411,6 +1447,7 @@ fn paint_single_item(
             down_fill,
             down_has_fill_style,
             disabled,
+            fx: object_fx,
         } => {
             let (effective_fill, solid_override) = resolve_pointer_fill(
                 *fill,
@@ -1422,6 +1459,13 @@ fn paint_single_item(
                 is_pressed,
                 false,
             );
+            let fill_fx = picture_fx::fx_for(
+                object_fx.soft_edge,
+                object_fx.reflection.as_ref(),
+                scale,
+                screen_rect.size(),
+            );
+            let fill_fx = fill_fx.is_active().then_some(fill_fx);
             let has_fill = (!solid_override && fill_style.is_some()) || effective_fill.a() > 0;
             let visible_outline = outline
                 .as_ref()
@@ -1514,7 +1558,7 @@ fn paint_single_item(
                             op,
                             &mut media,
                             None,
-                            None,
+                            fill_fx.as_ref(),
                         );
                     }
                     Some(style) => {
@@ -1526,6 +1570,7 @@ fn paint_single_item(
                             style,
                             item.dimmed,
                             op,
+                            fill_fx.as_ref(),
                         );
                         drawn = true;
                     }
@@ -1533,7 +1578,14 @@ fn paint_single_item(
                 }
             }
             if !drawn {
-                paint_shape(&item_painter, screen_rect, *shape, adjust, fill_color);
+                paint_shape_fx(
+                    &item_painter,
+                    screen_rect,
+                    *shape,
+                    adjust,
+                    fill_color,
+                    fill_fx.as_ref(),
+                );
             }
             if let Some(outline) = outline {
                 let resolved = ResolvedOutline {
