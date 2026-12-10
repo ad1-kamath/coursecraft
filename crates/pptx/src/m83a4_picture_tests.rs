@@ -477,3 +477,63 @@ fn shape_soft_edge_and_reflection_import_and_cap_hostile_values() {
     assert!((r.blur - MAX_REFLECTION_BLUR).abs() < 1e-4);
     assert_eq!(effects(2), (None, None));
 }
+
+/// M88 T5: `a:scene3d` camera rotation and `a:sp3d` extrusion and bevel map best effort on
+/// pictures and shapes, clamped; an empty 3-D element keeps its report row.
+#[test]
+fn scene3d_and_sp3d_map_to_effect_3d_on_shapes_and_pictures() {
+    let three_d = r#"<a:scene3d><a:camera prst="perspectiveFront"><a:rot lat="1200000" lon="21000000" rev="0"/></a:camera></a:scene3d>
+<a:sp3d extrusionH="635000"><a:bevelT w="127000" h="63500" prst="angle"/><a:extrusionClr><a:srgbClr val="ff8800"/></a:extrusionClr></a:sp3d>"#;
+    let shape = format!(
+        r#"<p:sp>
+  <p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+  <p:spPr>
+    <a:xfrm><a:off x="914400" y="914400"/><a:ext cx="1828800" cy="914400"/></a:xfrm>
+    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+    <a:solidFill><a:srgbClr val="336699"/></a:solidFill>
+    {three_d}
+  </p:spPr>
+</p:sp>"#
+    );
+    let pic = pic_xml(3, "", three_d);
+    let slide = slide_with_pics(&format!("{shape}{pic}"));
+    let bytes = build_pptx(
+        &[&slide],
+        &[
+            (
+                "ppt/slides/_rels/slide1.xml.rels",
+                pic_rels(false).as_bytes(),
+            ),
+            ("ppt/media/pic.png", TINY_PNG),
+        ],
+    );
+    let imported = import_pptx(&bytes, "3D map").unwrap();
+    assert_no_validation_errors(&imported.course);
+    let objects = &imported.course.scenes[0].slides[0].objects;
+    assert_eq!(objects.len(), 2);
+    for object in objects {
+        let (ObjectKind::Shape { effect_3d, .. } | ObjectKind::Image { effect_3d, .. }) =
+            &object.kind
+        else {
+            panic!("shape or image");
+        };
+        let e = effect_3d.as_ref().expect("effect imported");
+        assert!((e.rot_x - 20.0).abs() < 1e-3, "{}", e.rot_x);
+        // 350 degrees folds to -10.
+        assert!((e.rot_y + 10.0).abs() < 1e-3, "{}", e.rot_y);
+        assert!(e.perspective > 0.0 && e.depth > 0.0);
+        assert_eq!(
+            e.depth_color.as_ref().map(|c| c.0.as_str()),
+            Some("#FF8800")
+        );
+        assert!(e.bevel.is_some());
+    }
+    assert!(
+        imported
+            .report
+            .items
+            .iter()
+            .all(|i| i.kind != SkipKind::Picture3dEffect),
+        "a mapped effect is not reported as left out"
+    );
+}

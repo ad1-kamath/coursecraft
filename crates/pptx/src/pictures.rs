@@ -263,6 +263,59 @@ pub(crate) fn extract_picture_effects(
     (soft_edge, reflection)
 }
 
+/// Best-effort `a:scene3d` (camera rotation) and `a:sp3d` (extrusion, bevel) of a picture or
+/// shape. Lighting, materials and the bevel's bottom face are not mapped. `None` when nothing
+/// usable is there.
+pub(crate) fn extract_effect_3d(
+    sp_pr: &XmlNode,
+    layout: SlideLayout,
+) -> Option<coursecraft_course::Effect3d> {
+    use coursecraft_course::{Bevel, BevelProfile, Color, Effect3d};
+    let mut effect = Effect3d::default();
+    let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
+    if let Some(camera) = sp_pr.child("scene3d").and_then(|s| s.child("camera")) {
+        // Angles are in 60000ths of a degree; fold into -180..180 first.
+        let degrees = |node: &XmlNode, name: &str| {
+            let raw = finite(attr_f64(node, name).unwrap_or(0.0)) / 60_000.0;
+            let folded = (raw + 180.0).rem_euclid(360.0) - 180.0;
+            folded as f32
+        };
+        if let Some(rot) = camera.child("rot") {
+            effect.rot_x = degrees(rot, "lat");
+            effect.rot_y = degrees(rot, "lon");
+        }
+        let preset = camera.attr("prst").unwrap_or("");
+        let flat_camera = ["orthographic", "isometric", "oblique"]
+            .iter()
+            .any(|p| preset.starts_with(p));
+        effect.perspective = if flat_camera { 0.0 } else { 35.0 };
+    }
+    if let Some(sp3d) = sp_pr.child("sp3d") {
+        let px = |v: f64| (finite(v) * layout.scale) as f32;
+        effect.depth = px(attr_f64(sp3d, "extrusionH").unwrap_or(0.0));
+        effect.depth_color = sp3d
+            .child("extrusionClr")
+            .and_then(|c| c.child("srgbClr"))
+            .and_then(|c| c.attr("val"))
+            .filter(|v| v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit()))
+            .map(|v| Color(format!("#{}", v.to_ascii_uppercase())));
+        if let Some(bevel) = sp3d.child("bevelT") {
+            let profile = match bevel.attr("prst").unwrap_or("circle") {
+                "angle" | "slope" | "coolSlant" => BevelProfile::Chamfer,
+                "hardEdge" | "divot" | "riblet" | "cross" | "artDeco" => BevelProfile::Step,
+                _ => BevelProfile::Round,
+            };
+            effect.bevel = Some(Bevel {
+                profile,
+                width: px(attr_f64(bevel, "w").unwrap_or(76_200.0)),
+                height: px(attr_f64(bevel, "h").unwrap_or(76_200.0)),
+            });
+        }
+    }
+    let effect = effect.sanitised();
+    (!effect.is_inert()).then_some(effect)
+}
+
 /// Process a `<p:pic>` picture element (or video/audio media picture).
 pub(crate) fn process_picture(
     pic: &XmlNode,
@@ -452,7 +505,8 @@ pub(crate) fn process_picture(
         return;
     };
 
-    if sp_pr.child("scene3d").is_some() || sp_pr.child("sp3d").is_some() {
+    let effect_3d = extract_effect_3d(sp_pr, *cx.layout);
+    if effect_3d.is_none() && (sp_pr.child("scene3d").is_some() || sp_pr.child("sp3d").is_some()) {
         cx.tracker
             .report_skip(SkipKind::Picture3dEffect, "3D picture effect left out");
     }
@@ -477,6 +531,7 @@ pub(crate) fn process_picture(
             adjust,
             reflection,
             soft_edge,
+            effect_3d,
             frame: None,
             src: safe_src,
             alt,

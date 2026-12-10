@@ -54,6 +54,8 @@ pub(crate) struct ExtractedShape {
     pub(crate) soft_edge: Option<f32>,
     /// `a:effectLst/a:reflection`.
     pub(crate) reflection: Option<coursecraft_course::Reflection>,
+    /// `a:scene3d` / `a:sp3d`, best effort.
+    pub(crate) effect_3d: Option<coursecraft_course::Effect3d>,
 }
 
 /// Extract notes body text from a notes slide XML document.
