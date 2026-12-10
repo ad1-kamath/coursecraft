@@ -2231,6 +2231,18 @@ pub(crate) fn marker_body_size(dot_scale: f32) -> f32 {
 /// A fill counts only from the first state of that name with no `fill_style`.
 /// The third value is true when any `down` state sets a `fill_style`. Other
 /// object kinds never use them, so they skip the scan.
+/// The outline a state shows: its own, none when it clears it, else the object's.
+fn resolve_outline_override(
+    state: NullableOverride<&coursecraft_course::Outline>,
+    base: Option<&coursecraft_course::Outline>,
+) -> Option<ResolvedOutline> {
+    match state {
+        NullableOverride::Set(o) => resolve_outline(o),
+        NullableOverride::Clear => None,
+        NullableOverride::Inherit => base.and_then(resolve_outline),
+    }
+}
+
 pub(crate) fn pointer_state_fills(
     object: &Object,
 ) -> (Option<egui::Color32>, Option<egui::Color32>, bool) {
@@ -2371,11 +2383,7 @@ fn compose_object_opts(
                 down_fill,
                 down_has_fill_style,
                 disabled,
-                outline: match state_overrides.outline {
-                    NullableOverride::Set(o) => resolve_outline(o),
-                    NullableOverride::Clear => None,
-                    NullableOverride::Inherit => outline.as_ref().and_then(resolve_outline),
-                },
+                outline: resolve_outline_override(state_overrides.outline, outline.as_ref()),
                 fx: ObjectFx::new(reflection.as_ref(), *soft_edge, effect_3d.as_ref()),
                 // States restyle the label, fill and border only; the icon keeps its colour.
                 icon: icon

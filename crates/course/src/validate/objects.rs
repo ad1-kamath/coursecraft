@@ -1798,11 +1798,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
         } => {
             check_picture_effects(cx, reflection.as_ref(), *soft_edge);
             check_effect_3d(cx, effect_3d.as_ref());
-            if let Some(outline) = outline {
-                cx.with_field("kind", |cx| {
-                    cx.with_field("outline", |cx| check_outline(cx, outline));
-                });
-            }
+            check_button_outline(cx, outline.as_ref());
             check_button_kind(course, cx, fill, fill_style.as_ref(), style.as_ref());
             check_button_icon(cx, &o.id, label, icon.as_ref());
         }
@@ -1824,6 +1820,14 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                 check_media_options(cx, *volume, trim.as_ref());
             }
         }
+    }
+}
+
+fn check_button_outline(cx: &mut Ctx<'_>, outline: Option<&crate::Outline>) {
+    if let Some(outline) = outline {
+        cx.with_field("kind", |cx| {
+            cx.with_field("outline", |cx| check_outline(cx, outline));
+        });
     }
 }
 

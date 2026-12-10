@@ -1015,7 +1015,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
 fn m66_format_inspector_shows_button_text_section_and_edits_insets() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 1500.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");

@@ -270,7 +270,12 @@ fn n94_button_format_controls_do_not_open_shape_style() {
     let border = all_items()
         .find(|item| item.id == "button_fmt.border")
         .expect("Button Border");
-    assert!(matches!(border.action, Action::NotYet(_)));
+    // Since M88 the border has its own menu and no longer opens the shape style panel.
+    assert!(!matches!(border.action, Action::NotYet(_)));
+    assert!(!matches!(
+        border.action,
+        Action::Ui(UiAction::FormatInspector)
+    ));
 }
 
 /// `N95`: controls that cannot work in Master View or Edit-State Mode are disabled there.
