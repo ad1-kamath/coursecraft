@@ -13629,7 +13629,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 245);
+    assert_eq!(reg.len(), 247);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -13717,6 +13717,8 @@ fn r5_01_registry_golden_lock() {
         ("feedback_layouts.reset", true, UndoScope::FullCourse, false),
         ("feedback_layouts.apply", true, UndoScope::FullCourse, false),
         ("master.add", true, UndoScope::FullCourse, false),
+        ("master.add_layout", true, UndoScope::FullCourse, false),
+        ("master.duplicate_layout", true, UndoScope::FullCourse, false),
         ("master.delete", true, UndoScope::FullCourse, false),
         ("master.update", true, UndoScope::FullCourse, false),
         ("master.delete_unused", true, UndoScope::FullCourse, false),
@@ -14152,10 +14154,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 34_499, "registry golden table byte length");
+    assert_eq!(table.len(), 34_746, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        2_587_649_695_084_819_412,
+        4_072_497_561_335_817_807,
         "registry golden table FNV-1a hash"
     );
 }

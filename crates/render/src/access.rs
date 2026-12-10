@@ -3366,13 +3366,12 @@ fn link_label(player: &Player<'_>, link: &Link) -> String {
 
 /// A master's text or image alternative, read before the slide's own content.
 fn push_master_nodes(player: &Player<'_>, slide: &Slide, nodes: &mut Vec<AccessNode>) {
-    let Some(master) = slide
-        .master
-        .as_deref()
-        .and_then(|id| player.course().master(id))
-    else {
-        return;
-    };
+    for master in player.course().slide_masters(slide) {
+        push_one_master_nodes(player, master, nodes);
+    }
+}
+
+fn push_one_master_nodes(player: &Player<'_>, master: &Slide, nodes: &mut Vec<AccessNode>) {
     for object in &master.objects {
         // Placeholders are authoring hints: never an accessibility node.
         if object.is_placeholder() || object.start_state() == "hidden" {

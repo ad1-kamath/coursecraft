@@ -724,24 +724,14 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
 
 // ---------------------------------------------------------------- masters
 
-pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
-    const C: &str = "master.add";
-    let was_valid = s.is_playable();
-    let id = fresh_id("master", s.course.all_slide_ids());
-    let title = text(
-        C,
-        opt(C, p, "title")?.unwrap_or_else(|| format!("Master {}", s.course.masters.len() + 1)),
-        "title",
-    )?;
-    if title.trim().is_empty() {
-        return Err(bad(C, "title is empty"));
-    }
-    s.course.masters.push(Slide {
+/// A new empty master record with `id` and `title`.
+fn blank_master(id: String, title: String, parent: Option<String>) -> Slide {
+    Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
         preserve: false,
         cursor: None,
-        id: id.clone(),
+        id,
         uid: String::new(),
         title,
         duration_ms: 5000,
@@ -756,42 +746,169 @@ pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
         question: None,
         draw: None,
         notes: String::new(),
-        master: None,
+        master: parent,
         revisit: RevisitMode::Auto,
         player: None,
-    });
+    }
+}
+
+pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.add";
+    let was_valid = s.is_playable();
+    let id = fresh_id("master", s.course.all_slide_ids());
+    let title = text(
+        C,
+        opt(C, p, "title")?.unwrap_or_else(|| format!("Master {}", s.course.masters.len() + 1)),
+        "title",
+    )?;
+    if title.trim().is_empty() {
+        return Err(bad(C, "title is empty"));
+    }
+    s.course.masters.push(blank_master(id.clone(), title, None));
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))
+}
+
+/// The top-level master `parent` that a layout may hang under: it must exist and have no
+/// `master` of its own (one level only).
+fn require_top_level_master(s: &Session, cmd: &str, parent: &str) -> Result<()> {
+    let master = s
+        .course
+        .master(parent)
+        .ok_or_else(|| EngineError::NotFound(format!("master {parent:?} does not exist")))?;
+    if master.master.is_some() {
+        return Err(bad(
+            cmd,
+            format!("master {parent:?} is itself a layout; a layout goes under a top-level master"),
+        ));
+    }
+    Ok(())
+}
+
+/// Add a layout under a top-level master: a master whose `master` names it, inheriting
+/// nothing else, in one undo step. `id` is optional (a fresh one otherwise); `title`
+/// defaults to "Layout N".
+pub(super) fn master_add_layout(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.add_layout";
+    let was_valid = s.is_playable();
+    let parent: String = req(C, p, "master")?;
+    require_top_level_master(s, C, &parent)?;
+    let given: Option<String> = opt(C, p, "id")?;
+    let id = match given {
+        Some(id) => {
+            validate_id(C, &id)?;
+            if s.course.all_slide_ids().any(|taken| taken == id) {
+                return Err(bad(C, format!("id {id:?} is already used by a slide or master")));
+            }
+            id
+        }
+        None => fresh_id("layout", s.course.all_slide_ids()),
+    };
+    let count = s.course.layouts_of(&parent).count();
+    let title = text(
+        C,
+        opt(C, p, "title")?.unwrap_or_else(|| format!("Layout {}", count.saturating_add(1))),
+        "title",
+    )?;
+    if title.trim().is_empty() {
+        return Err(bad(C, "title is empty"));
+    }
+    // Keep a layout next to its siblings: right after the last master of the family.
+    let at = s
+        .course
+        .masters
+        .iter()
+        .rposition(|m| m.id == parent || m.master.as_deref() == Some(parent.as_str()))
+        .map_or(s.course.masters.len(), |i| i.saturating_add(1));
+    s.course
+        .masters
+        .insert(at, blank_master(id.clone(), title, Some(parent)));
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": id }))
+}
+
+/// Copy a layout (objects, groups, triggers, background) under the same parent, in one
+/// undo step; returns `{id}`. The copy's objects get fresh ids, like a duplicated slide.
+pub(super) fn master_duplicate_layout(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.duplicate_layout";
+    let was_valid = s.is_playable();
+    let layout: String = req(C, p, "layout")?;
+    let source = s
+        .course
+        .master(&layout)
+        .cloned()
+        .ok_or_else(|| EngineError::NotFound(format!("master {layout:?} does not exist")))?;
+    if s.course.layout_parent(&source).is_none() {
+        return Err(bad(C, format!("master {layout:?} is not a layout")));
+    }
+    let title: Option<String> = opt(C, p, "title")?;
+    let title = match title {
+        Some(t) => text(C, t, "title")?,
+        None => format!("{} copy", source.title),
+    };
+    if title.trim().is_empty() {
+        return Err(bad(C, "title is empty"));
+    }
+    let mut copy = copy_slide(&s.course, source, &layout, false).slide;
+    copy.id = fresh_id("layout", s.course.all_slide_ids());
+    copy.title = title;
+    copy.preserve = false;
+    let new_id = copy.id.clone();
+    let at = s
+        .course
+        .masters
+        .iter()
+        .position(|m| m.id == layout)
+        .map_or(s.course.masters.len(), |i| i.saturating_add(1));
+    s.course.masters.insert(at, copy);
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": new_id }))
 }
 
 pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "master.delete";
     let was_valid = s.is_playable();
     let id: String = req(C, p, "master")?;
-    let pos = s
-        .course
-        .masters
-        .iter()
-        .position(|master| master.id == id)
-        .ok_or_else(|| EngineError::NotFound(format!("master {id:?} does not exist")))?;
-    s.course.masters.remove(pos);
+    if s.course.master(&id).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "master {id:?} does not exist"
+        )));
+    }
+    // A master takes its layouts (and anything chained below them) with it.
+    let mut gone: BTreeSet<String> = BTreeSet::from([id.clone()]);
+    loop {
+        let before = gone.len();
+        let more: Vec<String> = s
+            .course
+            .masters
+            .iter()
+            .filter(|m| m.master.as_deref().is_some_and(|p| gone.contains(p)))
+            .map(|m| m.id.clone())
+            .collect();
+        gone.extend(more);
+        if gone.len() == before {
+            break;
+        }
+    }
+    s.course.masters.retain(|m| !gone.contains(&m.id));
+    let uses_gone = |slide: &Slide| slide.master.as_deref().is_some_and(|m| gone.contains(m));
     for scene in &mut s.course.scenes {
         for slide in &mut scene.slides {
-            if slide.master.as_deref() == Some(id.as_str()) {
+            if uses_gone(slide) {
                 slide.master = None;
                 slide.hide_master_graphics = false;
             }
         }
     }
     for template in &mut s.course.templates {
-        if template.master.as_deref() == Some(id.as_str()) {
+        if uses_gone(template) {
             template.master = None;
             template.hide_master_graphics = false;
         }
     }
     for bank in &mut s.course.banks {
         for slide in &mut bank.slides {
-            if slide.master.as_deref() == Some(id.as_str()) {
+            if uses_gone(slide) {
                 slide.master = None;
                 slide.hide_master_graphics = false;
             }
@@ -806,19 +923,42 @@ pub(super) fn master_update(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let mid: String = req(C, p, "master")?;
     let map = obj(C, p)?;
+    let hide = match map.get("hide_master_graphics") {
+        None => None,
+        Some(Json::Bool(value)) => Some(*value),
+        Some(_) => return Err(bad(C, "`hide_master_graphics` must be a bool")),
+    };
     let preserve = match map.get("preserve") {
-        Some(Json::Bool(value)) => *value,
+        Some(Json::Bool(value)) => Some(*value),
+        None if hide.is_some() => None,
         _ => return Err(bad(C, "`preserve` (bool) is required")),
     };
+    let is_layout = s
+        .course
+        .master(&mid)
+        .ok_or_else(|| EngineError::NotFound(format!("master {mid:?} does not exist")))
+        .map(|m| s.course.layout_parent(m).is_some())?;
+    if hide.is_some() && !is_layout {
+        return Err(bad(
+            C,
+            "`hide_master_graphics` applies to a layout: it hides the parent master's objects",
+        ));
+    }
     let master = s
         .course
         .masters
         .iter_mut()
         .find(|master| master.id == mid)
         .ok_or_else(|| EngineError::NotFound(format!("master {mid:?} does not exist")))?;
-    master.preserve = preserve;
+    if let Some(preserve) = preserve {
+        master.preserve = preserve;
+    }
+    if let Some(hide) = hide {
+        master.hide_master_graphics = hide;
+    }
+    let (preserve, hide) = (master.preserve, master.hide_master_graphics);
     keep_valid(s, was_valid)?;
-    Ok(json!({ "master": mid, "preserve": preserve }))
+    Ok(json!({ "master": mid, "preserve": preserve, "hide_master_graphics": hide }))
 }
 
 /// Remove every master that no slide, bank slide, template or other master uses,
@@ -1136,15 +1276,19 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             .ok_or_else(|| EngineError::Invalid(format!("slide {sid:?} has no master")))?;
         (master_id, slide.title.clone())
     };
-    let master = s
+    if s.course.master(&master_id).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "master {master_id:?} does not exist"
+        )));
+    }
+    // The slide's layout first, then its parent master when the layout has no object
+    // with that id.
+    let placeholder = s
         .course
-        .master(&master_id)
-        .cloned()
-        .ok_or_else(|| EngineError::NotFound(format!("master {master_id:?} does not exist")))?;
-    let placeholder = master
-        .objects
-        .iter()
-        .find(|object| object.id == phid)
+        .master_chain(&master_id)
+        .into_iter()
+        .rev()
+        .find_map(|m| m.objects.iter().find(|object| object.id == phid))
         .cloned()
         .ok_or_else(|| {
             EngineError::NotFound(format!("object {phid:?} is not on master {master_id:?}"))
@@ -1648,11 +1792,19 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
             .clone()
             .ok_or_else(|| EngineError::Invalid(format!("slide {sid:?} has no master")))?
     };
-    let master = s
+    if s.course.master(&master_id).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "master {master_id:?} does not exist"
+        )));
+    }
+    // Layout first, then its parent master.
+    let chain: Vec<Slide> = s
         .course
-        .master(&master_id)
+        .master_chain(&master_id)
+        .into_iter()
+        .rev()
         .cloned()
-        .ok_or_else(|| EngineError::NotFound(format!("master {master_id:?} does not exist")))?;
+        .collect();
     let slide = slide_mut(s, &sid)?;
     slide.background = None;
     slide.background_fill = None;
@@ -1662,7 +1814,9 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
     slide.hide_master_graphics = false;
     let mut reset = 0usize;
     for object in &mut slide.objects {
-        if let Some(master_object) = master.objects.iter().find(|m| m.id == object.id)
+        if let Some(master_object) = chain
+            .iter()
+            .find_map(|m| m.objects.iter().find(|m| m.id == object.id))
             && reset_object_to_master(object, master_object)
         {
             reset = reset.saturating_add(1);

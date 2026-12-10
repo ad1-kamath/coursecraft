@@ -3810,14 +3810,36 @@ fn push_master_items(
     let master_id = master_override.unwrap_or(slide.master.as_deref());
     // A slide that hides its master's graphics draws none of the master's
     // objects (its background still applies; see `background_item`). A preview
-    // override naming a different master still shows that master.
-    if slide.hide_master_graphics && slide.master.is_some() && master_id == slide.master.as_deref()
-    {
-        return;
+    // override naming a different master still shows that master. A layout and its
+    // parent draw bottom first; a layout that hides master graphics drops its parent.
+    let hide = slide.hide_master_graphics
+        && slide.master.is_some()
+        && master_id == slide.master.as_deref();
+    for master in course.slide_masters_with(master_id, hide) {
+        push_one_master_items(
+            course,
+            player,
+            master,
+            theme,
+            authoring,
+            dimmed,
+            items,
+            filled.as_deref_mut(),
+        );
     }
-    let Some(master) = master_id.and_then(|id| course.master(id)) else {
-        return;
-    };
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_one_master_items(
+    course: &Course,
+    player: Option<&Player<'_>>,
+    master: &Slide,
+    theme: Option<&coursecraft_course::Theme>,
+    authoring: bool,
+    dimmed: bool,
+    items: &mut Vec<DrawItem>,
+    mut filled: Option<&mut Vec<std::ops::Range<usize>>>,
+) {
     if authoring {
         for obj in &master.objects {
             // Placeholders are authoring hints drawn by the editor canvas only:
@@ -5287,8 +5309,10 @@ pub fn slide_background_with_override<'a>(
         .as_ref()
         .or_else(|| {
             master_id
-                .and_then(|id| course.master(id))
-                .and_then(|master| master.background.as_ref())
+                .map_or_else(Vec::new, |id| course.master_chain(id))
+                .into_iter()
+                .rev()
+                .find_map(|master| master.background.as_ref())
         })
         .unwrap_or_else(|| ov.theme.map_or(&course.theme.background, |t| &t.background))
 }

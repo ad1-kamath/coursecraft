@@ -406,6 +406,89 @@ impl Course {
         self.masters.iter().find(|s| s.id == id)
     }
 
+    /// The parent master of `master` when it is a valid slide layout: its `master` names a
+    /// top-level master (one with no `master` of its own) that is not itself. One level only:
+    /// a missing parent, a deeper chain or a cycle gives `None` (validation warns), so
+    /// resolution follows at most one step and a hostile file cannot loop.
+    #[must_use]
+    pub fn layout_parent(&self, master: &Slide) -> Option<&Slide> {
+        let parent = self.master(master.master.as_deref()?)?;
+        (parent.id != master.id && parent.master.is_none()).then_some(parent)
+    }
+
+    /// Whether `id` names a valid slide layout (see [`Course::layout_parent`]).
+    #[must_use]
+    pub fn is_layout(&self, id: &str) -> bool {
+        self.master(id)
+            .is_some_and(|m| self.layout_parent(m).is_some())
+    }
+
+    /// The valid layouts under top-level master `parent_id`, in `masters` order.
+    pub fn layouts_of<'a>(&'a self, parent_id: &'a str) -> impl Iterator<Item = &'a Slide> + 'a {
+        self.masters
+            .iter()
+            .filter(move |m| m.master.as_deref() == Some(parent_id) && m.id != parent_id)
+            .filter(move |m| self.layout_parent(m).is_some())
+    }
+
+    /// The masters a slide that names `master_id` inherits, bottom first: the parent master
+    /// then the layout, or just the master. Empty when it names none or a missing one.
+    #[must_use]
+    pub fn master_chain(&self, master_id: &str) -> Vec<&Slide> {
+        let Some(m) = self.master(master_id) else {
+            return Vec::new();
+        };
+        match self.layout_parent(m) {
+            Some(parent) => vec![parent, m],
+            None => vec![m],
+        }
+    }
+
+    /// Every master a slide inherits, bottom first (parent, then layout; or the one master),
+    /// each with whether its graphics are hidden on this slide: the slide's own
+    /// `hide_master_graphics` hides all, a layout's hides its parent's. Hidden masters still
+    /// contribute the triggers that name none of their objects (see
+    /// [`Slide::master_triggers_kept`]).
+    #[must_use]
+    pub fn master_layers<'a>(&'a self, slide: &Slide) -> Vec<(&'a Slide, bool)> {
+        let chain = slide
+            .master
+            .as_deref()
+            .map_or_else(Vec::new, |id| self.master_chain(id));
+        let layout_hides = chain.len() == 2 && chain[1].hide_master_graphics;
+        let last = chain.len().saturating_sub(1);
+        chain
+            .into_iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let hidden = slide.hide_master_graphics || (layout_hides && i < last);
+                (m, hidden)
+            })
+            .collect()
+    }
+
+    /// The masters that draw and play under a slide, bottom first (see
+    /// [`Course::master_chain`]), with the slide's own hide flag applied.
+    #[must_use]
+    pub fn slide_masters(&self, slide: &Slide) -> Vec<&Slide> {
+        self.slide_masters_with(slide.master.as_deref(), slide.hide_master_graphics)
+    }
+
+    /// [`Course::slide_masters`] with `master_id` standing in for the slide's master and
+    /// `hide` for its `hide_master_graphics`. `hide` hides every master's objects; a layout
+    /// that hides master graphics hides its parent's.
+    #[must_use]
+    pub fn slide_masters_with(&self, master_id: Option<&str>, hide: bool) -> Vec<&Slide> {
+        if hide {
+            return Vec::new();
+        }
+        let mut chain = master_id.map_or_else(Vec::new, |id| self.master_chain(id));
+        if chain.len() == 2 && chain[1].hide_master_graphics {
+            chain.remove(0);
+        }
+        chain
+    }
+
     /// Whether any slide-like record names master `id` in its `master` field:
     /// a scene slide, a bank slide, a template, or another master. Used to tell
     /// unused masters from used ones (`master.delete_unused`).
@@ -568,8 +651,10 @@ impl Course {
                 slide
                     .master
                     .as_deref()
-                    .and_then(|id| self.master(id))
-                    .and_then(|master| master.background.as_ref())
+                    .map_or_else(Vec::new, |id| self.master_chain(id))
+                    .into_iter()
+                    .rev()
+                    .find_map(|master| master.background.as_ref())
             })
             .unwrap_or(&self.theme.background)
     }
@@ -596,9 +681,20 @@ impl Course {
         if slide.background.is_some() {
             return None;
         }
-        master
-            .and_then(|id| self.master(id))
-            .and_then(|m| m.background_fill.as_ref())
+        // Layout, then its parent: a fill wins, and a colour at a level hides the fills below.
+        for m in master
+            .map_or_else(Vec::new, |id| self.master_chain(id))
+            .into_iter()
+            .rev()
+        {
+            if let Some(fill) = m.background_fill.as_ref() {
+                return Some(fill);
+            }
+            if m.background.is_some() {
+                return None;
+            }
+        }
+        None
     }
 
     #[must_use]
@@ -676,14 +772,16 @@ impl Course {
     /// graphics, none that name the master's objects or groups.
     #[must_use]
     pub fn kept_master_triggers<'a>(&'a self, slide: &'a Slide) -> Vec<&'a Trigger> {
-        let Some(master) = slide.master.as_deref().and_then(|id| self.master(id)) else {
-            return Vec::new();
-        };
-        master
-            .master_triggers_kept_on_slide(slide)
-            .into_iter()
-            .filter_map(|i| master.triggers.get(i))
-            .collect()
+        let mut out = Vec::new();
+        for (master, hidden) in self.master_layers(slide) {
+            out.extend(
+                master
+                    .master_triggers_kept(&slide.id, hidden)
+                    .into_iter()
+                    .filter_map(|i| master.triggers.get(i)),
+            );
+        }
+        out
     }
 
     /// Whether an enabled `submit_results` trigger plays on `slide`: its own, a layer's,

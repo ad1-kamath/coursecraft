@@ -603,6 +603,28 @@ static REGISTRY: &[Command] = &[
         run: slide::master_add,
     },
     Command {
+        id: "master.add_layout",
+        label: "New slide layout",
+        menu: "",
+        shortcut: None,
+        params: r#"{"master": id, "title"?: string, "id"?: id}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: slide::master_add_layout,
+    },
+    Command {
+        id: "master.duplicate_layout",
+        label: "Duplicate slide layout",
+        menu: "",
+        shortcut: None,
+        params: r#"{"layout": id, "title"?: string}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: slide::master_duplicate_layout,
+    },
+    Command {
         id: "master.delete",
         label: "Delete master",
         menu: "",
@@ -618,7 +640,7 @@ static REGISTRY: &[Command] = &[
         label: "Update master",
         menu: "",
         shortcut: None,
-        params: r#"{"master": id, "preserve": bool}"#,
+        params: r#"{"master": id, "preserve"?: bool, "hide_master_graphics"?: bool}"#,
         mutates: true,
         scope: UndoScope::FullCourse,
         slide_validation: false,
@@ -2818,23 +2840,40 @@ pub(super) fn fresh_id<'a>(prefix: &str, taken: impl Iterator<Item = &'a str>) -
 pub(super) fn master_link_ids(course: &Course, sid: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut add = |slide: &Slide| out.extend(slide.local_ids().map(str::to_owned));
-    if course.master(sid).is_some() {
+    if let Some(master) = course.master(sid) {
+        // A layout and its parent draw and play together, so they share ids with each
+        // other and with every slide using either.
+        let mut users: Vec<&str> = vec![sid];
+        match course.layout_parent(master) {
+            Some(parent) => add(parent),
+            None => {
+                for layout in course.layouts_of(sid) {
+                    users.push(layout.id.as_str());
+                    add(layout);
+                }
+            }
+        }
         for slide in course
             .scenes
             .iter()
             .flat_map(|sc| sc.slides.iter())
             .chain(course.banks.iter().flat_map(|b| b.slides.iter()))
-            .filter(|sl| sl.master.as_deref() == Some(sid))
+            .filter(|sl| {
+                sl.master
+                    .as_deref()
+                    .is_some_and(|m| users.iter().any(|u| *u == m))
+            })
         {
             add(slide);
         }
-    } else if let Some(master) = course
+    } else if let Some(master_id) = course
         .slide(sid)
         .and_then(|sl| sl.master.as_deref())
         .or_else(|| course.bank_slide(sid).and_then(|sl| sl.master.as_deref()))
-        .and_then(|id| course.master(id))
     {
-        add(master);
+        for master in course.master_chain(master_id) {
+            add(master);
+        }
     }
     out
 }

@@ -2168,17 +2168,14 @@ fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
         }
         return true;
     }
-    let master = if slide.hide_master_graphics {
-        None
-    } else {
-        slide
-            .master
-            .as_deref()
-            .and_then(|mid| player.course().master(mid))
-    };
+    let masters = player.course().slide_masters(slide);
     let (obj, on_base) = if let Some((obj, layer_id)) = slide.object(id) {
         (obj, layer_id.is_none())
-    } else if let Some(obj) = master.and_then(|m| m.objects.iter().find(|o| o.id == id)) {
+    } else if let Some(obj) = masters
+        .iter()
+        .rev()
+        .find_map(|m| m.objects.iter().find(|o| o.id == id))
+    {
         (obj, true)
     } else {
         return false;
@@ -2211,7 +2208,7 @@ fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
                 .layer(lid)
                 .is_some_and(|l| has_click_trigger(&l.triggers, id))
         })
-        || master.is_some_and(|m| has_click_trigger(&m.triggers, id))
+        || masters.iter().any(|m| has_click_trigger(&m.triggers, id))
 }
 
 fn hover_cursor_icon(

@@ -885,43 +885,37 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
         return;
     }
     let check = |cx: &mut Ctx<'_>, slide: &Slide| {
-        if only.is_some_and(|id| slide.id != id && slide.master.as_deref() != Some(id)) {
-            return;
-        }
         // A slide that hides its master's graphics never takes the master's
-        // video, so its cues cannot run past that slide's timeline.
-        if slide.hide_master_graphics {
+        // video, so its cues cannot run past that slide's timeline; a layout that
+        // hides graphics drops its parent's the same way.
+        let masters = course.slide_masters(slide);
+        if only.is_some_and(|id| slide.id != id && !masters.iter().any(|m| m.id == id)) {
             return;
         }
-        let Some(master) = slide
-            .master
-            .as_deref()
-            .and_then(|id| course.masters.iter().find(|m| m.id == id))
-        else {
-            return;
-        };
-        let moving = master.master_playing_objects();
-        for o in master
-            .objects
-            .iter()
-            .filter(|o| moving.contains(o.id.as_str()))
-        {
-            let crate::ObjectKind::Video { cues, .. } = &o.kind else {
-                continue;
-            };
-            if let Some(cue) = cues
+        for master in masters {
+            let moving = master.master_playing_objects();
+            for o in master
+                .objects
                 .iter()
-                .find(|c| c.at_ms.is_finite() && c.at_ms > f64::from(slide.duration_ms))
+                .filter(|o| moving.contains(o.id.as_str()))
             {
-                cx.err_at(
-                    "master",
-                    format!(
-                        "master {:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {:?} that uses the master; lengthen the slide or move the cue",
-                        master.id, o.id, cue.id, cue.at_ms, slide.duration_ms, slide.id
-                    ),
-                );
-                if cx.should_stop() {
-                    return;
+                let crate::ObjectKind::Video { cues, .. } = &o.kind else {
+                    continue;
+                };
+                if let Some(cue) = cues
+                    .iter()
+                    .find(|c| c.at_ms.is_finite() && c.at_ms > f64::from(slide.duration_ms))
+                {
+                    cx.err_at(
+                        "master",
+                        format!(
+                            "master {:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {:?} that uses the master; lengthen the slide or move the cue",
+                            master.id, o.id, cue.id, cue.at_ms, slide.duration_ms, slide.id
+                        ),
+                    );
+                    if cx.should_stop() {
+                        return;
+                    }
                 }
             }
         }
@@ -978,6 +972,9 @@ fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BT
                 }
             }
         });
+    }
+    if !cx.skip_warnings && !cx.should_stop() {
+        check_layout_links(course, cx);
     }
     if cx.should_stop() {
         return;
@@ -1871,4 +1868,63 @@ fn check_text_unknown_variable_refs(
             }
         }
     }
+}
+
+/// Warn about master-to-master links that are not a valid slide layout (one level: the parent
+/// must be a top-level master), and about object or group ids a layout shares with its
+/// parent. Files that load keep loading: resolution ignores a bad link.
+fn check_layout_links(course: &Course, cx: &mut Ctx<'_>) {
+    cx.with_field("masters", |cx| {
+        for (mi, master) in course.masters.iter().enumerate() {
+            let Some(parent_id) = master.master.as_deref() else {
+                continue;
+            };
+            cx.with_index(mi, |cx| {
+                let problem = if parent_id == master.id {
+                    Some("names itself as its master".to_owned())
+                } else {
+                    match course.master(parent_id) {
+                        None => Some(format!("names master {parent_id:?}, which does not exist")),
+                        Some(parent) if parent.master.is_some() => Some(format!(
+                            "names master {parent_id:?}, which is itself a layout or part of a chain; a layout's parent must be a top-level master"
+                        )),
+                        Some(_) => None,
+                    }
+                };
+                if let Some(problem) = problem {
+                    cx.warn_at(
+                        "master",
+                        format!(
+                            "master {:?} {problem}; it draws and plays as a plain master, without a parent",
+                            master.id
+                        ),
+                    );
+                    return;
+                }
+                let Some(parent) = course.layout_parent(master) else {
+                    return;
+                };
+                let parent_ids: BTreeSet<&str> = parent
+                    .objects
+                    .iter()
+                    .filter(|o| !o.is_placeholder())
+                    .map(|o| o.id.as_str())
+                    .chain(parent.groups.iter().map(|g| g.id.as_str()))
+                    .collect();
+                if let Some(id) = master
+                    .objects
+                    .iter()
+                    .filter(|o| !o.is_placeholder())
+                    .map(|o| o.id.as_str())
+                    .chain(master.groups.iter().map(|g| g.id.as_str()))
+                    .find(|id| parent_ids.contains(id))
+                {
+                    cx.warn(format!(
+                        "layout {:?} and its parent master {:?} both have an object or group {id:?}; give them different ids so animations and clicks do not mix them up",
+                        master.id, parent.id
+                    ));
+                }
+            });
+        }
+    });
 }

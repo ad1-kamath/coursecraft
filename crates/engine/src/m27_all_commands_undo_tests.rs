@@ -248,6 +248,11 @@ fn fixture_for(id: &str) -> Session {
         // Start with an empty history, as the other cases do.
         s = Session::new(s.course.clone());
     }
+    if id == "master.duplicate_layout" {
+        s.execute("master.add_layout", &json!({ "master": "master1" }))
+            .expect("a layout to duplicate");
+        s = Session::new(s.course.clone());
+    }
     if id == "question.convert_slide" {
         for (i, label) in ["First", "Second"].into_iter().enumerate() {
             s.execute(
@@ -1324,6 +1329,11 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         ("feedback_layouts.reset", json!({ "kind": "correct" })),
         ("feedback_layouts.apply", json!({ "kind": "correct" })),
         ("master.add", json!({ "title": "Master 2" })),
+        (
+            "master.add_layout",
+            json!({ "master": "master1", "title": "Layout A" }),
+        ),
+        ("master.duplicate_layout", json!({ "layout": "layout1" })),
         ("master.delete", json!({ "master": "master1" })),
         (
             "master.update",

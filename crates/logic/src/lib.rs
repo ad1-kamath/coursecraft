@@ -1644,20 +1644,13 @@ impl<'c> Player<'c> {
 
         if !base_held {
             let base_has_seekbar = show_seekbar && matches!(seek_target, SeekTarget::Base);
-            let master = (!slide.hide_master_graphics)
-                .then(|| {
-                    slide
-                        .master
-                        .as_deref()
-                        .and_then(|id| self.course.master(id))
-                })
-                .flatten();
+            let masters = self.course.slide_masters(slide);
             if let Some(delta) = clock_next_wake(
                 self.st.base,
                 slide.duration_ms,
                 &slide.objects,
                 slide,
-                master,
+                &masters,
                 &slide.cue_points,
                 None,
                 base_has_seekbar,
@@ -1681,7 +1674,7 @@ impl<'c> Player<'c> {
                 layer.duration_ms,
                 &layer.objects,
                 slide,
-                None,
+                &[],
                 &layer.cue_points,
                 Some(lid.as_str()),
                 layer_has_seekbar,
@@ -2662,6 +2655,21 @@ impl<'c> Player<'c> {
         )
     }
 
+    /// The master (a layout, else its parent) and object `object_id` that draw under `slide`:
+    /// none when the slide hides master graphics. A layout's object wins an id both have.
+    fn find_master_object(
+        &self,
+        slide: &Slide,
+        object_id: &str,
+    ) -> Option<(&'c Slide, &'c coursecraft_course::Object)> {
+        let course: &'c Course = self.course;
+        course
+            .slide_masters(slide)
+            .into_iter()
+            .rev()
+            .find_map(|m| m.objects.iter().find(|o| o.id == object_id).map(|o| (m, o)))
+    }
+
     /// Sample a slide master object's entrance, exit, and emphasis animations
     /// on the current slide's base timeline.
     ///
@@ -2671,11 +2679,7 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn sample_master_object(&self, object_id: &str) -> Option<ObjectSample> {
         let slide = self.current_slide()?;
-        if slide.hide_master_graphics {
-            return None;
-        }
-        let master = self.course.master(slide.master.as_deref()?)?;
-        let obj = master.objects.iter().find(|o| o.id == object_id)?;
+        let (master, obj) = self.find_master_object(slide, object_id)?;
         // A placeholder never plays on a slide: it is an authoring hint only.
         if obj.is_placeholder() {
             return None;
@@ -2712,11 +2716,7 @@ impl<'c> Player<'c> {
         parts: usize,
     ) -> Option<Vec<ObjectSample>> {
         let slide = self.current_slide()?;
-        if slide.hide_master_graphics {
-            return None;
-        }
-        let master = self.course.master(slide.master.as_deref()?)?;
-        let obj = master.objects.iter().find(|o| o.id == object_id)?;
+        let (master, obj) = self.find_master_object(slide, object_id)?;
         if obj.is_placeholder() {
             return None;
         }
@@ -2752,11 +2752,12 @@ impl<'c> Player<'c> {
     #[must_use]
     pub fn sample_master_group(&self, group_id: &str) -> Option<ObjectSample> {
         let slide = self.current_slide()?;
-        if slide.hide_master_graphics {
-            return None;
-        }
-        let master = self.course.master(slide.master.as_deref()?)?;
-        let group = master.groups.iter().find(|g| g.id == group_id)?;
+        let (master, group) = self
+            .course
+            .slide_masters(slide)
+            .into_iter()
+            .rev()
+            .find_map(|m| m.groups.iter().find(|g| g.id == group_id).map(|g| (m, g)))?;
         let timing = master.group_timing(group_id, None)?;
         let frame = master.group_frame(group_id, None)?;
         sample_group_animation_reduced(
@@ -2952,7 +2953,7 @@ fn clock_next_wake(
     duration_ms: u32,
     objects: &[coursecraft_course::Object],
     slide: &Slide,
-    master: Option<&Slide>,
+    masters: &[&Slide],
     cue_points: &[coursecraft_course::SlideCue],
     layer_id: Option<&str>,
     has_seekbar: bool,
@@ -3043,9 +3044,8 @@ fn clock_next_wake(
         }
     }
 
-    if layer_id.is_none()
-        && let Some(master) = master
-    {
+    if layer_id.is_none() {
+        for master in masters.iter().copied() {
         for obj in &master.objects {
             if obj.is_placeholder() || obj.start_state() == "hidden" {
                 continue;
@@ -3081,6 +3081,7 @@ fn clock_next_wake(
             ) {
                 return Some(wake);
             }
+        }
         }
     }
 
