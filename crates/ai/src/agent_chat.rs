@@ -224,6 +224,62 @@ pub fn chat_argv(
     }
 }
 
+/// The Claude Code MCP config a chat run is given: no servers at all. A chat
+/// run only turns text into text, so it needs none of the tools the author's
+/// own settings would otherwise attach (including CourseCraft's editor server).
+pub const CLAUDE_EMPTY_MCP_CONFIG: &str = r#"{"mcpServers":{}}"#;
+
+/// The chat command line with the agent's MCP servers switched off.
+///
+/// Claude Code gets `--strict-mcp-config` and an empty `--mcp-config`, so only
+/// the (empty) generated config counts. Codex has no strict switch (its
+/// `-c mcp_servers={}` override merges with the user's servers), so `exec` gets
+/// `--ignore-user-config`: `config.toml` is skipped, sign-in still works. When
+/// an installed agent is too old to know the flag, [`is_unknown_flag_error`]
+/// recognises its complaint and the caller runs [`chat_argv`] instead.
+///
+/// # Errors
+/// Returns a plain sentence for an endpoint source, which has no process.
+pub fn chat_argv_scoped(
+    source: AiSource,
+    answer_path: &Path,
+    images: &[AgentImage],
+) -> Result<Vec<String>, String> {
+    let mut argv = chat_argv(source, answer_path, images)?;
+    match source {
+        AiSource::ClaudeCode => {
+            argv.push("--strict-mcp-config".to_string());
+            argv.push("--mcp-config".to_string());
+            argv.push(CLAUDE_EMPTY_MCP_CONFIG.to_string());
+        }
+        AiSource::Codex => {
+            if let Some(position) = argv.iter().position(|arg| arg == "exec") {
+                argv.insert(position + 1, "--ignore-user-config".to_string());
+            }
+        }
+        AiSource::Endpoint => {}
+    }
+    Ok(argv)
+}
+
+/// True when a CLI's output says it does not know one of the scoping flags
+/// (or refused the generated MCP config), so the plain command line is worth a
+/// second try.
+#[must_use]
+pub fn is_unknown_flag_error(output: &str) -> bool {
+    let lower = output.to_ascii_lowercase();
+    let unknown = lower.contains("unknown option")
+        || lower.contains("unknown argument")
+        || lower.contains("unexpected argument")
+        || lower.contains("unrecognized option")
+        || lower.contains("unrecognized argument")
+        || lower.contains("unrecognised option");
+    let ours = lower.contains("strict-mcp-config")
+        || lower.contains("mcp-config")
+        || lower.contains("ignore-user-config");
+    unknown && ours
+}
+
 /// Read Claude Code's `--output-format json` answer.
 ///
 /// `is_error: true` returns the JSON's `result` as a failure detail. Junk or a
@@ -500,6 +556,42 @@ mod tests {
                 "-",
             ]
         );
+    }
+
+    #[test]
+    fn m89_t3_claude_chat_is_started_with_an_empty_strict_mcp_config() {
+        let argv =
+            chat_argv_scoped(AiSource::ClaudeCode, Path::new("/tmp/a.txt"), &[]).expect("argv");
+        let plain = chat_argv(AiSource::ClaudeCode, Path::new("/tmp/a.txt"), &[]).expect("argv");
+        assert_eq!(argv[..plain.len()], plain[..], "the plain flags stay first");
+        assert!(argv.iter().any(|a| a == "--strict-mcp-config"), "{argv:?}");
+        let at = argv.iter().position(|a| a == "--mcp-config").expect("flag");
+        let config: serde_json::Value =
+            serde_json::from_str(argv.get(at + 1).expect("value")).expect("json");
+        assert_eq!(config["mcpServers"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn m89_t3_codex_chat_ignores_the_user_config_after_exec() {
+        let argv = chat_argv_scoped(AiSource::Codex, Path::new("/tmp/a.txt"), &[]).expect("argv");
+        assert_eq!(argv.get(1).map(String::as_str), Some("exec"));
+        assert_eq!(
+            argv.get(2).map(String::as_str),
+            Some("--ignore-user-config")
+        );
+        assert!(chat_argv_scoped(AiSource::Endpoint, Path::new("a"), &[]).is_err());
+    }
+
+    #[test]
+    fn m89_t3_unknown_flag_complaints_are_recognised() {
+        assert!(is_unknown_flag_error(
+            "error: unexpected argument '--ignore-user-config' found"
+        ));
+        assert!(is_unknown_flag_error(
+            "error: unknown option '--strict-mcp-config'"
+        ));
+        assert!(!is_unknown_flag_error("error: unknown option '--model'"));
+        assert!(!is_unknown_flag_error("Please run codex login"));
     }
 
     #[test]

@@ -913,3 +913,82 @@ fn m54_i10_symmetric_objects_intersect_triggers_detected_as_duplicate() {
         "symmetric ObjectsStopIntersecting triggers must match EventKey: {warns:?}"
     );
 }
+
+fn loop_course(triggers: serde_json::Value) -> Course {
+    parse_course(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-loop",
+        "title": "Loop Test",
+        "slide_size": { "w": 1280, "h": 720 },
+        "variables": [
+            { "name": "a", "value": 0 },
+            { "name": "b", "value": 0 }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "objects": [],
+                "triggers": triggers
+            }]
+        }]
+    }))
+}
+
+fn on_change(
+    var: &str,
+    set: &str,
+    op: &str,
+    condition: Option<serde_json::Value>,
+) -> serde_json::Value {
+    let mut trigger = serde_json::json!({
+        "when": { "event": "variable_changes", "variable": var },
+        "action": { "action": "set_variable", "variable": set, "op": op, "value": 1 }
+    });
+    if let Some(condition) = condition {
+        trigger["condition"] = condition;
+    }
+    trigger
+}
+
+fn loop_warnings(course: &Course) -> Vec<Issue> {
+    warnings(course)
+        .into_iter()
+        .filter(|i| i.message.contains("keep running each other"))
+        .collect()
+}
+
+#[test]
+fn m89_t3_a_variable_cycle_without_a_guard_is_warned() {
+    let course = loop_course(serde_json::json!([
+        on_change("a", "b", "add", None),
+        on_change("b", "a", "add", None),
+    ]));
+    let found = loop_warnings(&course);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].path.starts_with("/scenes/0/slides/0/triggers/"));
+    // A trigger that sets the variable it listens to is the shortest cycle.
+    let own = loop_course(serde_json::json!([on_change("a", "a", "add", None)]));
+    assert_eq!(loop_warnings(&own).len(), 1);
+}
+
+#[test]
+fn m89_t3_guarded_or_converging_variable_chains_are_not_warned() {
+    // A condition is a guard.
+    let guard = serde_json::json!({
+        "compare": { "variable": "a", "op": "lt", "value": 5 }
+    });
+    let guarded = loop_course(serde_json::json!([on_change("a", "a", "add", Some(guard))]));
+    assert!(loop_warnings(&guarded).is_empty());
+    // Assigning a constant settles after one pass.
+    let assign = loop_course(serde_json::json!([
+        on_change("a", "b", "assign", None),
+        on_change("b", "a", "assign", None),
+    ]));
+    assert!(loop_warnings(&assign).is_empty());
+    // A chain with no way back.
+    let chain = loop_course(serde_json::json!([on_change("a", "b", "add", None)]));
+    assert!(loop_warnings(&chain).is_empty());
+}

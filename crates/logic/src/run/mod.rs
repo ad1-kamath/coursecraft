@@ -20,8 +20,8 @@ use coursecraft_course::{
 };
 
 use crate::{
-    Clock, CueProgress, Effect, Input, MAX_EVENTS_PER_INPUT, MediaOp, MediaPlaybackState, Player,
-    SeekTarget, resting_pose,
+    Clock, CueProgress, Effect, Input, MAX_ACTIONS_PER_INPUT, MAX_EVENTS_PER_INPUT, MediaOp,
+    MediaPlaybackState, Player, SeekTarget, resting_pose,
 };
 
 /// An event waiting to be matched against triggers, tagged with the slide
@@ -419,6 +419,7 @@ impl<'c> Player<'c> {
             return;
         }
         let out_start = out.len();
+        self.refill_action_budget();
         let attempts_before = self.st.quiz_attempts;
         let mut sink = trace.map(|trace| TraceSink { input, trace });
         self.handle_into_inner(input, out, sink.as_mut());
@@ -440,11 +441,18 @@ impl<'c> Player<'c> {
         }
         let mut q = Queue::new();
         let mut out = Vec::new();
+        self.refill_action_budget();
         let attempts_before = self.st.quiz_attempts;
         self.jump(&SlideTarget::Next, &mut q, &mut out);
         self.process(&mut q, &mut out, None);
         self.evaluate_tracking(0, attempts_before, &mut out);
         out
+    }
+
+    /// Start a new input with a full action budget.
+    fn refill_action_budget(&mut self) {
+        self.actions_left = MAX_ACTIONS_PER_INPUT;
+        self.actions_warned = false;
     }
 
     fn handle_into_inner(
@@ -1266,6 +1274,20 @@ impl<'c> Player<'c> {
                     }
                     continue;
                 }
+                if self.actions_left == 0 {
+                    if !self.actions_warned {
+                        self.actions_warned = true;
+                        warn(
+                            out,
+                            format!(
+                                "more than {MAX_ACTIONS_PER_INPUT} actions from one input; stopping (trigger loop?)"
+                            ),
+                        );
+                    }
+                    q.clear();
+                    return;
+                }
+                self.actions_left -= 1;
                 let before_effects = out.len();
                 self.act(&t.action, &fired.event, owner, q, out);
                 if let Some(traces) = trigger_traces.as_mut() {

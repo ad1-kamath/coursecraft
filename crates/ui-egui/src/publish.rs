@@ -1012,7 +1012,7 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
         .show(ui, |ui| {
             ui.label(
                 small(tl!(
-                    "The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a key that can only write statements."
+                    "The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a scoped, write-only key that can only send statements for this course, never your account or admin key."
                 ))
                 .color(p.warning),
             );

@@ -354,6 +354,11 @@ use serde::{Deserialize, Serialize};
 /// stops (e.g. two `variable_changes` triggers that keep setting each other).
 pub const MAX_EVENTS_PER_INPUT: usize = 1024;
 
+/// Trigger actions run per input before the runtime assumes a runaway loop and
+/// stops. Many triggers can answer one event, so this is a separate cap beside
+/// [`MAX_EVENTS_PER_INPUT`].
+pub const MAX_ACTIONS_PER_INPUT: usize = 4096;
+
 /// What the renderer reports.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "input", rename_all = "snake_case")]
@@ -1197,6 +1202,11 @@ pub struct Player<'c> {
     /// The learner prefers reduced motion (see "Reduced motion" in `docs/spec/triggers.md`).
     /// Presentation only: set by the host, never saved, and it changes no timing or event.
     reduced_motion: AtomicBool,
+    /// Trigger actions this input may still run (see [`MAX_ACTIONS_PER_INPUT`]).
+    /// Not serialised; refilled when an input starts.
+    actions_left: usize,
+    /// Whether the action cap already warned for the current input.
+    actions_warned: bool,
 }
 
 impl<'c> Player<'c> {
@@ -1313,6 +1323,8 @@ impl<'c> Player<'c> {
             preview_subset,
             preview_boundary_hit: false,
             reduced_motion: AtomicBool::new(false),
+            actions_left: MAX_ACTIONS_PER_INPUT,
+            actions_warned: false,
         };
         p.refresh_slide_cache();
         Ok(p)
@@ -1342,6 +1354,8 @@ impl<'c> Player<'c> {
             preview_subset: None,
             preview_boundary_hit: false,
             reduced_motion: AtomicBool::new(false),
+            actions_left: MAX_ACTIONS_PER_INPUT,
+            actions_warned: false,
         };
         p.refresh_slide_cache();
         p
@@ -1472,6 +1486,8 @@ impl<'c> Player<'c> {
             preview_subset,
             preview_boundary_hit: false,
             reduced_motion: AtomicBool::new(false),
+            actions_left: MAX_ACTIONS_PER_INPUT,
+            actions_warned: false,
         };
         // Saved states can list visible layers in a different order. Put them back
         // into `slide.layers` order (back to front), dropping nothing.
@@ -3230,6 +3246,8 @@ mod m85_video_window_tests;
 mod m88_button_states_tests;
 #[cfg(test)]
 mod m88_layout_tests;
+#[cfg(test)]
+mod m89_t3_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

@@ -276,7 +276,7 @@ impl<'a> coursecraft_control::ControlHost for EditorHostAdapter<'a> {
     }
 
     fn allowed_write_roots(&self) -> Vec<PathBuf> {
-        coursecraft_control::default_write_roots(self.project.path.as_deref())
+        coursecraft_control::scoped_write_roots(self.project.path.as_deref(), self.config_dir)
     }
 
     fn info(&self) -> coursecraft_control::SessionInfo {

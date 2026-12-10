@@ -277,6 +277,29 @@ fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
 }
 
 #[test]
+fn m89_t3_the_lrs_warning_recommends_a_scoped_write_only_key() {
+    let mut harness = TestHarness::new_with_size(hello(), (1600.0, 1600.0));
+    harness.editor.set_publish_available(true);
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+    let checkbox = harness
+        .find_text("Also send xAPI statements to an LRS")
+        .expect("External LRS checkbox");
+    harness.click_at(checkbox);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert!(
+        harness
+            .find_text(
+                "The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a scoped, write-only key that can only send statements for this course, never your account or admin key."
+            )
+            .is_some(),
+        "the warning names a scoped, write-only key (endpoint row: {:?})",
+        harness.find_text("Endpoint URL")
+    );
+}
+
+#[test]
 fn m43_s4_publish_dialog_lrs_edits_survive_unrelated_command_and_commit() {
     let mut harness = TestHarness::new(hello());
     harness.editor.set_publish_available(true);

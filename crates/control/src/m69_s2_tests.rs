@@ -175,3 +175,21 @@ fn check_write_path_rejects_a_link_that_leaves_the_root() {
     let roots = vec![allowed];
     assert!(check_write_path(&link.join("x.png"), &roots).is_err());
 }
+
+#[test]
+fn m89_t3_app_write_roots_leave_out_the_current_folder() {
+    let project = scratch("m89-roots").join("course");
+    std::fs::create_dir_all(&project).expect("project");
+    let data = scratch("m89-roots-data");
+    let roots = crate::scoped_write_roots(Some(&project), Some(&data));
+    assert!(roots.contains(&project));
+    assert!(roots.contains(&data));
+    assert!(roots.contains(&std::env::temp_dir()));
+    let cwd = std::env::current_dir().expect("cwd");
+    assert!(
+        !roots.contains(&cwd),
+        "the working folder is not a root: {roots:?}"
+    );
+    // The headless default (CLI and MCP processes) still has it.
+    assert!(crate::default_write_roots(Some(&project)).contains(&cwd));
+}

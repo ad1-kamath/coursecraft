@@ -6,7 +6,8 @@ use std::hash::{Hash, Hasher};
 
 use crate::{
     Action, Condition, Course, Event, Issue, Layer, Link, MAX_CONDITION_DEPTH, NextRequirement,
-    Object, ObjectKind, Severity, Slide, SlideTarget, Trigger, builtin_variable_kind, course_map,
+    Object, ObjectKind, Severity, Slide, SlideTarget, Trigger, ValueSource, VarOp,
+    builtin_variable_kind, course_map,
 };
 
 /// Safe, single-command fix for a Logic Guard warning.
@@ -175,6 +176,99 @@ fn check_slide_logic(
 
     check_unshown_layers(slide, prefix, issues);
     check_modal_layer_traps(slide, prefix, &layer_map, issues);
+    check_variable_cycles(slide, prefix, issues);
+}
+
+/// One `variable_changes` trigger that sets a variable again, as a graph edge.
+struct VarEdge<'a> {
+    from: &'a str,
+    to: &'a str,
+    path: String,
+}
+
+/// True when running the action again keeps changing the variable, so a cycle
+/// through it never settles. Assigning a constant or a copy of another
+/// variable settles after one pass, so it is not an edge.
+fn set_keeps_changing(op: VarOp, value: Option<&ValueSource>) -> bool {
+    match op {
+        VarOp::Assign => matches!(value, Some(ValueSource::Random { .. })),
+        VarOp::Add | VarOp::Subtract | VarOp::Multiply | VarOp::Divide | VarOp::Toggle => true,
+    }
+}
+
+/// Warn about `variable_changes` triggers that can start each other forever
+/// (for example `x` changes, add 1 to `x`). At run time the action cap
+/// (`MAX_ACTIONS_PER_INPUT` in the logic crate) stops such a loop; this tells the author first.
+/// Only unconditional triggers count: a condition is taken as the guard.
+fn check_variable_cycles(slide: &Slide, prefix: &str, issues: &mut Vec<Issue>) {
+    let mut edges: Vec<VarEdge<'_>> = Vec::new();
+    let lists = std::iter::once((format!("{prefix}/triggers"), slide.triggers.as_slice())).chain(
+        slide.layers.iter().enumerate().map(|(ly, layer)| {
+            (
+                format!("{prefix}/layers/{ly}/triggers"),
+                layer.triggers.as_slice(),
+            )
+        }),
+    );
+    for (list_path, triggers) in lists {
+        for (index, trigger) in triggers.iter().enumerate() {
+            if trigger.disabled || trigger.condition.is_some() {
+                continue;
+            }
+            let (
+                Event::VariableChanges { variable: from },
+                Action::SetVariable {
+                    variable: to,
+                    op,
+                    value,
+                },
+            ) = (&trigger.when, &trigger.action)
+            else {
+                continue;
+            };
+            if set_keeps_changing(*op, value.as_ref()) {
+                edges.push(VarEdge {
+                    from: from.as_str(),
+                    to: to.as_str(),
+                    path: format!("{list_path}/{index}"),
+                });
+            }
+        }
+    }
+    let mut warned: HashSet<&str> = HashSet::new();
+    for edge in &edges {
+        if warned.contains(edge.from) || !reaches(&edges, edge.to, edge.from) {
+            continue;
+        }
+        warned.insert(edge.from);
+        push_warning(
+            issues,
+            edge.path.clone(),
+            format!(
+                "Triggers that run when \"{}\" changes keep running each other: this one sets \
+                 \"{}\", which leads back to \"{}\". The player cuts such a loop off; \
+                 add a condition so it can end.",
+                edge.from, edge.to, edge.from
+            ),
+        );
+    }
+}
+
+/// Whether `target` can be reached from `start` along `edges` (a variable
+/// reaches itself).
+fn reaches(edges: &[VarEdge<'_>], start: &str, target: &str) -> bool {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut stack = vec![start];
+    while let Some(node) = stack.pop() {
+        if node == target {
+            return true;
+        }
+        if !seen.insert(node) {
+            continue;
+        }
+        stack.extend(edges.iter().filter(|e| e.from == node).map(|e| e.to));
+    }
+    false
 }
 
 fn check_trigger_list(

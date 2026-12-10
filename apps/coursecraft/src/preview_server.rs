@@ -78,7 +78,7 @@ impl PreviewServer {
                                 .name("preview-conn".into())
                                 .spawn(move || {
                                     let _guard = guard;
-                                    handle_connection(stream, &files);
+                                    handle_connection(stream, &files, port);
                                 });
                         }
                     }
@@ -252,7 +252,21 @@ pub fn content_type_for_path(path: &str) -> &'static str {
     }
 }
 
-fn handle_connection(mut stream: TcpStream, files: &HashMap<String, Vec<u8>>) {
+/// True when a `Host` header names this server: `127.0.0.1:<port>` or
+/// `localhost:<port>` (any letter case). Anything else is refused, which stops
+/// a web page from reaching the preview through a name that resolves to
+/// 127.0.0.1 (DNS rebinding).
+#[must_use]
+pub fn host_header_allowed(host: Option<&str>, port: u16) -> bool {
+    let Some(host) = host else {
+        return false;
+    };
+    let host = host.trim();
+    host.eq_ignore_ascii_case(&format!("127.0.0.1:{port}"))
+        || host.eq_ignore_ascii_case(&format!("localhost:{port}"))
+}
+
+fn handle_connection(mut stream: TcpStream, files: &HashMap<String, Vec<u8>>, port: u16) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
@@ -262,18 +276,31 @@ fn handle_connection(mut stream: TcpStream, files: &HashMap<String, Vec<u8>>) {
         if reader.read_line(&mut first).is_err() || first.is_empty() {
             return;
         }
-        // Drain headers up to the blank line.
+        // Read headers up to the blank line, keeping the Host header.
+        let mut host: Option<String> = None;
         let mut line = String::new();
         for _ in 0..64 {
             line.clear();
             match reader.read_line(&mut line) {
                 Ok(0) | Err(_) => break,
                 Ok(_) if line == "\r\n" || line == "\n" => break,
-                Ok(_) => {}
+                Ok(_) => {
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.trim().eq_ignore_ascii_case("host")
+                        && host.is_none()
+                    {
+                        host = Some(value.trim().to_owned());
+                    }
+                }
             }
         }
-        first
+        (first, host)
     };
+    let (request_line, host) = request_line;
+    if !host_header_allowed(host.as_deref(), port) {
+        write_error(&mut stream, "403 Forbidden", b"Forbidden");
+        return;
+    }
 
     let mut parts = request_line.split_whitespace();
     let Some(method) = parts.next() else {
@@ -461,6 +488,54 @@ mod tests {
         let resp_png = http_get(server.port, &png_url);
         assert!(resp_png.starts_with("HTTP/1.1 200 OK\r\n"), "{resp_png}");
         assert!(resp_png.ends_with("png-bytes"), "{resp_png}");
+    }
+
+    #[test]
+    fn m89_t3_the_preview_server_refuses_a_foreign_host_header() {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = ZipWriter::new(&mut cursor);
+            writer
+                .start_file("index.html", SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"<h1>Hi</h1>").unwrap();
+            writer.finish().unwrap();
+        }
+        let server = PreviewServer::start_from_zip_bytes(&cursor.into_inner()).expect("starts");
+        let port = server.port;
+        for host in [
+            "evil.example.com".to_string(),
+            format!("evil.example.com:{port}"),
+            format!("127.0.0.1:{}", port.wrapping_add(1)),
+            "localhost".to_string(),
+        ] {
+            let resp = http_get_with_host(port, "/", Some(&host));
+            assert!(
+                resp.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+                "{host}: {resp}"
+            );
+        }
+        let missing = http_get_with_host(port, "/", None);
+        assert!(
+            missing.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+            "{missing}"
+        );
+        for host in [format!("localhost:{port}"), format!("LOCALHOST:{port}")] {
+            let resp = http_get_with_host(port, "/", Some(&host));
+            assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"), "{host}: {resp}");
+        }
+        assert!(host_header_allowed(Some("127.0.0.1:80"), 80));
+        assert!(!host_header_allowed(None, 80));
+    }
+
+    fn http_get_with_host(port: u16, path: &str, host: Option<&str>) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        let host_line = host.map(|h| format!("Host: {h}\r\n")).unwrap_or_default();
+        let req = format!("GET {path} HTTP/1.1\r\n{host_line}\r\n");
+        stream.write_all(req.as_bytes()).expect("write");
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).expect("read");
+        String::from_utf8_lossy(&buf).into_owned()
     }
 
     fn http_get(port: u16, path: &str) -> String {

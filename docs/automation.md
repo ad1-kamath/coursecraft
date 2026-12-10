@@ -354,7 +354,7 @@ AI is optional and off by default. Open **Project ▸ AI Settings…**, then use
 
 On the desktop the other choices are **Claude Code (your Claude plan)** and **Codex (your ChatGPT plan)**. Each one needs that agent found by the **Agents** tab; the tab shows **Installed, not connected**, **Connected**, or **Not installed** with an install link. **Test connection** still sends `Reply with OK`, but through the agent instead of HTTP. The web editor offers only **An API endpoint**.
 
-When an agent is chosen, the request's messages become one prompt: the system text, the user text, and `Reply with only the answer, no commentary.` Images from alt text are written to a fresh temporary folder beside the prompt and named in it. Claude Code runs `claude -p --output-format json --tools Read` with the prompt on standard input; Codex runs `codex exec --skip-git-repo-check --sandbox read-only --output-last-message <tmp>/answer.txt -`, adding `--image <file>` for each image. Both use the temporary folder as the working directory. No course file, project folder or API key is given to the agent, and the folder is removed afterwards. An agent request gets ten minutes; **Cancel** kills the process. A non-zero exit says either “Claude Code isn't signed in. Run `claude` once in a terminal to sign in.” (or the Codex equivalent) when the output mentions login or authentication, otherwise that the agent stopped with an error and at most 200 characters of its output. The answer comes back as an ordinary chat reply, so document to course, alt text and translation work unchanged.
+When an agent is chosen, the request's messages become one prompt: the system text, the user text, and `Reply with only the answer, no commentary.` Images from alt text are written to a fresh temporary folder beside the prompt and named in it. Claude Code runs `claude -p --output-format json --tools Read --strict-mcp-config --mcp-config '{"mcpServers":{}}'` with the prompt on standard input, so none of the author's own MCP servers (including CourseCraft's) is started for a chat request; Codex runs `codex exec --ignore-user-config --skip-git-repo-check --sandbox read-only --output-last-message <tmp>/answer.txt -`, adding `--image <file>` for each image (Codex has no strict switch for MCP servers, and `-c mcp_servers={}` merges with the user's servers, so `--ignore-user-config` skips `config.toml`; sign-in still works, but a custom model provider set only in `config.toml` is not used for these requests). If an installed agent answers that it does not know one of those two scoping flags, the request is run once more with the plain command line (`--strict-mcp-config --mcp-config …` and `--ignore-user-config` left out). Both use the temporary folder as the working directory. No course file, project folder or API key is given to the agent, and the folder is removed afterwards. An agent request gets ten minutes; **Cancel** kills the process. A non-zero exit says either “Claude Code isn't signed in. Run `claude` once in a terminal to sign in.” (or the Codex equivalent) when the output mentions login or authentication, otherwise that the agent stopped with an error and at most 200 characters of its output. The answer comes back as an ordinary chat reply, so document to course, alt text and translation work unchanged.
 
 On the desktop the settings live in `prefs.json` as an optional `ai` object (`source`, `base_url`, `model`, `api_key`, and the optional `speech_to_text_model`, `text_to_speech_model` and `voice`), omitted when unset, and the file is created owner-only (`0o600` on Unix) from the start, so there is no moment when others can read it. `source` is `endpoint` when absent, so old files load as before; the agent choices are `claude-code` and `codex`. In the web editor the key is kept for the session only and never stored. The key never enters `course.json`, a `.ccraft`, a published package, an XLIFF, a log or an error message.
 
@@ -471,7 +471,9 @@ When the control server starts, it writes connection details atomically to `<con
 - **`pid`**: Process ID of the editor process.
 - **`version`**: Application version.
 
-The file is written with strict file permissions (`0o600` on Unix) and removed on shutdown when the PID matches.
+The file is written with strict file permissions (`0o600` on Unix) and removed on shutdown when the PID matches. The token is new on every start.
+
+**Windows.** CourseCraft does not change the file's access list: that needs either a new `unsafe` call or an `icacls` subprocess, and the workspace allows neither. The file keeps the access list it inherits from `%APPDATA%\CourseCraft`, which on a default Windows install is readable only by you, `SYSTEM` and the administrators. A portable copy (`CourseCraftData` beside the program) inherits the access list of the folder it sits in, so keep a portable copy off shared folders and shared drives.
 
 ---
 
@@ -574,7 +576,7 @@ Simulates player inputs on a fresh player instance and returns emitted effects:
 Player transport inputs use the same names as the runtime: `{"input": "player_pause"}`, `{"input": "player_resume"}` and `{"input": "player_seek", "ms": 2500}`. They move only the current slide's learner clock, exactly as the strip's controls do.
 
 #### `file.save` & `file.open`
-Saves or loads course documents. A `file.save` path must be inside the open project's folder, the current working folder or the temporary folder; any other path is refused with `-32003`. A save writes only the media the course uses.
+Saves or loads course documents. A `file.save` path must be inside the folders the control channel may write to; any other path is refused with `-32003`. In the running desktop app those are the open project's folder, the app's own settings folder and the temporary folder; the app's current working folder is not one of them (a program started from a launcher has an arbitrary one). The headless `coursecraft-cli` and `coursecraft-mcp` processes keep their current working folder as a write root. A save writes only the media the course uses.
 ```json
 {
   "jsonrpc": "2.0",
@@ -658,7 +660,7 @@ When `path` is specified in `params`, the PNG bytes are written to disk directly
 | `-32000` | Engine execution error |
 | `-32001` | Unauthorized (missing or invalid token) |
 | `-32002` | Unsaved changes (attempted `file.open` while dirty without `force: true`) |
-| `-32003` | Forbidden (a `file.save` or `render.slide` path outside the open project's folder, the current working folder and the temporary folder) |
+| `-32003` | Forbidden (a `file.save` or `render.slide` path outside the folders the control channel may write to) |
 | `-32004` | Not found (referenced JSON pointer, slide, layer, or object does not exist) |
 
 ---

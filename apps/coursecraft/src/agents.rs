@@ -14,8 +14,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use coursecraft_ai::agent_chat::{
-    AiSource, build_prompt, chat_argv, failure_sentence, output_excerpt, parse_claude_answer,
-    parse_codex_answer,
+    AiSource, build_prompt, chat_argv, chat_argv_scoped, failure_sentence, is_unknown_flag_error,
+    output_excerpt, parse_claude_answer, parse_codex_answer,
 };
 use coursecraft_ai::agents::{
     AgentAction, AgentId, AgentStatus, MergeError, Platform, add_argv, app_dir, backup_path,
@@ -538,19 +538,33 @@ pub fn run_chat(
                     )
                 })?;
         }
-        let argv = chat_argv(source, &answer_path, &prompt.images)
+        let run_once = |argv: &[String]| match host.run_with_input(
+            argv,
+            &dirs,
+            &prompt.text,
+            &dir,
+            CHAT_TIMEOUT,
+            cancelled,
+        ) {
+            Ok(output) => Ok(output),
+            Err(HostError::Cancelled) => Err("The request was cancelled.".to_string()),
+            Err(HostError::Timeout) => {
+                Err(format!("{name} took too long and was stopped. Try again."))
+            }
+            Err(HostError::Io(message)) => {
+                Err(format!("{name} couldn't run: {}", output_excerpt(&message)))
+            }
+        };
+        // Start with the agent's MCP servers switched off; an agent too old to
+        // know the flags gets the plain command line instead.
+        let scoped = chat_argv_scoped(source, &answer_path, &prompt.images)
             .map(|argv| with_program(argv, &found))?;
-        let output =
-            match host.run_with_input(&argv, &dirs, &prompt.text, &dir, CHAT_TIMEOUT, cancelled) {
-                Ok(output) => output,
-                Err(HostError::Cancelled) => return Err("The request was cancelled.".to_string()),
-                Err(HostError::Timeout) => {
-                    return Err(format!("{name} took too long and was stopped. Try again."));
-                }
-                Err(HostError::Io(message)) => {
-                    return Err(format!("{name} couldn't run: {}", output_excerpt(&message)));
-                }
-            };
+        let mut output = run_once(&scoped)?;
+        if !output.success && is_unknown_flag_error(&combined_output(&output)) {
+            let plain = chat_argv(source, &answer_path, &prompt.images)
+                .map(|argv| with_program(argv, &found))?;
+            output = run_once(&plain)?;
+        }
         if !output.success {
             return Err(failure_sentence(source, &combined_output(&output)));
         }
@@ -1491,6 +1505,69 @@ mod tests {
             host.removed().contains(&call.cwd),
             "the temp folder is removed"
         );
+    }
+
+    #[test]
+    fn m89_t3_an_agent_too_old_for_the_scoping_flags_gets_the_plain_command() {
+        use coursecraft_ai::{OutlineOptions, outline_request};
+
+        let host = FakeHost::default();
+        host.with_cli("claude", "/fake/home/.local/bin/claude");
+        host.push_chat(
+            Ok(CommandOutput {
+                success: false,
+                stdout: String::new(),
+                stderr: "error: unknown option '--strict-mcp-config'".to_string(),
+            }),
+            None,
+        );
+        host.push_chat(
+            chat_success(r##"{"is_error":false,"result":"# Safety"}"##),
+            None,
+        );
+        let request = outline_request("Text.", &OutlineOptions::default());
+        let reply = run_chat(
+            &host,
+            &env(),
+            AiSource::ClaudeCode,
+            &request,
+            &AtomicBool::new(false),
+        )
+        .expect("falls back");
+        assert_eq!(reply.text, "# Safety");
+        let calls = host.chat_calls();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].argv.iter().any(|a| a == "--strict-mcp-config"));
+        assert!(!calls[1].argv.iter().any(|a| a.contains("mcp")));
+    }
+
+    #[test]
+    fn m89_t3_the_first_chat_run_is_scoped_and_other_failures_do_not_retry() {
+        use coursecraft_ai::{OutlineOptions, outline_request};
+
+        let host = FakeHost::default();
+        host.with_cli("codex", "/fake/home/.local/bin/codex");
+        host.push_chat(
+            Ok(CommandOutput {
+                success: false,
+                stdout: String::new(),
+                stderr: "Please run codex login".to_string(),
+            }),
+            None,
+        );
+        let request = outline_request("Text.", &OutlineOptions::default());
+        let error = run_chat(
+            &host,
+            &env(),
+            AiSource::Codex,
+            &request,
+            &AtomicBool::new(false),
+        )
+        .expect_err("fails");
+        assert!(!error.is_empty());
+        let calls = host.chat_calls();
+        assert_eq!(calls.len(), 1, "no retry for an ordinary failure");
+        assert!(calls[0].argv.iter().any(|a| a == "--ignore-user-config"));
     }
 
     #[test]

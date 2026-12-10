@@ -81,6 +81,28 @@ pub fn default_write_roots(project_path: Option<&Path>) -> Vec<PathBuf> {
     roots
 }
 
+/// The write roots for the running desktop app: the open project's folder (the
+/// folder itself when the project is a folder), the app's own data folder and
+/// the temp folder. The app's current working folder is left out on purpose:
+/// a program started from a launcher has an arbitrary one (often the user's
+/// home or `/`), so it is no sign of where the author wants files written.
+#[must_use]
+pub fn scoped_write_roots(project_path: Option<&Path>, data_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(path) = project_path {
+        if path.is_dir() {
+            roots.push(path.to_path_buf());
+        } else if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            roots.push(parent.to_path_buf());
+        }
+    }
+    if let Some(dir) = data_dir {
+        roots.push(dir.to_path_buf());
+    }
+    roots.push(std::env::temp_dir());
+    roots
+}
+
 /// Backend interface for driving editing and inspection.
 pub trait ControlHost {
     /// List all registered commands.

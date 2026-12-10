@@ -30,7 +30,7 @@ pub use coursecraft_render::MediaSource;
 pub use dispatch::{check_write_path, dispatch, encode_base64};
 pub use host::{
     CommandInfo, ControlHost, HeadlessHost, HostError, Selection, SessionInfo, default_write_roots,
-    resolve_selection,
+    resolve_selection, scoped_write_roots,
 };
 pub use server::{
     ConfigLocation, ControlServer, PORTABLE_DATA_DIR, PORTABLE_MARKER, ServerError, Waker,
