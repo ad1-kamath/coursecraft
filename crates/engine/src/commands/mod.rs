@@ -823,6 +823,17 @@ static REGISTRY: &[Command] = &[
         run: slide::slide_add_from_layout,
     },
     Command {
+        id: "slide.add_with_layout",
+        label: "New slide with layout",
+        menu: "",
+        shortcut: None,
+        params: r#"{"layout": id, "after"?: slide id, "scene"?: id}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: slide::slide_add_with_layout,
+    },
+    Command {
         id: "course.import_outline",
         label: "Slides from outline",
         menu: "File/Import/Slides from outline…",

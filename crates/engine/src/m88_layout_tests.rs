@@ -286,3 +286,66 @@ fn new_placeholder_ids_avoid_the_parent_and_layout_ids() {
     ));
     assert_ne!(a, b);
 }
+
+#[test]
+fn add_with_layout_uses_the_layout_and_fills_its_title_in_one_undo_step() {
+    let (mut s, parent, layout) = setup();
+    // The parent has a title placeholder; the layout has none: the chain's title is filled.
+    ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": parent, "enabled": true }),
+    );
+    let before = s.course.clone();
+    let id = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "layout": layout }),
+    ));
+    let slide = s.course.slide(&id).expect("slide");
+    assert_eq!(slide.master.as_deref(), Some(layout.as_str()));
+    assert_eq!(
+        slide.objects.len(),
+        1,
+        "the title placeholder is filled with the slide title"
+    );
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn add_with_layout_prefers_the_layout_title_and_works_with_a_plain_master() {
+    let (mut s, parent, layout) = setup();
+    ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": layout, "enabled": true }),
+    );
+    let id = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "layout": layout }),
+    ));
+    let own = s.course.master(&layout).expect("layout").objects[0].id.clone();
+    assert!(s.course.slide(&id).expect("s").object(&own).is_some());
+    // A master without any placeholder: just a slide that names it.
+    let plain = id_of(&ok(&mut s, "master.add", json!({ "title": "Plain" })));
+    let id = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "layout": plain, "after": id }),
+    ));
+    let slide = s.course.slide(&id).expect("slide");
+    assert_eq!(slide.master.as_deref(), Some(plain.as_str()));
+    assert!(slide.objects.is_empty());
+    let _ = parent;
+}
+
+#[test]
+fn add_with_layout_refuses_an_unknown_layout() {
+    let (mut s, _, _) = setup();
+    assert!(
+        s.execute("slide.add_with_layout", &json!({ "layout": "nope" }))
+            .is_err()
+    );
+}

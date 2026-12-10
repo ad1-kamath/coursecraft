@@ -2488,6 +2488,51 @@ pub(super) fn slide_add_from_layout(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "id": id }))
 }
 
+/// A new slide that uses master or layout `layout`, in one undo step: the master chain's
+/// title placeholder (the layout's own first) is filled, so the slide starts with its title
+/// text, as clicking the placeholder's hint would. `after`/`scene` place it like `slide.add`.
+pub(super) fn slide_add_with_layout(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "slide.add_with_layout";
+    let was_valid = s.is_playable();
+    let layout: String = req(C, p, "layout")?;
+    if s.course.master(&layout).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "master {layout:?} does not exist"
+        )));
+    }
+    let title = format!("Slide {}", s.course.slides().count().saturating_add(1));
+    let mut params = json!({ "title": title });
+    for key in ["after", "scene"] {
+        if let Some(v) = opt::<String>(C, p, key)? {
+            params[key] = json!(v);
+        }
+    }
+    let added = slide_add(s, &params)?;
+    let id = added
+        .get("id")
+        .and_then(Json::as_str)
+        .ok_or_else(|| EngineError::Invalid("new slide has no id".into()))?
+        .to_owned();
+    slide_mut(s, &id)?.master = Some(layout.clone());
+    let title_placeholder = s
+        .course
+        .master_chain(&layout)
+        .into_iter()
+        .rev()
+        .find_map(|m| {
+            m.objects
+                .iter()
+                .find(|o| o.placeholder == Some(PlaceholderKind::Title) && !o.editor_hidden)
+        })
+        .map(|o| o.id.clone());
+    if let Some(ph) = title_placeholder {
+        // A title placeholder that holds no text cannot be filled; it stays a click hint.
+        let _ = slide_fill_placeholder(s, &json!({ "slide": id, "placeholder": ph }));
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "id": id }))
+}
+
 // ---------------------------------------------------------------- outline import
 
 /// Turn an outline into slides in one undo step.

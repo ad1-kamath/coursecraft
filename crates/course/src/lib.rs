@@ -494,6 +494,27 @@ impl Course {
         chain
     }
 
+    /// The placeholders a slide can fill, bottom first: those of the masters that draw under
+    /// it ([`Course::slide_masters`]), a layout's placeholder replacing its parent's of the
+    /// same id (the order stays the parent's). Empty when the slide hides master graphics.
+    #[must_use]
+    pub fn slide_placeholders<'a>(&'a self, slide: &Slide) -> Vec<&'a Object> {
+        let mut out: Vec<&'a Object> = Vec::new();
+        for master in self.slide_masters(slide) {
+            for object in master.objects.iter().filter(|o| o.is_placeholder()) {
+                match out.iter().position(|o| o.id == object.id) {
+                    Some(i) => {
+                        if let Some(slot) = out.get_mut(i) {
+                            *slot = object;
+                        }
+                    }
+                    None => out.push(object),
+                }
+            }
+        }
+        out
+    }
+
     /// Whether any slide-like record names master `id` in its `master` field:
     /// a scene slide, a bank slide, a template, or another master. Used to tell
     /// unused masters from used ones (`master.delete_unused`).

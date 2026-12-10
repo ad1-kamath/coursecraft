@@ -1386,6 +1386,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "layout": "title_content", "after": "slide1", "master": "master1" }),
         ),
         (
+            "slide.add_with_layout",
+            json!({ "layout": "master1", "after": "slide1" }),
+        ),
+        (
             "course.import_outline",
             json!({
                 "outline": {
