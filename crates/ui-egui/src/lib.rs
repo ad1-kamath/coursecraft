@@ -3211,6 +3211,17 @@ impl Editor {
         {
             return true;
         }
+        if self
+            .session
+            .course
+            .player
+            .caption_style
+            .font
+            .as_deref()
+            .is_some_and(matches)
+        {
+            return true;
+        }
         let slide_uses = |slide: &coursecraft_course::Slide| {
             slide
                 .objects

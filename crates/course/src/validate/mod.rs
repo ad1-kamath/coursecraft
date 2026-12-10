@@ -388,6 +388,7 @@ impl Course {
         if let Some(heading) = &self.theme.heading_font {
             check_font_name(self, cx, heading, "theme/heading_font");
         }
+        check_caption_style(self, cx);
         check_palette(self, cx);
         if cx.should_stop() {
             return;
@@ -773,6 +774,33 @@ pub(super) fn check_font_name(course: &Course, cx: &mut Ctx<'_>, name: &str, suf
             suffix,
             name,
             format!("font {name:?} is not Inter or a course font; Inter is used instead"),
+        );
+    }
+}
+
+/// The course's caption style: a font that exists, and numbers and colours in range
+/// (a loaded course is clamped already; one built in code may not be).
+fn check_caption_style(course: &Course, cx: &mut Ctx<'_>) {
+    let style = &course.player.caption_style;
+    if let Some(font) = &style.font {
+        check_font_name(course, cx, font, "player/caption_style/font");
+    }
+    let clean = crate::CaptionStyle::sanitized(
+        style.font.clone(),
+        i64::from(style.size_permille),
+        &style.text_color,
+        &style.background_color,
+        i64::from(style.background_opacity),
+        style.position,
+    );
+    if clean.size_permille != style.size_permille
+        || clean.background_opacity != style.background_opacity
+        || clean.text_color != style.text_color
+        || clean.background_color != style.background_color
+    {
+        cx.err_at(
+            "player/caption_style",
+            "caption style has an out-of-range size or opacity, or a colour that is not #RRGGBB",
         );
     }
 }

@@ -13,6 +13,9 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     if let Some(heading) = &course.theme.heading_font {
         push_used_face(&mut out, heading, 400, false);
     }
+    if let Some(font) = &course.player.caption_style.font {
+        push_used_face(&mut out, font, 400, false);
+    }
     for ts in &course.text_styles {
         push_used_face(
             &mut out,

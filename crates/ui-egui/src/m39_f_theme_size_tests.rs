@@ -86,6 +86,14 @@ fn the_heading_font_counts_as_in_use() {
 }
 
 #[test]
+fn the_caption_font_counts_as_in_use() {
+    let mut h = TestHarness::new(course());
+    assert!(!h.editor.font_family_in_use("Georgia"));
+    h.editor.session.course.player.caption_style.font = Some("Georgia".to_owned());
+    assert!(h.editor.font_family_in_use("georgia"));
+}
+
+#[test]
 fn design_fonts_is_a_split_with_the_theme_fonts_menu() {
     let item = spec::all_items()
         .find(|i| i.id == "design.fonts")
