@@ -248,3 +248,36 @@ fn a_reflection_does_not_paint_over_the_extruded_bottom() {
     assert!(without > 200, "the extruded side shows: {without}");
     assert_eq!(with, without, "the reflection leaves the side alone");
 }
+
+/// The picture object is 200x200 but the 2:1 picture is fitted into its middle 200x100.
+fn square_frame_picture(effect: &Value) -> Course {
+    let mut kind = picture();
+    if !effect.is_null() {
+        kind["effect_3d"] = effect.clone();
+    }
+    let json = json!({
+        "schema_version": 1, "id": "e3", "title": "3-D",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "s1", "title": "Scene", "slides": [{
+            "id": "slide1", "title": "Slide", "background": "#FFFFFF", "duration_ms": 3000,
+            "objects": [{
+                "id": "obj", "kind": kind,
+                "frame": { "x": 100, "y": 100, "w": 200, "h": 200 }
+            }]
+        }] }]
+    });
+    Course::from_json(&json.to_string()).expect("valid course")
+}
+
+#[test]
+fn a_bevel_on_a_fitted_picture_is_bounded_by_the_picture_not_its_frame() {
+    // The picture is 100 px tall, so a band can be 50 px at most; the frame would allow 100.
+    let effect = json!({ "bevel": { "profile": "round", "width": 60, "height": 60 } });
+    let flat = render(&square_frame_picture(&Value::Null));
+    let img = render(&square_frame_picture(&effect));
+    let (a, b) = (px(&img, 200, 200), px(&flat, 200, 200));
+    assert!(
+        a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 3),
+        "the centre stays clean: {a:?} {b:?}"
+    );
+}

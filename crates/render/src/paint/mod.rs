@@ -2019,6 +2019,13 @@ fn paint_single_item(
                             let window = crop.unwrap_or(FULL_UV);
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             if fx.is_active() {
+                                // The picture is fitted into `dest_rect`: tilt and bevel
+                                // around the drawn picture, not the object's frame.
+                                let fx = if fx.three_d.is_some() {
+                                    fx.with_3d(effect_3d.as_ref(), dest_rect, scale, true)
+                                } else {
+                                    fx
+                                };
                                 picture_fx::paint_rect_picture(
                                     &item_painter,
                                     texture.id(),
