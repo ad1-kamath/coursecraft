@@ -358,6 +358,11 @@ pub(crate) fn show_layout_choices(
     picked
 }
 
+/// Parameters for `slide.add_with_layout`: a new slide on `layout` after `after`, in `scene`.
+pub(crate) fn new_slide_with_layout_params(layout: &str, after: &str, scene: &str) -> Json {
+    serde_json::json!({ "layout": layout, "after": after, "scene": scene })
+}
+
 /// Apply Layout ▾: choose a master or layout for the selected slides (`slide.set_master`).
 pub(crate) fn show_apply_layout_menu(ui: &mut Ui, editor: &mut Editor) {
     let groups = layout_groups(&editor.session.course);
@@ -2238,6 +2243,15 @@ fn show_slide_menu_items(
             }),
         ));
         ui.close();
+    }
+    if !layouts.is_empty() {
+        ui.menu_button(crate::tl!("New slide with layout"), |ui| {
+            if let Some(params) = show_layout_choices(ui, layouts, None)
+                .map(|layout| new_slide_with_layout_params(&layout, slide_id, scene_id))
+            {
+                *action_to_run = Some(("slide.add_with_layout", params));
+            }
+        });
     }
     let duplicate_label = if multi_selected {
         "Duplicate slides"

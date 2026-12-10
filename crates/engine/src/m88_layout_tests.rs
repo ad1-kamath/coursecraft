@@ -351,3 +351,24 @@ fn add_with_layout_refuses_an_unknown_layout() {
             .is_err()
     );
 }
+
+#[test]
+fn add_with_layout_does_not_fill_a_title_the_layout_hides() {
+    let (mut s, parent, layout) = setup();
+    ok(
+        &mut s,
+        "master.set_title_placeholder",
+        json!({ "master": parent, "enabled": true }),
+    );
+    ok(
+        &mut s,
+        "master.update",
+        json!({ "master": layout, "hide_master_graphics": true }),
+    );
+    let id = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "layout": layout }),
+    ));
+    assert!(s.course.slide(&id).expect("slide").objects.is_empty());
+}

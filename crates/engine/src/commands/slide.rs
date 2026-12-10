@@ -2514,14 +2514,16 @@ pub(super) fn slide_add_with_layout(s: &mut Session, p: &Json) -> Result<Json> {
         .ok_or_else(|| EngineError::Invalid("new slide has no id".into()))?
         .to_owned();
     slide_mut(s, &id)?.master = Some(layout.clone());
+    // The placeholders the slide can show: a layout that hides its master's graphics offers
+    // only its own, as the canvas does.
     let title_placeholder = s
         .course
-        .master_chain(&layout)
-        .into_iter()
-        .rev()
-        .find_map(|m| {
-            m.objects
-                .iter()
+        .play_slide(&id)
+        .and_then(|slide| {
+            s.course
+                .slide_placeholders(slide)
+                .into_iter()
+                .rev()
                 .find(|o| o.placeholder == Some(PlaceholderKind::Title) && !o.editor_hidden)
         })
         .map(|o| o.id.clone());

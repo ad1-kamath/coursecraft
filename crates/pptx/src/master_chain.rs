@@ -14,8 +14,8 @@ use crate::archive::Entries;
 use crate::master_layout::{
     GroupTransform, PlaceholderResolver, SlideLayout, process_non_placeholder_children,
 };
-use crate::tables_charts::TableStyleSet;
-use crate::theme::ThemePalette;
+use crate::tables_charts::parse_table_styles;
+use crate::xml_tree::XmlNode;
 use crate::{Limits, PptxError, SlideContext, SlideTracker};
 
 /// The drawn (non-placeholder) shapes of one master or layout part, and its name.
@@ -40,8 +40,6 @@ pub(crate) struct ChainParams<'a, 'z> {
     pub(crate) entries: &'a Entries<'z>,
     pub(crate) limits: &'a Limits,
     pub(crate) slide_parts: &'a HashMap<String, String>,
-    pub(crate) theme: &'a ThemePalette,
-    pub(crate) table_styles: &'a TableStyleSet,
     pub(crate) slide_idx: usize,
 }
 
@@ -156,6 +154,16 @@ impl MasterChain {
                 .filter(|n| !n.is_empty())
                 .map(str::to_owned);
             if let Some(sp_tree) = tree.find_descendant("spTree") {
+                // The part's own colours: the theme with the master's and layout's colour map,
+                // never one slide's override (the part is shared by every slide using it).
+                let no_slide = XmlNode {
+                    name: String::new(),
+                    attributes: Vec::new(),
+                    text: String::new(),
+                    children: Vec::new(),
+                };
+                let theme = resolver.resolve_palette(params.entries, layout_path, &no_slide);
+                let table_styles = parse_table_styles(params.entries, &theme);
                 let rels = resolver.rels_of(params.entries, path);
                 let mut tracker = SlideTracker::new(params.slide_idx);
                 let mut cx = SlideContext {
@@ -172,8 +180,8 @@ impl MasterChain {
                     resolver,
                     layout_path: layout_path.map(str::to_owned),
                     slide_parts: params.slide_parts,
-                    theme: params.theme,
-                    table_styles: params.table_styles,
+                    theme: &theme,
+                    table_styles: &table_styles,
                 };
                 process_non_placeholder_children(sp_tree, GroupTransform::default(), 0, &mut cx)?;
                 crate::shapes::resolve_connector_glues(&mut objects, &mut tracker);

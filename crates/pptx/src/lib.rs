@@ -832,8 +832,6 @@ pub fn import_pptx_with_limits(
                 entries: &entries,
                 limits: &limits,
                 slide_parts: &slide_parts,
-                theme: &theme_palette,
-                table_styles: &table_styles,
                 slide_idx,
             };
             let mut media = master_chain::MediaState {

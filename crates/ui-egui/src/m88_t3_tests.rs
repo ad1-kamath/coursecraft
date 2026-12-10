@@ -355,3 +355,36 @@ fn thumbnail_of_a_slide_on_a_layout_follows_the_parent_master() {
         "the parent master's new object is in the layout slide's thumbnail"
     );
 }
+
+#[test]
+fn context_menu_new_slide_params_name_layout_after_and_scene() {
+    assert_eq!(
+        crate::slides::new_slide_with_layout_params("l1", "s2", "sc1"),
+        json!({ "layout": "l1", "after": "s2", "scene": "sc1" })
+    );
+    let mut h = harness();
+    let params = crate::slides::new_slide_with_layout_params("l1", "s2", "sc1");
+    let out = h.editor.run("slide.add_with_layout", params).expect("add");
+    let c = &h.editor.session.course;
+    let order: Vec<&str> = c.scenes[0].slides.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(order[2], out["id"].as_str().unwrap(), "{order:?}");
+}
+
+#[test]
+fn a_layout_row_thumbnail_draws_its_parent_underneath() {
+    let mut h = harness();
+    let course = h.editor.session.course.clone();
+    let layout = course.master("l1").unwrap();
+    let revision = h.editor.session.revision;
+    let (_, items) = h
+        .editor
+        .ui
+        .thumbnail_cache
+        .get_or_compose(revision, None, &course, layout);
+    assert!(
+        items
+            .iter()
+            .any(|item| format!("{:?}", item.visual).contains("Parent bar")),
+        "the parent master's object is under the layout's thumbnail"
+    );
+}
