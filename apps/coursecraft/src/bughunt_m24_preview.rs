@@ -22,7 +22,16 @@ fn small_zip() -> Vec<u8> {
     cursor.into_inner()
 }
 
+/// Send `request` with the correct `Host` header for this server (M89 T3: the
+/// server refuses any other `Host`); a `Host: x` line in the text is replaced.
 fn get_raw(port: u16, request: &str) -> String {
+    let host = format!("Host: 127.0.0.1:{port}\r\n");
+    let request = request.replace("Host: x\r\n", "");
+    let request = match request.split_once("\r\n") {
+        Some((first, rest)) => format!("{first}\r\n{host}{rest}"),
+        None => request,
+    };
+    let request = request.as_str();
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))

@@ -57,7 +57,7 @@ fn a_wide_trigger_loop_is_stopped_by_the_action_cap() {
     assert!(fx.iter().any(
         |e| matches!(e, Effect::Warning { message } if message.contains("actions from one input"))
     ));
-    assert!(MAX_ACTIONS_PER_INPUT > MAX_EVENTS_PER_INPUT);
+    const { assert!(MAX_ACTIONS_PER_INPUT > MAX_EVENTS_PER_INPUT) };
     // The player is usable afterwards, with a fresh budget.
     let again = p.handle(&Input::Tick { ms: 1000 });
     assert!(!again.iter().any(
