@@ -745,7 +745,7 @@ pub(super) fn bank_import_csv(s: &mut Session, p: &Json) -> Result<Json> {
         )
     })?;
     let bank_id = target_bank(s, name.as_deref())?;
-    let mut taken: BTreeSet<String> = s.course.all_slide_ids().map(str::to_owned).collect();
+    let mut taken: BTreeSet<String> = s.course.taken_slide_ids().map(str::to_owned).collect();
     let mut next_id = 1u64;
     let mut ids = Vec::with_capacity(parsed.len());
     let mut new_slides = Vec::with_capacity(parsed.len());

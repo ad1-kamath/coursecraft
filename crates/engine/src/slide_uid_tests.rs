@@ -17,7 +17,7 @@ fn uid(s: &Session, slide: &str) -> String {
 }
 
 #[test]
-fn a_slide_recreated_with_a_deleted_slides_id_gets_a_new_uid() {
+fn a_slide_added_after_a_delete_gets_a_new_id_and_uid() {
     let mut s = Session::blank("Uids");
     let two = ok(&mut s, "slide.add", json!({ "title": "Two" }))["id"]
         .as_str()
@@ -31,8 +31,8 @@ fn a_slide_recreated_with_a_deleted_slides_id_gets_a_new_uid() {
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    assert_eq!(again, two, "the editor reuses the free id");
-    assert_ne!(uid(&s, &again), first_two, "but not the identity");
+    assert_ne!(again, two, "a deleted slide's id is never handed out again");
+    assert_ne!(uid(&s, &again), first_two, "and the identity is new too");
     assert_eq!(uid(&s, "slide1"), one, "untouched slides keep theirs");
 }
 

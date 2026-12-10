@@ -628,6 +628,34 @@ impl Course {
             )
     }
 
+    /// Slide ids a new slide must not take: every slide id in the course plus the ids
+    /// of slides and scenes that were deleted earlier.
+    pub fn taken_slide_ids(&self) -> impl Iterator<Item = &str> {
+        self.all_slide_ids().chain(self.retired_global_ids())
+    }
+
+    /// Scene ids a new scene must not take: every scene id plus deleted ones.
+    pub fn taken_scene_ids(&self) -> impl Iterator<Item = &str> {
+        self.scenes
+            .iter()
+            .map(|sc| sc.id.as_str())
+            .chain(self.retired_global_ids())
+    }
+
+    /// Retired slide and scene ids (the entries without a `/`).
+    pub fn retired_global_ids(&self) -> impl Iterator<Item = &str> {
+        self.editor
+            .retired_ids
+            .iter()
+            .map(String::as_str)
+            .filter(|id| !id.contains('/'))
+    }
+
+    /// Remember that slide or scene `id` was deleted, so it is never handed out again.
+    pub fn retire_id(&mut self, id: &str) {
+        self.editor.retired_ids.insert(id.to_owned());
+    }
+
     /// Find a slide the editor can edit: a scene slide first, then a bank
     /// slide, then a master. Templates are never found here.
     #[must_use]

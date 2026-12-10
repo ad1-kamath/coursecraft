@@ -13,8 +13,8 @@ use serde_json::{Value as Json, json};
 
 use super::{
     MAX_DURATION_MS, add_feedback_layers, add_submit_button, bad, course,
-    default_multiple_choice_question, fresh_id, keep_valid, obj, opt, question_insert,
-    remove_dangling_triggers, req, slide_mut, text, validate_color, validate_id,
+    default_multiple_choice_question, fresh_id, keep_valid, obj, opt, question_insert, req,
+    slide_mut, text, validate_color, validate_id,
 };
 use crate::{EngineError, Result, Session};
 
@@ -32,7 +32,7 @@ pub(super) fn scene_add(s: &mut Session, p: &Json) -> Result<Json> {
             }
             custom
         }
-        None => fresh_id("scene", s.course.scenes.iter().map(|sc| sc.id.as_str())),
+        None => fresh_id("scene", s.course.taken_scene_ids()),
     };
     let title =
         opt(C, p, "title")?.unwrap_or_else(|| format!("Scene {}", s.course.scenes.len() + 1));
@@ -119,7 +119,11 @@ pub(super) fn scene_delete(s: &mut Session, p: &Json) -> Result<Json> {
         .map(|sl| sl.id.clone())
         .collect();
     s.course.scenes.remove(pos);
-    let removed = clean_after_slides_removed(s, was_valid, &deleted_sids, Some(&sid));
+    s.course.retire_id(&sid);
+    for deleted in &deleted_sids {
+        s.course.retire_id(deleted);
+    }
+    let removed = clean_after_slides_removed(s, &deleted_sids, Some(&sid));
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed_triggers": removed }))
 }
@@ -130,7 +134,6 @@ pub(super) fn scene_delete(s: &mut Session, p: &Json) -> Result<Json> {
 /// triggers were removed.
 fn clean_after_slides_removed(
     s: &mut Session,
-    was_valid: bool,
     deleted_sids: &[String],
     deleted_scene: Option<&str>,
 ) -> usize {
@@ -158,28 +161,12 @@ fn clean_after_slides_removed(
         quiz.slide = None;
     }
     clear_links_to_slides(&mut s.course, &gone);
-    if !was_valid {
-        return 0;
-    }
-    let mut needles: Vec<String> = deleted_sids
-        .iter()
-        .map(|deleted_sid| format!("slide {deleted_sid:?} does not exist"))
-        .collect();
-    if let Some(scene) = deleted_scene {
-        needles.push(format!("scene {scene:?} does not exist"));
-    }
-    let remaining_sids: Vec<String> = s
-        .course
-        .slides()
-        .chain(s.course.banks.iter().flat_map(|b| b.slides.iter()))
-        .filter(|sl| !sl.triggers.is_empty() || sl.layers.iter().any(|l| !l.triggers.is_empty()))
-        .map(|sl| sl.id.clone())
-        .collect();
-    let mut total = 0;
-    for other_sid in &remaining_sids {
-        total += remove_dangling_triggers(s, other_sid, &needles);
-    }
-    total
+    // Triggers that jump to or open a deleted slide or scene go too, found by
+    // walking every slide's triggers, not by validation messages.
+    let mut refs = super::object_states::GoneRefs::default();
+    refs.slides.extend(deleted_sids.iter().cloned());
+    refs.scenes.extend(deleted_scene.map(str::to_owned));
+    super::object_states::remove_triggers_naming_everywhere(s, &refs)
 }
 
 /// Drop every `Link::Slide` text link whose slide is in `gone`.
@@ -276,7 +263,7 @@ fn slide_add_with_master(s: &mut Session, p: &Json, master: Option<&str>) -> Res
             }
             custom
         }
-        None => fresh_id("slide", s.course.all_slide_ids()),
+        None => fresh_id("slide", s.course.taken_slide_ids()),
     };
     let title = text(
         C,
@@ -464,7 +451,8 @@ pub(super) fn slide_delete(s: &mut Session, p: &Json) -> Result<Json> {
             "slide {id:?} does not exist"
         )));
     }
-    let removed = clean_after_slides_removed(s, was_valid, std::slice::from_ref(&id), None);
+    s.course.retire_id(&id);
+    let removed = clean_after_slides_removed(s, std::slice::from_ref(&id), None);
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed_triggers": removed }))
 }
@@ -764,7 +752,7 @@ fn blank_master(id: String, title: String, parent: Option<String>) -> Slide {
 pub(super) fn master_add(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "master.add";
     let was_valid = s.is_playable();
-    let id = fresh_id("master", s.course.all_slide_ids());
+    let id = fresh_id("master", s.course.taken_slide_ids());
     let title = text(
         C,
         opt(C, p, "title")?.unwrap_or_else(|| format!("Master {}", s.course.masters.len() + 1)),
@@ -814,7 +802,7 @@ pub(super) fn master_add_layout(s: &mut Session, p: &Json) -> Result<Json> {
             }
             id
         }
-        None => fresh_id("layout", s.course.all_slide_ids()),
+        None => fresh_id("layout", s.course.taken_slide_ids()),
     };
     let count = s.course.layouts_of(&parent).count();
     let title = text(
@@ -862,7 +850,7 @@ pub(super) fn master_duplicate_layout(s: &mut Session, p: &Json) -> Result<Json>
         return Err(bad(C, "title is empty"));
     }
     let mut copy = copy_slide(&s.course, source, &layout, false).slide;
-    copy.id = fresh_id("layout", s.course.all_slide_ids());
+    copy.id = fresh_id("layout", s.course.taken_slide_ids());
     copy.title = title;
     copy.preserve = false;
     let new_id = copy.id.clone();
@@ -903,6 +891,9 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     s.course.masters.retain(|m| !gone.contains(&m.id));
+    for id in &gone {
+        s.course.retire_id(id);
+    }
     let uses_gone = |slide: &Slide| slide.master.as_deref().is_some_and(|m| gone.contains(m));
     for scene in &mut s.course.scenes {
         for slide in &mut scene.slides {
@@ -1970,7 +1961,7 @@ fn new_bank_slide(
     title: String,
     customise: &dyn Fn(&mut Question),
 ) -> Result<Slide> {
-    let id = fresh_id("slide", course.all_slide_ids());
+    let id = fresh_id("slide", course.taken_slide_ids());
     new_bank_slide_with_id(course, id, kind, title, customise)
 }
 
@@ -2085,7 +2076,7 @@ pub(super) fn bank_move_slide(s: &mut Session, p: &Json) -> Result<Json> {
         .get_mut(scene_idx)
         .map(|sc| sc.slides.remove(slide_idx))
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
-    clean_after_slides_removed(s, was_valid, std::slice::from_ref(&sid), None);
+    clean_after_slides_removed(s, std::slice::from_ref(&sid), None);
     let bank = bank_mut(s, &bank_id)?;
     let at = index.unwrap_or(bank.slides.len()).min(bank.slides.len());
     bank.slides.insert(at, slide);
@@ -2114,6 +2105,7 @@ pub(super) fn bank_remove_slide(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let bank = bank_mut(s, &bank_id)?;
     bank.slides.retain(|slide| slide.id != sid);
+    s.course.retire_id(&sid);
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -2133,7 +2125,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
     if count == 0 {
         return Err(bad(C, "`count` must be at least 1"));
     }
-    let id = fresh_id("slide", s.course.all_slide_ids());
+    let id = fresh_id("slide", s.course.taken_slide_ids());
     let slide = Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
@@ -2625,9 +2617,9 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
     let mut imported_scenes = 0usize;
     let mut imported_slides = 0usize;
     let mut first_slide: Option<String> = None;
-    let mut taken: BTreeSet<String> = s.course.all_slide_ids().map(str::to_owned).collect();
+    let mut taken: BTreeSet<String> = s.course.taken_slide_ids().map(str::to_owned).collect();
     let mut taken_scenes: BTreeSet<String> =
-        s.course.scenes.iter().map(|sc| sc.id.clone()).collect();
+        s.course.taken_scene_ids().map(str::to_owned).collect();
     let mut new_scenes = Vec::with_capacity(outline.scenes.len());
     for scene in &outline.scenes {
         let mut slides = Vec::with_capacity(scene.slides.len());
@@ -2871,7 +2863,7 @@ pub(super) fn template_save(s: &mut Session, p: &Json) -> Result<Json> {
     if title.trim().is_empty() {
         return Err(bad(C, "title is empty"));
     }
-    let id = fresh_id("template", s.course.all_slide_ids());
+    let id = fresh_id("template", s.course.taken_slide_ids());
     let mut template = source;
     template.id = id.clone();
     template.title = title;
@@ -3503,7 +3495,7 @@ fn copy_slide(
         });
     }
 
-    let new_slide_id = fresh_id("slide", course.all_slide_ids());
+    let new_slide_id = fresh_id("slide", course.taken_slide_ids());
     let self_pair = (self_slide, new_slide_id.as_str());
     sanitize_copied_slide_links_and_player(&mut slide, course, self_pair, allow_missing_jump);
     let mut skipped = 0;
@@ -3953,7 +3945,7 @@ pub(super) fn results_insert(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let theme = s.course.theme.clone();
     let slide_size = s.course.slide_size;
-    let id = fresh_id("results", s.course.all_slide_ids());
+    let id = fresh_id("results", s.course.taken_slide_ids());
     let slide = build_results_slide(&id, &theme, slide_size);
     insert_slide_after(s, slide, None, after.as_deref())?;
     keep_valid(s, was_valid)?;
@@ -4199,7 +4191,7 @@ pub(super) fn certificate_insert(s: &mut Session, p: &Json) -> Result<Json> {
     let after: Option<String> = opt(C, p, "after")?;
     let theme = s.course.theme.clone();
     let slide_size = s.course.slide_size;
-    let id = fresh_id("certificate", s.course.all_slide_ids());
+    let id = fresh_id("certificate", s.course.taken_slide_ids());
     let slide = build_certificate_slide(&id, &theme, slide_size);
     insert_slide_after(s, slide, None, after.as_deref())?;
     keep_valid(s, was_valid)?;

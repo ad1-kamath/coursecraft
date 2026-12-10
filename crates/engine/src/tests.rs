@@ -677,6 +677,9 @@ fn rebuild_script_recreates_hello_course() {
         }
     }
 
+    // The script deletes the blank course's first slide and scene; remembering their
+    // ids is author-only bookkeeping, not part of the course content compared here.
+    session.course.editor.retired_ids.clear();
     if session.course != expected {
         let actual_json = session
             .course

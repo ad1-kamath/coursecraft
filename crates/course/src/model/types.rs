@@ -1,6 +1,6 @@
 //! Course-level types, settings, variables, and slide/layer structure.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -763,6 +763,11 @@ pub struct EditorSettings {
     pub guides: Vec<Guide>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_publish: Option<PublishSettings>,
+    /// Ids of slides and scenes that were deleted, kept so a new slide or scene is
+    /// never given the same id again (learner bookmarks and outside references may
+    /// still name the old one). Omitted when empty.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub retired_ids: BTreeSet<String>,
 }
 
 impl EditorSettings {
@@ -790,6 +795,7 @@ impl EditorSettings {
             && self.base_slide_view == BaseSlideView::Dim
             && self.guides.is_empty()
             && self.last_publish.is_none()
+            && self.retired_ids.is_empty()
     }
 }
 

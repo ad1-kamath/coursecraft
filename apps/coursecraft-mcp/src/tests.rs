@@ -248,14 +248,18 @@ fn test_mcp_rebuild_hello_course_through_command_batch() {
         responses[0]["result"]["isError"].is_null() || responses[0]["result"]["isError"] == false
     );
 
-    // Verify rebuilt course equals expected course
-    assert_eq!(host.session.course, expected);
+    // Verify rebuilt course equals expected course. The script deletes the blank
+    // course's first slide and scene; the remembered ids are author-only bookkeeping.
+    let mut rebuilt = host.session.course.clone();
+    rebuilt.editor.retired_ids.clear();
+    assert_eq!(rebuilt, expected);
 
     // Verify course_inspect returned the expected course JSON
     let inspect_content = responses[1]["result"]["content"][0]["text"]
         .as_str()
         .expect("text content");
-    let inspected_course = Course::from_json(inspect_content).expect("parse inspected course");
+    let mut inspected_course = Course::from_json(inspect_content).expect("parse inspected course");
+    inspected_course.editor.retired_ids.clear();
     assert_eq!(inspected_course, expected);
 }
 

@@ -7,8 +7,7 @@ use serde_json::{Value as Json, json};
 
 use super::{
     MAX_DURATION_MS, all_group_ids, bad, fresh_id, fresh_id_in, keep_valid, kind_prefix, layer_mut,
-    opt, remap_object_glues, remap_trigger, remove_dangling_triggers, req, slide_mut, text,
-    validate_id,
+    opt, remap_object_glues, remap_trigger, req, slide_mut, text, validate_id,
 };
 use crate::{EngineError, Result, Session};
 
@@ -165,22 +164,15 @@ pub(super) fn layer_delete(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     // Triggers that show, hide or start from the layer (or reference objects on it) go with it.
-    let removed = if was_valid {
-        let mut needles = vec![format!("layer {lid:?} is not on slide")];
-        for oid in deleted_oids.iter().chain(deleted_gids.iter()) {
-            needles.push(format!("object {oid:?} is not on slide"));
-            needles.push(format!("target {oid:?} is not on slide"));
-        }
-        for timer in &deleted_timers {
-            needles.push(format!(
-                "variable {:?} does not exist",
-                coursecraft_course::timer_remaining_variable(timer)
-            ));
-        }
-        remove_dangling_triggers(s, &sid, &needles)
-    } else {
-        0
-    };
+    let mut gone = super::object_states::GoneRefs::default();
+    gone.ids.insert(lid.clone());
+    gone.ids.extend(deleted_oids.iter().cloned());
+    gone.ids.extend(deleted_gids.iter().cloned());
+    for timer in &deleted_timers {
+        gone.variables
+            .insert(coursecraft_course::timer_remaining_variable(timer));
+    }
+    let removed = super::object_states::remove_triggers_naming(s, &sid, &gone);
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed_triggers": removed }))
 }

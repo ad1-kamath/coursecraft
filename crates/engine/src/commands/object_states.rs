@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use coursecraft_course::{
-    Action, Animation, Condition, Easing, Event, MotionPath, ObjectKind, Point, Slide, StateDef,
-    Trigger,
+    Action, Animation, Condition, Easing, Event, MotionPath, ObjectKind, Point, Slide, SlideTarget,
+    StateDef, TimelineTarget, Trigger, ValueSource,
 };
 use serde_json::{Value as Json, json};
 
@@ -888,32 +888,173 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     // Triggers that start from the object or act on it (or on any group record
-    // left empty by this delete) go with it, in the same undo step. Anything
-    // else that still needs it (a question) makes keep_valid refuse the delete
-    // and name it.
-    let removed = if was_valid || !removed_groups.is_empty() {
-        let mut needles = Vec::new();
-        if was_valid {
-            needles.push(format!("object {oid:?} is not on slide"));
-            needles.push(format!("target {oid:?} is not on slide"));
-            if is_timer {
-                needles.push(format!(
-                    "variable {:?} does not exist",
-                    coursecraft_course::timer_remaining_variable(&oid)
-                ));
-            }
-        }
-        for gid in &removed_groups {
-            needles.push(format!("object {gid:?} is not on slide"));
-            needles.push(format!("target {gid:?} is not on slide"));
-            needles.push(format!("group {gid:?} on slide"));
-        }
-        remove_dangling_triggers(s, &sid, &needles)
-    } else {
-        0
-    };
+    // left empty by this delete) go with it, in the same undo step, whether or
+    // not the course was valid before. Anything else that still needs it (a
+    // question) makes keep_valid refuse the delete and name it.
+    let mut gone = GoneRefs::default();
+    gone.ids.insert(oid.clone());
+    gone.ids.extend(removed_groups.iter().cloned());
+    if is_timer {
+        gone.variables
+            .insert(coursecraft_course::timer_remaining_variable(&oid));
+    }
+    let removed = remove_triggers_naming(s, &sid, &gone);
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed_triggers": removed }))
+}
+
+/// Ids a delete has taken away, for [`remove_triggers_naming`]. `ids` are object,
+/// group, layer and timer ids on one slide; `variables`, `slides` and `scenes`
+/// are course-wide.
+#[derive(Default)]
+pub(super) struct GoneRefs {
+    pub ids: BTreeSet<String>,
+    pub variables: BTreeSet<String>,
+    pub slides: BTreeSet<String>,
+    pub scenes: BTreeSet<String>,
+}
+
+impl GoneRefs {
+    fn id(&self, id: &str) -> bool {
+        self.ids.contains(id)
+    }
+
+    fn variable(&self, name: &str) -> bool {
+        self.variables.contains(name)
+    }
+
+    fn source(&self, source: &ValueSource) -> bool {
+        matches!(source, ValueSource::Variable { variable } if self.variable(variable))
+    }
+
+    fn condition(&self, condition: &Condition) -> bool {
+        match condition {
+            Condition::All(list) | Condition::Any(list) => list.iter().any(|c| self.condition(c)),
+            Condition::Not(inner) => self.condition(inner),
+            Condition::Compare {
+                variable, value, ..
+            } => self.variable(variable) || self.source(value),
+            Condition::ObjectState { object, .. } => self.id(object),
+        }
+    }
+
+    fn event(&self, event: &Event) -> bool {
+        let layer = |l: &Option<String>| l.as_deref().is_some_and(|l| self.id(l));
+        match event {
+            Event::TimelineStarts { layer: l } | Event::TimelineEnds { layer: l } => layer(l),
+            Event::TimelineReaches { layer: l, .. } => layer(l),
+            Event::Click { object }
+            | Event::HoverStart { object }
+            | Event::HoverEnd { object }
+            | Event::StateChanges { object, .. }
+            | Event::MediaEnds { object }
+            | Event::CueReached { object, .. }
+            | Event::AnimationCompletes { object, .. }
+            | Event::MarkerOpened { object }
+            | Event::MarkerClosed { object } => self.id(object),
+            Event::VariableChanges { variable } => self.variable(variable),
+            Event::KeyPressed { object, .. } => layer(object),
+            Event::DroppedOn { object, target } => self.id(object) || self.id(target),
+            Event::ObjectsIntersect { a, b } | Event::ObjectsStopIntersecting { a, b } => {
+                self.id(a) || self.id(b)
+            }
+            Event::TimerEnds { timer } => self.id(timer),
+            Event::Submit | Event::ChoiceSelected { .. } => false,
+        }
+    }
+
+    fn action(&self, action: &Action) -> bool {
+        match action {
+            Action::JumpToSlide {
+                target: SlideTarget::Id(id),
+            } => self.slides.contains(id),
+            Action::JumpToSlide {
+                target: SlideTarget::Scene(id),
+            } => self.scenes.contains(id),
+            Action::LightboxSlide { slide } => self.slides.contains(slide),
+            Action::ShowLayer { layer } | Action::HideLayer { layer: Some(layer) } => {
+                self.id(layer)
+            }
+            Action::PauseTimeline {
+                timeline: Some(TimelineTarget::Layer(layer)),
+            }
+            | Action::ResumeTimeline {
+                timeline: Some(TimelineTarget::Layer(layer)),
+            } => self.id(layer),
+            Action::ChangeState { object, .. }
+            | Action::PlayMedia { object }
+            | Action::PauseMedia { object }
+            | Action::ToggleMedia { object }
+            | Action::StopMedia { object }
+            | Action::MoveOnPath { object, .. }
+            | Action::Emphasize { object, .. } => self.id(object),
+            Action::StartTimer { timer }
+            | Action::PauseTimer { timer }
+            | Action::ResetTimer { timer } => self.id(timer),
+            Action::SetVariable {
+                variable, value, ..
+            } => self.variable(variable) || value.as_ref().is_some_and(|v| self.source(v)),
+            _ => false,
+        }
+    }
+
+    fn trigger(&self, trigger: &Trigger) -> bool {
+        self.event(&trigger.when)
+            || self.action(&trigger.action)
+            || trigger
+                .condition
+                .as_ref()
+                .is_some_and(|c| self.condition(c))
+    }
+}
+
+/// Remove, from the base layer and every layer of `slide`, the triggers that name
+/// anything in `gone`, by walking the trigger structure. Unlike
+/// [`remove_dangling_triggers`] it does not depend on the course having been valid
+/// or on validation message text. Returns how many were removed.
+pub(super) fn remove_triggers_naming_in(slide: &mut Slide, gone: &GoneRefs) -> usize {
+    let mut removed = 0;
+    let mut sweep = |triggers: &mut Vec<Trigger>| {
+        let before = triggers.len();
+        triggers.retain(|t| !gone.trigger(t));
+        removed += before - triggers.len();
+    };
+    sweep(&mut slide.triggers);
+    for layer in &mut slide.layers {
+        sweep(&mut layer.triggers);
+    }
+    removed
+}
+
+/// [`remove_triggers_naming_in`] for slide `sid`; `0` when there is no such slide.
+pub(super) fn remove_triggers_naming(s: &mut Session, sid: &str, gone: &GoneRefs) -> usize {
+    s.course
+        .slide_mut(sid)
+        .map_or(0, |slide| remove_triggers_naming_in(slide, gone))
+}
+
+/// [`remove_triggers_naming_in`] on every slide of the course: scenes, banks,
+/// masters, templates and the feedback layouts.
+pub(super) fn remove_triggers_naming_everywhere(s: &mut Session, gone: &GoneRefs) -> usize {
+    let course = &mut s.course;
+    let mut removed = 0;
+    for slide in course
+        .scenes
+        .iter_mut()
+        .flat_map(|scene| scene.slides.iter_mut())
+        .chain(course.masters.iter_mut())
+        .chain(course.templates.iter_mut())
+        .chain(course.feedback_layouts.iter_mut())
+        .chain(
+            course
+                .banks
+                .iter_mut()
+                .flat_map(|bank| bank.slides.iter_mut()),
+        )
+    {
+        removed += remove_triggers_naming_in(slide, gone);
+    }
+    removed
 }
 
 /// Remove the triggers on slide `sid` (base or layers) that validation
