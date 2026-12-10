@@ -4374,3 +4374,37 @@ fn author_caption_position_and_colour_reach_the_frame_drawn_caption() {
     );
     assert_eq!(text.1, Some(egui::Color32::from_rgb(255, 255, 0)));
 }
+
+#[test]
+fn activating_the_button_again_while_the_menu_is_open_picks_the_highlighted_row() {
+    // A screen reader's click reaches the frame as an activation, not as Enter.
+    use coursecraft_course::CaptionSize;
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    for _ in 0..30 {
+        harness.run(&player, vec![key(egui::Key::Tab)]);
+        harness.run(&player, Vec::new());
+        if harness.frame.focus().chrome_focused() == Some(&ChromeButton::CaptionStyle) {
+            break;
+        }
+    }
+    harness
+        .frame
+        .focus_mut()
+        .external(crate::focus::ExternalFocus::Activated(FocusTarget::Chrome(
+            ChromeButton::CaptionStyle,
+        )));
+    harness.run(&player, Vec::new());
+    assert!(harness.frame.caption_menu_open);
+    harness.run(&player, vec![key(egui::Key::ArrowDown)]);
+    harness
+        .frame
+        .focus_mut()
+        .external(crate::focus::ExternalFocus::Activated(FocusTarget::Chrome(
+            ChromeButton::CaptionStyle,
+        )));
+    harness.run(&player, Vec::new());
+    assert!(!harness.frame.caption_menu_open);
+    assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
+}

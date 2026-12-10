@@ -4156,3 +4156,78 @@ fn word_bank_blanks_and_words_are_in_the_access_tree() {
         .collect();
     assert_eq!(text_labels, ["The cat", "and the dog", "."]);
 }
+
+#[test]
+fn the_caption_style_button_is_a_labelled_button_with_its_current_choice() {
+    use crate::focus::{ChromeButton, ChromeVisibility};
+    use coursecraft_course::{CaptionBackground, CaptionPrefs, CaptionSize};
+    let course = course(json!([{
+        "id": "s1", "title": "One",
+        "objects": [{
+            "id": "narration",
+            "kind": { "type": "audio", "src": "a.wav", "captions": "a.vtt" },
+            "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+        }]
+    }]));
+    let player = player(&course);
+    let mut frame = PlayerFrame::new();
+    frame.set_caption_prefs(CaptionPrefs {
+        size: CaptionSize::Large,
+        background: CaptionBackground::Solid,
+    });
+    frame.focus_mut().set_chrome_visibility(ChromeVisibility {
+        caption_style: true,
+        ..ChromeVisibility::default()
+    });
+    let drawer = frame.drawer_open();
+    frame.focus_mut().rebuild(&player, true, true, drawer);
+    let items = compose(&player);
+    let tree = build_access_tree(&player, &frame, &items, true, true);
+    let node = tree
+        .nodes
+        .iter()
+        .find(|n| n.key == "chrome:caption-style")
+        .or_else(|| tree.nodes.iter().find(|n| n.label == "Caption style"))
+        .expect("caption style node");
+    assert_eq!(node.role, AccessRole::Button);
+    assert_eq!(node.label, "Caption style");
+    assert_eq!(node.value.as_deref(), Some("Large, Solid"));
+    assert_eq!(
+        node.target,
+        Some(FocusTarget::Chrome(ChromeButton::CaptionStyle))
+    );
+}
+
+#[test]
+fn up_and_down_reach_the_caption_menu_from_its_dom_button() {
+    use crate::focus::ChromeButton;
+    use egui::Key;
+    let target = FocusTarget::Chrome(ChromeButton::CaptionStyle);
+    for key in [Key::ArrowUp, Key::ArrowDown, Key::Escape] {
+        assert_eq!(
+            dom_key_action(
+                AccessRole::Button,
+                "chrome:caption-style",
+                &target,
+                key,
+                false,
+                false
+            ),
+            DomKeyAction::Forward,
+            "{key:?}"
+        );
+    }
+    // Other chrome buttons leave Up and Down to the browser.
+    let other = FocusTarget::Chrome(ChromeButton::Captions);
+    assert_eq!(
+        dom_key_action(
+            AccessRole::Button,
+            "chrome:captions",
+            &other,
+            Key::ArrowDown,
+            false,
+            false
+        ),
+        DomKeyAction::Ignore
+    );
+}

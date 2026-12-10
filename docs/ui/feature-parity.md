@@ -21,11 +21,11 @@
 | Interactivity | 19 | 3 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 16 | 1 | 0 | 0 |
-| Player, preview, publish | 27 | 2 | 0 | 2 |
+| Player, preview, publish | 28 | 2 | 0 | 2 |
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **213** | **26** | **5** | **12** |
+| **Total** | **214** | **26** | **5** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -259,6 +259,7 @@ Counted from the tables below; recount when a row changes.
 | Course image behind the Play button before the course starts | `course.set_player {cover}` (Course settings › General, Add… picks a file) | ✅ | — |
 | Publish quality: pictures (Original, JPEG, WebP, PNG; quality; longest side) with presets Original, High, Standard, Light, Custom and a package size estimate | `course.set_publish_settings {output}` (Course settings › General › Output quality) | ✅ | — |
 | Navigation modes (free, restricted, locked) | `course.set_player` (Course settings › Menu access) | ✅ | — |
+| Caption look: author defaults (font, size as a share of the slide height, text and box colour, box opacity, top or bottom) and a learner menu (Aa button: Small to Extra large, box Course default, Solid or None; kept per course in the browser) | `course.set_player {caption_style}` (Course settings › Player › Captions); player `Aa` button and menu in `player_frame/caption_menu.rs` | ✅ | M88 |
 | Slides that override a course player setting, named under it, with Use on all slides | Course settings; `course.clear_slide_player_overrides` | ✅ | — |
 | Preview slide, scene, selected slides, course | preview popup | ✅ | — |
 | Publish web | `publish.rs` | ✅ | — |

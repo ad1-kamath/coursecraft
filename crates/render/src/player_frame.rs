@@ -772,8 +772,19 @@ impl PlayerFrame {
                         self.focus_glossary_search = true;
                     }
                     crate::focus::ChromeRequest::ToggleCaptionMenu => {
-                        self.caption_menu_open = !self.caption_menu_open;
-                        self.caption_menu_cursor = caption_menu::initial_cursor(self.caption_prefs);
+                        if self.caption_menu_open {
+                            // Activating the button again (a screen reader's click) picks.
+                            caption_menu::menu_key(
+                                caption_menu::MenuKey::Pick,
+                                &mut self.caption_menu_open,
+                                &mut self.caption_menu_cursor,
+                                &mut self.caption_prefs,
+                            );
+                        } else {
+                            self.caption_menu_open = true;
+                            self.caption_menu_cursor =
+                                caption_menu::initial_cursor(self.caption_prefs);
+                        }
                     }
                 }
             }

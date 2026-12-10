@@ -388,6 +388,9 @@ pub fn dom_key_action(
         && (slide_arrow
             || matches!(key, Key::Home | Key::End | Key::Escape)
             || LETTER_KEYS.contains(&key));
+    // The caption menu's rows are walked with Up and Down from its button.
+    let caption_menu_key = matches!(target, FocusTarget::Chrome(ChromeButton::CaptionStyle))
+        && matches!(key, Key::ArrowUp | Key::ArrowDown);
     let text_key = role == AccessRole::TextBox && key == Key::Enter;
     let input_key = matches!(
         role,
@@ -399,6 +402,7 @@ pub fn dom_key_action(
         || chrome_key
         || text_key
         || input_key
+        || caption_menu_key
     {
         DomKeyAction::Forward
     } else {

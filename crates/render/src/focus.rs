@@ -94,7 +94,8 @@ pub enum ChromeRequest {
     StartOver,
     /// Move keyboard focus into the glossary search field.
     FocusGlossarySearch,
-    /// Open or close the caption size and background menu.
+    /// Activate the caption button: open the caption size and background menu, or,
+    /// when it is already open, pick the highlighted row and close it.
     ToggleCaptionMenu,
 }
 
