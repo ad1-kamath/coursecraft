@@ -76,7 +76,11 @@ impl Projection3d {
         let extent = rect.width().max(rect.height());
         let (sin_x, cos_x) = effect.rot_x.to_radians().sin_cos();
         let (sin_y, cos_y) = effect.rot_y.to_radians().sin_cos();
-        let focal = (effect.perspective > 0.0).then(|| extent * (150.0 / effect.perspective));
+        // A tiny positive perspective (or a huge rectangle) can overflow the focal distance;
+        // fall back to an orthographic projection instead of producing NaN vertices.
+        let focal = (effect.perspective > 0.0)
+            .then(|| extent * (150.0 / effect.perspective))
+            .filter(|d| d.is_finite() && *d > 0.0);
         let max_band = (rect.width().min(rect.height()) * 0.5).max(0.0);
         Some(Self {
             center: rect.center(),
@@ -116,7 +120,8 @@ impl Projection3d {
             Some(d) => d / (d - p[2]).max(d * 0.2),
             None => 1.0,
         };
-        pos2(self.center.x + p[0] * f, self.center.y + p[1] * f)
+        let out = pos2(self.center.x + p[0] * f, self.center.y + p[1] * f);
+        if out.is_finite() { out } else { self.center }
     }
 
     /// Project the object-plane point `(x, y)` lifted by `z`.
@@ -515,6 +520,22 @@ mod tests {
                 height: 4.0,
             }),
             ..Effect3d::default()
+        }
+    }
+
+    #[test]
+    fn a_tiny_perspective_falls_back_to_orthographic_and_stays_finite() {
+        for (persp, r) in [
+            (1e-38_f32, rect()),
+            (
+                1.0,
+                egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(1e37, 1e37)),
+            ),
+        ] {
+            let proj = Projection3d::new(&effect(20.0, 0.0, persp), r, 1.0).unwrap();
+            assert!(proj.focal.is_none(), "overflowing focal distance dropped");
+            let p = proj.project(r.min.x + 10.0, r.min.y + 10.0, 5.0);
+            assert!(p.x.is_finite() && p.y.is_finite());
         }
     }
 
