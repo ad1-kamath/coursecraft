@@ -1148,8 +1148,8 @@ fn font_style_for(bold: bool, italic: bool) -> FontStyle {
 }
 
 /// Collect every non-Inter `(family, style)` face used by text in `course`
-/// (excluding authoring-only templates, which are not published). Weights of
-/// 600 and up count as bold.
+/// (excluding authoring-only templates and feedback layouts, which are not
+/// published). Weights of 600 and up count as bold.
 #[must_use]
 pub fn collect_used_font_faces(course: &Course) -> Vec<(String, FontStyle)> {
     let mut out: Vec<(String, FontStyle)> = Vec::new();
@@ -1166,7 +1166,8 @@ pub fn collect_used_font_faces(course: &Course) -> Vec<(String, FontStyle)> {
 }
 
 /// Collect every non-Inter `(family, weight, italic)` face used by text in
-/// `course` (excluding authoring-only templates, which are not published).
+/// `course` (excluding authoring-only templates and feedback layouts, which
+/// are not published).
 #[must_use]
 pub fn collect_used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
     coursecraft_course::used_font_weights(course)

@@ -693,7 +693,13 @@ fn question_controls(player: &Player<'_>, slide: &Slide) -> Vec<FocusTarget> {
         | QuestionKind::Numeric
         | QuestionKind::ShortAnswer
         | QuestionKind::Essay => {
-            vec![FocusTarget::FillIn]
+            // A fill-in bound to a text entry object is typed into through
+            // that object's own stop; there is no fill-in row to stop on.
+            if question.kind == QuestionKind::FillIn && question.input_object.is_some() {
+                Vec::new()
+            } else {
+                vec![FocusTarget::FillIn]
+            }
         }
         QuestionKind::Sequence => {
             if player.is_reviewing() {

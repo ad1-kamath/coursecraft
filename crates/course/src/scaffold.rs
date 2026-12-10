@@ -75,6 +75,7 @@ pub fn default_multiple_choice_question() -> Question {
         correct_when: None,
         frame: None,
         prompt_object: None,
+        input_object: None,
         prompt_frame: None,
     }
 }
@@ -577,6 +578,7 @@ fn clear_kind_payload(q: &mut Question) {
     q.one_per_target = true;
     q.drop_states_on_submit = false;
     q.correct_when = None;
+    q.input_object = None;
 }
 
 fn keep_one_correct(choices: &mut [Choice]) {

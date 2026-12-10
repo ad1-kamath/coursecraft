@@ -370,6 +370,28 @@ fn check_word_bank(cx: &mut Ctx<'_>, q: &crate::Question) {
     }
 }
 
+/// A fill-in bound to a text entry object: it must name a base-layer text
+/// entry, and not the prompt object too.
+fn check_input_object(cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Question) {
+    let Some(id) = &q.input_object else {
+        return;
+    };
+    match base_object(slide, id) {
+        Some(object) if matches!(object.kind, ObjectKind::TextEntry { .. }) => {}
+        Some(_) => {
+            cx.err(format!("input_object {id:?} is not a text entry object"));
+        }
+        None => cx.err(format!(
+            "input_object {id:?} must name a base-layer text entry object"
+        )),
+    }
+    if q.prompt_object.as_deref() == Some(id.as_str()) {
+        cx.err(format!(
+            "object {id:?} cannot be both the prompt object and the input object"
+        ));
+    }
+}
+
 fn check_text_answer(cx: &mut Ctx<'_>, q: &crate::Question) {
     if !q.choices.is_empty() {
         cx.err("short_answer and essay must not have choices");
@@ -412,10 +434,14 @@ fn check_freeform(course: &Course, cx: &mut Ctx<'_>, slide: &Slide, q: &crate::Q
 }
 
 /// Fields only one kind may carry: `correct_when` (freeform),
-/// `numeric_answers` (numeric) and the word bank fields (word bank).
+/// `input_object` (fill-in), `numeric_answers` (numeric) and the word bank
+/// fields (word bank).
 fn check_kind_only_fields(cx: &mut Ctx<'_>, q: &crate::Question) {
     if q.kind != QuestionKind::Freeform && q.correct_when.is_some() {
         cx.err("correct_when is only allowed on freeform questions");
+    }
+    if q.kind != QuestionKind::FillIn && q.input_object.is_some() {
+        cx.err("input_object is only allowed on fill_in questions");
     }
     if q.kind != QuestionKind::Numeric && !q.numeric_answers.is_empty() {
         cx.err("numeric_answers is only allowed on numeric questions");
@@ -487,6 +513,7 @@ pub(super) fn check_question(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
                 if !q.choices.is_empty() {
                     cx.err("fill_in must not have choices");
                 }
+                check_input_object(cx, slide, q);
                 let n = q.accepted.len();
                 if !(1..=50).contains(&n) {
                     cx.err(format!("fill_in needs 1 to 50 accepted answers, found {n}"));

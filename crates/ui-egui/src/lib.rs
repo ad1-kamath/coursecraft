@@ -3120,7 +3120,8 @@ impl Editor {
         .is_some()
     }
 
-    /// Whether any text (including master and template text) names `family`.
+    /// Whether any text (including master, template and feedback layout
+    /// text) names `family`.
     #[must_use]
     pub fn font_family_in_use(&self, family: &str) -> bool {
         let matches = |name: &str| name.trim().eq_ignore_ascii_case(family);
@@ -3152,6 +3153,7 @@ impl Editor {
             .slides()
             .chain(self.session.course.masters.iter())
             .chain(self.session.course.templates.iter())
+            .chain(self.session.course.feedback_layouts.iter())
             .any(slide_uses)
     }
 
@@ -3320,6 +3322,8 @@ impl Editor {
             && let Some(id) = result.get("id").and_then(Json::as_str)
         {
             self.ui.master_view = true;
+            self.ui.feedback_layouts_view = false;
+            self.ui.pending_apply_feedback = None;
             self.ui.story_view = false;
             self.selection.slide = id.to_owned();
             self.selection.layer = None;
@@ -3350,6 +3354,8 @@ impl Editor {
         self.selection.repair(&self.session.course);
         self.ui.story_view = false;
         self.ui.editing_state = None;
+        self.ui.feedback_layouts_view = false;
+        self.ui.pending_apply_feedback = None;
         if owner_is_master {
             self.ui.master_view = true;
             self.ui.master_view_return_slide = Some(played_slide);

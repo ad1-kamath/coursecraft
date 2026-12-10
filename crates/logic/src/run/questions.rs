@@ -115,7 +115,23 @@ impl<'c> Player<'c> {
             TEXT_CAP
         };
         let text = cap_chars(text, cap);
-        self.st.text_entry = text.clone();
+        self.st.text_entry.clone_from(&text);
+        // A fill-in bound to a text entry grades that object's variable, so
+        // text entered for the question is mirrored there too.
+        if question.kind == QuestionKind::FillIn
+            && let Some(variable) = question.input_object.as_deref().and_then(|id| {
+                slide.object(id).and_then(|(object, _)| match &object.kind {
+                    coursecraft_course::ObjectKind::TextEntry { variable, .. } => {
+                        Some(variable.clone())
+                    }
+                    _ => None,
+                })
+            })
+        {
+            self.st
+                .variables
+                .insert(variable, coursecraft_course::Value::Text(text.clone()));
+        }
         out.push(Effect::TextEntryChanged { text });
     }
 
@@ -407,6 +423,17 @@ impl<'c> Player<'c> {
         if self.question_locked_on_slide(slide) {
             warn(out, "this question is already answered");
             return;
+        }
+        // A fill-in bound to a text entry grades the text in that object's
+        // variable, however it got there (typing in the object, a trigger,
+        // or `text_entered`, which mirrors into the variable above).
+        if question.kind == QuestionKind::FillIn
+            && let Some(id) = question.input_object.as_deref()
+            && let Some((object, _)) = slide.object(id)
+            && let coursecraft_course::ObjectKind::TextEntry { variable, .. } = &object.kind
+            && let Some(coursecraft_course::Value::Text(text)) = self.st.variables.get(variable)
+        {
+            self.st.text_entry = cap_chars(text, TEXT_CAP);
         }
         let verdict = if question.kind == QuestionKind::Freeform {
             GradeCheck::Graded(

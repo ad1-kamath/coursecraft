@@ -844,6 +844,8 @@ pub fn request_inspector_tab(editor: &mut Editor, tab: InspectorTab) {
 pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
     editor.ui.bottom_tab = tab;
     if editor.ui.dock.shown_bottom == tab {
+        // Forget what was brought forward, so that `reveal_bottom_tab` acts
+        // again next frame (opening the panel when it was closed).
         editor.ui.dock.shown_bottom = if tab == BottomTab::Timeline {
             BottomTab::States
         } else {

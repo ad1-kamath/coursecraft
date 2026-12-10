@@ -640,6 +640,8 @@ pub fn apply_summary_slide(
     if editor.run_batch(&steps).is_some() {
         editor.ui.story_view = false;
         editor.ui.master_view = false;
+        editor.ui.feedback_layouts_view = false;
+        editor.ui.pending_apply_feedback = None;
         editor.ui.editing_state = None;
         editor.selection.slide = new_slide_id;
         editor.selection.layer = None;

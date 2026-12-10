@@ -75,6 +75,42 @@ fn focus_order_objects_come_first_and_ties_keep_default_order() {
 }
 
 #[test]
+fn a_bound_fill_in_keeps_only_its_object_stop() {
+    let course = {
+        let text = json!({
+            "schema_version": 1,
+            "id": "bound-focus",
+            "title": "Bound Focus",
+            "variables": [{ "name": "ans", "value": "" }],
+            "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                "id": "s1",
+                "title": "Slide",
+                "objects": [
+                    { "id": "entry", "kind": { "type": "text_entry", "variable": "ans" },
+                      "frame": { "x": 100, "y": 100, "w": 300, "h": 50 } }
+                ],
+                "question": {
+                    "kind": "fill_in", "prompt": "Capital?", "choices": [],
+                    "accepted": ["Paris"], "input_object": "entry"
+                }
+            }] }]
+        })
+        .to_string();
+        Course::from_json(&text).expect("valid bound course")
+    };
+    let player = player(&course);
+    let list = build_list(&player, false, false, false);
+    assert!(
+        list.contains(&FocusTarget::Object("entry".to_owned())),
+        "the bound object is the stop: {list:?}"
+    );
+    assert!(
+        !list.contains(&FocusTarget::FillIn),
+        "no separate fill-in stop: {list:?}"
+    );
+}
+
+#[test]
 fn decorative_objects_are_never_focusable() {
     let mut hidden = button("btn-decorative");
     hidden["decorative"] = json!(true);

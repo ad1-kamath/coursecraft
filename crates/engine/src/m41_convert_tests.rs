@@ -160,6 +160,19 @@ fn hotspot_sets_kind_and_picture_with_a_starting_region() {
     assert_eq!(grade(&s, &btn, &[outside]), Some(false));
 }
 
+fn type_into(s: &Session, button: &str, object: &str, value: &str) -> Option<bool> {
+    let mut player = Player::new(&s.course).expect("a converted course plays");
+    player.handle(&Input::Start);
+    player.handle(&Input::SetInputValue {
+        object: object.to_owned(),
+        value: coursecraft_course::Value::Text(value.to_owned()),
+    });
+    player.handle(&Input::Click {
+        object: button.to_owned(),
+    });
+    player.state().answers.get("slide1").map(|a| a.correct)
+}
+
 #[test]
 fn text_entry_is_graded_by_what_the_learner_types() {
     let mut s = Session::blank("C");
@@ -176,21 +189,63 @@ fn text_entry_is_graded_by_what_the_learner_types() {
     );
     let r = convert(
         &mut s,
-        json!({ "type": "text_entry", "input": input, "accepted": ["Paris", " lutetia "] }),
+        json!({ "type": "text_entry", "input": input.clone(), "accepted": ["Paris", " lutetia "] }),
     )
     .unwrap();
-    assert_eq!(question(&s).kind, QuestionKind::Freeform);
+    // Bound fill-in: the typed text in the input object is the answer.
+    let q = question(&s);
+    assert_eq!(q.kind, QuestionKind::FillIn);
+    assert_eq!(q.input_object.as_deref(), Some(input.as_str()));
+    assert_eq!(q.accepted, ["Paris", "lutetia"]);
+    assert!(q.correct_when.is_none());
     let btn = button(&r);
-    let typed = |t: &str| Input::SetInputValue {
-        object: input.clone(),
-        value: coursecraft_course::Value::Text(t.to_owned()),
-    };
-    assert_eq!(grade(&s, &btn, &[typed("paris")]), Some(true));
-    assert_eq!(grade(&s, &btn, &[typed("Lutetia")]), Some(true));
-    assert_eq!(grade(&s, &btn, &[typed("Rome")]), Some(false));
+    assert_eq!(type_into(&s, &btn, &input, "paris"), Some(true));
+    assert_eq!(type_into(&s, &btn, &input, "Lutetia"), Some(true));
+    assert_eq!(
+        type_into(&s, &btn, &input, "  Paris  "),
+        Some(true),
+        "trimmed"
+    );
+    assert_eq!(type_into(&s, &btn, &input, "Rome"), Some(false));
 
-    let mut sensitive = Session::new(s.course.clone());
-    sensitive.execute("edit.undo", &json!({})).ok();
+    // A blank submission asks for an answer and consumes no attempt.
+    let mut player = Player::new(&s.course).expect("plays");
+    player.handle(&Input::Start);
+    let fx = player.handle(&Input::Click {
+        object: btn.clone(),
+    });
+    assert!(
+        fx.iter()
+            .any(|e| matches!(e, coursecraft_logic::Effect::AnswerRequired)),
+        "{fx:?}"
+    );
+    assert!(!player.state().answers.contains_key("slide1"));
+
+    // The learner's typed text is the reported response.
+    let mut player = Player::new(&s.course).expect("plays");
+    player.handle(&Input::Start);
+    player.handle(&Input::SetInputValue {
+        object: input.clone(),
+        value: coursecraft_course::Value::Text("  Paris ".to_owned()),
+    });
+    player.handle(&Input::Click {
+        object: btn.clone(),
+    });
+    assert_eq!(
+        player.state().last_response,
+        Some(coursecraft_logic::LearnerResponse::Text("Paris".to_owned()))
+    );
+
+    // Once graded, the bound entry no longer takes typed text.
+    player.handle(&Input::SetInputValue {
+        object: input.clone(),
+        value: coursecraft_course::Value::Text("Rome".to_owned()),
+    });
+    assert_eq!(
+        player.variable("ans"),
+        Some(&coursecraft_course::Value::Text("  Paris ".to_owned()))
+    );
+
     let mut t = Session::blank("C2");
     ok(
         &mut t,
@@ -205,15 +260,11 @@ fn text_entry_is_graded_by_what_the_learner_types() {
     );
     let r2 = convert(
         &mut t,
-        json!({ "type": "text_entry", "input": i2, "accepted": ["Paris"], "case_sensitive": true }),
+        json!({ "type": "text_entry", "input": i2.clone(), "accepted": ["Paris"], "case_sensitive": true }),
     )
     .unwrap();
-    let typed2 = |v: &str| Input::SetInputValue {
-        object: i2.clone(),
-        value: coursecraft_course::Value::Text(v.to_owned()),
-    };
-    assert_eq!(grade(&t, &button(&r2), &[typed2("Paris")]), Some(true));
-    assert_eq!(grade(&t, &button(&r2), &[typed2("paris")]), Some(false));
+    assert_eq!(type_into(&t, &button(&r2), &i2, "Paris"), Some(true));
+    assert_eq!(type_into(&t, &button(&r2), &i2, "paris"), Some(false));
 }
 
 #[test]
@@ -405,8 +456,30 @@ fn a_slide_with_a_question_masters_templates_and_layouts_are_refused() {
     ok(&mut s, "master.add", json!({ "title": "M" }));
     let master = s.course.masters[0].id.clone();
     ok(&mut s, "feedback_layouts.init", json!({}));
+    ok(&mut s, "template.save", json!({ "slide": "slide1" }));
+    let template = s.course.templates[0].id.clone();
+    ok(&mut s, "bank.create", json!({ "title": "Bank" }));
+    let bank = s.course.banks[0].id.clone();
+    let bank_slide = ok(&mut s, "bank.add_question", json!({ "bank": bank }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // A draw slide, built from that bank.
+    ok(&mut s, "draw.insert", json!({ "bank": bank, "count": 1 }));
+    let draw_slide = s
+        .course
+        .slides()
+        .find(|slide| slide.draw.is_some())
+        .map(|slide| slide.id.clone())
+        .expect("a draw slide");
     let before = s.course.clone();
-    for id in [master.as_str(), coursecraft_course::FEEDBACK_LAYOUTS_ID] {
+    for id in [
+        master.as_str(),
+        coursecraft_course::FEEDBACK_LAYOUTS_ID,
+        template.as_str(),
+        bank_slide.as_str(),
+        draw_slide.as_str(),
+    ] {
         let r = s.execute(
             "question.convert_slide",
             &json!({ "slide": id, "type": "custom" }),
@@ -414,4 +487,123 @@ fn a_slide_with_a_question_masters_templates_and_layouts_are_refused() {
         assert!(r.is_err(), "{id}");
     }
     assert_eq!(s.course, before);
+}
+
+#[test]
+fn drag_drop_sharing_a_target_clears_one_per_target_and_grades() {
+    let mut s = Session::blank("C");
+    let a = text(&mut s, "A", 100.0);
+    let b = text(&mut s, "B", 200.0);
+    let bx = add(
+        &mut s,
+        json!({ "type": "shape", "shape": "rectangle", "fill": "#00AA00" }),
+        500.0,
+        100.0,
+    );
+    let r = convert(
+        &mut s,
+        json!({ "type": "drag_drop", "items": [{ "item": a, "target": bx }, { "item": b, "target": bx }] }),
+    )
+    .unwrap();
+    let q = question(&s);
+    assert!(!q.one_per_target, "two items share the target");
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.message.contains("only one item can stay")),
+        "{:?}",
+        s.course.validate()
+    );
+    let btn = button(&r);
+    let drop = |item: &str| Input::DragDropped {
+        item: item.to_owned(),
+        target: Some(bx.clone()),
+        x: 500.0,
+        y: 100.0,
+    };
+    assert_eq!(grade(&s, &btn, &[drop(&a), drop(&b)]), Some(true));
+}
+
+#[test]
+fn drop_targets_in_interactive_groups_are_refused() {
+    let mut s = Session::blank("C");
+    let a = text(&mut s, "A", 100.0);
+    let target = add(
+        &mut s,
+        json!({ "type": "shape", "shape": "rectangle", "fill": "#00AA00" }),
+        500.0,
+        100.0,
+    );
+    let partner = text(&mut s, "Partner", 300.0);
+    let grouped = ok(
+        &mut s,
+        "object.group",
+        json!({ "slide": "slide1", "objects": [target.clone(), partner] }),
+    );
+    let gid = grouped["group"].as_str().unwrap().to_owned();
+    ok(
+        &mut s,
+        "group.set_interactive",
+        json!({ "slide": "slide1", "group": gid, "interactive": true }),
+    );
+    let before = s.course.clone();
+    let steps = s.undo_len();
+    for p in [
+        json!({ "type": "drag_drop", "items": [{ "item": a.clone(), "target": target.clone() }] }),
+        json!({ "type": "drag_drop", "items": [{ "item": a.clone(), "target": partner.clone() }], "targets": [target.clone()] }),
+    ] {
+        assert!(convert(&mut s, p.clone()).is_err(), "{p}");
+        assert_eq!(s.course, before, "{p}");
+        assert_eq!(s.undo_len(), steps, "{p}");
+    }
+}
+
+#[test]
+fn rich_text_runs_supply_the_converted_text() {
+    let mut s = Session::blank("C");
+    let rich = ok(
+        &mut s,
+        "object.add",
+        json!({ "slide": "slide1", "kind": { "type": "text", "text": "", "runs": [{ "text": "Paris", "bold": true }] },
+            "frame": { "x": 100, "y": 100, "w": 200, "h": 60 } }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let plain = text(&mut s, "Rome", 200.0);
+    convert(
+        &mut s,
+        json!({ "type": "pick_one", "prompt_object": rich.clone(), "answers": [rich, plain.clone()], "correct": [plain] }),
+    )
+    .unwrap_err();
+    // The prompt object cannot also be an answer; use it only as the prompt.
+    let mut s = Session::blank("C");
+    let prompt_obj = ok(
+        &mut s,
+        "object.add",
+        json!({ "slide": "slide1", "kind": { "type": "text", "text": "", "runs": [{ "text": "Capital?", "bold": true }] },
+            "frame": { "x": 100, "y": 20, "w": 300, "h": 60 } }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let rich_answer = ok(
+        &mut s,
+        "object.add",
+        json!({ "slide": "slide1", "kind": { "type": "text", "text": "", "runs": [{ "text": "Paris", "bold": true }] },
+            "frame": { "x": 100, "y": 100, "w": 200, "h": 60 } }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let plain = text(&mut s, "Rome", 200.0);
+    convert(
+        &mut s,
+        json!({ "type": "pick_one", "prompt_object": prompt_obj, "answers": [rich_answer, plain.clone()], "correct": [plain] }),
+    )
+    .unwrap();
+    let q = question(&s);
+    assert_eq!(q.prompt, "Capital?");
+    assert_eq!(q.choices[0].text, "Paris");
 }

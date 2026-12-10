@@ -8,13 +8,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Course, FEEDBACK_LAYOUTS_ID, FeedbackKind, Layer, QuestionKind, Slide, scaffold::question_slide,
+    Course, FEEDBACK_LAYOUTS_ID, FeedbackKind, Layer, ObjectKind, QuestionKind, Slide,
+    scaffold::question_slide,
 };
 use serde_json::{Value as Json, json};
 
 use super::question::add_try_again_layer;
 use super::slide::{fresh_id_in, kind_prefix, remap_object_glues, remap_trigger};
-use super::{keep_valid, master_link_ids, req, slide_mut};
+use super::{all_group_ids, keep_valid, master_link_ids, remove_dangling_triggers, req, slide_mut};
 use crate::{EngineError, Result, Session};
 
 /// The built-in default layers, one per kind, with the layouts slide's fixed layer ids.
@@ -81,6 +82,7 @@ fn copy_layout(
                 .iter()
                 .map(|o| o.id.as_str())
                 .chain(layer.groups.iter().map(|g| g.id.as_str()))
+                .chain(layer.objects.iter().filter_map(|o| o.group.as_deref()))
                 .collect()
         })
         .unwrap_or_default();
@@ -89,6 +91,13 @@ fn copy_layout(
         .filter(|id| !own.contains(id))
         .map(str::to_owned)
         .collect();
+    // Plain group ids are not in `local_ids`, but a copied group must not
+    // reuse one another layer (or the base layer) already uses.
+    taken.extend(
+        all_group_ids(slide)
+            .into_iter()
+            .filter(|id| !own.contains(id.as_str())),
+    );
     taken.extend(extra_taken.iter().cloned());
 
     let mut copy = layout.clone();
@@ -126,7 +135,10 @@ fn copy_layout(
     let copied = object_map.clone();
     for object in &mut copy.objects {
         super::spotlight::remap_copied_targets(&mut object.kind, &|target| {
-            copied.get(target).cloned()
+            copied
+                .get(target)
+                .or_else(|| group_map.get(target))
+                .cloned()
         });
     }
     remap_object_glues(&mut copy.objects, &object_map);
@@ -152,7 +164,20 @@ fn copy_layout(
             Some(&layout.id),
             false,
         ) {
-            kept.push(trigger);
+            // A cue on another layer only survives when that layer on this
+            // slide actually has the cue; a layout can name cues the
+            // destination slide's other feedback layers do not carry.
+            let dangling_cue = matches!(&trigger.when, coursecraft_course::Event::TimelineReaches {
+                layer: Some(target),
+                cue: Some(cue_id),
+                ..
+            } if target != dest_id
+                && slide.layer(target).is_none_or(|layer| {
+                    !layer.cue_points.iter().any(|cue| &cue.id == cue_id)
+                }));
+            if !dangling_cue {
+                kept.push(trigger);
+            }
         }
     }
     copy.triggers = kept;
@@ -195,7 +220,8 @@ fn rebuilt_layers(
                 .objects
                 .iter()
                 .map(|o| o.id.clone())
-                .chain(layer.groups.iter().map(|g| g.id.clone())),
+                .chain(layer.groups.iter().map(|g| g.id.clone()))
+                .chain(layer.objects.iter().filter_map(|o| o.group.clone())),
         );
         out.push((kind, layer));
     }
@@ -330,16 +356,112 @@ pub(super) fn feedback_layouts_apply(s: &mut Session, p: &Json) -> Result<Json> 
         .collect();
     let mut changed = 0usize;
     for sid in ids {
-        let rebuilt = {
+        let (rebuilt, removed) = {
             let Some(slide) = s.course.play_slide(&sid) else {
                 continue;
             };
-            rebuilt_layers(&s.course, slide, &master_link_ids(&s.course, &sid), &[kind])
+            let rebuilt =
+                rebuilt_layers(&s.course, slide, &master_link_ids(&s.course, &sid), &[kind]);
+            // What the replacement removes: the replaced layers' objects,
+            // groups, timers and cue points that the copy does not bring
+            // back under the same id. Other triggers (and drag targets) on
+            // the slide may still name them.
+            let mut removed_objects: Vec<String> = Vec::new();
+            let mut removed_plain_groups: Vec<String> = Vec::new();
+            let mut removed_timers: Vec<String> = Vec::new();
+            let mut removed_cues: Vec<String> = Vec::new();
+            for (_, layer) in &rebuilt {
+                let Some(old) = slide.layers.iter().find(|l| l.id == layer.id) else {
+                    continue;
+                };
+                let new_cues: BTreeSet<&str> =
+                    layer.cue_points.iter().map(|cue| cue.id.as_str()).collect();
+                for cue in &old.cue_points {
+                    if !new_cues.contains(cue.id.as_str()) {
+                        removed_cues.push(cue.id.clone());
+                    }
+                }
+                for object in &old.objects {
+                    let gone = layer.objects.iter().all(|o| o.id != object.id)
+                        && !layer.groups.iter().any(|g| g.id == object.id);
+                    if gone {
+                        removed_objects.push(object.id.clone());
+                        if matches!(object.kind, ObjectKind::Timer { .. }) {
+                            removed_timers.push(object.id.clone());
+                        }
+                    }
+                    if let Some(group) = &object.group
+                        && layer
+                            .objects
+                            .iter()
+                            .all(|o| o.group.as_deref() != Some(group.as_str()))
+                        && !removed_plain_groups.contains(group)
+                    {
+                        removed_plain_groups.push(group.clone());
+                    }
+                }
+                for group in &old.groups {
+                    if layer.groups.iter().all(|g| g.id != group.id)
+                        && !removed_objects.contains(&group.id)
+                    {
+                        removed_objects.push(group.id.clone());
+                    }
+                }
+            }
+            (
+                rebuilt,
+                (
+                    removed_objects,
+                    removed_plain_groups,
+                    removed_timers,
+                    removed_cues,
+                ),
+            )
         };
         let slide = slide_mut(s, &sid)?;
+        let mut changed_here = false;
         for (_, layer) in rebuilt {
             if replace_layer(slide, layer) {
                 changed += 1;
+                changed_here = true;
+            }
+        }
+        if changed_here {
+            let (removed_objects, removed_plain_groups, removed_timers, removed_cues) = removed;
+            for object in slide
+                .objects
+                .iter_mut()
+                .chain(slide.layers.iter_mut().flat_map(|l| l.objects.iter_mut()))
+            {
+                if let Some(drag) = object.drag.as_mut() {
+                    drag.targets
+                        .retain(|target| !removed_objects.contains(target));
+                }
+            }
+            if was_valid {
+                let mut needles: Vec<String> = Vec::new();
+                for id in removed_objects.iter().chain(removed_plain_groups.iter()) {
+                    needles.push(format!("object {id:?} is not on slide"));
+                }
+                for group in &removed_plain_groups {
+                    needles.push(format!("group {group:?} on slide"));
+                }
+                for timer in &removed_timers {
+                    needles.push(format!(
+                        "variable {:?} does not exist",
+                        coursecraft_course::timer_remaining_variable(timer)
+                    ));
+                }
+                for cue in &removed_cues {
+                    needles.push(format!("cue {cue:?} is not defined"));
+                }
+                // One pass removes every trigger validation reports now;
+                // repeat, because a trigger's second dangling reference is
+                // only reported once the first is gone.
+                let mut passes = 0usize;
+                while passes < 100 && remove_dangling_triggers(s, &sid, &needles) > 0 {
+                    passes += 1;
+                }
             }
         }
     }

@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 
 use coursecraft_course::{
-    Choice, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, Object, ObjectKind, Question,
-    QuestionKind, Slide, Value, scaffold,
+    Choice, Condition, Course, DragItem, Event, FeedbackKind, Object, ObjectKind, Question,
+    QuestionKind, Slide, scaffold,
 };
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -129,7 +129,14 @@ fn refuse_interactive_group(slide: &Slide, id: &str, what: &str) -> Result<()> {
 /// The words an object shows, on one line and at most [`MAX_TEXT_CHARS`] long; empty for
 /// an object that shows none.
 fn shown_text(object: &Object) -> String {
+    let raw_owned;
     let raw = match &object.kind {
+        // With runs, the concatenated runs are what is shown; `text` can be
+        // empty or stale beside them.
+        ObjectKind::Text { text, runs, .. } if !runs.is_empty() => {
+            raw_owned = runs.iter().map(|r| r.text.as_str()).collect::<String>();
+            raw_owned.as_str()
+        }
         ObjectKind::Text { text, .. } => text.as_str(),
         ObjectKind::Button { label, .. } => label.as_str(),
         _ => "",
@@ -407,6 +414,7 @@ fn drag_drop(slide: &Slide, m: &Mapping, roles: &mut Roles, q: &mut Question) ->
         }
         let target = pick(slide, id, "drop target")?;
         roles.claim(id, "a drop target")?;
+        refuse_interactive_group(slide, id, "drop target")?;
         if target.drag.is_some() {
             return Err(EngineError::Invalid(format!(
                 "drop target {id:?} is draggable; a drop target cannot also be dragged"
@@ -429,6 +437,14 @@ fn drag_drop(slide: &Slide, m: &Mapping, roles: &mut Roles, q: &mut Question) ->
                 drop_targets.len()
             ),
         ));
+    }
+    // Two items sharing one target can never both stay on it while only one
+    // item may occupy a target.
+    let mut item_targets: Vec<&str> = items.iter().map(|pair| pair.target.as_str()).collect();
+    item_targets.sort_unstable();
+    item_targets.dedup();
+    if item_targets.len() < items.len() {
+        q.one_per_target = false;
     }
     q.kind = QuestionKind::DragDrop;
     q.drag_items = drag_items;
@@ -465,8 +481,10 @@ fn hotspot(slide: &Slide, m: &Mapping, roles: &mut Roles, q: &mut Question) -> R
     .map_err(EngineError::Invalid)
 }
 
-/// Text entry: a custom question that is correct when the input's variable holds one of the
-/// accepted texts (case ignored unless asked). It needs no new runtime behaviour.
+/// Text entry: a fill-in question bound to the input object, so the learner's
+/// typed text in that object is graded exactly like a fill-in answer (trimmed,
+/// its case rule, and an empty entry asks for an answer instead of consuming
+/// an attempt).
 fn text_entry(
     course: &Course,
     slide: &Slide,
@@ -500,12 +518,7 @@ fn text_entry(
             ),
         ));
     }
-    let op = if m.case_sensitive {
-        CmpOp::Eq
-    } else {
-        CmpOp::EqIgnoreCase
-    };
-    let mut tests = Vec::with_capacity(accepted.len());
+    let mut answers = Vec::with_capacity(accepted.len());
     for answer in accepted {
         let answer = answer.trim();
         if !(1..=500).contains(&answer.chars().count()) {
@@ -514,17 +527,13 @@ fn text_entry(
                 "an accepted answer must be 1 to 500 characters after trimming",
             ));
         }
-        tests.push(Condition::Compare {
-            variable: variable.clone(),
-            op,
-            value: Value::Text(answer.to_owned()).into(),
-        });
+        answers.push(answer.to_owned());
     }
-    q.kind = QuestionKind::Freeform;
-    q.correct_when = Some(match tests.len() {
-        1 => tests.swap_remove(0),
-        _ => Condition::Any(tests),
-    });
+    q.kind = QuestionKind::FillIn;
+    q.accepted = answers;
+    q.case_sensitive = m.case_sensitive;
+    q.input_object = Some(id.clone());
+    q.correct_when = None;
     Ok(())
 }
 

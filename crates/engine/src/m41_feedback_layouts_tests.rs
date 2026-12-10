@@ -299,14 +299,8 @@ fn hostile_input_is_refused() {
             "layer.add",
             &json!({ "slide": FEEDBACK_LAYOUTS_ID, "name": "Extra", "id": "extra" })
         )
-        .is_err()
-            || s.course
-                .feedback_layouts
-                .as_ref()
-                .unwrap()
-                .layers
-                .iter()
-                .all(|l| FeedbackKind::from_layer_id(&l.id).is_some())
+        .is_err(),
+        "adding a fourth layouts layer must be refused, not silently ignored"
     );
     assert!(s.course.first_error().is_none());
 }
@@ -407,4 +401,322 @@ fn the_player_never_plays_or_lists_the_layouts() {
         disabled: false,
     });
     assert!(bad.first_error().is_some());
+}
+
+#[test]
+fn apply_removes_triggers_that_named_the_replaced_layers_objects() {
+    let mut s = with_question();
+    // A base-slide trigger aimed at an object on the Correct feedback layer.
+    let slide = s.course.slide("slide1").unwrap();
+    let target = slide
+        .layers
+        .iter()
+        .find(|l| l.name == "Correct")
+        .and_then(|l| l.objects.first())
+        .map(|o| o.id.clone())
+        .expect("a correct-layer object");
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({ "slide": "slide1", "trigger": {
+            "when": { "event": "timeline_starts" },
+            "action": { "action": "change_state", "object": target, "state": "normal" }
+        } }),
+    );
+    customise_correct(&mut s, "Applied");
+    let before = s.course.clone();
+    let triggers_before = s.course.slide("slide1").unwrap().triggers.len();
+    ok(
+        &mut s,
+        "feedback_layouts.apply",
+        json!({ "kind": "correct" }),
+    );
+    assert!(
+        s.course.first_error().is_none(),
+        "{:?}",
+        s.course.validate()
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert_eq!(
+        slide.triggers.len(),
+        triggers_before - 1,
+        "the dangling trigger goes with the layer it named"
+    );
+    let triggers_json = serde_json::to_string(&slide.triggers).unwrap();
+    assert!(!triggers_json.contains(&target), "{triggers_json}");
+    // One undo restores both the layer and the trigger.
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn apply_drops_copied_triggers_whose_cross_layer_cue_is_missing() {
+    let mut s = with_question();
+    ok(&mut s, "feedback_layouts.init", json!({}));
+    // Layout "correct" has a trigger on a cue of layout "incorrect".
+    {
+        let layouts = s.course.feedback_layouts.as_mut().unwrap();
+        let incorrect = layouts
+            .layers
+            .iter_mut()
+            .find(|l| l.id == "incorrect")
+            .unwrap();
+        incorrect.cue_points.push(coursecraft_course::SlideCue {
+            id: "c1".to_owned(),
+            name: "Cue".to_owned(),
+            at_ms: 100,
+        });
+    }
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({ "slide": FEEDBACK_LAYOUTS_ID, "layer": "correct", "trigger": {
+            "when": { "event": "timeline_reaches", "ms": 100, "layer": "incorrect", "cue": "c1" },
+            "action": { "action": "pause_timeline" }
+        } }),
+    );
+    assert!(s.course.first_error().is_none());
+    // The question's Incorrect layer has no "c1" cue, so the copied trigger
+    // must be dropped rather than make the whole course invalid.
+    ok(
+        &mut s,
+        "feedback_layouts.apply",
+        json!({ "kind": "correct" }),
+    );
+    assert!(
+        s.course.first_error().is_none(),
+        "{:?}",
+        s.course.validate()
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let correct = slide.layers.iter().find(|l| l.name == "Correct").unwrap();
+    assert!(correct.triggers.is_empty(), "{:?}", correct.triggers);
+}
+
+fn plain_group_ids(slide: &coursecraft_course::Slide) -> Vec<String> {
+    let mut ids: Vec<String> = slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+        .filter_map(|o| o.group.clone())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+fn add_text_on(s: &mut Session, slide: &str, layer: Option<&str>, label: &str) -> String {
+    let mut p = json!({
+        "slide": slide,
+        "kind": { "type": "text", "text": label },
+        "frame": { "x": 10, "y": 10, "w": 120, "h": 40 }
+    });
+    if let Some(layer) = layer {
+        p["layer"] = json!(layer);
+    }
+    ok(s, "object.add", p)["id"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn copied_plain_groups_do_not_collide_across_layers() {
+    let mut s = Session::blank("Groups");
+    ok(&mut s, "feedback_layouts.init", json!({}));
+    // A plain group on the base layer.
+    let a = add_text_on(&mut s, "slide1", None, "A");
+    let b = add_text_on(&mut s, "slide1", None, "B");
+    ok(
+        &mut s,
+        "object.group",
+        json!({ "slide": "slide1", "objects": [a, b] }),
+    );
+    // A plain group on two layouts.
+    for layer in ["correct", "incorrect"] {
+        let x = add_text_on(&mut s, FEEDBACK_LAYOUTS_ID, Some(layer), "X");
+        let y = add_text_on(&mut s, FEEDBACK_LAYOUTS_ID, Some(layer), "Y");
+        ok(
+            &mut s,
+            "object.group",
+            json!({ "slide": FEEDBACK_LAYOUTS_ID, "objects": [x, y] }),
+        );
+    }
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "multiple_choice" }),
+    );
+    assert!(
+        s.course.first_error().is_none(),
+        "{:?}",
+        s.course.validate()
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    // Three groups (base, Correct, Incorrect), two members each: each id
+    // appears exactly twice and no id is shared between groups.
+    let mut every: Vec<String> = slide
+        .objects
+        .iter()
+        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
+        .filter_map(|o| o.group.clone())
+        .collect();
+    every.sort();
+    assert_eq!(every.len(), 6, "{every:?}");
+    let distinct = plain_group_ids(slide);
+    assert_eq!(
+        distinct.len(),
+        3,
+        "base, Correct and Incorrect groups: {distinct:?}"
+    );
+    for id in &distinct {
+        assert_eq!(
+            every.iter().filter(|g| *g == id).count(),
+            2,
+            "group {id} is shared between layers"
+        );
+    }
+}
+
+#[test]
+fn copied_spotlight_follows_its_plain_group() {
+    let mut s = Session::blank("Spot");
+    ok(&mut s, "feedback_layouts.init", json!({}));
+    let panel = add_text_on(&mut s, FEEDBACK_LAYOUTS_ID, Some("correct"), "Card");
+    let caption = add_text_on(&mut s, FEEDBACK_LAYOUTS_ID, Some("correct"), "Caption");
+    ok(
+        &mut s,
+        "object.group",
+        json!({ "slide": FEEDBACK_LAYOUTS_ID, "objects": [panel, caption] }),
+    );
+    // Name the plain group, as an authored course might.
+    {
+        let layouts = s.course.feedback_layouts.as_mut().unwrap();
+        let correct = layouts
+            .layers
+            .iter_mut()
+            .find(|l| l.id == "correct")
+            .unwrap();
+        for object in &mut correct.objects {
+            if object.id == panel || object.id == caption {
+                object.group = Some("g_card".to_owned());
+            }
+        }
+    }
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": FEEDBACK_LAYOUTS_ID, "layer": "correct",
+            "kind": { "type": "spotlight", "targets": ["g_card"] },
+            "frame": { "x": 10, "y": 10, "w": 200, "h": 100 }
+        }),
+    );
+    ok(
+        &mut s,
+        "question.insert",
+        json!({ "slide": "slide1", "kind": "multiple_choice" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let correct = slide.layers.iter().find(|l| l.name == "Correct").unwrap();
+    let copied_group = correct
+        .objects
+        .iter()
+        .find(|o| matches!(&o.kind, ObjectKind::Text { text, .. } if text == "Card"))
+        .and_then(|o| o.group.clone());
+    let spotlight = correct
+        .objects
+        .iter()
+        .find_map(|o| match &o.kind {
+            ObjectKind::Spotlight { targets, .. } => Some(targets.clone()),
+            _ => None,
+        })
+        .expect("a copied spotlight");
+    assert_eq!(spotlight.len(), 1);
+    assert_ne!(
+        spotlight[0], "g_card",
+        "the target follows the copied group"
+    );
+    assert_eq!(Some(spotlight[0].clone()), copied_group);
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.message.contains("its hole is skipped")),
+        "{:?}",
+        s.course.validate()
+    );
+    assert!(s.course.first_error().is_none());
+}
+
+#[test]
+fn csv_feedback_reaches_the_text_behind_a_shape() {
+    let mut s = Session::blank("Csv");
+    ok(&mut s, "feedback_layouts.init", json!({}));
+    // A background shape in front of the correct layout's text object.
+    let shape = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": FEEDBACK_LAYOUTS_ID, "layer": "correct",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 0, "y": 0, "w": 300, "h": 100 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    {
+        let layouts = s.course.feedback_layouts.as_mut().unwrap();
+        let correct = layouts
+            .layers
+            .iter_mut()
+            .find(|l| l.id == "correct")
+            .unwrap();
+        let shape_object = correct.objects.iter().position(|o| o.id == shape).unwrap();
+        let object = correct.objects.remove(shape_object);
+        correct.objects.insert(0, object);
+    }
+    let csv = "type,question,correct,choice1,choice2,feedback_correct,feedback_incorrect\n\
+               multiple_choice,Capital?,1,Paris,Rome,Well done from csv,Not quite from csv\n";
+    let r = ok(&mut s, "bank.import_csv", json!({ "csv": csv }));
+    let slide_id = r["slides"][0].as_str().unwrap();
+    let slide = s.course.bank_slide(slide_id).unwrap();
+    let q = slide.question.as_ref().unwrap();
+    let correct = slide
+        .layers
+        .iter()
+        .find(|l| Some(l.id.as_str()) == q.correct_layer.as_deref())
+        .unwrap();
+    assert!(
+        correct.objects.iter().any(|o| matches!(
+            &o.kind,
+            ObjectKind::Text { text, .. } if text == "Well done from csv"
+        )),
+        "{:?}",
+        correct.objects
+    );
+    let incorrect = slide
+        .layers
+        .iter()
+        .find(|l| Some(l.id.as_str()) == q.incorrect_layer.as_deref())
+        .unwrap();
+    assert!(text_of(incorrect) == "Not quite from csv");
+}
+
+#[test]
+fn question_insert_takes_drafted_feedback_text() {
+    let mut s = Session::blank("Draft");
+    ok(&mut s, "feedback_layouts.init", json!({}));
+    ok(
+        &mut s,
+        "question.insert",
+        json!({
+            "slide": "slide1", "kind": "multiple_choice",
+            "correct_feedback": "Drafted right", "incorrect_feedback": "Drafted wrong"
+        }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    let correct = slide.layers.iter().find(|l| l.name == "Correct").unwrap();
+    assert_eq!(text_of(correct), "Drafted right");
+    let incorrect = slide.layers.iter().find(|l| l.name == "Incorrect").unwrap();
+    assert_eq!(text_of(incorrect), "Drafted wrong");
+    assert!(s.course.first_error().is_none());
 }

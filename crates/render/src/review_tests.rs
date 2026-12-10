@@ -171,6 +171,90 @@ fn a_wrong_fill_in_shows_the_correct_answer_row() {
     );
 }
 
+fn bound_fill_in_slide() -> Value {
+    let slide = question_slide(
+        "q1",
+        json!({
+            "kind": "fill_in",
+            "prompt": "Capital of France?",
+            "choices": [],
+            "accepted": ["Paris"],
+            "input_object": "entry"
+        }),
+    );
+    with_objects(
+        slide,
+        vec![json!({
+            "id": "entry",
+            "kind": { "type": "text_entry", "variable": "ans" },
+            "frame": { "x": 100, "y": 300, "w": 400, "h": 60 }
+        })],
+    )
+}
+
+#[test]
+fn a_bound_fill_in_draws_no_row_and_marks_its_object_in_review() {
+    let course_text = json!({
+        "schema_version": 1,
+        "id": "bound-test",
+        "title": "Bound Test",
+        "quiz": { "passing_percent": 50 },
+        "variables": [{ "name": "ans", "value": "" }],
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [bound_fill_in_slide()] }]
+    })
+    .to_string();
+    let course = Course::from_json(&course_text).expect("valid bound course");
+    let leaked: &'static Course = Box::leak(Box::new(course));
+    let mut player = Player::new(leaked).expect("valid player");
+    player.handle(&Input::Start);
+
+    let items = compose(&player);
+    assert!(
+        !items
+            .iter()
+            .any(|item| matches!(item.visual, Visual::FillIn { .. })),
+        "no fill-in row for a bound question"
+    );
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.hit, Hit::Object(id) if id == "entry")),
+        "the text entry object itself is drawn"
+    );
+
+    player.handle(&Input::SetInputValue {
+        object: "entry".to_owned(),
+        value: coursecraft_course::Value::Text("London".to_owned()),
+    });
+    player.handle(&click("btn-submit"));
+    assert_eq!(
+        player.state().answers.get("q1").map(|a| a.correct),
+        Some(false)
+    );
+    player.handle(&click("btn-review"));
+    assert!(player.is_reviewing());
+
+    let items = compose(&player);
+    let entry = items
+        .iter()
+        .find(|item| matches!(&item.hit, Hit::Object(id) if id == "entry"))
+        .expect("the bound entry in review");
+    assert_eq!(entry.mark, Some(ReviewMark::Incorrect));
+    assert!(
+        !items
+            .iter()
+            .any(|item| matches!(item.visual, Visual::FillIn { .. })),
+        "still no fill-in row in review"
+    );
+    assert!(
+        items.iter().any(|item| matches!(
+            &item.visual,
+            Visual::CorrectAnswer { text } if text == "Correct answer: Paris"
+        )),
+        "the accepted answer is written under the object"
+    );
+}
+
 #[test]
 fn sequence_rows_carry_their_marks_and_the_buttons_are_gone() {
     let mut player = review_player(vec![question_slide(
