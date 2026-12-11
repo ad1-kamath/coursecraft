@@ -141,7 +141,7 @@ pub(crate) struct Tile {
     pub id: String,
     pub title: String,
     pub category: InsertSlideFilter,
-    pub category_tag: &'static str,
+    pub category_tag: String,
     pub description: String,
     pub use_count: usize,
     pub disabled_reason: Option<&'static str>,
@@ -240,10 +240,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
     for (slug, label, desc) in BUILTIN_LAYOUTS {
         tiles.push(Tile {
             id: format!("layout:{slug}"),
-            title: label.to_owned(),
+            title: tl!(label).to_owned(),
             category: InsertSlideFilter::Layouts,
-            category_tag: "Layout",
-            description: desc.to_owned(),
+            category_tag: tl!("Layout").to_owned(),
+            description: tl!(desc).to_owned(),
             use_count: 0,
             disabled_reason: None,
             action: TileAction::BuiltinLayout(slug),
@@ -261,8 +261,8 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
             id: format!("master:{master_id}"),
             title: master_title.clone(),
             category: InsertSlideFilter::Layouts,
-            category_tag: "Master",
-            description: "Slide master from this course.".to_owned(),
+            category_tag: tl!("Master").to_owned(),
+            description: tl!("Slide master from this course.").to_owned(),
             use_count: master_uses,
             disabled_reason: None,
             action: TileAction::MasterLayout(master_id.clone()),
@@ -280,8 +280,11 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
                 id: format!("master:{layout_id}"),
                 title: format!("{master_title} — {layout_title}"),
                 category: InsertSlideFilter::Layouts,
-                category_tag: "Master layout",
-                description: format!("Layout from {master_title}."),
+                category_tag: tl!("Master layout").to_owned(),
+                description: craft_i18n::fmt(
+                    tl!("Layout from {master}."),
+                    &[("master", &master_title)],
+                ),
                 use_count: layout_uses,
                 disabled_reason: None,
                 action: TileAction::MasterLayout(layout_id.clone()),
@@ -296,10 +299,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
     for kind in GRADED_KINDS {
         tiles.push(Tile {
             id: format!("question:{kind:?}"),
-            title: crate::question::question_kind_name(kind).to_owned(),
+            title: tl!(crate::question::question_kind_name(kind)).to_owned(),
             category: InsertSlideFilter::Graded,
-            category_tag: "Graded",
-            description: question_description(kind).to_owned(),
+            category_tag: tl!("Graded").to_owned(),
+            description: tl!(question_description(kind)).to_owned(),
             use_count: question_use_count(course, kind),
             disabled_reason: None,
             action: TileAction::Question(kind),
@@ -310,10 +313,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
     for kind in SURVEY_KINDS {
         tiles.push(Tile {
             id: format!("question:{kind:?}"),
-            title: crate::question::question_kind_name(kind).to_owned(),
+            title: tl!(crate::question::question_kind_name(kind)).to_owned(),
             category: InsertSlideFilter::Survey,
-            category_tag: "Survey",
-            description: question_description(kind).to_owned(),
+            category_tag: tl!("Survey").to_owned(),
+            description: tl!(question_description(kind)).to_owned(),
             use_count: question_use_count(course, kind),
             disabled_reason: None,
             action: TileAction::Question(kind),
@@ -324,10 +327,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
     // Custom category: Freeform question, Results slide, Certificate slide.
     tiles.push(Tile {
         id: "question:Freeform".to_owned(),
-        title: crate::question::question_kind_name(QuestionKind::Freeform).to_owned(),
+        title: tl!(crate::question::question_kind_name(QuestionKind::Freeform)).to_owned(),
         category: InsertSlideFilter::Custom,
-        category_tag: "Custom",
-        description: question_description(QuestionKind::Freeform).to_owned(),
+        category_tag: tl!("Custom").to_owned(),
+        description: tl!(question_description(QuestionKind::Freeform)).to_owned(),
         use_count: question_use_count(course, QuestionKind::Freeform),
         disabled_reason: None,
         action: TileAction::Question(QuestionKind::Freeform),
@@ -342,10 +345,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
     let results_uses = course.results_slides().count();
     tiles.push(Tile {
         id: "special:results".to_owned(),
-        title: "Results slide".to_owned(),
+        title: tl!("Results slide").to_owned(),
         category: InsertSlideFilter::Custom,
-        category_tag: "Results",
-        description: "Displays quiz score, pass/fail status, and review controls.".to_owned(),
+        category_tag: tl!("Results").to_owned(),
+        description: tl!("Displays quiz score, pass/fail status, and review controls.").to_owned(),
         use_count: results_uses,
         disabled_reason: results_disabled,
         action: TileAction::ResultsSlide,
@@ -362,10 +365,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
         .count();
     tiles.push(Tile {
         id: "special:certificate".to_owned(),
-        title: "Certificate slide".to_owned(),
+        title: tl!("Certificate slide").to_owned(),
         category: InsertSlideFilter::Custom,
-        category_tag: "Certificate",
-        description: "Awards a printable completion certificate.".to_owned(),
+        category_tag: tl!("Certificate").to_owned(),
+        description: tl!("Awards a printable completion certificate.").to_owned(),
         use_count: cert_uses,
         disabled_reason: None,
         action: TileAction::CertificateSlide,
@@ -377,8 +380,8 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
             id: format!("template:{}", tpl.id),
             title: tpl.title.clone(),
             category: InsertSlideFilter::Templates,
-            category_tag: "Template",
-            description: "Saved slide template in this course.".to_owned(),
+            category_tag: tl!("Template").to_owned(),
+            description: tl!("Saved slide template in this course.").to_owned(),
             use_count: 0,
             disabled_reason: None,
             action: TileAction::CourseTemplate(tpl.id.clone()),
@@ -398,8 +401,8 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
                 id: format!("library:{}", tpl.id),
                 title: tpl.title.clone(),
                 category: InsertSlideFilter::Templates,
-                category_tag: "My library",
-                description: "Saved template from your shared library.".to_owned(),
+                category_tag: tl!("My library").to_owned(),
+                description: tl!("Saved template from your shared library.").to_owned(),
                 use_count: 0,
                 disabled_reason: None,
                 action: TileAction::LibraryTemplate(tpl.id.clone()),
@@ -411,10 +414,10 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
     for card in INTERACTION_CARDS {
         tiles.push(Tile {
             id: format!("interaction:{}", card.id),
-            title: card.name.to_owned(),
+            title: tl!(card.name).to_owned(),
             category: InsertSlideFilter::Interactions,
-            category_tag: "Interaction",
-            description: card.description.to_owned(),
+            category_tag: tl!("Interaction").to_owned(),
+            description: tl!(card.description).to_owned(),
             use_count: 0,
             disabled_reason: None,
             action: TileAction::Interaction(card.id),
@@ -648,13 +651,37 @@ fn append_interaction_steps(
     }
 }
 
+fn interaction_english_name(interaction_id: &str) -> &str {
+    INTERACTION_CARDS
+        .iter()
+        .find(|card| card.id == interaction_id)
+        .map_or(interaction_id, |card| card.name)
+}
+
+fn add_placement(params: &mut serde_json::Value, after: Option<&str>, scene: Option<&str>) {
+    if let Some(a) = after {
+        params["after"] = serde_json::json!(a);
+    }
+    if let Some(sc) = scene {
+        params["scene"] = serde_json::json!(sc);
+    }
+}
+
 /// Insert all selected tiles in order as a single undo step (plus any desktop library requests).
 pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
     if tiles.is_empty() {
         return;
     }
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
+        return;
+    }
+
+    let mut ordered_tiles: Vec<&Tile> = tiles
+        .iter()
+        .filter(|tile| tile.disabled_reason.is_none())
+        .collect();
+    if ordered_tiles.is_empty() {
         return;
     }
 
@@ -684,56 +711,40 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
         .map(str::to_owned)
         .collect();
 
+    // When inserting immediately after an anchor slide, run the tiles in reverse
+    // order so each step lands at `anchor + 1` and the final scene order matches
+    // the author's selection order (`[anchor, tile_0, tile_1, ...]`).
+    if after.is_some() {
+        ordered_tiles.reverse();
+    }
+
     let mut steps: Vec<(String, serde_json::Value)> = Vec::new();
     let mut library_requests: Vec<EditorRequest> = Vec::new();
-    let mut prev_known_id: Option<String> = after.clone();
     let mut saw_question = false;
     let mut slide_producing_step_indices: Vec<usize> = Vec::new();
 
-    for tile in tiles {
-        if tile.disabled_reason.is_some() {
-            continue;
-        }
-        let step_after = prev_known_id.clone();
+    for tile in &ordered_tiles {
         match &tile.action {
             TileAction::BuiltinLayout(layout) => {
                 let mut params = serde_json::json!({ "layout": layout });
-                if let Some(ref a) = step_after {
-                    params["after"] = serde_json::json!(a);
-                }
-                if let Some(ref sc) = scene {
-                    params["scene"] = serde_json::json!(sc);
-                }
+                add_placement(&mut params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("slide.add_from_layout".to_owned(), params));
-                prev_known_id = after.clone();
                 if *layout == "question" {
                     saw_question = true;
                 }
             }
             TileAction::MasterLayout(layout_id) => {
                 let mut params = serde_json::json!({ "layout": layout_id });
-                if let Some(ref a) = step_after {
-                    params["after"] = serde_json::json!(a);
-                }
-                if let Some(ref sc) = scene {
-                    params["scene"] = serde_json::json!(sc);
-                }
+                add_placement(&mut params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("slide.add_with_layout".to_owned(), params));
-                prev_known_id = after.clone();
             }
             TileAction::CourseTemplate(template_id) => {
                 let mut params = serde_json::json!({ "template": template_id });
-                if let Some(ref a) = step_after {
-                    params["after"] = serde_json::json!(a);
-                }
-                if let Some(ref sc) = scene {
-                    params["scene"] = serde_json::json!(sc);
-                }
+                add_placement(&mut params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("template.add_slide".to_owned(), params));
-                prev_known_id = after.clone();
             }
             TileAction::Question(kind) => {
                 let new_id = first_free_slide_id(&mut taken, "slide_item");
@@ -741,12 +752,7 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
                     "id": new_id,
                     "title": crate::question::question_kind_name(*kind),
                 });
-                if let Some(ref a) = step_after {
-                    slide_params["after"] = serde_json::json!(a);
-                }
-                if let Some(ref sc) = scene {
-                    slide_params["scene"] = serde_json::json!(sc);
-                }
+                add_placement(&mut slide_params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("slide.add".to_owned(), slide_params));
                 steps.push((
@@ -756,49 +762,36 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
                         "kind": kind,
                     }),
                 ));
-                prev_known_id = Some(new_id);
                 saw_question = true;
             }
             TileAction::Interaction(interaction_id) => {
                 let new_id = first_free_slide_id(&mut taken, "slide_item");
                 let mut slide_params = serde_json::json!({
                     "id": new_id,
-                    "title": tile.title,
+                    "title": interaction_english_name(interaction_id),
                 });
-                if let Some(ref a) = step_after {
-                    slide_params["after"] = serde_json::json!(a);
-                }
-                if let Some(ref sc) = scene {
-                    slide_params["scene"] = serde_json::json!(sc);
-                }
+                add_placement(&mut slide_params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("slide.add".to_owned(), slide_params));
                 append_interaction_steps(editor, &new_id, interaction_id, &mut steps);
-                prev_known_id = Some(new_id);
             }
             TileAction::ResultsSlide => {
                 let mut params = serde_json::json!({});
-                if let Some(ref a) = step_after {
-                    params["after"] = serde_json::json!(a);
-                }
+                add_placement(&mut params, after.as_deref(), None);
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("results.insert".to_owned(), params));
-                prev_known_id = after.clone();
             }
             TileAction::CertificateSlide => {
                 let mut params = serde_json::json!({});
-                if let Some(ref a) = step_after {
-                    params["after"] = serde_json::json!(a);
-                }
+                add_placement(&mut params, after.as_deref(), None);
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("certificate.insert".to_owned(), params));
-                prev_known_id = after.clone();
             }
             TileAction::LibraryTemplate(lib_id) => {
                 library_requests.push(EditorRequest::InsertLibraryTemplate {
                     id: lib_id.clone(),
                     scene: scene.clone(),
-                    after: step_after,
+                    after: after.clone(),
                 });
             }
         }
@@ -810,10 +803,14 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
         let (cmd, params) = &steps[0];
         editor.run(cmd, params.clone()).and_then(extract_slide_id)
     } else {
+        let first_visual_step = if after.is_some() {
+            slide_producing_step_indices.last().copied()
+        } else {
+            slide_producing_step_indices.first().copied()
+        };
         editor.run_batch(&steps).and_then(|results| {
-            slide_producing_step_indices
-                .first()
-                .and_then(|&idx| results.get(idx))
+            first_visual_step
+                .and_then(|idx| results.get(idx))
                 .cloned()
                 .and_then(extract_slide_id)
         })
@@ -825,9 +822,10 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
 
     if let Some(slide_id) = first_created_id {
         editor.selection.slide = slide_id;
+        editor.selection.also_slides.clear();
         editor.selection.layer = None;
         editor.selection.clear_objects();
-        if saw_question && tiles.len() == 1 {
+        if saw_question && ordered_tiles.len() == 1 {
             editor.ui.bottom_tab = crate::BottomTab::Question;
         }
     }
@@ -1159,7 +1157,11 @@ fn draw_tile_grid(
     p: &Palette,
     double_clicked_tile: &mut Option<Tile>,
 ) {
-    let visible_ids: Vec<String> = visible.iter().map(|t| t.id.clone()).collect();
+    let visible_ids: Vec<String> = visible
+        .iter()
+        .filter(|t| t.disabled_reason.is_none())
+        .map(|t| t.id.clone())
+        .collect();
     if visible.is_empty() {
         ui.add_space(24.0);
         ui.vertical_centered(|ui| {
@@ -1232,12 +1234,12 @@ fn draw_tile_grid(
                     craft_i18n::fmt(
                         tl!("{tag} · {n} used"),
                         &[
-                            ("tag", tile.category_tag),
+                            ("tag", tile.category_tag.as_str()),
                             ("n", &tile.use_count.to_string()),
                         ],
                     )
                 } else {
-                    tile.category_tag.to_owned()
+                    tile.category_tag.clone()
                 };
                 ui.painter().text(
                     rect.min + vec2(10.0, 102.0),
@@ -1307,12 +1309,12 @@ fn draw_preview_pane(
         craft_i18n::fmt(
             tl!("{tag} · {n} used"),
             &[
-                ("tag", tile.category_tag),
+                ("tag", tile.category_tag.as_str()),
                 ("n", &tile.use_count.to_string()),
             ],
         )
     } else {
-        tile.category_tag.to_owned()
+        tile.category_tag.clone()
     };
     ui.label(RichText::new(badge).small().color(p.text_secondary));
     ui.add_space(6.0);
@@ -1354,7 +1356,6 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
         .width(DIALOG_WIDTH)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
-            let mut visible_snapshot = Vec::new();
             dialog.body_unscrolled(|ui| {
                 // Category filter strip
                 ui.horizontal_wrapped(|ui| {
@@ -1400,7 +1401,6 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 ui.add_space(4.0);
 
                 let visible = visible_tiles(&catalog, &editor.ui.insert_slide_dialog);
-                visible_snapshot = visible.clone();
 
                 let body_h = ui.available_height().clamp(140.0, 420.0);
                 let grid_w = (ui.available_width() - PREVIEW_PANE_W - 16.0).max(260.0);
@@ -1517,7 +1517,6 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     }
                 });
             });
-            let _ = visible_snapshot;
         });
 
     if let Some(tiles) = trigger_insert {
@@ -1621,8 +1620,17 @@ mod tests {
     fn m90_t4_insert_slide_dialog_multi_select_inserts_slides_and_questions_in_one_undo() {
         let mut h = TestHarness::new(blank_no_questions_course());
         let initial_count = h.editor.session.course.slides().count();
+        let anchor_id = h.editor.selection.slide.clone();
+        let anchor_idx = h.editor.session.course.scenes[0]
+            .slides
+            .iter()
+            .position(|s| s.id == anchor_id)
+            .expect("anchor slide in scene 0");
         let catalog = build_catalog(&h.editor);
         let visible_ids: Vec<String> = catalog.iter().map(|t| t.id.clone()).collect();
+
+        // Seed a stale multi-slide selection to verify insertion clears it.
+        h.editor.selection.also_slides.push(anchor_id.clone());
 
         open(&mut h.editor, InsertSlideFilter::All);
         handle_tile_click(
@@ -1664,16 +1672,36 @@ mod tests {
             initial_count + 3,
             "all 3 selected items should be inserted"
         );
-        assert!(h.editor.session.course.slides().any(|s| {
-            s.question
-                .as_ref()
-                .is_some_and(|q| q.kind == QuestionKind::MultipleChoice)
-        }));
-        assert!(h.editor.session.course.slides().any(|s| {
-            s.question
-                .as_ref()
-                .is_some_and(|q| q.kind == QuestionKind::Likert)
-        }));
+        let slides = &h.editor.session.course.scenes[0].slides;
+        assert_eq!(slides[anchor_idx].id, anchor_id);
+        assert!(
+            slides[anchor_idx + 1].question.is_none(),
+            "first inserted slide must be the title_content layout"
+        );
+        assert_eq!(
+            slides[anchor_idx + 1].objects.len(),
+            2,
+            "title_content layout should have 2 placeholder objects"
+        );
+        assert_eq!(
+            slides[anchor_idx + 2].question.as_ref().map(|q| q.kind),
+            Some(QuestionKind::MultipleChoice),
+            "second inserted slide must be MultipleChoice"
+        );
+        assert_eq!(
+            slides[anchor_idx + 3].question.as_ref().map(|q| q.kind),
+            Some(QuestionKind::Likert),
+            "third inserted slide must be Likert"
+        );
+        assert_eq!(
+            h.editor.selection.slide,
+            slides[anchor_idx + 1].id,
+            "selection must land on the first newly created slide"
+        );
+        assert!(
+            h.editor.selection.also_slides.is_empty(),
+            "stale multi-slide selection must be cleared"
+        );
 
         // One undo removes all 3 inserted slides.
         h.editor.run("edit.undo", json!({}));
@@ -1682,6 +1710,178 @@ mod tests {
             initial_count,
             "single edit.undo must revert the entire batch"
         );
+
+        // Multi-layout batch preserves exact order: [anchor, blank (0 objs), title (1 obj), two_columns (3 objs)].
+        h.editor.selection.slide = anchor_id.clone();
+        let layouts_batch: Vec<Tile> = ["layout:blank", "layout:title", "layout:two_columns"]
+            .into_iter()
+            .map(|id| {
+                catalog
+                    .iter()
+                    .find(|t| t.id == id)
+                    .cloned()
+                    .expect("layout tile")
+            })
+            .collect();
+        insert_selected(&mut h.editor, &layouts_batch);
+        let slides = &h.editor.session.course.scenes[0].slides;
+        assert_eq!(slides[anchor_idx].id, anchor_id);
+        assert_eq!(slides[anchor_idx + 1].objects.len(), 0, "first is blank");
+        assert_eq!(slides[anchor_idx + 2].objects.len(), 1, "second is title");
+        assert_eq!(
+            slides[anchor_idx + 3].objects.len(),
+            3,
+            "third is two_columns"
+        );
+        assert_eq!(h.editor.selection.slide, slides[anchor_idx + 1].id);
+        h.editor.run("edit.undo", json!({}));
+
+        // Mixed question + layout + question batch preserves exact order.
+        h.editor.selection.slide = anchor_id.clone();
+        let mixed_batch: Vec<Tile> = ["question:MultipleChoice", "layout:blank", "question:Likert"]
+            .into_iter()
+            .map(|id| {
+                catalog
+                    .iter()
+                    .find(|t| t.id == id)
+                    .cloned()
+                    .expect("mixed tile")
+            })
+            .collect();
+        insert_selected(&mut h.editor, &mixed_batch);
+        let slides = &h.editor.session.course.scenes[0].slides;
+        assert_eq!(slides[anchor_idx].id, anchor_id);
+        assert_eq!(
+            slides[anchor_idx + 1].question.as_ref().map(|q| q.kind),
+            Some(QuestionKind::MultipleChoice)
+        );
+        assert!(slides[anchor_idx + 2].question.is_none());
+        assert_eq!(slides[anchor_idx + 2].objects.len(), 0);
+        assert_eq!(
+            slides[anchor_idx + 3].question.as_ref().map(|q| q.kind),
+            Some(QuestionKind::Likert)
+        );
+        assert_eq!(h.editor.selection.slide, slides[anchor_idx + 1].id);
+        h.editor.run("edit.undo", json!({}));
+
+        // Single CertificateSlide clears stale multi-slide selection too.
+        h.editor.selection.slide = anchor_id.clone();
+        h.editor.selection.also_slides.push(anchor_id);
+        let cert_tile = catalog
+            .iter()
+            .find(|t| t.id == "special:certificate")
+            .cloned()
+            .expect("certificate tile");
+        insert_selected(&mut h.editor, &[cert_tile]);
+        assert!(
+            h.editor.selection.also_slides.is_empty(),
+            "CertificateSlide insertion must clear stale multi-slide selection"
+        );
+    }
+
+    #[test]
+    fn m90_t4_insert_slide_dialog_pseudo_locale_localizes_ui_strings_without_leaking_to_course() {
+        let mut h = TestHarness::new_with_size(blank_no_questions_course(), (1280.0, 900.0));
+        let master = h
+            .editor
+            .run("master.add", json!({ "title": "Brand Master" }))
+            .expect("add master");
+        let master_id = master["id"].as_str().expect("master id").to_owned();
+        h.editor
+            .run(
+                "master.add_layout",
+                json!({ "master": master_id, "title": "Hero Layout" }),
+            )
+            .expect("add master layout");
+
+        h.editor.set_language("pseudo");
+        open(&mut h.editor, InsertSlideFilter::Layouts);
+        h.idle_frame();
+        h.idle_frame();
+
+        // Built-in layout titles, descriptions, category tags, and master layout description are localized.
+        for text in [
+            "Blank",
+            "Title and content",
+            "Layout",
+            "An empty slide with no placeholders.",
+        ] {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} should render through tl! in Layouts"
+            );
+            assert!(
+                h.find_text(text).is_none(),
+                "{text:?} must not render untranslated in Layouts"
+            );
+        }
+
+        // Verify catalog strings directly in pseudo locale, including "Layout from {master}."
+        let catalog = build_catalog(&h.editor);
+        let master_layout_tile = catalog
+            .iter()
+            .find(|t| t.id.starts_with("master:") && t.title == "Brand Master — Hero Layout")
+            .expect("master layout tile");
+        assert_eq!(master_layout_tile.category_tag, "⟦Master layout⟧");
+        assert_eq!(
+            master_layout_tile.description,
+            "⟦Layout from Brand Master.⟧"
+        );
+
+        // Graded questions render localized titles, descriptions, and category tag.
+        h.editor.ui.insert_slide_dialog.filter = InsertSlideFilter::Graded;
+        h.editor.ui.insert_slide_dialog.last_clicked = Some("question:MultipleChoice".to_owned());
+        h.idle_frame();
+        for text in [
+            "Multiple choice",
+            "Graded",
+            "Single-answer choice question with automatic grading.",
+        ] {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} should render through tl! in Graded"
+            );
+            assert!(
+                h.find_text(text).is_none(),
+                "{text:?} must not render untranslated in Graded"
+            );
+        }
+
+        // Interactions render localized names and category tags, while inserting keeps plain English slide title.
+        h.editor.ui.insert_slide_dialog.filter = InsertSlideFilter::Interactions;
+        h.editor.ui.insert_slide_dialog.last_clicked = Some("interaction:tabs".to_owned());
+        h.idle_frame();
+        for text in ["Tabs", "Interaction", "Switch between three panels."] {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} should render through tl! in Interactions"
+            );
+            assert!(
+                h.find_text(text).is_none(),
+                "{text:?} must not render untranslated in Interactions"
+            );
+        }
+
+        let tabs_tile = catalog
+            .iter()
+            .find(|t| t.id == "interaction:tabs")
+            .cloned()
+            .expect("tabs interaction tile");
+        assert_eq!(tabs_tile.title, "⟦Tabs⟧");
+        insert_selected(&mut h.editor, &[tabs_tile]);
+        let created_id = h.editor.selection.slide.clone();
+        let created_slide = h
+            .editor
+            .session
+            .course
+            .play_slide(&created_id)
+            .expect("created interaction slide");
+        assert_eq!(
+            created_slide.title, "Tabs",
+            "inserted interaction slide title must stay unlocalized English, not pseudo-locale"
+        );
+
+        crate::i18n::set_current(crate::i18n::Lang::EN);
     }
 
     #[test]
