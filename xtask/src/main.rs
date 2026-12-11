@@ -8,7 +8,8 @@
 //! `examples/hello-course` into the mock LMS at `target/mock-lms/` and to
 //! `target/hello-course.zip`; also publishes the showcase as SCORM 2004 to
 //! `target/mock-lms/scorm2004/` and `target/showcase-2004.zip`), `perf` (run
-//! the ignored timing tests in release and write `target/perf/report.md`) and
+//! the ignored timing tests in release and write `target/perf/report.md`),
+//! `bench` (run the four M90 release benchmarks one at a time) and
 //! `mock-ai` (a local OpenAI-compatible endpoint for trying AI features offline),
 //! `story-schema` (census of `.story` samples), `published-schema` (census of packages
 //! published from Storyline), `story-catalog` (sync or
@@ -621,6 +622,38 @@ fn results_to_markdown(tsv: &str, date: &str, os: &str, cpus: usize) -> String {
     out
 }
 
+/// The four M90 release benchmark suites (`crate`, `test_name`).
+const M90_BENCH_SUITES: &[(&str, &str)] = &[
+    ("coursecraft-export", "m90_t1_bench_mp4_export_video_slide"),
+    (
+        "coursecraft-control",
+        "m90_t1_bench_large_project_open_save",
+    ),
+    ("coursecraft-logic", "m90_t1_bench_intersection_50_objects"),
+    ("coursecraft-ui-egui", "m90_t1_bench_200_slide_edit_latency"),
+];
+
+/// Run the four M90 release benchmarks one at a time.
+fn bench() -> Result<(), String> {
+    for &(pkg, test) in M90_BENCH_SUITES {
+        let ok = cargo(&[
+            "test",
+            "--release",
+            "-p",
+            pkg,
+            test,
+            "--",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ]);
+        if !ok {
+            return Err(format!("benchmark {pkg}::{test} failed"));
+        }
+    }
+    Ok(())
+}
+
 /// Run every ignored timing test in release, then summarise their TSV rows.
 /// Exits non-zero only when a test fails, never because a stage is over budget.
 fn perf() -> Result<(), String> {
@@ -916,6 +949,7 @@ fn main() -> ExitCode {
             .map_err(|e| eprintln!("story-catalog: {e}"))
             .is_ok(),
         "perf" => perf().map_err(|e| eprintln!("perf: {e}")).is_ok(),
+        "bench" => bench().map_err(|e| eprintln!("bench: {e}")).is_ok(),
         "lms-conformance" => lms_conformance::run(std::env::args().skip(2))
             .map_err(|e| eprintln!("lms-conformance: {e}"))
             .is_ok(),
@@ -974,7 +1008,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <layers|wasm|ci|icons|dep-src|build-player|package-example|perf|mock-lrs|mock-ai|story-schema|published-schema|story-catalog|story-model|story-import>"
+                "usage: cargo xtask <layers|wasm|ci|icons|dep-src|build-player|package-example|perf|bench|mock-lrs|mock-ai|story-schema|published-schema|story-catalog|story-model|story-import>"
             );
             false
         }
@@ -1060,5 +1094,26 @@ mod perf_tests {
         let _ = std::fs::remove_dir_all(&dir);
         let missing = super::format_wasm_size_section(&dir);
         assert!(missing.contains("Not built"));
+    }
+
+    #[test]
+    fn m90_t1_bench_command_lists_all_four_suites() {
+        assert_eq!(super::M90_BENCH_SUITES.len(), 4);
+        assert!(
+            super::M90_BENCH_SUITES
+                .contains(&("coursecraft-export", "m90_t1_bench_mp4_export_video_slide"))
+        );
+        assert!(super::M90_BENCH_SUITES.contains(&(
+            "coursecraft-control",
+            "m90_t1_bench_large_project_open_save"
+        )));
+        assert!(
+            super::M90_BENCH_SUITES
+                .contains(&("coursecraft-logic", "m90_t1_bench_intersection_50_objects"))
+        );
+        assert!(
+            super::M90_BENCH_SUITES
+                .contains(&("coursecraft-ui-egui", "m90_t1_bench_200_slide_edit_latency"))
+        );
     }
 }

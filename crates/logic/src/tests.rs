@@ -19801,3 +19801,77 @@ fn m76_s4_toggle_media_background_audio_and_invalid_target() {
         "must not emit Media effect when background audio is unset, got {fx:?}"
     );
 }
+
+#[test]
+#[ignore = "m90 benchmark: run in release"]
+fn m90_t1_bench_intersection_50_objects() {
+    let mut objects = Vec::with_capacity(50);
+    for i in 0..50usize {
+        let col = (i % 10) as f32;
+        let row = (i / 10) as f32;
+        let x = 40.0 + col * 115.0;
+        let y = 40.0 + row * 120.0;
+        let mut obj = serde_json::json!({
+            "id": format!("obj-{i}"),
+            "name": format!("Object {i}"),
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+            "frame": { "x": x, "y": y, "w": 80.0, "h": 80.0 },
+            "timing": { "start_ms": 0 }
+        });
+        if i == 0 {
+            obj["motion_paths"] = serde_json::json!([{
+                "id": "mp-0",
+                "points": [{ "x": 0.0, "y": 0.0 }, { "x": 1000.0, "y": 0.0 }],
+                "duration_ms": 32000,
+                "start_ms": 0
+            }]);
+        }
+        objects.push(obj);
+    }
+
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "m90-bench-intersect",
+            "title": "M90 Intersection Bench",
+            "slide_size": { "w": 1280, "h": 720 },
+            "variables": [{ "name": "hits", "value": 0 }],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "50 Objects",
+                    "duration_ms": 40000,
+                    "objects": objects,
+                    "triggers": [
+                        {
+                            "action": { "action": "set_variable", "variable": "hits", "op": "add", "value": 1 },
+                            "when": { "event": "objects_intersect", "a": "obj-0", "b": "obj-1" }
+                        },
+                        {
+                            "action": { "action": "set_variable", "variable": "hits", "op": "add", "value": 1 },
+                            "when": { "event": "objects_intersect", "a": "obj-2", "b": "obj-3" }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid 50-object course");
+
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+
+    const TICKS: usize = 2000;
+    let started = std::time::Instant::now();
+    for _ in 0..TICKS {
+        let _ = player.handle(&Input::Tick { ms: 16 });
+    }
+    let elapsed = started.elapsed();
+    let ms = elapsed.as_secs_f64() * 1000.0;
+    let ticks_per_sec = (TICKS as f64) / elapsed.as_secs_f64().max(1e-9);
+    assert_eq!(player.variable("hits"), Some(&Value::Number(1.0)));
+    println!("m90-bench intersection_50_objects: {ms:.2} ms ({ticks_per_sec:.0} ticks/s)");
+}

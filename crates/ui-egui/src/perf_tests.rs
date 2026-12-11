@@ -198,14 +198,20 @@ fn rss_mb() -> f64 {
         .map_or(0.0, |k| k / 1024.0)
 }
 
-/// The same shape as the big-course speed test (300 slides in 10 scenes). The
-/// pictures name files the editor does not have, which stubs the media out.
-fn big_course() -> Course {
+/// The same shape as the big-course speed test (`slides_count` slides across 10 scenes).
+/// The pictures name files the editor does not have, which stubs the media out.
+fn big_course_n(slides_count: usize) -> Course {
     let mut scenes = Vec::new();
+    let per_scene = slides_count.div_ceil(10).max(1);
     for scene in 0..10 {
+        let start = scene * per_scene;
+        let end = ((scene + 1) * per_scene).min(slides_count);
+        if start >= end {
+            continue;
+        }
         let mut slides = Vec::new();
-        for n in scene * 30..(scene + 1) * 30 {
-            let target = if n + 1 < SLIDES {
+        for n in start..end {
+            let target = if n + 1 < slides_count {
                 "\"next\"".to_string()
             } else {
                 "{\"id\":\"s-0\"}".to_string()
@@ -239,6 +245,10 @@ fn big_course() -> Course {
         scenes.join(",")
     );
     Course::from_json(&json).expect("the generated big course parses")
+}
+
+fn big_course() -> Course {
+    big_course_n(SLIDES)
 }
 
 /// A ~2,000-character paragraph with a few misspellings for the typing stage.
@@ -813,4 +823,44 @@ fn m51_preview_closed_panels_frame_time() {
         p95 < 16.0,
         "Preview closed panels p95 ({p95:.2} ms) must be strictly under 16.0 ms"
     );
+}
+
+#[test]
+#[ignore = "m90 benchmark: run in release"]
+fn m90_t1_bench_200_slide_edit_latency() {
+    let mut h = TestHarness::new(big_course_n(200));
+    h.editor.selection.slide = "s-100".into();
+    h.editor.selection.object = Some("t100".into());
+    for _ in 0..3 {
+        h.idle_frame();
+    }
+
+    let mut ms_samples = Vec::with_capacity(30);
+    for i in 0..30u32 {
+        let t = Instant::now();
+        let _ = h.editor.run(
+            "object.set_frame",
+            serde_json::json!({
+                "slide": "s-100",
+                "object": "t100",
+                "frame": { "x": 61.0 + (i as f32), "y": 40.0, "w": 1100.0, "h": 80.0 }
+            }),
+        );
+        let _ = timed(&mut h, Vec::new());
+        ms_samples.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    let x = h
+        .editor
+        .session
+        .course
+        .slide("s-100")
+        .and_then(|slide| slide.object("t100"))
+        .map(|(object, _)| object.frame.x);
+    assert_eq!(x, Some(90.0), "30th edit must leave t100 at x=90");
+
+    ms_samples.sort_by(f64::total_cmp);
+    let median = percentile(&ms_samples, 0.5);
+    let worst = ms_samples.last().copied().unwrap_or(0.0);
+    println!("m90-bench edit_200_slides: median {median:.2} ms, worst {worst:.2} ms");
 }

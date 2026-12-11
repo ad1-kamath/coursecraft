@@ -1050,3 +1050,65 @@ fn m55a_m02_headless_json_save_io_error_has_no_zip_prefix() {
         other => panic!("expected HostError::Io, got {other:?}"),
     }
 }
+
+#[test]
+#[ignore = "m90 benchmark: run in release"]
+fn m90_t1_bench_large_project_open_save() {
+    const SLIDES: usize = 40;
+    const BLOB_BYTES: usize = 1024 * 1024;
+
+    let scratch = scratch_dir("m90-bench-large-project");
+    let ccraft_path = scratch.join("large.ccraft");
+
+    let mut slides_json = Vec::with_capacity(SLIDES);
+    let mut media = Vec::with_capacity(SLIDES);
+    for i in 0..SLIDES {
+        let name = format!("blob_{i:02}.png");
+        // Deterministic incompressible-ish pattern per blob.
+        let mut buf = vec![0u8; BLOB_BYTES];
+        let mut x = (i as u32).wrapping_add(1).wrapping_mul(0x9E37_79B9);
+        for chunk in buf.as_chunks_mut::<4>().0 {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            chunk.copy_from_slice(&x.to_le_bytes());
+        }
+        slides_json.push(format!(
+            r#"{{"id":"s-{i}","title":"Slide {i}","duration_ms":1000,"objects":[{{"id":"img-{i}","name":"Image {i}","kind":{{"type":"image","src":"{name}"}},"frame":{{"x":0,"y":0,"w":640,"h":360}}}}]}}"#
+        ));
+        media.push((name, buf));
+    }
+
+    let course_json = format!(
+        r#"{{"schema_version":1,"id":"m90-large","title":"M90 Large","scenes":[{{"id":"sc1","title":"Scene 1","slides":[{}]}}]}}"#,
+        slides_json.join(",")
+    );
+    let course = coursecraft_course::Course::from_json(&course_json).expect("large course parses");
+    let mut host = HeadlessHost::new(Session::new(course), Some(ccraft_path.clone()));
+    host.media_source.set_in_memory(&media);
+
+    let t0 = std::time::Instant::now();
+    host.save(Some(&ccraft_path)).expect("first save succeeds");
+    let first_save_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    let t1 = std::time::Instant::now();
+    let opened =
+        coursecraft_format::open_ccraft_file(&ccraft_path).expect("open_ccraft_file succeeds");
+    let open_ms = t1.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(opened.media.len(), SLIDES);
+
+    let mut save_times = Vec::with_capacity(3);
+    for _ in 0..3 {
+        let t = std::time::Instant::now();
+        host.save(Some(&ccraft_path)).expect("repeat save succeeds");
+        save_times.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    save_times.sort_by(f64::total_cmp);
+    let median_save_ms = save_times[1];
+
+    println!("m90-bench large_project_save_first: {first_save_ms:.1} ms (40 MiB)");
+    println!("m90-bench large_project_open: {open_ms:.1} ms (40 MiB)");
+    println!("m90-bench large_project_save_median: {median_save_ms:.1} ms (median of 3, 40 MiB)");
+
+    let _ = std::fs::remove_dir_all(&scratch);
+}

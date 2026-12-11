@@ -680,6 +680,95 @@ mod encoder {
             assert!(report.frames > 0, "expected frames at {w}x{h}");
         }
     }
+
+    struct SingleFileMedia {
+        name: &'static str,
+        bytes: std::sync::Arc<[u8]>,
+    }
+
+    impl crate::mp4::ExportMedia for SingleFileMedia {
+        fn bytes(&self, src: &str) -> Option<std::sync::Arc<[u8]>> {
+            (src == self.name).then(|| std::sync::Arc::clone(&self.bytes))
+        }
+    }
+
+    #[test]
+    #[ignore = "m90 benchmark: run in release"]
+    fn m90_t1_bench_mp4_export_video_slide() {
+        let video_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/showcase/media/intro.mp4");
+        let video_bytes: std::sync::Arc<[u8]> =
+            std::fs::read(&video_path).expect("read intro.mp4").into();
+        let media = SingleFileMedia {
+            name: "intro.mp4",
+            bytes: video_bytes,
+        };
+
+        let json = r##"{
+            "schema_version": 1,
+            "id": "m90-bench-mp4",
+            "title": "M90 MP4 Bench",
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Static",
+                        "duration_ms": 2000,
+                        "objects": [
+                            {
+                                "id": "txt1",
+                                "name": "Title",
+                                "kind": {"type": "text", "text": "Slide 1"},
+                                "frame": {"x": 80, "y": 60, "w": 600, "h": 80}
+                            },
+                            {
+                                "id": "shp1",
+                                "name": "Box",
+                                "kind": {"type": "shape", "shape": "rectangle", "fill": "#2563EB"},
+                                "frame": {"x": 80, "y": 180, "w": 400, "h": 240}
+                            }
+                        ]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Video",
+                        "duration_ms": 2000,
+                        "objects": [
+                            {
+                                "id": "vid1",
+                                "name": "Intro Video",
+                                "kind": {"type": "video", "src": "intro.mp4", "autoplay": true},
+                                "frame": {"x": 80, "y": 80, "w": 640, "h": 360}
+                            }
+                        ]
+                    }
+                ]
+            }]
+        }"##;
+        let course = coursecraft_course::Course::from_json(json).expect("bench course parses");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let out = dir.path().join("bench.mp4");
+        let opts = Mp4Options {
+            width: 640,
+            fps: 24,
+            slide_tail_ms: 0,
+            max_total_ms: 60_000,
+        };
+
+        let started = std::time::Instant::now();
+        let report =
+            export_mp4(&course, &media, &out, &opts, &mut |_| true).expect("export_mp4 succeeds");
+        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        assert!(out.is_file());
+        assert!(report.frames > 0);
+        println!(
+            "m90-bench mp4_export_video_slide: {:.1} ms ({} frames)",
+            elapsed_ms, report.frames
+        );
+        let _ = std::fs::remove_file(&out);
+    }
 }
 
 // ------------------------------------------------------- mp4 frame size, no encoder

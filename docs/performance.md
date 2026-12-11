@@ -291,3 +291,17 @@ Run the release engine undo benchmarks with:
 ```sh
 cargo test --release -p coursecraft-engine undo_perf_tests -- --ignored --nocapture --test-threads=1
 ```
+
+## M90 benchmarks
+
+Measured on Apple M5 (10 cores, macOS arm64), release build, 2026-12-11. Run all four benchmarks in release with `cargo xtask bench`.
+
+| Benchmark | Before | After | Notes |
+|---|---|---|---|
+| MP4 export with video slide (`mp4_export_video_slide`) | 940.7 ms | — | 640px, 24 fps, 2 slides (96 frames), `intro.mp4` |
+| Large project first save (`large_project_save_first`) | 61.3 ms | — | 40 slides, 40 × 1 MiB generated blobs (40 MiB) |
+| Large project open (`large_project_open`) | 10.7 ms | — | `open_ccraft_file` on the 40 MiB `.ccraft` |
+| Large project repeat save (`large_project_save_median`) | 43.3 ms | — | Median of 3 `.ccraft` saves (40 MiB) |
+| 50-object slide intersection (`intersection_50_objects`) | 4261.30 ms (469 ticks/s) | — | 2,000 × 16 ms ticks, 50 objects, 2 intersection triggers |
+| 200-slide edit latency (`edit_200_slides`) | median 1.68 ms / worst 2.82 ms | — | 30 `object.set_frame` + frame cycles on slide 100 |
+| Preview closed panels (`preview_closed_panels`) | median 0.59 ms / p95 0.62 ms | — | 300-slide course, 30 frames (T3.1 baseline) |
