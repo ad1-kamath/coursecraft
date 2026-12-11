@@ -12,9 +12,10 @@ Two sources, one milestone, released as 0.12.0:
 
 Owner decision (2026-12-11): media imports stay at **512 MiB** per file (pushed in 851c771b).
 
-Implementer: Sonnet, one task at a time, worktree `target/wt-m90-tN`. Opus spot-checks each task,
-Neon reviews the whole milestone, Sonnet fixes. At 75% of a usage limit the rest moves to the Neon
-chain.
+Implementer: the Neon kit (owner decision, 2026-12-11): Neon writes the step briefs, Hydrogen
+implements each step, Neon reviews each step and fixes its findings. Worktree `target/wt-m90`,
+branch `m90`. Claude only orchestrates: it checks progress, verifies the result, merges and
+releases. Each task T1–T6 may become one or more steps; keep a step small enough to review.
 
 Rules for every task:
 - Measure before and after. T1 adds the benchmark set; every perf item reports its numbers
@@ -123,6 +124,6 @@ Rules for every task:
 
 ## End
 
-Neon reviews T1–T6 (briefs, commits, what to look for); Sonnet fixes; Opus runs the gate in a clean
+Neon's per-step reviews and fixes, then a final report; Claude runs the gate in a clean
 target dir, builds the player outside the gate, browser-checks the web player (streaming, Retry,
 loading), then the 0.12.0 release with the owner's go.
