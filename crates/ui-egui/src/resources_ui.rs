@@ -223,11 +223,14 @@ fn show_resource_row(
     count: usize,
     actions: &mut ResourceActions,
 ) {
+    let avail = ui.available_width();
+    let title_w = (avail * 0.22).clamp(80.0, 110.0);
+    let url_w = (avail - title_w - crate::widgets::COMBO_MIN_WIDTH - 120.0).clamp(80.0, 150.0);
     ui.horizontal(|ui| {
         let title = ui.add(
             TextEdit::singleline(&mut row.title)
                 .id_salt(("resource_title", index))
-                .desired_width(110.0)
+                .desired_width(title_w)
                 .hint_text("Title"),
         );
         if committed(&title, ui) && !row.title.trim().is_empty() {
@@ -258,11 +261,14 @@ fn show_resource_row(
             }
         }
         if row.is_file {
-            ui.label(if row.src.is_empty() {
-                "(none)"
-            } else {
-                &row.src
-            });
+            ui.add(
+                egui::Label::new(if row.src.is_empty() {
+                    "(none)"
+                } else {
+                    &row.src
+                })
+                .truncate(),
+            );
             if ui.button("Choose file…").clicked() {
                 actions.pick_file = Some(row.id.clone());
             }
@@ -270,7 +276,7 @@ fn show_resource_row(
             let url = ui.add(
                 TextEdit::singleline(&mut row.url)
                     .id_salt(("resource_url", index))
-                    .desired_width(150.0)
+                    .desired_width(url_w)
                     .hint_text("https://…"),
             );
             if committed(&url, ui) {

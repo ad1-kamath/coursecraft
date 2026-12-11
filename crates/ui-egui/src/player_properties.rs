@@ -14,13 +14,15 @@ use crate::course_settings::{
 use crate::dialog::{Dialog, Form};
 use crate::properties::{is_committed, show_color_field};
 use coursecraft_course::{
-    ChromeMode, Course, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, NavMode, PlayerLayout,
-    PlayerOverrideField, SeekbarBehaviour,
+    CaptionPosition, ChromeMode, Course, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, NavMode,
+    PlayerLayout, PlayerOverrideField, SeekbarBehaviour,
 };
 use coursecraft_render::ChromePalette;
 use egui::{CornerRadius, Stroke, StrokeKind};
 
-const BAR_OFF_TOOLTIP: &str = "Turn the player bar on to use this";
+fn bar_off_tooltip() -> &'static str {
+    crate::tl!("Turn the player bar on to use this")
+}
 
 /// Tabs in the Player Properties dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -77,14 +79,14 @@ impl PreviewDrawerTab {
 
     fn label(self, course: &Course) -> String {
         let (key, fallback) = match self {
-            Self::Menu => ("tabMenu", "Menu"),
-            Self::Resources => ("tabResources", "Resources"),
-            Self::Glossary => ("tabGlossary", "Glossary"),
-            Self::Notes => ("tabNotes", "Notes"),
+            Self::Menu => ("tabMenu", crate::tl!("Menu")),
+            Self::Resources => ("tabResources", crate::tl!("Resources")),
+            Self::Glossary => ("tabGlossary", crate::tl!("Glossary")),
+            Self::Notes => ("tabTranscript", crate::tl!("Transcript")),
         };
         let s = course.chrome_string(key);
         if s.trim().is_empty() {
-            crate::tl!(fallback).to_owned()
+            fallback.to_owned()
         } else {
             s.to_owned()
         }
@@ -145,10 +147,17 @@ pub fn show_player_properties_window(editor: &mut crate::Editor, ctx: &egui::Con
     let mut actions = PendingActions::default();
     let bool_names = bool_variable_names(&editor.session.course);
 
-    let dlg_w = (ctx.content_rect().width() - 96.0).clamp(580.0, 820.0);
+    let area = crate::dialog::dialog_area(ctx);
+    let dlg_w = (area.width() - 32.0)
+        .clamp(580.0, 900.0)
+        .min((area.width() - 24.0).max(320.0));
+    let dlg_h = (area.height() - 56.0)
+        .clamp(240.0, 580.0)
+        .min((area.height() - 48.0).max(200.0));
     Dialog::new(crate::tl!("Player properties"))
         .id(egui::Id::unique("player_properties_dialog"))
-        .width(dlg_w)
+        .default_size(egui::vec2(dlg_w, dlg_h))
+        .resizable(true)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
             let tabs = dialog.ui();
@@ -166,11 +175,12 @@ pub fn show_player_properties_window(editor: &mut crate::Editor, ctx: &egui::Con
 
             dialog.body_unscrolled(|ui| {
                 let spacing = ui.spacing().item_spacing.x;
-                let usable_w = (ui.available_width() - 2.0 * spacing - 40.0).clamp(420.0, 780.0);
-                let gap = 12.0;
-                let right_w = ((usable_w - gap) * 0.40).clamp(200.0, 310.0);
-                let left_w = (usable_w - right_w - gap).max(200.0);
-                let body_h = (ui.available_height() - 48.0).clamp(120.0, 440.0);
+                let extra_gap = 4.0;
+                let total_gap = spacing + extra_gap;
+                let usable_w = ui.available_width().max(420.0);
+                let right_w = ((usable_w - total_gap) * 0.37).clamp(220.0, 330.0);
+                let left_w = (usable_w - right_w - total_gap).max(200.0);
+                let body_h = (ui.available_height() - 60.0).max(120.0);
 
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(
@@ -180,7 +190,7 @@ pub fn show_player_properties_window(editor: &mut crate::Editor, ctx: &egui::Con
                             show_left_pane(ui, editor, &bool_names, body_h, &mut actions);
                         },
                     );
-                    ui.add_space(gap);
+                    ui.add_space(extra_gap);
                     ui.allocate_ui_with_layout(
                         egui::vec2(right_w, body_h),
                         egui::Layout::top_down(egui::Align::Min),
@@ -221,8 +231,12 @@ fn show_left_pane(
     actions: &mut PendingActions,
 ) {
     if editor.ui.player_properties.tab == PlayerPropertiesTab::TextLabels {
-        let (reset_all, updates) =
-            show_labels_tab(ui, &editor.session.course, &mut editor.ui.course_settings);
+        let (reset_all, updates) = show_labels_tab(
+            ui,
+            &editor.session.course,
+            &mut editor.ui.course_settings,
+            0.0,
+        );
         actions.reset_all_strings = reset_all;
         actions.pending_string_updates = updates;
         return;
@@ -296,7 +310,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.show_nav,
                 crate::tl!("Show navigation (Previous / Next buttons)"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .changed()
         {
             actions.update_player = true;
@@ -313,7 +327,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.swipe_to_navigate,
                 crate::tl!("Swipe to navigate"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .on_hover_text(crate::tl!(
                 "Learners can swipe left for Next and right for Previous. A swipe still needs the navigation buttons and the Next rule, and slides can turn one direction off."
             ))
@@ -340,7 +354,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.show_menu,
                 crate::tl!("Show slide menu (outline)"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .changed()
         {
             actions.update_player = true;
@@ -357,7 +371,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.show_seekbar,
                 crate::tl!("Show seekbar"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .changed()
         {
             actions.update_player = true;
@@ -374,7 +388,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.show_speed,
                 crate::tl!("Show playback speed"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .changed()
         {
             actions.update_player = true;
@@ -384,7 +398,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.show_fullscreen,
                 crate::tl!("Show full screen"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .changed()
         {
             actions.update_player = true;
@@ -394,7 +408,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
                 &mut editor.ui.course_settings.show_transcript,
                 crate::tl!("Show notes as transcript"),
             )
-            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_disabled_hover_text(bar_off_tooltip())
             .changed()
         {
             actions.update_player = true;
@@ -408,7 +422,7 @@ fn show_features_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mu
             ] {
                 if ui
                     .checkbox(flag, label)
-                    .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+                    .on_disabled_hover_text(bar_off_tooltip())
                     .changed()
                 {
                     actions.update_player = true;
@@ -465,7 +479,8 @@ fn show_menu_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut Pe
 
     for (scene_idx, scene) in editor.session.course.scenes.iter().enumerate() {
         let scene_title = if scene.title.trim().is_empty() {
-            format!("Scene {}", scene_idx + 1)
+            let n = scene_idx.saturating_add(1).to_string();
+            craft_i18n::fmt(crate::tl!("Scene {n}"), &[("n", n.as_str())])
         } else {
             scene.title.clone()
         };
@@ -488,7 +503,9 @@ fn show_menu_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut Pe
 
 fn show_colours_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut PendingActions) {
     let mode = editor.session.course.theme.player.mode;
-    crate::properties::inspector_row(ui, crate::tl!("Chrome mode"), |ui| {
+    let mut theme_patch = serde_json::Map::new();
+    let mut preset_clicked = false;
+    crate::properties::inspector_row(ui, "Chrome mode", |ui| {
         ui.horizontal(|ui| {
             for (preset, label, bar, bar_text) in [
                 (
@@ -507,11 +524,10 @@ fn show_colours_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut
                 if ui.selectable_label(mode == preset, label).clicked() {
                     editor.ui.theme_dialog.bar = bar.clone();
                     editor.ui.theme_dialog.bar_text = bar_text.clone();
-                    actions.update_theme = Some(serde_json::json!({
-                        "player_mode": preset,
-                        "bar": bar,
-                        "bar_text": bar_text,
-                    }));
+                    theme_patch.insert("player_mode".to_owned(), serde_json::json!(preset));
+                    theme_patch.insert("bar".to_owned(), serde_json::Value::String(bar));
+                    theme_patch.insert("bar_text".to_owned(), serde_json::Value::String(bar_text));
+                    preset_clicked = true;
                 }
             }
         });
@@ -519,37 +535,41 @@ fn show_colours_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut
 
     let (cr_bar, valid_bar) = show_color_field(
         ui,
-        crate::tl!("Bar fill"),
+        "Bar fill",
         &mut editor.ui.theme_dialog.bar,
         "player_props_bar",
     );
-    if is_committed(&cr_bar, ui)
+    if !preset_clicked
+        && is_committed(&cr_bar, ui)
         && valid_bar
         && editor.ui.theme_dialog.bar.trim() != editor.session.course.theme.player.bar.0
     {
-        actions.update_theme = Some(serde_json::json!({
-            "bar": editor.ui.theme_dialog.bar.trim(),
-        }));
+        theme_patch.insert(
+            "bar".to_owned(),
+            serde_json::Value::String(editor.ui.theme_dialog.bar.trim().to_owned()),
+        );
     }
 
     let (cr_text, valid_text) = show_color_field(
         ui,
-        crate::tl!("Bar text"),
+        "Bar text",
         &mut editor.ui.theme_dialog.bar_text,
         "player_props_bar_text",
     );
-    if is_committed(&cr_text, ui)
+    if !preset_clicked
+        && is_committed(&cr_text, ui)
         && valid_text
         && editor.ui.theme_dialog.bar_text.trim() != editor.session.course.theme.player.bar_text.0
     {
-        actions.update_theme = Some(serde_json::json!({
-            "bar_text": editor.ui.theme_dialog.bar_text.trim(),
-        }));
+        theme_patch.insert(
+            "bar_text".to_owned(),
+            serde_json::Value::String(editor.ui.theme_dialog.bar_text.trim().to_owned()),
+        );
     }
 
     let (cr_acc, valid_acc) = show_color_field(
         ui,
-        crate::tl!("Accent colour"),
+        "Accent colour",
         &mut editor.ui.theme_dialog.accent,
         "player_props_accent",
     );
@@ -557,9 +577,14 @@ fn show_colours_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut
         && valid_acc
         && editor.ui.theme_dialog.accent.trim() != editor.session.course.theme.accent.0
     {
-        actions.update_theme = Some(serde_json::json!({
-            "accent": editor.ui.theme_dialog.accent.trim(),
-        }));
+        theme_patch.insert(
+            "accent".to_owned(),
+            serde_json::Value::String(editor.ui.theme_dialog.accent.trim().to_owned()),
+        );
+    }
+
+    if !theme_patch.is_empty() {
+        actions.update_theme = Some(serde_json::Value::Object(theme_patch));
     }
 
     ui.add_space(coursecraft_render::SPACE_SM);
@@ -572,8 +597,11 @@ fn show_colours_tab(ui: &mut egui::Ui, editor: &mut crate::Editor, actions: &mut
         ui,
         &[
             crate::tl!("Caption font"),
+            crate::tl!("Caption size"),
             crate::tl!("Text colour"),
-            crate::tl!("Background"),
+            crate::tl!("Box colour"),
+            crate::tl!("Box opacity"),
+            crate::tl!("Position"),
         ],
     );
     actions.caption_patch = show_caption_style_rows(ui, &form, editor);
@@ -598,7 +626,7 @@ fn show_other_tab(
         let seekbar_enabled =
             editor.ui.course_settings.show_bar && editor.ui.course_settings.show_seekbar;
         let disabled_tip = if !editor.ui.course_settings.show_bar {
-            BAR_OFF_TOOLTIP
+            bar_off_tooltip()
         } else {
             crate::tl!("Turn \"Show seekbar\" on to use this")
         };
@@ -745,18 +773,23 @@ fn show_live_preview(
     preview_w: f32,
 ) {
     let p = coursecraft_render::palette(ui.ctx());
+    ui.spacing_mut().item_spacing.y = 4.0;
     ui.horizontal(|ui| {
         ui.strong(crate::tl!("Live preview"));
         ui.add_space(8.0);
         ui.checkbox(&mut state.preview_cover, crate::tl!("Start screen"));
     });
 
-    ui.horizontal_wrapped(|ui| {
-        for tab in PreviewDrawerTab::ALL {
-            ui.selectable_value(&mut state.preview_drawer, tab, tab.label(course));
-        }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
+        ui.spacing_mut().interact_size.y = 24.0;
+        ui.horizontal_wrapped(|ui| {
+            for tab in PreviewDrawerTab::ALL {
+                ui.selectable_value(&mut state.preview_drawer, tab, tab.label(course));
+            }
+        });
     });
-    ui.add_space(coursecraft_render::SPACE_XS);
 
     let chrome = ChromePalette::for_course(course);
     let bar_bg = coursecraft_render::parse_color(&course.theme.player.bar).unwrap_or(p.raised);
@@ -771,9 +804,10 @@ fn show_live_preview(
         .fill(chrome.ground)
         .stroke(Stroke::new(1.0, p.border))
         .corner_radius(CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::same(5))
         .show(ui, |ui| {
-            let inner_w = (preview_w - 18.0).max(180.0);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let inner_w = (preview_w - 12.0).max(180.0);
             ui.set_max_width(inner_w);
             let show_sidebar = course.player.layout == PlayerLayout::Sidebar
                 && course.player.show_bar
@@ -787,39 +821,48 @@ fn show_live_preview(
                     egui::Frame::new()
                         .fill(chrome.drawer_bg)
                         .corner_radius(CornerRadius::same(4))
-                        .inner_margin(egui::Margin::same(6))
+                        .inner_margin(egui::Margin::same(4))
                         .show(ui, |ui| {
-                            ui.set_width(sidebar_w - 12.0);
-                            ui.set_max_width(sidebar_w - 12.0);
-                            ui.set_min_height(60.0);
-                            show_preview_drawer_contents(ui, course, chrome, state.preview_drawer);
+                            ui.vertical(|ui| {
+                                ui.set_width(sidebar_w - 8.0);
+                                ui.set_max_width(sidebar_w - 8.0);
+                                ui.set_min_height(36.0);
+                                show_preview_drawer_contents(
+                                    ui,
+                                    course,
+                                    chrome,
+                                    state.preview_drawer,
+                                );
+                            });
                         });
                     ui.add_space(sidebar_gap);
                 }
 
-                let stage_w = (inner_w - sidebar_w - sidebar_gap - 16.0).max(80.0);
+                let stage_w = (inner_w - sidebar_w - sidebar_gap - 10.0).max(80.0);
                 egui::Frame::new()
                     .fill(slide_bg)
                     .corner_radius(CornerRadius::same(4))
-                    .inner_margin(egui::Margin::same(8))
+                    .inner_margin(egui::Margin::same(5))
                     .show(ui, |ui| {
-                        ui.set_width(stage_w);
-                        ui.set_max_width(stage_w);
-                        ui.set_min_height(60.0);
-                        show_preview_stage(
-                            ui,
-                            course,
-                            chrome,
-                            accent,
-                            slide_fg,
-                            state,
-                            !show_sidebar,
-                        );
+                        ui.vertical(|ui| {
+                            ui.set_width(stage_w);
+                            ui.set_max_width(stage_w);
+                            ui.set_min_height(36.0);
+                            show_preview_stage(
+                                ui,
+                                course,
+                                chrome,
+                                accent,
+                                slide_fg,
+                                state,
+                                !show_sidebar,
+                            );
+                        });
                     });
             });
 
             if course.player.show_bar {
-                ui.add_space(6.0);
+                ui.add_space(3.0);
                 show_preview_bar(ui, course, bar_bg, bar_fg, accent, inner_w);
             }
         });
@@ -848,10 +891,13 @@ fn show_preview_stage(
                     .size(coursecraft_render::SIZE_HEADING),
             );
             if let Some(cover) = course.player.cover.as_deref() {
-                ui.label(
-                    egui::RichText::new(cover)
-                        .color(chrome.drawer_secondary)
-                        .size(coursecraft_render::SIZE_SMALL),
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(cover)
+                            .color(slide_fg)
+                            .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .truncate(),
                 );
             }
             ui.add_space(10.0);
@@ -862,13 +908,18 @@ fn show_preview_stage(
                 .inner_margin(egui::Margin::symmetric(14, 6))
                 .show(ui, |ui| {
                     ui.label(
-                        egui::RichText::new(course.chrome_string("play"))
+                        egui::RichText::new(course.chrome_string("startCourse"))
                             .color(play_fg)
                             .strong(),
                     );
                 });
         });
         return;
+    }
+
+    if course.player.show_captions && course.player.caption_style.position == CaptionPosition::Top {
+        show_preview_caption(ui, course);
+        ui.add_space(3.0);
     }
 
     let first_slide = course
@@ -882,7 +933,7 @@ fn show_preview_stage(
                 s.title.as_str()
             }
         })
-        .unwrap_or("Slide 1");
+        .unwrap_or_else(|| crate::tl!("Slide 1"));
     ui.add(
         egui::Label::new(
             egui::RichText::new(first_slide)
@@ -892,44 +943,52 @@ fn show_preview_stage(
         )
         .truncate(),
     );
-    ui.add_space(6.0);
+    ui.add_space(3.0);
 
     if show_classic_drawer {
         egui::Frame::new()
             .fill(chrome.drawer_bg)
             .stroke(Stroke::new(1.0, chrome.drawer_tertiary))
             .corner_radius(CornerRadius::same(4))
-            .inner_margin(egui::Margin::same(6))
+            .inner_margin(egui::Margin::same(4))
             .show(ui, |ui| {
                 show_preview_drawer_contents(ui, course, chrome, state.preview_drawer);
             });
     }
 
-    if course.player.show_captions {
-        ui.add_space(6.0);
-        let cap_bg = coursecraft_render::parse_color(&coursecraft_course::Color(
-            course.player.caption_style.background_color.clone(),
-        ))
-        .unwrap_or(egui::Color32::from_black_alpha(200));
-        let cap_fg = coursecraft_render::parse_color(&coursecraft_course::Color(
-            course.player.caption_style.text_color.clone(),
-        ))
-        .unwrap_or(egui::Color32::WHITE);
-        egui::Frame::new()
-            .fill(cap_bg)
-            .corner_radius(CornerRadius::same(3))
-            .inner_margin(egui::Margin::symmetric(8, 3))
-            .show(ui, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(crate::tl!("Sample closed caption text"))
-                            .color(cap_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    )
-                    .truncate(),
-                );
-            });
+    if course.player.show_captions
+        && course.player.caption_style.position == CaptionPosition::Bottom
+    {
+        ui.add_space(3.0);
+        show_preview_caption(ui, course);
     }
+}
+
+fn show_preview_caption(ui: &mut egui::Ui, course: &Course) {
+    let style = &course.player.caption_style;
+    let base_bg =
+        coursecraft_render::parse_color(&coursecraft_course::Color(style.background_color.clone()))
+            .unwrap_or(egui::Color32::BLACK);
+    let alpha = (f32::from(style.background_opacity.min(100)) * 2.55).round() as u8;
+    let cap_bg =
+        egui::Color32::from_rgba_unmultiplied(base_bg.r(), base_bg.g(), base_bg.b(), alpha);
+    let cap_fg =
+        coursecraft_render::parse_color(&coursecraft_course::Color(style.text_color.clone()))
+            .unwrap_or(egui::Color32::WHITE);
+    egui::Frame::new()
+        .fill(cap_bg)
+        .corner_radius(CornerRadius::same(3))
+        .inner_margin(egui::Margin::symmetric(8, 3))
+        .show(ui, |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(crate::tl!("Sample closed caption text"))
+                        .color(cap_fg)
+                        .size(coursecraft_render::SIZE_SMALL),
+                )
+                .truncate(),
+            );
+        });
 }
 
 fn show_preview_drawer_contents(
@@ -989,10 +1048,13 @@ fn show_preview_drawer_contents(
                 );
             } else {
                 for res in course.resources.iter().take(4) {
-                    ui.label(
-                        egui::RichText::new(format!("• {}", res.title))
-                            .color(chrome.drawer_secondary)
-                            .size(coursecraft_render::SIZE_SMALL),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!("• {}", res.title))
+                                .color(chrome.drawer_secondary)
+                                .size(coursecraft_render::SIZE_SMALL),
+                        )
+                        .truncate(),
                     );
                 }
             }
@@ -1006,10 +1068,13 @@ fn show_preview_drawer_contents(
                 );
             } else {
                 for entry in course.glossary.iter().take(4) {
-                    ui.label(
-                        egui::RichText::new(format!("• {}", entry.term))
-                            .color(chrome.drawer_secondary)
-                            .size(coursecraft_render::SIZE_SMALL),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!("• {}", entry.term))
+                                .color(chrome.drawer_secondary)
+                                .size(coursecraft_render::SIZE_SMALL),
+                        )
+                        .truncate(),
                     );
                 }
             }
@@ -1021,14 +1086,49 @@ fn show_preview_drawer_contents(
                 .and_then(|s| s.slides.first())
                 .map(|s| s.notes.trim())
                 .filter(|n| !n.is_empty())
-                .unwrap_or("Slide notes appear here.");
-            ui.label(
-                egui::RichText::new(notes)
-                    .color(chrome.drawer_secondary)
-                    .size(coursecraft_render::SIZE_SMALL),
+                .unwrap_or_else(|| course.chrome_string("transcriptEmpty"));
+            let snippet = preview_notes_snippet(notes, 100);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(snippet)
+                        .color(chrome.drawer_secondary)
+                        .size(coursecraft_render::SIZE_SMALL),
+                )
+                .truncate(),
             );
         }
     }
+}
+
+fn preview_notes_snippet(notes: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0usize;
+    let mut truncated = false;
+    for word in notes.split_whitespace() {
+        if count > 0 {
+            if count >= max_chars {
+                truncated = true;
+                break;
+            }
+            out.push(' ');
+            count = count.saturating_add(1);
+        }
+        for ch in word.chars() {
+            if count >= max_chars {
+                truncated = true;
+                break;
+            }
+            out.push(ch);
+            count = count.saturating_add(1);
+        }
+        if truncated {
+            break;
+        }
+    }
+    if truncated {
+        out.push('…');
+    }
+    out
 }
 
 fn show_preview_bar(
@@ -1042,8 +1142,10 @@ fn show_preview_bar(
     egui::Frame::new()
         .fill(bar_bg)
         .corner_radius(CornerRadius::same(4))
-        .inner_margin(egui::Margin::symmetric(8, 5))
+        .inner_margin(egui::Margin::symmetric(8, 3))
         .show(ui, |ui| {
+            ui.spacing_mut().interact_size.y = 14.0;
+            ui.spacing_mut().item_spacing.y = 1.0;
             ui.set_width((max_w - 16.0).max(80.0));
             ui.set_max_width((max_w - 16.0).max(80.0));
             if course.player.logo.is_some() || course.player.show_title {
@@ -1219,13 +1321,23 @@ mod tests {
         // Toggle show_seekbar in Features tab via UI checkbox.
         h.editor.ui.player_properties.tab = PlayerPropertiesTab::Features;
         h.idle_frame();
-        if h.find_text("Show seekbar").is_none() {
-            let anchor = h.find_text("Player bar").expect("Player bar checkbox");
+        let mut seekbar_pos = None;
+        for _ in 0..5 {
+            if let Some((pos, clip)) = h.find_text_clipped("Show seekbar")
+                && clip.contains(pos)
+            {
+                seekbar_pos = Some(pos);
+                break;
+            }
+            let anchor = h
+                .find_text("Player bar")
+                .or_else(|| h.find_text("Classic"))
+                .expect("Features pane anchor");
             h.scroll_over(anchor, -160.0);
             h.idle_frame();
         }
+        let seekbar_pos = seekbar_pos.expect("Show seekbar checkbox");
         let before_seekbar = h.editor.session.course.player.show_seekbar;
-        let seekbar_pos = h.find_text("Show seekbar").expect("Show seekbar checkbox");
         h.click_at(seekbar_pos);
         h.idle_frame();
         assert_ne!(
@@ -1266,7 +1378,8 @@ mod tests {
         // Change chrome mode in Colours and effects tab.
         h.editor.ui.player_properties.tab = PlayerPropertiesTab::ColoursAndEffects;
         h.idle_frame();
-        let target_mode = match h.editor.session.course.theme.player.mode {
+        let before_mode = h.editor.session.course.theme.player.mode;
+        let target_mode = match before_mode {
             ChromeMode::Dark => ChromeMode::Light,
             ChromeMode::Light => ChromeMode::Dark,
         };
@@ -1279,13 +1392,15 @@ mod tests {
         h.idle_frame();
         assert_eq!(h.editor.session.course.theme.player.mode, target_mode);
         assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+        assert_eq!(h.editor.session.course.theme.player.mode, before_mode);
     }
 
     #[test]
     fn m90_t5_player_properties_live_preview_reflects_chrome_and_labels() {
         let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
         h.editor.open_player_properties();
-        h.editor.ui.player_properties.tab = PlayerPropertiesTab::TextLabels;
+        // Stay on Features (not TextLabels) so "Continue →" can only come from the live preview.
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::Features;
         h.idle_frame();
 
         h.editor.run(
@@ -1327,5 +1442,305 @@ mod tests {
             );
             h.idle_frame();
         }
+    }
+
+    #[test]
+    fn m90_t5_player_properties_left_pane_buttons_visible_and_layout_clean() {
+        for size in [(1280.0, 900.0), (1024.0, 600.0)] {
+            let mut h = TestHarness::new_with_size(hello(), size);
+            assert!(
+                h.editor
+                    .run(
+                        "resource.add",
+                        serde_json::json!({
+                            "title": "Guide",
+                            "target": { "kind": "url", "url": "https://a.co" }
+                        }),
+                    )
+                    .is_some()
+            );
+            assert!(
+                h.editor
+                    .run(
+                        "glossary.add",
+                        serde_json::json!({
+                            "term": "SCORM",
+                            "definition": "Sharable Content Object Reference Model"
+                        }),
+                    )
+                    .is_some()
+            );
+            assert!(
+                h.editor
+                    .run(
+                        "course.set_strings",
+                        serde_json::json!({ "strings": { "play": "Start now" } }),
+                    )
+                    .is_some()
+            );
+
+            h.editor.open_player_properties();
+            h.idle_frame();
+            h.idle_frame();
+
+            for tab in PlayerPropertiesTab::ALL {
+                h.editor.ui.player_properties.tab = tab;
+                let report = h.layout_report(1);
+                assert!(
+                    report.findings.is_empty(),
+                    "layout findings on tab {:?} at {:?}: {:?}",
+                    tab,
+                    size,
+                    report.findings
+                );
+            }
+
+            // TextLabels: Reset button is visible inside its clip rect and resets the override.
+            h.editor.ui.player_properties.tab = PlayerPropertiesTab::TextLabels;
+            h.idle_frame();
+            let (reset_pos, reset_clip) = h
+                .find_text_clipped("Reset")
+                .expect("Reset button in TextLabels");
+            assert!(
+                reset_clip.contains(reset_pos),
+                "Reset button at {:?} clipped by {:?} at {:?}",
+                reset_pos,
+                reset_clip,
+                size
+            );
+            h.click_at(reset_pos);
+            h.idle_frame();
+            assert!(
+                !h.editor.session.course.strings.contains_key("play"),
+                "clicking Reset should clear the play override at {:?}",
+                size
+            );
+
+            // Resources: remove ("✕") button is visible inside its clip rect and removes the entry.
+            h.editor.ui.player_properties.tab = PlayerPropertiesTab::Resources;
+            h.idle_frame();
+            let (remove_pos, remove_clip) = h
+                .find_text_clipped("✕")
+                .expect("Remove button in Resources");
+            assert!(
+                remove_clip.contains(remove_pos),
+                "Remove button at {:?} clipped by {:?} at {:?}",
+                remove_pos,
+                remove_clip,
+                size
+            );
+            h.click_at(remove_pos);
+            h.idle_frame();
+            assert!(
+                h.editor.session.course.resources.is_empty(),
+                "clicking ✕ should remove the resource at {:?}",
+                size
+            );
+        }
+    }
+
+    #[test]
+    fn m90_t5_player_properties_preset_click_with_focused_color_field() {
+        let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
+        h.editor.run(
+            "course.set_theme",
+            serde_json::json!({ "player_mode": "dark" }),
+        );
+        h.editor.open_player_properties();
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::ColoursAndEffects;
+        h.idle_frame();
+        h.idle_frame();
+
+        // Focus the Bar fill text field first, then click the Light preset.
+        let bar_hex = h.editor.session.course.theme.player.bar.0.clone();
+        let bar_pos = h
+            .find_text(&bar_hex)
+            .expect("Bar fill hex input in Colours and effects");
+        h.click_at(bar_pos);
+        h.idle_frame();
+
+        let light_pos = h.find_text("Light").expect("Light preset button");
+        h.click_at(light_pos);
+        h.idle_frame();
+
+        let player_theme = &h.editor.session.course.theme.player;
+        assert_eq!(player_theme.mode, ChromeMode::Light);
+        assert_eq!(player_theme.bar.0, LIGHT_BAR_COLOR);
+        assert_eq!(player_theme.bar_text.0, LIGHT_BAR_TEXT_COLOR);
+    }
+
+    #[test]
+    fn m90_t5_player_properties_preview_strings_captions_and_long_notes() {
+        let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
+        h.editor.run(
+            "course.set_strings",
+            serde_json::json!({
+                "strings": {
+                    "tabTranscript": "Audio notes",
+                    "startCourse": "Begin course",
+                    "transcriptEmpty": "Nothing written yet."
+                }
+            }),
+        );
+        h.editor.run(
+            "course.set_player",
+            serde_json::json!({ "cover": "media/cover.png" }),
+        );
+        h.editor.open_player_properties();
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::Features;
+        h.editor.ui.player_properties.preview_drawer = PreviewDrawerTab::Notes;
+        h.idle_frame();
+        h.idle_frame();
+
+        assert!(
+            h.find_text("Audio notes").is_some(),
+            "live preview should use tabTranscript chrome string"
+        );
+        assert!(
+            h.find_text("Nothing written yet.").is_some(),
+            "live preview empty notes should use transcriptEmpty chrome string"
+        );
+
+        // Start screen uses startCourse chrome string and passes layout/contrast checks.
+        h.editor.ui.player_properties.preview_cover = true;
+        h.idle_frame();
+        assert!(
+            h.find_text("Begin course").is_some(),
+            "start screen preview should use startCourse chrome string"
+        );
+        let cover_report = h.layout_report(1);
+        assert!(
+            cover_report.findings.is_empty(),
+            "start screen layout findings: {:?}",
+            cover_report.findings
+        );
+
+        // Caption position Top vs Bottom moves the caption box above/below the slide title.
+        h.editor.ui.player_properties.preview_cover = false;
+        let first_slide_title = h.editor.session.course.scenes[0].slides[0].title.clone();
+        h.editor.run(
+            "course.set_player",
+            serde_json::json!({
+                "show_captions": true,
+                "caption_style": { "position": "top", "background_opacity": 0 }
+            }),
+        );
+        h.idle_frame();
+        let cap_top = h
+            .find_text("Sample closed caption text")
+            .expect("caption box at top");
+        let title_y_top = h
+            .find_text_last(&first_slide_title)
+            .expect("slide title in preview")
+            .y;
+        assert!(
+            cap_top.y < title_y_top,
+            "caption at Top ({}) should sit above slide title ({})",
+            cap_top.y,
+            title_y_top
+        );
+
+        h.editor.run(
+            "course.set_player",
+            serde_json::json!({
+                "caption_style": { "position": "bottom", "background_opacity": 78 }
+            }),
+        );
+        h.idle_frame();
+        let cap_bottom = h
+            .find_text("Sample closed caption text")
+            .expect("caption box at bottom");
+        let title_y_bottom = h
+            .find_text_last(&first_slide_title)
+            .expect("slide title in preview")
+            .y;
+        assert!(
+            cap_bottom.y > title_y_bottom,
+            "caption at Bottom ({}) should sit below slide title ({})",
+            cap_bottom.y,
+            title_y_bottom
+        );
+
+        // Long multi-paragraph notes must not push the live preview bar out of bounds.
+        let slide_id = h.editor.session.course.scenes[0].slides[0].id.clone();
+        let long_notes =
+            "Paragraph of slide notes explaining the concept in detail.\n\n".repeat(12);
+        h.editor.run(
+            "slide.update",
+            serde_json::json!({ "slide": slide_id, "notes": long_notes }),
+        );
+        h.editor.ui.player_properties.preview_drawer = PreviewDrawerTab::Notes;
+        let notes_report = h.layout_report(1);
+        assert!(
+            notes_report.findings.is_empty(),
+            "long notes preview layout findings: {:?}",
+            notes_report.findings
+        );
+        let (next_pos, next_clip) = h
+            .find_text_clipped("Next slide")
+            .expect("live preview bar Next slide label");
+        assert!(
+            next_clip.contains(next_pos),
+            "live preview bar clipped by long notes: pos={next_pos:?}, clip={next_clip:?}"
+        );
+    }
+
+    #[test]
+    fn m90_t5_player_properties_draws_strings_through_tl() {
+        let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
+        h.editor.set_language("pseudo");
+        h.editor.open_player_properties();
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::Features;
+        h.idle_frame();
+        h.idle_frame();
+
+        for text in [
+            "Player properties",
+            "Features",
+            "Colours and effects",
+            "Text labels",
+            "Other",
+            "Live preview",
+            "Start screen",
+            "Close",
+            "Player bar",
+            "Show navigation (Previous / Next buttons)",
+        ] {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} not drawn through tl! in Player Properties"
+            );
+            assert!(
+                h.find_text(text).is_none(),
+                "{text:?} drawn without tl! in Player Properties"
+            );
+        }
+
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::Menu;
+        h.idle_frame();
+        assert!(
+            h.find_text("⟦Checked slides appear in the player menu.⟧")
+                .is_some()
+        );
+
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::ColoursAndEffects;
+        h.idle_frame();
+        for text in ["Chrome mode", "Dark", "Light", "Bar fill", "Box opacity"] {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} not drawn through tl! in Colours and effects"
+            );
+        }
+
+        h.editor.ui.player_properties.tab = PlayerPropertiesTab::Other;
+        h.idle_frame();
+        for text in ["Save Player…", "Import Player…"] {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} not drawn through tl! in Other"
+            );
+        }
+
+        h.editor.set_language("en");
     }
 }

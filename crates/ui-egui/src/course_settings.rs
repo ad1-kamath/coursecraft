@@ -921,6 +921,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         ui,
                         &editor.session.course,
                         &mut editor.ui.course_settings,
+                        72.0,
                     );
                     if reset_all {
                         reset_all_strings = true;
@@ -1723,7 +1724,7 @@ fn show_labels_live_sample(ui: &mut egui::Ui, course: &Course) {
         .corner_radius(4.0)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(course.chrome_string("tabMenu"))
                         .color(bar_fg)
@@ -1759,16 +1760,18 @@ pub(crate) fn show_labels_tab(
     ui: &mut egui::Ui,
     course: &Course,
     state: &mut CourseSettingsState,
+    footer_reserve: f32,
 ) -> (bool, Vec<(String, serde_json::Value)>) {
     let mut reset_all = false;
     let mut updates: Vec<(String, serde_json::Value)> = Vec::new();
     let p = coursecraft_render::palette(ui.ctx());
 
+    let search_w = (ui.available_width() - 110.0).clamp(120.0, 240.0);
     ui.horizontal(|ui| {
         ui.add(
             TextEdit::singleline(&mut state.label_search)
                 .hint_text(crate::tl!("Search labels…"))
-                .desired_width(240.0),
+                .desired_width(search_w),
         );
         let has_known_override = course
             .strings
@@ -1799,7 +1802,6 @@ pub(crate) fn show_labels_tab(
     ui.separator();
 
     let query = state.label_search.trim().to_ascii_lowercase();
-    let footer_reserve = 72.0;
     let table_height = (ui.available_height() - footer_reserve).max(120.0);
     ui.spacing_mut().scroll.floating = false;
     egui::ScrollArea::vertical()
@@ -1809,6 +1811,9 @@ pub(crate) fn show_labels_tab(
         .show(ui, |ui| {
             #[cfg(test)]
             crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
+            let cols_w = (ui.available_width() - 92.0).max(200.0);
+            let label_col_w = (cols_w * 0.45).clamp(110.0, 210.0);
+            let input_col_w = (cols_w - label_col_w).clamp(110.0, 240.0);
             egui::Grid::new("course_settings_labels_grid")
                 .num_columns(3)
                 .spacing([8.0, 6.0])
@@ -1836,8 +1841,8 @@ pub(crate) fn show_labels_tab(
                         }
 
                         ui.vertical(|ui| {
-                            ui.set_min_width(210.0);
-                            ui.set_max_width(210.0);
+                            ui.set_min_width(label_col_w);
+                            ui.set_max_width(label_col_w);
                             ui.label(english);
                             ui.label(
                                 egui::RichText::new(key)
@@ -1847,12 +1852,13 @@ pub(crate) fn show_labels_tab(
                         });
 
                         ui.vertical(|ui| {
-                            ui.set_min_width(240.0);
+                            ui.set_min_width(input_col_w);
+                            ui.set_max_width(input_col_w);
                             let draft = state.label_drafts.entry(key.to_owned()).or_default();
                             let response = ui.add(
                                 TextEdit::singleline(draft)
                                     .hint_text(english)
-                                    .desired_width(240.0),
+                                    .desired_width(input_col_w),
                             );
                             let enter = response.has_focus()
                                 && ui.input(|i| i.key_pressed(egui::Key::Enter));
