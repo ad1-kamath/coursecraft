@@ -1519,14 +1519,18 @@ impl EditorApp {
             } => {
                 self.save_image(&png, &suggested_name);
             }
-            EditorRequest::Publish { standard } => {
-                self.start_publish(standard, ctx);
+            EditorRequest::Publish { standard, scope } => {
+                self.start_publish(standard, scope, ctx);
             }
-            EditorRequest::ExportMp4 { width, fps } => {
-                self.start_export_mp4(width, fps);
+            EditorRequest::ExportMp4 { width, fps, scope } => {
+                self.start_export_mp4(width, fps, scope);
             }
-            EditorRequest::ExportReview { format, options } => {
-                self.start_export_review(format, options);
+            EditorRequest::ExportReview {
+                format,
+                options,
+                scope,
+            } => {
+                self.start_export_review(format, options, scope);
             }
             EditorRequest::ShowPublished => {
                 self.show_published();
@@ -2193,18 +2197,26 @@ impl EditorApp {
     fn start_publish(
         &mut self,
         standard: coursecraft_ui_egui::PublishStandard,
+        scope: coursecraft_course::PublishScope,
         ctx: &egui::Context,
     ) {
         if self.publish_worker.is_some() {
             return;
         }
-        let title = self.editor.session.course.title.clone();
+        let course = match self.editor.session.course.scoped_for_publish(&scope) {
+            Ok(course) => course,
+            Err(err) => {
+                self.editor.set_publish_failure(err);
+                return;
+            }
+        };
+        let title = course.title.clone();
         let Some(path) = files::pick_publish_save_file(&title, standard.file_stem()) else {
             return;
         };
         let media = self.editor.media().to_vec();
         let job = publish::PublishJob {
-            course: self.editor.session.course.clone(),
+            course,
             media,
             standard: publish::package_standard(standard),
             player: player_bundle::player_files(),
@@ -2497,18 +2509,25 @@ impl EditorApp {
     }
 
     /// Ask for a destination and start a background MP4 export. Never changes the session.
-    fn start_export_mp4(&mut self, width: u32, fps: u32) {
+    fn start_export_mp4(&mut self, width: u32, fps: u32, scope: coursecraft_course::PublishScope) {
         if self.export_rx.is_some() {
             return;
         }
-        let title = self.editor.session.course.title.clone();
+        let course = match self.editor.session.course.scoped_for_publish(&scope) {
+            Ok(course) => course,
+            Err(err) => {
+                self.editor.ui.export_status = Some(err);
+                return;
+            }
+        };
+        let title = course.title.clone();
         let Some(path) = self.pick_export_path(&title) else {
             return;
         };
         let media = self.editor.media().to_vec();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let job = export::ExportMp4Job {
-            course: self.editor.session.course.clone(),
+            course,
             media,
             out: path,
             width,
@@ -2547,17 +2566,25 @@ impl EditorApp {
         &mut self,
         format: coursecraft_ui_egui::ReviewFormat,
         options: coursecraft_ui_egui::ReviewOptionsView,
+        scope: coursecraft_course::PublishScope,
     ) {
         if self.export_review_rx.is_some() {
             return;
         }
-        let title = self.editor.session.course.title.clone();
+        let course = match self.editor.session.course.scoped_for_publish(&scope) {
+            Ok(course) => course,
+            Err(err) => {
+                self.editor.ui.export_status = Some(err);
+                return;
+            }
+        };
+        let title = course.title.clone();
         let Some(path) = self.pick_review_export_path(&title, format) else {
             return;
         };
         let media = self.editor.media().to_vec();
         let job = export::ExportReviewJob {
-            course: self.editor.session.course.clone(),
+            course,
             media,
             out: path,
             format,

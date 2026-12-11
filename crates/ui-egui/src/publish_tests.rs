@@ -54,7 +54,8 @@ fn publish_dialog_remembers_last_standard_across_save_and_reopen() {
         requests.iter().any(|r| matches!(
             r,
             EditorRequest::Publish {
-                standard: PublishStandard::Web
+                standard: PublishStandard::Web,
+                ..
             }
         )),
         "clicking Publish emits Publish request for Web"

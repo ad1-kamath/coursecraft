@@ -5651,3 +5651,37 @@ fn m90_t2_published_index_keeps_course_json_preload() {
         "missing standard meta tag: {text}"
     );
 }
+
+#[test]
+fn m90_t5_publish_and_export_scoped_single_slide() {
+    let course = Course::from_json(HELLO_COURSE_JSON).expect("hello course");
+    let first_id = course.scenes[0].slides[0].id.clone();
+    let scoped = course
+        .scoped_for_publish(&coursecraft_course::PublishScope::Slide(first_id.clone()))
+        .expect("scoped single slide");
+    assert_eq!(scoped.play_slide_count(), 1);
+
+    let player_files = fake_player();
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let json = scoped.to_json_compact().expect("compact");
+    let input = PackageInput {
+        course: &scoped,
+        course_json: &json,
+        player_files: &player_files,
+        media: &no_media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let web_files = build_package_standard(&input, PackageStandard::Web).expect("web publish");
+    assert!(web_files.iter().any(|f| f.path == "index.html"));
+    assert!(web_files.iter().any(|f| f.path == "course.json"));
+
+    let scorm_files = build_package_standard(&input, PackageStandard::Scorm(Standard::Scorm12))
+        .expect("scorm12 publish");
+    assert!(scorm_files.iter().any(|f| f.path == "imsmanifest.xml"));
+    let course_json = tr_12_find_text(&scorm_files, "course.json");
+    let published: Course = Course::from_json(course_json).expect("published course.json");
+    assert_eq!(published.play_slide_count(), 1);
+    assert_eq!(published.scenes[0].slides[0].id, first_id);
+}

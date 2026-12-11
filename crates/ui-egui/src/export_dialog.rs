@@ -180,6 +180,7 @@ pub fn show_export_dialog(
                     requests.push(EditorRequest::ExportMp4 {
                         width: editor.ui.export_width,
                         fps: editor.ui.export_fps,
+                        scope: coursecraft_course::PublishScope::EntireCourse,
                     });
                     close_after = true;
                 }
@@ -266,6 +267,7 @@ pub fn show_export_review_dialog(
                     requests.push(EditorRequest::ExportReview {
                         format: editor.ui.review_format,
                         options: editor.ui.review_options,
+                        scope: coursecraft_course::PublishScope::EntireCourse,
                     });
                     close_after = true;
                 }

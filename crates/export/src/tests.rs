@@ -1200,3 +1200,30 @@ fn m90_t1_mp4_export_with_video_and_static_slides_matches_reference() {
         "video slide frames should differ across timestamps"
     );
 }
+
+#[test]
+fn m90_t5_publish_and_export_scoped_single_slide() {
+    let course = hello_course();
+    let first_id = course.scenes[0].slides[0].id.clone();
+    let scoped = course
+        .scoped_for_publish(&coursecraft_course::PublishScope::Slide(first_id))
+        .expect("scoped single slide");
+    assert_eq!(scoped.play_slide_count(), 1);
+
+    let docx = export_docx(&scoped, &NoRenderMedia, &ReviewOptions::default())
+        .expect("scoped docx review");
+    assert!(docx.starts_with(b"PK"));
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let out = dir.path().join("scoped.mp4");
+    let opts = crate::mp4::Mp4Options {
+        width: 320,
+        fps: 10,
+        slide_tail_ms: 0,
+        max_total_ms: 10_000,
+    };
+    let report = crate::mp4::export_mp4(&scoped, &NoMedia, &out, &opts, &mut |_| true)
+        .expect("scoped mp4 export");
+    assert!(report.frames > 0);
+    assert!(out.exists());
+}

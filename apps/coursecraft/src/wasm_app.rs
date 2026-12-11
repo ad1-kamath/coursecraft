@@ -17,6 +17,7 @@ use crate::{
 pub(crate) enum WebPublishJob {
     Preparing {
         standard: coursecraft_ui_egui::PublishStandard,
+        scope: coursecraft_course::PublishScope,
     },
     Zipping {
         standard: coursecraft_ui_egui::PublishStandard,
@@ -275,11 +276,18 @@ impl EditorApp {
             return;
         }
         match job {
-            WebPublishJob::Preparing { standard } => {
+            WebPublishJob::Preparing { standard, scope } => {
+                let course = match self.editor.session.course.scoped_for_publish(&scope) {
+                    Ok(course) => course,
+                    Err(err) => {
+                        self.editor.set_publish_failure(err);
+                        return;
+                    }
+                };
                 let pkg_standard = publish::package_standard(standard);
                 let player = player_bundle::player_files();
                 match publish::package_files_from(
-                    &self.editor.session.course,
+                    &course,
                     &self.editor.media,
                     pkg_standard,
                     &player,

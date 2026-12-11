@@ -1,7 +1,7 @@
 //! The Publish dialog: standard picker, pre-flight checks and publish results.
 
 use crate::dialog::Dialog;
-use coursecraft_course::{Course, ExternalLrsSettings, LmsStatus};
+use coursecraft_course::{Course, ExternalLrsSettings, LmsStatus, PublishScope};
 use coursecraft_engine::autopilot::{AutopilotOptions, AutopilotReport, AutopilotRunner};
 use coursecraft_engine::pretend_lms::LmsTestStandard;
 use coursecraft_render::{SIZE_BODY, SPACE_MD, SPACE_SM, palette, small};
@@ -282,6 +282,8 @@ pub struct PublishState {
     pub open: bool,
     /// Chosen standard; kept for the rest of the session.
     pub standard: PublishStandard,
+    /// Which part of the course to publish (whole course, one scene, or one slide).
+    pub scope: PublishScope,
     /// What the dialog is showing.
     pub phase: PublishPhase,
     /// Optional 0.0..=1.0 progress shown on the progress bar when busy.
@@ -457,6 +459,27 @@ pub fn show_publish_dialog(
 ) {
     if !editor.ui.publish.open {
         return;
+    }
+
+    match &editor.ui.publish.scope {
+        PublishScope::EntireCourse => {}
+        PublishScope::Scene(id)
+            if editor
+                .session
+                .course
+                .scenes
+                .iter()
+                .any(|scene| scene.id == *id) => {}
+        PublishScope::Slide(id)
+            if editor
+                .session
+                .course
+                .scenes
+                .iter()
+                .any(|scene| scene.slides.iter().any(|slide| slide.id == *id)) => {}
+        PublishScope::Scene(_) | PublishScope::Slide(_) => {
+            editor.ui.publish.scope = PublishScope::EntireCourse;
+        }
     }
 
     sync_autopilot(editor, ctx);
@@ -699,7 +722,10 @@ pub fn show_publish_dialog(
                                 }
                             }),
                         );
-                        requests.push(EditorRequest::Publish { standard });
+                        requests.push(EditorRequest::Publish {
+                            standard,
+                            scope: editor.ui.publish.scope.clone(),
+                        });
                     }
                     if ui.button("Cancel").clicked() {
                         close_after = true;

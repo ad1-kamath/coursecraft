@@ -182,6 +182,7 @@ pub enum EditorRequest {
     },
     Publish {
         standard: PublishStandard,
+        scope: coursecraft_course::PublishScope,
     },
     /// Save a course as an MP4 video (desktop only).
     ExportMp4 {
@@ -189,6 +190,8 @@ pub enum EditorRequest {
         width: u32,
         /// Frames per second.
         fps: u32,
+        /// Which part of the course to export.
+        scope: coursecraft_course::PublishScope,
     },
     /// Save a PDF or Word document for review (desktop only).
     ExportReview {
@@ -196,6 +199,8 @@ pub enum EditorRequest {
         format: ReviewFormat,
         /// The review dialog's checkboxes.
         options: ReviewOptionsView,
+        /// Which part of the course to export.
+        scope: coursecraft_course::PublishScope,
     },
     ShowPublished,
     /// Reveal the last exported video or review document in the system file browser (desktop only).

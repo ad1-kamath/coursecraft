@@ -8951,7 +8951,8 @@ fn publish_click_emits_the_chosen_standard() {
         requests.iter().any(|r| matches!(
             r,
             EditorRequest::Publish {
-                standard: PublishStandard::Cmi5
+                standard: PublishStandard::Cmi5,
+                ..
             }
         )),
         "the chosen standard is sent with the request: {requests:?}"
@@ -8979,7 +8980,8 @@ fn publish_dialog_offers_lti_and_requests_it() {
         requests.iter().any(|r| matches!(
             r,
             EditorRequest::Publish {
-                standard: PublishStandard::Lti
+                standard: PublishStandard::Lti,
+                ..
             }
         )),
         "the LTI standard is sent with the request: {requests:?}"
@@ -9016,7 +9018,8 @@ fn publish_dialog_offers_web_and_requests_it() {
         requests.iter().any(|r| matches!(
             r,
             EditorRequest::Publish {
-                standard: PublishStandard::Web
+                standard: PublishStandard::Web,
+                ..
             }
         )),
         "the Web standard is sent with the request: {requests:?}"
@@ -17848,7 +17851,8 @@ fn export_video_1080p_queues_export_mp4() {
             r,
             EditorRequest::ExportMp4 {
                 width: 1920,
-                fps: 30
+                fps: 30,
+                ..
             }
         )),
         "1080p at 30 fps is sent with the request: {requests:?}"
@@ -17967,6 +17971,7 @@ fn export_review_queues_export_review_with_the_checkbox_values() {
                     include_text: true,
                     include_banks: true,
                 },
+                ..
             }
         )),
         "the checkbox values travel with the request: {requests:?}"

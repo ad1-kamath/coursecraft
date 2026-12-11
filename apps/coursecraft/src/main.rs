@@ -1481,10 +1481,10 @@ impl EditorApp {
                     EditorRequest::Save | EditorRequest::SaveAs => {
                         self.perform_web_save();
                     }
-                    EditorRequest::Publish { standard } => {
+                    EditorRequest::Publish { standard, scope } => {
                         if self.web_publish.is_none() {
                             self.editor.set_publish_busy();
-                            self.web_publish = Some(WebPublishJob::Preparing { standard });
+                            self.web_publish = Some(WebPublishJob::Preparing { standard, scope });
                             ui.ctx().request_repaint();
                         }
                     }

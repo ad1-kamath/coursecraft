@@ -1544,6 +1544,7 @@ fn export_mp4_goes_through_the_save_dialog_seam() {
         EditorRequest::ExportMp4 {
             width: 1280,
             fps: 30,
+            scope: coursecraft_course::PublishScope::EntireCourse,
         },
         &ctx,
     );
@@ -1571,6 +1572,7 @@ fn export_review_goes_through_the_save_dialog_seam_and_writes_the_bytes() {
         EditorRequest::ExportReview {
             format: coursecraft_ui_egui::ReviewFormat::Word,
             options: coursecraft_ui_egui::ReviewOptionsView::default(),
+            scope: coursecraft_course::PublishScope::EntireCourse,
         },
         &ctx,
     );

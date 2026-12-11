@@ -7,6 +7,7 @@ mod masters_play;
 mod masters_play_tests;
 mod objects;
 mod questions;
+mod scope;
 mod theme;
 mod triggers;
 mod types;
@@ -52,6 +53,7 @@ pub use questions::{
     WordBankSegment, format_numeric_value, language_uses_decimal_comma, word_bank_blanks_of,
     word_bank_segments,
 };
+pub use scope::PublishScope;
 pub use theme::{
     Baseline, ChromeMode, Color, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR, MAX_LETTER_SPACING,
     MAX_PALETTE_COLORS, MAX_TEXT_STYLES, MIN_LETTER_SPACING, NamedTextStyle, PaletteColor,
