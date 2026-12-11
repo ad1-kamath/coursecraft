@@ -782,9 +782,6 @@ fn draw_status_pill(
 }
 
 fn slide_position_label(editor: &Editor) -> Option<String> {
-    if editor.ui.master_view {
-        return Some(tl!("Master view").to_owned());
-    }
     if editor.ui.feedback_layouts_view
         || editor
             .session
@@ -792,6 +789,9 @@ fn slide_position_label(editor: &Editor) -> Option<String> {
             .is_feedback_layouts(&editor.selection.slide)
     {
         return Some(tl!("Feedback layouts").to_owned());
+    }
+    if editor.ui.master_view {
+        return Some(tl!("Master view").to_owned());
     }
     if editor
         .session
@@ -841,8 +841,9 @@ fn show_status_zoom_controls(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_r
         }
     }
 
+    let map_zoom = crate::course_map_view::clamp_zoom(editor.ui.course_map.view.zoom);
     let zoom_pct = if editor.ui.story_view {
-        (editor.ui.course_map.view.zoom * 100.0).round() as i32
+        (map_zoom * 100.0).round() as i32
     } else {
         editor.effective_zoom_percent()
     };
@@ -860,14 +861,13 @@ fn show_status_zoom_controls(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_r
         ui.scope(|ui| {
             ui.spacing_mut().slider_width = 76.0;
             if editor.ui.story_view {
-                let mut pct = (editor.ui.course_map.view.zoom * 100.0)
-                    .round()
-                    .clamp(25.0, 200.0);
+                let mut pct = (map_zoom * 100.0).round().clamp(25.0, 200.0);
                 let resp = ui
                     .add(egui::Slider::new(&mut pct, 25.0..=200.0).show_value(false))
                     .on_hover_text(tl!("Zoom"));
                 if resp.changed() {
-                    editor.ui.course_map.view.zoom = pct / 100.0;
+                    editor.ui.course_map.view.zoom =
+                        crate::course_map_view::clamp_zoom(pct / 100.0);
                 }
             } else {
                 let mut pct = (editor.effective_zoom_percent() as f32).clamp(25.0, 400.0);

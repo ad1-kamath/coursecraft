@@ -603,6 +603,16 @@ fn three_slide_course() -> Course {
     serde_json::from_value(raw).expect("valid course json")
 }
 
+fn status_zoom_slider_rect(h: &TestHarness, status_rect: Rect) -> Rect {
+    h.last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::Slider && status_rect.contains(w.bounds.center())
+        })
+        .map(|w| w.bounds)
+        .expect("status bar zoom slider widget")
+}
+
 #[test]
 fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
     let mut h = TestHarness::new_with_size(three_slide_course(), (1280.0, 800.0));
@@ -618,9 +628,25 @@ fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
         h.find_text_in("1280 × 720 px", status_rect).is_some(),
         "status bar should show slide size"
     );
+    let theme_pos = h
+        .find_text_in("CourseCraft", status_rect)
+        .expect("status bar should show active theme name");
+
+    // Clicking the theme pill opens the Theme settings window.
+    h.click_at(theme_pos);
+    h.idle_frame();
     assert!(
-        h.find_text_in("CourseCraft", status_rect).is_some(),
-        "status bar should show active theme name"
+        h.editor.ui.show_theme_window,
+        "clicking theme pill should open theme settings"
+    );
+    h.editor.ui.show_theme_window = false;
+
+    // Non-preset theme colors fall back to "Custom".
+    h.editor.session.course.theme.accent = coursecraft_course::Color("#123456".to_owned());
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Custom", status_rect).is_some(),
+        "non-preset theme should display Custom"
     );
 
     let initial_pct = format!("{}%", h.editor.effective_zoom_percent());
@@ -629,12 +655,40 @@ fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
         "status bar should show zoom % ({initial_pct})"
     );
 
-    // Change zoom to 150%, verify status bar reflects it, then click Fit.
-    h.editor.ui.zoom = crate::ZoomLevel::Percent150;
+    // Drag the status bar zoom slider in Slide View and verify ZoomLevel::Custom updates.
     h.idle_frame();
+    let slider = status_zoom_slider_rect(&h, status_rect);
+    let drag_start = pos2(slider.center().x, slider.center().y);
+    let drag_end_x = slider.max.x - 4.0;
+    h.drag_by(
+        drag_start,
+        vec2(drag_end_x - drag_start.x, 0.0),
+        6,
+        Modifiers::NONE,
+    );
+    h.idle_frame();
+    let custom_pct = match h.editor.ui.zoom {
+        crate::ZoomLevel::Custom(scale) => {
+            assert!(
+                scale.is_finite() && (0.25..=4.0).contains(&scale),
+                "slider scale should be in 25%..=400%, got {scale}"
+            );
+            (scale * 100.0).round() as i32
+        }
+        other => panic!("dragging slide zoom slider should set Custom zoom, got {other:?}"),
+    };
+    let custom_label = format!("{custom_pct}%");
+    let pct_pos = h
+        .find_text_in(&custom_label, status_rect)
+        .expect("zoom % pill after slider drag");
+
+    // Click the zoom % pill to reset to 100%, then click Fit.
+    h.click_at(pct_pos);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.zoom, crate::ZoomLevel::Percent100);
     assert!(
-        h.find_text_in("150%", status_rect).is_some(),
-        "status bar should update to 150%"
+        h.find_text_in("100%", status_rect).is_some(),
+        "clicking zoom % pill should reset Slide View to 100%"
     );
     let fit_pos = h
         .find_text_in("Fit", status_rect)
@@ -643,23 +697,159 @@ fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
     h.idle_frame();
     assert_eq!(h.editor.ui.zoom, crate::ZoomLevel::Fit);
 
-    // Switch to Course Map and verify Fit/zoom controls act on course_map.view.zoom.
+    // Switch to Course Map and verify zoom slider, % reset pill, Fit, and NaN guard.
     crate::doc_tabs::open_map(&mut h.editor);
     h.editor.ui.course_map.view.zoom = 0.75;
     h.idle_frame();
     h.idle_frame();
+    let map_pct_pos = h
+        .find_text_in("75%", status_rect)
+        .expect("status bar should show Course Map zoom 75%");
+    h.click_at(map_pct_pos);
+    h.idle_frame();
     assert!(
-        h.find_text_in("75%", status_rect).is_some(),
-        "status bar should show Course Map zoom 75%"
+        (h.editor.ui.course_map.view.zoom - 1.0).abs() < 0.001,
+        "clicking zoom % pill in Course Map should reset zoom to 1.0"
     );
+    assert!(h.find_text_in("100%", status_rect).is_some());
+
+    // Drag the status bar zoom slider in Course Map.
+    h.idle_frame();
+    let map_slider = status_zoom_slider_rect(&h, status_rect);
+    let map_drag_start = pos2(map_slider.center().x, map_slider.center().y);
+    let map_drag_end_x = map_slider.min.x + 6.0;
+    h.drag_by(
+        map_drag_start,
+        vec2(map_drag_end_x - map_drag_start.x, 0.0),
+        6,
+        Modifiers::NONE,
+    );
+    h.idle_frame();
+    let after_drag = h.editor.ui.course_map.view.zoom;
+    assert!(
+        after_drag.is_finite() && (0.25..=2.0).contains(&after_drag) && after_drag < 0.9,
+        "dragging Course Map zoom slider left should reduce zoom, got {after_drag}"
+    );
+
     let fit_pos = h
         .find_text_in("Fit", status_rect)
         .expect("Fit button in status bar in Course Map");
     h.click_at(fit_pos);
     h.idle_frame();
     assert!(
-        (h.editor.ui.course_map.view.zoom - 0.75).abs() > 0.001,
+        (h.editor.ui.course_map.view.zoom - after_drag).abs() > 0.001,
         "clicking Fit in Course Map should update course_map.view.zoom"
+    );
+
+    // Non-finite map zoom must sanitize safely to 100% rather than leaking NaN.
+    h.editor.ui.course_map.view.zoom = f32::NAN;
+    h.idle_frame();
+    assert!(
+        h.find_text_in("100%", status_rect).is_some(),
+        "non-finite Course Map zoom should sanitize to 100%"
+    );
+}
+
+#[test]
+fn m90_t6_status_bar_mode_labels_feedback_master_bank_and_empty() {
+    let mut h = TestHarness::new_with_size(three_slide_course(), (1280.0, 800.0));
+    h.idle_frame();
+    let status_rect = Rect::from_min_max(pos2(0.0, h.screen_rect.max.y - 36.0), h.screen_rect.max);
+
+    // Feedback Layouts mode runs inside Master View and must show "Feedback layouts", not "Master view".
+    h.editor.enter_feedback_layouts_view();
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Feedback layouts", status_rect).is_some(),
+        "status bar should show Feedback layouts in Feedback Layouts view"
+    );
+    assert!(
+        h.find_text_in("Master view", status_rect).is_none(),
+        "status bar must not show Master view while in Feedback Layouts view"
+    );
+
+    // Master View shows "Master view".
+    h.editor.leave_feedback_layouts_view();
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Master view", status_rect).is_some(),
+        "status bar should show Master view in Master View"
+    );
+    assert!(
+        h.find_text_in("Feedback layouts", status_rect).is_none(),
+        "status bar must not show Feedback layouts in Master View"
+    );
+
+    // Leaving Master View restores the slide counter.
+    h.editor.leave_master_view();
+    h.idle_frame();
+    assert!(h.find_text_in("Slide 1 of 3", status_rect).is_some());
+
+    // Selecting a question bank slide shows "Question bank".
+    let bank_id = h
+        .editor
+        .run("bank.create", serde_json::json!({ "title": "Unit 1" }))
+        .expect("bank.create")["id"]
+        .as_str()
+        .expect("bank id")
+        .to_owned();
+    let q_id = h
+        .editor
+        .run(
+            "bank.add_question",
+            serde_json::json!({
+                "bank": bank_id,
+                "kind": "multiple_choice",
+                "prompt": "Bank Q1"
+            }),
+        )
+        .expect("bank.add_question")["id"]
+        .as_str()
+        .expect("question id")
+        .to_owned();
+    h.editor.selection.slide = q_id;
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Question bank", status_rect).is_some(),
+        "status bar should show Question bank when editing a bank slide"
+    );
+
+    // A 0-slide course omits the slide position indicator cleanly.
+    let empty_course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "c-empty",
+        "title": "Empty Course",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{ "id": "m1", "title": "Default Master", "objects": [] }],
+        "scenes": [{ "id": "scene1", "title": "Empty", "slides": [] }]
+    }))
+    .expect("valid empty course");
+    let mut empty_h = TestHarness::new_with_size(empty_course, (1280.0, 800.0));
+    empty_h.idle_frame();
+    empty_h.idle_frame();
+    let empty_status = Rect::from_min_max(
+        pos2(0.0, empty_h.screen_rect.max.y - 36.0),
+        empty_h.screen_rect.max,
+    );
+    assert!(empty_h.find_text_in("Master view", empty_status).is_none());
+    assert!(
+        empty_h
+            .find_text_in("Feedback layouts", empty_status)
+            .is_none()
+    );
+    assert!(
+        empty_h
+            .find_text_in("Question bank", empty_status)
+            .is_none()
+    );
+    assert!(empty_h.find_text_in("Slide 1 of 0", empty_status).is_none());
+    assert!(
+        empty_h
+            .find_text_in("1280 × 720 px", empty_status)
+            .is_some()
     );
 }
 
@@ -691,6 +881,10 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
     assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Slide);
     let right = h.right_panel_rect();
     assert!(
+        h.find_text_in("Slide Two", right).is_some(),
+        "Slide Properties should show slide 2's title"
+    );
+    assert!(
         h.find_text_in("When revisiting", right).is_some(),
         "Slide Properties should show When revisiting"
     );
@@ -698,5 +892,15 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
         h.find_text_in("Hide slide from navigation", right)
             .is_some(),
         "Slide Properties should show Hide slide from navigation"
+    );
+
+    // Clearing slide selection in Course Map shows the empty-selection hint.
+    h.editor.selection.slide.clear();
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text_in("Select a slide to edit its properties.", right)
+            .is_some(),
+        "Slide Properties should show hint when no valid slide is selected in Course Map"
     );
 }
