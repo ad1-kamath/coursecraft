@@ -372,6 +372,9 @@ fn remove_bundled_demo_course(dist: &Path) -> Result<(), String> {
     }
 }
 
+/// Canonical `wasm-opt` flags configured on `apps/coursecraft-player/index.html`
+/// via `data-wasm-opt="z"` and `data-wasm-opt-params`. Trunk runs `wasm-opt`
+/// before hashing the `.wasm` filename and computing its SRI digest in `index.html`.
 const WASM_OPT_FLAGS: &[&str] = &[
     "-Oz",
     "--enable-bulk-memory",
@@ -412,49 +415,57 @@ fn format_wasm_opt_report(report: &WasmOptReport) -> String {
     format!("wasm-opt {}: raw {raw}; gzip {gzip}", report.file_name)
 }
 
-fn optimize_player_wasm(dist: &Path) -> Result<Option<WasmOptReport>, String> {
-    let Some(wasm_path) = find_player_wasm(dist) else {
-        return Ok(None);
+fn format_wasm_size_line(name: &str, raw_bytes: u64, gzip_bytes: Option<u64>) -> String {
+    let raw_mib = raw_bytes as f64 / (1024.0 * 1024.0);
+    let gzip_part = match gzip_bytes {
+        Some(bytes) => format!("{bytes} B ({:.2} MiB)", bytes as f64 / (1024.0 * 1024.0)),
+        None => "n/a".to_owned(),
     };
-    let file_name = wasm_path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "player_bg.wasm".to_owned());
-    let Some((raw_before, gzip_before)) = measure_wasm_file(&wasm_path) else {
-        return Err(format!("failed to measure {}", wasm_path.display()));
-    };
-    let tmp_path = wasm_path.with_extension("wasm.opt");
-    let status = match Command::new("wasm-opt")
-        .args(WASM_OPT_FLAGS)
-        .arg("-o")
-        .arg(&tmp_path)
-        .arg(&wasm_path)
-        .status()
-    {
-        Ok(status) => status,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            println!("build-player: wasm-opt not found on PATH; skipping wasm-opt pass");
-            return Ok(None);
-        }
-        Err(err) => return Err(format!("wasm-opt: {err}")),
-    };
-    if !status.success() {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(format!("wasm-opt failed with status {status}"));
+    format!("{name}: raw {raw_bytes} B ({raw_mib:.2} MiB); gzip {gzip_part}")
+}
+
+/// Verify `apps/coursecraft-player/index.html` lets Trunk run `wasm-opt -Oz` with
+/// every `--enable-*` flag in `WASM_OPT_FLAGS` (preserving Trunk's SRI digest).
+fn verify_player_index_wasm_opt(index_html: &str) -> Result<(), String> {
+    let link = index_html
+        .split("<link")
+        .skip(1)
+        .filter_map(|part| part.split_once('>').map(|(attrs, _)| attrs))
+        .find(|attrs| attrs.contains("data-trunk") && attrs.contains("rel=\"rust\""))
+        .ok_or("apps/coursecraft-player/index.html is missing the Trunk rust <link>")?;
+    if link.contains("data-wasm-opt=\"0\"") {
+        return Err(
+            "apps/coursecraft-player/index.html disables wasm-opt (data-wasm-opt=\"0\")".into(),
+        );
     }
-    std::fs::rename(&tmp_path, &wasm_path).map_err(|e| format!("{}: {e}", wasm_path.display()))?;
-    let Some((raw_after, gzip_after)) = measure_wasm_file(&wasm_path) else {
-        return Err(format!("failed to measure {}", wasm_path.display()));
-    };
-    let report = WasmOptReport {
-        file_name,
-        raw_before,
-        raw_after,
-        gzip_before,
-        gzip_after,
-    };
-    println!("build-player: {}", format_wasm_opt_report(&report));
-    Ok(Some(report))
+    if !link.contains("data-wasm-opt=\"z\"") {
+        return Err(
+            "apps/coursecraft-player/index.html must set data-wasm-opt=\"z\" on the Trunk rust <link>"
+                .into(),
+        );
+    }
+    let params_prefix = "data-wasm-opt-params=\"";
+    let after_prefix = link
+        .split_once(params_prefix)
+        .map(|(_, rest)| rest)
+        .ok_or("apps/coursecraft-player/index.html is missing data-wasm-opt-params")?;
+    let params = after_prefix
+        .split_once('"')
+        .map(|(value, _)| value)
+        .ok_or("apps/coursecraft-player/index.html has unterminated data-wasm-opt-params")?;
+    let tokens: Vec<&str> = params.split_whitespace().collect();
+    for flag in WASM_OPT_FLAGS
+        .iter()
+        .copied()
+        .filter(|f| f.starts_with("--"))
+    {
+        if !tokens.contains(&flag) {
+            return Err(format!(
+                "apps/coursecraft-player/index.html data-wasm-opt-params is missing {flag}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Build the release web player into `target/player-dist` for the desktop editor to embed.
@@ -463,7 +474,13 @@ fn build_player() -> Result<(), String> {
         .parent()
         .ok_or("xtask has no parent directory")?;
     let player_dir = root.join("apps/coursecraft-player");
+    let index_path = player_dir.join("index.html");
+    let index_html = std::fs::read_to_string(&index_path)
+        .map_err(|e| format!("{}: {e}", index_path.display()))?;
+    verify_player_index_wasm_opt(&index_html)?;
+
     let dist = root.join("target/player-dist");
+    let prev_wasm = measure_wasm_size(&dist);
     if dist.exists() {
         std::fs::remove_dir_all(&dist).map_err(|e| format!("{}: {e}", dist.display()))?;
     }
@@ -478,7 +495,23 @@ fn build_player() -> Result<(), String> {
         return Err("trunk build failed".into());
     }
     remove_bundled_demo_course(&dist)?;
-    let _ = optimize_player_wasm(&dist)?;
+    if let Some((file_name, raw_after, gzip_after)) = measure_wasm_size(&dist) {
+        if let Some((_, raw_before, gzip_before)) = prev_wasm {
+            let report = WasmOptReport {
+                file_name,
+                raw_before,
+                raw_after,
+                gzip_before,
+                gzip_after,
+            };
+            println!("build-player: {}", format_wasm_opt_report(&report));
+        } else {
+            println!(
+                "build-player: {}",
+                format_wasm_size_line(&file_name, raw_after, gzip_after)
+            );
+        }
+    }
     println!("build-player: player written to {}", dist.display());
     Ok(())
 }
@@ -1225,6 +1258,26 @@ mod perf_tests {
             );
         }
 
+        let index_html = include_str!("../../apps/coursecraft-player/index.html");
+        assert!(
+            !index_html.contains("data-wasm-opt=\"0\""),
+            "player index.html must not disable Trunk wasm-opt"
+        );
+        super::verify_player_index_wasm_opt(index_html)
+            .expect("player index.html must configure Trunk wasm-opt -Oz and feature flags");
+        assert!(
+            super::verify_player_index_wasm_opt(
+                "<link data-trunk rel=\"rust\" href=\"Cargo.toml\" data-wasm-opt=\"0\">"
+            )
+            .is_err()
+        );
+        assert!(
+            super::verify_player_index_wasm_opt(
+                "<link data-trunk rel=\"rust\" href=\"Cargo.toml\" data-wasm-opt=\"z\" data-wasm-opt-params=\"--enable-bulk-memory\">"
+            )
+            .is_err()
+        );
+
         let shrunk = super::format_wasm_opt_report(&super::WasmOptReport {
             file_name: "player_bg.wasm".to_owned(),
             raw_before: 10 * 1024 * 1024,
@@ -1254,5 +1307,10 @@ mod perf_tests {
             gzip_after: Some(0),
         });
         assert!(zero.contains("+0 B, +0.0%"));
+
+        let line = super::format_wasm_size_line("player_bg.wasm", 1024 * 1024, Some(512 * 1024));
+        assert!(line.contains("player_bg.wasm"));
+        assert!(line.contains("1.00 MiB"));
+        assert!(line.contains("0.50 MiB"));
     }
 }

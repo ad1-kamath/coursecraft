@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CourseCraft player</title>
-  <link rel="preload" href="course.json" as="fetch" crossorigin="use-credentials">
-  <link data-trunk rel="rust" href="Cargo.toml" data-bin="coursecraft-player" data-cargo-profile="wasm-release" data-wasm-opt="0">
+  <link rel="preload" href="course.json" as="fetch" crossorigin="anonymous">
+  <link data-trunk rel="rust" href="Cargo.toml" data-bin="coursecraft-player" data-cargo-profile="wasm-release" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals">
   <link data-trunk rel="copy-file" href="../../examples/hello-course/course.json">
   <link data-trunk rel="copy-file" href="loading_guard.js">
   <style>

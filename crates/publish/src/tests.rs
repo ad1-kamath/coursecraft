@@ -5641,8 +5641,10 @@ fn m90_t2_published_index_keeps_course_json_preload() {
     let out = inject_standard_meta(html, "scorm2004").expect("head present");
     let text = String::from_utf8(out).expect("utf8");
     assert!(
-        text.contains("<link rel=\"preload\" href=\"course.json\""),
-        "missing preload link: {text}"
+        text.contains(
+            "<link rel=\"preload\" href=\"course.json\" as=\"fetch\" crossorigin=\"anonymous\">"
+        ),
+        "missing preload link with matching CORS credentials mode: {text}"
     );
     assert!(
         text.contains("<meta name=\"coursecraft-standard\" content=\"scorm2004\">"),
