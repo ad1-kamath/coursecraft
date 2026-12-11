@@ -43,9 +43,11 @@ pub struct MapDrag {
 pub struct CourseMapState {
     pub drag: Option<MapDrag>,
     pub rename: Option<SceneRename>,
+    pub slide_rename: Option<SceneRename>,
     pub thumb_rects: Vec<(String, Rect)>,
     pub scene_header_rects: Vec<(String, Rect)>,
     pub rename_edit_rect: Option<Rect>,
+    pub slide_rename_edit_rect: Option<Rect>,
     /// Cached graph (ids, titles, edges); recomputed only when the course
     /// revision changes, so the map is not rebuilt every frame.
     pub cached_map: Option<CourseMap>,
@@ -683,6 +685,8 @@ fn show_scene_header(editor: &mut Editor, ui: &mut Ui, scene_id: &str, title: &s
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, scene_label.clone()));
     let resp = crate::widgets::with_pointer(resp, editor.ui.course_map.rename.is_none());
     if resp.double_clicked() {
+        editor.ui.course_map.slide_rename = None;
+        editor.ui.course_map.slide_rename_edit_rect = None;
         editor.ui.course_map.rename = Some(SceneRename {
             scene: scene_id.to_owned(),
             buffer: title.to_owned(),
@@ -792,6 +796,86 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     }
 }
 
+/// Start an inline rename for `slide_id` directly on its Course map thumbnail.
+pub(crate) fn start_map_slide_rename(editor: &mut Editor, slide_id: &str) {
+    let title = editor
+        .session
+        .course
+        .slide(slide_id)
+        .map(|slide| slide.title.clone())
+        .unwrap_or_default();
+    editor.ui.last_active_area = crate::ActiveArea::Navigator;
+    editor.ui.slide_rename = None;
+    editor.ui.course_map.rename = None;
+    editor.ui.course_map.rename_edit_rect = None;
+    editor.ui.course_map.slide_rename = Some(SceneRename {
+        scene: slide_id.to_owned(),
+        buffer: title.clone(),
+        original: title,
+        just_entered: true,
+    });
+}
+
+fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
+    let Some(rename) = editor.ui.course_map.slide_rename.clone() else {
+        return;
+    };
+    editor.ui.course_map.slide_rename_edit_rect = Some(rect);
+    let mut buffer = rename.buffer.clone();
+    let edit_id = Id::unique(("map_slide_rename", &rename.scene));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.spacing_mut().item_spacing = egui::Vec2::ZERO;
+    let mut output = TextEdit::singleline(&mut buffer)
+        .id(edit_id)
+        .font(FontId::new(
+            coursecraft_render::SIZE_SMALL,
+            egui::FontFamily::Name("inter".into()),
+        ))
+        .desired_width(rect.width())
+        .margin(egui::Margin::same(1))
+        .show(&mut child);
+    if rename.just_entered {
+        output.response.request_focus();
+        let chars = buffer.chars().count();
+        output
+            .state
+            .cursor
+            .set_char_range(Some(egui::text_selection::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(chars),
+            )));
+        output.state.store(ui.ctx(), output.response.id);
+        if let Some(state) = editor.ui.course_map.slide_rename.as_mut() {
+            state.just_entered = false;
+        }
+        return;
+    }
+    if let Some(state) = editor.ui.course_map.slide_rename.as_mut() {
+        state.buffer = buffer.clone();
+    }
+    let enter = ui.input(|i| i.key_pressed(Key::Enter));
+    let escaped = ui.input(|i| i.key_pressed(Key::Escape));
+    let lost = output.response.lost_focus();
+    if escaped {
+        editor.ui.course_map.slide_rename = None;
+        editor.ui.course_map.slide_rename_edit_rect = None;
+    } else if enter || lost {
+        let title = buffer.trim().to_owned();
+        if !title.is_empty() && title != rename.original {
+            editor.run(
+                "slide.update",
+                serde_json::json!({ "slide": rename.scene, "title": title }),
+            );
+        }
+        editor.ui.course_map.slide_rename = None;
+        editor.ui.course_map.slide_rename_edit_rect = None;
+    }
+}
+
 /// One slide thumbnail with its title, selection ring and interactions.
 /// The full slide is looked up only when drawn: the caller keeps ids and
 /// titles, so the course itself is never cloned per frame.
@@ -804,11 +888,17 @@ fn show_map_thumbnail(
     unreachable: bool,
     (z, show_title): (f32, bool),
 ) {
+    let renaming_before = editor
+        .ui
+        .course_map
+        .slide_rename
+        .as_ref()
+        .is_some_and(|rename| rename.scene == slide_id);
     let title_rect = Rect::from_min_size(
         pos2(thumb_rect.min.x, thumb_rect.max.y + 4.0 * z),
         vec2(MAP_THUMB_W * z, MAP_TITLE_H),
     );
-    let hit_rect = if show_title {
+    let hit_rect = if show_title && !renaming_before {
         Rect::from_min_max(thumb_rect.min, title_rect.max)
     } else {
         thumb_rect
@@ -985,22 +1075,34 @@ fn show_map_thumbnail(
         );
     }
 
-    let title_color = if is_selected || resp.hovered() || pressed {
-        p.text
-    } else {
-        p.text_secondary
-    };
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        slide_title,
-        FontId::new(
-            coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("inter".into()),
-        ),
-        title_color,
-    );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
-    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-    if show_title {
+    let renaming = editor
+        .ui
+        .course_map
+        .slide_rename
+        .as_ref()
+        .is_some_and(|rename| rename.scene == slide_id);
+    if renaming {
+        let edit_rect = Rect::from_min_size(
+            title_rect.min,
+            vec2(title_rect.width().max(120.0), MAP_TITLE_H),
+        );
+        show_map_slide_rename_editor(editor, ui, edit_rect);
+    } else if show_title {
+        let title_color = if is_selected || resp.hovered() || pressed {
+            p.text
+        } else {
+            p.text_secondary
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            slide_title,
+            FontId::new(
+                coursecraft_render::SIZE_SMALL,
+                egui::FontFamily::Name("inter".into()),
+            ),
+            title_color,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         ui.painter_at(title_rect)
             .galley(title_rect.left_top(), galley, title_color);
     }
@@ -1391,7 +1493,10 @@ pub fn handle_map_keys(editor: &mut Editor, ui: &mut Ui) {
         editor.ui.story_view = false;
         return;
     }
-    if editor.ui.course_map.rename.is_some() || has_open_modal_or_preview(editor) {
+    if editor.ui.course_map.rename.is_some()
+        || editor.ui.course_map.slide_rename.is_some()
+        || has_open_modal_or_preview(editor)
+    {
         return;
     }
     // A focused text field (for example in the inspector) owns arrows and

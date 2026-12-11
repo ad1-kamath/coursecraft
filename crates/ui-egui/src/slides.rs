@@ -1847,6 +1847,8 @@ fn start_slide_rename(editor: &mut Editor, slide_id: &str) {
         .slide(slide_id)
         .map(|slide| slide.title.clone())
         .unwrap_or_default();
+    editor.ui.course_map.slide_rename = None;
+    editor.ui.course_map.slide_rename_edit_rect = None;
     editor.ui.slide_rename = Some(SceneRename {
         scene: slide_id.to_owned(),
         buffer: title.clone(),
@@ -2246,7 +2248,6 @@ pub(crate) struct SlideMenuInput<'a> {
     pub(crate) has_question: bool,
     pub(crate) has_master: bool,
     pub(crate) is_start: bool,
-    pub(crate) include_new_scene: bool,
     pub(crate) scenes: &'a [(String, String)],
     pub(crate) banks: &'a [(String, String)],
     pub(crate) layouts: &'a [LayoutGroup],
@@ -2302,7 +2303,7 @@ fn show_slide_menu_items(
             }
         });
     }
-    if input.include_new_scene && ui.button(crate::tl!("New scene")).clicked() {
+    if ui.button(crate::tl!("New scene")).clicked() {
         *slide_action = Some(SlideMenuAction::NewScene);
         ui.close();
     }
@@ -2444,7 +2445,9 @@ fn show_slide_menu_items(
         }
         ui.close();
     }
-    let can_down = multi_move.map_or(slide_idx + 1 < total_in_scene, |(_, down)| down);
+    let can_down = multi_move.map_or(slide_idx.saturating_add(1) < total_in_scene, |(_, down)| {
+        down
+    });
     if ui
         .add_enabled(can_down, egui::Button::new(crate::tl!("Move down")))
         .on_disabled_hover_text(crate::tl!("Slide is already at the bottom of this scene"))
@@ -2458,7 +2461,7 @@ fn show_slide_menu_items(
                 serde_json::json!({
                     "slide": slide_id,
                     "scene": scene_id,
-                    "index": slide_idx + 1,
+                    "index": slide_idx.saturating_add(1),
                 }),
             ));
         }
@@ -2584,7 +2587,7 @@ fn move_selected_slides_to_scene(editor: &mut Editor, target_scene_id: &str) {
                 serde_json::json!({
                     "slide": sid,
                     "scene": target_scene_id,
-                    "index": target_len + offset,
+                    "index": target_len.saturating_add(offset),
                 }),
             )
         })
@@ -2666,20 +2669,18 @@ pub(crate) fn show_slide_context_menu_for_id(
     editor: &mut Editor,
     ui: &mut Ui,
     slide_id: &str,
-    include_new_scene: bool,
+    in_course_map: bool,
 ) {
     let course = &editor.session.course;
-    let Some((scene_idx, slide_idx, scene, slide)) =
-        course.scenes.iter().enumerate().find_map(|(si, sc)| {
-            sc.slides
-                .iter()
-                .position(|sl| sl.id == slide_id)
-                .map(|li| (si, li, sc, &sc.slides[li]))
-        })
-    else {
+    let Some((slide_idx, scene, slide)) = course.scenes.iter().find_map(|sc| {
+        sc.slides
+            .iter()
+            .enumerate()
+            .find(|(_, sl)| sl.id == slide_id)
+            .map(|(li, sl)| (li, sc, sl))
+    }) else {
         return;
     };
-    let _ = scene_idx;
     let scene_id = scene.id.clone();
     let total_in_scene = scene.slides.len();
     let total_slides = course.slides().count();
@@ -2724,7 +2725,6 @@ pub(crate) fn show_slide_context_menu_for_id(
         has_question,
         has_master,
         is_start,
-        include_new_scene,
         scenes: &scenes,
         banks: &banks,
         layouts: &layouts,
@@ -2734,7 +2734,12 @@ pub(crate) fn show_slide_context_menu_for_id(
         editor.run(cmd, params);
     }
     if let Some(action) = slide_action {
-        apply_slide_menu_action(editor, action);
+        match action {
+            SlideMenuAction::Rename(id) if in_course_map => {
+                crate::course_map::start_map_slide_rename(editor, &id);
+            }
+            other => apply_slide_menu_action(editor, other),
+        }
     }
 }
 
@@ -2895,6 +2900,10 @@ fn show_slides_empty_area(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect, co
 fn show_slides_empty_menu(editor: &mut Editor, ui: &mut Ui) {
     if ui.button(crate::tl!("New slide")).clicked() {
         crate::toolbar::add_new_slide(editor);
+        ui.close();
+    }
+    if ui.button(crate::tl!("New scene")).clicked() {
+        crate::toolbar::add_new_scene(editor);
         ui.close();
     }
     let can_paste = editor.ui.clipboard.is_some();
@@ -3273,7 +3282,6 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 has_question: slide.is_question,
                 has_master: slide.has_master,
                 is_start: slide.is_start,
-                include_new_scene: false,
                 scenes: &nav.scene_menu,
                 banks: &nav.bank_menu,
                 layouts: &nav.layout_menu,

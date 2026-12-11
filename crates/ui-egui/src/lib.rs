@@ -4310,6 +4310,18 @@ impl Editor {
         }
         if self
             .ui
+            .course_map
+            .slide_rename
+            .as_ref()
+            .is_some_and(|rename| {
+                !self.ui.story_view || self.session.course.slide(&rename.scene).is_none()
+            })
+        {
+            self.ui.course_map.slide_rename = None;
+            self.ui.course_map.slide_rename_edit_rect = None;
+        }
+        if self
+            .ui
             .timeline
             .object_rename
             .as_ref()

@@ -1910,7 +1910,22 @@ fn m90_t6_scenes_and_course_map_menus_move_to_scene_and_preview() {
         );
     }
 
-    // Dispatch Move to Scene via the shared slide menu action.
+    // Verify the Scenes panel context menu itself exposes "New scene", "Move to Scene", and "Preview".
+    h.editor.selection.slide = slide_to_move.clone();
+    h.idle_frame();
+    let first_title = h.editor.session.course.scenes[0].slides[0].title.clone();
+    let slide_widget = widget_with_label(&h, &format!("Slide {first_title}"));
+    h.right_click_at(slide_widget.bounds.center());
+    for expected in ["New scene", "Move to Scene", "Preview", "Rename"] {
+        assert!(
+            h.find_text(expected).is_some(),
+            "Scenes panel slide context menu missing {expected:?}"
+        );
+    }
+    h.press(egui::Key::Escape, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    // Dispatch Move to Scene via the shared slide menu action (single slide).
     crate::slides::apply_slide_menu_action(
         &mut h.editor,
         crate::slides::SlideMenuAction::MoveToScene {
@@ -1952,7 +1967,61 @@ fn m90_t6_scenes_and_course_map_menus_move_to_scene_and_preview() {
         orig_scene2_len
     );
 
-    // Preview submenu actions open preview cleanly.
+    // Multi-slide Move to Scene preserves slide order and undoes in a single batch step.
+    assert!(
+        orig_scene1_len >= 2,
+        "sample course scene 0 should have at least 2 slides"
+    );
+    let second_slide = h.editor.session.course.scenes[0].slides[1].id.clone();
+    h.editor.selection.slide = slide_to_move.clone();
+    h.editor.selection.also_slides = vec![second_slide.clone()];
+    crate::slides::apply_slide_menu_action(
+        &mut h.editor,
+        crate::slides::SlideMenuAction::MoveToScene {
+            slide: slide_to_move.clone(),
+            scene: scene2_id.clone(),
+        },
+    );
+    assert_eq!(
+        h.editor.session.course.scenes[0].slides.len(),
+        orig_scene1_len - 2
+    );
+    let scene2_ids: Vec<&str> = h
+        .editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .find(|s| s.id == scene2_id)
+        .expect("scene2")
+        .slides
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    assert_eq!(scene2_ids.len(), orig_scene2_len + 2);
+    assert_eq!(
+        &scene2_ids[orig_scene2_len..],
+        &[slide_to_move.as_str(), second_slide.as_str()]
+    );
+    assert!(h.editor.session.undo().is_ok());
+    assert_eq!(
+        h.editor.session.course.scenes[0].slides.len(),
+        orig_scene1_len
+    );
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|s| s.id == scene2_id)
+            .expect("scene2")
+            .slides
+            .len(),
+        orig_scene2_len
+    );
+
+    // Preview submenu actions (This scene, This slide, Selected slides, Entire course).
     crate::slides::apply_slide_menu_action(
         &mut h.editor,
         crate::slides::SlideMenuAction::PreviewScene(scene1_id),
@@ -1965,4 +2034,132 @@ fn m90_t6_scenes_and_course_map_menus_move_to_scene_and_preview() {
         crate::slides::SlideMenuAction::PreviewSlide(slide_to_move),
     );
     assert!(h.editor.preview.is_some());
+    h.editor.preview = None;
+
+    crate::slides::apply_slide_menu_action(
+        &mut h.editor,
+        crate::slides::SlideMenuAction::PreviewSelected,
+    );
+    assert!(h.editor.preview.is_some());
+    h.editor.preview = None;
+
+    crate::slides::apply_slide_menu_action(
+        &mut h.editor,
+        crate::slides::SlideMenuAction::PreviewCourse,
+    );
+    assert!(h.editor.preview.is_some());
+}
+
+#[test]
+fn m90_t6_course_map_context_menu_rename_edits_inline_without_slides_panel() {
+    let mut h = TestHarness::new(sample_course());
+    let slide_id = h.editor.session.course.scenes[0].slides[0].id.clone();
+    let orig_title = h.editor.session.course.scenes[0].slides[0].title.clone();
+
+    // Close the Slides dock panel so only Course Map is visible.
+    crate::panels::close(&mut h.editor, crate::dock::Panel::Slides);
+    h.editor.ui.story_view = true;
+    h.idle_frame();
+    assert!(!crate::panels::is_shown(
+        &h.editor,
+        crate::dock::Panel::Slides
+    ));
+
+    let thumb_rect = h
+        .editor
+        .ui
+        .course_map
+        .thumb_rects
+        .iter()
+        .find(|(id, _)| id == &slide_id)
+        .map(|(_, r)| *r)
+        .expect("slide thumbnail rect in Course Map");
+
+    // Right-click thumbnail in Course Map and choose Rename.
+    h.right_click_at(thumb_rect.center());
+    let rename_btn = h
+        .find_text("Rename")
+        .expect("Rename item in Course Map slide context menu");
+    h.click_at(rename_btn);
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.course_map.slide_rename.is_some(),
+        "Course Map Rename should open inline rename on Course Map"
+    );
+    assert!(
+        h.editor.ui.slide_rename.is_none(),
+        "Course Map Rename must not leave sidebar slide_rename active"
+    );
+
+    // Type a new title and press Enter: commits via slide.update and stays in Course Map.
+    h.type_text("Renamed In Map");
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
+    h.idle_frame();
+
+    assert!(h.editor.ui.course_map.slide_rename.is_none());
+    assert!(h.editor.ui.story_view);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .title,
+        "Renamed In Map"
+    );
+
+    // Undo restores the original title cleanly.
+    h.editor.run("edit.undo", serde_json::json!({}));
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .title,
+        orig_title
+    );
+
+    // Low zoom (where static slide titles are hidden): Rename still opens a usable editor (>= 120 px)
+    // and Escape cancels cleanly.
+    h.editor.ui.course_map.view.zoom = 0.4;
+    h.idle_frame();
+    let small_thumb = h
+        .editor
+        .ui
+        .course_map
+        .thumb_rects
+        .iter()
+        .find(|(id, _)| id == &slide_id)
+        .map(|(_, r)| *r)
+        .expect("zoomed-out thumbnail rect");
+    h.right_click_at(small_thumb.center());
+    let rename_btn = h.find_text("Rename").expect("Rename item at low zoom");
+    h.click_at(rename_btn);
+    h.idle_frame();
+    let edit_rect = h
+        .editor
+        .ui
+        .course_map
+        .slide_rename_edit_rect
+        .expect("inline rename edit rect at low zoom");
+    assert!(
+        edit_rect.width() >= 120.0,
+        "rename field should stay usable at low zoom, got width {}",
+        edit_rect.width()
+    );
+    h.type_text("Should Cancel");
+    h.press(egui::Key::Escape, egui::Modifiers::NONE);
+    h.idle_frame();
+    assert!(h.editor.ui.course_map.slide_rename.is_none());
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .title,
+        orig_title
+    );
 }
