@@ -821,6 +821,10 @@ impl MediaDriver {
         if !captions_on {
             return None;
         }
+        let state = player.state();
+        if !state.started || state.exited || state.player_paused || state.reviewing_from.is_some() {
+            return None;
+        }
         let slide = player.current_slide()?;
         let video_window = player.video_window_object();
         let speed = f64::from(player.speed().max(0.25));
@@ -845,6 +849,14 @@ impl MediaDriver {
                 _ => continue,
             };
             if !player.is_media_playing(&object.id) {
+                continue;
+            }
+            let Some((_, layer_id)) = slide.object(&object.id) else {
+                continue;
+            };
+            let visible =
+                layer_id.is_none_or(|lid| state.visible_layers.iter().any(|vl| vl == lid));
+            if !visible {
                 continue;
             }
             let Some(position) = self.backend.position_ms(&object.id) else {

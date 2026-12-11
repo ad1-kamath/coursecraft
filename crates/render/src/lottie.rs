@@ -334,13 +334,16 @@ pub fn render_composition_cached(
         alpha,
         pixels_per_point,
     );
-    Renderer::new().append(
-        composition,
-        frame_from_key(key),
-        Affine::IDENTITY,
-        1.0,
-        &mut sink,
-    );
+    let raw_frame = frame_from_key(key);
+    // `end_frame` is exclusive in velato's layer visibility test, so clamp a
+    // quantized frame back into the valid drawable range.
+    let render_frame = if info.start_frame.is_finite() && info.end_frame.is_finite() {
+        let last = (info.end_frame - 1e-3).max(info.start_frame);
+        raw_frame.clamp(info.start_frame, last)
+    } else {
+        raw_frame
+    };
+    Renderer::new().append(composition, render_frame, Affine::IDENTITY, 1.0, &mut sink);
     let within_budget = !sink.warned;
     let shapes = match sink.target {
         SinkTarget::Record { shapes, .. } => shapes,
@@ -1543,5 +1546,27 @@ mod tests {
         assert!(frame_at(&info, 1000, 1.0, true) < 1e-3);
         let held = frame_at(&info, 1000, 1.0, false);
         assert!(held > 29.9 && held < 30.0);
+    }
+
+    #[test]
+    fn m90_t2_render_composition_cached_clamps_frame_below_exclusive_end() {
+        // 1-frame-per-second animation (ip=0, op=1): at elapsed=3999ms, speed=0.25,
+        // looping gives frame=0.99975, which quantizes to 1000 milliframes == op.
+        // Without clamping below `end_frame`, velato renders a blank frame.
+        let one_frame_json = tiny_json()
+            .replace(r#""fr":30,"ip":0,"op":30"#, r#""fr":1,"ip":0,"op":1"#)
+            .replace(r#""ip":0,"op":30,"st":0"#, r#""ip":0,"op":1,"st":0"#);
+        let composition = parse_composition(one_frame_json.as_bytes()).expect("valid Lottie");
+        let info = info_of(&composition).expect("info");
+        let frame = frame_at(&info, 3999, 0.25, true);
+        assert!(frame < info.end_frame && frame > info.end_frame - 0.0005);
+        let key = frame_cache_key(frame, 100.0, 100.0, 1.0, 1.0);
+        assert_eq!(key.frame_milliframes, 1000);
+        let cached =
+            render_composition_cached(&composition, &info, egui::vec2(100.0, 100.0), key, 1.0, 1.0);
+        assert!(
+            !cached.shapes.is_empty(),
+            "quantized frame near exclusive end_frame must still draw visible shapes"
+        );
     }
 }

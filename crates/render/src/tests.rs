@@ -12610,7 +12610,7 @@ fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
     files.insert("voice.mp3", vec![1, 2, 3]);
     let source = MemSource(files);
 
-    let course = Course::from_json(
+    let mut course = Course::from_json(
         r#"{
           "schema_version": 1,
           "id": "m90-render-wake",
@@ -12633,6 +12633,44 @@ fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
                   "id": "lot1",
                   "kind": { "type": "lottie", "src": "anim.json", "autoplay": true },
                   "frame": { "x": 60, "y": 10, "w": 100, "h": 100 }
+                },
+                {
+                  "id": "btn_play_hidden",
+                  "kind": { "type": "button", "label": "Play hidden" },
+                  "frame": { "x": 10, "y": 120, "w": 80, "h": 30 }
+                },
+                {
+                  "id": "btn_show_hidden",
+                  "kind": { "type": "button", "label": "Show hidden" },
+                  "frame": { "x": 100, "y": 120, "w": 80, "h": 30 }
+                },
+                {
+                  "id": "btn_exit",
+                  "kind": { "type": "button", "label": "Exit" },
+                  "frame": { "x": 190, "y": 120, "w": 80, "h": 30 }
+                }
+              ],
+              "layers": [{
+                "id": "hidden_layer",
+                "name": "Hidden",
+                "objects": [{
+                  "id": "aud_hidden",
+                  "kind": { "type": "audio", "src": "voice.mp3", "autoplay": false, "captions": "voice.vtt" },
+                  "frame": { "x": 10, "y": 60, "w": 40, "h": 40 }
+                }]
+              }],
+              "triggers": [
+                {
+                  "when": { "event": "click", "object": "btn_play_hidden" },
+                  "action": { "action": "play_media", "object": "aud_hidden" }
+                },
+                {
+                  "when": { "event": "click", "object": "btn_show_hidden" },
+                  "action": { "action": "show_layer", "layer": "hidden_layer" }
+                },
+                {
+                  "when": { "event": "click", "object": "btn_exit" },
+                  "action": { "action": "exit_course" }
                 }
               ]
             }]
@@ -12640,6 +12678,7 @@ fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
         }"#,
     )
     .expect("course");
+    course.player.show_speed = true;
 
     let mut player = Player::new(&course).expect("player");
     let start_effects = player.handle(&Input::Start);
@@ -12663,35 +12702,72 @@ fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
     // Before first cue at position 400 -> 600 ms until 1000 ms cue start.
     backend.set_position_ms("aud1", 400);
     assert_eq!(driver.next_caption_wake_ms(&player, true), Some(600));
+
+    // Playback speed scaling: 2x speed halves the wall-time wake interval (600 -> 300 ms).
+    let _ = player.handle(&Input::SetSpeed { rate: 2.0 });
+    assert_eq!(driver.next_caption_wake_ms(&player, true), Some(300));
+    let _ = player.handle(&Input::SetSpeed { rate: 1.0 });
+    assert_eq!(driver.next_caption_wake_ms(&player, true), Some(600));
+
+    // Hidden layer audio with an earlier cue boundary (900 -> 100 ms away) is ignored
+    // while its layer is hidden, then picked up once the layer is shown.
+    let play_hidden_effects = player.handle(&Input::Click {
+        object: "btn_play_hidden".into(),
+    });
+    driver.apply(&player, &play_hidden_effects, Some(&source));
+    backend.set_position_ms("aud_hidden", 900);
+    assert!(player.is_media_playing("aud_hidden"));
+    assert_eq!(driver.next_caption_wake_ms(&player, true), Some(600));
+
+    let show_hidden_effects = player.handle(&Input::Click {
+        object: "btn_show_hidden".into(),
+    });
+    driver.apply(&player, &show_hidden_effects, Some(&source));
+    assert_eq!(driver.next_caption_wake_ms(&player, true), Some(100));
+
+    // Exiting the course while media_playback still holds playing audio suppresses caption wakes.
+    let _ = player.handle(&Input::Click {
+        object: "btn_exit".into(),
+    });
+    assert!(player.state().exited);
+    assert_eq!(driver.next_caption_wake_ms(&player, true), None);
 }
 
 #[test]
 fn m90_t2_lottie_mesh_cache_reuses_unchanged_frame() {
     use crate::media::{MediaCache, MediaFetch, MediaSource};
-    struct MemSource(Vec<u8>);
+    struct MemSource(std::collections::HashMap<&'static str, Vec<u8>>);
     impl MediaSource for MemSource {
         fn get(&self, src: &str) -> MediaFetch {
-            if src == "anim.json" {
-                MediaFetch::Ready(std::sync::Arc::from(self.0.as_slice()))
-            } else {
-                MediaFetch::Missing
+            match self.0.get(src) {
+                Some(bytes) => MediaFetch::Ready(std::sync::Arc::from(bytes.as_slice())),
+                None => MediaFetch::Missing,
             }
         }
     }
 
     let lottie = br#"{"v":"5.5.7","fr":30,"ip":0,"op":30,"w":100,"h":100,"nm":"Rect","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"Rect","sr":1,"ks":{"a":{"a":0,"k":[0,0]},"p":{"a":0,"k":[50,50]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}},"ao":0,"shapes":[{"ty":"gr","it":[{"ty":"rc","d":1,"s":{"a":0,"k":[40,40]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":0}},{"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100},"r":1},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}}]}],"ip":0,"op":30,"st":0,"bm":0}]}"#;
-    let source = MemSource(lottie.to_vec());
+    let masked_lottie = br#"{"v":"5.5.7","fr":30,"ip":0,"op":30,"w":100,"h":100,"nm":"Masked","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"Rect","sr":1,"ks":{"a":{"a":0,"k":[0,0]},"p":{"a":0,"k":[50,50]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}},"ao":0,"hasMask":true,"masksProperties":[{"inv":false,"mode":"a","pt":{"a":0,"k":{"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]],"v":[[-10,-10],[10,-10],[10,10],[-10,10]],"c":true}},"o":{"a":0,"k":100}}],"shapes":[{"ty":"gr","it":[{"ty":"rc","d":1,"s":{"a":0,"k":[40,40]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":0}},{"ty":"fl","c":{"a":0,"k":[0,0,1,1]},"o":{"a":0,"k":100},"r":1},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}}]}],"ip":0,"op":30,"st":0,"bm":0}]}"#;
+
+    let mut files = std::collections::HashMap::new();
+    files.insert("anim.json", lottie.to_vec());
+    files.insert("masked.json", masked_lottie.to_vec());
+    let source = MemSource(files);
     let mut cache = MediaCache::new();
     let ctx = text_layout_context();
 
-    let paint_once = |cache: &mut MediaCache, rect: Rect, elapsed_ms: u64| -> Vec<egui::Shape> {
+    let paint_once = |cache: &mut MediaCache,
+                      src: &str,
+                      rect: Rect,
+                      elapsed_ms: u64|
+     -> Vec<(Rect, egui::Shape)> {
         let output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let layer_id = egui::LayerId::new(egui::Order::Background, egui::Id::unique("lottie"));
             let painter = ui.ctx().layer_painter(layer_id);
             let res = cache.paint_lottie(
                 &painter,
                 rect,
-                "anim.json",
+                src,
                 &source,
                 (Some(elapsed_ms), 1.0, true),
                 1.0,
@@ -12701,27 +12777,92 @@ fn m90_t2_lottie_mesh_cache_reuses_unchanged_frame() {
         output
             .shapes
             .into_iter()
-            .map(|cs| cs.shape)
+            .map(|cs| (cs.clip_rect, cs.shape))
             .collect::<Vec<_>>()
     };
 
+    let paint_direct = |bytes: &[u8], rect: Rect, frame: f64| -> Vec<(Rect, egui::Shape)> {
+        let comp = crate::lottie::parse_composition(bytes).expect("valid Lottie");
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let layer_id =
+                egui::LayerId::new(egui::Order::Background, egui::Id::unique("lottie_direct"));
+            let painter = ui.ctx().layer_painter(layer_id);
+            let _ = crate::lottie::paint_composition(&painter, rect, &comp, frame, 1.0, 1.0);
+        });
+        output
+            .shapes
+            .into_iter()
+            .map(|cs| (cs.clip_rect, cs.shape))
+            .collect::<Vec<_>>()
+    };
+
+    let assert_translated = |base: &[(Rect, egui::Shape)],
+                             shifted: &[(Rect, egui::Shape)],
+                             offset: egui::Vec2,
+                             check_clip_translated: bool| {
+        assert_eq!(base.len(), shifted.len());
+        assert!(!base.is_empty());
+        for ((clip_a, shape_a), (clip_b, shape_b)) in base.iter().zip(shifted.iter()) {
+            if check_clip_translated {
+                assert_eq!(*clip_b, clip_a.translate(offset));
+            }
+            let (egui::Shape::Mesh(ma), egui::Shape::Mesh(mb)) = (shape_a, shape_b) else {
+                panic!("expected Mesh shapes from Lottie paint");
+            };
+            assert_eq!(ma.indices, mb.indices);
+            assert_eq!(ma.vertices.len(), mb.vertices.len());
+            for (va, vb) in ma.vertices.iter().zip(mb.vertices.iter()) {
+                assert!(
+                    (vb.pos - (va.pos + offset)).length() < 1e-4,
+                    "vertex {:?} expected at {:?}, got {:?}",
+                    va.pos,
+                    va.pos + offset,
+                    vb.pos
+                );
+                assert_eq!(va.uv, vb.uv);
+                assert_eq!(va.color, vb.color);
+            }
+        }
+    };
+
     let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(100.0, 100.0));
-    let first = paint_once(&mut cache, rect, 0);
+    let first = paint_once(&mut cache, "anim.json", rect, 0);
     assert_eq!(cache.lottie_cache_hits(), 0);
     assert!(!first.is_empty());
 
-    // Same frame, same rect -> cache hit and identical shapes!
-    let second = paint_once(&mut cache, rect, 0);
-    assert_eq!(cache.lottie_cache_hits(), 1);
-    assert_eq!(first.len(), second.len());
+    // Cached path matches direct uncached `paint_composition` (clip rects, vertices, indices, colors).
+    let direct = paint_direct(lottie, rect, 0.0);
+    assert_eq!(first, direct);
 
-    // Translated rect, same frame -> still cache hit!
-    let moved_rect = Rect::from_min_size(pos2(50.0, 60.0), vec2(100.0, 100.0));
-    let moved = paint_once(&mut cache, moved_rect, 0);
+    // Same frame, same rect -> cache hit and exact identical shapes and clip rects.
+    let second = paint_once(&mut cache, "anim.json", rect, 0);
+    assert_eq!(cache.lottie_cache_hits(), 1);
+    assert_eq!(first, second);
+
+    // Translated rect, same frame -> still cache hit with vertices shifted by (40, 40).
+    let offset = vec2(40.0, 40.0);
+    let moved_rect = rect.translate(offset);
+    let moved = paint_once(&mut cache, "anim.json", moved_rect, 0);
     assert_eq!(cache.lottie_cache_hits(), 2);
-    assert_eq!(first.len(), moved.len());
+    assert_translated(&first, &moved, offset, false);
 
     // Different frame -> cache miss (hits stays 2).
-    let _next_frame = paint_once(&mut cache, rect, 500);
+    let _next_frame = paint_once(&mut cache, "anim.json", rect, 500);
     assert_eq!(cache.lottie_cache_hits(), 2);
+
+    // Masked Lottie exercises `Frame::Clip`: recorded clip rect matches direct rendering
+    // and translates by `offset` on cache hit.
+    let masked_first = paint_once(&mut cache, "masked.json", rect, 0);
+    let masked_direct = paint_direct(masked_lottie, rect, 0.0);
+    assert_eq!(masked_first, masked_direct);
+    assert!(
+        masked_first
+            .iter()
+            .all(|(clip, _)| clip.width() < 50.0 && clip.height() < 50.0),
+        "expected tight mask clip rect, got: {:?}",
+        masked_first.iter().map(|(c, _)| *c).collect::<Vec<_>>()
+    );
+    let masked_moved = paint_once(&mut cache, "masked.json", moved_rect, 0);
+    assert_eq!(cache.lottie_cache_hits(), 3);
+    assert_translated(&masked_first, &masked_moved, offset, true);
 }
