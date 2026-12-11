@@ -1318,7 +1318,10 @@ impl EditorApp {
                         let ctx = ui.ctx().clone();
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
-                                .add_filter("Video (*.mp4, *.webm)", &["mp4", "webm"])
+                                .add_filter(
+                                    "Video (*.mp4, *.webm, *.mov, *.m4v)",
+                                    &coursecraft_ui_egui::VIDEO_IMPORT_EXTENSIONS,
+                                )
                                 .pick_file()
                                 .await;
                             if let Some(file) = file {
@@ -1727,7 +1730,7 @@ impl EditorApp {
                 || lower.ends_with(".m4a")
             {
                 self.editor.import_audio(&name, &bytes);
-            } else if lower.ends_with(".mp4") || lower.ends_with(".webm") {
+            } else if coursecraft_ui_egui::is_video_file_name(&lower) {
                 self.editor.import_video(&name, &bytes);
             } else if lower.ends_with(".lottie") || lower.ends_with(".json") {
                 self.editor.import_lottie(&name, &bytes);

@@ -1646,7 +1646,7 @@ impl RodioBackend {
             return false;
         }
         // `write_video_bytes` and `VideoFile::open` run on the worker thread,
-        // never here: writing up to 200 MiB and reading the file's tables
+        // never here: writing up to 1 GiB and reading the file's tables
         // must not block the UI thread.
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<WorkerCmd>();
         let shared = Arc::new(std::sync::Mutex::new(WorkerState {

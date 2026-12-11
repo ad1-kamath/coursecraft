@@ -1262,7 +1262,10 @@ pub fn pick_audio_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_video_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Video (*.mp4, *.webm)", &["mp4", "webm"])
+        .add_filter(
+            "Video (*.mp4, *.webm, *.mov, *.m4v)",
+            &coursecraft_ui_egui::VIDEO_IMPORT_EXTENSIONS,
+        )
         .pick_file()
 }
 

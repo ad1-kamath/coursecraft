@@ -5955,7 +5955,41 @@ fn media_import_size_limit_rejected() {
             .as_ref()
             .unwrap()
             .0
-            .contains("200 MiB")
+            .contains(Editor::MAX_MEDIA_IMPORT_LABEL)
+    );
+}
+
+#[test]
+fn media_import_limit_matches_the_saved_project_limit() {
+    assert_eq!(
+        Editor::MAX_MEDIA_IMPORT_BYTES as u64,
+        coursecraft_format::MAX_ENTRY_BYTES
+    );
+}
+
+#[test]
+fn mov_and_m4v_videos_import_and_are_stored_as_mp4() {
+    assert!(crate::is_video_file_name("Clip.MOV"));
+    assert!(crate::is_video_file_name("clip.m4v"));
+    assert!(crate::is_video_file_name("clip.webm"));
+    assert!(!crate::is_video_file_name("clip.mkv"));
+    assert_eq!(crate::video_storage_name("Clip.MOV"), "Clip.mp4");
+    assert_eq!(crate::video_storage_name("a.b.m4v"), "a.b.mp4");
+    assert_eq!(crate::video_storage_name("clip.webm"), "clip.webm");
+
+    let course = Course::from_json(COURSE_JSON).expect("valid course");
+    let mut harness = TestHarness::new(course);
+    harness.idle_frame();
+    let src = harness
+        .editor
+        .add_media_bytes("Team Intro.mov", b"not really a video");
+    assert_eq!(src.as_deref(), Some("Team-Intro.mp4"));
+    assert!(
+        harness
+            .editor
+            .media
+            .iter()
+            .any(|(name, _)| name == "Team-Intro.mp4")
     );
 }
 

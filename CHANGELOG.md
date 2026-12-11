@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+- Videos, sounds and pictures up to 1 GiB now import (the limit was 200 MiB), the same size a single file may have inside a saved project.
+- Insert › Video, the media library and drag and drop also take `.mov` and `.m4v` videos. They are stored as `.mp4`, so the published course and the preview play them. The video inside must still be H.264, HEVC, VP9 or AV1; for the widest browser support use H.264.
+
 ## 0.11.0
 
 Slide layouts inside masters, PowerPoint masters and layouts on import, reflection, soft edges and 3-D effects, button borders and selection groups, and captions you can read: a course-wide caption style plus a size menu in the player. Also File › Close, a scene picker and slide-flow arrows in the Scenes panel, and a round of reliability fixes from an outside review: learner tracking that never turns off silently, media that fails to load no longer counts as finished, autosave that keeps the text you are typing, safer settings and imports, and tighter limits on what automation can write.

@@ -493,10 +493,10 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
+                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
-                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "srt", "ttf", "otf",
+                    "m4a", "mp4", "webm", "mov", "m4v", "json", "lottie", "vtt", "srt", "ttf", "otf",
                 ],
             )
             .pick_files()
@@ -510,10 +510,10 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
+                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
-                    "m4a", "mp4", "webm", "json", "lottie", "vtt", "srt", "ttf", "otf",
+                    "m4a", "mp4", "webm", "mov", "m4v", "json", "lottie", "vtt", "srt", "ttf", "otf",
                 ],
             )
             .pick_file()
@@ -1857,7 +1857,7 @@ impl EditorApp {
                 || lower.ends_with(".wav")
                 || lower.ends_with(".ogg")
                 || lower.ends_with(".m4a");
-            let is_video = lower.ends_with(".mp4") || lower.ends_with(".webm");
+            let is_video = coursecraft_ui_egui::is_video_file_name(&lower);
             let is_lottie = lower.ends_with(".lottie") || lower.ends_with(".json");
             let is_vtt = lower.ends_with(".vtt") || lower.ends_with(".srt");
             let is_image = lower.ends_with(".png")

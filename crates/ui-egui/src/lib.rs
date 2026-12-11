@@ -1431,7 +1431,7 @@ impl Editor {
             || lower.ends_with(".wav")
             || lower.ends_with(".ogg")
             || lower.ends_with(".m4a");
-        let is_video = lower.ends_with(".mp4") || lower.ends_with(".webm");
+        let is_video = is_video_file_name(&lower);
         let is_font = lower.ends_with(".ttf") || lower.ends_with(".otf");
 
         // The Insert importers arm a placement tool (or replace a queued
@@ -1469,7 +1469,8 @@ impl Editor {
         } else {
             if bytes.len() > Self::MAX_MEDIA_IMPORT_BYTES {
                 let msg = format!(
-                    "Failed to import '{file_name}': file exceeds maximum allowed size of 200 MiB (was {:.1} MiB)",
+                    "Failed to import '{file_name}': file exceeds maximum allowed size of {} (was {:.1} MiB)",
+                    Self::MAX_MEDIA_IMPORT_LABEL,
                     bytes.len() as f64 / (1024.0 * 1024.0)
                 );
                 self.ui.last_error = Some((msg.clone(), self.ui.current_time));
@@ -1511,8 +1512,10 @@ impl Editor {
     pub fn replace_media_bytes(&mut self, src: &str, bytes: &[u8]) -> bool {
         self.ui.last_shrunk_note = None;
         if bytes.len() > Self::MAX_MEDIA_IMPORT_BYTES {
-            let msg =
-                format!("Failed to replace '{src}': file exceeds maximum allowed size of 200 MiB");
+            let msg = format!(
+                "Failed to replace '{src}': file exceeds maximum allowed size of {}",
+                Self::MAX_MEDIA_IMPORT_LABEL
+            );
             self.ui.last_error = Some((msg.clone(), self.ui.current_time));
             self.ui.error_history.push(msg);
             return false;
@@ -2675,8 +2678,12 @@ impl Editor {
         );
     }
 
-    /// Maximum import size allowed for a media file (200 MiB).
-    pub const MAX_MEDIA_IMPORT_BYTES: usize = 200 * 1024 * 1024;
+    /// Maximum import size allowed for a media file: the same 1 GiB a single
+    /// file may have inside a saved project, so nothing imported is refused at save.
+    pub const MAX_MEDIA_IMPORT_BYTES: usize = coursecraft_format::MAX_ENTRY_BYTES as usize;
+
+    /// [`Self::MAX_MEDIA_IMPORT_BYTES`] as people read it in messages.
+    pub const MAX_MEDIA_IMPORT_LABEL: &'static str = "1 GiB";
 
     /// Import an audio file into the editor's media library and arm placement or replace selected object.
     pub fn import_audio(&mut self, file_name: &str, bytes: &[u8]) -> Option<String> {
@@ -2862,7 +2869,8 @@ impl Editor {
         };
         if bytes.len() > Self::MAX_MEDIA_IMPORT_BYTES {
             let msg = format!(
-                "Failed to import {label} '{file_name}': file exceeds maximum allowed size of 200 MiB (was {:.1} MiB)",
+                "Failed to import {label} '{file_name}': file exceeds maximum allowed size of {} (was {:.1} MiB)",
+                Self::MAX_MEDIA_IMPORT_LABEL,
                 bytes.len() as f64 / (1024.0 * 1024.0)
             );
             self.ui.last_error = Some((msg.clone(), self.ui.current_time));
@@ -2870,7 +2878,11 @@ impl Editor {
             return None;
         }
 
-        let src = sanitize_media_src(file_name, &self.media);
+        let stored_name = match kind {
+            MediaKind::Video => video_storage_name(file_name),
+            MediaKind::Audio => file_name.to_owned(),
+        };
+        let src = sanitize_media_src(&stored_name, &self.media);
         let arc_bytes: std::sync::Arc<[u8]> = bytes.into();
         self.media.push(src.clone(), arc_bytes);
         Some(src)
@@ -3051,7 +3063,8 @@ impl Editor {
         }
         if bytes.len() > Self::MAX_MEDIA_IMPORT_BYTES {
             let msg = format!(
-                "Failed to import captions '{file_name}': file exceeds maximum allowed size of 200 MiB"
+                "Failed to import captions '{file_name}': file exceeds maximum allowed size of {}",
+                Self::MAX_MEDIA_IMPORT_LABEL
             );
             self.ui.last_error = Some((msg.clone(), self.ui.current_time));
             self.ui.error_history.push(msg);
@@ -5478,6 +5491,34 @@ impl coursecraft_media::MetafileFonts for CourseFonts<'_> {
             .or_else(|| family_faces().find(|f| f.style == FontStyle::Regular))?;
         self.media.get(&face.src).map(|bytes| (bytes.clone(), 0))
     }
+}
+
+/// True for the video files the editor imports: `.mp4`, `.webm`, `.mov` and `.m4v`, any case.
+#[must_use]
+pub fn is_video_file_name(file_name: &str) -> bool {
+    let lower = file_name.to_ascii_lowercase();
+    VIDEO_IMPORT_EXTENSIONS
+        .iter()
+        .any(|ext| lower.ends_with(&format!(".{ext}")))
+}
+
+/// The video file extensions the editor imports, for file pickers.
+pub const VIDEO_IMPORT_EXTENSIONS: [&str; 4] = ["mp4", "webm", "mov", "m4v"];
+
+/// The name a video is stored under: `.mov` and `.m4v` become `.mp4`, since both are
+/// the same MP4 family of files and the published player and preview servers know a
+/// video by its `.mp4` or `.webm` name. Other names are kept.
+#[must_use]
+pub fn video_storage_name(file_name: &str) -> String {
+    let lower = file_name.to_ascii_lowercase();
+    for ext in [".mov", ".m4v"] {
+        if lower.ends_with(ext) {
+            let stem_len = file_name.len().saturating_sub(ext.len());
+            let stem = file_name.get(..stem_len).unwrap_or("video");
+            return format!("{stem}.mp4");
+        }
+    }
+    file_name.to_owned()
 }
 
 pub fn sanitize_media_src(file_name: &str, existing: &[(String, std::sync::Arc<[u8]>)]) -> String {
