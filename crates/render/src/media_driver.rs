@@ -459,7 +459,13 @@ impl MediaDriver {
         followups: &mut Vec<Input>,
     ) {
         // A new play replaces an earlier failure; if it fails again it is reported again.
-        self.issues.remove(object);
+        // Drop a load-failed track so backends rebuild the element instead of reusing an
+        // errored element, while keeping autoplay-blocked tracks reusable inside a gesture.
+        let load_failed = self.issues.remove(object) == Some(MediaFailure::LoadFailed);
+        if load_failed {
+            self.live.remove(object);
+            self.backend.stop(object);
+        }
         let Some((src, kind, volume)) = find_media_target(player, object) else {
             log::warn!("Media object not found: {object}");
             followups.push(Input::MediaEnded {
@@ -467,6 +473,9 @@ impl MediaDriver {
             });
             return;
         };
+        if load_failed && let Some(source) = source {
+            source.retry(&src);
+        }
         // Desktop plays real video now; the simulated clock is only the
         // fallback when decoding fails (backend reports no worker), so cues
         // can still be tested. Real position replaces it whenever available.

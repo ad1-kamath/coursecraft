@@ -1350,6 +1350,17 @@ fn reuse_only_same_src_not_ended() {
 }
 
 #[test]
+fn m90_t2_reuse_track_rejects_load_failed_track() {
+    assert!(crate::reuse_track_for_state("a.mp3", "a.mp3", false, false));
+    assert!(!crate::reuse_track_for_state("a.mp3", "a.mp3", false, true));
+    assert!(!crate::reuse_track_for_state("a.mp3", "a.mp3", true, false));
+    assert!(!crate::reuse_track_for_state("a.mp3", "a.mp3", true, true));
+    assert!(!crate::reuse_track_for_state(
+        "a.mp3", "b.mp3", false, false
+    ));
+}
+
+#[test]
 fn caption_css_places_the_box_at_the_bottom_or_top_of_the_video() {
     let look = CaptionLook {
         font_px: 42.0,

@@ -2292,6 +2292,10 @@ struct WebTrack {
     caption_visible: bool,
     /// Seek target deferred until `ready_state() > 0` (`loadedmetadata`).
     pending_seek_secs: std::rc::Rc<std::cell::Cell<Option<f64>>>,
+    /// Set once a DOM `error` event or `NotSupportedError` / synchronous `play()`
+    /// failure puts the media element into an error state so it is rebuilt rather
+    /// than reused on the next `play`.
+    load_failed: std::rc::Rc<std::cell::Cell<bool>>,
     ended_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
     /// Reports a media element `error` event (bad or unsupported file) as a load failure.
     error_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
@@ -2460,12 +2464,14 @@ impl WebBackend {
         if let Ok(mut q) = self.ended_queue.lock() {
             q.push((object.to_string(), generation));
         }
+        Self::notify_repaint(&self.repaint_cb);
     }
 
     fn push_failure(&self, object: &str, generation: u64, failure: MediaFailure) {
         if let Ok(mut q) = self.failure_queue.lock() {
             q.push((object.to_string(), generation, failure));
         }
+        Self::notify_repaint(&self.repaint_cb);
     }
 
     /// Start `track.element`, attaching the track's shared settle handlers.
@@ -2576,11 +2582,14 @@ impl WebBackend {
         let _ = element
             .add_event_listener_with_callback("ended", Self::closure_as_function(&ended_closure));
 
+        let load_failed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let failed_on_error = std::rc::Rc::clone(&load_failed);
         let failures = Arc::clone(&self.failure_queue);
         let repaint = self.repaint_cb.clone();
         let obj = object.to_string();
         let error_closure = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
             move |_e: web_sys::Event| {
+                failed_on_error.set(true);
                 if let Ok(mut q) = failures.lock() {
                     q.push((obj.clone(), generation, MediaFailure::LoadFailed));
                 }
@@ -2634,6 +2643,7 @@ impl WebBackend {
             );
 
         let pending_reject = std::rc::Rc::clone(&pending_plays);
+        let failed_on_reject = std::rc::Rc::clone(&load_failed);
         let queue = Arc::clone(&self.failure_queue);
         let repaint = self.repaint_cb.clone();
         let obj = object.to_string();
@@ -2653,6 +2663,7 @@ impl WebBackend {
                         let failure = if name == "NotAllowedError" {
                             MediaFailure::AutoplayBlocked
                         } else {
+                            failed_on_reject.set(true);
                             MediaFailure::LoadFailed
                         };
                         if let Ok(mut q) = queue.lock() {
@@ -2678,6 +2689,7 @@ impl WebBackend {
             caption,
             caption_visible: false,
             pending_seek_secs,
+            load_failed,
             ended_closure,
             error_closure,
             loadedmetadata_closure,
@@ -2694,16 +2706,21 @@ impl WebBackend {
             "audio"
         };
 
-        let reusable = self
-            .tracks
-            .get(object)
-            .is_some_and(|track| reuse_track(&track.src, src, track.element.ended()));
+        let reusable = self.tracks.get(object).is_some_and(|track| {
+            reuse_track_for_state(
+                &track.src,
+                src,
+                track.element.ended(),
+                track.load_failed.get(),
+            )
+        });
         if reusable && let Some(track) = self.tracks.get(object) {
             let generation = track.generation;
             track
                 .element
                 .set_volume(f64::from(self.effective_volume(object)));
             if Self::start_track_element(track, object, label).is_err() {
+                track.load_failed.set(true);
                 self.push_failure(object, generation, MediaFailure::LoadFailed);
             }
             return;
@@ -2787,7 +2804,9 @@ impl MediaBackend for WebBackend {
     }
 
     fn stop(&mut self, object: &str) {
-        if let Some(track) = self.tracks.remove(object) {
+        if let Some(track) = self.tracks.remove(object)
+            && track.element.ready_state() > 0
+        {
             track.element.set_current_time(0.0);
         }
         if let Ok(mut live) = self.live.lock() {
@@ -3051,6 +3070,19 @@ pub fn tiny_wav_bytes() -> Vec<u8> {
 /// track or one holding another file must never be reused.
 pub(crate) fn reuse_track(track_src: &str, new_src: &str, ended: bool) -> bool {
     !ended && track_src == new_src
+}
+
+/// Variant of [`reuse_track`] that also rejects tracks whose media element
+/// entered a load-error state (e.g. HTTP/network failure or `NotSupportedError`),
+/// while still reusing healthy paused or autoplay-blocked tracks.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn reuse_track_for_state(
+    track_src: &str,
+    new_src: &str,
+    ended: bool,
+    load_failed: bool,
+) -> bool {
+    !load_failed && reuse_track(track_src, new_src, ended)
 }
 
 #[cfg(test)]
