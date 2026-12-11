@@ -272,7 +272,7 @@ fn selected_states_for_flip_zoom_spell_and_table_margins() {
 
     // 2. Zoom preset selected state in canvas zoom popup
     let zoom_btn = h
-        .find_text(&h.editor.ui.zoom.label())
+        .find_text_in(&h.editor.ui.zoom.label(), h.central_panel_rect())
         .expect("canvas zoom button");
     h.click_at(zoom_btn);
     h.idle_frame();

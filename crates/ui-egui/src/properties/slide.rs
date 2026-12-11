@@ -426,9 +426,24 @@ pub(super) fn show_slide_tab(
         .slide(&slide_id)
         .map(|slide| editor.session.course.master(&slide.id).is_some())
     else {
-        ui.label("No slide selected");
+        let p = coursecraft_render::palette(ui.ctx());
+        let msg = if editor.ui.story_view {
+            crate::tl!("Select a slide to edit its properties.")
+        } else {
+            crate::tl!("No slide selected")
+        };
+        ui.label(RichText::new(msg).color(p.text_secondary));
         return;
     };
+
+    if editor.ui.story_view && !editor.selection.also_slides.is_empty() {
+        let p = coursecraft_render::palette(ui.ctx());
+        ui.label(
+            RichText::new(crate::tl!("Showing properties for the focused slide."))
+                .color(p.text_secondary),
+        );
+        ui.add_space(4.0);
+    }
 
     if !is_master {
         let masters = editor.session.course.masters.clone();

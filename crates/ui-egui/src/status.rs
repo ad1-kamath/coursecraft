@@ -451,57 +451,11 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui) {
                 .on_hover_text(format!("Port {port}"));
         }
 
-        // Slide size pill (right-aligned, hidden on ultra-narrow bars per RISK-05)
-        let slide_size = editor.session.course.slide_size;
-        let size_text = format!("{} × {} px", slide_size.w, slide_size.h);
-        let ratio = crate::slide_size_dialog::format_aspect_ratio(slide_size.w, slide_size.h);
-        let size_font = egui::TextStyle::Small.resolve(ui.style());
-        let size_galley =
-            ui.painter()
-                .layout_no_wrap(size_text.clone(), size_font, p.text_secondary);
-        let pill_w = (10.0 + size_galley.size().x + 10.0).max(24.0);
-        let pill_h = 24.0;
+        // Right-aligned status strip: zoom controls (Fit, %, slider), slide size,
+        // theme name, and slide n of m, each guarded by available_width so
+        // narrow windows degrade cleanly without clipping left-side items.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.available_width() >= pill_w.max(96.0) {
-                let (rect, resp) =
-                    ui.allocate_exact_size(egui::vec2(pill_w, pill_h), egui::Sense::click());
-                let size_label = craft_i18n::fmt(tl!("Slide size {size}"), &[("size", &size_text)]);
-                resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, size_label.clone())
-                });
-                let bg = if resp.is_pointer_button_down_on() {
-                    p.pressed
-                } else if resp.hovered() {
-                    p.hover
-                } else {
-                    p.input
-                };
-                let pill_border = if resp.hovered() {
-                    p.border_strong
-                } else {
-                    p.border
-                };
-                ui.painter().rect(
-                    rect,
-                    egui::CornerRadius::same(12),
-                    bg,
-                    egui::Stroke::new(1.0, pill_border),
-                    egui::StrokeKind::Inside,
-                );
-                crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
-                let resp = crate::widgets::with_pointer(resp, true);
-                let text_pos = egui::pos2(
-                    rect.min.x + 10.0,
-                    rect.center().y - size_galley.size().y / 2.0,
-                );
-                ui.painter().galley(text_pos, size_galley, p.text_secondary);
-                if resp
-                    .on_hover_text(format!("Slide size ({ratio}) — click to change"))
-                    .clicked()
-                {
-                    editor.open_slide_size_dialog();
-                }
-            }
+            show_status_right_strip(editor, ui, &p);
         });
     });
 
@@ -779,5 +733,192 @@ fn apply_logic_fix(editor: &mut Editor, fix: LogicFix) {
     };
     if applied {
         editor.refresh_validate_only();
+    }
+}
+
+fn draw_status_pill(
+    ui: &mut Ui,
+    text: &str,
+    a11y_label: &str,
+    hover_text: &str,
+    min_guard_w: f32,
+    p: &coursecraft_render::Palette,
+) -> bool {
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, p.text_secondary);
+    let pill_w = (10.0 + galley.size().x + 10.0).max(24.0);
+    if ui.available_width() < pill_w.max(min_guard_w) {
+        return false;
+    }
+    let pill_h = 24.0;
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, pill_h), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.to_owned()));
+    let bg = if resp.is_pointer_button_down_on() {
+        p.pressed
+    } else if resp.hovered() {
+        p.hover
+    } else {
+        p.input
+    };
+    let pill_border = if resp.hovered() {
+        p.border_strong
+    } else {
+        p.border
+    };
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(12),
+        bg,
+        egui::Stroke::new(1.0, pill_border),
+        egui::StrokeKind::Inside,
+    );
+    crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
+    let resp = crate::widgets::with_pointer(resp, true);
+    let text_pos = egui::pos2(rect.min.x + 10.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(text_pos, galley, p.text_secondary);
+    resp.on_hover_text(hover_text).clicked()
+}
+
+fn slide_position_label(editor: &Editor) -> Option<String> {
+    if editor.ui.master_view {
+        return Some(tl!("Master view").to_owned());
+    }
+    if editor.ui.feedback_layouts_view
+        || editor
+            .session
+            .course
+            .is_feedback_layouts(&editor.selection.slide)
+    {
+        return Some(tl!("Feedback layouts").to_owned());
+    }
+    if editor
+        .session
+        .course
+        .bank_slide(&editor.selection.slide)
+        .is_some()
+    {
+        return Some(tl!("Question bank").to_owned());
+    }
+    let total: usize = editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .map(|s| s.slides.len())
+        .sum();
+    if total == 0 {
+        return None;
+    }
+    let pos = editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .flat_map(|s| s.slides.iter())
+        .position(|s| s.id == editor.selection.slide)?;
+    let n = (pos + 1).to_string();
+    let m = total.to_string();
+    Some(craft_i18n::fmt(
+        tl!("Slide {n} of {m}"),
+        &[("n", &n), ("m", &m)],
+    ))
+}
+
+fn show_status_zoom_controls(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_render::Palette) {
+    let fit_label = tl!("Fit");
+    let fit_hover = if editor.ui.story_view {
+        tl!("Fit course map to view")
+    } else {
+        tl!("Fit slide to view")
+    };
+    if draw_status_pill(ui, fit_label, fit_label, fit_hover, 36.0, p) {
+        if editor.ui.story_view {
+            crate::course_map::fit_map(editor);
+        } else {
+            editor.ui.zoom = crate::ZoomLevel::Fit;
+        }
+    }
+
+    let zoom_pct = if editor.ui.story_view {
+        (editor.ui.course_map.view.zoom * 100.0).round() as i32
+    } else {
+        editor.effective_zoom_percent()
+    };
+    let pct_text = format!("{zoom_pct}%");
+    let pct_a11y = craft_i18n::fmt(tl!("Zoom {pct}"), &[("pct", &pct_text)]);
+    if draw_status_pill(ui, &pct_text, &pct_a11y, tl!("Reset zoom to 100%"), 44.0, p) {
+        if editor.ui.story_view {
+            editor.ui.course_map.view.zoom = 1.0;
+        } else {
+            editor.ui.zoom = crate::ZoomLevel::Percent100;
+        }
+    }
+
+    if ui.available_width() >= 90.0 {
+        ui.scope(|ui| {
+            ui.spacing_mut().slider_width = 76.0;
+            if editor.ui.story_view {
+                let mut pct = (editor.ui.course_map.view.zoom * 100.0)
+                    .round()
+                    .clamp(25.0, 200.0);
+                let resp = ui
+                    .add(egui::Slider::new(&mut pct, 25.0..=200.0).show_value(false))
+                    .on_hover_text(tl!("Zoom"));
+                if resp.changed() {
+                    editor.ui.course_map.view.zoom = pct / 100.0;
+                }
+            } else {
+                let mut pct = (editor.effective_zoom_percent() as f32).clamp(25.0, 400.0);
+                let resp = ui
+                    .add(egui::Slider::new(&mut pct, 25.0..=400.0).show_value(false))
+                    .on_hover_text(tl!("Zoom"));
+                if resp.changed() {
+                    editor.ui.zoom = crate::ZoomLevel::Custom(pct / 100.0);
+                }
+            }
+        });
+    }
+}
+
+fn show_status_right_strip(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_render::Palette) {
+    show_status_zoom_controls(editor, ui, p);
+
+    let slide_size = editor.session.course.slide_size;
+    let size_text = format!("{} × {} px", slide_size.w, slide_size.h);
+    let ratio = crate::slide_size_dialog::format_aspect_ratio(slide_size.w, slide_size.h);
+    let size_a11y = craft_i18n::fmt(tl!("Slide size {size}"), &[("size", &size_text)]);
+    let size_hover = craft_i18n::fmt(
+        tl!("Slide size ({ratio}) — click to change"),
+        &[("ratio", &ratio)],
+    );
+    if draw_status_pill(ui, &size_text, &size_a11y, &size_hover, 96.0, p) {
+        editor.open_slide_size_dialog();
+    }
+
+    let theme_name = tl!(crate::ribbon::gallery::active_theme_name(
+        &editor.session.course.theme
+    ));
+    let theme_a11y = craft_i18n::fmt(tl!("Theme {name}"), &[("name", theme_name)]);
+    if draw_status_pill(
+        ui,
+        theme_name,
+        &theme_a11y,
+        tl!("Open Theme settings"),
+        56.0,
+        p,
+    ) {
+        editor.ui.show_theme_window = true;
+    }
+
+    if let Some(pos_label) = slide_position_label(editor) {
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let galley = ui
+            .painter()
+            .layout_no_wrap(pos_label.clone(), font, p.text_secondary);
+        if ui.available_width() >= galley.size().x + 12.0 {
+            ui.label(coursecraft_render::small(&pos_label).color(p.text_secondary));
+        }
     }
 }

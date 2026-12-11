@@ -105,6 +105,18 @@ fn same_color(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
+/// Return the matching built-in theme name for `theme`, or `"Custom"`.
+pub(crate) fn active_theme_name(theme: &coursecraft_course::Theme) -> &'static str {
+    THEMES
+        .iter()
+        .find(|t| {
+            same_color(&theme.accent.0, t.accent)
+                && same_color(&theme.background.0, t.background)
+                && same_color(&theme.text.0, t.text)
+        })
+        .map_or("Custom", |t| t.name)
+}
+
 fn slide(editor: &Editor) -> Option<&Slide> {
     editor.session.course.slide(&editor.selection.slide)
 }

@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 20 | 7 | 1 | 0 |
+| Editor shell and panels | 22 | 5 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **226** | **16** | **4** | **12** |
+| **Total** | **228** | **14** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -302,11 +302,11 @@ Counted from the tables below; recount when a row changes.
 | Timeline, States, Notes tabs | `timeline.rs`, `states.rs`; docked, Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, tabbed together by default (`dock.rs`); with the Notes panel open the Slide inspector leaves the notes to it | ✅ | — |
 | Canvas zoom and fit | | ✅ | — |
 | Tooltips with name, shortcut and help | `ribbon/mod.rs`, `ribbon/help.rs` | ✅ | M90 |
-| Status bar: slide n of m, size, theme, zoom | `status.rs` | 🟡 | M38 |
+| Status bar: slide n of m, size, theme, zoom | `status.rs` | ✅ | M90 |
 | Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
 | Right-click menus complete (canvas, timeline, scenes) | | 🟡 | M38 |
 | Collapse panels | | 🟡 | M38 |
-| Slide Properties in the Course Map | | 🟡 | M38 |
+| Slide Properties in the Course Map | `course_map.rs`, `doc_tabs.rs`, `properties/slide.rs`: entering Course Map or selecting a slide focuses `InspectorTab::Slide` | ✅ | M90 |
 | **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
 | Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text, Grid and Guides, Size and Position and Shape Style; the other categories to come | 🟡 | M38–M43 |
 | Quick access toolbar | Save, Undo, Redo, Undo History left of the tab strip; Customize to come | 🟡 | M38 |

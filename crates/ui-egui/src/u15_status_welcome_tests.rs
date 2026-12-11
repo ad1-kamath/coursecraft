@@ -582,3 +582,121 @@ fn status_and_report_dialogs_paint_sentence_case_titles() {
         "expected 'Copy to clipboard'"
     );
 }
+
+fn three_slide_course() -> Course {
+    let raw = serde_json::json!({
+        "schema_version": 1,
+        "id": "c-m90-s16",
+        "title": "M90 Status Course",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{ "id": "m1", "title": "Default Master", "objects": [] }],
+        "scenes": [{
+            "id": "scene1",
+            "title": "Main",
+            "slides": [
+                { "id": "s1", "title": "Slide One", "duration_ms": 5000, "objects": [], "layers": [], "triggers": [] },
+                { "id": "s2", "title": "Slide Two", "duration_ms": 5000, "objects": [], "layers": [], "triggers": [] },
+                { "id": "s3", "title": "Slide Three", "duration_ms": 5000, "objects": [], "layers": [], "triggers": [] }
+            ]
+        }]
+    });
+    serde_json::from_value(raw).expect("valid course json")
+}
+
+#[test]
+fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
+    let mut h = TestHarness::new_with_size(three_slide_course(), (1280.0, 800.0));
+    h.idle_frame();
+    h.idle_frame();
+
+    let status_rect = Rect::from_min_max(pos2(0.0, h.screen_rect.max.y - 36.0), h.screen_rect.max);
+    assert!(
+        h.find_text_in("Slide 1 of 3", status_rect).is_some(),
+        "status bar should show Slide 1 of 3"
+    );
+    assert!(
+        h.find_text_in("1280 × 720 px", status_rect).is_some(),
+        "status bar should show slide size"
+    );
+    assert!(
+        h.find_text_in("CourseCraft", status_rect).is_some(),
+        "status bar should show active theme name"
+    );
+
+    let initial_pct = format!("{}%", h.editor.effective_zoom_percent());
+    assert!(
+        h.find_text_in(&initial_pct, status_rect).is_some(),
+        "status bar should show zoom % ({initial_pct})"
+    );
+
+    // Change zoom to 150%, verify status bar reflects it, then click Fit.
+    h.editor.ui.zoom = crate::ZoomLevel::Percent150;
+    h.idle_frame();
+    assert!(
+        h.find_text_in("150%", status_rect).is_some(),
+        "status bar should update to 150%"
+    );
+    let fit_pos = h
+        .find_text_in("Fit", status_rect)
+        .expect("Fit button in status bar");
+    h.click_at(fit_pos);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.zoom, crate::ZoomLevel::Fit);
+
+    // Switch to Course Map and verify Fit/zoom controls act on course_map.view.zoom.
+    crate::doc_tabs::open_map(&mut h.editor);
+    h.editor.ui.course_map.view.zoom = 0.75;
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text_in("75%", status_rect).is_some(),
+        "status bar should show Course Map zoom 75%"
+    );
+    let fit_pos = h
+        .find_text_in("Fit", status_rect)
+        .expect("Fit button in status bar in Course Map");
+    h.click_at(fit_pos);
+    h.idle_frame();
+    assert!(
+        (h.editor.ui.course_map.view.zoom - 0.75).abs() > 0.001,
+        "clicking Fit in Course Map should update course_map.view.zoom"
+    );
+}
+
+#[test]
+fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
+    let mut h = TestHarness::new_with_size(three_slide_course(), (1280.0, 800.0));
+    crate::dock::request_inspector_tab(&mut h.editor, crate::InspectorTab::Format);
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Format);
+
+    crate::doc_tabs::open_map(&mut h.editor);
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.inspector_tab,
+        crate::InspectorTab::Slide,
+        "entering Course Map should focus Slide Properties"
+    );
+
+    let slide2_pos = h
+        .find_text_in("Slide Two", h.central_panel_rect())
+        .expect("Slide Two card in Course Map");
+    h.click_at(slide2_pos);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert_eq!(h.editor.selection.slide, "s2");
+    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Slide);
+    let right = h.right_panel_rect();
+    assert!(
+        h.find_text_in("When revisiting", right).is_some(),
+        "Slide Properties should show When revisiting"
+    );
+    assert!(
+        h.find_text_in("Hide slide from navigation", right)
+            .is_some(),
+        "Slide Properties should show Hide slide from navigation"
+    );
+}

@@ -1021,6 +1021,7 @@ fn run_ui(
         UiAction::CourseMap => {
             editor.flush_pending_edits();
             editor.ui.story_view = true;
+            crate::dock::request_inspector_tab(editor, crate::InspectorTab::Slide);
         }
         UiAction::SlideView => {
             editor.ui.story_view = false;

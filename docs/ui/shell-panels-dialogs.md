@@ -28,8 +28,8 @@ Top to bottom:
 | Device toggles in view row | — | ⛔ | they set the preview device |
 | Panels undock / float / dock back | docked by default (`dock.rs`); View › Panels closes and reopens; saved in prefs; Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, and Slide Layers sits beside them; undocked floating settings panels (`panels.rs`) enforce a 240×160 px minimum size, can be dragged out of the app window into their own OS window (desktop; off on Wayland, which reports no window positions), and keys typed there reach the editor's shortcuts. The layout is plain splits with craft-ui's side-edge zones (no dock columns): dropping a panel on the thin band along the window's bottom or top edge gives it a row across the whole width (the Timeline under Slides, canvas and Inspector), on the left or right edge a full-height column; layouts saved with dock columns are converted on load | ✅ | — |
 | Check Course window | `status.rs`: validation issues (with Logic Guard one-click fixes) and accessibility findings, each a button to its place; below them the Course report row (`course_report_ui.rs`): **By slide**, **Copy report** (Markdown), **Save report…** (`.md`) and **Save JSON…**. The report is checked for the Publish dialog's standard and includes the latest Test course run when it belongs to this revision and standard | ✅ | — |
-| Status bar: Slide n of m, size, theme | `status.rs`; the validation chip shows an accent fill and border while the Check Course window is open; a status message or error shows for 5 seconds, a long one is cut with … and shows in full on hover, and a click on an error opens the error history; finished export banners include a Dismiss `×` button | 🟡 | add size and theme name |
-| Status bar: view buttons, zoom %, slider, fit | zoom in View | 🟡 | |
+| Status bar: Slide n of m, size, theme | `status.rs`: Slide n of m (or Master view / Feedback layouts / Question bank), slide size pill (opens Slide Size), theme name pill (opens Theme), validation chip (accent fill and border while Check Course is open), 5 s toasts (truncated with … and full hover; clicking an error opens error history), finished export banners with Dismiss `×` | ✅ | |
+| Status bar: view buttons, zoom %, slider, fit | `status.rs`: Fit button, zoom % button (resets to 100%), and zoom slider for both Slide View and Course Map | ✅ | |
 
 **Drag cursors.** Hovering a draggable slide thumbnail (Slides, Course Map), a Slide Layers row body, or a table inner border previews its drag cursor (an open hand to grab, or column/row resize arrows on table borders). While a drag is active, the pointer keeps its cursor even when it leaves the handle that started the drag: a closed hand to move, rotate or pan, Copy for an Alt-drag duplicate, the matching resize arrow (turned with the object) for a handle, and column or row arrows for a table border. Canvas, crop, rulers and guides, timeline bars and handles, Slides, Course Map, Slide Layers and Focus Order rows all follow this.
 
@@ -50,7 +50,7 @@ Top to bottom:
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
 zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click to rename scene and slide titles 🟡, double-click a slide opens and pins a
-slide tab ✅ (Enter opens it in the preview tab; single-click selects it). In the Course Map the right panel shows **Slide Properties**:
+slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses **Slide Properties** in the right panel (`InspectorTab::Slide`):
 
 | Field | Values | Action | Status |
 |---|---|---|---|

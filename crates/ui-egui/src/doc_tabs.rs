@@ -142,6 +142,7 @@ pub fn open_map(editor: &mut Editor) {
         editor.toggle_master_view();
     }
     editor.ui.story_view = true;
+    crate::dock::request_inspector_tab(editor, crate::InspectorTab::Slide);
 }
 
 /// Edit `slide_id` in the centre (shown in the preview tab unless already pinned).

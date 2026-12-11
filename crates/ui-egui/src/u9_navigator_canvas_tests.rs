@@ -564,7 +564,14 @@ fn t5_1_zoom_pill_stays_inside_canvas_meets_hit_targets_tooltips_and_contrast() 
                 );
 
                 let _ = h.layout_report(1);
-                let hit_issues = h.check_hit_targets(vec2(26.0, 26.0));
+                let hud_widgets: Vec<_> = h
+                    .last_widgets
+                    .iter()
+                    .filter(|w| hud.contains(w.bounds.center()))
+                    .cloned()
+                    .collect();
+                let hit_issues =
+                    crate::test_harness::check_hit_targets(&hud_widgets, vec2(26.0, 26.0));
                 let zoom_hit_issues: Vec<_> = hit_issues
                     .into_iter()
                     .filter(|s| s.contains("Fit") || s.contains("Zoom"))

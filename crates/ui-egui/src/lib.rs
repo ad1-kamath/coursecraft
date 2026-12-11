@@ -3987,10 +3987,21 @@ impl Editor {
     }
 
     /// The scale `Fit` shows now, from the slide drawn last frame.
-    fn fit_scale(&self) -> Option<f32> {
+    pub(crate) fn fit_scale(&self) -> Option<f32> {
         let rect = self.ui.last_slide_rect?;
         let width = self.session.course.slide_size.w as f32;
         (width > 0.0 && rect.width().is_finite()).then(|| rect.width() / width)
+    }
+
+    /// Current effective slide zoom percentage (rounded integer), using `fit_scale()` when `ZoomLevel::Fit`.
+    pub(crate) fn effective_zoom_percent(&self) -> i32 {
+        let scale = self
+            .ui
+            .zoom
+            .fixed_scale()
+            .or_else(|| self.fit_scale())
+            .unwrap_or(1.0);
+        (scale * 100.0).round() as i32
     }
 
     /// The zoom level one step in (Zoom in button, Ctrl+=).
