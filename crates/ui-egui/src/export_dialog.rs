@@ -95,6 +95,103 @@ impl Editor {
     }
 }
 
+/// Draw the Video (MP4) size, frame rate, and note controls.
+pub(crate) fn show_video_export_settings(editor: &mut Editor, ui: &mut egui::Ui, enabled: bool) {
+    let p = palette(ui.ctx());
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.label(
+            small(crate::tl!("Size"))
+                .size(SIZE_BODY)
+                .color(p.text_secondary),
+        );
+        for (label, width) in [("720p", 1280u32), ("1080p", 1920u32)] {
+            if ui
+                .add(egui::RadioButton::new(
+                    editor.ui.export_width == width,
+                    label,
+                ))
+                .clicked()
+            {
+                editor.ui.export_width = width;
+            }
+        }
+        ui.add_space(SPACE_SM);
+
+        ui.horizontal(|ui| {
+            ui.label(
+                small(crate::tl!("Frame rate"))
+                    .size(SIZE_BODY)
+                    .color(p.text_secondary),
+            );
+            crate::widgets::styled_combo(ui, "export-video-fps", crate::widgets::COMBO_MIN_WIDTH)
+                .selected_text(format!("{} fps", editor.ui.export_fps))
+                .show_ui(ui, |ui| {
+                    for fps in [24u32, 30u32] {
+                        ui.selectable_value(&mut editor.ui.export_fps, fps, format!("{fps} fps"));
+                    }
+                });
+        });
+        ui.add_space(SPACE_MD);
+
+        ui.label(
+            small(crate::tl!(
+                "The export follows the linear path. Questions are shown unanswered."
+            ))
+            .color(p.text_secondary),
+        );
+    })
+    .response
+    .on_disabled_hover_text(crate::tl!("Wait for publishing to finish"));
+}
+
+/// Draw the Word / PDF review document checkboxes and note.
+pub(crate) fn show_review_export_settings(
+    editor: &mut Editor,
+    ui: &mut egui::Ui,
+    format: ReviewFormat,
+    enabled: bool,
+) {
+    let p = palette(ui.ctx());
+    let label = format.label();
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.label(
+            small(craft_i18n::fmt(
+                crate::tl!("{format} document for reviewers"),
+                &[("format", label)],
+            ))
+            .size(SIZE_BODY)
+            .color(p.text_secondary),
+        );
+        ui.add_space(SPACE_SM);
+        ui.checkbox(
+            &mut editor.ui.review_options.include_layers,
+            crate::tl!("Layers"),
+        );
+        ui.checkbox(
+            &mut editor.ui.review_options.include_notes,
+            crate::tl!("Notes"),
+        );
+        ui.checkbox(
+            &mut editor.ui.review_options.include_text,
+            crate::tl!("Slide text"),
+        );
+        ui.checkbox(
+            &mut editor.ui.review_options.include_banks,
+            crate::tl!("Bank slides"),
+        );
+        ui.add_space(SPACE_MD);
+
+        ui.label(
+            small(crate::tl!(
+                "The document follows the linear path. Questions are shown unanswered."
+            ))
+            .color(p.text_secondary),
+        );
+    })
+    .response
+    .on_disabled_hover_text(crate::tl!("Wait for publishing to finish"));
+}
+
 /// Draw the Export Video dialog when it is open.
 pub fn show_export_dialog(
     editor: &mut Editor,
@@ -116,50 +213,7 @@ pub fn show_export_dialog(
             let p = palette(ctx);
             ui.set_max_width(380.0);
 
-            ui.label(
-                small(crate::tl!("Size"))
-                    .size(SIZE_BODY)
-                    .color(p.text_secondary),
-            );
-            for (label, width) in [("720p", 1280u32), ("1080p", 1920u32)] {
-                if ui
-                    .add(egui::RadioButton::new(
-                        editor.ui.export_width == width,
-                        label,
-                    ))
-                    .clicked()
-                {
-                    editor.ui.export_width = width;
-                }
-            }
-            ui.add_space(SPACE_SM);
-
-            ui.horizontal(|ui| {
-                ui.label(
-                    small(crate::tl!("Frame rate"))
-                        .size(SIZE_BODY)
-                        .color(p.text_secondary),
-                );
-                crate::widgets::styled_combo(
-                    ui,
-                    "export-video-fps",
-                    crate::widgets::COMBO_MIN_WIDTH,
-                )
-                .selected_text(format!("{} fps", editor.ui.export_fps))
-                .show_ui(ui, |ui| {
-                    for fps in [24u32, 30u32] {
-                        ui.selectable_value(&mut editor.ui.export_fps, fps, format!("{fps} fps"));
-                    }
-                });
-            });
-            ui.add_space(SPACE_MD);
-
-            ui.label(
-                small(crate::tl!(
-                    "The export follows the linear path. Questions are shown unanswered."
-                ))
-                .color(p.text_secondary),
-            );
+            show_video_export_settings(editor, ui, true);
             ui.add_space(SPACE_MD);
 
             if !desktop {
@@ -208,8 +262,6 @@ pub fn show_export_review_dialog(
     let mut open = true;
     let mut close_after = false;
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
-    let label = editor.ui.review_format.label();
-
     Dialog::new(crate::tl!("Export for review"))
         .width(380.0)
         .open(&mut open)
@@ -217,36 +269,7 @@ pub fn show_export_review_dialog(
             let p = palette(ctx);
             ui.set_max_width(380.0);
 
-            ui.label(
-                small(format!("{label} document for reviewers"))
-                    .size(SIZE_BODY)
-                    .color(p.text_secondary),
-            );
-            ui.add_space(SPACE_SM);
-            ui.checkbox(
-                &mut editor.ui.review_options.include_layers,
-                crate::tl!("Layers"),
-            );
-            ui.checkbox(
-                &mut editor.ui.review_options.include_notes,
-                crate::tl!("Notes"),
-            );
-            ui.checkbox(
-                &mut editor.ui.review_options.include_text,
-                crate::tl!("Slide text"),
-            );
-            ui.checkbox(
-                &mut editor.ui.review_options.include_banks,
-                crate::tl!("Bank slides"),
-            );
-            ui.add_space(SPACE_MD);
-
-            ui.label(
-                small(crate::tl!(
-                    "The document follows the linear path. Questions are shown unanswered."
-                ))
-                .color(p.text_secondary),
-            );
+            show_review_export_settings(editor, ui, editor.ui.review_format, true);
             ui.add_space(SPACE_MD);
 
             if !desktop {

@@ -41,9 +41,7 @@ fn publish_dialog_remembers_last_standard_across_save_and_reopen() {
     harness.idle_frame();
     assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Scorm12);
 
-    let web_radio = harness
-        .find_text("Web (any website, no LMS)")
-        .expect("Web radio button");
+    let web_radio = harness.find_text_last("Web").expect("Web output item");
     harness.click_at(web_radio);
     harness.idle_frame();
     assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Web);
@@ -162,7 +160,7 @@ fn publish_progress_bar_shows_phase_and_fraction() {
 
 #[test]
 fn cancel_sets_flag_and_reports_cancelled_not_error() {
-    let mut harness = TestHarness::new(hello());
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
     harness.editor.set_publish_available(true);
     harness.idle_frame();
     harness.editor.open_publish_dialog();
@@ -222,7 +220,7 @@ fn cancel_sets_flag_and_reports_cancelled_not_error() {
 
 #[test]
 fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
-    let mut harness = TestHarness::new(hello());
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
     harness.editor.set_publish_available(true);
     harness.editor.open_publish_dialog();
     harness.idle_frame();
@@ -247,9 +245,7 @@ fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
         "SCORM 2004 must show External LRS option"
     );
 
-    let web = harness
-        .find_text("Web (any website, no LMS)")
-        .expect("Web radio");
+    let web = harness.find_text("Web").expect("Web output item");
     harness.click_at(web);
     harness.idle_frame();
     assert!(
@@ -260,6 +256,9 @@ fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
     );
 
     // Hidden for cmi5, xAPI, and LTI.
+    let lms = harness.find_text("LMS").expect("LMS output item");
+    harness.click_at(lms);
+    harness.idle_frame();
     for label in [
         "cmi5",
         "xAPI (Tin Can)",
@@ -302,7 +301,7 @@ fn m89_t3_the_lrs_warning_recommends_a_scoped_write_only_key() {
 
 #[test]
 fn m43_s4_publish_dialog_lrs_edits_survive_unrelated_command_and_commit() {
-    let mut harness = TestHarness::new(hello());
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
     harness.editor.set_publish_available(true);
     harness.editor.open_publish_dialog();
     harness.idle_frame();
@@ -376,4 +375,216 @@ fn m43_s4_publish_dialog_lrs_edits_survive_unrelated_command_and_commit() {
     harness.idle_frame();
     assert_eq!(harness.editor.ui.publish.lrs_endpoint, "");
     assert_eq!(harness.editor.ui.publish.lrs_key, "");
+}
+
+#[test]
+fn m90_t5_publish_dialog_left_list_switches_web_video_word_pdf_and_lms() {
+    use crate::ReviewFormat;
+    use crate::publish::PublishDestination;
+
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 1200.0));
+    harness.editor.set_publish_available(true);
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+
+    // Web
+    let web = harness.find_text_last("Web").expect("Web output item");
+    harness.click_at(web);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.destination,
+        PublishDestination::Web
+    );
+    assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Web);
+    assert!(
+        harness
+            .find_text("Web packages do not report completion to an LMS.")
+            .is_some()
+    );
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(reqs.iter().any(|r| matches!(
+        r,
+        EditorRequest::Publish {
+            standard: PublishStandard::Web,
+            ..
+        }
+    )));
+
+    // Video (MP4)
+    let video = harness
+        .find_text_last("Video (MP4)")
+        .expect("Video (MP4) output item");
+    harness.click_at(video);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.destination,
+        PublishDestination::Video
+    );
+    assert!(harness.find_text("Frame rate").is_some());
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(
+        reqs.iter()
+            .any(|r| matches!(r, EditorRequest::ExportMp4 { .. }))
+    );
+
+    // Reopen for Word (.docx)
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+    let word = harness
+        .find_text_last("Word (.docx)")
+        .expect("Word (.docx) output item");
+    harness.click_at(word);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.destination,
+        PublishDestination::Word
+    );
+    assert!(harness.find_text("Word document for reviewers").is_some());
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(reqs.iter().any(|r| matches!(
+        r,
+        EditorRequest::ExportReview {
+            format: ReviewFormat::Word,
+            ..
+        }
+    )));
+
+    // Reopen for PDF
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+    let pdf = harness.find_text_last("PDF").expect("PDF output item");
+    harness.click_at(pdf);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.destination,
+        PublishDestination::Pdf
+    );
+    assert!(harness.find_text("PDF document for reviewers").is_some());
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(reqs.iter().any(|r| matches!(
+        r,
+        EditorRequest::ExportReview {
+            format: ReviewFormat::Pdf,
+            ..
+        }
+    )));
+
+    // Reopen and switch to LMS
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+    let lms = harness.find_text_last("LMS").expect("LMS output item");
+    harness.click_at(lms);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.destination,
+        PublishDestination::Lms
+    );
+    assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Scorm12);
+    assert!(harness.find_text("SCORM 1.2").is_some());
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(reqs.iter().any(|r| matches!(
+        r,
+        EditorRequest::Publish {
+            standard: PublishStandard::Scorm12,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn m90_t5_publish_dialog_property_links_open_player_quality_and_set_scope() {
+    use crate::course_settings::CourseSettingsTab;
+    use coursecraft_course::PublishScope;
+
+    let course = hello();
+    let first_scene = course.scenes[0].clone();
+    let first_slide = first_scene.slides[0].clone();
+    let expected_scene_label = format!("Scene: {}", first_scene.title);
+    let expected_slide_label = format!("Slide: {}", first_slide.title);
+
+    let mut harness = TestHarness::new_with_size(course, (1280.0, 1200.0));
+    harness.editor.set_publish_available(true);
+    harness.editor.open_publish_dialog();
+    harness.idle_frame();
+
+    // Player link opens Player Properties dialog
+    let player_link = harness
+        .find_text_last("Classic · Dark")
+        .expect("Player summary link");
+    harness.click_at(player_link);
+    harness.idle_frame();
+    assert!(harness.editor.ui.player_properties.open);
+    harness.editor.ui.player_properties.open = false;
+    harness.idle_frame();
+
+    // Quality link opens Course Settings > General
+    let quality_link = harness
+        .find_text_last("Original")
+        .expect("Quality summary link");
+    harness.click_at(quality_link);
+    harness.idle_frame();
+    assert!(harness.editor.ui.show_course_settings_window);
+    assert_eq!(
+        harness.editor.ui.course_settings.tab,
+        CourseSettingsTab::General
+    );
+    harness.editor.ui.show_course_settings_window = false;
+    harness.idle_frame();
+
+    // Switch Publish scope to single scene
+    let scope_combo = harness
+        .find_text_last("Entire course")
+        .expect("Publish scope combo");
+    harness.click_at(scope_combo);
+    harness.idle_frame();
+    let scene_opt = harness
+        .find_text_last(&expected_scene_label)
+        .expect("Scene option");
+    harness.click_at(scene_opt);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.scope,
+        PublishScope::Scene(first_scene.id.clone())
+    );
+
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(reqs.iter().any(|r| matches!(
+        r,
+        EditorRequest::Publish {
+            scope: PublishScope::Scene(id),
+            ..
+        } if id == &first_scene.id
+    )));
+
+    // Switch Publish scope to single slide
+    let scope_combo = harness
+        .find_text_last(&expected_scene_label)
+        .expect("Publish scope combo showing scene");
+    harness.click_at(scope_combo);
+    harness.idle_frame();
+    let slide_opt = harness
+        .find_text_last(&expected_slide_label)
+        .expect("Slide option");
+    harness.click_at(slide_opt);
+    harness.idle_frame();
+    assert_eq!(
+        harness.editor.ui.publish.scope,
+        PublishScope::Slide(first_slide.id.clone())
+    );
+
+    let publish_btn = harness.find_text_last("Publish").expect("Publish button");
+    let reqs = click_for_requests(&mut harness, publish_btn);
+    assert!(reqs.iter().any(|r| matches!(
+        r,
+        EditorRequest::Publish {
+            scope: PublishScope::Slide(id),
+            ..
+        } if id == &first_slide.id
+    )));
 }

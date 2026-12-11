@@ -8996,6 +8996,10 @@ fn publish_dialog_offers_web_and_requests_it() {
     harness.editor.open_publish_dialog();
     harness.idle_frame();
 
+    let web = harness.find_text_last("Web").expect("Web output item");
+    harness.click_at(web);
+    harness.idle_frame();
+    assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Web);
     assert!(
         harness
             .find_text_containing(
@@ -9004,13 +9008,6 @@ fn publish_dialog_offers_web_and_requests_it() {
             .is_some(),
         "the Web help text is painted"
     );
-
-    let web = harness
-        .find_text_last("Web (any website, no LMS)")
-        .expect("Web radio label");
-    harness.click_at(web);
-    harness.idle_frame();
-    assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Web);
 
     let publish = harness.find_text_last("Publish").expect("Publish button");
     let requests = click_for_requests(&mut harness, publish);
@@ -9120,7 +9117,7 @@ fn missing_media_blocks_publishing_and_is_listed_in_danger_colour() {
         .expect("s-intro")
         .objects
         .push(image_object("placeholder.png"));
-    let mut harness = TestHarness::new(course);
+    let mut harness = TestHarness::new_with_size(course, (1280.0, 1200.0));
     assert_eq!(harness.editor.missing_media(), vec!["placeholder.png"]);
     harness.idle_frame();
     harness.editor.open_publish_dialog();
@@ -22813,9 +22810,7 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
     let pos = h.find_text(&all_label).expect("All slides radio");
     h.scroll_over(pos, 200.0);
     h.idle_frame();
-    let web_pos = h
-        .find_text_last("Web (any website, no LMS)")
-        .expect("Web standard radio");
+    let web_pos = h.find_text_last("Web").expect("Web output item");
     h.click_at(web_pos);
     h.idle_frame();
     assert_eq!(
@@ -22824,7 +22819,7 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
     );
     let pos = h
         .find_text("Web (any website, no LMS)")
-        .expect("Web standard radio");
+        .expect("Web summary");
     h.scroll_over(pos, -200.0);
     h.idle_frame();
     assert!(

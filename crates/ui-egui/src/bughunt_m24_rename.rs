@@ -272,7 +272,7 @@ fn publish_remembered_standard_is_not_an_undo_step() {
     h.idle_frame();
     h.editor.open_publish_dialog();
     h.idle_frame();
-    let web = h.find_text("Web (any website, no LMS)").expect("Web radio");
+    let web = h.find_text_last("Web").expect("Web output item");
     h.click_at(web);
     h.idle_frame();
     let before = h.editor.session.undo_len();

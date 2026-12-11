@@ -317,8 +317,8 @@ fn m51_s8_switching_standard_or_editing_clears_stale_report() {
     // Switching from SCORM 1.2 to Web must clear the stale report immediately,
     // even though both map to Scorm12 in LmsTestStandard::from_publish_stem.
     let web_radio = h
-        .find_text("Web (any website, no LMS)")
-        .expect("Web radio button should be visible");
+        .find_text_last("Web")
+        .expect("Web output item should be visible");
     h.click_at(web_radio);
     assert!(
         h.editor.ui.publish.autopilot_report.is_none(),

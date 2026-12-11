@@ -1181,7 +1181,7 @@ fn scroll_dialog_to_tracking(h: &mut TestHarness, anchor: &str) {
         {
             break;
         }
-        h.scroll_over(scroll_pos, -80.0);
+        h.scroll_over(scroll_pos, -100.0);
     }
 }
 

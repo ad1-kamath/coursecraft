@@ -563,6 +563,18 @@ pub struct CourseSettingsState {
     pub background_volume_rect: Option<egui::Rect>,
     pub label_search: String,
     pub label_drafts: std::collections::BTreeMap<String, String>,
+    /// Scroll the General tab to Output quality on the next frame.
+    pub scroll_to_output: bool,
+}
+
+impl crate::Editor {
+    /// Open Course Settings › General and scroll to Output quality.
+    pub fn open_output_quality(&mut self) {
+        self.ui.course_settings.open_resources = false;
+        self.ui.course_settings.tab = CourseSettingsTab::General;
+        self.ui.course_settings.scroll_to_output = true;
+        self.ui.show_course_settings_window = true;
+    }
 }
 
 impl CourseSettingsState {

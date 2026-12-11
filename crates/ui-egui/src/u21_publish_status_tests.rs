@@ -44,9 +44,7 @@ fn report_status_combo_appears_only_for_scorm12_and_has_tooltip() {
         "Report status as must be hidden when SCORM 2004 is selected"
     );
 
-    let web_radio = harness
-        .find_text("Web (any website, no LMS)")
-        .expect("Web radio");
+    let web_radio = harness.find_text_last("Web").expect("Web output item");
     harness.click_at(web_radio);
     harness.idle_frame();
     assert!(
@@ -54,6 +52,9 @@ fn report_status_combo_appears_only_for_scorm12_and_has_tooltip() {
         "Report status as must be hidden when Web is selected"
     );
 
+    let lms_item = harness.find_text_last("LMS").expect("LMS output item");
+    harness.click_at(lms_item);
+    harness.idle_frame();
     let scorm12_radio = harness.find_text("SCORM 1.2").expect("SCORM 1.2 radio");
     harness.click_at(scorm12_radio);
     harness.idle_frame();

@@ -573,8 +573,8 @@ pub use properties::{
     InspectorTab, PROPERTIES_PANEL_WIDTH, PropertiesState, show_properties_panel,
 };
 pub use publish::{
-    PublishPhase, PublishProgressInfo, PublishStandard, PublishState, PublishStep,
-    show_publish_dialog,
+    PublishDestination, PublishPhase, PublishProgressInfo, PublishStandard, PublishState,
+    PublishStep, show_publish_dialog,
 };
 pub use question::{QuestionState, next_choice_id, show_question_tab};
 pub use selection::Selection;

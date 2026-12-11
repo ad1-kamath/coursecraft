@@ -112,7 +112,7 @@ fn sample_rate_label(hz: u32) -> String {
     craft_i18n::fmt(crate::tl!("{n} kHz"), &[("n", text.as_str())])
 }
 
-fn preset_label(p: Preset) -> &'static str {
+pub(crate) fn preset_label(p: Preset) -> &'static str {
     match p {
         Preset::Original => crate::tl!("Original"),
         Preset::High => crate::tl!("High"),
@@ -197,7 +197,11 @@ pub(super) fn output_quality_section(
     let mut commit = false;
     let mut preset_picked = false;
 
-    ui.heading(crate::tl!("Output quality"));
+    let heading_resp = ui.heading(crate::tl!("Output quality"));
+    if state.scroll_to_output {
+        state.scroll_to_output = false;
+        heading_resp.scroll_to_me(Some(egui::Align::TOP));
+    }
 
     // Preset and estimate.
     form.row(ui, crate::tl!("Preset"), |ui, _| {
