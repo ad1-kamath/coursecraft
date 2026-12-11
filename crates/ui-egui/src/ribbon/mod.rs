@@ -1404,18 +1404,53 @@ const QUICK_ACCESS_DEFAULTS: &[&str] = &[
     "font.spelling",
 ];
 
+/// Keep only unique, valid, pinnable ribbon item ids up to [`MAX_QUICK_ACCESS`].
+pub(crate) fn sanitize_quick_access(ids: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(ids.len().min(MAX_QUICK_ACCESS));
+    for id in ids {
+        if out.len() >= MAX_QUICK_ACCESS {
+            break;
+        }
+        if spec::find_item(id).is_some_and(Item::can_pin_to_quick_access)
+            && !out.iter().any(|existing| existing == id)
+        {
+            out.push(id.clone());
+        }
+    }
+    out
+}
+
+fn resolved_quick_access(editor: &Editor) -> Vec<&'static Item> {
+    let mut out = Vec::with_capacity(editor.ui.ribbon.quick_access.len().min(MAX_QUICK_ACCESS));
+    for id in &editor.ui.ribbon.quick_access {
+        if out.len() >= MAX_QUICK_ACCESS {
+            break;
+        }
+        if let Some(item) = spec::find_item(id).filter(|item| item.can_pin_to_quick_access())
+            && !out
+                .iter()
+                .any(|existing: &&'static Item| existing.id == item.id)
+        {
+            out.push(item);
+        }
+    }
+    out
+}
+
 fn is_pinned_quick_access(editor: &Editor, id: &str) -> bool {
     editor.ui.ribbon.quick_access.iter().any(|p| p == id)
 }
 
 fn pin_quick_access(editor: &mut Editor, id: &str) {
-    if is_pinned_quick_access(editor, id)
-        || editor.ui.ribbon.quick_access.len() >= MAX_QUICK_ACCESS
-        || !spec::find_item(id).is_some_and(Item::can_pin_to_quick_access)
-    {
+    if !spec::find_item(id).is_some_and(Item::can_pin_to_quick_access) {
         return;
     }
-    editor.ui.ribbon.quick_access.push(id.to_owned());
+    let mut clean = sanitize_quick_access(&editor.ui.ribbon.quick_access);
+    if clean.iter().any(|p| p == id) || clean.len() >= MAX_QUICK_ACCESS {
+        return;
+    }
+    clean.push(id.to_owned());
+    editor.ui.ribbon.quick_access = clean;
 }
 
 fn unpin_quick_access(editor: &mut Editor, id: &str) {
@@ -1440,7 +1475,13 @@ fn show_pinned_quick_access_button(
     item: &'static Item,
     requests: &mut Vec<EditorRequest>,
 ) {
-    let state = availability(editor, item.action, None);
+    let blocked = spec::quick_access_blocked(
+        item.id,
+        editor.ui.story_view,
+        editor.ui.master_view,
+        editor.ui.feedback_layouts_view,
+    );
+    let state = availability(editor, item.action, blocked);
     let enabled = state.is_ok();
     let label = tl!(item.label);
     let tip = tooltip(
@@ -1452,34 +1493,41 @@ fn show_pinned_quick_access_button(
     );
     let resp = crate::widgets::icon_button_enabled_reason(bar, item.icon, enabled, &tip, &tip);
     let menu_only = is_menu_only(item);
-    if enabled && !menu_only && resp.clicked() {
+    let text_menu_only = matches!(item.action, Action::Text(op) if op.main_opens());
+    if enabled && !menu_only && !text_menu_only && resp.clicked() {
         run(editor, item.action, &resp, requests);
     }
     if menu_only {
         widgets::split_popup(&resp, &resp, enabled).show(|ui| {
-            menu(editor, ui, item, None, requests);
+            menu(editor, ui, item, blocked, requests);
         });
     } else if let Action::Text(op) = item.action
-        && op.has_menu()
+        && op.main_opens()
     {
         widgets::split_popup(&resp, &resp, enabled).show(|ui| text_menu(editor, ui, op));
     }
+    let open_ctx = resp.secondary_clicked()
+        || (!enabled && resp.contains_pointer() && bar.input(|i| i.pointer.secondary_clicked()));
     let id = item.id;
-    resp.context_menu(|ui| {
-        if ui.button(tl!("Remove from Quick Access Toolbar")).clicked() {
-            unpin_quick_access(editor, id);
-            ui.close();
-        }
-    });
+    egui::Popup::context_menu(&resp)
+        .open_memory(open_ctx.then_some(egui::SetOpenCommand::Bool(true)))
+        .show(|ui| {
+            if ui.button(tl!("Remove from Quick Access Toolbar")).clicked() {
+                unpin_quick_access(editor, id);
+                ui.close();
+            }
+        });
 }
 
 fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
+    let pinned_items = resolved_quick_access(editor);
+    let full = pinned_items.len() >= MAX_QUICK_ACCESS;
     for id in QUICK_ACCESS_DEFAULTS {
         let Some(item) = spec::find_item(id).filter(|item| item.can_pin_to_quick_access()) else {
             continue;
         };
-        let pinned = is_pinned_quick_access(editor, item.id);
-        let at_limit = !pinned && editor.ui.ribbon.quick_access.len() >= MAX_QUICK_ACCESS;
+        let pinned = pinned_items.iter().any(|p| p.id == item.id);
+        let at_limit = !pinned && full;
         let btn = egui::Button::new(tl!(item.label)).shortcut_text(if pinned { "✓" } else { "" });
         if ui
             .add_enabled(!at_limit, btn)
@@ -1490,13 +1538,9 @@ fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
             ui.close();
         }
     }
-    let extra_pinned: Vec<&'static Item> = editor
-        .ui
-        .ribbon
-        .quick_access
-        .iter()
-        .filter(|id| !QUICK_ACCESS_DEFAULTS.contains(&id.as_str()))
-        .filter_map(|id| spec::find_item(id).filter(|item| item.can_pin_to_quick_access()))
+    let extra_pinned: Vec<&'static Item> = pinned_items
+        .into_iter()
+        .filter(|item| !QUICK_ACCESS_DEFAULTS.contains(&item.id))
         .collect();
     if !extra_pinned.is_empty() {
         ui.separator();
@@ -1526,13 +1570,7 @@ fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
 /// left of the tab strip. Returns its right edge.
 fn quick_access(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) -> f32 {
     let top = ui.max_rect().min;
-    let pinned: Vec<&'static Item> = editor
-        .ui
-        .ribbon
-        .quick_access
-        .iter()
-        .filter_map(|id| spec::find_item(id).filter(|item| item.can_pin_to_quick_access()))
-        .collect();
+    let pinned = resolved_quick_access(editor);
     let button_count = 4 + pinned.len() + 1;
     let desired_w = (button_count as f32) * 28.0 + 10.0;
     let max_w = (ui.available_width() * 0.42).max(160.0);
@@ -2384,29 +2422,12 @@ fn control(
         &state,
     );
     let main = main.on_hover_text(&tip);
+    let arrow = arrow.map(|a| a.on_hover_text(&tip));
     if item.can_pin_to_quick_access() {
-        let id = item.id;
-        let pinned = is_pinned_quick_access(editor, id);
-        let at_limit = !pinned && editor.ui.ribbon.quick_access.len() >= MAX_QUICK_ACCESS;
-        main.context_menu(|ui| {
-            if pinned {
-                if ui.button(tl!("Remove from Quick Access Toolbar")).clicked() {
-                    unpin_quick_access(editor, id);
-                    ui.close();
-                }
-            } else {
-                let add_btn = ui
-                    .add_enabled(
-                        !at_limit,
-                        egui::Button::new(tl!("Add to Quick Access Toolbar")),
-                    )
-                    .on_disabled_hover_text(tl!("Quick Access Toolbar is full"));
-                if add_btn.clicked() {
-                    pin_quick_access(editor, id);
-                    ui.close();
-                }
-            }
-        });
+        attach_quick_access_context_menu(editor, ui, &main, item, enabled);
+        if let Some(arrow) = &arrow {
+            attach_quick_access_context_menu(editor, ui, arrow, item, enabled);
+        }
     }
     // These open their ▾ menu from the whole control.
     let menu_only = is_menu_only(item);
@@ -2431,12 +2452,10 @@ fn control(
         apply_text_change(editor, &crate::text_format::Change::Color(hex));
     }
     if let (Some(arrow), Action::Text(op)) = (&arrow, item.action) {
-        let arrow = arrow.clone().on_hover_text(&tip);
-        widgets::split_popup(&main, &arrow, op.main_opens() && enabled)
+        widgets::split_popup(&main, arrow, op.main_opens() && enabled)
             .show(|ui| text_menu(editor, ui, op));
-    } else if let Some(arrow) = arrow {
-        let arrow = arrow.on_hover_text(&tip);
-        widgets::split_popup(&main, &arrow, menu_only && enabled).show(|ui| {
+    } else if let Some(arrow) = &arrow {
+        widgets::split_popup(&main, arrow, menu_only && enabled).show(|ui| {
             menu(editor, ui, item, blocked, requests);
         });
     } else if let Action::Text(op) = item.action
@@ -2445,6 +2464,41 @@ fn control(
         // Font, size, colour, spacing: the control itself opens its list.
         widgets::split_popup(&main, &main, enabled).show(|ui| text_menu(editor, ui, op));
     }
+}
+
+fn attach_quick_access_context_menu(
+    editor: &mut Editor,
+    ui: &Ui,
+    resp: &egui::Response,
+    item: &'static Item,
+    enabled: bool,
+) {
+    let id = item.id;
+    let pinned = is_pinned_quick_access(editor, id);
+    let at_limit = !pinned && resolved_quick_access(editor).len() >= MAX_QUICK_ACCESS;
+    let open_ctx = resp.secondary_clicked()
+        || (!enabled && resp.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked()));
+    egui::Popup::context_menu(resp)
+        .open_memory(open_ctx.then_some(egui::SetOpenCommand::Bool(true)))
+        .show(|ui| {
+            if pinned {
+                if ui.button(tl!("Remove from Quick Access Toolbar")).clicked() {
+                    unpin_quick_access(editor, id);
+                    ui.close();
+                }
+            } else {
+                let add_btn = ui
+                    .add_enabled(
+                        !at_limit,
+                        egui::Button::new(tl!("Add to Quick Access Toolbar")),
+                    )
+                    .on_disabled_hover_text(tl!("Quick Access Toolbar is full"));
+                if add_btn.clicked() {
+                    pin_quick_access(editor, id);
+                    ui.close();
+                }
+            }
+        });
 }
 
 /// Whether a text toggle is on for the text the controls act on.

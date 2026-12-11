@@ -1226,9 +1226,10 @@ fn m90_t6_gallery_tiles_and_more_button_show_help_and_disabled_reason() {
 #[test]
 fn m90_t6_quick_access_add_run_remove_and_reset() {
     let mut h = harness_with_ribbon();
-    // 1. Right-click New Slide in the ribbon and click "Add to Quick Access Toolbar".
+    // 1. Right-click the visible "New Slide" label half of the LargeSplit button
+    //    and click "Add to Quick Access Toolbar".
     let new_slide_pos = h.find_text("New\nSlide").expect("New Slide");
-    h.right_click_at(egui::pos2(new_slide_pos.x, new_slide_pos.y - 26.0));
+    h.right_click_at(new_slide_pos);
     let add_pos = h
         .find_text("Add to Quick Access Toolbar")
         .expect("Add to Quick Access Toolbar menu item");
@@ -1321,14 +1322,28 @@ fn m90_t6_quick_access_ignores_unknown_and_non_pinnable_ids() {
     );
 
     let mut prefs = h.editor.layout_prefs();
-    prefs.quick_access = vec![
-        "no.such.item".to_owned(),
+    let mut hostile: Vec<String> = (0..15).map(|i| format!("no.such.item.{i}")).collect();
+    hostile.extend([
         "font.family".to_owned(),
         "design.themes".to_owned(),
         "publish.publish".to_owned(),
-    ];
+        "publish.publish".to_owned(),
+        "publish.publish".to_owned(),
+    ]);
+    prefs.quick_access = hostile;
     h.editor.set_layout_prefs(&prefs);
-    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.ribbon.quick_access,
+        vec!["publish.publish"],
+        "set_layout_prefs must sanitize, deduplicate, and ignore unknown/non-pinnable ids"
+    );
+    let startup_reqs = h.idle_frame();
+    assert!(
+        !startup_reqs
+            .iter()
+            .any(|r| matches!(r, crate::EditorRequest::SaveLayout(_))),
+        "sanitizing loaded prefs should not emit a spurious SaveLayout on startup, got {startup_reqs:?}"
+    );
 
     let qat_widgets: Vec<&str> = h
         .last_widgets
@@ -1336,14 +1351,227 @@ fn m90_t6_quick_access_ignores_unknown_and_non_pinnable_ids() {
         .filter(|w| w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0)
         .filter_map(|w| w.label.as_deref())
         .collect();
-    assert!(
-        qat_widgets.iter().any(|l| l.starts_with("Publish")),
-        "valid pinnable item Publish should draw in QAT, got {qat_widgets:?}"
+    let publish_count = qat_widgets
+        .iter()
+        .filter(|l| l.starts_with("Publish"))
+        .count();
+    assert_eq!(
+        publish_count, 1,
+        "duplicate publish.publish entries must draw only 1 Publish button on QAT, got {qat_widgets:?}"
     );
     assert!(
         !qat_widgets
             .iter()
             .any(|l| l.contains("Font") || l.contains("Themes")),
         "non-pinnable items must not draw in QAT, got {qat_widgets:?}"
+    );
+
+    // Pinning another valid item must succeed (not blocked as full by the 15 unknown ids).
+    let customize_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Customize Quick Access Toolbar"))
+        .map(|w| w.bounds.center())
+        .expect("Customize button in QAT");
+    h.click_at(customize_pos);
+    let toggle_new_slide = h
+        .find_text_last("New Slide")
+        .expect("New Slide toggle in Customize menu");
+    h.click_at(toggle_new_slide);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.ribbon.quick_access,
+        vec!["publish.publish", "slide.new"]
+    );
+}
+
+#[test]
+fn m90_t6_quick_access_disabled_button_can_be_removed_via_right_click() {
+    let mut h = harness_with_ribbon();
+    h.editor.selection.clear_objects();
+    let mut prefs = h.editor.layout_prefs();
+    prefs.quick_access = vec!["clipboard.copy".to_owned()];
+    h.editor.set_layout_prefs(&prefs);
+    h.idle_frame();
+
+    let copy_widget = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0
+                && w.label.as_deref().is_some_and(|l| l.starts_with("Copy"))
+        })
+        .expect("pinned Copy button in QAT");
+    assert!(
+        copy_widget.disabled,
+        "Copy QAT button should be disabled with nothing selected"
+    );
+    let copy_pos = copy_widget.bounds.center();
+
+    h.right_click_at(copy_pos);
+    let remove_pos = h
+        .find_text("Remove from Quick Access Toolbar")
+        .expect("right-clicking disabled QAT button should open Remove menu");
+    h.click_at(remove_pos);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.ribbon.quick_access.is_empty(),
+        "removing disabled QAT button should clear quick_access"
+    );
+}
+
+#[test]
+fn m90_t6_quick_access_respects_course_map_and_mode_tab_gating() {
+    let mut h = harness_with_ribbon();
+    let mut prefs = h.editor.layout_prefs();
+    prefs.quick_access = vec![
+        "insert.text_box".to_owned(),
+        "master.insert".to_owned(),
+        "feedback.close_view".to_owned(),
+        "slide.new".to_owned(),
+    ];
+    h.editor.set_layout_prefs(&prefs);
+    h.editor.ui.story_view = true;
+    h.idle_frame();
+
+    fn qat_button<'a>(h: &'a TestHarness, prefix: &str) -> &'a crate::test_harness::WidgetNode {
+        h.last_widgets
+            .iter()
+            .find(|w| {
+                w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0
+                    && w.label.as_deref().is_some_and(|l| l.starts_with(prefix))
+            })
+            .unwrap_or_else(|| panic!("QAT button starting with {prefix:?} not found"))
+    }
+
+    let text_box_w = qat_button(&h, "Text Box");
+    assert!(
+        text_box_w.disabled,
+        "Insert › Text Box must be disabled in Course Map"
+    );
+    let text_box_pos = text_box_w.bounds.center();
+    let master_w = qat_button(&h, "Insert Slide Master");
+    assert!(
+        master_w.disabled,
+        "Slide Master button must be disabled outside Master View"
+    );
+    let master_pos = master_w.bounds.center();
+    let feedback_w = qat_button(&h, "Close Feedback Layouts");
+    assert!(
+        feedback_w.disabled,
+        "Feedback Layouts button must be disabled outside Feedback Layouts view"
+    );
+    let feedback_pos = feedback_w.bounds.center();
+    let new_slide_w = qat_button(&h, "New Slide");
+    assert!(
+        !new_slide_w.disabled,
+        "New Slide should remain enabled in Course Map"
+    );
+
+    let text_box_tip = h.probe_tooltip(text_box_pos).unwrap_or_default();
+    assert!(
+        text_box_tip.contains("Open a slide first"),
+        "expected Course Map disabled reason, got {text_box_tip:?}"
+    );
+    let master_tip = h.probe_tooltip(master_pos).unwrap_or_default();
+    assert!(
+        master_tip.contains("Open Slide Master first"),
+        "expected Slide Master disabled reason, got {master_tip:?}"
+    );
+    let feedback_tip = h.probe_tooltip(feedback_pos).unwrap_or_default();
+    assert!(
+        feedback_tip.contains("Open Feedback Layouts first"),
+        "expected Feedback Layouts disabled reason, got {feedback_tip:?}"
+    );
+
+    let before = h.editor.session.course.clone();
+    h.click_at(text_box_pos);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.placement_tool.is_none(),
+        "clicking disabled Text Box QAT button must not arm placement_tool"
+    );
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn m90_t6_quick_access_text_split_click_does_not_both_mutate_and_open_popup() {
+    let mut h = harness_with_ribbon();
+    let slide_id = h.editor.selection.slide.clone();
+    let text_id = h
+        .editor
+        .session
+        .course
+        .slide(&slide_id)
+        .expect("current slide")
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+        .map(|o| o.id.clone())
+        .expect("hello course slide has a text object");
+    h.editor.selection.object = Some(text_id);
+    h.editor.selection.also.clear();
+
+    let mut prefs = h.editor.layout_prefs();
+    prefs.quick_access = vec![
+        "paragraph.bullets".to_owned(),
+        "paragraph.line_spacing".to_owned(),
+    ];
+    h.editor.set_layout_prefs(&prefs);
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .ribbon
+            .text
+            .as_ref()
+            .expect("text state active")
+            .list,
+        Some(coursecraft_course::ListKind::None)
+    );
+
+    let bullets_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0
+                && w.label.as_deref().is_some_and(|l| l.starts_with("Bullets"))
+        })
+        .map(|w| w.bounds.center())
+        .expect("Bullets QAT button");
+    h.click_at(bullets_pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor
+            .ui
+            .ribbon
+            .text
+            .as_ref()
+            .expect("text state after bullets")
+            .list,
+        Some(coursecraft_course::ListKind::Bullet),
+        "clicking Bullets on QAT should toggle bullets directly"
+    );
+    assert!(
+        !egui::Popup::is_any_open(&h.ctx),
+        "clicking Bullets on QAT must not also pop open a menu"
+    );
+
+    let line_spacing_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0
+                && w.label
+                    .as_deref()
+                    .is_some_and(|l| l.starts_with("Line Spacing"))
+        })
+        .map(|w| w.bounds.center())
+        .expect("Line Spacing QAT button");
+    h.click_at(line_spacing_pos);
+    h.idle_frame();
+    assert!(
+        egui::Popup::is_any_open(&h.ctx),
+        "menu-only text item Line Spacing should open its popup on QAT click"
     );
 }

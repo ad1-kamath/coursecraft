@@ -1042,7 +1042,7 @@ impl Editor {
     /// Apply the saved ribbon, docking and panel settings (app start).
     pub fn set_layout_prefs(&mut self, prefs: &dock::LayoutPrefs) {
         self.ui.ribbon.visible = prefs.ribbon;
-        self.ui.ribbon.quick_access = prefs.quick_access.clone();
+        self.ui.ribbon.quick_access = ribbon::sanitize_quick_access(&prefs.quick_access);
         self.ui.dock.enabled = prefs.docked;
         self.ui.dock.workspace = dock::load_workspace(prefs.workspace.as_ref());
         self.ui.dock.collapsed = prefs.collapsed.clone();

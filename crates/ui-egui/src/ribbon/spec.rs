@@ -4489,3 +4489,46 @@ pub fn all_items() -> impl Iterator<Item = &'static Item> {
 pub fn find_item(id: &str) -> Option<&'static Item> {
     all_items().find(|item| item.id == id)
 }
+
+fn tab_has_item(tab: &Tab, id: &str) -> bool {
+    tab.groups
+        .iter()
+        .chain(tab.map_groups.unwrap_or(&[]).iter())
+        .flat_map(|g| g.items.iter())
+        .any(|item| {
+            item.id == id
+                || matches!(item.menu, Menu::Items(entries) if entries.iter().any(|e| e.id == id))
+        })
+}
+
+/// Tab-level gating for a pinned Quick Access Toolbar item, matching `show_tab`
+/// and mode-only tabs (`MASTER_TAB` / `FEEDBACK_TAB`).
+#[must_use]
+pub fn quick_access_blocked(
+    id: &str,
+    story_view: bool,
+    master_view: bool,
+    feedback_layouts_view: bool,
+) -> Option<&'static str> {
+    let in_always_tab = TABS
+        .iter()
+        .any(|t| t.when == TabWhen::Always && tab_has_item(t, id));
+    let in_slide_open_tab = TABS
+        .iter()
+        .filter(|t| t.when == TabWhen::SlideOpen)
+        .chain(CONTEXT_TABS.iter().map(|c| &c.tab))
+        .any(|t| tab_has_item(t, id));
+    let in_master_tab = tab_has_item(&MASTER_TAB, id);
+    let in_feedback_tab = tab_has_item(&FEEDBACK_TAB, id);
+
+    if in_master_tab && !in_always_tab && !in_slide_open_tab && !in_feedback_tab {
+        return (!(master_view && !feedback_layouts_view)).then_some("Open Slide Master first");
+    }
+    if in_feedback_tab && !in_always_tab && !in_slide_open_tab && !in_master_tab {
+        return (!feedback_layouts_view).then_some("Open Feedback Layouts first");
+    }
+    if story_view && !master_view && in_slide_open_tab && !in_always_tab {
+        return Some("Open a slide first");
+    }
+    None
+}
