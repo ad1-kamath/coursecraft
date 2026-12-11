@@ -2678,12 +2678,13 @@ impl Editor {
         );
     }
 
-    /// Maximum import size allowed for a media file: the same 1 GiB a single
-    /// file may have inside a saved project, so nothing imported is refused at save.
-    pub const MAX_MEDIA_IMPORT_BYTES: usize = coursecraft_format::MAX_ENTRY_BYTES as usize;
+    /// Maximum import size allowed for a media file (512 MiB). A saved project allows
+    /// 1 GiB per file, but published eLearning should stay small, and the editor's video
+    /// preview reads files up to this size.
+    pub const MAX_MEDIA_IMPORT_BYTES: usize = 512 * 1024 * 1024;
 
     /// [`Self::MAX_MEDIA_IMPORT_BYTES`] as people read it in messages.
-    pub const MAX_MEDIA_IMPORT_LABEL: &'static str = "1 GiB";
+    pub const MAX_MEDIA_IMPORT_LABEL: &'static str = "512 MiB";
 
     /// Import an audio file into the editor's media library and arm placement or replace selected object.
     pub fn import_audio(&mut self, file_name: &str, bytes: &[u8]) -> Option<String> {

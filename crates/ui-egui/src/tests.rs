@@ -5960,11 +5960,9 @@ fn media_import_size_limit_rejected() {
 }
 
 #[test]
-fn media_import_limit_matches_the_saved_project_limit() {
-    assert_eq!(
-        Editor::MAX_MEDIA_IMPORT_BYTES as u64,
-        coursecraft_format::MAX_ENTRY_BYTES
-    );
+fn media_import_limit_fits_the_saved_project_and_the_video_preview() {
+    assert_eq!(Editor::MAX_MEDIA_IMPORT_BYTES, 512 * 1024 * 1024);
+    assert!(Editor::MAX_MEDIA_IMPORT_BYTES as u64 <= coursecraft_format::MAX_ENTRY_BYTES);
 }
 
 #[test]

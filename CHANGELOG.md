@@ -4,7 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-- Videos, sounds and pictures up to 1 GiB now import (the limit was 200 MiB), the same size a single file may have inside a saved project.
+- Videos, sounds and pictures up to 512 MiB now import (the limit was 200 MiB). A project could hold bigger files, but published eLearning should stay small.
 - Insert › Video, the media library and drag and drop also take `.mov` and `.m4v` videos. They are stored as `.mp4`, so the published course and the preview play them. The video inside must still be H.264, HEVC, VP9 or AV1; for the widest browser support use H.264.
 
 ## 0.11.0
