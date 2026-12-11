@@ -66,6 +66,20 @@ impl Item {
     pub const fn is_hidden(&self) -> bool {
         self.action.is_hidden()
     }
+
+    /// Whether this item can be pinned to the Quick Access Toolbar.
+    #[must_use]
+    pub const fn can_pin_to_quick_access(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Large
+                | Kind::LargeSplit
+                | Kind::Small
+                | Kind::SmallSplit
+                | Kind::Toggle
+                | Kind::ToggleSplit
+        ) && !matches!(self.action, Action::NotPlanned(_) | Action::NotYet(_))
+    }
 }
 
 /// How a control is drawn. Consecutive small kinds stack in columns of three.
@@ -4468,4 +4482,10 @@ pub fn all_items() -> impl Iterator<Item = &'static Item> {
         .flat_map(|t| t.groups.iter().chain(t.map_groups.unwrap_or(&[]).iter()))
         .flat_map(|g| g.items.iter())
         .flat_map(with_menu)
+}
+
+/// Look up a ribbon item by its stable id.
+#[must_use]
+pub fn find_item(id: &str) -> Option<&'static Item> {
+    all_items().find(|item| item.id == id)
 }

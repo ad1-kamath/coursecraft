@@ -78,6 +78,8 @@ pub struct RibbonState {
     pub last_font_color: Option<String>,
     /// The colour Highlight applies when its main part is clicked. Unset: yellow.
     pub last_highlight: Option<String>,
+    /// Pinned ribbon item ids on the Quick Access Toolbar.
+    pub quick_access: Vec<String>,
     /// What `text` was computed from; `None` forces a recompute.
     pub(crate) text_key: Option<TextStateKey>,
 }
@@ -138,6 +140,7 @@ impl Default for RibbonState {
             in_feedback_layouts: false,
             last_font_color: None,
             last_highlight: None,
+            quick_access: Vec::new(),
             text_key: None,
         }
     }
@@ -1389,11 +1392,151 @@ fn main_tabs(editor: &Editor) -> Vec<&'static Tab> {
     }
 }
 
-/// The quick access toolbar: Save, Undo, Redo, left of the tab strip.
-/// Returns its right edge.
+/// Maximum number of custom items a user can pin to the Quick Access Toolbar.
+const MAX_QUICK_ACCESS: usize = 12;
+
+/// Everyday ribbon item ids offered as quick toggles in Customize ▾.
+const QUICK_ACCESS_DEFAULTS: &[&str] = &[
+    "slide.new",
+    "publish.preview",
+    "publish.publish",
+    "publish.player",
+    "font.spelling",
+];
+
+fn is_pinned_quick_access(editor: &Editor, id: &str) -> bool {
+    editor.ui.ribbon.quick_access.iter().any(|p| p == id)
+}
+
+fn pin_quick_access(editor: &mut Editor, id: &str) {
+    if is_pinned_quick_access(editor, id)
+        || editor.ui.ribbon.quick_access.len() >= MAX_QUICK_ACCESS
+        || !spec::find_item(id).is_some_and(Item::can_pin_to_quick_access)
+    {
+        return;
+    }
+    editor.ui.ribbon.quick_access.push(id.to_owned());
+}
+
+fn unpin_quick_access(editor: &mut Editor, id: &str) {
+    editor.ui.ribbon.quick_access.retain(|p| p != id);
+}
+
+fn toggle_quick_access(editor: &mut Editor, id: &str) {
+    if is_pinned_quick_access(editor, id) {
+        unpin_quick_access(editor, id);
+    } else {
+        pin_quick_access(editor, id);
+    }
+}
+
+fn reset_quick_access(editor: &mut Editor) {
+    editor.ui.ribbon.quick_access.clear();
+}
+
+fn show_pinned_quick_access_button(
+    editor: &mut Editor,
+    bar: &mut Ui,
+    item: &'static Item,
+    requests: &mut Vec<EditorRequest>,
+) {
+    let state = availability(editor, item.action, None);
+    let enabled = state.is_ok();
+    let label = tl!(item.label);
+    let tip = tooltip(
+        bar.ctx(),
+        label,
+        shortcut_of(item.action),
+        help::effective_help(item),
+        &state,
+    );
+    let resp = crate::widgets::icon_button_enabled_reason(bar, item.icon, enabled, &tip, &tip);
+    let menu_only = is_menu_only(item);
+    if enabled && !menu_only && resp.clicked() {
+        run(editor, item.action, &resp, requests);
+    }
+    if menu_only {
+        widgets::split_popup(&resp, &resp, enabled).show(|ui| {
+            menu(editor, ui, item, None, requests);
+        });
+    } else if let Action::Text(op) = item.action
+        && op.has_menu()
+    {
+        widgets::split_popup(&resp, &resp, enabled).show(|ui| text_menu(editor, ui, op));
+    }
+    let id = item.id;
+    resp.context_menu(|ui| {
+        if ui.button(tl!("Remove from Quick Access Toolbar")).clicked() {
+            unpin_quick_access(editor, id);
+            ui.close();
+        }
+    });
+}
+
+fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
+    for id in QUICK_ACCESS_DEFAULTS {
+        let Some(item) = spec::find_item(id).filter(|item| item.can_pin_to_quick_access()) else {
+            continue;
+        };
+        let pinned = is_pinned_quick_access(editor, item.id);
+        let at_limit = !pinned && editor.ui.ribbon.quick_access.len() >= MAX_QUICK_ACCESS;
+        let btn = egui::Button::new(tl!(item.label)).shortcut_text(if pinned { "✓" } else { "" });
+        if ui
+            .add_enabled(!at_limit, btn)
+            .on_disabled_hover_text(tl!("Quick Access Toolbar is full"))
+            .clicked()
+        {
+            toggle_quick_access(editor, item.id);
+            ui.close();
+        }
+    }
+    let extra_pinned: Vec<&'static Item> = editor
+        .ui
+        .ribbon
+        .quick_access
+        .iter()
+        .filter(|id| !QUICK_ACCESS_DEFAULTS.contains(&id.as_str()))
+        .filter_map(|id| spec::find_item(id).filter(|item| item.can_pin_to_quick_access()))
+        .collect();
+    if !extra_pinned.is_empty() {
+        ui.separator();
+        for item in extra_pinned {
+            let btn = egui::Button::new(tl!(item.label)).shortcut_text("✓");
+            if ui.add(btn).clicked() {
+                unpin_quick_access(editor, item.id);
+                ui.close();
+            }
+        }
+    }
+    ui.separator();
+    let has_custom = !editor.ui.ribbon.quick_access.is_empty();
+    let reset_btn = ui
+        .add_enabled(
+            has_custom,
+            egui::Button::new(tl!("Reset Quick Access Toolbar")),
+        )
+        .on_disabled_hover_text(tl!("Quick Access Toolbar is already set to defaults"));
+    if reset_btn.clicked() {
+        reset_quick_access(editor);
+        ui.close();
+    }
+}
+
+/// The quick access toolbar: Save, Undo, Redo, Undo History, pinned items, and Customize ▾,
+/// left of the tab strip. Returns its right edge.
 fn quick_access(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) -> f32 {
     let top = ui.max_rect().min;
-    let rect = Rect::from_min_size(top, vec2(120.0, STRIP_H));
+    let pinned: Vec<&'static Item> = editor
+        .ui
+        .ribbon
+        .quick_access
+        .iter()
+        .filter_map(|id| spec::find_item(id).filter(|item| item.can_pin_to_quick_access()))
+        .collect();
+    let button_count = 4 + pinned.len() + 1;
+    let desired_w = (button_count as f32) * 28.0 + 10.0;
+    let max_w = (ui.available_width() * 0.42).max(160.0);
+    let rect = Rect::from_min_size(top, vec2(desired_w.min(max_w), STRIP_H));
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
@@ -1466,6 +1609,19 @@ fn quick_access(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorReque
     if crate::widgets::icon_button(&mut bar, Icon::ListBullets, tl!("Undo History…")).clicked() {
         editor.ui.show_history = true;
     }
+    for item in pinned {
+        if bar.available_width() < 56.0 {
+            break;
+        }
+        show_pinned_quick_access_button(editor, &mut bar, item, requests);
+    }
+    let customize_resp = crate::widgets::icon_button(
+        &mut bar,
+        Icon::CaretDown,
+        tl!("Customize Quick Access Toolbar"),
+    );
+    widgets::split_popup(&customize_resp, &customize_resp, true)
+        .show(|ui| show_customize_menu(editor, ui));
     let right = bar.min_rect().max.x + 6.0;
     ui.painter().line_segment(
         [
@@ -2075,6 +2231,46 @@ pub(crate) fn tooltip(
     }
 }
 
+fn is_menu_only(item: &Item) -> bool {
+    matches!(
+        item.action,
+        Action::Ui(
+            UiAction::Arrange
+                | UiAction::ApplyLayout
+                | UiAction::MorePanels
+                | UiAction::Shape
+                | UiAction::Caption
+                | UiAction::Question
+                | UiAction::Effect(spec::EffectOp::Options(_) | spec::EffectOp::PathOptions)
+                | UiAction::Context(
+                    spec::ContextOp::TableMargins
+                        | spec::ContextOp::QuestionFeedback
+                        | spec::ContextOp::QuestionResults
+                        | spec::ContextOp::QuestionScore
+                        | spec::ContextOp::QuestionAttempts
+                        | spec::ContextOp::SpotlightTargets
+                        | spec::ContextOp::SpotlightVeil
+                        | spec::ContextOp::SpotlightShape
+                        | spec::ContextOp::SpotlightEasing(_)
+                        | spec::ContextOp::PictureBrightness
+                        | spec::ContextOp::PictureContrast
+                        | spec::ContextOp::PictureRecolor
+                        | spec::ContextOp::PictureStyles
+                        | spec::ContextOp::PictureShape
+                        | spec::ContextOp::PictureBorder
+                        | spec::ContextOp::PictureEffects
+                        | spec::ContextOp::ChangeShape
+                        | spec::ContextOp::VideoShowMode
+                        | spec::ContextOp::MediaCompression
+                        | spec::ContextOp::ExportCaptions
+                )
+        )
+    ) || matches!(
+        item.menu,
+        Menu::Ui(UiMenu::ShapeEffects | UiMenu::ButtonBorder | UiMenu::SelectionGroup)
+    )
+}
+
 fn control(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -2188,44 +2384,32 @@ fn control(
         &state,
     );
     let main = main.on_hover_text(&tip);
+    if item.can_pin_to_quick_access() {
+        let id = item.id;
+        let pinned = is_pinned_quick_access(editor, id);
+        let at_limit = !pinned && editor.ui.ribbon.quick_access.len() >= MAX_QUICK_ACCESS;
+        main.context_menu(|ui| {
+            if pinned {
+                if ui.button(tl!("Remove from Quick Access Toolbar")).clicked() {
+                    unpin_quick_access(editor, id);
+                    ui.close();
+                }
+            } else {
+                let add_btn = ui
+                    .add_enabled(
+                        !at_limit,
+                        egui::Button::new(tl!("Add to Quick Access Toolbar")),
+                    )
+                    .on_disabled_hover_text(tl!("Quick Access Toolbar is full"));
+                if add_btn.clicked() {
+                    pin_quick_access(editor, id);
+                    ui.close();
+                }
+            }
+        });
+    }
     // These open their ▾ menu from the whole control.
-    let menu_only = matches!(
-        item.action,
-        Action::Ui(
-            UiAction::Arrange
-                | UiAction::ApplyLayout
-                | UiAction::MorePanels
-                | UiAction::Shape
-                | UiAction::Caption
-                | UiAction::Question
-                | UiAction::Effect(spec::EffectOp::Options(_) | spec::EffectOp::PathOptions)
-                | UiAction::Context(
-                    spec::ContextOp::TableMargins
-                        | spec::ContextOp::QuestionFeedback
-                        | spec::ContextOp::QuestionResults
-                        | spec::ContextOp::QuestionScore
-                        | spec::ContextOp::QuestionAttempts
-                        | spec::ContextOp::SpotlightTargets
-                        | spec::ContextOp::SpotlightVeil
-                        | spec::ContextOp::SpotlightShape
-                        | spec::ContextOp::SpotlightEasing(_)
-                        | spec::ContextOp::PictureBrightness
-                        | spec::ContextOp::PictureContrast
-                        | spec::ContextOp::PictureRecolor
-                        | spec::ContextOp::PictureStyles
-                        | spec::ContextOp::PictureShape
-                        | spec::ContextOp::PictureBorder
-                        | spec::ContextOp::PictureEffects
-                        | spec::ContextOp::ChangeShape
-                        | spec::ContextOp::VideoShowMode
-                        | spec::ContextOp::MediaCompression
-                        | spec::ContextOp::ExportCaptions
-                )
-        )
-    ) || matches!(
-        item.menu,
-        Menu::Ui(UiMenu::ShapeEffects | UiMenu::ButtonBorder | UiMenu::SelectionGroup)
-    );
+    let menu_only = is_menu_only(item);
     if enabled && !menu_only && (main.clicked() || main.double_clicked()) {
         // A double click reaches the Format Painter (it keeps it on); other
         // actions run once, on the first click.

@@ -329,6 +329,9 @@ pub struct Prefs {
     /// Which outer edges of the editor shell are collapsed to slim bars/rails.
     #[serde(default)]
     pub collapsed_panels: coursecraft_ui_egui::dock::CollapsedEdges,
+    /// Pinned ribbon item ids on the Quick Access Toolbar.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quick_access: Vec<String>,
 }
 
 fn default_language() -> String {
@@ -514,6 +517,7 @@ impl Default for Prefs {
             docked_panels: true,
             panel_layout: None,
             collapsed_panels: coursecraft_ui_egui::dock::CollapsedEdges::default(),
+            quick_access: Vec::new(),
             performance_mode: PerformanceModePref::default(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
@@ -534,6 +538,7 @@ impl Prefs {
             docked: self.docked_panels,
             workspace: self.panel_layout.clone(),
             collapsed: self.collapsed_panels.clone(),
+            quick_access: self.quick_access.clone(),
         }
     }
 
@@ -543,6 +548,7 @@ impl Prefs {
         self.docked_panels = layout.docked;
         self.panel_layout = layout.workspace;
         self.collapsed_panels = layout.collapsed;
+        self.quick_access = layout.quick_access;
     }
 }
 

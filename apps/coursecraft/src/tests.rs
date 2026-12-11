@@ -1918,6 +1918,37 @@ fn m90_t6_collapsed_edges_round_trip_in_prefs() {
 }
 
 #[test]
+fn m90_t6_quick_access_round_trips_in_prefs() {
+    let dir = scratch_dir("prefs-quick-access");
+    std::fs::write(dir.join("prefs.json"), "{\"recent\": []}").unwrap();
+    let legacy = load_prefs(&dir);
+    assert!(legacy.quick_access.is_empty());
+
+    let course = coursecraft_course::Course::from_json(include_str!(
+        "../../../examples/hello-course/course.json"
+    ))
+    .expect("hello course parses");
+    let mut editor = coursecraft_ui_egui::Editor::new(course.clone());
+    let mut layout = editor.layout_prefs();
+    layout.quick_access = vec!["slide.new".to_owned(), "publish.publish".to_owned()];
+    editor.set_layout_prefs(&layout);
+
+    let mut prefs = Prefs::default();
+    prefs.set_layout(editor.layout_prefs());
+    save_prefs(&dir, &prefs).expect("save prefs");
+
+    let back = load_prefs(&dir);
+    assert_eq!(back.quick_access, vec!["slide.new", "publish.publish"]);
+
+    let mut reopened = coursecraft_ui_egui::Editor::new(course);
+    reopened.set_layout_prefs(&back.layout());
+    assert_eq!(
+        reopened.ui.ribbon.quick_access,
+        vec!["slide.new", "publish.publish"]
+    );
+}
+
+#[test]
 fn m31_19_web_unsaved_clean_runs_immediately_and_dirty_queues_pending() {
     use crate::web_state::{WebPendingAction, WebUnsavedState};
     use coursecraft_ui_egui::{ExampleId, TemplateId};

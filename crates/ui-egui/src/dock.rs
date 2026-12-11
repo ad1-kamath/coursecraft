@@ -386,6 +386,8 @@ pub struct LayoutPrefs {
     pub workspace: Option<serde_json::Value>,
     /// Which outer edges are collapsed to slim bars/rails.
     pub collapsed: CollapsedEdges,
+    /// Pinned ribbon item ids on the Quick Access Toolbar (empty = built-in defaults only).
+    pub quick_access: Vec<String>,
 }
 
 impl Default for LayoutPrefs {
@@ -395,6 +397,7 @@ impl Default for LayoutPrefs {
             docked: true,
             workspace: None,
             collapsed: CollapsedEdges::default(),
+            quick_access: Vec::new(),
         }
     }
 }

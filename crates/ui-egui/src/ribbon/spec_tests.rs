@@ -1222,3 +1222,128 @@ fn m90_t6_gallery_tiles_and_more_button_show_help_and_disabled_reason() {
         "disabled gallery ▾ tooltip should include disabled reason, got {all_entrance_tip:?}"
     );
 }
+
+#[test]
+fn m90_t6_quick_access_add_run_remove_and_reset() {
+    let mut h = harness_with_ribbon();
+    // 1. Right-click New Slide in the ribbon and click "Add to Quick Access Toolbar".
+    let new_slide_pos = h.find_text("New\nSlide").expect("New Slide");
+    h.right_click_at(egui::pos2(new_slide_pos.x, new_slide_pos.y - 26.0));
+    let add_pos = h
+        .find_text("Add to Quick Access Toolbar")
+        .expect("Add to Quick Access Toolbar menu item");
+    let reqs = h.click_at_requests(add_pos);
+    assert_eq!(h.editor.ui.ribbon.quick_access, vec!["slide.new"]);
+    assert!(
+        reqs.iter()
+            .any(|r| matches!(r, crate::EditorRequest::SaveLayout(p) if p.quick_access == vec!["slide.new".to_owned()])),
+        "pinning should emit SaveLayout, got {reqs:?}"
+    );
+
+    // 2. Click the pinned New Slide button in the QAT (top strip) and verify it adds a slide.
+    h.idle_frame();
+    let before_slides = h.editor.session.course.slides().count();
+    let qat_new_slide = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0
+                && w.label
+                    .as_deref()
+                    .is_some_and(|l| l.starts_with("New Slide"))
+        })
+        .map(|w| w.bounds.center())
+        .expect("New Slide button in QAT");
+    h.click_at(qat_new_slide);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.slides().count(),
+        before_slides + 1,
+        "clicking pinned QAT button should run New Slide"
+    );
+
+    // 3. Right-click the pinned QAT button and remove it.
+    h.right_click_at(qat_new_slide);
+    let remove_pos = h
+        .find_text("Remove from Quick Access Toolbar")
+        .expect("Remove from Quick Access Toolbar menu item");
+    h.click_at(remove_pos);
+    h.idle_frame();
+    assert!(h.editor.ui.ribbon.quick_access.is_empty());
+
+    // 4. Pin via Customize ▾, then Reset Quick Access Toolbar and verify SaveLayout.
+    let customize_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Customize Quick Access Toolbar"))
+        .map(|w| w.bounds.center())
+        .expect("Customize button in QAT");
+    h.click_at(customize_pos);
+    let toggle_publish = h
+        .find_text_last("Publish")
+        .expect("Publish toggle in Customize menu");
+    h.click_at(toggle_publish);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.ribbon.quick_access, vec!["publish.publish"]);
+
+    let customize_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Customize Quick Access Toolbar"))
+        .map(|w| w.bounds.center())
+        .expect("Customize button in QAT after pin");
+    h.click_at(customize_pos);
+    let reset_pos = h
+        .find_text("Reset Quick Access Toolbar")
+        .expect("Reset Quick Access Toolbar item");
+    let reset_reqs = h.click_at_requests(reset_pos);
+    assert!(h.editor.ui.ribbon.quick_access.is_empty());
+    assert!(
+        reset_reqs
+            .iter()
+            .any(|r| matches!(r, crate::EditorRequest::SaveLayout(p) if p.quick_access.is_empty())),
+        "Reset should emit SaveLayout with empty quick_access, got {reset_reqs:?}"
+    );
+}
+
+#[test]
+fn m90_t6_quick_access_ignores_unknown_and_non_pinnable_ids() {
+    let mut h = harness_with_ribbon();
+    assert!(
+        !spec::find_item("font.family")
+            .expect("font.family exists")
+            .can_pin_to_quick_access()
+    );
+    assert!(
+        !spec::find_item("design.themes")
+            .expect("design.themes exists")
+            .can_pin_to_quick_access()
+    );
+
+    let mut prefs = h.editor.layout_prefs();
+    prefs.quick_access = vec![
+        "no.such.item".to_owned(),
+        "font.family".to_owned(),
+        "design.themes".to_owned(),
+        "publish.publish".to_owned(),
+    ];
+    h.editor.set_layout_prefs(&prefs);
+    h.idle_frame();
+
+    let qat_widgets: Vec<&str> = h
+        .last_widgets
+        .iter()
+        .filter(|w| w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0)
+        .filter_map(|w| w.label.as_deref())
+        .collect();
+    assert!(
+        qat_widgets.iter().any(|l| l.starts_with("Publish")),
+        "valid pinnable item Publish should draw in QAT, got {qat_widgets:?}"
+    );
+    assert!(
+        !qat_widgets
+            .iter()
+            .any(|l| l.contains("Font") || l.contains("Themes")),
+        "non-pinnable items must not draw in QAT, got {qat_widgets:?}"
+    );
+}

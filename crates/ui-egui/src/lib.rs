@@ -699,6 +699,7 @@ pub struct Editor {
         bool,
         dock::CollapsedEdges,
         craft_ui::docking::Workspace<dock::Panel>,
+        Vec<String>,
     ),
     /// User-selected editor performance mode (`Auto` / `Standard` / `Lite`).
     pub performance_mode: coursecraft_render::PerformanceMode,
@@ -873,6 +874,7 @@ impl Editor {
                 true,
                 dock::CollapsedEdges::default(),
                 craft_ui::docking::Workspace::new(dock::default_layout()),
+                Vec::new(),
             ),
             performance_mode: coursecraft_render::PerformanceMode::Auto,
             low_memory_device: false,
@@ -1040,6 +1042,7 @@ impl Editor {
     /// Apply the saved ribbon, docking and panel settings (app start).
     pub fn set_layout_prefs(&mut self, prefs: &dock::LayoutPrefs) {
         self.ui.ribbon.visible = prefs.ribbon;
+        self.ui.ribbon.quick_access = prefs.quick_access.clone();
         self.ui.dock.enabled = prefs.docked;
         self.ui.dock.workspace = dock::load_workspace(prefs.workspace.as_ref());
         self.ui.dock.collapsed = prefs.collapsed.clone();
@@ -1049,6 +1052,7 @@ impl Editor {
             prefs.docked,
             self.ui.dock.collapsed.clone(),
             self.ui.dock.workspace.clone(),
+            self.ui.ribbon.quick_access.clone(),
         );
     }
 
@@ -1060,6 +1064,7 @@ impl Editor {
             docked: self.ui.dock.enabled,
             workspace: serde_json::to_value(&self.ui.dock.workspace).ok(),
             collapsed: self.ui.dock.collapsed.clone(),
+            quick_access: self.ui.ribbon.quick_access.clone(),
         }
     }
 
@@ -1070,18 +1075,20 @@ impl Editor {
             self.ui.dock.enabled,
             &self.ui.dock.collapsed,
             &self.ui.dock.workspace,
+            &self.ui.ribbon.quick_access,
         );
-        if (now.0, now.1, now.2, now.3)
+        if (now.0, now.1, now.2, now.3, now.4)
             == (
                 self.saved_layout.0,
                 self.saved_layout.1,
                 &self.saved_layout.2,
                 &self.saved_layout.3,
+                &self.saved_layout.4,
             )
         {
             return None;
         }
-        self.saved_layout = (now.0, now.1, now.2.clone(), now.3.clone());
+        self.saved_layout = (now.0, now.1, now.2.clone(), now.3.clone(), now.4.clone());
         Some(self.layout_prefs())
     }
 

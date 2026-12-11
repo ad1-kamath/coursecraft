@@ -17,7 +17,7 @@ Top to bottom:
 
 | Element | CourseCraft today | Status | Work |
 |---|---|---|---|
-| QAT: Save, Undo, Redo, Customize ▾ | Save, Undo, Redo, Undo History left of the ribbon tab strip (`ribbon/mod.rs`) | 🟡 | Customize: right-click a ribbon button → Add to QAT (as DeckCraft); move into the title bar |
+| QAT: Save, Undo, Redo, Customize ▾ | Save, Undo, Redo, Undo History, pinned ribbon buttons, and Customize ▾ left of the ribbon tab strip (`ribbon/mod.rs`): right-click ribbon buttons to Add/Remove, right-click QAT buttons to Remove, Customize ▾ menu with Reset, persisted in prefs | ✅ | |
 | Title `name* - App` | window title | 🟡 | add the `*` |
 | Menu bar | drawn only when Preferences › Interface › Ribbon is off; with the ribbon, File is the File page and every other item has a ribbon home (ribbon.md › Where the menu bar went) | — | delete the code with the flat toolbar (step 4) |
 | Flat toolbar | `toolbar.rs`, drawn only when Preferences › Interface › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; Format, Animate, Slide and Course are dock panels (a tab row in the fixed Inspector when docking is off); delete the code with the menu bar (step 4) |

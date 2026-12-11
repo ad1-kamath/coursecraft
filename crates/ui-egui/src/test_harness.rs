@@ -86,6 +86,7 @@ impl TestHarness {
             docked: false,
             workspace: None,
             collapsed: crate::dock::CollapsedEdges::default(),
+            quick_access: Vec::new(),
         });
         editor.set_theme_pref(match mode {
             coursecraft_render::ThemeMode::Dark => coursecraft_render::ThemePref::Dark,
