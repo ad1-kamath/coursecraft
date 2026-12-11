@@ -13,8 +13,8 @@ use coursecraft_course::{Action, Course, ObjectKind, Slide, SlideTarget};
 use coursecraft_logic::{Effect, Input, MediaOp, Player};
 use coursecraft_playback::{MediaKind, VideoFrame};
 use coursecraft_render::{
-    MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, MediaFetch, MediaSource, find_media_target,
-    render_player_rgba,
+    MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, MediaFetch, MediaSource, OffscreenRenderer,
+    find_media_target,
 };
 use coursecraft_video::VideoFile;
 use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
@@ -360,6 +360,7 @@ pub(crate) struct Exporter<'a> {
     pub(crate) player: Player<'a>,
     mixer: AudioMixer,
     video: VideoPlayback,
+    renderer: OffscreenRenderer,
     pub(crate) warnings: Vec<String>,
     skipped_questions: Vec<String>,
     slide_end_t: Option<u64>,
@@ -381,6 +382,7 @@ impl<'a> Exporter<'a> {
             player,
             mixer: AudioMixer::new(),
             video: VideoPlayback::new(width),
+            renderer: OffscreenRenderer::new(),
             warnings: Vec::new(),
             skipped_questions: Vec::new(),
             slide_end_t: None,
@@ -479,9 +481,11 @@ impl<'a> Exporter<'a> {
             video_frames: self.video.frames(),
         };
         let time = t as f64 / 1000.0;
-        let image = render_player_rgba(&self.player, width, &[], &source, Some(time))
+        let image = self
+            .renderer
+            .render_player(&self.player, width, &[], &source, Some(time))
             .map_err(|error| ExportError::Render(error.to_string()))?;
-        writer.write_frame(even_rows(&image), t).map_err(encoder)
+        writer.write_frame(even_rows(image), t).map_err(encoder)
     }
 
     /// Press Next once the slide's base clock ended and the tail passed.
@@ -705,12 +709,21 @@ impl VideoPlayback {
             let ms = state.current_ms(t);
             match state.file.frame_at(ms) {
                 Ok(Some(frame)) => {
-                    let frame = Arc::new(VideoFrame {
-                        pts_ms: frame.pts_ms,
-                        width: frame.width,
-                        height: frame.height,
-                        rgba: frame.rgba,
-                    });
+                    let frame = match &state.last {
+                        Some(prev)
+                            if prev.pts_ms == frame.pts_ms
+                                && prev.width == frame.width
+                                && prev.height == frame.height =>
+                        {
+                            Arc::clone(prev)
+                        }
+                        _ => Arc::new(VideoFrame {
+                            pts_ms: frame.pts_ms,
+                            width: frame.width,
+                            height: frame.height,
+                            rgba: frame.rgba,
+                        }),
+                    };
                     self.frames.insert(object.clone(), Arc::clone(&frame));
                     state.last = Some(frame);
                 }

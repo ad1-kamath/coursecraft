@@ -298,7 +298,7 @@ Measured on Apple M5 (10 cores, macOS arm64), release build, 2026-12-11. Run all
 
 | Benchmark | Before | After | Notes |
 |---|---|---|---|
-| MP4 export with video slide (`mp4_export_video_slide`) | 940.7 ms | — | 640px, 24 fps, 2 slides (96 frames), `intro.mp4` |
+| MP4 export with video slide (`mp4_export_video_slide`) | 940.7 ms | 362.4 ms | 640px, 24 fps, 2 slides (96 frames), `intro.mp4` |
 | Large project first save (`large_project_save_first`) | 61.3 ms | — | 40 slides, 40 × 1 MiB generated blobs (40 MiB) |
 | Large project open (`large_project_open`) | 10.7 ms | — | `open_ccraft_file` on the 40 MiB `.ccraft` |
 | Large project repeat save (`large_project_save_median`) | 43.3 ms | — | Median of 3 `.ccraft` saves (40 MiB) |

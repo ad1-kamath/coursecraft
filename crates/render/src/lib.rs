@@ -192,9 +192,9 @@ pub use media_driver::{
     find_media_target, slide_has_captions,
 };
 pub use offscreen::{
-    DEFAULT_RENDER_WIDTH, MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, RenderError, RenderMode,
-    RenderOptions, RgbaImage, decode_png, encode_png, render_player_rgba, render_slide_rgba,
-    render_ui,
+    DEFAULT_RENDER_WIDTH, MAX_RENDER_WIDTH, MIN_RENDER_WIDTH, OffscreenRenderer, RenderError,
+    RenderMode, RenderOptions, RgbaImage, decode_png, encode_png, render_player_rgba,
+    render_slide_rgba, render_ui,
 };
 pub use paint::{
     DEFAULT_BACKGROUND_COLOR, DEFAULT_SHAPE_MESH_CACHE_MAX, Highlight, clear_shape_mesh_cache,

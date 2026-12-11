@@ -452,16 +452,7 @@ fn render_ui_at(
             ui(ctx);
         });
 
-        for (id, deltas) in &output.textures_delta.set {
-            for delta in deltas {
-                apply_image_delta(&mut textures, *id, delta);
-            }
-            if let Some(meta) = ctx.tex_manager().read().meta(*id)
-                && let Some(texture) = textures.get_mut(id)
-            {
-                texture.repeat = meta.options.wrap_mode != egui::TextureWrapMode::ClampToEdge;
-            }
-        }
+        apply_texture_deltas(&ctx, &mut textures, &output.textures_delta);
         for id in &output.textures_delta.free {
             textures.remove(id);
         }
@@ -479,7 +470,42 @@ fn render_ui_at(
         RenderError::Other("egui context failed to produce frame output".to_string())
     })?;
 
-    let primitives = ctx.tessellate(full_output.shapes, ppp);
+    Ok(rasterise_shapes(
+        &ctx,
+        full_output.shapes,
+        &textures,
+        width,
+        height,
+        ppp,
+    ))
+}
+
+fn apply_texture_deltas(
+    ctx: &egui::Context,
+    textures: &mut HashMap<TextureId, StoredTexture>,
+    textures_delta: &egui::TexturesDelta,
+) {
+    for (id, deltas) in &textures_delta.set {
+        for delta in deltas {
+            apply_image_delta(textures, *id, delta);
+        }
+        if let Some(meta) = ctx.tex_manager().read().meta(*id)
+            && let Some(texture) = textures.get_mut(id)
+        {
+            texture.repeat = meta.options.wrap_mode != egui::TextureWrapMode::ClampToEdge;
+        }
+    }
+}
+
+fn rasterise_shapes(
+    ctx: &egui::Context,
+    shapes: Vec<egui::epaint::ClippedShape>,
+    textures: &HashMap<TextureId, StoredTexture>,
+    width: u32,
+    height: u32,
+    ppp: f32,
+) -> RgbaImage {
+    let primitives = ctx.tessellate(shapes, ppp);
 
     let target_w = (width as f32 * ppp).round() as u32;
     let target_h = (height as f32 * ppp).round() as u32;
@@ -569,11 +595,249 @@ fn render_ui_at(
         }
     }
 
-    Ok(RgbaImage {
+    RgbaImage {
         width: target_w,
         height: target_h,
         pixels,
-    })
+    }
+}
+
+fn apply_still_item_fixups(slide: &Slide, items: &mut [crate::compose::DrawItem]) {
+    for item in items {
+        if let crate::compose::Visual::Marker { pulse, .. } = &mut item.visual {
+            // Offscreen renders are a single still frame: no pulse ring.
+            *pulse = false;
+        }
+        // Offscreen renders show a timer at its full duration, even in
+        // player mode where the runtime may have counted down.
+        if let crate::compose::Visual::Timer { runs, .. } = &mut item.visual
+            && let crate::compose::Hit::Object(id) = &item.hit
+            && let Some((object, _)) = slide.object(id)
+            && let coursecraft_course::ObjectKind::Timer {
+                duration_ms,
+                format,
+                ..
+            } = object.kind
+            && let Some(first) = runs.first_mut()
+        {
+            first.text = coursecraft_course::format_timer_text(duration_ms, format);
+        }
+    }
+}
+
+type VideoFrameKey = (String, Option<(usize, u32, u32)>);
+
+#[derive(PartialEq)]
+struct FrameCacheKey {
+    width: u32,
+    height: u32,
+    slide_size: (u32, u32),
+    background: coursecraft_course::Color,
+    theme: coursecraft_course::Theme,
+    items: Vec<crate::compose::DrawItem>,
+    video_frames: Vec<VideoFrameKey>,
+}
+
+/// Persistent offscreen CPU slide renderer.
+///
+/// Keeps one `egui::Context`, installed fonts, `MediaCache`, and uploaded
+/// textures alive across frames, and returns the cached [`RgbaImage`] when
+/// the composed frame and visible video frames are unchanged.
+pub struct OffscreenRenderer {
+    ctx: egui::Context,
+    course_fonts_installed: bool,
+    media_cache: MediaCache,
+    textures: HashMap<TextureId, StoredTexture>,
+    warmed: bool,
+    last_key: Option<FrameCacheKey>,
+    last_image: Option<RgbaImage>,
+}
+
+impl Default for OffscreenRenderer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OffscreenRenderer {
+    /// Create a persistent offscreen renderer with base fonts installed.
+    #[must_use]
+    pub fn new() -> Self {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(1.0);
+        install_fonts(&ctx);
+        Self {
+            ctx,
+            course_fonts_installed: false,
+            media_cache: MediaCache::new(),
+            textures: HashMap::new(),
+            warmed: false,
+            last_key: None,
+            last_image: None,
+        }
+    }
+
+    /// Render a live player's current slide to an RGBA image, reusing cached
+    /// context, fonts, textures, and unchanged frames across calls.
+    ///
+    /// # Errors
+    /// Returns [`RenderError::SlideNotFound`] if the player has no current slide,
+    /// [`RenderError::InvalidDimensions`] if slide or target dimensions are
+    /// non-positive, or [`RenderError::Other`] if egui produces no frame output.
+    pub fn render_player(
+        &mut self,
+        player: &Player<'_>,
+        width: u32,
+        overlay: &[crate::compose::DrawItem],
+        source: &dyn MediaSource,
+        time: Option<f64>,
+    ) -> Result<&RgbaImage, RenderError> {
+        let course = player.course();
+        let slide = player.current_slide().ok_or_else(|| {
+            RenderError::SlideNotFound(format!("slide index {}", player.state().slide))
+        })?;
+
+        let slide_w = course.slide_size.w as f32;
+        let slide_h = course.slide_size.h as f32;
+        if slide_w <= 0.0 || slide_h <= 0.0 || !slide_w.is_finite() || !slide_h.is_finite() {
+            return Err(RenderError::InvalidDimensions(format!(
+                "invalid course slide dimensions: {slide_w}x{slide_h}"
+            )));
+        }
+
+        let width = width.clamp(MIN_RENDER_WIDTH, MAX_RENDER_WIDTH);
+        let height = ((width as f32 * slide_h / slide_w).round() as u32)
+            .clamp(MIN_RENDER_WIDTH, MAX_RENDER_WIDTH);
+
+        let screen_rect = Rect::from_min_size(Pos2::ZERO, vec2(width as f32, height as f32));
+        let transform = SlideTransform::fit(screen_rect, course.slide_size).ok_or_else(|| {
+            RenderError::InvalidDimensions(format!("cannot fit slide in {width}x{height}"))
+        })?;
+
+        let mut items = compose_with_layers(player, None);
+        if !overlay.is_empty() {
+            items.extend(overlay.iter().cloned());
+        }
+        apply_still_item_fixups(slide, &mut items);
+
+        let mut video_frames = Vec::new();
+        for item in &items {
+            if let crate::compose::Visual::Video {
+                new_window: false, ..
+            } = &item.visual
+                && let crate::compose::Hit::Object(object_id) = &item.hit
+            {
+                let frame_key = source
+                    .video_frame(object_id)
+                    .map(|f| (std::sync::Arc::as_ptr(&f) as usize, f.width, f.height));
+                video_frames.push((object_id.clone(), frame_key));
+            }
+        }
+
+        let key = FrameCacheKey {
+            width,
+            height,
+            slide_size: (course.slide_size.w, course.slide_size.h),
+            background: course.slide_background(slide).clone(),
+            theme: course.theme.clone(),
+            items,
+            video_frames,
+        };
+
+        let cache_hit = self.last_key.as_ref() == Some(&key) && self.last_image.is_some();
+        if !cache_hit {
+            let image = self.render_uncached(
+                course,
+                slide,
+                width,
+                height,
+                screen_rect,
+                &transform,
+                &key.items,
+                source,
+                time,
+            )?;
+            self.last_key = Some(key);
+            self.last_image = Some(image);
+        }
+
+        self.last_image
+            .as_ref()
+            .ok_or_else(|| RenderError::Other("missing cached offscreen image".to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_uncached(
+        &mut self,
+        course: &Course,
+        slide: &Slide,
+        width: u32,
+        height: u32,
+        screen_rect: Rect,
+        transform: &SlideTransform,
+        items: &[crate::compose::DrawItem],
+        source: &dyn MediaSource,
+        time: Option<f64>,
+    ) -> Result<RgbaImage, RenderError> {
+        if !self.course_fonts_installed {
+            install_course_fonts(&self.ctx, course, source);
+            self.course_fonts_installed = true;
+        }
+        self.media_cache.begin_frame();
+
+        let mut raw_input = egui::RawInput {
+            screen_rect: Some(screen_rect),
+            time: Some(0.0),
+            predicted_dt: 1.0 / 60.0,
+            max_texture_side: Some(8192),
+            ..Default::default()
+        };
+
+        let mut free_ids = Vec::new();
+        let mut last_shapes = None;
+
+        for frame in 0..6 {
+            raw_input.time = Some(match time {
+                Some(seconds) if seconds.is_finite() => seconds,
+                Some(_) => 0.0,
+                None => frame as f64 * 0.1,
+            });
+            let mut output = self.ctx.run_pass(raw_input.clone(), |ctx| {
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                paint(
+                    &painter,
+                    transform,
+                    items,
+                    Highlight::default(),
+                    Some((&mut self.media_cache, source)),
+                    Some(&course.theme),
+                    Some(course.slide_background(slide)),
+                );
+            });
+
+            apply_texture_deltas(&self.ctx, &mut self.textures, &output.textures_delta);
+            free_ids.extend(output.textures_delta.free.iter().copied());
+
+            let is_stable = (self.warmed || frame > 0)
+                && output.textures_delta.set.is_empty()
+                && !crate::font::fonts_pending_apply(&self.ctx);
+            output.textures_delta.clear();
+            last_shapes = Some(output.shapes);
+            if is_stable {
+                self.warmed = true;
+                break;
+            }
+        }
+
+        let shapes = last_shapes.ok_or_else(|| {
+            RenderError::Other("egui context failed to produce frame output".to_string())
+        })?;
+        let image = rasterise_shapes(&self.ctx, shapes, &self.textures, width, height, 1.0);
+        for id in free_ids {
+            self.textures.remove(&id);
+        }
+        Ok(image)
+    }
 }
 
 /// Render a slide to an in-memory RGBA pixel buffer using the CPU rasteriser.
@@ -729,26 +993,7 @@ pub(crate) fn render_items_rgba(
     })?;
 
     let mut media_cache = MediaCache::new();
-    for item in &mut items {
-        if let crate::compose::Visual::Marker { pulse, .. } = &mut item.visual {
-            // Offscreen renders are a single still frame: no pulse ring.
-            *pulse = false;
-        }
-        // Offscreen renders show a timer at its full duration, even in
-        // player mode where the runtime may have counted down.
-        if let crate::compose::Visual::Timer { runs, .. } = &mut item.visual
-            && let crate::compose::Hit::Object(id) = &item.hit
-            && let Some((object, _)) = slide.object(id)
-            && let coursecraft_course::ObjectKind::Timer {
-                duration_ms,
-                format,
-                ..
-            } = object.kind
-            && let Some(first) = runs.first_mut()
-        {
-            first.text = coursecraft_course::format_timer_text(duration_ms, format);
-        }
-    }
+    apply_still_item_fixups(slide, &mut items);
     render_ui_at(
         width,
         height,
@@ -1221,5 +1466,159 @@ mod tests {
             "modal-box should be drawn"
         );
         assert!(!has_obj(&modal_items, "fb-box"), "fb-box must not be drawn");
+    }
+
+    #[test]
+    fn m90_t1_persistent_renderer_matches_fresh_render_byte_for_byte() {
+        use coursecraft_playback::VideoFrame;
+        use std::sync::{Arc, Mutex};
+
+        struct MockVideoMedia {
+            frame: Mutex<Option<Arc<VideoFrame>>>,
+        }
+
+        impl MediaSource for MockVideoMedia {
+            fn get(&self, _src: &str) -> crate::media::MediaFetch {
+                crate::media::MediaFetch::Missing
+            }
+
+            fn video_frame(&self, object: &str) -> Option<Arc<VideoFrame>> {
+                if object == "vid1" {
+                    self.frame.lock().expect("lock").clone()
+                } else {
+                    None
+                }
+            }
+        }
+
+        let course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "m90-persistent-test",
+            "title": "Persistent Renderer Test",
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Static & Animated",
+                        "duration_ms": 2000,
+                        "objects": [
+                            {
+                                "id": "txt1",
+                                "name": "Title",
+                                "kind": {"type": "text", "text": "Hello CourseCraft"},
+                                "frame": {"x": 80, "y": 60, "w": 600, "h": 80}
+                            },
+                            {
+                                "id": "shp1",
+                                "name": "Animated Box",
+                                "kind": {"type": "shape", "shape": "rectangle", "fill": "#2563EB"},
+                                "frame": {"x": 80, "y": 180, "w": 300, "h": 180},
+                                "entrance": {"effect": {"type": "fade"}, "duration_ms": 500}
+                            }
+                        ]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Video Slide",
+                        "duration_ms": 2000,
+                        "objects": [
+                            {
+                                "id": "vid1",
+                                "name": "Video",
+                                "kind": {"type": "video", "src": "clip.mp4", "autoplay": true},
+                                "frame": {"x": 80, "y": 80, "w": 320, "h": 180}
+                            }
+                        ]
+                    }
+                ]
+            }]
+        }"##,
+        )
+        .expect("valid course");
+
+        let make_video_frame = |pts_ms: u64, r: u8, g: u8, b: u8| {
+            let w = 16u32;
+            let h = 12u32;
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for _ in 0..(w * h) {
+                rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+            Arc::new(VideoFrame {
+                pts_ms,
+                width: w,
+                height: h,
+                rgba,
+            })
+        };
+
+        let media = MockVideoMedia {
+            frame: Mutex::new(None),
+        };
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+
+        let mut renderer = OffscreenRenderer::new();
+        let width = 320;
+
+        // 1. Slide 1 during entrance animation (t = 0.0, 0.25, 0.6).
+        for (tick_ms, time_s) in [(0u32, 0.0f64), (250, 0.25), (350, 0.6)] {
+            if tick_ms > 0 {
+                player.handle(&Input::Tick { ms: tick_ms });
+            }
+            let persistent = renderer
+                .render_player(&player, width, &[], &media, Some(time_s))
+                .expect("persistent render");
+            let fresh = render_player_rgba(&player, width, &[], &media, Some(time_s))
+                .expect("fresh render");
+            assert_eq!(persistent.width, fresh.width);
+            assert_eq!(persistent.height, fresh.height);
+            assert_eq!(persistent.pixels, fresh.pixels);
+        }
+
+        // 2. Unchanged second frame on slide 1 hits the cache and matches byte-for-byte.
+        let cached_ptr = {
+            let first = renderer
+                .render_player(&player, width, &[], &media, Some(0.6))
+                .expect("cached render");
+            first.pixels.as_ptr()
+        };
+        let second = renderer
+            .render_player(&player, width, &[], &media, Some(0.6))
+            .expect("second cached render");
+        assert_eq!(
+            second.pixels.as_ptr(),
+            cached_ptr,
+            "unchanged frame should reuse cached RgbaImage"
+        );
+        let fresh_static =
+            render_player_rgba(&player, width, &[], &media, Some(0.6)).expect("fresh static");
+        assert_eq!(second.pixels, fresh_static.pixels);
+
+        // 3. Jump to video slide and change the video frame across calls.
+        player.handle(&Input::Next);
+        *media.frame.lock().expect("lock") = Some(make_video_frame(0, 220, 40, 40));
+        let v1_persistent = renderer
+            .render_player(&player, width, &[], &media, Some(1.0))
+            .expect("v1")
+            .clone();
+        let v1_fresh =
+            render_player_rgba(&player, width, &[], &media, Some(1.0)).expect("v1 fresh");
+        assert_eq!(v1_persistent.pixels, v1_fresh.pixels);
+
+        *media.frame.lock().expect("lock") = Some(make_video_frame(100, 40, 200, 80));
+        let v2_persistent = renderer
+            .render_player(&player, width, &[], &media, Some(1.1))
+            .expect("v2")
+            .clone();
+        let v2_fresh =
+            render_player_rgba(&player, width, &[], &media, Some(1.1)).expect("v2 fresh");
+        assert_eq!(v2_persistent.pixels, v2_fresh.pixels);
+        assert_ne!(
+            v1_persistent.pixels, v2_persistent.pixels,
+            "changing video frame must invalidate frame cache"
+        );
     }
 }

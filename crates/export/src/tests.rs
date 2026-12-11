@@ -1041,3 +1041,162 @@ fn m53_b34_docx_emits_br_for_newlines_and_pdf_encodes_unicode_title_utf16be() {
         "PDF info dictionary should encode Unicode title as UTF-16BE hex"
     );
 }
+
+#[test]
+fn m90_t1_mp4_export_with_video_and_static_slides_matches_reference() {
+    let video_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/showcase/media/intro.mp4");
+    let video_bytes: std::sync::Arc<[u8]> =
+        std::fs::read(&video_path).expect("read intro.mp4").into();
+
+    struct VideoTestMedia {
+        bytes: std::sync::Arc<[u8]>,
+    }
+
+    impl crate::mp4::ExportMedia for VideoTestMedia {
+        fn bytes(&self, src: &str) -> Option<std::sync::Arc<[u8]>> {
+            (src == "intro.mp4").then(|| std::sync::Arc::clone(&self.bytes))
+        }
+    }
+
+    let media = VideoTestMedia {
+        bytes: std::sync::Arc::clone(&video_bytes),
+    };
+
+    let json = r##"{
+        "schema_version": 1,
+        "id": "m90-mp4-ref-test",
+        "title": "M90 MP4 Reference Test",
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "Static",
+                    "duration_ms": 400,
+                    "objects": [
+                        {
+                            "id": "txt1",
+                            "name": "Title",
+                            "kind": {"type": "text", "text": "Slide 1"},
+                            "frame": {"x": 80, "y": 60, "w": 600, "h": 80}
+                        },
+                        {
+                            "id": "shp1",
+                            "name": "Box",
+                            "kind": {"type": "shape", "shape": "rectangle", "fill": "#2563EB"},
+                            "frame": {"x": 80, "y": 180, "w": 400, "h": 240}
+                        }
+                    ]
+                },
+                {
+                    "id": "s2",
+                    "title": "Video",
+                    "duration_ms": 600,
+                    "objects": [
+                        {
+                            "id": "vid1",
+                            "name": "Intro Video",
+                            "kind": {"type": "video", "src": "intro.mp4", "autoplay": true},
+                            "frame": {"x": 80, "y": 80, "w": 320, "h": 180}
+                        }
+                    ]
+                }
+            ]
+        }]
+    }"##;
+    let course = coursecraft_course::Course::from_json(json).expect("course parses");
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let out = dir.path().join("ref.mp4");
+    let opts = crate::mp4::Mp4Options {
+        width: 320,
+        fps: 10,
+        slide_tail_ms: 0,
+        max_total_ms: 60_000,
+    };
+    let report = crate::mp4::export_mp4(&course, &media, &out, &opts, &mut |_| true)
+        .expect("export_mp4 succeeds");
+    assert!(out.is_file());
+    assert!(
+        report.frames >= 10,
+        "expected >= 10 frames, got {}",
+        report.frames
+    );
+    let mp4_bytes = std::fs::read(&out).expect("read exported mp4");
+    assert!(mp4_bytes.len() > 256);
+    assert_eq!(&mp4_bytes[4..8], b"ftyp");
+
+    // Verify persistent OffscreenRenderer produces byte-identical frames to fresh render_player_rgba
+    // on both the static slide and the video slide, and that video frames differ across timestamps.
+    struct FrameMedia {
+        frame: Option<std::sync::Arc<coursecraft_playback::VideoFrame>>,
+    }
+
+    impl coursecraft_render::MediaSource for FrameMedia {
+        fn get(&self, _src: &str) -> coursecraft_render::MediaFetch {
+            coursecraft_render::MediaFetch::Missing
+        }
+
+        fn video_frame(
+            &self,
+            object: &str,
+        ) -> Option<std::sync::Arc<coursecraft_playback::VideoFrame>> {
+            (object == "vid1").then(|| self.frame.clone()).flatten()
+        }
+    }
+
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+    player.handle(&coursecraft_logic::Input::Start);
+    let mut renderer = coursecraft_render::OffscreenRenderer::new();
+
+    // Static slide frames
+    let empty_media = FrameMedia { frame: None };
+    for ms in [0u32, 100, 200] {
+        if ms > 0 {
+            player.handle(&coursecraft_logic::Input::Tick { ms: 100 });
+        }
+        let t = f64::from(ms) / 1000.0;
+        let persistent = renderer
+            .render_player(&player, opts.width, &[], &empty_media, Some(t))
+            .expect("persistent static");
+        let fresh =
+            coursecraft_render::render_player_rgba(&player, opts.width, &[], &empty_media, Some(t))
+                .expect("fresh static");
+        assert_eq!(persistent.pixels, fresh.pixels);
+    }
+
+    // Video slide frames from intro.mp4
+    player.handle(&coursecraft_logic::Input::Next);
+    let mut video = coursecraft_video::VideoFile::open(&video_path).expect("open intro.mp4");
+    let mut rendered_video_frames = Vec::new();
+    for (idx, ms) in [0u64, 250, 500].iter().enumerate() {
+        let decoded = video.frame_at(*ms).expect("decode").expect("frame");
+        let frame_arc = std::sync::Arc::new(coursecraft_playback::VideoFrame {
+            pts_ms: decoded.pts_ms,
+            width: decoded.width,
+            height: decoded.height,
+            rgba: decoded.rgba,
+        });
+        let vid_media = FrameMedia {
+            frame: Some(frame_arc),
+        };
+        let t = 0.4 + (*ms as f64 / 1000.0);
+        let persistent = renderer
+            .render_player(&player, opts.width, &[], &vid_media, Some(t))
+            .expect("persistent video");
+        let fresh =
+            coursecraft_render::render_player_rgba(&player, opts.width, &[], &vid_media, Some(t))
+                .expect("fresh video");
+        assert_eq!(
+            persistent.pixels, fresh.pixels,
+            "video frame {idx} mismatch"
+        );
+        rendered_video_frames.push(persistent.pixels.clone());
+    }
+    assert!(
+        rendered_video_frames.windows(2).any(|w| w[0] != w[1]),
+        "video slide frames should differ across timestamps"
+    );
+}
