@@ -986,3 +986,109 @@ fn insert_caption_opens_callout_shapes_and_arms_placement() {
         ))
     );
 }
+
+#[test]
+fn m90_t6_every_visible_ribbon_control_has_tooltip_sentence() {
+    let mut all_ids = HashSet::new();
+    for item in spec::all_items() {
+        all_ids.insert(item.id);
+        if item.is_hidden() {
+            continue;
+        }
+        let help = super::help::effective_help(item);
+        assert!(
+            !help.trim().is_empty(),
+            "visible ribbon item {:?} ({:?}) has no tooltip help sentence",
+            item.id,
+            item.label
+        );
+        assert!(
+            help.ends_with('.'),
+            "tooltip help for {:?} should end with a period: {help:?}",
+            item.id
+        );
+    }
+
+    let mut seen_help_ids = HashSet::new();
+    for &(id, help) in super::help::all_entries() {
+        assert!(
+            seen_help_ids.insert(id),
+            "duplicate id in ribbon::help::HELP_ENTRIES: {id:?}"
+        );
+        assert!(
+            all_ids.contains(id),
+            "dead id in ribbon::help::HELP_ENTRIES (not in spec::all_items()): {id:?}"
+        );
+        assert!(
+            !help.trim().is_empty() && help.ends_with('.'),
+            "invalid help entry for {id:?}: {help:?}"
+        );
+    }
+}
+
+#[test]
+fn m90_t6_ribbon_tooltip_includes_name_shortcut_and_help() {
+    let mut h = harness_with_ribbon();
+
+    // Enabled control with a shortcut (Copy: Ctrl+C / Cmd+C).
+    let copy_item = spec::all_items()
+        .find(|i| i.id == "clipboard.copy")
+        .expect("clipboard.copy exists");
+    let copy_sc = super::shortcut_of(copy_item.action);
+    assert!(copy_sc.is_some(), "clipboard.copy should have a shortcut");
+    let copy_tip = super::tooltip(
+        &h.ctx,
+        copy_item.label,
+        copy_sc,
+        super::help::effective_help(copy_item),
+        &Ok(()),
+    );
+    assert!(
+        copy_tip.contains("Copy") && copy_tip.contains('(') && copy_tip.contains("clipboard."),
+        "enabled+shortcut tooltip was {copy_tip:?}"
+    );
+
+    // Enabled control without a shortcut.
+    let grid_item = spec::all_items()
+        .find(|i| i.id == "view.grid")
+        .expect("view.grid exists");
+    let grid_sc = super::shortcut_of(grid_item.action);
+    assert!(grid_sc.is_none(), "view.grid should have no shortcut");
+    let grid_tip = super::tooltip(
+        &h.ctx,
+        grid_item.label,
+        grid_sc,
+        super::help::effective_help(grid_item),
+        &Ok(()),
+    );
+    assert!(
+        grid_tip.starts_with("Grid\n") && grid_tip.contains("alignment grid"),
+        "enabled without shortcut tooltip was {grid_tip:?}"
+    );
+
+    // Disabled control.
+    let disabled_tip = super::tooltip(
+        &h.ctx,
+        "Paste",
+        Some("Ctrl+V"),
+        super::help::effective_help(copy_item),
+        &Err("Nothing on the clipboard".to_owned()),
+    );
+    assert!(
+        disabled_tip.contains("Paste")
+            && disabled_tip.contains('\n')
+            && disabled_tip.contains("Nothing on the clipboard"),
+        "disabled tooltip was {disabled_tip:?}"
+    );
+
+    // Help sentences go through tl! when drawn on the ribbon.
+    h.editor.set_language("pseudo");
+    let pos = h
+        .find_text("⟦Select All⟧")
+        .expect("Select All in pseudo language");
+    let tip = h.probe_tooltip(pos).unwrap_or_default();
+    assert!(
+        tip.contains("⟦Select all objects on the current slide or layer.⟧"),
+        "pseudo tooltip should route help through tl!, got {tip:?}"
+    );
+}

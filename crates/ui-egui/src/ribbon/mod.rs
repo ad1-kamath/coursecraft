@@ -7,6 +7,7 @@
 pub mod contextual;
 pub mod effect_art;
 pub mod gallery;
+pub mod help;
 pub mod path_options;
 pub mod spec;
 pub mod widgets;
@@ -1990,10 +1991,15 @@ fn show_group(
             let name = craft_i18n::fmt(tl!("{group} settings"), &[("group", caption)]);
             let state = availability(editor, action, blocked);
             let resp = widgets::launcher(ui, r, &name, state.is_ok());
-            let resp = match &state {
-                Ok(()) => resp.on_hover_text(&name),
-                Err(reason) => resp.on_hover_text(reason),
+            let help_line = craft_i18n::fmt(
+                tl!("Open the {group} settings panel."),
+                &[("group", caption)],
+            );
+            let tip = match &state {
+                Ok(()) => format!("{name}\n{help_line}"),
+                Err(reason) => format!("{name}\n{reason}"),
             };
+            let resp = resp.on_hover_text(&tip);
             if state.is_ok() && resp.clicked() {
                 run(editor, action, &resp, requests);
             }
@@ -2019,7 +2025,14 @@ fn shown_for_selection(editor: &Editor, action: Action) -> bool {
 pub(crate) fn shortcut_of(action: Action) -> Option<&'static str> {
     use crate::shortcuts::{ShortcutAction as S, shortcut_for_action, shortcut_for_command};
     let shell = match action {
-        Action::Command(id) => return shortcut_for_command(id),
+        Action::Command(id) => {
+            return shortcut_for_command(id).or_else(|| {
+                coursecraft_engine::registry()
+                    .iter()
+                    .find(|c| c.id == id)
+                    .and_then(|c| c.shortcut)
+            });
+        }
         Action::Text(spec::TextOp::Bold) => S::Bold,
         Action::Text(spec::TextOp::Italic) => S::Italic,
         Action::Text(spec::TextOp::Underline) => S::Underline,
@@ -2044,7 +2057,7 @@ pub(crate) fn shortcut_of(action: Action) -> Option<&'static str> {
     Some(shortcut_for_action(shell))
 }
 
-fn tooltip(
+pub(crate) fn tooltip(
     ctx: &egui::Context,
     label: &str,
     shortcut: Option<&str>,
@@ -2153,13 +2166,24 @@ fn control(
                 return;
             };
             let resp = gallery::show(editor, ui, item, g, tiles, enabled);
-            if let Err(reason) = &state {
-                resp.on_hover_text(reason);
-            }
+            let tip = tooltip(
+                ui.ctx(),
+                tl!(item.label),
+                shortcut_of(item.action),
+                help::effective_help(item),
+                &state,
+            );
+            resp.on_hover_text(&tip);
             return;
         }
     };
-    let tip = tooltip(ui.ctx(), label, shortcut_of(item.action), item.help, &state);
+    let tip = tooltip(
+        ui.ctx(),
+        label,
+        shortcut_of(item.action),
+        help::effective_help(item),
+        &state,
+    );
     let main = main.on_hover_text(&tip);
     // These open their ▾ menu from the whole control.
     let menu_only = matches!(
@@ -2786,15 +2810,24 @@ fn menu(
         Menu::Items(entries) => {
             for entry in entries.iter().filter(|e| !e.is_hidden()) {
                 let state = availability(editor, entry.action, blocked);
-                let mut button = egui::Button::new(tl!(entry.label));
+                let label = tl!(entry.label);
+                let mut button = egui::Button::new(label);
                 if is_default_entry(entry.id) {
                     // The entry the main button (and Ctrl+V) uses.
                     button = button.shortcut_text(tl!("Default"));
                 }
+                let item_tip = tooltip(
+                    ui.ctx(),
+                    label,
+                    shortcut_of(entry.action),
+                    help::effective_help(entry),
+                    &state,
+                );
                 let resp = ui.add_enabled(state.is_ok(), button);
-                let resp = match &state {
-                    Ok(()) => resp,
-                    Err(reason) => resp.on_disabled_hover_text(reason),
+                let resp = if state.is_ok() {
+                    resp.on_hover_text(&item_tip)
+                } else {
+                    resp.on_disabled_hover_text(&item_tip)
                 };
                 if resp.clicked() {
                     run(editor, entry.action, &resp, requests);

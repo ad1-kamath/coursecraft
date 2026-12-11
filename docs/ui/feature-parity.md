@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 19 | 8 | 1 | 0 |
+| Editor shell and panels | 20 | 7 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **225** | **17** | **4** | **12** |
+| **Total** | **226** | **16** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -301,7 +301,7 @@ Counted from the tables below; recount when a row changes.
 | Slide layers panel | `layers.rs`; docked, a panel of its own to the right of the Timeline's group | ✅ | — |
 | Timeline, States, Notes tabs | `timeline.rs`, `states.rs`; docked, Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, tabbed together by default (`dock.rs`); with the Notes panel open the Slide inspector leaves the notes to it | ✅ | — |
 | Canvas zoom and fit | | ✅ | — |
-| Tooltips with name, shortcut and help | | 🟡 | M38 |
+| Tooltips with name, shortcut and help | `ribbon/mod.rs`, `ribbon/help.rs` | ✅ | M90 |
 | Status bar: slide n of m, size, theme, zoom | `status.rs` | 🟡 | M38 |
 | Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
 | Right-click menus complete (canvas, timeline, scenes) | | 🟡 | M38 |
