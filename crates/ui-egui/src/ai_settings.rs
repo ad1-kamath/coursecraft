@@ -594,7 +594,7 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
     match editor.ui.ai.test.clone() {
         AiTestState::Running { .. } => {
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new());
+                crate::widgets::spinner(ui);
                 ui.label("Testing…");
                 if ui.button("Cancel").clicked() {
                     editor.ui.ai.test = AiTestState::Idle;
@@ -794,7 +794,7 @@ fn show_agent_source(
 
     ui.horizontal(|ui| {
         if matches!(&status, AgentStatus::Checking) {
-            ui.add(egui::Spinner::new());
+            crate::widgets::spinner(ui);
         }
         let color = match &status {
             AgentStatus::Connected => p.success,
@@ -863,7 +863,7 @@ fn show_agents_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRe
 
     if editor.ui.ai.detection_running {
         ui.horizontal(|ui| {
-            ui.add(egui::Spinner::new());
+            crate::widgets::spinner(ui);
             ui.label(RichText::new("Checking…").color(p.text_secondary));
         });
     }
@@ -934,7 +934,7 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                 ui.label(RichText::new(name).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if busy {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         ui.label(RichText::new("Working…").color(p.text_secondary));
                         return;
                     }
@@ -1017,7 +1017,7 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                     }
                 };
                 if matches!(&status, AgentStatus::Checking) {
-                    ui.add(egui::Spinner::new());
+                    crate::widgets::spinner(ui);
                 }
                 ui.label(
                     RichText::new(status.label())

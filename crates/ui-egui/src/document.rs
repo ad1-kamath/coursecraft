@@ -424,7 +424,7 @@ pub fn show_document_dialog(
                             "Generating…".to_string()
                         };
                         ui.horizontal(|ui| {
-                            ui.add(egui::Spinner::new());
+                            crate::widgets::spinner(ui);
                             ui.label(status);
                             if ui.button("Cancel").clicked() {
                                 cancel = true;

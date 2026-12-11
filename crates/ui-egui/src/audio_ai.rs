@@ -473,7 +473,7 @@ pub fn show_captions_window(
                 match editor.ui.captions.phase {
                     AudioPhase::Running => {
                         ui.horizontal(|ui| {
-                            ui.add(egui::Spinner::new());
+                            crate::widgets::spinner(ui);
                             ui.label("Transcribing…");
                             if ui.button("Cancel").clicked() {
                                 cancel = true;
@@ -841,7 +841,7 @@ pub fn show_speech_window(
                 match editor.ui.speech.phase {
                     AudioPhase::Running => {
                         ui.horizontal(|ui| {
-                            ui.add(egui::Spinner::new());
+                            crate::widgets::spinner(ui);
                             ui.label(crate::kokoro_voice::running_label(editor, source));
                             if ui.button("Cancel").clicked() {
                                 cancel = true;

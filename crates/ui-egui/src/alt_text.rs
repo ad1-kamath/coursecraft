@@ -435,7 +435,7 @@ pub fn show_alt_text_window(
                 if editor.ui.alt.running {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         let number = editor
                             .ui
                             .alt

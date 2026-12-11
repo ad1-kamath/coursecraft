@@ -304,7 +304,7 @@ Measured on Apple M5 (10 cores, macOS arm64), release build, 2026-12-11. Run all
 | Large project repeat save (`large_project_save_median`) | 43.3 ms | — | Median of 3 `.ccraft` saves (40 MiB) |
 | 50-object slide intersection (`intersection_50_objects`) | 4261.30 ms (469 ticks/s) | 3.02 ms (661,978 ticks/s) | 2,000 × 16 ms ticks, 50 objects, 2 intersection triggers |
 | 200-slide edit latency (`edit_200_slides`) | median 1.68 ms / worst 2.82 ms | — | 30 `object.set_frame` + frame cycles on slide 100 |
-| Preview closed panels (`preview_closed_panels`) | median 0.59 ms / p95 0.62 ms | — | 300-slide course, 30 frames (T3.1 baseline) |
+| Preview closed panels (`preview_closed_panels`) | median 0.59 ms / p95 0.62 ms | median 0.09 ms / p95 0.10 ms | 300-slide course, 30 frames (T3.1: skip editor body behind Preview) |
 | Web player wasm size (`coursecraft-player*_bg.wasm`) | 11,199,989 B raw (10.68 MiB) / 4,140,088 B gzip (3.95 MiB) | 11,052,178 B raw (10.54 MiB) / 4,139,332 B gzip (3.95 MiB) | `strip = true` in `[profile.wasm-release]`, Trunk `data-wasm-opt="z"` + `data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals"` in `index.html` (measured with Trunk's cached `wasm-opt-version_131` on the `strip = true` binary: −147,811 B raw vs pre-s6 `-O`, −932,944 B raw vs unoptimized 11,985,122 B; keeps Trunk SRI hashes valid) |
 
 ### Web player Brotli (`.br`) investigation (T2.5)

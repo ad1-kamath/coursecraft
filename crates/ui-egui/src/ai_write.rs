@@ -947,7 +947,7 @@ fn show_insert_text_window(
                         generate = true;
                     }
                     if state.running {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         ui.label(crate::tl!("Drafting text…"));
                         if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel_request = true;
@@ -1097,7 +1097,7 @@ fn show_edit_text_window(
                         generate = true;
                     }
                     if state.running {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         ui.label(crate::tl!("Rewriting text…"));
                         if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel_request = true;
@@ -1256,7 +1256,7 @@ fn show_summary_window(
                         generate = true;
                     }
                     if state.running {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         ui.label(crate::tl!("Generating summary…"));
                         if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel_request = true;

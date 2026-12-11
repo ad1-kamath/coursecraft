@@ -1781,3 +1781,48 @@ fn m76_s5_dropping_fullscreen_preview_restores_window_state() {
         "dropping a fullscreen preview externally must restore OS window fullscreen"
     );
 }
+
+#[test]
+fn m90_t3_preview_skips_editor_body_and_repaints_on_close() {
+    let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
+    harness.idle_frame();
+    assert!(
+        harness.find_text("Triggers").is_some(),
+        "editor panels should be painted before Preview opens"
+    );
+
+    open_preview(&mut harness);
+    assert!(
+        harness.find_text("Triggers").is_none(),
+        "editor panels should not be painted while Preview is open"
+    );
+    assert!(
+        harness.find_text("Score: %score%").is_none(),
+        "editor canvas should not be painted while Preview is open"
+    );
+
+    let shapes = harness.frame_shapes(Vec::new());
+    let backdrop_rect = shapes
+        .iter()
+        .find_map(|clipped| find_rect_with_fill(&clipped.shape, PREVIEW_BACKDROP_COLOR));
+    assert!(
+        backdrop_rect.is_some(),
+        "Preview backdrop must still paint while editor body is skipped"
+    );
+    assert!(
+        harness.find_text("Score: 42").is_some(),
+        "Preview slide content must still paint while editor body is skipped"
+    );
+
+    let close_btn = harness
+        .find_icon(coursecraft_render::Icon::X)
+        .expect("Close preview button");
+    harness.click_at(close_btn);
+    assert!(harness.editor.preview.is_none());
+
+    harness.idle_frame();
+    assert!(
+        harness.find_text("Triggers").is_some(),
+        "editor panels must repaint cleanly after Preview closes"
+    );
+}

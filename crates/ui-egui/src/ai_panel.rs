@@ -363,7 +363,7 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
 
     ui.horizontal(|ui| {
         if editor.ui.ai_panel.running {
-            ui.add(egui::Spinner::new());
+            crate::widgets::spinner(ui);
             if ui.button(crate::tl!("Stop")).clicked() {
                 editor.ui.ai_panel.running = false;
                 editor.request(EditorRequest::CancelAi(AiPurpose::AiPanel));

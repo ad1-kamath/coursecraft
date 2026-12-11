@@ -774,6 +774,54 @@ pub fn mixed_toggle(
     with_pointer(resp.on_hover_text(tooltip), true)
 }
 
+/// A throttled spinner (~12 fps) matching `egui::Spinner` without requesting
+/// a full 60–120 fps repaint every frame.
+///
+/// Under reduced motion, draws a static ring and does not schedule repaints.
+pub fn spinner(ui: &mut Ui) -> Response {
+    spinner_sized(ui, ui.spacing().interact_size.y)
+}
+
+/// A throttled spinner (~12 fps) at an explicit square `size` in points.
+pub fn spinner_sized(ui: &mut Ui, size: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let reduce_motion = ui.style().animation_time <= 0.0;
+        let color = ui.visuals().text_color();
+        let radius = (rect.width().min(rect.height()) * 0.5) - 2.0;
+        if radius > 0.5 {
+            let center = rect.center();
+            let stroke = Stroke::new((size * 0.125).clamp(1.5, 3.0), color);
+            let n_points = 18usize;
+            let start_angle = if reduce_motion {
+                0.0_f32
+            } else {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(83));
+                let time = ui.input(|i| i.time) as f32;
+                (time * std::f32::consts::TAU) % std::f32::consts::TAU
+            };
+            let span = if reduce_motion {
+                std::f32::consts::TAU * 0.75
+            } else {
+                std::f32::consts::PI * 1.4
+            };
+            let points: Vec<egui::Pos2> = (0..=n_points)
+                .map(|i| {
+                    let t = i as f32 / n_points as f32;
+                    let angle = start_angle + t * span;
+                    pos2(
+                        center.x + radius * angle.cos(),
+                        center.y + radius * angle.sin(),
+                    )
+                })
+                .collect();
+            ui.painter().add(egui::Shape::line(points, stroke));
+        }
+    }
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -920,5 +968,38 @@ mod tests {
             .find(|n| n.label.as_deref() == Some("Underline mixed"))
             .expect("Mixed toggle node");
         assert_eq!(mixed.toggled, Some(egui::accesskit::Toggled::Mixed));
+    }
+
+    #[test]
+    fn m90_t3_throttled_spinner_requests_delayed_repaint_not_immediate() {
+        let ctx = Context::default();
+        coursecraft_render::apply_style(&ctx, ThemeMode::Dark);
+        let raw = || RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 200.0))),
+            ..Default::default()
+        };
+        // Warm up several frames so initial egui layout does not mask the spinner delay.
+        for _ in 0..5 {
+            let warmup = ctx.run_ui(raw(), |ui| {
+                egui::CentralPanel::default().show(ui, |_ui| {});
+            });
+            warmup.drop_without_applying_deltas();
+        }
+
+        let output = ctx.run_ui(raw(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                spinner(ui);
+            });
+        });
+        let delay = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map_or(std::time::Duration::ZERO, |v| v.repaint_delay);
+        output.drop_without_applying_deltas();
+        assert!(
+            delay >= std::time::Duration::from_millis(50)
+                && delay <= std::time::Duration::from_millis(150),
+            "throttled spinner must request ~83 ms delayed repaint, got {delay:?}"
+        );
     }
 }

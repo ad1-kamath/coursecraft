@@ -821,7 +821,7 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                         generate = true;
                     }
                     if state.running {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         ui.label(crate::tl!("Drafting quiz…"));
                         if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel_request = true;
@@ -1022,7 +1022,7 @@ fn show_question_window(
                         generate = true;
                     }
                     if state.running {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         ui.label(crate::tl!("Drafting question…"));
                         if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel_request = true;

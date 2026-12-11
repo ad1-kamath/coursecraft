@@ -584,7 +584,7 @@ pub fn show_translate_window(
                 if editor.ui.translate.running {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.add(egui::Spinner::new());
+                        crate::widgets::spinner(ui);
                         let number = editor
                             .ui
                             .translate

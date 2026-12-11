@@ -31,7 +31,7 @@ pub(crate) struct AutopilotJob {
 
 impl AutopilotJob {
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn start(course: Course, opts: AutopilotOptions) -> Self {
+    pub(crate) fn start(course: Course, opts: AutopilotOptions, ctx: egui::Context) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_thread = Arc::clone(&cancel);
@@ -40,12 +40,14 @@ impl AutopilotJob {
                 Ok(runner) => runner,
                 Err(err) => {
                     let _ = tx.send(Err(err));
+                    ctx.request_repaint();
                     return;
                 }
             };
             while !cancel_thread.load(Ordering::Relaxed) {
                 if runner.step_chunk(50) {
                     let _ = tx.send(Ok(runner.into_report()));
+                    ctx.request_repaint();
                     return;
                 }
             }
@@ -54,7 +56,7 @@ impl AutopilotJob {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn start(course: Course, opts: AutopilotOptions) -> Self {
+    pub(crate) fn start(course: Course, opts: AutopilotOptions, _ctx: egui::Context) -> Self {
         match AutopilotRunner::new(course, opts) {
             Ok(runner) => Self {
                 runner: Some(runner),
@@ -1253,7 +1255,7 @@ fn sync_autopilot(editor: &mut Editor, ctx: &egui::Context) {
             }
         } else {
             #[cfg(not(target_arch = "wasm32"))]
-            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
             #[cfg(target_arch = "wasm32")]
             ctx.request_repaint();
         }
@@ -1277,7 +1279,7 @@ fn show_autopilot_section(
             .on_disabled_hover_text(tl!("Fix validation problems before testing"));
     } else if editor.ui.publish.autopilot_running {
         ui.horizontal(|ui| {
-            ui.add(egui::Spinner::new());
+            crate::widgets::spinner(ui);
             ui.label(tl!("Testing course…"));
             if ui.button(tl!("Cancel")).clicked() {
                 clear_autopilot_results(editor);
@@ -1299,7 +1301,11 @@ fn show_autopilot_section(
         editor.ui.publish.autopilot_revision = Some(editor.session.revision);
         editor.ui.publish.autopilot_standard = Some(publish_standard);
         editor.ui.publish.autopilot_running = true;
-        editor.autopilot_job = Some(AutopilotJob::start(editor.session.course.clone(), opts));
+        editor.autopilot_job = Some(AutopilotJob::start(
+            editor.session.course.clone(),
+            opts,
+            ctx.clone(),
+        ));
         ctx.request_repaint();
     }
 

@@ -9,7 +9,7 @@ pub fn show_saving_modal(ctx: &egui::Context, mode: coursecraft_render::ThemeMod
         .show(ctx, |ui| {
             ui.set_max_width(360.0);
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new());
+                crate::widgets::spinner(ui);
                 ui.heading(tl!("Saving…"));
             });
             ui.add_space(8.0);

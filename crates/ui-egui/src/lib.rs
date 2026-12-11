@@ -4656,6 +4656,61 @@ impl Editor {
             self.ui.file_page.open = false;
         }
 
+        // Skip drawing the editor body while Preview is open (T3.1).
+        if self.preview.is_some() {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(p.app))
+                .show(ui, |_| {});
+            let mut open = true;
+            let mut trigger_link = None;
+            let mut edit_slide = None;
+            if let Some(ref mut preview) = self.preview {
+                let source = MemoryMediaSource::from_store(&self.media);
+                preview.show(ui.ctx(), &mut open, Some((&mut self.media_cache, &source)));
+                if let Some(size) = preview.remembered_size() {
+                    self.ui.preview_size = Some(size);
+                }
+                if preview.device_changed {
+                    preview.device_changed = false;
+                    self.ui.preview_device = preview.device;
+                    requests.push(EditorRequest::SetPreviewDevice(preview.device));
+                }
+                if let Some(slide_id) = preview.pending_edit_slide.take() {
+                    edit_slide = Some(slide_id);
+                    open = false;
+                }
+                requests.append(&mut preview.requests);
+                trigger_link = preview.pending_trigger_link.take();
+            }
+            if let Some(link) = trigger_link {
+                self.open_trigger_link(&link);
+            }
+            if !open {
+                self.preview = None;
+                ui.ctx().request_repaint();
+            }
+            if let Some(slide_id) = edit_slide {
+                crate::doc_tabs::open_slide(self, &slide_id);
+                self.ui.slides_scrolled_to = None;
+                self.ui.slides_scroll_stalled = 0;
+                self.ui.slides_scroll_gap = f32::NAN;
+            }
+            if let Some(text) = self.ui.pending_copy_text.take() {
+                ui.ctx().copy_text(text);
+            }
+            self.check_revision();
+            let any_popup_open = egui::Popup::is_any_open(ui.ctx());
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::unique("coursecraft_popup_open_prev_frame"),
+                    any_popup_open,
+                );
+            });
+            widgets::end_press_guard(ui.ctx());
+            requests.append(&mut self.pending_requests);
+            return requests;
+        }
+
         // 1. Top menu bar (panel fill, hairline below); the ribbon replaces it.
         let menu_h = if self.ui.ribbon.visible {
             0.0
@@ -4930,43 +4985,6 @@ impl Editor {
 
         // Translate with AI
         translate_ai::show_translate_window(self, ui.ctx(), &mut requests);
-
-        // In-editor preview window
-        if self.preview.is_some() {
-            let mut open = true;
-            let mut trigger_link = None;
-            let mut edit_slide = None;
-            if let Some(ref mut preview) = self.preview {
-                let source = MemoryMediaSource::from_store(&self.media);
-                preview.show(ui.ctx(), &mut open, Some((&mut self.media_cache, &source)));
-                if let Some(size) = preview.remembered_size() {
-                    self.ui.preview_size = Some(size);
-                }
-                if preview.device_changed {
-                    preview.device_changed = false;
-                    self.ui.preview_device = preview.device;
-                    requests.push(EditorRequest::SetPreviewDevice(preview.device));
-                }
-                if let Some(slide_id) = preview.pending_edit_slide.take() {
-                    edit_slide = Some(slide_id);
-                    open = false;
-                }
-                requests.append(&mut preview.requests);
-                trigger_link = preview.pending_trigger_link.take();
-            }
-            if let Some(link) = trigger_link {
-                self.open_trigger_link(&link);
-            }
-            if !open {
-                self.preview = None;
-            }
-            if let Some(slide_id) = edit_slide {
-                crate::doc_tabs::open_slide(self, &slide_id);
-                self.ui.slides_scrolled_to = None;
-                self.ui.slides_scroll_stalled = 0;
-                self.ui.slides_scroll_gap = f32::NAN;
-            }
-        }
 
         // First-run coach marks
         coach::show_coach_marks(self, ui);
