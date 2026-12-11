@@ -120,11 +120,13 @@ fn try_to_rgba_u8(p: &Planes<u8>, m: Matrix, full_range: bool) -> Option<Vec<u8>
         }
     }
 
-    let c = YuvCoeffs::new(m, full_range);
-    let mut out = vec![0u8; p.width.saturating_mul(p.height).saturating_mul(4)];
     let w = p.width;
+    let row_bytes = w.checked_mul(4)?;
+    let out_len = row_bytes.checked_mul(p.height)?;
+    let c = YuvCoeffs::new(m, full_range);
+    let mut out = vec![0u8; out_len];
 
-    for (row, line) in out.chunks_exact_mut(w * 4).enumerate() {
+    for (row, line) in out.chunks_exact_mut(row_bytes).enumerate() {
         let y_off = row * p.y_stride;
         let y_row = &p.y[y_off..y_off + w];
         let dst = line.as_chunks_mut::<4>().0;
@@ -303,8 +305,10 @@ fn try_to_rgba_u8_scaled(
         }
     }
 
+    let row_bytes = dw.checked_mul(4)?;
+    let out_len = row_bytes.checked_mul(dh)?;
     let c = YuvCoeffs::new(m, full_range);
-    let mut out = vec![0u8; dw.saturating_mul(dh).saturating_mul(4)];
+    let mut out = vec![0u8; out_len];
     let spans: Vec<(usize, usize)> = (0..dw)
         .map(|dx| {
             let x0 = dx * sw / dw;
@@ -313,31 +317,31 @@ fn try_to_rgba_u8_scaled(
         })
         .collect();
 
-    for (dy, line) in out.chunks_exact_mut(dw * 4).enumerate() {
+    for (dy, line) in out.chunks_exact_mut(row_bytes).enumerate() {
         let y0 = dy * sh / dh;
         let y1 = ((dy + 1) * sh / dh).max(y0 + 1).min(sh);
         let dst = line.as_chunks_mut::<4>().0;
         for (dx, &(x0, x1)) in spans.iter().enumerate() {
-            let mut sum_y = 0u32;
-            let mut sum_u = 0u32;
-            let mut sum_v = 0u32;
+            let mut sum_y = 0u64;
+            let mut sum_u = 0u64;
+            let mut sum_v = 0u64;
             for y in y0..y1 {
                 let y_row = &p.y[y * p.y_stride..y * p.y_stride + sw];
                 if p.mono {
                     for &yv in &y_row[x0..x1] {
-                        sum_y += u32::from(yv);
+                        sum_y += u64::from(yv);
                     }
                 } else {
                     let c_off = (y >> p.sy) * p.c_stride;
                     for (x, &yv) in (x0..x1).zip(&y_row[x0..x1]) {
-                        sum_y += u32::from(yv);
+                        sum_y += u64::from(yv);
                         let ci = c_off + (x >> p.sx);
-                        sum_u += u32::from(p.u[ci]);
-                        sum_v += u32::from(p.v[ci]);
+                        sum_u += u64::from(p.u[ci]);
+                        sum_v += u64::from(p.v[ci]);
                     }
                 }
             }
-            let n = ((y1 - y0) * (x1 - x0)).max(1) as u32;
+            let n = ((y1 - y0) as u64).saturating_mul((x1 - x0) as u64).max(1);
             let avg_y = ((sum_y + n / 2) / n) as i32;
             if p.mono {
                 let g = ((c.cy * (avg_y - c.y_off) + YuvCoeffs::HALF) >> YuvCoeffs::SHIFT)
@@ -749,6 +753,27 @@ mod tests {
         assert_eq!(
             to_rgba_u8_scaled(&short, Matrix::Bt709, false, 8, 4).len(),
             8 * 4 * 4
+        );
+
+        // Max-dimension 8192x8192 -> 1x1 downscale: block sum exceeds u32::MAX (255 * 67_108_864).
+        let white_y = vec![255u8; 8192];
+        let neutral_c = vec![128u8; 4096];
+        let huge = Planes {
+            y: &white_y,
+            u: &neutral_c,
+            v: &neutral_c,
+            y_stride: 0,
+            c_stride: 0,
+            width: 8192,
+            height: 8192,
+            sx: 1,
+            sy: 1,
+            bits: 8,
+            mono: false,
+        };
+        assert_eq!(
+            to_rgba_u8_scaled(&huge, Matrix::Bt709, true, 1, 1),
+            vec![255, 255, 255, 255]
         );
     }
 

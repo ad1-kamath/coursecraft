@@ -137,6 +137,10 @@ pub struct VideoFile {
     last_frame: Option<(u32, VideoFrame)>,
     eos: bool,
     errors: u32,
+    #[cfg(test)]
+    seeks: usize,
+    #[cfg(test)]
+    samples_fed: usize,
 }
 
 impl std::fmt::Debug for VideoFile {
@@ -172,6 +176,10 @@ impl VideoFile {
             last_frame: None,
             eos: false,
             errors: 0,
+            #[cfg(test)]
+            seeks: 0,
+            #[cfg(test)]
+            samples_fed: 0,
         })
     }
 
@@ -207,6 +215,7 @@ impl VideoFile {
     /// Sequential decode from the current position. A new position is set by
     /// [`Self::seek`]; `None` means end of stream.
     pub fn next_frame(&mut self) -> Result<Option<VideoFrame>, VideoError> {
+        self.last_frame = None;
         loop {
             if let Some(pic) = self.ready.pop_front() {
                 let pic_pts = pic.pts();
@@ -216,7 +225,6 @@ impl VideoFile {
                 self.skip_before = None;
                 let frame = self.frame(pic)?;
                 self.last_pts = Some(pic_pts);
-                self.last_frame = Some((self.max_width, frame.clone()));
                 return Ok(Some(frame));
             }
             if self.eos {
@@ -230,6 +238,10 @@ impl VideoFile {
                 continue;
             };
             self.next += 1;
+            #[cfg(test)]
+            {
+                self.samples_fed += 1;
+            }
             let data = self.demux.read(&self.file, i)?;
             match self.codec.decode(&data, pts) {
                 Ok(pics) => {
@@ -290,6 +302,10 @@ impl VideoFile {
         self.errors = 0;
         self.last_pts = None;
         self.last_frame = None;
+        #[cfg(test)]
+        {
+            self.seeks += 1;
+        }
         // Keep the frame on screen at `ms`: the one whose pts is the last at or before it.
         self.skip_before = self
             .track
@@ -336,13 +352,17 @@ impl VideoFile {
                 .is_some_and(|rest| rest.iter().any(|&(pts, sync)| sync && pts <= want));
             if !self.eos && self.last_pts.is_some_and(|lp| want > lp) && !has_closer_sync {
                 self.skip_before = Some(want);
-                return self.next_frame();
+                let frame = self.next_frame()?;
+                self.last_frame = frame.as_ref().map(|f| (self.max_width, f.clone()));
+                return Ok(frame);
             }
         }
 
         // Case C: backward jump, fresh stream past a keyframe, eos, or closer sync sample.
         self.seek(ms)?;
-        self.next_frame()
+        let frame = self.next_frame()?;
+        self.last_frame = frame.as_ref().map(|f| (self.max_width, f.clone()));
+        Ok(frame)
     }
 
     /// Decode the whole audio track as 16-bit interleaved PCM, capped at 60
