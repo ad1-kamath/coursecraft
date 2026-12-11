@@ -1114,6 +1114,17 @@ pub trait MediaBackend {
     /// Play or resume media playback.
     /// Bytes for src come from the app's MediaSource; `kind` is Audio or Video.
     fn play(&mut self, object: &str, src: &str, kind: MediaKind, bytes: Arc<[u8]>);
+    /// Play or resume media directly from a URL (streaming without buffering
+    /// the whole file into RAM). Returns `true` if the backend handles URL
+    /// streaming, or `false` if the caller should fall back to [`MediaBackend::play`].
+    fn play_url(&mut self, _object: &str, _src: &str, _kind: MediaKind, _url: &str) -> bool {
+        false
+    }
+    /// Hint that `url` for `src` (`kind`) may be needed soon. Default is a no-op.
+    fn preload_url(&mut self, _src: &str, _kind: MediaKind, _url: &str) {}
+    /// Register a callback invoked when an asynchronous backend event arrives
+    /// so the host can wake its UI loop without 60 fps polling. Default is a no-op.
+    fn set_repaint_callback(&mut self, _cb: Arc<dyn Fn() + Send + Sync>) {}
     /// Pause playback of the given media object.
     fn pause(&mut self, object: &str);
     /// Stop playback of the given media object and reset its position.
@@ -2262,19 +2273,29 @@ type LiveTracks = Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>;
 type PlayClosure = wasm_bindgen::closure::Closure<dyn FnMut(wasm_bindgen::JsValue)>;
 
 #[cfg(target_arch = "wasm32")]
+enum TrackSource<'a> {
+    Bytes(&'a [u8]),
+    StreamUrl(&'a str),
+}
+
+#[cfg(target_arch = "wasm32")]
 struct WebTrack {
     /// The file the track plays; see [`reuse_track`].
     src: String,
     element: web_sys::HtmlMediaElement,
-    blob_url: String,
+    /// Present for in-memory Blob URLs; `None` for direct URL streaming.
+    blob_url: Option<String>,
     is_video: bool,
     generation: u64,
     /// Wasm video only: the caption box drawn over the bottom of the video.
     caption: Option<web_sys::HtmlElement>,
     caption_visible: bool,
+    /// Seek target deferred until `ready_state() > 0` (`loadedmetadata`).
+    pending_seek_secs: std::rc::Rc<std::cell::Cell<Option<f64>>>,
     ended_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
     /// Reports a media element `error` event (bad or unsupported file) as a load failure.
     error_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
+    loadedmetadata_closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>,
     /// Number of unsettled `play()` promises referencing the shared handlers.
     pending_plays: std::rc::Rc<std::cell::Cell<usize>>,
     /// Shared fulfillment handler reused across `play()` calls on this track.
@@ -2296,6 +2317,10 @@ impl Drop for WebTrack {
             "error",
             self.error_closure.as_ref().unchecked_ref(),
         );
+        let _ = self.element.remove_event_listener_with_callback(
+            "loadedmetadata",
+            self.loadedmetadata_closure.as_ref().unchecked_ref(),
+        );
         if self.is_video
             && let Some(parent) = self.element.parent_node()
         {
@@ -2306,7 +2331,13 @@ impl Drop for WebTrack {
         {
             let _ = parent.remove_child(caption);
         }
-        let _ = web_sys::Url::revoke_object_url(&self.blob_url);
+        if let Some(blob_url) = &self.blob_url {
+            let _ = web_sys::Url::revoke_object_url(blob_url);
+        } else {
+            // Cancel any active HTTP range transfer when leaving the slide.
+            let _ = self.element.remove_attribute("src");
+            self.element.load();
+        }
         // Pausing rejects a pending play() with AbortError, which calls the
         // handler after this drop. Dropping a closure that JS can still call
         // throws, so leak only if a play() promise is still unsettled; when
@@ -2337,6 +2368,8 @@ pub struct WebBackend {
     rate: f64,
     /// The resolved caption look applied on every layout pass.
     caption_look: CaptionLook,
+    /// Optional host callback woken on asynchronous DOM media events.
+    repaint_cb: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2361,6 +2394,37 @@ impl WebBackend {
             object_volumes: std::collections::HashMap::new(),
             rate: 1.0,
             caption_look: CaptionLook::default(),
+            repaint_cb: None,
+        }
+    }
+
+    /// Register a callback invoked when an asynchronous DOM media event arrives.
+    pub fn set_repaint_callback(&mut self, cb: Arc<dyn Fn() + Send + Sync>) {
+        self.repaint_cb = Some(cb);
+    }
+
+    fn notify_repaint(cb: &Option<Arc<dyn Fn() + Send + Sync>>) {
+        if let Some(cb) = cb {
+            cb();
+        }
+    }
+
+    /// Seek `element` to `seconds`, clamping to `duration` when known.
+    /// Returns `true` if `target >= duration` (the track should be treated as ended).
+    fn apply_seek_to_element(element: &web_sys::HtmlMediaElement, seconds: f64) -> bool {
+        let duration = element.duration();
+        let has_duration = duration.is_finite() && duration >= 0.0;
+        let target = if has_duration {
+            seconds.min(duration)
+        } else {
+            seconds
+        };
+        element.set_current_time(target);
+        if has_duration && target >= duration {
+            let _ = element.pause();
+            true
+        } else {
+            false
         }
     }
 
@@ -2425,26 +2489,29 @@ impl WebBackend {
         }
     }
 
-    /// Create the element, event listener and track for a first play.
+    /// Create the element, event listeners and track for a first play.
     fn new_track(
         &self,
         object: &str,
         src: &str,
         kind: MediaKind,
-        bytes: &[u8],
+        source: TrackSource<'_>,
         generation: u64,
     ) -> Option<WebTrack> {
         use wasm_bindgen::JsCast as _;
 
         let is_video = kind == MediaKind::Video;
         let label = if is_video { "video" } else { "audio" };
-        let blob_url = match Self::make_blob_url(bytes, src) {
-            Ok(url) => url,
-            Err(e) => {
-                log::warn!("failed to create blob URL for {label} '{object}': {e:?}");
-                self.push_failure(object, 0, MediaFailure::LoadFailed);
-                return None;
-            }
+        let (media_url, blob_url) = match source {
+            TrackSource::Bytes(bytes) => match Self::make_blob_url(bytes, src) {
+                Ok(url) => (url.clone(), Some(url)),
+                Err(e) => {
+                    log::warn!("failed to create blob URL for {label} '{object}': {e:?}");
+                    self.push_failure(object, 0, MediaFailure::LoadFailed);
+                    return None;
+                }
+            },
+            TrackSource::StreamUrl(url) => (url.to_owned(), None),
         };
 
         let element = if is_video {
@@ -2454,11 +2521,14 @@ impl WebBackend {
                 .and_then(|e| e.dyn_into::<web_sys::HtmlMediaElement>().ok());
             let Some(video) = created else {
                 log::warn!("failed to create video element for '{object}'");
-                let _ = web_sys::Url::revoke_object_url(&blob_url);
+                if let Some(url) = &blob_url {
+                    let _ = web_sys::Url::revoke_object_url(url);
+                }
                 self.push_failure(object, 0, MediaFailure::LoadFailed);
                 return None;
             };
-            video.set_src(&blob_url);
+            video.set_preload("auto");
+            video.set_src(&media_url);
             let _ = video.set_attribute("playsinline", "");
             let style = video.style();
             let _ = style.set_property("position", "absolute");
@@ -2473,11 +2543,16 @@ impl WebBackend {
             }
             video
         } else {
-            match web_sys::HtmlAudioElement::new_with_src(&blob_url) {
-                Ok(a) => a.unchecked_into::<web_sys::HtmlMediaElement>(),
+            match web_sys::HtmlAudioElement::new_with_src(&media_url) {
+                Ok(a) => {
+                    a.set_preload("auto");
+                    a.unchecked_into::<web_sys::HtmlMediaElement>()
+                }
                 Err(e) => {
                     log::warn!("failed to create HtmlAudioElement for '{object}': {e:?}");
-                    let _ = web_sys::Url::revoke_object_url(&blob_url);
+                    if let Some(url) = &blob_url {
+                        let _ = web_sys::Url::revoke_object_url(url);
+                    }
                     self.push_failure(object, 0, MediaFailure::LoadFailed);
                     return None;
                 }
@@ -2488,28 +2563,60 @@ impl WebBackend {
         element.set_playback_rate(self.rate);
 
         let queue = Arc::clone(&self.ended_queue);
+        let repaint = self.repaint_cb.clone();
         let obj = object.to_string();
         let ended_closure = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
             move |_e: web_sys::Event| {
                 if let Ok(mut q) = queue.lock() {
                     q.push((obj.clone(), generation));
                 }
+                Self::notify_repaint(&repaint);
             },
         );
         let _ = element
             .add_event_listener_with_callback("ended", Self::closure_as_function(&ended_closure));
 
         let failures = Arc::clone(&self.failure_queue);
+        let repaint = self.repaint_cb.clone();
         let obj = object.to_string();
         let error_closure = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
             move |_e: web_sys::Event| {
                 if let Ok(mut q) = failures.lock() {
                     q.push((obj.clone(), generation, MediaFailure::LoadFailed));
                 }
+                Self::notify_repaint(&repaint);
             },
         );
         let _ = element
             .add_event_listener_with_callback("error", Self::closure_as_function(&error_closure));
+
+        let pending_seek_secs = std::rc::Rc::new(std::cell::Cell::new(None));
+        let pending_seek_cb = std::rc::Rc::clone(&pending_seek_secs);
+        let elem_cb = element.clone();
+        let queue = Arc::clone(&self.ended_queue);
+        let repaint = self.repaint_cb.clone();
+        let obj = object.to_string();
+        let loadedmetadata_closure =
+            wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(
+                move |_e: web_sys::Event| {
+                    if let Some(seconds) = pending_seek_cb.take()
+                        && Self::apply_seek_to_element(&elem_cb, seconds)
+                    {
+                        if let Ok(mut q) = queue.lock() {
+                            q.push((obj.clone(), generation));
+                        }
+                        Self::notify_repaint(&repaint);
+                    }
+                },
+            );
+        let _ = element.add_event_listener_with_callback(
+            "loadedmetadata",
+            Self::closure_as_function(&loadedmetadata_closure),
+        );
+
+        if blob_url.is_none() {
+            element.load();
+        }
 
         let caption = if is_video {
             Self::create_caption_element(object)
@@ -2528,6 +2635,7 @@ impl WebBackend {
 
         let pending_reject = std::rc::Rc::clone(&pending_plays);
         let queue = Arc::clone(&self.failure_queue);
+        let repaint = self.repaint_cb.clone();
         let obj = object.to_string();
         let kind_label = label.to_string();
         let reject_closure =
@@ -2550,6 +2658,7 @@ impl WebBackend {
                         if let Ok(mut q) = queue.lock() {
                             q.push((obj.clone(), generation, failure));
                         }
+                        Self::notify_repaint(&repaint);
                     } else {
                         log::info!(
                             "{kind_label} play() for '{obj}' interrupted or failed ({name}); ignored"
@@ -2558,8 +2667,8 @@ impl WebBackend {
                 },
             );
 
-        // From here the track owns the element and blob URL: dropping it on an
-        // error path removes the listener and element and revokes the URL.
+        // From here the track owns the element and optional blob URL: dropping it
+        // on an error path removes listeners/element and revokes or aborts the URL.
         Some(WebTrack {
             src: src.to_string(),
             element,
@@ -2568,12 +2677,56 @@ impl WebBackend {
             generation,
             caption,
             caption_visible: false,
+            pending_seek_secs,
             ended_closure,
             error_closure,
+            loadedmetadata_closure,
             pending_plays,
             resolve_closure: Some(resolve_closure),
             reject_closure: Some(reject_closure),
         })
+    }
+
+    fn play_inner(&mut self, object: &str, src: &str, kind: MediaKind, source: TrackSource<'_>) {
+        let label = if kind == MediaKind::Video {
+            "video"
+        } else {
+            "audio"
+        };
+
+        let reusable = self
+            .tracks
+            .get(object)
+            .is_some_and(|track| reuse_track(&track.src, src, track.element.ended()));
+        if reusable && let Some(track) = self.tracks.get(object) {
+            let generation = track.generation;
+            track
+                .element
+                .set_volume(f64::from(self.effective_volume(object)));
+            if Self::start_track_element(track, object, label).is_err() {
+                self.push_failure(object, generation, MediaFailure::LoadFailed);
+            }
+            return;
+        }
+        // A finished or different file under this id (ids are unique per
+        // slide only) is dropped and rebuilt below.
+        self.stop(object);
+
+        let generation = self.next_generation;
+        self.next_generation = self.next_generation.saturating_add(1);
+        let Some(track) = self.new_track(object, src, kind, source, generation) else {
+            return;
+        };
+        if Self::start_track_element(&track, object, label).is_ok() {
+            if let Ok(mut live) = self.live.lock() {
+                live.insert(object.to_string(), generation);
+            }
+            self.tracks.insert(object.to_string(), track);
+        } else {
+            // play() threw: dropping the track removes the element and
+            // revokes the blob URL or aborts the stream.
+            self.push_failure(object, 0, MediaFailure::LoadFailed);
+        }
     }
 
     /// Create the caption box for one video in the same stacking context.
@@ -2615,45 +2768,16 @@ impl WebBackend {
 #[cfg(target_arch = "wasm32")]
 impl MediaBackend for WebBackend {
     fn play(&mut self, object: &str, src: &str, kind: MediaKind, bytes: Arc<[u8]>) {
-        let label = if kind == MediaKind::Video {
-            "video"
-        } else {
-            "audio"
-        };
+        self.play_inner(object, src, kind, TrackSource::Bytes(&bytes));
+    }
 
-        let reusable = self
-            .tracks
-            .get(object)
-            .is_some_and(|track| reuse_track(&track.src, src, track.element.ended()));
-        if reusable && let Some(track) = self.tracks.get(object) {
-            let generation = track.generation;
-            track
-                .element
-                .set_volume(f64::from(self.effective_volume(object)));
-            if Self::start_track_element(track, object, label).is_err() {
-                self.push_failure(object, generation, MediaFailure::LoadFailed);
-            }
-            return;
-        }
-        // A finished or different file under this id (ids are unique per
-        // slide only) is dropped and rebuilt below.
-        self.stop(object);
+    fn play_url(&mut self, object: &str, src: &str, kind: MediaKind, url: &str) -> bool {
+        self.play_inner(object, src, kind, TrackSource::StreamUrl(url));
+        true
+    }
 
-        let generation = self.next_generation;
-        self.next_generation = self.next_generation.saturating_add(1);
-        let Some(track) = self.new_track(object, src, kind, &bytes, generation) else {
-            return;
-        };
-        if Self::start_track_element(&track, object, label).is_ok() {
-            if let Ok(mut live) = self.live.lock() {
-                live.insert(object.to_string(), generation);
-            }
-            self.tracks.insert(object.to_string(), track);
-        } else {
-            // play() threw: dropping the track removes the element and
-            // revokes the blob URL.
-            self.push_failure(object, 0, MediaFailure::LoadFailed);
-        }
+    fn set_repaint_callback(&mut self, cb: Arc<dyn Fn() + Send + Sync>) {
+        self.set_repaint_callback(cb);
     }
 
     fn pause(&mut self, object: &str) {
@@ -2693,18 +2817,14 @@ impl MediaBackend for WebBackend {
             if !seconds.is_finite() || seconds < 0.0 {
                 return;
             }
-            let duration = track.element.duration();
-            let has_duration = duration.is_finite() && duration >= 0.0;
-            let target = if has_duration {
-                seconds.min(duration)
-            } else {
-                seconds
-            };
-            track.element.set_current_time(target);
+            if track.element.ready_state() == 0 {
+                track.pending_seek_secs.set(Some(seconds));
+                return;
+            }
+            track.pending_seek_secs.set(None);
             // Browsers differ on whether seeking to the end of a paused element
             // fires `ended`; finish it here so the runtime always hears about it.
-            if has_duration && target >= duration {
-                let _ = track.element.pause();
+            if Self::apply_seek_to_element(&track.element, seconds) {
                 Some((object.to_owned(), track.generation))
             } else {
                 None

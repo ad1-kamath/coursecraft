@@ -513,6 +513,11 @@ pub(crate) fn web_media_url(src: &str) -> String {
     coursecraft_course::media_url(src)
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn web_stream_url(src: &str) -> Option<String> {
+    coursecraft_course::is_safe_media_path(src).then(|| web_media_url(src))
+}
+
 #[cfg(target_arch = "wasm32")]
 impl WebMediaSource {
     /// Maximum concurrent in-flight HTTP requests for media assets.
@@ -671,6 +676,10 @@ impl MediaSource for WebMediaSource {
             Err(poisoned) => poisoned.into_inner(),
         };
         s.reset_for_retry(src);
+    }
+
+    fn stream_url(&self, src: &str) -> Option<String> {
+        web_stream_url(src)
     }
 
     fn get(&self, src: &str) -> MediaFetch {

@@ -213,3 +213,130 @@ fn m89_fix_pausing_clears_a_held_failure_prompt() {
     assert!(driver.retry(&player, "aud1", Some(&source)).is_empty());
     assert_eq!(plays(&backend), plays_before);
 }
+
+#[test]
+fn m90_t2_media_driver_streams_via_play_url_and_keeps_m89_states() {
+    use coursecraft_playback::{MediaBackend, MediaKind};
+    use std::cell::Cell;
+
+    struct StreamSource {
+        get_calls: Cell<usize>,
+    }
+
+    impl MediaSource for StreamSource {
+        fn get(&self, _src: &str) -> MediaFetch {
+            self.get_calls.set(self.get_calls.get() + 1);
+            MediaFetch::Missing
+        }
+
+        fn stream_url(&self, src: &str) -> Option<String> {
+            Some(format!("media/{src}"))
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct StreamBackend {
+        inner: Arc<RefCell<StreamBackendState>>,
+    }
+
+    #[derive(Default)]
+    struct StreamBackendState {
+        play_urls: Vec<(String, String, String)>,
+        failures: Vec<(String, MediaFailure)>,
+        ended: Vec<String>,
+        stopped: Vec<String>,
+    }
+
+    impl MediaBackend for StreamBackend {
+        fn play(&mut self, _object: &str, _src: &str, _kind: MediaKind, _bytes: Arc<[u8]>) {}
+        fn play_url(&mut self, object: &str, src: &str, _kind: MediaKind, url: &str) -> bool {
+            self.inner.borrow_mut().play_urls.push((
+                object.to_owned(),
+                src.to_owned(),
+                url.to_owned(),
+            ));
+            true
+        }
+        fn pause(&mut self, _object: &str) {}
+        fn stop(&mut self, object: &str) {
+            self.inner.borrow_mut().stopped.push(object.to_owned());
+        }
+        fn stop_all(&mut self) {}
+        fn seek(&mut self, _object: &str, _ms: u64) {}
+        fn set_volume(&mut self, _volume: f32) {}
+        fn take_ended(&mut self) -> Vec<String> {
+            std::mem::take(&mut self.inner.borrow_mut().ended)
+        }
+        fn take_failures(&mut self) -> Vec<(String, MediaFailure)> {
+            std::mem::take(&mut self.inner.borrow_mut().failures)
+        }
+        fn position_ms(&self, _object: &str) -> Option<u64> {
+            None
+        }
+        fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
+    }
+
+    let course = Course::from_json(COURSE).expect("course");
+    let mut player = Player::new(&course).expect("player");
+    let effects = player.handle(&Input::Start);
+    let source = StreamSource {
+        get_calls: Cell::new(0),
+    };
+    let backend = StreamBackend::default();
+    let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.set_hold_failures(true);
+
+    let followups = driver.apply(&player, &effects, Some(&source));
+    assert_eq!(ended(&followups), 0);
+    assert_eq!(
+        source.get_calls.get(),
+        0,
+        "streamed media must not call get()"
+    );
+    assert_eq!(driver.pending_len(), 0);
+    assert_eq!(
+        backend.inner.borrow().play_urls,
+        vec![(
+            "aud1".to_owned(),
+            "media/narration.mp3".to_owned(),
+            "media/media/narration.mp3".to_owned()
+        )]
+    );
+
+    // LoadFailed -> shows Retry, retries via play_url after stop().
+    backend
+        .inner
+        .borrow_mut()
+        .failures
+        .push(("aud1".to_owned(), MediaFailure::LoadFailed));
+    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert_eq!(driver.issue(), Some(("aud1", MediaFailure::LoadFailed)));
+    let retried = driver.retry(&player, "aud1", Some(&source));
+    assert_eq!(ended(&retried), 0);
+    assert!(driver.issue().is_none());
+    assert_eq!(backend.inner.borrow().stopped, vec!["aud1".to_owned()]);
+    assert_eq!(backend.inner.borrow().play_urls.len(), 2);
+
+    // AutoplayBlocked -> resumes without stopping or counting as ended.
+    backend
+        .inner
+        .borrow_mut()
+        .failures
+        .push(("aud1".to_owned(), MediaFailure::AutoplayBlocked));
+    assert_eq!(ended(&driver.poll(Some(&source))), 0);
+    assert_eq!(
+        driver.issue(),
+        Some(("aud1", MediaFailure::AutoplayBlocked))
+    );
+    let resumed = driver.retry(&player, "aud1", Some(&source));
+    assert_eq!(ended(&resumed), 0);
+    assert!(driver.issue().is_none());
+    assert_eq!(backend.inner.borrow().stopped.len(), 1);
+    assert_eq!(backend.inner.borrow().play_urls.len(), 3);
+
+    // Real end -> fires MediaEnded normally.
+    backend.inner.borrow_mut().ended.push("aud1".to_owned());
+    let done = driver.poll(Some(&source));
+    assert_eq!(ended(&done), 1);
+    assert_eq!(source.get_calls.get(), 0);
+}

@@ -3590,3 +3590,26 @@ fn m89_media_fetch_retries_transient_failures_three_times_then_gives_up() {
     state.insert_ready("media/a.mp3".into(), std::sync::Arc::from(vec![1u8, 2]));
     assert_eq!(state.record_failure("media/a.mp3".into(), None), Some(500));
 }
+
+#[test]
+fn m90_t2_player_download_uses_safety_wake_not_60fps() {
+    use crate::app::download_safety_wake;
+
+    assert_eq!(download_safety_wake(None, true, false), Some(250));
+    assert_eq!(download_safety_wake(None, false, true), Some(250));
+    assert_eq!(download_safety_wake(Some(50), true, true), Some(50));
+    assert_eq!(download_safety_wake(None, false, false), None);
+}
+
+#[test]
+fn m90_t2_web_media_source_stream_url_rejects_unsafe_paths() {
+    use crate::media::web_stream_url;
+
+    assert_eq!(
+        web_stream_url("media/narration.mp3"),
+        Some("media/media/narration.mp3".to_owned())
+    );
+    assert_eq!(web_stream_url("../secret.mp3"), None);
+    assert_eq!(web_stream_url("/etc/passwd"), None);
+    assert_eq!(web_stream_url(""), None);
+}

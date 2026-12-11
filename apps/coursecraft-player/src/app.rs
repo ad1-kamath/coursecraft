@@ -330,6 +330,7 @@ impl Playing {
         let mut media_cache = coursecraft_render::MediaCache::new();
         media_cache.set_picture_budget(profile.media_budget_bytes);
         coursecraft_render::set_render_profile(&ctx, &profile);
+        let repaint_ctx = ctx.clone();
         let media_source =
             crate::media::WebMediaSource::with_max_bytes(ctx, profile.web_media_cache_bytes);
         // The web player shows a custom cursor picture through CSS (see
@@ -340,6 +341,7 @@ impl Playing {
         // the failure and shows a tap-to-play or Retry control (see `media_prompt`).
         let mut media = MediaDriver::new();
         media.set_hold_failures(true);
+        media.set_repaint_callback(std::sync::Arc::new(move || repaint_ctx.request_repaint()));
         Self {
             player,
             view,
@@ -1741,23 +1743,23 @@ impl Playing {
             w = min_opt(w, playing.media_cache.next_lottie_wake_ms(&playing.player));
             w
         };
-        if post_paint_dispatched
-            || playing.view.transition_active()
-            || playing.media.pending_len() > 0
-        {
+        if post_paint_dispatched || playing.view.transition_active() {
             wake = Some(0);
         }
         #[cfg(target_arch = "wasm32")]
-        if !playing.media_source.is_idle() {
-            wake = Some(0);
-        }
+        let source_busy = !playing.media_source.is_idle();
+        #[cfg(not(target_arch = "wasm32"))]
+        let source_busy = false;
+        let wake = download_safety_wake(
+            wake.map(u64::from),
+            playing.media.pending_len() > 0,
+            source_busy,
+        );
         match wake {
             Some(0) => ui.ctx().request_repaint(),
             Some(ms) => ui
                 .ctx()
-                .request_repaint_after(std::time::Duration::from_millis(u64::from(
-                    ms.clamp(1, 900),
-                ))),
+                .request_repaint_after(std::time::Duration::from_millis(ms.clamp(1, 900))),
             None => {
                 playing.last_frame_time = None;
                 playing.ticker.reset();
@@ -1791,6 +1793,20 @@ fn run_drive_hook(playing: &mut Playing, ctx: &egui::Context) -> bool {
         playing.frame.awaiting_start,
     );
     ran
+}
+
+/// Clamp the next wake delay to at most 250 ms while media bytes or source
+/// fetches are in flight, instead of spinning at 60 fps.
+pub(crate) fn download_safety_wake(
+    wake: Option<u64>,
+    pending_media: bool,
+    source_busy: bool,
+) -> Option<u64> {
+    if pending_media || source_busy {
+        Some(wake.map_or(250, |cur| cur.min(250)))
+    } else {
+        wake
+    }
 }
 
 /// Maximum number of follow-up inputs processed per [`sequence_input`] turn.

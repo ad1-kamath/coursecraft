@@ -117,6 +117,14 @@ pub trait MediaSource {
     /// Forget that `src` failed, so the next [`MediaSource::get`] tries to fetch it
     /// again. Called when the learner asks to retry. Default: nothing to forget.
     fn retry(&self, _src: &str) {}
+    /// Direct URL for streaming audio or video, if the host serves media over HTTP.
+    ///
+    /// When `Some(url)` is returned and the playback backend supports URL streaming,
+    /// `MediaDriver` streams directly from `url` instead of buffering the entire
+    /// file through [`MediaSource::get`]. Default is `None`.
+    fn stream_url(&self, _src: &str) -> Option<String> {
+        None
+    }
     /// Newest decoded video frame for `object`, if the host has one (desktop
     /// playback). Default is `None`, which draws the poster.
     fn video_frame(&self, _object: &str) -> Option<Arc<coursecraft_playback::VideoFrame>> {

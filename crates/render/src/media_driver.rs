@@ -301,6 +301,13 @@ impl MediaDriver {
         followups
     }
 
+    /// Register a callback invoked when an asynchronous backend event arrives
+    /// (such as `ended`, `error`, or a `play()` rejection) so the host can wake
+    /// its UI loop without polling.
+    pub fn set_repaint_callback(&mut self, cb: Arc<dyn Fn() + Send + Sync>) {
+        self.backend.set_repaint_callback(cb);
+    }
+
     /// Replace the backend (for example with a null backend in tests). Plays
     /// still waiting for bytes are kept.
     #[must_use]
@@ -491,6 +498,14 @@ impl MediaDriver {
             return;
         }
         self.pending.retain(|p| p.object != object);
+        if let Some(url) = source.and_then(|s| s.stream_url(&src)) {
+            self.backend.set_object_volume(object, volume);
+            self.backend.set_rate(self.rate);
+            if self.backend.play_url(object, &src, kind, &url) {
+                self.finish_start(object);
+                return;
+            }
+        }
         match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
             MediaFetch::Ready(bytes) => self.start(object, &src, kind, volume, bytes),
             MediaFetch::Pending => self.pending.push(PendingPlay {
@@ -529,6 +544,10 @@ impl MediaDriver {
         self.backend.set_object_volume(object, volume);
         self.backend.set_rate(self.rate);
         self.backend.play(object, src, kind, bytes);
+        self.finish_start(object);
+    }
+
+    fn finish_start(&mut self, object: &str) {
         self.live.insert(object.to_owned());
         if let Some(ms) = self.pending_seeks.remove(object) {
             self.backend.seek(object, ms);
