@@ -4315,14 +4315,8 @@ impl Editor {
         crate::guard_counters::note_validation_run();
         // An installed font that allows embedding is copied into the package at
         // publish, so text in it does not fall back to Inter: no warning.
-        let embeddable: std::collections::HashSet<String> = self
-            .ui
-            .system_fonts
-            .iter()
-            .flatten()
-            .filter(|f| !f.embedding_restricted)
-            .map(|f| f.name.trim().to_lowercase())
-            .collect();
+        self.ui.ensure_embeddable_fonts();
+        let embeddable = &self.ui.embeddable_fonts_cache;
         let engine_issues = self.session.validation_issues();
         let mut errs = 0usize;
         let mut warns = 0usize;

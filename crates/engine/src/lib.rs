@@ -228,10 +228,13 @@ pub struct Session {
     /// slide validation; always cleared immediately after `cmd.run`.
     active_single_slide: Option<SlideLoc>,
     /// Cached full `course.validate()` output keyed by [`Session::revision`].
-    last_validation: Option<(u64, Vec<coursecraft_course::Issue>)>,
+    last_validation: Option<(u64, coursecraft_course::ValidationCache)>,
     /// If the current [`Session::revision`] came from a single-slide edit, its
     /// `(revision, slide_id)` pair.
     last_single_slide_edit: Option<(u64, String)>,
+    /// True when the edit that produced [`Session::last_single_slide_edit`]
+    /// was eligible for incremental per-slide validation.
+    last_edit_slide_validation: bool,
     #[cfg(test)]
     pub(crate) is_playable_checks: usize,
 }
@@ -251,6 +254,7 @@ impl Session {
             active_single_slide: None,
             last_validation: None,
             last_single_slide_edit: None,
+            last_edit_slide_validation: false,
             #[cfg(test)]
             is_playable_checks: 0,
         }
@@ -395,14 +399,26 @@ impl Session {
     }
 
     fn commit_delta(&mut self, delta: CourseDelta, label: String) {
+        self.commit_delta_with_validation(delta, label, false);
+    }
+
+    fn commit_delta_with_validation(
+        &mut self,
+        delta: CourseDelta,
+        label: String,
+        preserve_validation: bool,
+    ) {
         self.undo.push_back((delta, label));
         if self.undo.len() > MAX_HISTORY {
             self.undo.pop_front();
             self.history_truncated = true;
         }
         self.redo.clear();
-        self.last_validation = None;
+        if !preserve_validation {
+            self.last_validation = None;
+        }
         self.last_single_slide_edit = None;
+        self.last_edit_slide_validation = false;
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -421,17 +437,38 @@ impl Session {
     /// Also populates the cached playability state for this revision so subsequent
     /// commands do not need to re-run full-course playability checks.
     pub fn validation_issues(&mut self) -> &[coursecraft_course::Issue] {
-        let stale = !matches!(self.last_validation, Some((rev, _)) if rev == self.revision);
-        if stale {
-            let issues = self.course.validate();
-            let no_errors = !issues
-                .iter()
-                .any(|i| i.severity == coursecraft_course::Severity::Error);
-            self.valid_at_revision = Some((self.revision, no_errors));
-            self.last_validation = Some((self.revision, issues));
+        let up_to_date = matches!(self.last_validation, Some((rev, _)) if rev == self.revision);
+        if !up_to_date {
+            let can_incremental = self.last_edit_slide_validation
+                && matches!(
+                    (&self.last_validation, &self.last_single_slide_edit),
+                    (Some((cache_rev, _)), Some((edit_rev, _)))
+                        if *edit_rev == self.revision && cache_rev.wrapping_add(1) == self.revision
+                );
+            let revalidated = if can_incremental
+                && let Some((_, slide_id)) = self.last_single_slide_edit.as_ref()
+                && let Some((cache_rev, cache)) = self.last_validation.as_mut()
+                && self.course.revalidate_slide(slide_id, cache)
+            {
+                *cache_rev = self.revision;
+                true
+            } else {
+                false
+            };
+            if !revalidated {
+                let cache = self.course.validate_cached();
+                self.last_validation = Some((self.revision, cache));
+            }
+            if let Some((_, cache)) = self.last_validation.as_ref() {
+                let no_errors = !cache
+                    .issues()
+                    .iter()
+                    .any(|i| i.severity == coursecraft_course::Severity::Error);
+                self.valid_at_revision = Some((self.revision, no_errors));
+            }
         }
         match self.last_validation.as_ref() {
-            Some((_, issues)) => issues.as_slice(),
+            Some((_, cache)) => cache.issues(),
             None => &[],
         }
     }
@@ -533,8 +570,10 @@ impl Session {
                     .and_then(|after_slide| SlideDelta::diff(before_slide, after_slide))
                     .map(|change| CourseDelta::SlideChange { loc, change });
                 if let Some(delta) = delta {
-                    self.commit_delta(delta, cmd.label.to_owned());
+                    let slide_val = cmd.can_use_slide_validation();
+                    self.commit_delta_with_validation(delta, cmd.label.to_owned(), slide_val);
                     self.last_single_slide_edit = changed_id.map(|id| (self.revision, id));
+                    self.last_edit_slide_validation = slide_val;
                     if self.validated_in_cmd {
                         self.valid_at_revision = Some((self.revision, true));
                     }
@@ -773,6 +812,7 @@ impl Session {
         let mut results = Vec::with_capacity(steps.len());
         let mut any_changed = false;
         let mut batch_validated_valid = false;
+        let mut all_slide_validation = true;
         let mut first_label: Option<&'static str> = None;
 
         for (i, (id, params)) in steps.iter().enumerate() {
@@ -803,7 +843,10 @@ impl Session {
             self.active_single_slide = None;
             let skip_undo = std::mem::take(&mut self.skip_undo);
             if cmd.mutates && !skip_undo {
-                self.last_validation = None;
+                if !cmd.can_use_slide_validation() {
+                    all_slide_validation = false;
+                    self.last_validation = None;
+                }
                 if self.validated_in_cmd {
                     self.valid_at_revision = Some((self.revision, true));
                     batch_validated_valid = true;
@@ -865,8 +908,9 @@ impl Session {
                 .and_then(|after_slide| SlideDelta::diff(before_slide, after_slide))
                 .map(|change| CourseDelta::SlideChange { loc, change });
             if let Some(delta) = delta {
-                self.commit_delta(delta, label);
+                self.commit_delta_with_validation(delta, label, all_slide_validation);
                 self.last_single_slide_edit = changed_id.map(|id| (self.revision, id));
+                self.last_edit_slide_validation = all_slide_validation;
                 if batch_validated_valid {
                     self.valid_at_revision = Some((self.revision, true));
                 }
@@ -886,6 +930,7 @@ impl Session {
         self.valid_at_revision = None;
         self.last_validation = None;
         self.last_single_slide_edit = None;
+        self.last_edit_slide_validation = false;
         self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
@@ -900,6 +945,7 @@ impl Session {
         self.valid_at_revision = None;
         self.last_validation = None;
         self.last_single_slide_edit = None;
+        self.last_edit_slide_validation = false;
         self.revision = self.revision.wrapping_add(1);
         Ok(())
     }

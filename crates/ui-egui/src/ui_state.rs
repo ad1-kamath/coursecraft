@@ -894,6 +894,12 @@ pub struct UiState {
     pub rulers: rulers::RulerState,
     /// Installed font families offered by the picker. `None` means not asked yet.
     pub system_fonts: Option<Vec<SystemFontChoice>>,
+    /// Cached lowercased names of embeddable fonts from [`Self::system_fonts`].
+    pub(crate) embeddable_fonts_cache: std::collections::HashSet<String>,
+    /// Fingerprint of [`Self::system_fonts`] for [`Self::embeddable_fonts_cache`].
+    pub(crate) embeddable_fonts_fingerprint: Option<u64>,
+    #[cfg(test)]
+    pub(crate) embeddable_fonts_rebuilds: usize,
     /// Snap moving and resizing objects to smart guides.
     pub snap_to_guides: bool,
     /// Arrange align actions target the slide rather than the selection.
@@ -985,6 +991,10 @@ impl Default for UiState {
             panels: panels::PanelsState::default(),
             rulers: rulers::RulerState::default(),
             system_fonts: None,
+            embeddable_fonts_cache: std::collections::HashSet::new(),
+            embeddable_fonts_fingerprint: None,
+            #[cfg(test)]
+            embeddable_fonts_rebuilds: 0,
             snap_to_guides: true,
             align_to_slide: false,
             coach_marks_done: true,
@@ -1061,6 +1071,43 @@ impl UiState {
         self.timeline = TimelineState::default();
         self.trigger_form = None;
     }
+
+    /// Return the cached lowercased set of embeddable installed font names,
+    /// rebuilding it only when [`Self::system_fonts`] changes.
+    pub(crate) fn ensure_embeddable_fonts(&mut self) -> &std::collections::HashSet<String> {
+        let fp = system_fonts_fingerprint(self.system_fonts.as_deref());
+        if self.embeddable_fonts_fingerprint != Some(fp) {
+            self.embeddable_fonts_cache = self
+                .system_fonts
+                .iter()
+                .flatten()
+                .filter(|f| !f.embedding_restricted)
+                .map(|f| f.name.trim().to_lowercase())
+                .collect();
+            self.embeddable_fonts_fingerprint = Some(fp);
+            #[cfg(test)]
+            {
+                self.embeddable_fonts_rebuilds += 1;
+            }
+        }
+        &self.embeddable_fonts_cache
+    }
+}
+
+fn system_fonts_fingerprint(fonts: Option<&[SystemFontChoice]>) -> u64 {
+    let Some(list) = fonts else {
+        return 0;
+    };
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ (list.len() as u64);
+    for f in list {
+        for &b in f.name.as_bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        h ^= u64::from(f.embedding_restricted) ^ 0xff;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    if h == 0 { 1 } else { h }
 }
 
 impl std::ops::Deref for UiState {

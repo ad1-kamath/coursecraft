@@ -174,7 +174,7 @@ pub use text::{
     split_font_weight,
 };
 pub use uid::{SlideIdentities, stable_uid};
-pub use validate::{Issue, MAX_CONDITION_DEPTH, Severity};
+pub use validate::{Issue, MAX_CONDITION_DEPTH, Severity, ValidationCache};
 
 /// One place in a course that uses a media file.
 #[derive(Debug, Clone, PartialEq, Eq)]

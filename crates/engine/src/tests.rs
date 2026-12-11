@@ -19436,3 +19436,146 @@ fn course_set_player_caption_style_refuses_bad_input() {
     }
     assert!(s.course.player.caption_style.is_default());
 }
+
+#[test]
+fn m90_t3_incremental_validation_matches_full_validate() {
+    let mut s = Session::blank("Incremental Validation");
+    ok(
+        &mut s,
+        "variable.add",
+        json!({ "name": "score_var", "kind": "number", "value": 0 }),
+    );
+    ok(
+        &mut s,
+        "slide.add",
+        json!({ "id": "s-2", "title": "Slide 2" }),
+    );
+    ok(&mut s, "slide.add", json!({ "id": "s-3", "title": "Quiz" }));
+    let slide1 = s.course.scenes[0].slides[0].id.clone();
+
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide1,
+            "id": "btn-1",
+            "kind": { "type": "button", "label": "Next" },
+            "frame": { "x": 100.0, "y": 100.0, "w": 160.0, "h": 48.0 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide1,
+            "id": "txt-1",
+            "kind": { "type": "text", "text": "Hello" },
+            "frame": { "x": 100.0, "y": 200.0, "w": 400.0, "h": 80.0 }
+        }),
+    );
+    ok(
+        &mut s,
+        "question.set",
+        json!({
+            "slide": "s-3",
+            "question": {
+                "kind": "multiple_choice",
+                "prompt": "2 + 2?",
+                "choices": [
+                    { "id": "c1", "text": "3", "correct": false },
+                    { "id": "c2", "text": "4", "correct": true }
+                ],
+                "points": 10
+            }
+        }),
+    );
+
+    // Populate initial cache.
+    let expected = s.course.validate();
+    assert_eq!(s.validation_issues(), expected.as_slice());
+
+    // 1. object.update (including a non-Inter font warning)
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": slide1,
+            "object": "txt-1",
+            "font": "MissingFont"
+        }),
+    );
+    let expected = s.course.validate();
+    assert_eq!(
+        s.validation_issues(),
+        expected.as_slice(),
+        "after object.update"
+    );
+
+    // 2. text.set (with an unknown variable reference)
+    ok(
+        &mut s,
+        "text.set",
+        json!({
+            "slide": slide1,
+            "object": "txt-1",
+            "text": "Score is %unknown_var%"
+        }),
+    );
+    let expected = s.course.validate();
+    assert_eq!(s.validation_issues(), expected.as_slice(), "after text.set");
+
+    // 3. trigger.add (jump to s-2, making s-2 reachable)
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": slide1,
+            "trigger": {
+                "when": { "event": "click", "object": "btn-1" },
+                "action": { "action": "jump_to_slide", "target": { "id": "s-2" } }
+            }
+        }),
+    );
+    let expected = s.course.validate();
+    assert_eq!(
+        s.validation_issues(),
+        expected.as_slice(),
+        "after trigger.add"
+    );
+
+    // 4. trigger.update (mutate variable to affect unchanged-variable check)
+    ok(
+        &mut s,
+        "trigger.update",
+        json!({
+            "slide": slide1,
+            "index": 0,
+            "trigger": {
+                "when": { "event": "click", "object": "btn-1" },
+                "action": { "action": "set_variable", "variable": "score_var", "value": 5 }
+            }
+        }),
+    );
+    let expected = s.course.validate();
+    assert_eq!(
+        s.validation_issues(),
+        expected.as_slice(),
+        "after trigger.update"
+    );
+
+    // 5. object.delete (leaves tr-jump referencing missing btn-1)
+    ok(
+        &mut s,
+        "object.delete",
+        json!({
+            "slide": slide1,
+            "object": "btn-1"
+        }),
+    );
+    let expected = s.course.validate();
+    assert_eq!(
+        s.validation_issues(),
+        expected.as_slice(),
+        "after object.delete"
+    );
+}

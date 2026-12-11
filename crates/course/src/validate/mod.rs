@@ -47,6 +47,55 @@ enum PathSeg<'a> {
     Key(&'a str),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Phase {
+    CoursePrefix,
+    NextRulesCourse,
+    NextRulesSceneSlide(usize, usize),
+    NextRulesBankSlide(usize, usize),
+    BarOffDeadEnd(usize, usize),
+    CourseMid,
+    SceneHeader(usize),
+    SceneSlide(usize, usize),
+    BankHeader(usize),
+    BankSlide(usize, usize),
+    SlideUids,
+    DrawSceneSlide(usize, usize),
+    DrawBankTotals,
+    MastersAndTemplates,
+    MasterMediaCueSceneSlide(usize, usize),
+    MasterMediaCueBankSlide(usize, usize),
+    MissingMasterSceneSlide(usize, usize),
+    MissingMasterBankSlide(usize, usize),
+    MastersAfterCues,
+    Tracking,
+    CourseResults,
+    UnknownVarSceneSlide(usize, usize),
+    UnknownVarBankSlide(usize, usize),
+    UnknownVarOther,
+    ExternalLrs,
+    LogicGuardUnreachable,
+    LogicGuardUnchangedVars,
+    LogicGuardSceneSlide(usize, usize),
+    LogicGuardBankSlide(usize, usize),
+    StartSlide,
+}
+
+/// Cached validation issues with per-phase tags for incremental single-slide revalidation.
+#[derive(Debug, Clone)]
+pub struct ValidationCache {
+    issues: Vec<Issue>,
+    tags: Vec<(Phase, u32)>,
+}
+
+impl ValidationCache {
+    /// All cached validation issues in canonical [`Course::validate`] order.
+    #[must_use]
+    pub fn issues(&self) -> &[Issue] {
+        &self.issues
+    }
+}
+
 pub(super) struct Ctx<'a> {
     prefix: &'a str,
     path: Vec<PathSeg<'a>>,
@@ -54,6 +103,10 @@ pub(super) struct Ctx<'a> {
     pub(super) skip_warnings: bool,
     stop_on_first_error: bool,
     has_error: bool,
+    track_tags: bool,
+    current_phase: Phase,
+    seq: u32,
+    tags: Vec<(Phase, u32)>,
 }
 
 impl<'a> Ctx<'a> {
@@ -65,6 +118,50 @@ impl<'a> Ctx<'a> {
             skip_warnings,
             stop_on_first_error,
             has_error: false,
+            track_tags: false,
+            current_phase: Phase::CoursePrefix,
+            seq: 0,
+            tags: Vec::new(),
+        }
+    }
+
+    fn new_tagged() -> Self {
+        Self {
+            prefix: "",
+            path: Vec::with_capacity(12),
+            issues: Vec::new(),
+            skip_warnings: false,
+            stop_on_first_error: false,
+            has_error: false,
+            track_tags: true,
+            current_phase: Phase::CoursePrefix,
+            seq: 0,
+            tags: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn set_phase(&mut self, phase: Phase) {
+        self.current_phase = phase;
+        self.seq = 0;
+    }
+
+    #[inline]
+    fn push_issue(&mut self, issue: Issue) {
+        self.issues.push(issue);
+        if self.track_tags {
+            self.tags.push((self.current_phase, self.seq));
+            self.seq = self.seq.saturating_add(1);
+        }
+    }
+
+    fn extend_issues(&mut self, extra: Vec<Issue>) {
+        if self.track_tags {
+            for issue in extra {
+                self.push_issue(issue);
+            }
+        } else {
+            self.issues.extend(extra);
         }
     }
 
@@ -151,7 +248,7 @@ impl<'a> Ctx<'a> {
         }
         self.has_error = true;
         let path = self.materialize_path(None);
-        self.issues.push(Issue {
+        self.push_issue(Issue {
             severity: Severity::Error,
             path,
             message: message.into(),
@@ -165,7 +262,7 @@ impl<'a> Ctx<'a> {
         }
         self.has_error = true;
         let path = self.materialize_path(Some(suffix));
-        self.issues.push(Issue {
+        self.push_issue(Issue {
             severity: Severity::Error,
             path,
             message: message.into(),
@@ -178,7 +275,7 @@ impl<'a> Ctx<'a> {
             return;
         }
         let path = self.materialize_path(None);
-        self.issues.push(Issue {
+        self.push_issue(Issue {
             severity: Severity::Warning,
             path,
             message: message.into(),
@@ -191,7 +288,7 @@ impl<'a> Ctx<'a> {
             return;
         }
         let path = self.materialize_path(Some(suffix));
-        self.issues.push(Issue {
+        self.push_issue(Issue {
             severity: Severity::Warning,
             path,
             message,
@@ -204,7 +301,7 @@ impl<'a> Ctx<'a> {
             return;
         }
         let path = self.materialize_path(Some(suffix));
-        self.issues.push(Issue {
+        self.push_issue(Issue {
             severity: Severity::Warning,
             path,
             message: message.into(),
@@ -237,6 +334,45 @@ impl Course {
         let mut cx = Ctx::new("", false, false);
         self.run_validate(&mut cx);
         cx.issues
+    }
+
+    /// Check the whole course and return a [`ValidationCache`] that supports
+    /// incremental single-slide revalidation via [`Course::revalidate_slide`].
+    #[must_use]
+    pub fn validate_cached(&self) -> ValidationCache {
+        let mut cx = Ctx::new_tagged();
+        self.run_validate(&mut cx);
+        ValidationCache {
+            issues: cx.issues,
+            tags: cx.tags,
+        }
+    }
+
+    /// Incrementally update `cache` after a single-slide edit to `slide_id`.
+    ///
+    /// Returns `true` if `slide_id` is a scene or bank slide and `cache` was
+    /// updated in place with output identical to [`Course::validate`]. Returns
+    /// `false` when `slide_id` is a master/template/layout or not found, so the
+    /// caller should fall back to [`Course::validate_cached`].
+    pub fn revalidate_slide(&self, slide_id: &str, cache: &mut ValidationCache) -> bool {
+        let loc = find_scene_or_bank_slide(self, slide_id);
+        let Some(loc) = loc else {
+            return false;
+        };
+
+        retain_unaffected_issues(cache, loc);
+
+        let mut cx = Ctx::new_tagged();
+        match loc {
+            SceneOrBankLoc::Scene { si, li } => {
+                collect_scene_slide_issues(self, &mut cx, si, li);
+            }
+            SceneOrBankLoc::Bank { bi, li } => {
+                collect_bank_slide_issues(self, &mut cx, bi, li);
+            }
+        }
+        merge_into_cache(cache, cx.issues, cx.tags);
+        true
     }
 
     /// Return the first validation error, skipping warning-only checks and
@@ -353,6 +489,7 @@ impl Course {
     }
 
     fn run_validate<'a>(&'a self, cx: &mut Ctx<'a>) {
+        cx.set_phase(Phase::CoursePrefix);
         self.check_header(cx);
         if cx.should_stop() {
             return;
@@ -376,6 +513,7 @@ impl Course {
         if !cx.skip_warnings {
             check_bar_off_dead_ends(self, cx);
         }
+        cx.set_phase(Phase::CourseMid);
         check_resources_and_glossary(self, cx);
         if cx.should_stop() {
             return;
@@ -409,6 +547,7 @@ impl Course {
         if cx.should_stop() {
             return;
         }
+        cx.set_phase(Phase::SlideUids);
         check_slide_uids(self, cx);
         if cx.should_stop() {
             return;
@@ -417,10 +556,12 @@ impl Course {
         if cx.should_stop() {
             return;
         }
+        cx.set_phase(Phase::MastersAndTemplates);
         check_masters_and_templates(self, cx, &all_slide_ids);
         if cx.should_stop() {
             return;
         }
+        cx.set_phase(Phase::MastersAfterCues);
         if let Some(layouts) = &self.feedback_layouts {
             cx.with_field("feedback_layouts", |cx| {
                 let clash = all_slide_ids.contains(layouts.id.as_str())
@@ -446,13 +587,16 @@ impl Course {
                 return;
             }
         }
+        cx.set_phase(Phase::Tracking);
         check_tracking(self, cx);
         if cx.should_stop() {
             return;
         }
         if !cx.skip_warnings {
+            cx.set_phase(Phase::CourseResults);
             check_course_results(self, cx);
             check_unknown_variable_refs(self, cx);
+            cx.set_phase(Phase::ExternalLrs);
             if let Some(lrs) = self
                 .editor
                 .last_publish
@@ -467,10 +611,10 @@ impl Course {
                 );
             }
             if !cx.should_stop() {
-                cx.issues
-                    .extend(crate::logic_guard::check_logic_guard(self));
+                run_logic_guard_tagged(self, cx);
             }
         }
+        cx.set_phase(Phase::StartSlide);
         if let Some(start) = &self.start_slide
             && self.slide_index(start).is_none()
         {
@@ -599,6 +743,7 @@ impl Course {
         let mut slide_count = 0usize;
         cx.with_field("scenes", |cx| {
             for (si, scene) in self.scenes.iter().enumerate() {
+                cx.set_phase(Phase::SceneHeader(si));
                 cx.with_index(si, |cx| {
                     if !scene_ids.insert(scene.id.as_str()) {
                         cx.err(format!("duplicate scene id {:?}", scene.id));
@@ -635,6 +780,7 @@ impl Course {
                     cx.with_field("slides", |cx| {
                         for (li, slide) in scene.slides.iter().enumerate() {
                             slide_count += 1;
+                            cx.set_phase(Phase::SceneSlide(si, li));
                             cx.with_index(li, |cx| {
                                 if !valid_name(&slide.id) {
                                     cx.err(format!(
@@ -945,6 +1091,7 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
     };
     for (si, scene) in course.scenes.iter().enumerate() {
         for (li, slide) in scene.slides.iter().enumerate() {
+            cx.set_phase(Phase::MasterMediaCueSceneSlide(si, li));
             cx.with_field_index("scenes", si, |cx| {
                 cx.with_field_index("slides", li, |cx| check(cx, slide));
             });
@@ -955,6 +1102,7 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
     }
     for (bi, bank) in course.banks.iter().enumerate() {
         for (li, slide) in bank.slides.iter().enumerate() {
+            cx.set_phase(Phase::MasterMediaCueBankSlide(bi, li));
             cx.with_field_index("banks", bi, |cx| {
                 cx.with_field_index("slides", li, |cx| check(cx, slide));
             });
@@ -967,6 +1115,7 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
 
 fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BTreeSet<&str>) {
     let mut master_ids = BTreeSet::new();
+    cx.set_phase(Phase::UnknownVarOther);
     if !course.masters.is_empty() {
         cx.with_field("masters", |cx| {
             for (mi, master) in course.masters.iter().enumerate() {
@@ -1095,6 +1244,7 @@ fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BT
             if let Some(ref master) = slide.master
                 && !master_ids.contains(master.as_str())
             {
+                cx.set_phase(Phase::MissingMasterSceneSlide(si, li));
                 cx.with_field_index("scenes", si, |cx| {
                     cx.with_field_index("slides", li, |cx| {
                         cx.warn_at(
@@ -1114,6 +1264,7 @@ fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BT
             if let Some(ref master) = slide.master
                 && !master_ids.contains(master.as_str())
             {
+                cx.set_phase(Phase::MissingMasterBankSlide(bi, li));
                 cx.with_field_index("banks", bi, |cx| {
                     cx.with_field_index("slides", li, |cx| {
                         cx.warn_at(
@@ -1137,6 +1288,7 @@ fn check_banks<'a>(course: &'a Course, cx: &mut Ctx<'a>, slide_ids: &mut BTreeSe
     let mut bank_ids = BTreeSet::new();
     cx.with_field("banks", |cx| {
         for (bi, bank) in course.banks.iter().enumerate() {
+            cx.set_phase(Phase::BankHeader(bi));
             cx.with_index(bi, |cx| {
                 if !valid_name(&bank.id) {
                     cx.err(format!(
@@ -1155,6 +1307,7 @@ fn check_banks<'a>(course: &'a Course, cx: &mut Ctx<'a>, slide_ids: &mut BTreeSe
                 }
                 cx.with_field("slides", |cx| {
                     for (si, slide) in bank.slides.iter().enumerate() {
+                        cx.set_phase(Phase::BankSlide(bi, si));
                         cx.with_index(si, |cx| {
                             if !valid_name(&slide.id) {
                                 cx.err(format!(
@@ -1278,6 +1431,7 @@ fn check_draws(course: &Course, cx: &mut Ctx<'_>) {
     for (si, scene) in course.scenes.iter().enumerate() {
         for (li, slide) in scene.slides.iter().enumerate() {
             let Some(draw) = &slide.draw else { continue };
+            cx.set_phase(Phase::DrawSceneSlide(si, li));
             cx.with_field_index("scenes", si, |cx| {
                 cx.with_field_index("slides", li, |cx| {
                     cx.with_field("draw", |cx| check_single_draw(course, cx, slide, draw));
@@ -1293,6 +1447,7 @@ fn check_draws(course: &Course, cx: &mut Ctx<'_>) {
         }
     }
     if !totals.is_empty() {
+        cx.set_phase(Phase::DrawBankTotals);
         check_draw_totals(course, cx, &totals);
     }
 }
@@ -1493,6 +1648,7 @@ fn check_bar_off_dead_ends(course: &Course, cx: &mut Ctx<'_>) {
             } else {
                 slide.title.as_str()
             };
+            cx.set_phase(Phase::BarOffDeadEnd(si, li));
             cx.with_field_index("scenes", si, |cx| {
                 cx.with_field_index("slides", li, |cx| {
                     cx.warn_at(
@@ -1530,6 +1686,7 @@ fn slide_has_forward_trigger(course: &Course, slide: &Slide) -> bool {
 
 /// Every "Next unlocks" rule, course-wide and per slide.
 fn check_next_rules(course: &Course, cx: &mut Ctx<'_>) {
+    cx.set_phase(Phase::NextRulesCourse);
     cx.with_field("player", |cx| {
         cx.with_field("next_requires", |cx| {
             check_next_rule(course, cx, &course.player.next_requires);
@@ -1545,6 +1702,7 @@ fn check_next_rules(course: &Course, cx: &mut Ctx<'_>) {
                 .as_ref()
                 .and_then(|overrides| overrides.next_requires.as_ref())
             {
+                cx.set_phase(Phase::NextRulesSceneSlide(si, li));
                 cx.with_field_index("scenes", si, |cx| {
                     cx.with_field_index("slides", li, |cx| {
                         cx.with_field("player", |cx| {
@@ -1565,6 +1723,7 @@ fn check_next_rules(course: &Course, cx: &mut Ctx<'_>) {
                 .as_ref()
                 .and_then(|overrides| overrides.next_requires.as_ref())
             {
+                cx.set_phase(Phase::NextRulesBankSlide(bi, li));
                 cx.with_field_index("banks", bi, |cx| {
                     cx.with_field_index("slides", li, |cx| {
                         cx.with_field("player", |cx| {
@@ -1651,6 +1810,7 @@ fn check_unknown_variable_refs(course: &Course, cx: &mut Ctx<'_>) {
                 cx.with_index(si, |cx| {
                     cx.with_field("slides", |cx| {
                         for (li, slide) in scene.slides.iter().enumerate() {
+                            cx.set_phase(Phase::UnknownVarSceneSlide(si, li));
                             cx.with_index(li, |cx| {
                                 check_slide_unknown_variable_refs(course, cx, slide);
                             });
@@ -1666,6 +1826,7 @@ fn check_unknown_variable_refs(course: &Course, cx: &mut Ctx<'_>) {
                 cx.with_index(bi, |cx| {
                     cx.with_field("slides", |cx| {
                         for (si, slide) in bank.slides.iter().enumerate() {
+                            cx.set_phase(Phase::UnknownVarBankSlide(bi, si));
                             cx.with_index(si, |cx| {
                                 check_slide_unknown_variable_refs(course, cx, slide);
                             });
@@ -1675,6 +1836,7 @@ fn check_unknown_variable_refs(course: &Course, cx: &mut Ctx<'_>) {
             }
         });
     }
+    cx.set_phase(Phase::UnknownVarOther);
     if !course.masters.is_empty() {
         cx.with_field("masters", |cx| {
             for (mi, master) in course.masters.iter().enumerate() {
@@ -1950,4 +2112,457 @@ fn check_layout_links(course: &Course, cx: &mut Ctx<'_>) {
             });
         }
     });
+}
+
+#[derive(Clone, Copy)]
+enum SceneOrBankLoc {
+    Scene { si: usize, li: usize },
+    Bank { bi: usize, li: usize },
+}
+
+fn find_scene_or_bank_slide(course: &Course, slide_id: &str) -> Option<SceneOrBankLoc> {
+    for (si, scene) in course.scenes.iter().enumerate() {
+        if let Some(li) = scene.slides.iter().position(|s| s.id == slide_id) {
+            return Some(SceneOrBankLoc::Scene { si, li });
+        }
+    }
+    for (bi, bank) in course.banks.iter().enumerate() {
+        if let Some(li) = bank.slides.iter().position(|s| s.id == slide_id) {
+            return Some(SceneOrBankLoc::Bank { bi, li });
+        }
+    }
+    None
+}
+
+fn run_logic_guard_tagged(course: &Course, cx: &mut Ctx<'_>) {
+    if !cx.track_tags {
+        cx.issues
+            .extend(crate::logic_guard::check_logic_guard(course));
+        return;
+    }
+    let mut buf = Vec::new();
+    cx.set_phase(Phase::LogicGuardUnreachable);
+    crate::logic_guard::check_unreachable_slides(course, &mut buf);
+    cx.extend_issues(std::mem::take(&mut buf));
+
+    cx.set_phase(Phase::LogicGuardUnchangedVars);
+    crate::logic_guard::check_unchanged_variables(course, &mut buf);
+    cx.extend_issues(std::mem::take(&mut buf));
+
+    let total_play = course.slides().count();
+    let mut play_index = 0usize;
+    for (si, scene) in course.scenes.iter().enumerate() {
+        for (li, slide) in scene.slides.iter().enumerate() {
+            cx.set_phase(Phase::LogicGuardSceneSlide(si, li));
+            let prefix = format!("/scenes/{si}/slides/{li}");
+            crate::logic_guard::check_slide_logic(
+                slide,
+                &prefix,
+                Some((play_index, total_play)),
+                &mut buf,
+            );
+            cx.extend_issues(std::mem::take(&mut buf));
+            play_index = play_index.saturating_add(1);
+        }
+    }
+    for (bi, bank) in course.banks.iter().enumerate() {
+        for (li, slide) in bank.slides.iter().enumerate() {
+            cx.set_phase(Phase::LogicGuardBankSlide(bi, li));
+            let prefix = format!("/banks/{bi}/slides/{li}");
+            crate::logic_guard::check_slide_logic(slide, &prefix, None, &mut buf);
+            cx.extend_issues(std::mem::take(&mut buf));
+        }
+    }
+}
+
+fn phase_is_affected(phase: Phase, loc: SceneOrBankLoc) -> bool {
+    if matches!(
+        phase,
+        Phase::DrawBankTotals
+            | Phase::Tracking
+            | Phase::CourseResults
+            | Phase::LogicGuardUnreachable
+            | Phase::LogicGuardUnchangedVars
+    ) {
+        return true;
+    }
+    match loc {
+        SceneOrBankLoc::Scene { si, li } => matches!(
+            phase,
+            Phase::NextRulesSceneSlide(s, l)
+                | Phase::BarOffDeadEnd(s, l)
+                | Phase::SceneSlide(s, l)
+                | Phase::DrawSceneSlide(s, l)
+                | Phase::MasterMediaCueSceneSlide(s, l)
+                | Phase::MissingMasterSceneSlide(s, l)
+                | Phase::UnknownVarSceneSlide(s, l)
+                | Phase::LogicGuardSceneSlide(s, l)
+                if s == si && l == li
+        ),
+        SceneOrBankLoc::Bank { bi, li } => matches!(
+            phase,
+            Phase::NextRulesBankSlide(b, l)
+                | Phase::BankSlide(b, l)
+                | Phase::MasterMediaCueBankSlide(b, l)
+                | Phase::MissingMasterBankSlide(b, l)
+                | Phase::UnknownVarBankSlide(b, l)
+                | Phase::LogicGuardBankSlide(b, l)
+                if b == bi && l == li
+        ),
+    }
+}
+
+fn retain_unaffected_issues(cache: &mut ValidationCache, loc: SceneOrBankLoc) {
+    let mut write = 0usize;
+    for read in 0..cache.issues.len() {
+        let Some(&tag) = cache.tags.get(read) else {
+            break;
+        };
+        if !phase_is_affected(tag.0, loc) {
+            if write != read {
+                cache.issues.swap(write, read);
+                cache.tags.swap(write, read);
+            }
+            write += 1;
+        }
+    }
+    cache.issues.truncate(write);
+    cache.tags.truncate(write);
+}
+
+fn check_single_slide_master_cues(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    if course.masters.is_empty() {
+        return;
+    }
+    for master in course.slide_masters(slide) {
+        let moving = master.master_playing_objects();
+        for o in master
+            .objects
+            .iter()
+            .filter(|o| moving.contains(o.id.as_str()))
+        {
+            let crate::ObjectKind::Video { cues, .. } = &o.kind else {
+                continue;
+            };
+            if let Some(cue) = cues
+                .iter()
+                .find(|c| c.at_ms.is_finite() && c.at_ms > f64::from(slide.duration_ms))
+            {
+                cx.err_at(
+                    "master",
+                    format!(
+                        "master {:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {:?} that uses the master; lengthen the slide or move the cue",
+                        master.id, o.id, cue.id, cue.at_ms, slide.duration_ms, slide.id
+                    ),
+                );
+            }
+        }
+    }
+}
+
+fn collect_scene_slide_issues(course: &Course, cx: &mut Ctx<'_>, si: usize, li: usize) {
+    let Some(scene) = course.scenes.get(si) else {
+        return;
+    };
+    let Some(slide) = scene.slides.get(li) else {
+        return;
+    };
+
+    if let Some(rule) = slide
+        .player
+        .as_ref()
+        .and_then(|overrides| overrides.next_requires.as_ref())
+    {
+        cx.set_phase(Phase::NextRulesSceneSlide(si, li));
+        cx.with_field_index("scenes", si, |cx| {
+            cx.with_field_index("slides", li, |cx| {
+                cx.with_field("player", |cx| {
+                    cx.with_field("next_requires", |cx| check_next_rule(course, cx, rule));
+                });
+            });
+        });
+    }
+
+    let total_slides: usize = course.scenes.iter().map(|s| s.slides.len()).sum();
+    let seen_before: usize = course.scenes.iter().take(si).map(|s| s.slides.len()).sum();
+    let seen = seen_before.saturating_add(li).saturating_add(1);
+    if seen != total_slides {
+        let show_bar = course.player_for(slide).show_bar;
+        if !show_bar && !slide_has_forward_trigger(course, slide) {
+            let name = if slide.title.is_empty() {
+                slide.id.as_str()
+            } else {
+                slide.title.as_str()
+            };
+            cx.set_phase(Phase::BarOffDeadEnd(si, li));
+            cx.with_field_index("scenes", si, |cx| {
+                cx.with_field_index("slides", li, |cx| {
+                    cx.warn_at(
+                        "player/show_bar",
+                        format!(
+                            "Slide \u{201C}{name}\u{201D} has the player bar turned off and no Next, Jump, or Exit trigger to move forward."
+                        ),
+                    );
+                });
+            });
+        }
+    }
+
+    cx.set_phase(Phase::SceneSlide(si, li));
+    cx.with_field_index("scenes", si, |cx| {
+        cx.with_field_index("slides", li, |cx| {
+            if !valid_name(&slide.id) {
+                cx.err(format!(
+                    "slide id {:?} must be 1-128 chars of [A-Za-z0-9_-]",
+                    slide.id
+                ));
+            }
+            let dup = course
+                .scenes
+                .iter()
+                .take(si)
+                .flat_map(|s| s.slides.iter())
+                .chain(scene.slides.iter().take(li))
+                .any(|prev| prev.id == slide.id);
+            if dup {
+                cx.err(format!("duplicate slide id {:?}", slide.id));
+            }
+            check_slide(course, cx, slide);
+        });
+    });
+
+    if let Some(draw) = &slide.draw {
+        cx.set_phase(Phase::DrawSceneSlide(si, li));
+        cx.with_field_index("scenes", si, |cx| {
+            cx.with_field_index("slides", li, |cx| {
+                cx.with_field("draw", |cx| check_single_draw(course, cx, slide, draw));
+            });
+        });
+    }
+
+    collect_draw_totals_only(course, cx);
+
+    cx.set_phase(Phase::MasterMediaCueSceneSlide(si, li));
+    cx.with_field_index("scenes", si, |cx| {
+        cx.with_field_index("slides", li, |cx| {
+            check_single_slide_master_cues(course, cx, slide);
+        });
+    });
+
+    if let Some(ref master) = slide.master
+        && course.master(master).is_none()
+    {
+        cx.set_phase(Phase::MissingMasterSceneSlide(si, li));
+        cx.with_field_index("scenes", si, |cx| {
+            cx.with_field_index("slides", li, |cx| {
+                cx.warn_at(
+                    "master",
+                    format!(
+                        "slide {:?} names master {master:?}, which does not exist; it draws with no master",
+                        slide.id
+                    ),
+                );
+            });
+        });
+    }
+
+    cx.set_phase(Phase::Tracking);
+    check_tracking(course, cx);
+    cx.set_phase(Phase::CourseResults);
+    check_course_results(course, cx);
+
+    cx.set_phase(Phase::UnknownVarSceneSlide(si, li));
+    cx.with_field_index("scenes", si, |cx| {
+        cx.with_field_index("slides", li, |cx| {
+            check_slide_unknown_variable_refs(course, cx, slide);
+        });
+    });
+
+    collect_global_logic_guard(course, cx);
+
+    cx.set_phase(Phase::LogicGuardSceneSlide(si, li));
+    let prefix = format!("/scenes/{si}/slides/{li}");
+    let mut buf = Vec::new();
+    crate::logic_guard::check_slide_logic(
+        slide,
+        &prefix,
+        Some((seen_before.saturating_add(li), total_slides)),
+        &mut buf,
+    );
+    cx.extend_issues(buf);
+}
+
+fn collect_bank_slide_issues(course: &Course, cx: &mut Ctx<'_>, bi: usize, li: usize) {
+    let Some(bank) = course.banks.get(bi) else {
+        return;
+    };
+    let Some(slide) = bank.slides.get(li) else {
+        return;
+    };
+
+    if let Some(rule) = slide
+        .player
+        .as_ref()
+        .and_then(|overrides| overrides.next_requires.as_ref())
+    {
+        cx.set_phase(Phase::NextRulesBankSlide(bi, li));
+        cx.with_field_index("banks", bi, |cx| {
+            cx.with_field_index("slides", li, |cx| {
+                cx.with_field("player", |cx| {
+                    cx.with_field("next_requires", |cx| check_next_rule(course, cx, rule));
+                });
+            });
+        });
+    }
+
+    cx.set_phase(Phase::BankSlide(bi, li));
+    cx.with_field_index("banks", bi, |cx| {
+        cx.with_field_index("slides", li, |cx| {
+            if !valid_name(&slide.id) {
+                cx.err(format!(
+                    "slide id {:?} must be 1-128 chars of [A-Za-z0-9_-]",
+                    slide.id
+                ));
+            }
+            let dup = course
+                .scenes
+                .iter()
+                .flat_map(|s| s.slides.iter())
+                .chain(course.banks.iter().take(bi).flat_map(|b| b.slides.iter()))
+                .chain(bank.slides.iter().take(li))
+                .any(|prev| prev.id == slide.id);
+            if dup {
+                cx.err(format!("duplicate slide id {:?}", slide.id));
+            }
+            check_slide(course, cx, slide);
+            check_bank_slide(cx, slide);
+        });
+    });
+
+    collect_draw_totals_only(course, cx);
+
+    cx.set_phase(Phase::MasterMediaCueBankSlide(bi, li));
+    cx.with_field_index("banks", bi, |cx| {
+        cx.with_field_index("slides", li, |cx| {
+            check_single_slide_master_cues(course, cx, slide);
+        });
+    });
+
+    if let Some(ref master) = slide.master
+        && course.master(master).is_none()
+    {
+        cx.set_phase(Phase::MissingMasterBankSlide(bi, li));
+        cx.with_field_index("banks", bi, |cx| {
+            cx.with_field_index("slides", li, |cx| {
+                cx.warn_at(
+                    "master",
+                    format!(
+                        "question-bank slide {:?} names master {master:?}, which does not exist; it draws with no master",
+                        slide.id
+                    ),
+                );
+            });
+        });
+    }
+
+    cx.set_phase(Phase::Tracking);
+    check_tracking(course, cx);
+    cx.set_phase(Phase::CourseResults);
+    check_course_results(course, cx);
+
+    cx.set_phase(Phase::UnknownVarBankSlide(bi, li));
+    cx.with_field_index("banks", bi, |cx| {
+        cx.with_field_index("slides", li, |cx| {
+            check_slide_unknown_variable_refs(course, cx, slide);
+        });
+    });
+
+    collect_global_logic_guard(course, cx);
+
+    cx.set_phase(Phase::LogicGuardBankSlide(bi, li));
+    let prefix = format!("/banks/{bi}/slides/{li}");
+    let mut buf = Vec::new();
+    crate::logic_guard::check_slide_logic(slide, &prefix, None, &mut buf);
+    cx.extend_issues(buf);
+}
+
+fn collect_draw_totals_only(course: &Course, cx: &mut Ctx<'_>) {
+    let mut totals: BTreeMap<&str, u64> = BTreeMap::new();
+    for scene in &course.scenes {
+        for slide in &scene.slides {
+            if let Some(draw) = &slide.draw
+                && draw.count != 0
+                && course.bank(&draw.bank).is_some()
+            {
+                let total = totals.entry(draw.bank.as_str()).or_insert(0);
+                *total = total.saturating_add(u64::from(draw.count));
+            }
+        }
+    }
+    if !totals.is_empty() {
+        cx.set_phase(Phase::DrawBankTotals);
+        check_draw_totals(course, cx, &totals);
+    }
+}
+
+fn collect_global_logic_guard(course: &Course, cx: &mut Ctx<'_>) {
+    let mut buf = Vec::new();
+    cx.set_phase(Phase::LogicGuardUnreachable);
+    crate::logic_guard::check_unreachable_slides(course, &mut buf);
+    cx.extend_issues(std::mem::take(&mut buf));
+
+    cx.set_phase(Phase::LogicGuardUnchangedVars);
+    crate::logic_guard::check_unchanged_variables(course, &mut buf);
+    cx.extend_issues(buf);
+}
+
+fn merge_into_cache(
+    cache: &mut ValidationCache,
+    new_issues: Vec<Issue>,
+    new_tags: Vec<(Phase, u32)>,
+) {
+    if new_issues.is_empty() {
+        return;
+    }
+    let old_issues = std::mem::take(&mut cache.issues);
+    let old_tags = std::mem::take(&mut cache.tags);
+    let total = old_issues.len().saturating_add(new_issues.len());
+    let mut merged_issues = Vec::with_capacity(total);
+    let mut merged_tags = Vec::with_capacity(total);
+
+    let mut old_iter = old_tags.into_iter().zip(old_issues).peekable();
+    let mut new_iter = new_tags.into_iter().zip(new_issues).peekable();
+
+    loop {
+        match (old_iter.peek(), new_iter.peek()) {
+            (Some((ot, _)), Some((nt, _))) => {
+                if *ot <= *nt {
+                    if let Some((t, i)) = old_iter.next() {
+                        merged_tags.push(t);
+                        merged_issues.push(i);
+                    }
+                } else if let Some((t, i)) = new_iter.next() {
+                    merged_tags.push(t);
+                    merged_issues.push(i);
+                }
+            }
+            (Some(_), None) => {
+                for (t, i) in old_iter {
+                    merged_tags.push(t);
+                    merged_issues.push(i);
+                }
+                break;
+            }
+            (None, Some(_)) => {
+                for (t, i) in new_iter {
+                    merged_tags.push(t);
+                    merged_issues.push(i);
+                }
+                break;
+            }
+            (None, None) => break,
+        }
+    }
+    cache.issues = merged_issues;
+    cache.tags = merged_tags;
 }

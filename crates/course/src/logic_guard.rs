@@ -120,7 +120,7 @@ fn push_warning(issues: &mut Vec<Issue>, path: String, message: String) {
     });
 }
 
-fn check_unreachable_slides(course: &Course, issues: &mut Vec<Issue>) {
+pub(crate) fn check_unreachable_slides(course: &Course, issues: &mut Vec<Issue>) {
     let unreachable = course_map::unreachable_slide_ids(course);
     if unreachable.is_empty() {
         return;
@@ -143,7 +143,7 @@ fn check_unreachable_slides(course: &Course, issues: &mut Vec<Issue>) {
     }
 }
 
-fn check_slide_logic(
+pub(crate) fn check_slide_logic(
     slide: &Slide,
     prefix: &str,
     play_pos: Option<(usize, usize)>,
@@ -527,7 +527,7 @@ fn object_has_slide_link(object: &Object) -> bool {
     found
 }
 
-fn check_unchanged_variables(course: &Course, issues: &mut Vec<Issue>) {
+pub(crate) fn check_unchanged_variables(course: &Course, issues: &mut Vec<Issue>) {
     let user_vars: HashSet<&str> = course
         .variables
         .iter()

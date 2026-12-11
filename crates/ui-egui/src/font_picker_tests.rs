@@ -718,3 +718,59 @@ fn installed_embeddable_fonts_raise_no_unknown_font_warning() {
         "a restricted font is not embedded, so learners see Inter"
     );
 }
+
+#[test]
+fn m90_t3_cached_font_set_detects_font_list_change() {
+    let font_warnings = |harness: &TestHarness| {
+        harness
+            .editor
+            .ui
+            .validation_issues
+            .iter()
+            .filter(|i| i.message.contains("is not Inter or a course font"))
+            .count()
+    };
+    let mut harness = TestHarness::new(course_with_text("Arial", &[]));
+    // TestHarness::new runs the initial frame which calls refresh_validate_only once.
+    let initial_rebuilds = harness.editor.ui.embeddable_fonts_rebuilds;
+    harness.editor.refresh_validate_only();
+    harness.editor.refresh_validate_only();
+    harness.editor.refresh_validate_only();
+    assert_eq!(
+        harness.editor.ui.embeddable_fonts_rebuilds, initial_rebuilds,
+        "repeated refresh_validate_only calls must reuse the cached font set"
+    );
+    assert_eq!(font_warnings(&harness), 1);
+
+    // Mutate system_fonts directly to an embeddable Arial.
+    harness.editor.ui.system_fonts = Some(vec![SystemFontChoice {
+        name: "Arial".to_owned(),
+        embedding_restricted: false,
+    }]);
+    harness.editor.refresh_validate_only();
+    assert_eq!(
+        harness.editor.ui.embeddable_fonts_rebuilds,
+        initial_rebuilds + 1,
+        "mutating system_fonts must invalidate the cached font set"
+    );
+    assert_eq!(font_warnings(&harness), 0);
+
+    // Repeated calls reuse the new cache.
+    harness.editor.refresh_validate_only();
+    assert_eq!(
+        harness.editor.ui.embeddable_fonts_rebuilds,
+        initial_rebuilds + 1
+    );
+
+    // Mutate system_fonts with the same length and lowercase name, but restricted.
+    harness.editor.ui.system_fonts = Some(vec![SystemFontChoice {
+        name: "arial".to_owned(),
+        embedding_restricted: true,
+    }]);
+    harness.editor.refresh_validate_only();
+    assert_eq!(
+        harness.editor.ui.embeddable_fonts_rebuilds,
+        initial_rebuilds + 2
+    );
+    assert_eq!(font_warnings(&harness), 1);
+}
