@@ -887,9 +887,9 @@ preview Host check). Ships with M88. Reports: `docs/testing/m89-t1-report.md` â€
 `m89-neon-findings.md` (10 findings, all fixed: `m89-fix-report.md`). Left: Windows `control.json`
 owner-only ACL (needs unsafe code; documented); object and layer ids are not retired.
 
-## M90 Faster and finished (current)
+## M90 Faster and finished (done, pending release)
 
-Plan: `docs/testing/m90-plan.md`. Performance from an outside optimization report (MP4 export that
+Plan: `docs/testing/m90-plan.md`; report: `docs/testing/m90-report.md`. Performance from an outside optimization report (MP4 export that
 reuses video decoding and one renderer, intersection triggers that check only watched pairs, a web
 player that streams media and stops redrawing while it downloads, no editor drawn behind the
 preview, quieter spinners, validation off the hot path), with a benchmark set so every claim has a
