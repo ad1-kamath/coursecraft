@@ -237,6 +237,8 @@ pub struct Session {
     last_edit_slide_validation: bool,
     #[cfg(test)]
     pub(crate) is_playable_checks: usize,
+    #[cfg(test)]
+    pub(crate) incremental_validation_hits: usize,
 }
 
 impl Session {
@@ -257,6 +259,8 @@ impl Session {
             last_edit_slide_validation: false,
             #[cfg(test)]
             is_playable_checks: 0,
+            #[cfg(test)]
+            incremental_validation_hits: 0,
         }
     }
 
@@ -451,6 +455,10 @@ impl Session {
                 && self.course.revalidate_slide(slide_id, cache)
             {
                 *cache_rev = self.revision;
+                #[cfg(test)]
+                {
+                    self.incremental_validation_hits += 1;
+                }
                 true
             } else {
                 false
@@ -809,6 +817,8 @@ impl Session {
         #[cfg(test)]
         let verify_before = VERIFY_SCOPE.get().then(|| self.course.clone());
         let saved_valid = self.valid_at_revision;
+        let mut saved_validation = None;
+        let mut stashed_validation = false;
         let mut results = Vec::with_capacity(steps.len());
         let mut any_changed = false;
         let mut batch_validated_valid = false;
@@ -845,6 +855,13 @@ impl Session {
             if cmd.mutates && !skip_undo {
                 if !cmd.can_use_slide_validation() {
                     all_slide_validation = false;
+                    saved_validation = None;
+                    stashed_validation = true;
+                    self.last_validation = None;
+                } else if !stashed_validation {
+                    saved_validation = self.last_validation.take();
+                    stashed_validation = true;
+                } else {
                     self.last_validation = None;
                 }
                 if self.validated_in_cmd {
@@ -908,13 +925,20 @@ impl Session {
                 .and_then(|after_slide| SlideDelta::diff(before_slide, after_slide))
                 .map(|change| CourseDelta::SlideChange { loc, change });
             if let Some(delta) = delta {
+                if all_slide_validation {
+                    self.last_validation = saved_validation;
+                }
                 self.commit_delta_with_validation(delta, label, all_slide_validation);
                 self.last_single_slide_edit = changed_id.map(|id| (self.revision, id));
                 self.last_edit_slide_validation = all_slide_validation;
                 if batch_validated_valid {
                     self.valid_at_revision = Some((self.revision, true));
                 }
+            } else if self.last_validation.is_none() {
+                self.last_validation = saved_validation;
             }
+        } else if self.last_validation.is_none() {
+            self.last_validation = saved_validation;
         }
 
         Ok(results)

@@ -19453,6 +19453,43 @@ fn m90_t3_incremental_validation_matches_full_validate() {
     ok(&mut s, "slide.add", json!({ "id": "s-3", "title": "Quiz" }));
     let slide1 = s.course.scenes[0].slides[0].id.clone();
 
+    // Add a second scene with an empty title warning so Scene(1, Header) issues exist.
+    ok(&mut s, "scene.add", json!({ "id": "sc-2", "title": "" }));
+
+    // Add a master with a non-Inter font warning so MastersAndTemplates issues exist.
+    let master_res = ok(&mut s, "master.add", json!({ "title": "Warn Master" }));
+    let master_id = master_res["id"].as_str().expect("master id").to_owned();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": master_id,
+            "id": "m-txt",
+            "kind": { "type": "text", "text": "Master Header", "style": { "font": "UnknownMasterFont" } },
+            "frame": { "x": 20.0, "y": 20.0, "w": 300.0, "h": 40.0 }
+        }),
+    );
+
+    // Add a question bank with a slide and an object so Bank phases exist too.
+    let bank_res = ok(&mut s, "bank.create", json!({ "title": "Bank 1" }));
+    let bank_id = bank_res["id"].as_str().expect("bank id").to_owned();
+    let bank_q_res = ok(
+        &mut s,
+        "bank.add_question",
+        json!({ "bank": bank_id, "title": "Bank Q1" }),
+    );
+    let bank_slide_id = bank_q_res["id"].as_str().expect("bank slide id").to_owned();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": bank_slide_id,
+            "id": "b-txt",
+            "kind": { "type": "text", "text": "Bank Text" },
+            "frame": { "x": 40.0, "y": 40.0, "w": 300.0, "h": 60.0 }
+        }),
+    );
+
     ok(
         &mut s,
         "object.add",
@@ -19490,28 +19527,47 @@ fn m90_t3_incremental_validation_matches_full_validate() {
         }),
     );
 
-    // Populate initial cache.
+    // Populate initial cache (full validate, no incremental hit yet).
     let expected = s.course.validate();
+    assert!(
+        expected.iter().any(|i| i.path == "/scenes/1/title"),
+        "expected second scene empty-title warning in baseline issues: {expected:?}"
+    );
+    assert!(
+        expected.iter().any(|i| i.path.starts_with("/masters/")),
+        "expected master unknown-font warning in baseline issues: {expected:?}"
+    );
     assert_eq!(s.validation_issues(), expected.as_slice());
+    assert_eq!(s.incremental_validation_hits, 0);
 
-    // 1. object.update (including a non-Inter font warning)
+    // 1. object.update (including a non-Inter font warning) — must use incremental path.
     ok(
         &mut s,
         "object.update",
         json!({
             "slide": slide1,
             "object": "txt-1",
-            "font": "MissingFont"
+            "kind": { "type": "text", "text": "Hello", "style": { "font": "MissingFont" } }
         }),
     );
     let expected = s.course.validate();
+    assert!(
+        expected
+            .iter()
+            .any(|i| i.font.as_deref() == Some("MissingFont")),
+        "expected MissingFont warning after object.update"
+    );
     assert_eq!(
         s.validation_issues(),
         expected.as_slice(),
         "after object.update"
     );
+    assert_eq!(
+        s.incremental_validation_hits, 1,
+        "object.update should take incremental validation path"
+    );
 
-    // 2. text.set (with an unknown variable reference)
+    // 2. text.set (with an unknown variable reference) — must use incremental path.
     ok(
         &mut s,
         "text.set",
@@ -19523,8 +19579,12 @@ fn m90_t3_incremental_validation_matches_full_validate() {
     );
     let expected = s.course.validate();
     assert_eq!(s.validation_issues(), expected.as_slice(), "after text.set");
+    assert_eq!(
+        s.incremental_validation_hits, 2,
+        "text.set should take incremental validation path"
+    );
 
-    // 3. trigger.add (jump to s-2, making s-2 reachable)
+    // 3. trigger.add (jump to s-2, making s-2 reachable) — structural/non-slide-validation fallback.
     ok(
         &mut s,
         "trigger.add",
@@ -19542,6 +19602,7 @@ fn m90_t3_incremental_validation_matches_full_validate() {
         expected.as_slice(),
         "after trigger.add"
     );
+    assert_eq!(s.incremental_validation_hits, 2);
 
     // 4. trigger.update (mutate variable to affect unchanged-variable check)
     ok(
@@ -19562,8 +19623,9 @@ fn m90_t3_incremental_validation_matches_full_validate() {
         expected.as_slice(),
         "after trigger.update"
     );
+    assert_eq!(s.incremental_validation_hits, 2);
 
-    // 5. object.delete (leaves tr-jump referencing missing btn-1)
+    // 5. object.delete (leaves trigger referencing missing btn-1) — must use incremental path.
     ok(
         &mut s,
         "object.delete",
@@ -19578,4 +19640,113 @@ fn m90_t3_incremental_validation_matches_full_validate() {
         expected.as_slice(),
         "after object.delete"
     );
+    assert_eq!(
+        s.incremental_validation_hits, 3,
+        "object.delete should take incremental validation path"
+    );
+
+    // 6. text.set on the bank slide — must also use incremental path and preserve order.
+    ok(
+        &mut s,
+        "text.set",
+        json!({
+            "slide": bank_slide_id,
+            "object": "b-txt",
+            "text": "Bank %missing_bank_var%"
+        }),
+    );
+    let expected = s.course.validate();
+    assert_eq!(
+        s.validation_issues(),
+        expected.as_slice(),
+        "after bank slide text.set"
+    );
+    assert_eq!(
+        s.incremental_validation_hits, 4,
+        "bank slide text.set should take incremental validation path"
+    );
+}
+
+#[test]
+fn m90_t3_batch_mid_batch_course_validate_sees_mutated_slide() {
+    let mut s = Session::blank("Batch Mid Validate");
+    let slide1 = s.course.scenes[0].slides[0].id.clone();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide1,
+            "id": "txt-1",
+            "kind": { "type": "text", "text": "Hello" },
+            "frame": { "x": 100.0, "y": 100.0, "w": 300.0, "h": 60.0 }
+        }),
+    );
+
+    // Populate pre-batch cache.
+    let pre = s.course.validate();
+    assert_eq!(s.validation_issues(), pre.as_slice());
+    assert!(
+        !pre.iter().any(|i| i.message.contains("%missing%")),
+        "pre-batch issues should not contain %missing%"
+    );
+    assert_eq!(s.incremental_validation_hits, 0);
+
+    // Single-slide batch: mutate text then validate mid-batch.
+    let batch_out = s
+        .execute_batch(&[
+            (
+                "text.set".to_owned(),
+                json!({ "slide": slide1, "object": "txt-1", "text": "Hello %missing%" }),
+            ),
+            ("course.validate".to_owned(), json!({})),
+        ])
+        .expect("batch should succeed");
+
+    let mid_issues = batch_out[1]
+        .as_array()
+        .expect("course.validate returns issue array");
+    assert!(
+        mid_issues.iter().any(|i| {
+            i.get("message")
+                .and_then(Json::as_str)
+                .is_some_and(|m| m.contains("%missing%"))
+        }),
+        "mid-batch course.validate returned stale issues: {mid_issues:?}"
+    );
+
+    // Post-batch validation should match full validate and reuse incremental path.
+    let expected = s.course.validate();
+    assert_eq!(s.validation_issues(), expected.as_slice());
+    assert_eq!(
+        s.incremental_validation_hits, 1,
+        "post-batch validation should still take incremental path"
+    );
+
+    // Round-trip no-op batch with mid-batch validate must not leave stale cache behind.
+    let noop_out = s
+        .execute_batch(&[
+            (
+                "text.set".to_owned(),
+                json!({ "slide": slide1, "object": "txt-1", "text": "Temp %temp_missing%" }),
+            ),
+            ("course.validate".to_owned(), json!({})),
+            (
+                "text.set".to_owned(),
+                json!({ "slide": slide1, "object": "txt-1", "text": "Hello %missing%" }),
+            ),
+        ])
+        .expect("round-trip batch should succeed");
+    let temp_issues = noop_out[1]
+        .as_array()
+        .expect("mid-batch course.validate returns issue array");
+    assert!(
+        temp_issues.iter().any(|i| {
+            i.get("message")
+                .and_then(Json::as_str)
+                .is_some_and(|m| m.contains("%temp_missing%"))
+        }),
+        "mid-batch validate should observe temporary mutation"
+    );
+    let expected_after_noop = s.course.validate();
+    assert_eq!(s.validation_issues(), expected_after_noop.as_slice());
 }

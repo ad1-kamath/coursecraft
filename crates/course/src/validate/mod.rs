@@ -48,6 +48,12 @@ enum PathSeg<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ContainerPhase {
+    Header,
+    Slide(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Phase {
     CoursePrefix,
     NextRulesCourse,
@@ -55,10 +61,8 @@ enum Phase {
     NextRulesBankSlide(usize, usize),
     BarOffDeadEnd(usize, usize),
     CourseMid,
-    SceneHeader(usize),
-    SceneSlide(usize, usize),
-    BankHeader(usize),
-    BankSlide(usize, usize),
+    Scene(usize, ContainerPhase),
+    Bank(usize, ContainerPhase),
     SlideUids,
     DrawSceneSlide(usize, usize),
     DrawBankTotals,
@@ -743,7 +747,7 @@ impl Course {
         let mut slide_count = 0usize;
         cx.with_field("scenes", |cx| {
             for (si, scene) in self.scenes.iter().enumerate() {
-                cx.set_phase(Phase::SceneHeader(si));
+                cx.set_phase(Phase::Scene(si, ContainerPhase::Header));
                 cx.with_index(si, |cx| {
                     if !scene_ids.insert(scene.id.as_str()) {
                         cx.err(format!("duplicate scene id {:?}", scene.id));
@@ -780,7 +784,7 @@ impl Course {
                     cx.with_field("slides", |cx| {
                         for (li, slide) in scene.slides.iter().enumerate() {
                             slide_count += 1;
-                            cx.set_phase(Phase::SceneSlide(si, li));
+                            cx.set_phase(Phase::Scene(si, ContainerPhase::Slide(li)));
                             cx.with_index(li, |cx| {
                                 if !valid_name(&slide.id) {
                                     cx.err(format!(
@@ -1115,7 +1119,6 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
 
 fn check_masters_and_templates(course: &Course, cx: &mut Ctx<'_>, slide_ids: &BTreeSet<&str>) {
     let mut master_ids = BTreeSet::new();
-    cx.set_phase(Phase::UnknownVarOther);
     if !course.masters.is_empty() {
         cx.with_field("masters", |cx| {
             for (mi, master) in course.masters.iter().enumerate() {
@@ -1288,7 +1291,7 @@ fn check_banks<'a>(course: &'a Course, cx: &mut Ctx<'a>, slide_ids: &mut BTreeSe
     let mut bank_ids = BTreeSet::new();
     cx.with_field("banks", |cx| {
         for (bi, bank) in course.banks.iter().enumerate() {
-            cx.set_phase(Phase::BankHeader(bi));
+            cx.set_phase(Phase::Bank(bi, ContainerPhase::Header));
             cx.with_index(bi, |cx| {
                 if !valid_name(&bank.id) {
                     cx.err(format!(
@@ -1307,7 +1310,7 @@ fn check_banks<'a>(course: &'a Course, cx: &mut Ctx<'a>, slide_ids: &mut BTreeSe
                 }
                 cx.with_field("slides", |cx| {
                     for (si, slide) in bank.slides.iter().enumerate() {
-                        cx.set_phase(Phase::BankSlide(bi, si));
+                        cx.set_phase(Phase::Bank(bi, ContainerPhase::Slide(si)));
                         cx.with_index(si, |cx| {
                             if !valid_name(&slide.id) {
                                 cx.err(format!(
@@ -2191,7 +2194,7 @@ fn phase_is_affected(phase: Phase, loc: SceneOrBankLoc) -> bool {
             phase,
             Phase::NextRulesSceneSlide(s, l)
                 | Phase::BarOffDeadEnd(s, l)
-                | Phase::SceneSlide(s, l)
+                | Phase::Scene(s, ContainerPhase::Slide(l))
                 | Phase::DrawSceneSlide(s, l)
                 | Phase::MasterMediaCueSceneSlide(s, l)
                 | Phase::MissingMasterSceneSlide(s, l)
@@ -2202,7 +2205,7 @@ fn phase_is_affected(phase: Phase, loc: SceneOrBankLoc) -> bool {
         SceneOrBankLoc::Bank { bi, li } => matches!(
             phase,
             Phase::NextRulesBankSlide(b, l)
-                | Phase::BankSlide(b, l)
+                | Phase::Bank(b, ContainerPhase::Slide(l))
                 | Phase::MasterMediaCueBankSlide(b, l)
                 | Phase::MissingMasterBankSlide(b, l)
                 | Phase::UnknownVarBankSlide(b, l)
@@ -2308,7 +2311,7 @@ fn collect_scene_slide_issues(course: &Course, cx: &mut Ctx<'_>, si: usize, li: 
         }
     }
 
-    cx.set_phase(Phase::SceneSlide(si, li));
+    cx.set_phase(Phase::Scene(si, ContainerPhase::Slide(li)));
     cx.with_field_index("scenes", si, |cx| {
         cx.with_field_index("slides", li, |cx| {
             if !valid_name(&slide.id) {
@@ -2415,7 +2418,7 @@ fn collect_bank_slide_issues(course: &Course, cx: &mut Ctx<'_>, bi: usize, li: u
         });
     }
 
-    cx.set_phase(Phase::BankSlide(bi, li));
+    cx.set_phase(Phase::Bank(bi, ContainerPhase::Slide(li)));
     cx.with_field_index("banks", bi, |cx| {
         cx.with_field_index("slides", li, |cx| {
             if !valid_name(&slide.id) {
@@ -2565,4 +2568,202 @@ fn merge_into_cache(
     }
     cache.issues = merged_issues;
     cache.tags = merged_tags;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_tags_monotonic(cache: &ValidationCache) {
+        assert_eq!(cache.issues.len(), cache.tags.len());
+        for pair in cache.tags.windows(2) {
+            assert!(
+                pair[0] <= pair[1],
+                "validation cache tags out of order: {:?} > {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+
+    #[test]
+    fn m90_t3_revalidate_slide_preserves_order_with_master_issues() {
+        let mut course = Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "master-order",
+              "title": "Master Order",
+              "masters": [
+                {
+                  "id": "m1",
+                  "title": "Master 1",
+                  "objects": [
+                    {
+                      "id": "m-txt",
+                      "kind": { "type": "text", "text": "Header", "style": { "font": "UnknownMasterFont" } },
+                      "frame": { "x": 20, "y": 20, "w": 300, "h": 40 }
+                    }
+                  ]
+                },
+                {
+                  "id": "m-broken-layout",
+                  "title": "Broken Layout",
+                  "master": "missing-parent"
+                }
+              ],
+              "scenes": [
+                {
+                  "id": "sc1",
+                  "title": "Scene 1",
+                  "slides": [
+                    {
+                      "id": "s1",
+                      "title": "Slide 1",
+                      "objects": [
+                        {
+                          "id": "txt1",
+                          "kind": { "type": "text", "text": "Hello" },
+                          "frame": { "x": 40, "y": 40, "w": 300, "h": 60 }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }"#,
+        )
+        .expect("valid course json");
+
+        let mut cache = course.validate_cached();
+        assert_tags_monotonic(&cache);
+        assert_eq!(cache.issues(), course.validate().as_slice());
+
+        // Mutate the scene slide to introduce an UnknownVarSceneSlide warning
+        // (and CourseResults is already present) — both sort after MastersAndTemplates.
+        if let ObjectKind::Text { text, .. } = &mut course.scenes[0].slides[0].objects[0].kind {
+            *text = "Hello %missing_var%".to_owned();
+        }
+        assert!(course.revalidate_slide("s1", &mut cache));
+        assert_tags_monotonic(&cache);
+        assert_eq!(cache.issues(), course.validate().as_slice());
+        assert!(
+            cache
+                .issues()
+                .iter()
+                .any(|i| i.path.starts_with("/masters/")),
+            "expected master issues to be present"
+        );
+        assert!(
+            cache
+                .issues()
+                .iter()
+                .any(|i| i.message.contains("%missing_var%")),
+            "expected unknown-var warning to be present"
+        );
+    }
+
+    #[test]
+    fn m90_t3_revalidate_slide_preserves_order_across_multiple_scenes_and_banks() {
+        let mut course = Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "multi-container",
+              "title": "Multi Container",
+              "scenes": [
+                {
+                  "id": "sc1",
+                  "title": "Scene 1",
+                  "slides": [
+                    {
+                      "id": "s1",
+                      "title": "Slide 1",
+                      "objects": [
+                        {
+                          "id": "txt1",
+                          "kind": { "type": "text", "text": "Hi", "style": { "font": "MissingSceneFont" } },
+                          "frame": { "x": 20, "y": 20, "w": 200, "h": 40 }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "sc2",
+                  "title": "",
+                  "slides": [
+                    { "id": "s2", "title": "Slide 2" }
+                  ]
+                }
+              ],
+              "banks": [
+                {
+                  "id": "b1",
+                  "title": "Bank 1",
+                  "slides": [
+                    {
+                      "id": "bs1",
+                      "title": "Bank Slide 1",
+                      "objects": [
+                        {
+                          "id": "btxt1",
+                          "kind": { "type": "text", "text": "Q1", "style": { "font": "MissingBankFont" } },
+                          "frame": { "x": 20, "y": 20, "w": 200, "h": 40 }
+                        }
+                      ],
+                      "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick one",
+                        "points": 10,
+                        "choices": [
+                          { "id": "a", "text": "A", "correct": true },
+                          { "id": "b", "text": "B", "correct": false }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "b2",
+                  "title": "",
+                  "slides": [
+                    {
+                      "id": "bs2",
+                      "title": "Bank Slide 2",
+                      "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick two",
+                        "points": 10,
+                        "choices": [
+                          { "id": "a", "text": "A", "correct": true },
+                          { "id": "b", "text": "B", "correct": false }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }"#,
+        )
+        .expect("valid course json");
+
+        let mut cache = course.validate_cached();
+        assert_tags_monotonic(&cache);
+        assert_eq!(cache.issues(), course.validate().as_slice());
+
+        // Mutate scene 0 slide 0 and revalidate incrementally.
+        if let ObjectKind::Text { text, .. } = &mut course.scenes[0].slides[0].objects[0].kind {
+            *text = "Updated %missing_scene_var%".to_owned();
+        }
+        assert!(course.revalidate_slide("s1", &mut cache));
+        assert_tags_monotonic(&cache);
+        assert_eq!(cache.issues(), course.validate().as_slice());
+
+        // Mutate bank 0 slide 0 and revalidate incrementally.
+        if let ObjectKind::Text { text, .. } = &mut course.banks[0].slides[0].objects[0].kind {
+            *text = "Updated %missing_bank_var%".to_owned();
+        }
+        assert!(course.revalidate_slide("bs1", &mut cache));
+        assert_tags_monotonic(&cache);
+        assert_eq!(cache.issues(), course.validate().as_slice());
+    }
 }
