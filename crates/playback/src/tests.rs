@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use crate::{CaptionLook, MediaBackend, MediaKind, NullBackend, caption_css, tiny_wav_bytes};
+use crate::{
+    CaptionLook, MediaBackend, MediaKind, NullBackend, caption_box_css, caption_container_css,
+    tiny_wav_bytes,
+};
 
 #[test]
 fn null_backend_state_machine() {
@@ -1361,58 +1364,110 @@ fn m90_t2_reuse_track_rejects_load_failed_track() {
 }
 
 #[test]
-fn caption_css_places_the_box_at_the_bottom_or_top_of_the_video() {
+fn m90b_1_caption_container_uses_centred_80_percent_area_without_background() {
     let look = CaptionLook {
         font_px: 42.0,
         margin_px: 20.0,
         ..CaptionLook::default()
     };
     let rect = [100.0, 50.0, 800.0, 450.0];
-    let css = caption_css(&look, rect);
     let get = |css: &[(&'static str, String)], key: &str| {
         css.iter()
             .find(|(name, _)| *name == key)
             .map(|(_, value)| value.clone())
-            .unwrap_or_default()
     };
-    assert_eq!(get(&css, "font-size"), "42px");
-    assert_eq!(get(&css, "top"), "480px");
-    assert_eq!(get(&css, "transform"), "translateY(-100%)");
-    assert_eq!(get(&css, "left"), "140px");
-    assert_eq!(get(&css, "width"), "720px");
-    let top = caption_css(&CaptionLook { top: true, ..look }, rect);
-    assert_eq!(get(&top, "top"), "70px");
-    assert_eq!(get(&top, "transform"), "none");
+    let css = caption_container_css(&look, rect);
+    assert_eq!(get(&css, "left").as_deref(), Some("180px"));
+    assert_eq!(get(&css, "width").as_deref(), Some("640px"));
+    assert_eq!(get(&css, "top").as_deref(), Some("480px"));
+    assert_eq!(get(&css, "transform").as_deref(), Some("translateY(-100%)"));
+    assert_eq!(get(&css, "text-align").as_deref(), Some("center"));
+    assert_eq!(get(&css, "background"), None);
+    assert_eq!(get(&css, "padding"), None);
+    assert_eq!(get(&css, "border-radius"), None);
+
+    let top = caption_container_css(&CaptionLook { top: true, ..look }, rect);
+    assert_eq!(get(&top, "top").as_deref(), Some("70px"));
+    assert_eq!(get(&top, "transform").as_deref(), Some("none"));
 }
 
 #[test]
-fn caption_css_paints_colours_font_and_survives_hostile_numbers() {
+fn m90b_1_caption_box_hugs_text_and_matches_preview_metrics() {
+    let look = CaptionLook {
+        font_px: 42.0,
+        padding_px: 10.0,
+        radius_px: 6.0,
+        text: [240, 241, 242],
+        background: [12, 34, 56],
+        background_alpha: 0.78,
+        ..CaptionLook::default()
+    };
+    let get = |css: &[(&'static str, String)], key: &str| {
+        css.iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value.clone())
+    };
+    let css = caption_box_css(&look);
+    assert_eq!(get(&css, "display").as_deref(), Some("inline-block"));
+    assert_eq!(get(&css, "max-width").as_deref(), Some("100%"));
+    assert_eq!(get(&css, "box-sizing").as_deref(), Some("border-box"));
+    assert_eq!(get(&css, "white-space").as_deref(), Some("pre-wrap"));
+    assert_eq!(get(&css, "overflow-wrap").as_deref(), Some("break-word"));
+    assert_eq!(get(&css, "font-size").as_deref(), Some("42px"));
+    assert_eq!(get(&css, "padding").as_deref(), Some("10px"));
+    assert_eq!(get(&css, "border-radius").as_deref(), Some("6px"));
+    assert_eq!(get(&css, "color").as_deref(), Some("rgb(240, 241, 242)"));
+    assert_eq!(
+        get(&css, "background").as_deref(),
+        Some("rgba(12, 34, 56, 0.780)")
+    );
+
+    let transparent = caption_box_css(&CaptionLook {
+        background_alpha: 0.0,
+        ..look
+    });
+    assert_eq!(
+        get(&transparent, "background").as_deref(),
+        Some("rgba(12, 34, 56, 0.000)")
+    );
+}
+
+#[test]
+fn m90b_1_caption_css_survives_hostile_numbers_and_font_injection() {
     let look = CaptionLook {
         font: Some("Evil\"; x: y}".to_owned()),
         text: [255, 255, 0],
         background: [1, 2, 3],
         background_alpha: f32::NAN,
         font_px: f32::INFINITY,
+        padding_px: -5.0,
+        radius_px: f32::NEG_INFINITY,
+        margin_px: f32::NAN,
         ..CaptionLook::default()
     };
-    let css = caption_css(&look, [f32::NAN, 0.0, 100.0, 100.0]);
-    let value = |key: &str| {
+    let container = caption_container_css(&look, [f32::NAN, 0.0, 100.0, 100.0]);
+    let box_css = caption_box_css(&look);
+    let value = |css: &[(&'static str, String)], key: &str| {
         css.iter()
             .find(|(name, _)| *name == key)
             .map(|(_, v)| v.clone())
             .unwrap_or_default()
     };
-    assert_eq!(value("color"), "rgb(255, 255, 0)");
-    assert_eq!(value("background"), "rgba(1, 2, 3, 0.000)");
-    assert_eq!(value("font-size"), "0px");
+    assert_eq!(value(&box_css, "color"), "rgb(255, 255, 0)");
+    assert_eq!(value(&box_css, "background"), "rgba(1, 2, 3, 0.000)");
+    assert_eq!(value(&box_css, "font-size"), "0px");
+    assert_eq!(value(&box_css, "padding"), "0px");
+    assert_eq!(value(&box_css, "border-radius"), "0px");
     assert!(
-        value("font-family").starts_with("\"Evil x: y\""),
+        value(&box_css, "font-family").starts_with("\"Evil x: y\""),
         "{}",
-        value("font-family")
+        value(&box_css, "font-family")
     );
-    assert!(!value("font-family").contains(';'));
+    assert!(!value(&box_css, "font-family").contains(';'));
     assert!(
-        css.iter()
+        container
+            .iter()
+            .chain(box_css.iter())
             .all(|(_, v)| !v.contains("NaN") && !v.contains("inf"))
     );
 }

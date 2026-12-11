@@ -1044,13 +1044,41 @@ impl Default for CaptionLook {
     }
 }
 
-/// The CSS declarations that place and paint the DOM caption box over a video
-/// at `rect` (`[x, y, w, h]` in CSS pixels). Pure so it can be tested without a
-/// browser; non-finite numbers fall back to safe values.
+fn sanitize_px(value: f32) -> f32 {
+    if value.is_finite() {
+        value.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+/// The CSS declarations that position the 80 % centred DOM caption container
+/// over a video at `rect` (`[x, y, w, h]` in CSS pixels). Pure so it can be
+/// tested without a browser; non-finite numbers fall back to safe values.
 #[must_use]
-pub fn caption_css(look: &CaptionLook, rect: [f32; 4]) -> Vec<(&'static str, String)> {
+pub fn caption_container_css(look: &CaptionLook, rect: [f32; 4]) -> Vec<(&'static str, String)> {
     let [x, y, w, h] = rect.map(|v| if v.is_finite() { v } else { 0.0 });
-    let px = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    let w = w.max(0.0);
+    let h = h.max(0.0);
+    let margin = sanitize_px(look.margin_px);
+    let (top, transform) = if look.top {
+        (y + margin, "none")
+    } else {
+        (y + h - margin, "translateY(-100%)")
+    };
+    vec![
+        ("left", format!("{}px", x + w * 0.1)),
+        ("width", format!("{}px", w * 0.8)),
+        ("top", format!("{top}px")),
+        ("transform", transform.to_owned()),
+        ("text-align", "center".to_owned()),
+    ]
+}
+
+/// The CSS declarations that paint the inner DOM caption box so it hugs its
+/// text with the same padding, radius, font, and colours as Preview.
+#[must_use]
+pub fn caption_box_css(look: &CaptionLook) -> Vec<(&'static str, String)> {
     let family = look
         .font
         .as_deref()
@@ -1071,30 +1099,21 @@ pub fn caption_css(look: &CaptionLook, rect: [f32; 4]) -> Vec<(&'static str, Str
     };
     let [tr, tg, tb] = look.text;
     let [br, bg, bb] = look.background;
-    let margin = px(look.margin_px);
-    let (top, transform) = if look.top {
-        (y + margin, "none")
-    } else {
-        (y + h - margin, "translateY(-100%)")
-    };
     vec![
-        ("left", format!("{}px", x + w * 0.05)),
-        ("width", format!("{}px", w * 0.9)),
-        ("top", format!("{top}px")),
-        ("transform", transform.to_owned()),
+        ("display", "inline-block".to_owned()),
+        ("max-width", "100%".to_owned()),
+        ("box-sizing", "border-box".to_owned()),
+        ("white-space", "pre-wrap".to_owned()),
+        ("overflow-wrap", "break-word".to_owned()),
         ("font-family", family),
-        ("font-size", format!("{}px", px(look.font_px))),
+        ("font-size", format!("{}px", sanitize_px(look.font_px))),
         ("color", format!("rgb({tr}, {tg}, {tb})")),
         ("background", format!("rgba({br}, {bg}, {bb}, {alpha:.3})")),
+        ("padding", format!("{}px", sanitize_px(look.padding_px))),
         (
-            "padding",
-            format!(
-                "{0}px {1}px",
-                px(look.padding_px) * 0.6,
-                px(look.padding_px) * 1.6
-            ),
+            "border-radius",
+            format!("{}px", sanitize_px(look.radius_px)),
         ),
-        ("border-radius", format!("{}px", px(look.radius_px))),
     ]
 }
 
@@ -2279,6 +2298,13 @@ enum TrackSource<'a> {
 }
 
 #[cfg(target_arch = "wasm32")]
+#[derive(Clone)]
+struct CaptionDom {
+    container: web_sys::HtmlElement,
+    box_el: web_sys::HtmlElement,
+}
+
+#[cfg(target_arch = "wasm32")]
 struct WebTrack {
     /// The file the track plays; see [`reuse_track`].
     src: String,
@@ -2287,8 +2313,8 @@ struct WebTrack {
     blob_url: Option<String>,
     is_video: bool,
     generation: u64,
-    /// Wasm video only: the caption box drawn over the bottom of the video.
-    caption: Option<web_sys::HtmlElement>,
+    /// Wasm video only: outer 80 % container and inner text-hugging caption box.
+    caption: Option<CaptionDom>,
     caption_visible: bool,
     /// Seek target deferred until `ready_state() > 0` (`loadedmetadata`).
     pending_seek_secs: std::rc::Rc<std::cell::Cell<Option<f64>>>,
@@ -2331,9 +2357,9 @@ impl Drop for WebTrack {
             let _ = parent.remove_child(&self.element);
         }
         if let Some(caption) = &self.caption
-            && let Some(parent) = caption.parent_node()
+            && let Some(parent) = caption.container.parent_node()
         {
-            let _ = parent.remove_child(caption);
+            let _ = parent.remove_child(&caption.container);
         }
         if let Some(blob_url) = &self.blob_url {
             let _ = web_sys::Url::revoke_object_url(blob_url);
@@ -2746,39 +2772,44 @@ impl WebBackend {
         }
     }
 
-    /// Create the caption box for one video in the same stacking context.
-    fn create_caption_element(_object: &str) -> Option<web_sys::HtmlElement> {
+    /// Create the outer 80 % caption container and inner text-hugging box for
+    /// one video in the same stacking context.
+    fn create_caption_element(_object: &str) -> Option<CaptionDom> {
         use wasm_bindgen::JsCast as _;
 
         let document = web_sys::window()?.document()?;
-        let element = document
+        let container = document
             .create_element("div")
             .ok()?
             .dyn_into::<web_sys::HtmlElement>()
             .ok()?;
-        let style = element.style();
-        let _ = style.set_property("position", "absolute");
-        let _ = style.set_property("z-index", "11");
-        let _ = style.set_property("display", "none");
-        let _ = style.set_property("pointer-events", "none");
-        let _ = style.set_property("box-sizing", "border-box");
-        let _ = style.set_property("background", "rgba(0, 0, 0, 0.78)");
-        let _ = style.set_property("color", "#FFFFFF");
-        let _ = style.set_property(
-            "font-family",
-            "system-ui, -apple-system, 'Segoe UI', sans-serif",
-        );
-        let _ = style.set_property("font-size", "16px");
-        let _ = style.set_property("line-height", "1.35");
-        let _ = style.set_property("padding", "4px 10px");
-        let _ = style.set_property("border-radius", "4px");
-        let _ = style.set_property("text-align", "center");
-        let _ = style.set_property("white-space", "pre-wrap");
-        let _ = style.set_property("transform", "translateY(-100%)");
-        let _ = element.set_attribute("aria-hidden", "true");
-        let _ = element.set_text_content(Some(""));
-        document.body()?.append_child(&element).ok()?;
-        Some(element)
+        let container_style = container.style();
+        let _ = container_style.set_property("position", "absolute");
+        let _ = container_style.set_property("z-index", "11");
+        let _ = container_style.set_property("display", "none");
+        let _ = container_style.set_property("pointer-events", "none");
+        let _ = container_style.set_property("box-sizing", "border-box");
+        let _ = container_style.set_property("text-align", "center");
+        let _ = container.set_attribute("aria-hidden", "true");
+
+        let box_el = document
+            .create_element("span")
+            .ok()?
+            .dyn_into::<web_sys::HtmlElement>()
+            .ok()?;
+        let box_style = box_el.style();
+        let _ = box_style.set_property("display", "inline-block");
+        let _ = box_style.set_property("max-width", "100%");
+        let _ = box_style.set_property("box-sizing", "border-box");
+        let _ = box_style.set_property("white-space", "pre-wrap");
+        let _ = box_style.set_property("overflow-wrap", "break-word");
+        let _ = box_style.set_property("line-height", "1.35");
+        let _ = box_style.set_property("text-align", "center");
+        let _ = box_el.set_text_content(Some(""));
+
+        container.append_child(&box_el).ok()?;
+        document.body()?.append_child(&container).ok()?;
+        Some(CaptionDom { container, box_el })
     }
 }
 
@@ -2954,11 +2985,16 @@ impl MediaBackend for WebBackend {
                     let _ = style.set_property("width", &format!("{w}px"));
                     let _ = style.set_property("height", &format!("{h}px"));
                     if let Some(caption) = &track.caption {
-                        let caption_style = caption.style();
-                        for (name, value) in caption_css(&self.caption_look, [x, y, w, h]) {
-                            let _ = caption_style.set_property(name, &value);
+                        let container_style = caption.container.style();
+                        for (name, value) in caption_container_css(&self.caption_look, [x, y, w, h])
+                        {
+                            let _ = container_style.set_property(name, &value);
                         }
-                        let _ = caption_style.set_property(
+                        let box_style = caption.box_el.style();
+                        for (name, value) in caption_box_css(&self.caption_look) {
+                            let _ = box_style.set_property(name, &value);
+                        }
+                        let _ = container_style.set_property(
                             "display",
                             if track.caption_visible {
                                 "block"
@@ -2971,7 +3007,7 @@ impl MediaBackend for WebBackend {
                 None => {
                     let _ = style.set_property("display", "none");
                     if let Some(caption) = &track.caption {
-                        let _ = caption.style().set_property("display", "none");
+                        let _ = caption.container.style().set_property("display", "none");
                     }
                 }
             }
@@ -3000,14 +3036,14 @@ impl MediaBackend for WebBackend {
         };
         match text.filter(|text| !text.is_empty()) {
             Some(text) => {
-                let _ = caption.set_text_content(Some(text));
+                let _ = caption.box_el.set_text_content(Some(text));
                 track.caption_visible = true;
-                let _ = caption.style().set_property("display", "block");
+                let _ = caption.container.style().set_property("display", "block");
             }
             None => {
-                let _ = caption.set_text_content(Some(""));
+                let _ = caption.box_el.set_text_content(Some(""));
                 track.caption_visible = false;
-                let _ = caption.style().set_property("display", "none");
+                let _ = caption.container.style().set_property("display", "none");
             }
         }
     }
