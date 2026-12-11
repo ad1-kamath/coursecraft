@@ -589,6 +589,7 @@ impl Editor {
             || ui.timeline.timing_dialog.is_some()
             || ui.timeline.pending_clear_cues.is_some()
             || ui.replace_crop.is_some()
+            || ui.insert_slide_dialog.open
     }
 
     /// The one guard for editor keys that change the course or the selection:

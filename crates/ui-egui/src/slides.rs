@@ -2041,6 +2041,17 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
         .or_else(|| editor.session.course.scenes.first().map(|s| s.id.clone()));
 
     let mut add: Option<(&'static str, Json)> = None;
+    if ui
+        .button(crate::tl!("Browse all slides & questions…"))
+        .clicked()
+    {
+        crate::insert_slide_dialog::open(
+            editor,
+            crate::insert_slide_dialog::InsertSlideFilter::All,
+        );
+        ui.close();
+    }
+    ui.separator();
     ui.label(coursecraft_render::small(crate::tl!("Layouts")).strong());
     for (label, layout) in [
         ("Blank", "blank"),

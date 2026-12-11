@@ -2816,6 +2816,28 @@ fn menu(
             Some(coursecraft_course::ShapeCategory::Callouts),
         ),
         Menu::Ui(UiMenu::Questions) => {
+            if ui.button(tl!("Browse questions…")).clicked() {
+                crate::insert_slide_dialog::open(
+                    editor,
+                    crate::insert_slide_dialog::InsertSlideFilter::Graded,
+                );
+                ui.close();
+            }
+            if ui.button(tl!("Browse survey questions…")).clicked() {
+                crate::insert_slide_dialog::open(
+                    editor,
+                    crate::insert_slide_dialog::InsertSlideFilter::Survey,
+                );
+                ui.close();
+            }
+            if ui.button(tl!("Insert slide…")).clicked() {
+                crate::insert_slide_dialog::open(
+                    editor,
+                    crate::insert_slide_dialog::InsertSlideFilter::All,
+                );
+                ui.close();
+            }
+            ui.separator();
             for kind in crate::question::ALL_QUESTION_KINDS {
                 if ui
                     .button(tl!(crate::question::question_kind_name(kind)))

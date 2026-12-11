@@ -20,12 +20,12 @@
 | Media | 16 | 1 | 1 | 1 |
 | Interactivity | 21 | 1 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
-| Questions and quizzes | 16 | 1 | 0 | 0 |
+| Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 28 | 2 | 0 | 2 |
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **222** | **20** | **4** | **12** |
+| **Total** | **223** | **19** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -244,7 +244,7 @@ Counted from the tables below; recount when a row changes.
 | Practice question (not scored) | `question.set` with `practice`: question form checkbox; left out of score and results; imported from `.story` | ✅ | — |
 | Place question text and choices freely | `question.set_prompt_frame`, `question.set_choice_frame`, `question.set_choice_object`, `question.reset_layout`: on the canvas the question text and each answer row are picked, dragged and resized (one undo step per drag); the Question panel has Reset layout and a "Use text box…" picker per answer that makes a text or button object draw the answer's text; played, read and hit at the placed positions | ✅ | M77 |
 | Scoring by choice | `Choice.points` with `scoring: per_answer` (multiple choice, multiple response, true/false): the runtime awards the picked choices' points (negative ones allowed, never below 0, never above `max_points()`), the results slide, `Course.ScorePoints` and LMS scores and interactions use them; the Question panel, the form's Points column and Design › Score ▾ set it, and choosing By choice prices the correct choices (`Question::set_scoring`) so the question is not worth 0; validation warns when it still is. Not for fill-in, numeric, word bank or the other kinds (they grade as a whole; partial credit covers sequence, matching, hotspot, drag and drop, word bank and multiple response) | ✅ | M41 |
-| Insert Question dialog with filters and preview | new-slide popup | 🟡 | M38 |
+| Insert Question dialog with filters and preview | `insert_slide_dialog.rs` (unified Insert Slide / Question dialog with category filters, In use toggle, search, sort, live preview pane, and multi-select batch insertion) | ✅ | M90 |
 | Question form view (grid editor) | Form View \| Slide View in the Question panel and Question Tools › Design: a full-canvas form with the question text, a choices grid (Correct, Choice text, Feedback layer, Points), a feedback-and-branching grid (Feedback text, Go to, Points) and the Display and Scoring settings; the panel's own rows for sequence, matching, fill-in, numeric and word bank; a note for hotspot, drag and drop and freeform (`question_form.rs`) | ✅ | M41 |
 | Feedback layouts | course-wide layouts copied into new questions; Apply to Existing Questions | ✅ | M41 |
 | Media in question form (per choice / feedback) | `question.set_choice_picture` with `Choice.picture` (a picture beside an answer, alt text read with it, in multiple choice, multiple response, true/false and likert); the form's Picture column, Insert › Media ▾ / Audio ▾ row and feedback Media column add normal picture, video and audio objects with `object.add` and list them with Remove (`question_media.rs`); published, saved and listed like any picture | ✅ | M41 |

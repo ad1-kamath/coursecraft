@@ -92,6 +92,7 @@ pub mod icon_ui;
 #[cfg(test)]
 mod icon_ui_tests;
 pub mod input_insert;
+pub mod insert_slide_dialog;
 pub mod insert_text;
 pub mod interaction_gallery;
 pub mod interaction_insert;
@@ -4877,6 +4878,9 @@ impl Editor {
 
         // Insert ▸ Interaction gallery.
         interaction_gallery::show_interaction_gallery_window(self, ui.ctx());
+
+        // Unified Insert Slide / Insert Question dialog.
+        insert_slide_dialog::show_insert_slide_dialog(self, ui.ctx());
 
         // Insert ▸ Web object dialog.
         web_insert::show_web_insert_window(self, ui.ctx(), &mut requests);

@@ -118,7 +118,7 @@ Shown when the Course Map view tab is active.
 | Scenes | New Scene | L | `scene.add` | ✅ | `toolbar::add_new_scene` |
 | | Start Section | T | `scene.update` `{start_slide}` | ✅ | the selected slide becomes its scene's start slide (one undo step); pressed while it already is the scene's start slide (the scene's first slide when no start is stored). The same choice is **Set as start slide** in the slide right-click menus in the navigator and the Course Map, and a small flag marks the start slide (and the course start slide) in both. Disabled in Master View and with no scene slide selected. |
 | | Question Banks | LS | `bank.create`, `ui:banks.manage` | ⛔ | drawn disabled: ribbon wiring (use Question banks in the slides panel). ▾ New Question Bank, Manage Banks…, Import Questions from CSV… are in the panel |
-| Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `slide.add_with_layout`, `template.add_slide` | 🟡 | ▾ menu below; its Master layouts section lists the course's masters and layouts and adds a slide on the chosen one with its title placeholder filled |
+| Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `slide.add_with_layout`, `template.add_slide` | ✅ | ▾ menu (`slides::show_new_slide_popup`) lists layouts, master layouts, templates, and **Browse all slides & questions…** which opens the unified Insert Slide / Question dialog (`insert_slide_dialog.rs`) |
 | | Apply Layout | SS | `slide.set_master` | ✅ | ▾ lists each master and its layouts (a master with layouts shows its title as a heading, then Master and the layouts); picking one applies it to every selected slide, one undo step; disabled in Master View, in state editing and when the course has no masters |
 | | Reset | S | `slide.reset_to_master` | ✅ | also **Reset slide** in the navigator slide menu; disabled with "This slide has no master" when the slide has none. Clears the slide's background override and hidden-master-graphics flag and restores the frame and formatting of base objects sharing a master object's id (their content stays); filled master placeholders match by id too, including a content placeholder filled with a picture. The Design tab has no layout group, so nothing to wire there |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
@@ -234,7 +234,7 @@ Shown when the Course Map view tab is active.
 | | Import | LS | `ui:file.import.*` | ✅ ▾ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Slides from Outline… |
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
-| Questions | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds) |
+| Questions | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds plus Browse questions…, Browse survey questions…, and Insert slide… opening `insert_slide_dialog.rs`) |
 | | Question Banks | LS | `bank.*` | ⛔ drawn disabled: ribbon wiring (use Question banks in the slides panel) |
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |

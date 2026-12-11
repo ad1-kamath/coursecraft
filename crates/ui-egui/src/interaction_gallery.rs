@@ -17,7 +17,7 @@ const CARD_GAP: f32 = 12.0;
 /// A tiny diagram that suggests what the interaction looks like on a slide.
 /// The previews are drawn with boxes, lines and circles, never images.
 #[derive(Debug, Clone, Copy)]
-enum Preview {
+pub(crate) enum Preview {
     Tabs,
     Accordion,
     Marker,
@@ -32,14 +32,14 @@ enum Preview {
     ScenarioChoice,
 }
 
-struct Card {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    preview: Preview,
+pub(crate) struct Card {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) description: &'static str,
+    pub(crate) preview: Preview,
 }
 
-const CARDS: &[Card] = &[
+pub(crate) const CARDS: &[Card] = &[
     Card {
         id: "tabs",
         name: "Tabs",
@@ -128,7 +128,7 @@ fn box_at(painter: &egui::Painter, rect: Rect, p: &Palette, filled: bool) {
     }
 }
 
-fn draw_preview(painter: &egui::Painter, area: Rect, preview: Preview, p: &Palette) {
+pub(crate) fn draw_preview(painter: &egui::Painter, area: Rect, preview: Preview, p: &Palette) {
     let h = area.height();
     let line = |a: Pos2, b: Pos2, color| {
         painter.line_segment([a, b], Stroke::new(2.0, color));
