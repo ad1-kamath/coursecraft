@@ -1795,6 +1795,34 @@ fn a_new_course_uses_the_default_slide_size() {
 }
 
 #[test]
+fn m90b_4_new_course_with_size_scales_standard_layouts() {
+    use crate::prefs::{DefaultSlideSize, SlidePreset};
+
+    let wide_course = Prefs {
+        default_slide: DefaultSlideSize { w: 1280, h: 720 },
+        ..Prefs::default()
+    }
+    .blank_course();
+    let square_course = Prefs {
+        default_slide: DefaultSlideSize::from(SlidePreset::Square),
+        ..Prefs::default()
+    }
+    .blank_course();
+
+    let wide_layouts: Vec<_> = wide_course.layouts_of("master1").collect();
+    let square_layouts: Vec<_> = square_course.layouts_of("master1").collect();
+    assert_eq!(wide_layouts.len(), 9);
+    assert_eq!(square_layouts.len(), 9);
+
+    let wide_title = &wide_layouts[0].objects[0];
+    let sq_title = &square_layouts[0].objects[0];
+    assert!((wide_title.frame.w - 1280.0 * 0.84).abs() < 1.0);
+    assert!((sq_title.frame.w - 1080.0 * 0.84).abs() < 1.0);
+    assert!((wide_title.frame.h - 720.0 * 0.22).abs() < 1.0);
+    assert!((sq_title.frame.h - 1080.0 * 0.22).abs() < 1.0);
+}
+
+#[test]
 fn write_autosave_streams_arc_media_byte_identical_to_save_project() {
     let dir = std::env::temp_dir().join("cc_test_streaming_autosave");
     let _ = std::fs::remove_dir_all(&dir);

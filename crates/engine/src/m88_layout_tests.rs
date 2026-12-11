@@ -546,3 +546,156 @@ fn fixa_a_layout_object_sharing_a_parent_placeholder_id_does_not_block_filling_i
         json!({ "slide": slide, "placeholder": "p" }),
     );
 }
+
+#[test]
+fn m90b_4_new_course_has_default_master_and_nine_standard_layouts() {
+    use coursecraft_course::PlaceholderKind;
+
+    let s = Session::new_course("Demo");
+    let c = &s.course;
+    let tops: Vec<_> = c.masters.iter().filter(|m| m.master.is_none()).collect();
+    assert_eq!(tops.len(), 1);
+    let master = tops[0];
+    assert_eq!(master.id, "master1");
+    assert_eq!(master.title, "Master 1");
+
+    let layouts: Vec<_> = c.layouts_of(&master.id).collect();
+    let expected_names = [
+        "Title Slide",
+        "Title and Content",
+        "Section Header",
+        "Two Content",
+        "Comparison",
+        "Title Only",
+        "Blank",
+        "Content with Caption",
+        "Picture with Caption",
+    ];
+    let names: Vec<&str> = layouts.iter().map(|l| l.title.as_str()).collect();
+    assert_eq!(names, expected_names);
+
+    let slide1 = &c.scenes[0].slides[0];
+    assert_eq!(slide1.master.as_deref(), Some(layouts[0].id.as_str()));
+
+    let sw = c.slide_size.w as f32;
+    let sh = c.slide_size.h as f32;
+    for layout in &layouts {
+        for obj in &layout.objects {
+            assert!(
+                obj.placeholder.is_some(),
+                "layout {:?} object {:?} should be a placeholder",
+                layout.title,
+                obj.id
+            );
+            assert!(obj.frame.x >= 0.0 && obj.frame.y >= 0.0);
+            assert!(obj.frame.x + obj.frame.w <= sw + 0.01);
+            assert!(obj.frame.y + obj.frame.h <= sh + 0.01);
+            match obj.placeholder {
+                Some(PlaceholderKind::Title | PlaceholderKind::Text | PlaceholderKind::Content) => {
+                    assert!(matches!(
+                        obj.kind,
+                        coursecraft_course::ObjectKind::Text { .. }
+                    ));
+                }
+                Some(PlaceholderKind::Picture) => {
+                    assert!(matches!(
+                        obj.kind,
+                        coursecraft_course::ObjectKind::Image { .. }
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(layouts[6].objects.is_empty(), "Blank layout has no objects");
+
+    let report = c.validate();
+    assert!(
+        !report
+            .iter()
+            .any(|i| i.severity == coursecraft_course::Severity::Error),
+        "new_course should validate cleanly: {report:?}"
+    );
+}
+
+#[test]
+fn m90b_4_new_course_with_size_scales_standard_layouts() {
+    use coursecraft_course::Size;
+
+    let wide = Session::new_course_with_size("Wide", Size { w: 1280, h: 720 });
+    let square = Session::new_course_with_size("Square", Size { w: 1080, h: 1080 });
+    let wide_title_slide = wide
+        .course
+        .layouts_of("master1")
+        .next()
+        .expect("title slide");
+    let sq_title_slide = square
+        .course
+        .layouts_of("master1")
+        .next()
+        .expect("title slide");
+
+    let wide_title = &wide_title_slide.objects[0];
+    let sq_title = &sq_title_slide.objects[0];
+    assert!((wide_title.frame.w - 1280.0 * 0.84).abs() < 1.0);
+    assert!((sq_title.frame.w - 1080.0 * 0.84).abs() < 1.0);
+    assert!((wide_title.frame.h - 720.0 * 0.22).abs() < 1.0);
+    assert!((sq_title.frame.h - 1080.0 * 0.22).abs() < 1.0);
+}
+
+#[test]
+fn m90b_4_add_standard_layouts_adds_nine_layouts_in_one_undo_step() {
+    let mut s = Session::blank("M90b");
+    let master = id_of(&ok(&mut s, "master.add", json!({ "title": "Main" })));
+    let before = s.course.clone();
+
+    let out = ok(
+        &mut s,
+        "master.add_standard_layouts",
+        json!({ "master": master }),
+    );
+    let ids = out["ids"].as_array().expect("ids array");
+    assert_eq!(ids.len(), 9);
+    assert_eq!(s.course.layouts_of(&master).count(), 9);
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.severity == coursecraft_course::Severity::Error)
+    );
+
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before);
+
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.course.layouts_of(&master).count(), 9);
+}
+
+#[test]
+fn m90b_4_add_standard_layouts_refuses_layout_missing_master_and_non_empty_master() {
+    let (mut s, parent, layout) = setup();
+    let before = s.course.clone();
+    assert!(
+        s.execute("master.add_standard_layouts", &json!({ "master": "nope" }))
+            .is_err()
+    );
+    assert!(
+        s.execute("master.add_standard_layouts", &json!({ "master": layout }))
+            .is_err()
+    );
+    assert!(
+        s.execute("master.add_standard_layouts", &json!({ "master": parent }))
+            .is_err(),
+        "parent already has a layout"
+    );
+    assert_eq!(s.course, before);
+}
+
+#[test]
+fn m90b_4_existing_course_json_without_masters_unchanged_on_open() {
+    let s = Session::blank("Legacy");
+    let json = serde_json::to_string(&s.course).expect("serialize");
+    let reopened: coursecraft_course::Course = serde_json::from_str(&json).expect("deserialize");
+    assert!(reopened.masters.is_empty());
+    assert!(reopened.scenes[0].slides[0].master.is_none());
+}

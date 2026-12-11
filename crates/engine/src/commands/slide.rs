@@ -722,7 +722,7 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
 // ---------------------------------------------------------------- masters
 
 /// A new empty master record with `id` and `title`.
-fn blank_master(id: String, title: String, parent: Option<String>) -> Slide {
+pub(crate) fn blank_master(id: String, title: String, parent: Option<String>) -> Slide {
     Slide {
         hide_from_menu: false,
         hide_master_graphics: false,
@@ -825,6 +825,315 @@ pub(super) fn master_add_layout(s: &mut Session, p: &Json) -> Result<Json> {
         .insert(at, blank_master(id.clone(), title, Some(parent)));
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))
+}
+
+struct StdPlaceholderSpec {
+    id: &'static str,
+    kind: PlaceholderKind,
+    rect: (f32, f32, f32, f32),
+    size: Option<f32>,
+    bold: Option<bool>,
+    align: Option<coursecraft_course::Align>,
+}
+
+fn std_placeholder(course: &Course, spec: StdPlaceholderSpec) -> Object {
+    let w = if course.slide_size.w > 0 {
+        course.slide_size.w as f32
+    } else {
+        1280.0
+    };
+    let h = if course.slide_size.h > 0 {
+        course.slide_size.h as f32
+    } else {
+        720.0
+    };
+    let (fx, fy, fw, fh) = spec.rect;
+    let mut frame = Rect {
+        x: w * fx,
+        y: h * fy,
+        w: w * fw,
+        h: h * fh,
+    };
+    clamp_frame(&mut frame, course.slide_size);
+    let mut obj = placeholder_object(course, spec.kind, frame, spec.id.into());
+    if let ObjectKind::Text { style, .. } = &mut obj.kind {
+        if let Some(size) = spec.size {
+            style.size = size;
+        }
+        if let Some(bold) = spec.bold {
+            style.bold = bold;
+        }
+        if let Some(align) = spec.align {
+            style.align = align;
+        }
+    }
+    obj
+}
+
+fn build_std_layout(
+    course: &Course,
+    id: String,
+    title: &str,
+    parent_id: &str,
+    specs: Vec<StdPlaceholderSpec>,
+) -> Slide {
+    let mut layout = blank_master(id, title.into(), Some(parent_id.into()));
+    layout.objects = specs
+        .into_iter()
+        .map(|spec| std_placeholder(course, spec))
+        .collect();
+    layout
+}
+
+/// Build the 9 clean-room standard slide layouts proportionally to `course.slide_size`
+/// under top-level master `parent_id`, assigning each a fresh unique layout id.
+pub(crate) fn build_standard_layouts(course: &Course, parent_id: &str) -> Vec<Slide> {
+    use coursecraft_course::Align;
+
+    let mut taken: BTreeSet<String> = course.taken_slide_ids().map(str::to_owned).collect();
+    let mut next_id = || {
+        let id = fresh_id_in("layout", &taken);
+        taken.insert(id.clone());
+        id
+    };
+
+    let definitions: [(&str, Vec<StdPlaceholderSpec>); 9] = [
+        (
+            "Title Slide",
+            vec![
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.08, 0.28, 0.84, 0.22),
+                    size: Some(44.0),
+                    bold: None,
+                    align: Some(Align::Center),
+                },
+                StdPlaceholderSpec {
+                    id: "subtitle",
+                    kind: PlaceholderKind::Text,
+                    rect: (0.12, 0.54, 0.76, 0.16),
+                    size: Some(22.0),
+                    bold: None,
+                    align: Some(Align::Center),
+                },
+            ],
+        ),
+        (
+            "Title and Content",
+            vec![
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.06, 0.06, 0.88, 0.15),
+                    size: None,
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "content",
+                    kind: PlaceholderKind::Content,
+                    rect: (0.06, 0.25, 0.88, 0.67),
+                    size: Some(20.0),
+                    bold: None,
+                    align: None,
+                },
+            ],
+        ),
+        (
+            "Section Header",
+            vec![
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.08, 0.34, 0.84, 0.20),
+                    size: Some(42.0),
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "subtitle",
+                    kind: PlaceholderKind::Text,
+                    rect: (0.08, 0.57, 0.84, 0.16),
+                    size: Some(22.0),
+                    bold: None,
+                    align: None,
+                },
+            ],
+        ),
+        (
+            "Two Content",
+            vec![
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.06, 0.06, 0.88, 0.15),
+                    size: None,
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "content",
+                    kind: PlaceholderKind::Content,
+                    rect: (0.06, 0.25, 0.42, 0.67),
+                    size: Some(20.0),
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "content2",
+                    kind: PlaceholderKind::Content,
+                    rect: (0.52, 0.25, 0.42, 0.67),
+                    size: Some(20.0),
+                    bold: None,
+                    align: None,
+                },
+            ],
+        ),
+        (
+            "Comparison",
+            vec![
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.06, 0.06, 0.88, 0.15),
+                    size: None,
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "heading1",
+                    kind: PlaceholderKind::Text,
+                    rect: (0.06, 0.24, 0.42, 0.10),
+                    size: Some(22.0),
+                    bold: Some(true),
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "heading2",
+                    kind: PlaceholderKind::Text,
+                    rect: (0.52, 0.24, 0.42, 0.10),
+                    size: Some(22.0),
+                    bold: Some(true),
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "content",
+                    kind: PlaceholderKind::Content,
+                    rect: (0.06, 0.36, 0.42, 0.56),
+                    size: Some(20.0),
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "content2",
+                    kind: PlaceholderKind::Content,
+                    rect: (0.52, 0.36, 0.42, 0.56),
+                    size: Some(20.0),
+                    bold: None,
+                    align: None,
+                },
+            ],
+        ),
+        (
+            "Title Only",
+            vec![StdPlaceholderSpec {
+                id: "title",
+                kind: PlaceholderKind::Title,
+                rect: (0.06, 0.06, 0.88, 0.15),
+                size: None,
+                bold: None,
+                align: None,
+            }],
+        ),
+        ("Blank", Vec::new()),
+        (
+            "Content with Caption",
+            vec![
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.06, 0.08, 0.34, 0.18),
+                    size: Some(30.0),
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "caption",
+                    kind: PlaceholderKind::Text,
+                    rect: (0.06, 0.30, 0.34, 0.60),
+                    size: Some(18.0),
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "content",
+                    kind: PlaceholderKind::Content,
+                    rect: (0.44, 0.08, 0.50, 0.82),
+                    size: Some(20.0),
+                    bold: None,
+                    align: None,
+                },
+            ],
+        ),
+        (
+            "Picture with Caption",
+            vec![
+                StdPlaceholderSpec {
+                    id: "picture",
+                    kind: PlaceholderKind::Picture,
+                    rect: (0.06, 0.06, 0.88, 0.56),
+                    size: None,
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "title",
+                    kind: PlaceholderKind::Title,
+                    rect: (0.06, 0.65, 0.88, 0.12),
+                    size: Some(28.0),
+                    bold: None,
+                    align: None,
+                },
+                StdPlaceholderSpec {
+                    id: "caption",
+                    kind: PlaceholderKind::Text,
+                    rect: (0.06, 0.79, 0.88, 0.15),
+                    size: Some(18.0),
+                    bold: None,
+                    align: None,
+                },
+            ],
+        ),
+    ];
+
+    definitions
+        .into_iter()
+        .map(|(title, specs)| build_std_layout(course, next_id(), title, parent_id, specs))
+        .collect()
+}
+
+/// Add the 9 standard slide layouts under an existing top-level master that has no layouts yet,
+/// in one undo step; returns `{ids}`.
+pub(super) fn master_add_standard_layouts(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "master.add_standard_layouts";
+    let was_valid = s.is_playable();
+    let parent: String = req(C, p, "master")?;
+    require_top_level_master(s, C, &parent)?;
+    if s.course.layouts_of(&parent).next().is_some() {
+        return Err(bad(C, format!("master {parent:?} already has layouts")));
+    }
+    let layouts = build_standard_layouts(&s.course, &parent);
+    let created_ids: Vec<String> = layouts.iter().map(|l| l.id.clone()).collect();
+    let at = s
+        .course
+        .masters
+        .iter()
+        .position(|m| m.id == parent)
+        .map_or(s.course.masters.len(), |i| i.saturating_add(1));
+    s.course.masters.splice(at..at, layouts);
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "ids": created_ids }))
 }
 
 /// Copy a layout (objects, groups, triggers, background) under the same parent, in one

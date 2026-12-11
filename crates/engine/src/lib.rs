@@ -265,14 +265,32 @@ impl Session {
     }
 
     /// A new course as File > New, the CLI `new` command and MCP `--create` make it:
-    /// [`Session::blank`] whose publish settings start on the High output preset.
-    /// [`Session::blank`] itself and a loaded course with no publish settings stay
-    /// Original.
+    /// [`Session::blank`] with a default master and 9 standard slide layouts, whose
+    /// publish settings start on the High output preset. [`Session::blank`] itself and
+    /// a loaded course with no publish settings stay Original.
     #[must_use]
     pub fn new_course(title: &str) -> Self {
+        Self::new_course_with_size(title, Size::default())
+    }
+
+    /// Like [`Session::new_course`], but sizes the default master's standard layout
+    /// placeholders for `slide_size`.
+    #[must_use]
+    pub fn new_course_with_size(title: &str, slide_size: Size) -> Self {
         let mut session = Self::blank(title);
+        session.course.slide_size = slide_size;
         session.course.editor.last_publish =
             Some(coursecraft_course::PublishSettings::new_course());
+        let master = commands::blank_master("master1".into(), "Master 1".into(), None);
+        let layouts = commands::build_standard_layouts(&session.course, "master1");
+        if let Some(first_layout) = layouts.first()
+            && let Some(scene) = session.course.scenes.first_mut()
+            && let Some(slide1) = scene.slides.first_mut()
+        {
+            slide1.master = Some(first_layout.id.clone());
+        }
+        session.course.masters.push(master);
+        session.course.masters.extend(layouts);
         session
     }
 

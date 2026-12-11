@@ -1343,6 +1343,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             "master.add_layout",
             json!({ "master": "master1", "title": "Layout A" }),
         ),
+        (
+            "master.add_standard_layouts",
+            json!({ "master": "master1" }),
+        ),
         ("master.duplicate_layout", json!({ "layout": "layout1" })),
         ("master.delete", json!({ "master": "master1" })),
         (

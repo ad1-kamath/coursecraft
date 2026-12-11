@@ -568,10 +568,12 @@ impl Prefs {
     /// A new blank course at the default slide size.
     #[must_use]
     pub fn blank_course(&self) -> coursecraft_course::Course {
-        let mut course = coursecraft_engine::Session::new_course("Untitled course").course;
         let (w, h) = self.default_slide.size();
-        course.slide_size = coursecraft_course::Size { w, h };
-        course
+        coursecraft_engine::Session::new_course_with_size(
+            "Untitled course",
+            coursecraft_course::Size { w, h },
+        )
+        .course
     }
 
     /// Add a path to the recent files list, deduplicating and keeping at most [`MAX_RECENT`].

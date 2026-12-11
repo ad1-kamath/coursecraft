@@ -31,6 +31,7 @@ use question::{
     move_to, question_insert,
 };
 mod slide;
+pub(crate) use slide::{blank_master, build_standard_layouts};
 mod spotlight;
 use slide::{
     bank_create, clamp_frame, fresh_id_in, kind_prefix, new_bank_slide_with_id, next_fresh_id,
@@ -612,6 +613,17 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::FullCourse,
         slide_validation: false,
         run: slide::master_add_layout,
+    },
+    Command {
+        id: "master.add_standard_layouts",
+        label: "Add standard layouts",
+        menu: "",
+        shortcut: None,
+        params: r#"{"master": id}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: slide::master_add_standard_layouts,
     },
     Command {
         id: "master.duplicate_layout",
