@@ -239,7 +239,7 @@ pub fn object_label(slide: &Slide, obj_id: &str) -> String {
 #[must_use]
 pub fn media_object_label(slide: &Slide, obj_id: &str) -> String {
     if obj_id == BACKGROUND_AUDIO_ID {
-        "Background audio".to_owned()
+        tl!("Background audio").to_string()
     } else {
         object_label(slide, obj_id)
     }
@@ -1154,7 +1154,7 @@ pub struct TriggerFormState {
     pub set_var_rand_min: f64,
     pub set_var_rand_max: f64,
     pub media_object: String,
-    /// The timeline a pause or resume names; kept as loaded (no control yet).
+    /// The timeline a pause or resume names (`None` targets the trigger owner's timeline).
     pub timeline_target: Option<coursecraft_course::TimelineTarget>,
     pub complete_status: CompletionStatus,
     pub open_url: String,
@@ -3661,7 +3661,12 @@ pub(crate) fn render_action_fields(
             timer_picker(&mut form.timer_object, ui, slide, "action_timer_obj_combo");
         }
         ActionTag::PauseTimeline | ActionTag::ResumeTimeline => {
-            timeline_target_picker(&mut form.timeline_target, ui, slide);
+            timeline_target_picker(
+                &mut form.timeline_target,
+                form.owner_layer.is_some(),
+                ui,
+                slide,
+            );
         }
         ActionTag::SubmitQuestion
         | ActionTag::SubmitResults
@@ -3678,12 +3683,18 @@ pub(crate) fn render_action_fields(
 /// Pick which timeline a `PauseTimeline` or `ResumeTimeline` action targets.
 fn timeline_target_picker(
     target: &mut Option<coursecraft_course::TimelineTarget>,
+    on_layer: bool,
     ui: &mut Ui,
     slide: &Slide,
 ) {
+    let owner_label = if on_layer {
+        tl!("This layer (owner)")
+    } else {
+        tl!("This slide")
+    };
     trigger_row(ui, "Timeline", |ui| {
         let display = match target.as_ref() {
-            None => tl!("This slide").to_string(),
+            None => owner_label.to_string(),
             Some(coursecraft_course::TimelineTarget::Slide) => {
                 tl!("Slide base timeline").to_string()
             }
@@ -3695,7 +3706,7 @@ fn timeline_target_picker(
         tall_combo(ui, "action_timeline_target_combo")
             .selected_text(display)
             .show_ui(ui, |ui| {
-                ui.selectable_value(target, None, tl!("This slide"));
+                ui.selectable_value(target, None, owner_label);
                 ui.selectable_value(
                     target,
                     Some(coursecraft_course::TimelineTarget::Slide),

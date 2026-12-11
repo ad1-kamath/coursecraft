@@ -659,3 +659,141 @@ fn m90_t4_trigger_dialog_close_button_and_conditions_work() {
     assert_eq!(triggers.len(), count_before + 1);
     assert!(triggers[count_before].condition.is_some());
 }
+
+#[test]
+fn m90_t4_trigger_dialog_layer_pause_timeline_owner_and_slide_target() {
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
+    harness.editor.selection.slide = "s-intro".into();
+    harness
+        .editor
+        .run(
+            "layer.add",
+            serde_json::json!({ "slide": "s-intro", "name": "Hint Layer" }),
+        )
+        .expect("add layer");
+    let layer_id = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .layers
+        .last()
+        .expect("added layer")
+        .id
+        .clone();
+    harness.editor.selection.layer = Some(layer_id.clone());
+
+    open_triggers_tab(&mut harness);
+    let add_btn = harness
+        .find_text("+ Add trigger")
+        .expect("+ Add trigger button");
+    harness.click_at(add_btn);
+    harness.idle_frame();
+
+    {
+        let form = harness
+            .editor
+            .ui
+            .trigger_form
+            .as_mut()
+            .expect("trigger form open");
+        assert_eq!(form.owner_layer.as_deref(), Some(layer_id.as_str()));
+        form.action_tag = crate::triggers::ActionTag::PauseTimeline;
+    }
+    harness.idle_frame();
+
+    // On a layer trigger, `timeline: None` targets the layer (owner), not the base slide.
+    let owner_combo = harness
+        .find_text("This layer (owner)")
+        .expect("layer timeline owner label");
+    assert!(
+        harness.find_text("This slide").is_none(),
+        "layer trigger must not label timeline: None as 'This slide'"
+    );
+
+    harness.click_at(owner_combo);
+    harness.idle_frame();
+    let base_slide_choice = harness
+        .find_text("Slide base timeline")
+        .expect("Slide base timeline option");
+    harness.click_at(base_slide_choice);
+    harness.idle_frame();
+
+    let ok_btn = harness.find_text("OK").expect("OK button");
+    harness.click_at(ok_btn);
+    harness.idle_frame();
+    assert!(harness.editor.ui.trigger_form.is_none());
+
+    let layer = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .layer(&layer_id)
+        .expect("Hint Layer");
+    assert_eq!(layer.triggers.len(), 1);
+    assert_eq!(
+        layer.triggers[0].action,
+        Action::PauseTimeline {
+            timeline: Some(coursecraft_course::TimelineTarget::Slide),
+        }
+    );
+}
+
+#[test]
+fn m90_t4_trigger_dialog_pseudo_locale_localizes_dialog_and_background_audio() {
+    let mut course = hello();
+    course.background_audio = Some(coursecraft_course::BackgroundAudio {
+        src: "theme.mp3".to_owned(),
+        volume: 0.5,
+        looping: true,
+    });
+    let mut harness = TestHarness::new_with_size(course, (1280.0, 800.0));
+    harness.editor.selection.slide = "s-intro".into();
+    harness.editor.set_language("pseudo");
+
+    open_triggers_tab(&mut harness);
+    let add_btn = harness
+        .find_text("⟦+ Add trigger⟧")
+        .expect("pseudo + Add trigger button");
+    harness.click_at(add_btn);
+    harness.idle_frame();
+
+    {
+        let form = harness
+            .editor
+            .ui
+            .trigger_form
+            .as_mut()
+            .expect("trigger form open");
+        form.action_tag = crate::triggers::ActionTag::PlayMedia;
+        form.media_object = coursecraft_course::BACKGROUND_AUDIO_ID.to_owned();
+        form.event_tag = crate::triggers::EventKindTag::MediaEnds;
+        form.event_object = coursecraft_course::BACKGROUND_AUDIO_ID.to_owned();
+    }
+    harness.idle_frame();
+
+    for text in [
+        "New trigger",
+        "Trigger summary",
+        "1. Action",
+        "2. When",
+        "3. Conditions (optional)",
+        "Background audio",
+    ] {
+        assert!(
+            harness.find_text(&format!("⟦{text}⟧")).is_some(),
+            "{text:?} is not drawn through tl! in Trigger dialog"
+        );
+        assert!(
+            harness.find_text(text).is_none(),
+            "{text:?} is drawn without tl! in Trigger dialog"
+        );
+    }
+    assert!(
+        harness.find_texts("⟦Background audio⟧").len() >= 2,
+        "both PlayMedia and MediaEnds combo headers should localize Background audio"
+    );
+}
