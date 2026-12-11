@@ -46,6 +46,19 @@ fn press_guard_id() -> egui::Id {
     egui::Id::unique("coursecraft_press_began_over_popup")
 }
 
+fn reduced_motion_id() -> egui::Id {
+    egui::Id::unique("coursecraft_reduced_motion")
+}
+
+/// Publish the editor's reduced-motion setting to shared widgets such as [`spinner`].
+pub(crate) fn set_reduced_motion(ctx: &egui::Context, reduced: bool) {
+    ctx.data_mut(|data| data.insert_temp(reduced_motion_id(), reduced));
+}
+
+fn is_reduced_motion(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(reduced_motion_id()).unwrap_or(false))
+}
+
 /// Whether the current press (or the click it just ended in) started while a
 /// menu or popup was open.
 pub(crate) fn press_began_over_popup(ctx: &egui::Context) -> bool {
@@ -784,9 +797,11 @@ pub fn spinner(ui: &mut Ui) -> Response {
 
 /// A throttled spinner (~12 fps) at an explicit square `size` in points.
 pub fn spinner_sized(ui: &mut Ui, size: f32) -> Response {
+    let size = if size.is_finite() { size.max(0.0) } else { 0.0 };
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
     if ui.is_rect_visible(rect) {
-        let reduce_motion = ui.style().animation_time <= 0.0;
+        let reduce_motion = ui.style().animation_time <= 0.0 || is_reduced_motion(ui.ctx());
         let color = ui.visuals().text_color();
         let radius = (rect.width().min(rect.height()) * 0.5) - 2.0;
         if radius > 0.5 {
@@ -1000,6 +1015,68 @@ mod tests {
             delay >= std::time::Duration::from_millis(50)
                 && delay <= std::time::Duration::from_millis(150),
             "throttled spinner must request ~83 ms delayed repaint, got {delay:?}"
+        );
+    }
+
+    #[test]
+    fn m90_t3_spinner_respects_reduced_motion_and_exposes_progress_role() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        coursecraft_render::apply_style(&ctx, ThemeMode::Dark);
+        // Production style uses animation_time > 0.0 (0.12 s); reduced motion is
+        // driven by Editor::reduced_motion -> widgets::set_reduced_motion.
+        assert!(ctx.global_style().animation_time > 0.0);
+        set_reduced_motion(&ctx, true);
+
+        let raw = || RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 200.0))),
+            ..Default::default()
+        };
+        for _ in 0..5 {
+            let warmup = ctx.run_ui(raw(), |ui| {
+                egui::CentralPanel::default().show(ui, |_ui| {});
+            });
+            warmup.drop_without_applying_deltas();
+        }
+
+        let output = ctx.run_ui(raw(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                spinner(ui);
+                // Non-finite / negative sizes must not panic.
+                spinner_sized(ui, f32::NAN);
+                spinner_sized(ui, -8.0);
+            });
+        });
+        let delay = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map_or(std::time::Duration::ZERO, |v| v.repaint_delay);
+        let has_arc_shape = output.shapes.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Path(path) => path.points.len() >= 10,
+            egui::Shape::Vec(shapes) => shapes
+                .iter()
+                .any(|s| matches!(s, egui::Shape::Path(p) if p.points.len() >= 10)),
+            _ => false,
+        });
+        let nodes = crate::test_harness::extract_widget_nodes(
+            output.platform_output.accesskit_update.as_ref(),
+        );
+        output.drop_without_applying_deltas();
+
+        assert_eq!(
+            delay,
+            std::time::Duration::MAX,
+            "reduced-motion spinner must not schedule repaints, got {delay:?}"
+        );
+        assert!(
+            has_arc_shape,
+            "reduced-motion spinner must still paint a static arc"
+        );
+        assert!(
+            nodes
+                .iter()
+                .any(|n| n.role == egui::accesskit::Role::ProgressIndicator),
+            "spinner must emit an AccessKit ProgressIndicator node"
         );
     }
 }

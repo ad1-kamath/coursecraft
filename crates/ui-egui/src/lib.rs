@@ -4520,6 +4520,7 @@ impl Editor {
         self.sync_perf_profile(Some(ui.ctx()));
         self.check_memory_pressure();
         widgets::begin_press_guard(ui.ctx());
+        widgets::set_reduced_motion(ui.ctx(), self.reduced_motion);
         // Pick mode owns the pointer and Escape before anything else sees them.
         eyedropper::process_frame_with_revision(ui.ctx(), self.session.revision);
         self.check_revision();
@@ -5034,6 +5035,9 @@ impl Editor {
             && let Some(layout) = self.layout_changed()
         {
             requests.push(EditorRequest::SaveLayout(layout));
+        }
+        if self.preview.is_some() {
+            ui.ctx().request_repaint();
         }
         requests.append(&mut self.pending_requests);
         requests

@@ -1782,6 +1782,41 @@ fn m76_s5_dropping_fullscreen_preview_restores_window_state() {
     );
 }
 
+fn run_frame_repaint_delay(
+    harness: &mut TestHarness,
+    events: Vec<egui::Event>,
+) -> std::time::Duration {
+    let raw_input = harness.next_raw_input(events);
+    let output = harness.ctx.run_ui(raw_input, |ui| {
+        let _ = harness.editor.show(ui);
+    });
+    let delay = output
+        .viewport_output
+        .get(&harness.ctx.viewport_id())
+        .map_or(std::time::Duration::MAX, |vp| vp.repaint_delay);
+    output.drop_without_applying_deltas();
+    delay
+}
+
+fn click_at_repaint_delay(harness: &mut TestHarness, pos: egui::Pos2) -> std::time::Duration {
+    harness.frame(vec![egui::Event::PointerMoved(pos)]);
+    harness.frame(vec![egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    run_frame_repaint_delay(
+        harness,
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+    )
+}
+
 #[test]
 fn m90_t3_preview_skips_editor_body_and_repaints_on_close() {
     let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
@@ -1814,15 +1849,96 @@ fn m90_t3_preview_skips_editor_body_and_repaints_on_close() {
         "Preview slide content must still paint while editor body is skipped"
     );
 
+    // Let the preview slide timeline finish and settle so Preview is idle before closing;
+    // that way the close-frame repaint assertion proves Editor::show requested it.
+    if let Some(preview) = harness.editor.preview.as_mut() {
+        preview.frame.reduced_motion = true;
+    }
+    for _ in 0..8 {
+        harness.advance_time(1.0);
+        let _ = harness.idle_frame();
+    }
+    let settled_delay = run_frame_repaint_delay(&mut harness, Vec::new());
+    assert_eq!(
+        settled_delay,
+        std::time::Duration::MAX,
+        "Preview must be quiet before testing close repaint, got {settled_delay:?}"
+    );
+
     let close_btn = harness
         .find_icon(coursecraft_render::Icon::X)
         .expect("Close preview button");
-    harness.click_at(close_btn);
+    let close_delay = click_at_repaint_delay(&mut harness, close_btn);
     assert!(harness.editor.preview.is_none());
+    assert_eq!(
+        close_delay,
+        std::time::Duration::ZERO,
+        "closing Preview must request an immediate repaint so the editor body redraws"
+    );
 
     harness.idle_frame();
     assert!(
         harness.find_text("Triggers").is_some(),
         "editor panels must repaint cleanly after Preview closes"
+    );
+}
+
+#[test]
+fn m90_t3_opening_preview_from_toolbar_button_requests_immediate_repaint() {
+    let mut harness = TestHarness::new_with_size(test_course(), (1280.0, 800.0));
+    for _ in 0..6 {
+        harness.idle_frame();
+    }
+    // Wait for any deferred audit/layout frames to settle so the editor is quiet.
+    let quiet_delay = run_frame_repaint_delay(&mut harness, Vec::new());
+    assert_eq!(
+        quiet_delay,
+        std::time::Duration::MAX,
+        "editor should be quiet before clicking Preview, got {quiet_delay:?}"
+    );
+
+    // Pick the toolbar Preview button (below the top menu bar).
+    let preview_btn = harness
+        .find_texts("Preview")
+        .into_iter()
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("toolbar Preview button");
+    let open_delay = click_at_repaint_delay(&mut harness, preview_btn);
+    assert!(
+        harness.editor.preview.is_some(),
+        "clicking the toolbar Preview button must open Preview"
+    );
+    assert!(
+        harness
+            .editor
+            .preview
+            .as_ref()
+            .and_then(|p| p.window_rect)
+            .is_none(),
+        "Preview has not drawn yet on the mid-frame click frame"
+    );
+    assert_eq!(
+        open_delay,
+        std::time::Duration::ZERO,
+        "opening Preview mid-frame must request an immediate repaint so Preview draws on the next frame"
+    );
+
+    // Next frame enters the early Preview path: skips the editor body and lays out Preview.
+    assert!(
+        harness.find_text("Triggers").is_none(),
+        "editor panels must be skipped on the next frame once Preview is open"
+    );
+    assert!(
+        harness
+            .editor
+            .preview
+            .as_ref()
+            .and_then(|p| p.window_rect)
+            .is_some(),
+        "Preview must draw on the immediate next frame"
+    );
+    assert!(
+        harness.find_text("Score: 42").is_some(),
+        "Preview slide content must paint once Preview finishes its initial Area layout pass"
     );
 }
