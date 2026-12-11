@@ -36,7 +36,7 @@ const OVERRIDE_NOTE_NAMES: usize = 3;
 /// so the dialog never shows a setting the player does not apply. Names the
 /// slides and offers to make the course setting apply on every slide. Returns
 /// `field` when the author asks for that.
-fn slide_override_note(
+pub(crate) fn slide_override_note(
     ui: &mut egui::Ui,
     course: &Course,
     field: PlayerOverrideField,
@@ -189,7 +189,7 @@ pub enum ImageChoice {
 
 /// A picture row: a combo of the project's image files, an Add button that
 /// picks a new file, and a Clear button. Returns what the author chose.
-fn image_picker(
+pub(crate) fn image_picker(
     ui: &mut egui::Ui,
     form: &Form,
     label: &str,
@@ -270,7 +270,7 @@ const LAYOUT_PREVIEW: egui::Vec2 = egui::vec2(240.0, 150.0);
 
 /// Two layout cards side by side, each a stylised drawing of the player with a
 /// title and a line of description. Returns the layout the author clicked.
-fn layout_picker(ui: &mut egui::Ui, current: PlayerLayout) -> Option<PlayerLayout> {
+pub(crate) fn layout_picker(ui: &mut egui::Ui, current: PlayerLayout) -> Option<PlayerLayout> {
     let mut chosen = None;
     let p = coursecraft_render::palette(ui.ctx());
     ui.columns(LAYOUTS.len(), |columns| {
@@ -436,7 +436,7 @@ fn paint_layout_preview(
     painter.rect_stroke(rect, CornerRadius::same(8), border, StrokeKind::Inside);
 }
 
-fn nav_mode_label(mode: NavMode) -> &'static str {
+pub(crate) fn nav_mode_label(mode: NavMode) -> &'static str {
     match mode {
         NavMode::Free => crate::tl!("Free"),
         NavMode::Restricted => crate::tl!("Restricted"),
@@ -444,7 +444,7 @@ fn nav_mode_label(mode: NavMode) -> &'static str {
     }
 }
 
-fn seekbar_label(mode: SeekbarBehaviour) -> &'static str {
+pub(crate) fn seekbar_label(mode: SeekbarBehaviour) -> &'static str {
     match mode {
         SeekbarBehaviour::Free => crate::tl!("Free"),
         SeekbarBehaviour::Locked => crate::tl!("Locked"),
@@ -452,7 +452,7 @@ fn seekbar_label(mode: SeekbarBehaviour) -> &'static str {
     }
 }
 
-fn seekbar_hint(mode: SeekbarBehaviour) -> &'static str {
+pub(crate) fn seekbar_hint(mode: SeekbarBehaviour) -> &'static str {
     match mode {
         SeekbarBehaviour::Free => crate::tl!("Learners can drag the seekbar at any time."),
         SeekbarBehaviour::Locked => {
@@ -633,7 +633,10 @@ impl CourseSettingsState {
 /// directions into one switch, so sending it on an unrelated edit would
 /// overwrite an asymmetric `swipe_prev`/`swipe_next` pair (one direction
 /// off) with a single value for both.
-fn course_player_params(state: &CourseSettingsState, update_swipe: bool) -> serde_json::Value {
+pub(crate) fn course_player_params(
+    state: &CourseSettingsState,
+    update_swipe: bool,
+) -> serde_json::Value {
     let mut params = serde_json::json!({
         "show_bar": state.show_bar,
         "show_nav": state.show_nav,
@@ -658,7 +661,7 @@ fn course_player_params(state: &CourseSettingsState, update_swipe: bool) -> serd
 /// The caption look the author can set for the whole course. Returns the
 /// `caption_style` patch for `course.set_player` when one control changed, so
 /// one edit is one undo step.
-fn show_caption_style_rows(
+pub(crate) fn show_caption_style_rows(
     ui: &mut egui::Ui,
     form: &Form,
     editor: &mut crate::Editor,
@@ -835,7 +838,7 @@ fn show_caption_style_rows(
 }
 
 /// Save one caption setting change (one undo step), if there was one.
-fn run_caption_patch(editor: &mut crate::Editor, patch: Option<serde_json::Value>) {
+pub(crate) fn run_caption_patch(editor: &mut crate::Editor, patch: Option<serde_json::Value>) {
     if let Some(patch) = patch {
         editor.run(
             "course.set_player",
@@ -1586,7 +1589,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     }
 }
 
-fn apply_string_updates(
+pub(crate) fn apply_string_updates(
     editor: &mut crate::Editor,
     reset_all: bool,
     updates: Vec<(String, serde_json::Value)>,
@@ -1621,7 +1624,7 @@ fn missing_placeholders<'a>(default_english: &'a str, override_value: &str) -> V
         .collect()
 }
 
-fn export_player_preset(editor: &mut crate::Editor) {
+pub(crate) fn export_player_preset(editor: &mut crate::Editor) {
     let Some(preset) = editor.run("course.export_player", serde_json::json!({})) else {
         return;
     };
@@ -1752,7 +1755,7 @@ fn show_labels_live_sample(ui: &mut egui::Ui, course: &Course) {
         });
 }
 
-fn show_labels_tab(
+pub(crate) fn show_labels_tab(
     ui: &mut egui::Ui,
     course: &Course,
     state: &mut CourseSettingsState,

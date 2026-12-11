@@ -263,9 +263,7 @@ fn ribbon_availability_gates_import_questions_and_connect_agent_and_player_opens
     );
     set_current(Lang::EN);
 
-    h.editor.ui.show_course_settings_window = false;
-    h.editor.ui.course_settings.open_resources = true;
-    h.editor.ui.course_settings.tab = CourseSettingsTab::General;
+    h.editor.ui.player_properties.open = false;
     let mut requests = Vec::new();
     ribbon::dispatch_action(
         &mut h.editor,
@@ -273,9 +271,7 @@ fn ribbon_availability_gates_import_questions_and_connect_agent_and_player_opens
         &h.ctx,
         &mut requests,
     );
-    assert!(h.editor.ui.show_course_settings_window);
-    assert!(!h.editor.ui.course_settings.open_resources);
-    assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Player);
+    assert!(h.editor.ui.player_properties.open);
 }
 
 #[test]

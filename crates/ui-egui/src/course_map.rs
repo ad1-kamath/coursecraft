@@ -1374,6 +1374,7 @@ fn has_open_modal_or_preview(editor: &Editor) -> bool {
         || ui.report.open
         || ui.slide_size_dialog.open
         || ui.show_course_settings_window
+        || ui.player_properties.open
         || ui.show_theme_window
         || ui.show_shortcuts_dialog
         || ui.show_welcome

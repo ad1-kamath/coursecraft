@@ -936,11 +936,7 @@ fn run_ui(
         }
         // Its menu opens on click.
         UiAction::Arrange | UiAction::MorePanels => {}
-        UiAction::Player => {
-            editor.ui.course_settings.open_resources = false;
-            editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
-            editor.ui.show_course_settings_window = true;
-        }
+        UiAction::Player => editor.open_player_properties(),
         UiAction::Preview => crate::toolbar::preview_slide(editor, requests),
         UiAction::Publish => editor.open_publish_dialog(),
         UiAction::SlideLayer => crate::toolbar::add_new_layer(editor),

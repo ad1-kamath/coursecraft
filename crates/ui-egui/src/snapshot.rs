@@ -207,6 +207,9 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("course-settings", "Course settings", |e| {
         e.ui.show_course_settings_window = true;
     }),
+    window!("player-properties", "Player properties", |e| {
+        e.open_player_properties();
+    }),
     window!("theme", "Theme", |e| e.ui.show_theme_window = true),
     window!("palette", "Palette", |e| e.ui.show_theme_window = true),
     window!("icons", "Icons", crate::icon_ui::open_picker),

@@ -21,11 +21,11 @@
 | Interactivity | 21 | 1 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
-| Player, preview, publish | 28 | 2 | 0 | 2 |
+| Player, preview, publish | 29 | 1 | 0 | 2 |
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **223** | **19** | **4** | **12** |
+| **Total** | **224** | **18** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -269,7 +269,7 @@ Counted from the tables below; recount when a row changes.
 | Publish video (MP4), Word, PDF | Export | ✅ | — |
 | Notes as learner transcript | player | ✅ | — |
 | Text labels (edit the player's own strings) | `course.set_strings` (Course settings › Text labels) | ✅ | M43 |
-| Player Properties dialog with its own ribbon and live preview | Course settings | 🟡 | M38 |
+| Player Properties dialog with its own ribbon and live preview | `player_properties.rs` (7 tabs: Features, Menu, Resources, Glossary, Colours and effects, Text labels, Other, plus live preview) | ✅ | M90 |
 | Publish dialog: list on the left, property links | `publish.rs` | 🟡 | M38 |
 | Preview: Replay slide / scene / course | `preview.rs` (Replay ▾: Slide, Scene, Course) | ✅ | M43 |
 | Save player / import player | `course.export_player`, `course.import_player` (`course_settings.rs`) | ✅ | M43 |

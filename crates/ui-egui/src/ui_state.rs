@@ -586,6 +586,7 @@ pub struct CourseUiState {
     /// Buffers and test hooks of the question form view.
     pub question_form: crate::question_form::QuestionFormState,
     pub course_settings: CourseSettingsState,
+    pub player_properties: crate::player_properties::PlayerPropertiesState,
     pub theme_dialog: ThemeDialogState,
     /// Suggest Alt Text window and the inspector's one-image request.
     pub alt: AltTextState,
@@ -794,6 +795,7 @@ impl Default for CourseUiState {
             variables: VariablesState::default(),
             question: QuestionState::default(),
             course_settings: CourseSettingsState::default(),
+            player_properties: crate::player_properties::PlayerPropertiesState::default(),
             theme_dialog: ThemeDialogState::default(),
             alt: AltTextState::default(),
             captions: CaptionsState::default(),

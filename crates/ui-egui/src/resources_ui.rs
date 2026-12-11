@@ -100,8 +100,29 @@ impl ResourceBuffers {
         actions
     }
 
+    /// Draw only the resources editor (without a collapsing header).
+    pub(crate) fn show_resources(&mut self, ui: &mut Ui) -> ResourceActions {
+        let mut actions = ResourceActions::default();
+        self.resource_rows(ui, &mut actions);
+        actions
+    }
+
+    /// Draw only the glossary editor (without a collapsing header).
+    pub(crate) fn show_glossary(&mut self, ui: &mut Ui) -> ResourceActions {
+        let mut actions = ResourceActions::default();
+        self.glossary_rows(ui, &mut actions);
+        actions
+    }
+
     fn rows(&mut self, ui: &mut Ui, actions: &mut ResourceActions) {
         ui.label("Resources");
+        self.resource_rows(ui, actions);
+        ui.add_space(6.0);
+        ui.label("Glossary");
+        self.glossary_rows(ui, actions);
+    }
+
+    fn resource_rows(&mut self, ui: &mut Ui, actions: &mut ResourceActions) {
         let count = self.resources.len();
         for (index, row) in self.resources.iter_mut().enumerate() {
             show_resource_row(ui, row, index, count, actions);
@@ -115,8 +136,9 @@ impl ResourceBuffers {
                 }),
             ));
         }
-        ui.add_space(6.0);
-        ui.label("Glossary");
+    }
+
+    fn glossary_rows(&mut self, ui: &mut Ui, actions: &mut ResourceActions) {
         let count = self.glossary.len();
         for (index, row) in self.glossary.iter_mut().enumerate() {
             show_glossary_row(ui, row, index, count, actions);

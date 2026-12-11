@@ -567,6 +567,7 @@ impl Editor {
             || ui.report.open
             || ui.slide_size_dialog.open
             || ui.show_course_settings_window
+            || ui.player_properties.open
             || ui.show_theme_window
             || ui.paste_special.open
             || ui.focus_order.open

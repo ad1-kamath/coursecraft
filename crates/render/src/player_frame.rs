@@ -82,18 +82,18 @@ const START_GAP: f32 = 12.0;
 /// The player chrome colours that follow `theme.player.mode`: the ground around
 /// the slide, the menu drawer and column, and the end card.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ChromePalette {
-    pub(crate) ground: Color32,
-    pub(crate) drawer_bg: Color32,
-    pub(crate) drawer_text: Color32,
-    pub(crate) drawer_secondary: Color32,
-    pub(crate) drawer_tertiary: Color32,
-    pub(crate) ended_card: Color32,
+pub struct ChromePalette {
+    pub ground: Color32,
+    pub drawer_bg: Color32,
+    pub drawer_text: Color32,
+    pub drawer_secondary: Color32,
+    pub drawer_tertiary: Color32,
+    pub ended_card: Color32,
     light: bool,
 }
 
 impl ChromePalette {
-    pub(crate) const DARK: Self = Self {
+    pub const DARK: Self = Self {
         ground: PLAYER_GROUND,
         drawer_bg: Color32::from_rgb(0x2F, 0x2F, 0x33),
         drawer_text: Color32::from_rgb(0xF2, 0xF2, 0xF5),
@@ -102,7 +102,7 @@ impl ChromePalette {
         ended_card: Color32::from_rgb(0x23, 0x23, 0x26),
         light: false,
     };
-    pub(crate) const LIGHT: Self = Self {
+    pub const LIGHT: Self = Self {
         ground: Color32::from_rgb(0xE6, 0xE7, 0xEB),
         drawer_bg: Color32::from_rgb(0xFF, 0xFF, 0xFF),
         drawer_text: Color32::from_rgb(0x1D, 0x1D, 0x1F),
@@ -112,11 +112,31 @@ impl ChromePalette {
         light: true,
     };
 
-    pub(crate) fn for_course(course: &coursecraft_course::Course) -> Self {
-        match course.theme.player.mode {
+    /// Palette for the given chrome mode.
+    #[must_use]
+    pub fn for_mode(mode: coursecraft_course::ChromeMode) -> Self {
+        match mode {
             coursecraft_course::ChromeMode::Dark => Self::DARK,
             coursecraft_course::ChromeMode::Light => Self::LIGHT,
         }
+    }
+
+    /// Palette for the given theme's player chrome mode.
+    #[must_use]
+    pub fn from_theme(theme: &coursecraft_course::Theme) -> Self {
+        Self::for_mode(theme.player.mode)
+    }
+
+    /// Palette for the given course's player chrome mode.
+    #[must_use]
+    pub fn for_course(course: &coursecraft_course::Course) -> Self {
+        Self::from_theme(&course.theme)
+    }
+
+    /// Whether this palette is the light chrome variant.
+    #[must_use]
+    pub const fn is_light(self) -> bool {
+        self.light
     }
 
     /// A translucent wash over the drawer for hover and pressed rows: white on
