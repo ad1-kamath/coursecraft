@@ -131,6 +131,10 @@ pub struct VideoFile {
     ready: VecDeque<Pic>,
     /// Pictures before this pts (ticks) are dropped, after a seek.
     skip_before: Option<i64>,
+    /// Presentation timestamp (ticks) of the last returned frame.
+    last_pts: Option<i64>,
+    /// Cached last returned frame and the `max_width` used to produce it.
+    last_frame: Option<(u32, VideoFrame)>,
     eos: bool,
     errors: u32,
 }
@@ -164,6 +168,8 @@ impl VideoFile {
             next: 0,
             ready: VecDeque::new(),
             skip_before: None,
+            last_pts: None,
+            last_frame: None,
             eos: false,
             errors: 0,
         })
@@ -203,10 +209,15 @@ impl VideoFile {
     pub fn next_frame(&mut self) -> Result<Option<VideoFrame>, VideoError> {
         loop {
             if let Some(pic) = self.ready.pop_front() {
-                if self.skip_before.is_some_and(|t| pic.pts < t) {
+                let pic_pts = pic.pts();
+                if self.skip_before.is_some_and(|t| pic_pts < t) {
                     continue;
                 }
-                return self.frame(pic).map(Some);
+                self.skip_before = None;
+                let frame = self.frame(pic)?;
+                self.last_pts = Some(pic_pts);
+                self.last_frame = Some((self.max_width, frame.clone()));
+                return Ok(Some(frame));
             }
             if self.eos {
                 return Ok(None);
@@ -238,24 +249,19 @@ impl VideoFile {
     }
 
     fn queue(&mut self, mut pics: Vec<Pic>) {
-        pics.sort_by_key(|p| p.pts);
+        pics.sort_by_key(Pic::pts);
         self.ready.extend(pics);
     }
 
     fn frame(&self, pic: Pic) -> Result<VideoFrame, VideoError> {
-        let (w, h) = scaled_size(pic.width, pic.height, self.max_width)?;
-        let rgba = yuv::downscale(
-            pic.rgba,
-            pic.width as usize,
-            pic.height as usize,
-            w as usize,
-            h as usize,
-        );
-        if rgba.len() != (w as usize) * (h as usize) * 4 {
+        let pts_ms = self.track.ms(pic.pts());
+        let (w, h) = scaled_size(pic.width(), pic.height(), self.max_width)?;
+        let (rw, rh, rgba) = pic.into_rgba(Some(self.max_width));
+        if rw != w || rh != h || rgba.len() != (w as usize) * (h as usize) * 4 {
             return Err(VideoError("decoded picture has the wrong size".to_string()));
         }
         Ok(VideoFrame {
-            pts_ms: self.track.ms(pic.pts),
+            pts_ms,
             width: w,
             height: h,
             rgba,
@@ -282,6 +288,8 @@ impl VideoFile {
         self.next = start;
         self.eos = false;
         self.errors = 0;
+        self.last_pts = None;
+        self.last_frame = None;
         // Keep the frame on screen at `ms`: the one whose pts is the last at or before it.
         self.skip_before = self
             .track
@@ -302,6 +310,37 @@ impl VideoFile {
         } else {
             ms
         };
+        let clamped_ms = ms.min(self.track.duration_ms.saturating_add(1_000_000));
+        let target = self.track.ticks(clamped_ms);
+        let want_pts = self
+            .track
+            .samples
+            .iter()
+            .map(|(pts, _)| *pts)
+            .filter(|pts| *pts <= target)
+            .max();
+
+        if let Some(want) = want_pts {
+            // Case A: same frame as last returned, at matching max_width.
+            if self.last_pts == Some(want)
+                && let Some((cached_mw, ref frame)) = self.last_frame
+                && cached_mw == self.max_width
+            {
+                return Ok(Some(frame.clone()));
+            }
+            // Case B: forward within the current GOP without a closer sync sample ahead.
+            let has_closer_sync = self
+                .track
+                .samples
+                .get(self.next..)
+                .is_some_and(|rest| rest.iter().any(|&(pts, sync)| sync && pts <= want));
+            if !self.eos && self.last_pts.is_some_and(|lp| want > lp) && !has_closer_sync {
+                self.skip_before = Some(want);
+                return self.next_frame();
+            }
+        }
+
+        // Case C: backward jump, fresh stream past a keyframe, eos, or closer sync sample.
         self.seek(ms)?;
         self.next_frame()
     }

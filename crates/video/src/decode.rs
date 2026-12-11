@@ -12,12 +12,57 @@ use craft_media::matroska::{Codec as MkvCodec, TrackKind as MkvKind};
 use crate::VideoError;
 use crate::yuv::{self, Matrix, Planes};
 
-/// A picture from a codec, converted to full-size RGBA8; `pts` in track ticks.
-pub(crate) struct Pic {
-    pub pts: i64,
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
+/// A picture from a codec, kept in its native planes until converted to RGBA8; `pts` in track ticks.
+pub(crate) enum Pic {
+    H264(craft_video::h264::decode::Picture),
+    Hevc(craft_video::hevc::decode::Picture),
+    Vp9(craft_video::vp9::decode::Picture),
+    Av1(craft_video::av1::decode::Picture),
+}
+
+impl Pic {
+    pub(crate) fn pts(&self) -> i64 {
+        match self {
+            Pic::H264(p) => p.pts,
+            Pic::Hevc(p) => p.pts,
+            Pic::Vp9(p) => p.pts,
+            Pic::Av1(p) => p.pts,
+        }
+    }
+
+    pub(crate) fn width(&self) -> u32 {
+        match self {
+            Pic::H264(p) => p.width,
+            Pic::Hevc(p) => p.width,
+            Pic::Vp9(p) => p.width,
+            Pic::Av1(p) => p.width,
+        }
+    }
+
+    pub(crate) fn height(&self) -> u32 {
+        match self {
+            Pic::H264(p) => p.height,
+            Pic::Hevc(p) => p.height,
+            Pic::Vp9(p) => p.height,
+            Pic::Av1(p) => p.height,
+        }
+    }
+
+    /// Convert the decoded picture to RGBA8, optionally downscaling to fit `max_width`.
+    pub(crate) fn into_rgba(self, max_width: Option<u32>) -> (u32, u32, Vec<u8>) {
+        let (sw, sh) = (self.width(), self.height());
+        let (dw, dh) = match max_width {
+            Some(mw) => crate::scaled_size(sw, sh, mw).unwrap_or((sw, sh)),
+            None => (sw, sh),
+        };
+        let rgba = match self {
+            Pic::H264(p) => H264::to_rgba(&p, dw as usize, dh as usize),
+            Pic::Hevc(p) => Hevc::to_rgba(&p, dw as usize, dh as usize),
+            Pic::Vp9(p) => Vp9::to_rgba(&p, dw as usize, dh as usize),
+            Pic::Av1(p) => Av1::to_rgba(&p, dw as usize, dh as usize),
+        };
+        (dw, dh, rgba)
+    }
 }
 
 /// One video decoder behind a common interface.
@@ -42,7 +87,7 @@ impl H264 {
         Ok(H264 { avcc, dec })
     }
 
-    fn convert(p: craft_video::h264::decode::Picture) -> Pic {
+    fn to_rgba(p: &craft_video::h264::decode::Picture, dw: usize, dh: usize) -> Vec<u8> {
         let planes = Planes {
             y: &p.y,
             u: &p.u,
@@ -57,12 +102,10 @@ impl H264 {
             mono: p.chroma_width == 0,
         };
         let matrix = Matrix::from_code(p.color.matrix, p.height);
-        let rgba = yuv::to_rgba(&planes, matrix, p.color.full_range);
-        Pic {
-            pts: p.pts,
-            width: p.width,
-            height: p.height,
-            rgba,
+        if dw < planes.width || dh < planes.height {
+            yuv::to_rgba_u8_scaled(&planes, matrix, p.color.full_range, dw, dh)
+        } else {
+            yuv::to_rgba_u8(&planes, matrix, p.color.full_range)
         }
     }
 }
@@ -70,11 +113,11 @@ impl H264 {
 impl Codec for H264 {
     fn decode(&mut self, sample: &[u8], pts: i64) -> Result<Vec<Pic>, VideoError> {
         let pics = self.dec.decode(sample, pts).map_err(err)?;
-        Ok(pics.into_iter().map(H264::convert).collect())
+        Ok(pics.into_iter().map(Pic::H264).collect())
     }
 
     fn flush(&mut self) -> Vec<Pic> {
-        self.dec.flush().into_iter().map(H264::convert).collect()
+        self.dec.flush().into_iter().map(Pic::H264).collect()
     }
 
     fn reset(&mut self) {
@@ -85,14 +128,15 @@ impl Codec for H264 {
 }
 
 /// Convert an HEVC or VP9 picture, whose planes are `u8` or `u16` with strides.
-macro_rules! plane_pic {
-    ($p:expr, $Plane:path, $sx:expr, $sy:expr, $matrix:expr, $full:expr, $mono:expr) => {{
+macro_rules! plane_rgba {
+    ($p:expr, $Plane:path, $sx:expr, $sy:expr, $matrix:expr, $full:expr, $mono:expr, $dw:expr, $dh:expr) => {{
         let p = $p;
         use $Plane as P;
         let (w, h) = (p.width as usize, p.height as usize);
-        let rgba = match (&p.y, &p.u, &p.v) {
-            (P::U8(y), P::U8(u), P::U8(v)) => yuv::to_rgba(
-                &Planes {
+        let (dw, dh) = ($dw, $dh);
+        match (&p.y, &p.u, &p.v) {
+            (P::U8(y), P::U8(u), P::U8(v)) => {
+                let planes = Planes {
                     y,
                     u,
                     v,
@@ -104,12 +148,15 @@ macro_rules! plane_pic {
                     sy: $sy,
                     bits: 8,
                     mono: $mono,
-                },
-                $matrix,
-                $full,
-            ),
-            (P::U16(y), P::U16(u), P::U16(v)) => yuv::to_rgba(
-                &Planes {
+                };
+                if dw < w || dh < h {
+                    yuv::to_rgba_u8_scaled(&planes, $matrix, $full, dw, dh)
+                } else {
+                    yuv::to_rgba_u8(&planes, $matrix, $full)
+                }
+            }
+            (P::U16(y), P::U16(u), P::U16(v)) => {
+                let planes = Planes {
                     y,
                     u,
                     v,
@@ -121,17 +168,14 @@ macro_rules! plane_pic {
                     sy: $sy,
                     bits: p.bit_depth as u32,
                     mono: $mono,
-                },
-                $matrix,
-                $full,
-            ),
-            _ => vec![0; w * h * 4],
-        };
-        Pic {
-            pts: p.pts,
-            width: p.width,
-            height: p.height,
-            rgba,
+                };
+                if dw < w || dh < h {
+                    yuv::to_rgba_scaled(&planes, $matrix, $full, dw, dh)
+                } else {
+                    yuv::to_rgba(&planes, $matrix, $full)
+                }
+            }
+            _ => vec![0; dw * dh * 4],
         }
     }};
 }
@@ -147,18 +191,20 @@ impl Hevc {
         Ok(Hevc { hvcc, dec })
     }
 
-    fn convert(p: craft_video::hevc::decode::Picture) -> Pic {
+    fn to_rgba(p: &craft_video::hevc::decode::Picture, dw: usize, dh: usize) -> Vec<u8> {
         let sx = u32::from(p.chroma_width < p.width);
         let sy = u32::from(p.chroma_height < p.height);
         let m = Matrix::from_code(p.color.matrix, p.height);
-        plane_pic!(
-            &p,
+        plane_rgba!(
+            p,
             craft_video::hevc::decode::Plane,
             sx,
             sy,
             m,
             p.color.full_range,
-            p.chroma_width == 0
+            p.chroma_width == 0,
+            dw,
+            dh
         )
     }
 }
@@ -166,11 +212,11 @@ impl Hevc {
 impl Codec for Hevc {
     fn decode(&mut self, sample: &[u8], pts: i64) -> Result<Vec<Pic>, VideoError> {
         let pics = self.dec.decode(sample, pts).map_err(err)?;
-        Ok(pics.into_iter().map(Hevc::convert).collect())
+        Ok(pics.into_iter().map(Pic::Hevc).collect())
     }
 
     fn flush(&mut self) -> Vec<Pic> {
-        self.dec.flush().into_iter().map(Hevc::convert).collect()
+        self.dec.flush().into_iter().map(Pic::Hevc).collect()
     }
 
     fn reset(&mut self) {
@@ -185,7 +231,7 @@ struct Vp9 {
 }
 
 impl Vp9 {
-    fn convert(p: craft_video::vp9::decode::Picture) -> Pic {
+    fn to_rgba(p: &craft_video::vp9::decode::Picture, dw: usize, dh: usize) -> Vec<u8> {
         let (w, h) = (p.width as usize, p.height as usize);
         if p.color.color_space == 7 {
             // RGB (4:4:4): the planes carry G, B, R.
@@ -205,12 +251,7 @@ impl Vp9 {
                     rgba.extend_from_slice(&[at(&p.v, c), at(&p.y, i), at(&p.u, c), 255]);
                 }
             }
-            return Pic {
-                pts: p.pts,
-                width: p.width,
-                height: p.height,
-                rgba,
-            };
+            return yuv::downscale(rgba, w, h, dw, dh);
         }
         // color_space (VP9 7.2.2): 1 BT.601, 2 BT.709, 3 SMPTE-170, 4 SMPTE-240, 5 BT.2020.
         let m = match p.color.color_space {
@@ -219,14 +260,16 @@ impl Vp9 {
             5 => Matrix::Bt2020,
             _ => Matrix::from_code(2, p.height),
         };
-        plane_pic!(
-            &p,
+        plane_rgba!(
+            p,
             craft_video::vp9::decode::Plane,
             u32::from(p.subsampling_x),
             u32::from(p.subsampling_y),
             m,
             p.color.full_range,
-            false
+            false,
+            dw,
+            dh
         )
     }
 }
@@ -234,11 +277,11 @@ impl Vp9 {
 impl Codec for Vp9 {
     fn decode(&mut self, sample: &[u8], pts: i64) -> Result<Vec<Pic>, VideoError> {
         let pics = self.dec.decode(sample, pts).map_err(err)?;
-        Ok(pics.into_iter().map(Vp9::convert).collect())
+        Ok(pics.into_iter().map(Pic::Vp9).collect())
     }
 
     fn flush(&mut self) -> Vec<Pic> {
-        self.dec.flush().into_iter().map(Vp9::convert).collect()
+        self.dec.flush().into_iter().map(Pic::Vp9).collect()
     }
 
     fn reset(&mut self) {
@@ -261,31 +304,27 @@ impl Av1 {
         }
     }
 
-    fn convert(p: craft_video::av1::decode::Picture) -> Pic {
+    fn to_rgba(p: &craft_video::av1::decode::Picture, dw: usize, dh: usize) -> Vec<u8> {
         let (w, h) = (p.width as usize, p.height as usize);
         let cw = p.plane_width(1) as usize;
-        let rgba = yuv::to_rgba(
-            &Planes {
-                y: &p.planes[0],
-                u: &p.planes[1],
-                v: &p.planes[2],
-                y_stride: w,
-                c_stride: cw,
-                width: w,
-                height: h,
-                sx: u32::from(p.subsampling_x),
-                sy: u32::from(p.subsampling_y),
-                bits: u32::from(p.bit_depth),
-                mono: p.mono_chrome,
-            },
-            Matrix::from_code(p.matrix_coefficients, p.height),
-            p.full_range,
-        );
-        Pic {
-            pts: p.pts,
-            width: p.width,
-            height: p.height,
-            rgba,
+        let planes = Planes {
+            y: &p.planes[0],
+            u: &p.planes[1],
+            v: &p.planes[2],
+            y_stride: w,
+            c_stride: cw,
+            width: w,
+            height: h,
+            sx: u32::from(p.subsampling_x),
+            sy: u32::from(p.subsampling_y),
+            bits: u32::from(p.bit_depth),
+            mono: p.mono_chrome,
+        };
+        let matrix = Matrix::from_code(p.matrix_coefficients, p.height);
+        if dw < w || dh < h {
+            yuv::to_rgba_scaled(&planes, matrix, p.full_range, dw, dh)
+        } else {
+            yuv::to_rgba(&planes, matrix, p.full_range)
         }
     }
 }
@@ -299,11 +338,11 @@ impl Codec for Av1 {
             }
         }
         let pics = self.dec.decode_pts(sample, pts).map_err(err)?;
-        Ok(pics.into_iter().map(Av1::convert).collect())
+        Ok(pics.into_iter().map(Pic::Av1).collect())
     }
 
     fn flush(&mut self) -> Vec<Pic> {
-        self.dec.flush().into_iter().map(Av1::convert).collect()
+        self.dec.flush().into_iter().map(Pic::Av1).collect()
     }
 
     fn reset(&mut self) {

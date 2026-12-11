@@ -328,3 +328,61 @@ fn mp4_output_decodes_cleanly_in_ffmpeg_when_present() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && stderr.trim().is_empty(), "{stderr}");
 }
+
+#[test]
+fn m90_t1_frame_at_forward_walk_matches_fresh_seeks() {
+    let path = intro_path();
+    let mut reused = VideoFile::open(&path).expect("open reused");
+    for ms in (0..=2000).step_by(100) {
+        let got = reused
+            .frame_at(ms)
+            .expect("reused frame_at")
+            .expect("reused frame");
+        let mut fresh = VideoFile::open(&path).expect("open fresh");
+        let expected = fresh
+            .frame_at(ms)
+            .expect("fresh frame_at")
+            .expect("fresh frame");
+        assert_eq!(got.width, expected.width, "width at {ms}ms");
+        assert_eq!(got.height, expected.height, "height at {ms}ms");
+        assert_eq!(got.pts_ms, expected.pts_ms, "pts_ms at {ms}ms");
+        assert_eq!(got.rgba, expected.rgba, "rgba at {ms}ms");
+    }
+}
+
+#[test]
+fn m90_t1_frame_at_backward_jump_repeat_and_keyframe_jump_match_fresh_seeks() {
+    let path = intro_path();
+    let mut reused = VideoFile::open(&path).expect("open reused");
+    let steps: &[(u64, Option<u32>)] = &[
+        (0, None),
+        (500, None),
+        (500, None),       // identical timestamp repeat
+        (200, None),       // backward jump
+        (1800, None),      // forward jump (across keyframe if present)
+        (1800, Some(320)), // identical timestamp with changed max_width
+        (1900, None),      // forward with new max_width
+        (100, None),       // backward with new max_width
+    ];
+    let mut cur_mw = DEFAULT_MAX_WIDTH;
+    for &(ms, new_mw) in steps {
+        if let Some(mw) = new_mw {
+            cur_mw = mw;
+            reused.set_max_width(mw);
+        }
+        let got = reused
+            .frame_at(ms)
+            .expect("reused frame_at")
+            .expect("reused frame");
+        let mut fresh = VideoFile::open(&path).expect("open fresh");
+        fresh.set_max_width(cur_mw);
+        let expected = fresh
+            .frame_at(ms)
+            .expect("fresh frame_at")
+            .expect("fresh frame");
+        assert_eq!(got.width, expected.width, "width at {ms}ms");
+        assert_eq!(got.height, expected.height, "height at {ms}ms");
+        assert_eq!(got.pts_ms, expected.pts_ms, "pts_ms at {ms}ms");
+        assert_eq!(got.rgba, expected.rgba, "rgba at {ms}ms");
+    }
+}
