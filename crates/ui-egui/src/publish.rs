@@ -538,8 +538,10 @@ pub fn show_publish_dialog(
     let mut open = true;
     let mut close_after = false;
 
-    let dlg_h = (crate::dialog::dialog_area(ctx).height() - 16.0).clamp(160.0, 1280.0);
+    let area = crate::dialog::dialog_area(ctx);
+    let dlg_h = (area.height() - 16.0).clamp(160.0, 1080.0);
     let mut dialog = Dialog::new(tl!("Publish course"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Publish course")))
         .default_size(egui::vec2(740.0, dlg_h))
         .resizable(true)
         .close_on_escape(!busy);
@@ -551,14 +553,28 @@ pub fn show_publish_dialog(
         let validation_errors = editor.ui.validation_errors;
         let available = editor.publish_available;
         let missing_media = editor.missing_media();
-        let destination = editor.ui.publish.destination;
+        let footer_reserve = if busy { 92.0 } else { 64.0 };
+        let window_inner_h = dialog.ui().available_height();
+        let max_area_body_h = (area.height() - 84.0 - footer_reserve).max(120.0);
+        let body_height = (window_inner_h - footer_reserve)
+            .min(max_area_body_h)
+            .max(120.0);
 
         dialog.body_unscrolled(|ui| {
             if success {
                 egui::ScrollArea::vertical()
                     .id_salt("publish_success_scroll")
+                    .max_height(body_height)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
+                        #[cfg(test)]
+                        crate::scroll_audit::record_scroll(
+                            ui.ctx(),
+                            ui.layer_id(),
+                            ui.clip_rect(),
+                            true,
+                            true,
+                        );
                         ui.set_min_width(500.0);
                         ui.label(
                             small(editor.session.course.title.clone())
@@ -571,7 +587,6 @@ pub fn show_publish_dialog(
                 return;
             }
 
-            let body_height = (dlg_h - 112.0).max(120.0);
             ui.horizontal_top(|ui| {
                 let left_resp = ui.vertical(|ui| {
                     ui.set_width(LEFT_PANE_WIDTH);
@@ -585,8 +600,17 @@ pub fn show_publish_dialog(
                     egui::ScrollArea::vertical()
                         .id_salt("publish_right_scroll")
                         .max_height(body_height)
-                        .auto_shrink([false, false])
+                        .min_scrolled_height(body_height.min(180.0))
+                        .auto_shrink([false, true])
                         .show(ui, |ui| {
+                            #[cfg(test)]
+                            crate::scroll_audit::record_scroll(
+                                ui.ctx(),
+                                ui.layer_id(),
+                                ui.clip_rect(),
+                                true,
+                                true,
+                            );
                             ui.set_max_width(right_width.min(540.0));
                             ui.label(
                                 small(editor.session.course.title.clone())
@@ -715,7 +739,6 @@ pub fn show_publish_dialog(
                     ui,
                     requests,
                     &mut close_after,
-                    destination,
                     validation_errors,
                     &missing_media,
                     available,
@@ -1146,17 +1169,16 @@ fn show_preflight_checks(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn show_idle_footer(
     editor: &mut Editor,
     ui: &mut egui::Ui,
     requests: &mut Vec<EditorRequest>,
     close_after: &mut bool,
-    destination: PublishDestination,
     validation_errors: usize,
     missing_media: &[String],
     available: bool,
 ) {
+    let destination = editor.ui.publish.destination;
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
     ui.horizontal(|ui| {
         match destination {

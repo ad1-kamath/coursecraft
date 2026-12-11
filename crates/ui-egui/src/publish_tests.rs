@@ -588,3 +588,198 @@ fn m90_t5_publish_dialog_property_links_open_player_quality_and_set_scope() {
         } if id == &first_slide.id
     )));
 }
+
+#[test]
+fn m90_t5_publish_dialog_resizes_vertically_without_clipping_footer() {
+    use crate::publish::PublishDestination;
+    use crate::test_harness::{capture_layers, check_nested_scrolls};
+    use egui::{Id, Modifiers, Vec2};
+
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
+    h.editor.set_publish_available(true);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    h.idle_frame();
+
+    let dialog_id = Id::unique(("coursecraft_dialog", "Publish course"));
+    let dialog_layer = egui::LayerId::new(egui::Order::Middle, dialog_id);
+    let rect_before = h
+        .ctx
+        .memory(|m| m.area_rect(dialog_id))
+        .expect("Publish dialog rect under stable id");
+
+    // Scroll audit sees the right-pane scroll area on the dialog layer and finds zero nested scrolls.
+    let layers = capture_layers(&h.ctx);
+    let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+    assert!(
+        scrolls.iter().any(|s| s.layer == dialog_layer),
+        "Publish dialog must record its right-pane scroll area for scroll_audit"
+    );
+    let nested = check_nested_scrolls(&layers, &scrolls);
+    assert!(
+        nested.is_empty(),
+        "Publish dialog must have zero nested scroll areas: {nested:?}"
+    );
+
+    // Drag the bottom-right resize corner upward by 200 px.
+    h.drag_by(
+        rect_before.right_bottom() - Vec2::new(3.0, 3.0),
+        Vec2::new(0.0, -200.0),
+        4,
+        Modifiers::NONE,
+    );
+    h.idle_frame();
+    h.idle_frame();
+
+    let rect_after = h
+        .ctx
+        .memory(|m| m.area_rect(dialog_id))
+        .expect("Publish dialog rect after vertical resize");
+    assert!(
+        rect_after.height() <= rect_before.height() - 50.0,
+        "Publish dialog must shrink vertically when dragged upward: before={rect_before:?}, after={rect_after:?}"
+    );
+
+    // Extra idle frames must not ratchet the dialog height back up.
+    for _ in 0..5 {
+        h.idle_frame();
+    }
+    let rect_settled = h
+        .ctx
+        .memory(|m| m.area_rect(dialog_id))
+        .expect("Publish dialog rect after settling");
+    assert!(
+        (rect_settled.height() - rect_after.height()).abs() <= 1.0,
+        "Resized Publish dialog height must stay stable without ratcheting: after={rect_after:?}, settled={rect_settled:?}"
+    );
+
+    let cancel_pos = h.find_text("Cancel").expect("Footer Cancel button");
+    assert!(
+        rect_settled.contains(cancel_pos),
+        "Footer Cancel button {cancel_pos:?} must remain inside resized Publish dialog {rect_settled:?}"
+    );
+
+    // Switching language must preserve the same persisted window ID and size.
+    h.editor.set_language("pseudo");
+    h.idle_frame();
+    let rect_pseudo = h
+        .ctx
+        .memory(|m| m.area_rect(dialog_id))
+        .expect("Publish dialog keeps stable id across locale switch");
+    assert!(
+        (rect_pseudo.height() - rect_after.height()).abs() <= 4.0,
+        "Locale switch must keep resized dialog height: after={rect_after:?}, pseudo={rect_pseudo:?}"
+    );
+    h.editor.set_language("en");
+    h.idle_frame();
+
+    // Busy phase two-row footer must still stay inside the resized dialog.
+    h.editor.set_publish_busy();
+    h.idle_frame();
+    h.idle_frame();
+    let rect_busy = h
+        .ctx
+        .memory(|m| m.area_rect(dialog_id))
+        .expect("Publish dialog rect while busy");
+    let busy_cancel = h.find_text("Cancel").expect("Busy footer Cancel button");
+    assert!(
+        rect_busy.contains(busy_cancel),
+        "Busy footer Cancel button {busy_cancel:?} must stay inside Publish dialog {rect_busy:?}"
+    );
+
+    // Success phase records its scroll area with zero nested scrolls.
+    h.editor.set_publish_success("course.zip", 2048);
+    h.idle_frame();
+    let success_layers = capture_layers(&h.ctx);
+    let success_scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+    assert!(
+        success_scrolls.iter().any(|s| s.layer == dialog_layer),
+        "Publish success view must record its scroll area for scroll_audit"
+    );
+    assert!(
+        check_nested_scrolls(&success_layers, &success_scrolls).is_empty(),
+        "Publish success view must have zero nested scroll areas"
+    );
+
+    // Return to idle and switch to Video (MP4): compact layout and zero nested scrolls.
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    let video_pos = h
+        .find_text_last("Video (MP4)")
+        .expect("Video (MP4) output item");
+    h.click_at(video_pos);
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.publish.destination, PublishDestination::Video);
+    let rect_video = h
+        .ctx
+        .memory(|m| m.area_rect(dialog_id))
+        .expect("Publish dialog rect on Video tab");
+    let video_layers = capture_layers(&h.ctx);
+    let video_scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+    let _dialog_scroll = video_scrolls
+        .iter()
+        .find(|s| s.layer == dialog_layer)
+        .expect("Video tab must record its dialog scroll area");
+    assert!(
+        check_nested_scrolls(&video_layers, &video_scrolls).is_empty(),
+        "Video tab must have zero nested scroll areas"
+    );
+    let video_cancel = h.find_text("Cancel").expect("Video tab footer Cancel");
+    assert!(
+        rect_video.contains(video_cancel),
+        "Video tab footer Cancel {video_cancel:?} must stay inside dialog {rect_video:?}"
+    );
+    let used_height = video_cancel.y - rect_video.min.y;
+    assert!(
+        rect_video.height() < 440.0 && used_height < 420.0,
+        "Video tab dialog and footer should stay compact: rect={rect_video:?}, used_height={used_height}"
+    );
+}
+
+#[test]
+fn m90_t5_publish_dialog_footer_syncs_destination_on_same_frame() {
+    use crate::publish::PublishDestination;
+    use egui::accesskit::Role;
+
+    let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
+    // Web/LMS Publish is blocked when the player bundle is unavailable, while Video export
+    // stays enabled on desktop.
+    h.editor.set_publish_available(false);
+    h.editor.open_publish_dialog();
+    h.idle_frame();
+    h.idle_frame();
+
+    // Switch to Video (MP4), where Publish is enabled on desktop.
+    let video_pos = h
+        .find_text_last("Video (MP4)")
+        .expect("Video (MP4) output item");
+    h.click_at(video_pos);
+    h.idle_frame();
+    assert_eq!(h.editor.ui.publish.destination, PublishDestination::Video);
+    let video_publish_btn = h
+        .last_widgets
+        .iter()
+        .rev()
+        .find(|w| w.role == Role::Button && w.label.as_deref() == Some("Publish"))
+        .expect("Footer Publish button on Video");
+    assert!(
+        !video_publish_btn.disabled,
+        "Video Publish button should be enabled on desktop"
+    );
+
+    // Click Web on the left list and inspect the VERY SAME frame (no extra idle_frame).
+    let web_pos = h.find_text_last("Web").expect("Web output item");
+    let _ = click_for_requests(&mut h, web_pos);
+    assert_eq!(h.editor.ui.publish.destination, PublishDestination::Web);
+    let web_publish_btn = h
+        .last_widgets
+        .iter()
+        .rev()
+        .find(|w| w.role == Role::Button && w.label.as_deref() == Some("Publish"))
+        .expect("Footer Publish button on Web");
+    assert!(
+        web_publish_btn.disabled,
+        "Footer Publish button must reflect Web (disabled when player unavailable) on the exact click frame"
+    );
+}
