@@ -28,6 +28,9 @@ use crate::media::{MediaCache, MediaSource};
 use crate::view::SlideView;
 
 mod caption_menu;
+pub use caption_menu::{
+    CaptionMenuView, caption_menu_choice_keys, caption_menu_header_keys, is_choice_index_selected,
+};
 
 /// Height of the floating control strip.
 pub const STRIP_HEIGHT: f32 = 44.0;
@@ -279,6 +282,8 @@ pub struct PlayerFrame {
     last_zoom_close: Option<Rect>,
     /// The video window's close button screen rect, when one was painted.
     last_video_window_close: Option<Rect>,
+    /// View data for the open caption (`Aa`) menu, when painted.
+    last_caption_menu_view: Option<CaptionMenuView>,
 }
 
 impl Default for PlayerFrame {
@@ -331,6 +336,7 @@ impl Default for PlayerFrame {
             last_lightbox_close: None,
             last_zoom_close: None,
             last_video_window_close: None,
+            last_caption_menu_view: None,
         }
     }
 }
@@ -406,6 +412,23 @@ impl PlayerFrame {
     #[must_use]
     pub fn drawer_open(&self) -> bool {
         self.drawer_open
+    }
+
+    /// View data for the open caption (`Aa`) menu, or `None` when closed or hidden.
+    #[must_use]
+    pub fn caption_menu_view(&self) -> Option<&CaptionMenuView> {
+        self.last_caption_menu_view.as_ref()
+    }
+
+    /// Apply a caption-menu row choice (`0..7`) from a host overlay, keeping
+    /// the menu open and moving the cursor to `index`. Returns whether
+    /// `caption_prefs` changed.
+    pub fn pick_caption_menu_choice(&mut self, index: usize) -> bool {
+        let Some(changed) = caption_menu::apply_choice_index(&mut self.caption_prefs, index) else {
+            return false;
+        };
+        self.caption_menu_cursor = index;
+        changed
     }
 
     /// Whether the caption (`Aa`) menu is open.
@@ -608,6 +631,7 @@ impl PlayerFrame {
         self.last_lightbox_close = None;
         self.last_zoom_close = None;
         self.last_video_window_close = None;
+        self.last_caption_menu_view = None;
         self.seek_drag = None;
         self.seek_drag_slide = None;
         self.restart = false;
@@ -1073,6 +1097,7 @@ impl PlayerFrame {
         if self.drawer_progress > 0.01 && show_menu {
             draw_scrim(ui, full, drawer, self.drawer_progress);
         }
+        self.last_caption_menu_view = None;
         if let Some(l) = &layout {
             self.last_strip_rect = Some(l.rect);
             if self.strip_opacity > 0.01 {
@@ -1098,6 +1123,7 @@ impl PlayerFrame {
                     &mut self.caption_menu_open,
                     &mut self.caption_menu_cursor,
                     &mut self.caption_prefs,
+                    &mut self.last_caption_menu_view,
                 );
             } else {
                 self.last_strip_rect = None;
@@ -2351,6 +2377,7 @@ fn draw_strip(
     caption_menu_open: &mut bool,
     caption_menu_cursor: &mut usize,
     caption_prefs: &mut CaptionPrefs,
+    last_caption_menu_view: &mut Option<CaptionMenuView>,
 ) {
     let (bar, text, accent) = bar_colors(player);
     let mut child = ui.new_child(
@@ -2536,6 +2563,7 @@ fn draw_strip(
             caption_menu_open,
             caption_menu_cursor,
             caption_prefs,
+            last_caption_menu_view,
             text,
             accent,
             bar,
@@ -2554,12 +2582,14 @@ fn draw_caption_style(
     open: &mut bool,
     cursor: &mut usize,
     prefs: &mut CaptionPrefs,
+    last_menu_view: &mut Option<CaptionMenuView>,
     text: Color32,
     accent: Color32,
     bar: Color32,
 ) {
     let Some(rect) = layout.caption_style else {
         *open = false;
+        *last_menu_view = None;
         return;
     };
     let course = player.course();
@@ -2591,7 +2621,7 @@ fn draw_caption_style(
         bar,
     );
     if *open {
-        caption_menu::draw_caption_menu(
+        let _ = caption_menu::draw_caption_menu(
             ui,
             player,
             full,
@@ -2604,6 +2634,20 @@ fn draw_caption_style(
             accent,
             bar,
         );
+        if *open {
+            let popup = caption_menu::menu_rect(full, rect);
+            let fg = contrasting_fg(accent);
+            *last_menu_view = Some(CaptionMenuView {
+                rect: popup,
+                prefs: *prefs,
+                cursor: *cursor,
+                keyboard: focus.keyboard_mode(),
+                bar: [bar.r(), bar.g(), bar.b(), bar.a()],
+                text: [text.r(), text.g(), text.b()],
+                accent: [accent.r(), accent.g(), accent.b()],
+                accent_fg: [fg.r(), fg.g(), fg.b()],
+            });
+        }
     }
 }
 

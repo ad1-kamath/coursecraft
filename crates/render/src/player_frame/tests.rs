@@ -4490,3 +4490,55 @@ fn activating_the_button_again_while_the_menu_is_open_picks_the_highlighted_row(
     assert!(!harness.frame.caption_menu_open);
     assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
 }
+
+#[test]
+fn m90b_2_caption_menu_view_exposes_bounded_popup_and_applies_picks() {
+    use coursecraft_course::{CaptionBackground, CaptionSize};
+
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+    assert!(harness.frame.caption_menu_view().is_none());
+
+    let style = caption_style_button(&harness.frame).expect("Aa button");
+    harness.run(&player, click(style.center()));
+    assert!(harness.frame.caption_menu_open());
+
+    let view = harness
+        .frame
+        .caption_menu_view()
+        .expect("caption_menu_view exposed while open")
+        .clone();
+    assert!(
+        view.rect.width() < harness.size.x * 0.5 && view.rect.height() < harness.size.y * 0.6,
+        "popup rect must be bounded and never fill the full frame: {:?}",
+        view.rect
+    );
+    let full_frame_opaque_fills = harness
+        .last_shapes
+        .iter()
+        .filter(|s| {
+            let b = s.shape.visual_bounding_rect();
+            b.width() >= harness.size.x - 1.0 && b.height() >= harness.size.y - 1.0
+        })
+        .count();
+    assert!(
+        full_frame_opaque_fills <= 1,
+        "opening caption menu must not add a full-frame backdrop fill"
+    );
+
+    assert!(harness.frame.pick_caption_menu_choice(2));
+    assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
+    assert!(harness.frame.caption_menu_open());
+
+    assert!(harness.frame.pick_caption_menu_choice(6));
+    assert_eq!(
+        harness.frame.caption_prefs().background,
+        CaptionBackground::None
+    );
+    assert!(!harness.frame.pick_caption_menu_choice(99));
+
+    harness.run(&player, click(pos2(20.0, 20.0)));
+    assert!(!harness.frame.caption_menu_open());
+    assert!(harness.frame.caption_menu_view().is_none());
+}

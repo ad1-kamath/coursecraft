@@ -1319,11 +1319,8 @@ impl Preview {
             return;
         };
         if let Ok(player) = resume_with_plan(&self.course, state, self.play_plan.as_ref()) {
-            self.media.layout_videos_with_visibility(
-                &player,
-                &self.view,
-                self.frame.caption_menu_open(),
-            );
+            self.media
+                .layout_videos_with_visibility(&player, &self.view, false);
         }
     }
 
@@ -2484,12 +2481,8 @@ impl Preview {
                     // A caption pick made in this frame reaches the DOM caption box now,
                     // not one repaint later.
                     self.media.set_caption_prefs(self.frame.caption_prefs());
-                    // The canvas-drawn Aa menu would sit under a DOM video: hide it while open.
-                    self.media.layout_videos_with_visibility(
-                        &player,
-                        &self.view,
-                        self.frame.caption_menu_open(),
-                    );
+                    self.media
+                        .layout_videos_with_visibility(&player, &self.view, false);
                     if player.take_preview_boundary() {
                         self.end_of_preview_popup = true;
                     }
@@ -2781,5 +2774,90 @@ mod tests {
             egui::vec2(100.0, 100.0),
         );
         assert_eq!(rect.size(), egui::vec2(100.0, 100.0));
+    }
+
+    #[test]
+    fn m90b_2_preview_video_layout_stays_visible_when_caption_menu_open() {
+        use coursecraft_playback::NullBackend;
+        use coursecraft_render::focus::{ChromeButton, ExternalFocus, FocusTarget};
+
+        let course = Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "m90b-2-preview-cap",
+              "title": "Preview Cap",
+              "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                  "id": "s1",
+                  "title": "Slide",
+                  "duration_ms": 5000,
+                  "objects": [{
+                    "id": "vid1",
+                    "kind": { "type": "video", "src": "media/clip.mp4", "captions": "media/clip.vtt" },
+                    "frame": { "x": 100.0, "y": 80.0, "w": 640.0, "h": 360.0 }
+                  }]
+                }]
+              }]
+            }"#,
+        )
+        .expect("valid course");
+
+        let backend = NullBackend::new();
+        let mut preview = Preview::new(&course, None);
+        preview.media =
+            coursecraft_render::MediaDriver::new().with_backend(Box::new(backend.clone()));
+
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..Default::default()
+        };
+        let state = preview.state.clone().expect("state");
+        let player =
+            resume_with_plan(&preview.course, state, preview.play_plan.as_ref()).expect("player");
+        let full = ctx.run_ui(raw, |ui| {
+            let _ = preview.frame.show(ui, &player, &mut preview.view, None);
+        });
+        full.drop_without_applying_deltas();
+
+        preview
+            .frame
+            .focus_mut()
+            .external(ExternalFocus::Activated(FocusTarget::Chrome(
+                ChromeButton::CaptionStyle,
+            )));
+        let raw2 = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..Default::default()
+        };
+        let full2 = ctx.run_ui(raw2, |ui| {
+            let _ = preview.frame.show(ui, &player, &mut preview.view, None);
+        });
+        full2.drop_without_applying_deltas();
+        assert!(preview.frame.caption_menu_open(), "Aa menu should be open");
+
+        preview.layout_videos();
+        assert!(
+            backend
+                .recorded_calls()
+                .iter()
+                .any(|call| call.starts_with("layout_video:vid1:Some(")),
+            "video layout must stay visible when Aa menu is open: {:?}",
+            backend.recorded_calls()
+        );
+        assert_ne!(
+            backend.recorded_calls().last().map(String::as_str),
+            Some("layout_video:vid1:None"),
+            "video must not be hidden when Aa menu is open"
+        );
     }
 }

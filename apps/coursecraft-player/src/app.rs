@@ -1545,6 +1545,10 @@ impl Playing {
         if let Some(layer) = playing.a11y.as_ref() {
             layer.before_frame(playing.frame.focus_mut());
         }
+        #[cfg(target_arch = "wasm32")]
+        while let Some(index) = crate::caption_menu_dom::take_picked() {
+            playing.frame.pick_caption_menu_choice(index);
+        }
 
         // 1. Advance ticker and handle tick input if emitted. Nothing runs
         // until the learner presses Play on the start gate.
@@ -1619,6 +1623,13 @@ impl Playing {
             playing.caption_prefs_saved = caption_prefs;
             crate::caption_prefs::save(&playing.player.course().id, caption_prefs);
         }
+
+        #[cfg(target_arch = "wasm32")]
+        crate::caption_menu_dom::sync(
+            playing.frame.caption_menu_view(),
+            playing.player.course(),
+            ui.ctx(),
+        );
 
         #[cfg(target_arch = "wasm32")]
         playing.sync_web_media_prefetch();
@@ -1858,14 +1869,14 @@ pub(crate) fn sequence_input<'a>(
 
 /// Returns `true` when DOM overlays (HTML `<video>` and `<iframe>` web objects)
 /// must be hidden so they do not cover the start gate, outline drawer, or ended
-/// card.
+/// card. The caption (`Aa`) menu is mirrored as a DOM overlay above `<video>`,
+/// so it does not hide DOM overlays.
 pub(crate) fn should_hide_dom_overlays(
     _player: &Player<'_>,
     frame: &PlayerFrame,
     ended: bool,
 ) -> bool {
-    // The canvas-drawn caption menu reaches up over the slide, where a DOM video would cover it.
-    frame.awaiting_start || ended || frame.drawer_open() || frame.caption_menu_open()
+    frame.awaiting_start || ended || frame.drawer_open()
 }
 
 #[cfg(test)]

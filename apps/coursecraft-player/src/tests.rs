@@ -3494,7 +3494,7 @@ fn web_cursor_override_rides_a_stylesheet_custom_property() {
 }
 
 #[test]
-fn an_open_caption_menu_hides_dom_overlays() {
+fn m90b_2_open_caption_menu_keeps_dom_overlays_visible() {
     use coursecraft_render::focus::{ChromeButton, ExternalFocus, FocusTarget};
     let raw = r##"{
       "schema_version": 1, "id": "c-cap", "title": "Cap",
@@ -3540,6 +3540,23 @@ fn an_open_caption_menu_hides_dom_overlays() {
         )));
     run(&mut frame);
     assert!(frame.caption_menu_open(), "the Aa menu opened");
+    assert!(
+        !crate::app::should_hide_dom_overlays(&player, &frame, false),
+        "opening the Aa menu must not hide DOM video overlays"
+    );
+
+    // Other blocking overlays still hide DOM overlays.
+    assert!(crate::app::should_hide_dom_overlays(&player, &frame, true));
+    frame.awaiting_start = true;
+    assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
+    frame.awaiting_start = false;
+    frame
+        .focus_mut()
+        .external(ExternalFocus::Activated(FocusTarget::Chrome(
+            ChromeButton::Outline,
+        )));
+    run(&mut frame);
+    assert!(frame.drawer_open());
     assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
 }
 
@@ -3612,4 +3629,59 @@ fn m90_t2_web_media_source_stream_url_rejects_unsafe_paths() {
     assert_eq!(web_stream_url("../secret.mp3"), None);
     assert_eq!(web_stream_url("/etc/passwd"), None);
     assert_eq!(web_stream_url(""), None);
+}
+
+#[test]
+fn m90b_2_caption_menu_dom_layout_sits_above_video_and_tracks_selection() {
+    use crate::caption_menu_dom::{
+        CAPTION_MENU_Z_INDEX, container_css, row_button_css, sanitized_rect,
+    };
+    use coursecraft_course::{CaptionBackground, CaptionPrefs, CaptionSize};
+    use coursecraft_render::{CaptionMenuView, is_choice_index_selected};
+
+    const {
+        assert!(
+            CAPTION_MENU_Z_INDEX > 11,
+            "DOM caption menu must sit above video (z-index 10) and captions (z-index 11)"
+        );
+    }
+
+    let prefs = CaptionPrefs {
+        size: CaptionSize::Large,
+        background: CaptionBackground::Solid,
+    };
+    let view = CaptionMenuView {
+        rect: egui::Rect::from_min_size(egui::pos2(420.0, 380.0), egui::vec2(176.0, 270.0)),
+        prefs,
+        cursor: 2,
+        keyboard: true,
+        bar: [32, 32, 36, 240],
+        text: [232, 234, 237],
+        accent: [47, 111, 235],
+        accent_fg: [255, 255, 255],
+    };
+    let css = container_css(&view);
+    assert!(css.contains("left:420.0px;top:380.0px;width:176.0px;height:270.0px;"));
+    assert!(css.contains(&format!("z-index:{CAPTION_MENU_Z_INDEX};")));
+
+    assert!(is_choice_index_selected(prefs, 2), "Large is row 2");
+    assert!(is_choice_index_selected(prefs, 5), "Solid is row 5");
+    assert!(!is_choice_index_selected(prefs, 0));
+
+    let selected_css = row_button_css(&view, 2);
+    assert!(selected_css.contains("rgb(47,111,235)"));
+    assert!(selected_css.contains("outline:2px solid #4D9DFF;"));
+
+    let hostile = CaptionMenuView {
+        rect: egui::Rect::from_min_size(
+            egui::pos2(f32::NAN, -10.0),
+            egui::vec2(f32::INFINITY, f32::NAN),
+        ),
+        ..view
+    };
+    let (l, t, w, h) = sanitized_rect(&hostile);
+    assert!(l.is_finite() && l >= 0.0);
+    assert!(t.is_finite() && t >= 0.0);
+    assert!(w.is_finite() && w >= 1.0);
+    assert!(h.is_finite() && h >= 1.0);
 }

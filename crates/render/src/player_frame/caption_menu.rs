@@ -17,6 +17,57 @@ use super::{
     contrasting_fg, valid_rect,
 };
 
+/// Read-only view of the open caption (`Aa`) menu so a web host can mirror it
+/// as a DOM overlay above `<video>` elements at the exact same rect and styling.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionMenuView {
+    /// Popup bounds in logical UI points.
+    pub rect: Rect,
+    /// Current learner caption preferences.
+    pub prefs: CaptionPrefs,
+    /// Currently highlighted row index (`0..7`).
+    pub cursor: usize,
+    /// Whether keyboard focus ring should be drawn on `cursor`.
+    pub keyboard: bool,
+    /// Popup background colour `[r, g, b, a]`.
+    pub bar: [u8; 4],
+    /// Popup text colour `[r, g, b]`.
+    pub text: [u8; 3],
+    /// Selected row accent colour `[r, g, b]`.
+    pub accent: [u8; 3],
+    /// Contrasting text colour on `accent` `[r, g, b]`.
+    pub accent_fg: [u8; 3],
+}
+
+/// Chrome-string keys for the seven pickable caption menu rows (four sizes,
+/// then three backgrounds), in top-to-bottom order.
+#[must_use]
+pub fn caption_menu_choice_keys() -> [&'static str; 7] {
+    [
+        CaptionSize::Small.label_key(),
+        CaptionSize::Medium.label_key(),
+        CaptionSize::Large.label_key(),
+        CaptionSize::ExtraLarge.label_key(),
+        CaptionBackground::Author.label_key(),
+        CaptionBackground::Solid.label_key(),
+        CaptionBackground::None.label_key(),
+    ]
+}
+
+/// Chrome-string keys for the two section headers of the caption menu.
+#[must_use]
+pub const fn caption_menu_header_keys() -> [&'static str; 2] {
+    ["captionSize", "captionBackground"]
+}
+
+/// Whether row `index` (`0..7`) is currently selected in `prefs`.
+#[must_use]
+pub fn is_choice_index_selected(prefs: CaptionPrefs, index: usize) -> bool {
+    caption_choices()
+        .get(index)
+        .is_some_and(|choice| is_selected(prefs, *choice))
+}
+
 /// One pickable row of the caption menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CaptionChoice {
@@ -63,6 +114,12 @@ pub(super) fn apply_choice(prefs: &mut CaptionPrefs, choice: CaptionChoice) -> b
         CaptionChoice::Background(background) => prefs.background = background,
     }
     *prefs != before
+}
+
+/// Apply row `index` (`0..7`); `None` if `index` is out of range.
+pub(super) fn apply_choice_index(prefs: &mut CaptionPrefs, index: usize) -> Option<bool> {
+    let choice = *caption_choices().get(index)?;
+    Some(apply_choice(prefs, choice))
 }
 
 /// A key the open menu understands.

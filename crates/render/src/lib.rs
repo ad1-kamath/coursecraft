@@ -207,7 +207,9 @@ pub use path_geometry::{
     route_connector,
 };
 pub use player_frame::{
-    ChromePalette, FrameOutput, PlayerFrame, layout_docks_sidebar, show_loading, show_loading_text,
+    CaptionMenuView, ChromePalette, FrameOutput, PlayerFrame, caption_menu_choice_keys,
+    caption_menu_header_keys, is_choice_index_selected, layout_docks_sidebar, show_loading,
+    show_loading_text,
 };
 pub use shape_fill::{
     StrokeJoin, even_odd_area, fill_contours, stroke_contours, stroke_contours_pattern,
