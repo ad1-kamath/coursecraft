@@ -294,3 +294,368 @@ fn moving_trigger_down_changes_order_and_undo_restores_it() {
         .triggers;
     assert_eq!(restored_triggers, &original_triggers);
 }
+
+#[test]
+fn m90_t4_trigger_dialog_opens_for_new_and_edit_with_live_summary() {
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
+    harness.editor.selection.slide = "s-intro".into();
+    let count_before = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers
+        .len();
+
+    open_triggers_tab(&mut harness);
+    let add_btn = harness
+        .find_text("+ Add trigger")
+        .expect("+ Add trigger button");
+    harness.click_at(add_btn);
+    harness.idle_frame();
+
+    assert!(harness.find_text("New trigger").is_some());
+    assert!(harness.find_text("Trigger summary").is_some());
+    assert!(harness.find_text_containing("Jump to next slide").is_some());
+
+    // Change action to Exit course and event to Timeline starts; live summary updates.
+    {
+        let form = harness
+            .editor
+            .ui
+            .trigger_form
+            .as_mut()
+            .expect("trigger form open");
+        form.action_tag = crate::triggers::ActionTag::ExitCourse;
+        form.event_tag = crate::triggers::EventKindTag::TimelineStarts;
+    }
+    harness.idle_frame();
+    let expected_start = {
+        let slide = harness
+            .editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("s-intro");
+        crate::triggers::describe_with_course(
+            &Trigger {
+                action: Action::ExitCourse,
+                when: Event::TimelineStarts { layer: None },
+                condition: None,
+                disabled: false,
+            },
+            slide,
+            &harness.editor.session.course,
+        )
+    };
+    assert!(
+        harness.find_text_containing(&expected_start).is_some(),
+        "Live summary should reflect {expected_start:?}"
+    );
+
+    let ok_btn = harness.find_text("OK").expect("OK button");
+    harness.click_at(ok_btn);
+    harness.idle_frame();
+    assert!(harness.editor.ui.trigger_form.is_none());
+
+    let triggers = &harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers;
+    assert_eq!(triggers.len(), count_before + 1);
+    assert_eq!(triggers[count_before].action, Action::ExitCourse);
+
+    // Reopen the newly created trigger for editing via the Edit button.
+    harness.editor.ui.triggers.filter = "Exit course".to_owned();
+    harness.idle_frame();
+    let row_pos = harness
+        .find_text_containing(&expected_start)
+        .expect("new trigger row");
+    harness.click_at(row_pos);
+    harness.idle_frame();
+    let edit_btn = harness
+        .find_icon(coursecraft_render::Icon::PencilSimple)
+        .expect("edit trigger button");
+    harness.click_at(edit_btn);
+    harness.idle_frame();
+    assert!(harness.find_text("Edit trigger").is_some());
+    assert!(harness.find_text_containing(&expected_start).is_some());
+
+    {
+        let form = harness
+            .editor
+            .ui
+            .trigger_form
+            .as_mut()
+            .expect("edit form open");
+        form.event_tag = crate::triggers::EventKindTag::TimelineEnds;
+    }
+    harness.idle_frame();
+    let expected_end = {
+        let slide = harness
+            .editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("s-intro");
+        crate::triggers::describe_with_course(
+            &Trigger {
+                action: Action::ExitCourse,
+                when: Event::TimelineEnds { layer: None },
+                condition: None,
+                disabled: false,
+            },
+            slide,
+            &harness.editor.session.course,
+        )
+    };
+    assert!(
+        harness.find_text_containing(&expected_end).is_some(),
+        "Live summary should update to {expected_end:?}"
+    );
+
+    let ok_btn = harness.find_text("OK").expect("OK button");
+    harness.click_at(ok_btn);
+    harness.idle_frame();
+    let updated = &harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers[count_before];
+    assert_eq!(
+        updated.when,
+        Event::TimelineEnds { layer: None },
+        "trigger.update should commit edited event"
+    );
+}
+
+#[test]
+fn m90_t4_trigger_dialog_pause_timeline_target_round_trip() {
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
+    harness.editor.selection.slide = "s-intro".into();
+    harness
+        .editor
+        .run(
+            "layer.add",
+            serde_json::json!({ "slide": "s-intro", "name": "Hint Layer" }),
+        )
+        .expect("add layer");
+    harness.editor.selection.layer = None;
+    let layer_id = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .layers
+        .last()
+        .expect("added layer")
+        .id
+        .clone();
+    let count_before = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers
+        .len();
+
+    open_triggers_tab(&mut harness);
+    let add_btn = harness
+        .find_text("+ Add trigger")
+        .expect("+ Add trigger button");
+    harness.click_at(add_btn);
+    harness.idle_frame();
+
+    {
+        let form = harness
+            .editor
+            .ui
+            .trigger_form
+            .as_mut()
+            .expect("trigger form open");
+        form.action_tag = crate::triggers::ActionTag::PauseTimeline;
+    }
+    harness.idle_frame();
+
+    // Default timeline target is "This slide" (None); open combo and select the layer.
+    let timeline_combo = harness
+        .find_text("This slide")
+        .expect("timeline target combo");
+    harness.click_at(timeline_combo);
+    harness.idle_frame();
+
+    let layer_choice = harness
+        .find_text("Layer: Hint Layer")
+        .expect("layer choice in timeline picker");
+    harness.click_at(layer_choice);
+    harness.idle_frame();
+
+    let ok_btn = harness.find_text("OK").expect("OK button");
+    harness.click_at(ok_btn);
+    harness.idle_frame();
+    assert!(harness.editor.ui.trigger_form.is_none());
+
+    let saved = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers[count_before]
+        .clone();
+    assert_eq!(
+        saved.action,
+        Action::PauseTimeline {
+            timeline: Some(coursecraft_course::TimelineTarget::Layer(layer_id.clone())),
+        }
+    );
+
+    // Reopen for edit and verify the layer target is preserved and displayed.
+    harness.editor.ui.triggers.filter = "Hint Layer".to_owned();
+    harness.idle_frame();
+    let slide = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .clone();
+    let saved_desc = describe(&saved, &slide);
+    let row_pos = harness.find_text(&saved_desc).expect("saved trigger row");
+    harness.click_at(row_pos);
+    harness.idle_frame();
+    let edit_btn = harness
+        .find_icon(coursecraft_render::Icon::PencilSimple)
+        .expect("edit trigger button");
+    harness.click_at(edit_btn);
+    harness.idle_frame();
+
+    let form = harness
+        .editor
+        .ui
+        .trigger_form
+        .as_ref()
+        .expect("reopened form");
+    assert_eq!(
+        form.timeline_target,
+        Some(coursecraft_course::TimelineTarget::Layer(layer_id))
+    );
+    assert!(harness.find_text("Layer: Hint Layer").is_some());
+}
+
+#[test]
+fn m90_t4_trigger_dialog_close_button_and_conditions_work() {
+    let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
+    harness.editor.selection.slide = "s-intro".into();
+    let count_before = harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers
+        .len();
+
+    open_triggers_tab(&mut harness);
+    let add_btn = harness
+        .find_text("+ Add trigger")
+        .expect("+ Add trigger button");
+    harness.click_at(add_btn);
+    harness.idle_frame();
+    assert!(harness.editor.ui.trigger_form.is_some());
+
+    // Title-bar close button closes without committing.
+    let close_btn = harness
+        .last_widgets
+        .iter()
+        .find(|n| n.label.as_deref() == Some("Close window"))
+        .map(|n| n.bounds.center())
+        .expect("title-bar close button");
+    harness.click_at(close_btn);
+    harness.idle_frame();
+    assert!(
+        harness.editor.ui.trigger_form.is_none(),
+        "Close button should close the trigger dialog"
+    );
+    assert_eq!(
+        harness
+            .editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("s-intro")
+            .triggers
+            .len(),
+        count_before
+    );
+
+    // Reopen, enable a condition, and save.
+    let add_btn = harness
+        .find_text("+ Add trigger")
+        .expect("+ Add trigger button");
+    harness.click_at(add_btn);
+    harness.idle_frame();
+
+    let cond_checkbox = harness
+        .find_text("Enable condition")
+        .expect("Enable condition checkbox");
+    harness.click_at(cond_checkbox);
+    harness.idle_frame();
+    assert!(
+        harness
+            .editor
+            .ui
+            .trigger_form
+            .as_ref()
+            .is_some_and(|f| f.condition_enabled),
+        "Enable condition checkbox should enable conditions on the form"
+    );
+    {
+        let form = harness
+            .editor
+            .ui
+            .trigger_form
+            .as_mut()
+            .expect("trigger form open");
+        form.condition_root = crate::triggers::ConditionNode::Compare {
+            variable: "tabs_seen".to_owned(),
+            op: coursecraft_course::CmpOp::Eq,
+            value: coursecraft_course::ValueSource::Constant(coursecraft_course::Value::Number(
+                0.0,
+            )),
+        };
+    }
+    harness.idle_frame();
+
+    let ok_btn = harness.find_text("OK").expect("OK button");
+    harness.click_at(ok_btn);
+    harness.idle_frame();
+    assert!(
+        harness.editor.ui.trigger_form.is_none(),
+        "Expected trigger dialog to close after OK; error={:?}",
+        harness
+            .editor
+            .ui
+            .trigger_form
+            .as_ref()
+            .and_then(|f| f.error_message.as_deref())
+    );
+
+    let triggers = &harness
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("s-intro")
+        .triggers;
+    assert_eq!(triggers.len(), count_before + 1);
+    assert!(triggers[count_before].condition.is_some());
+}

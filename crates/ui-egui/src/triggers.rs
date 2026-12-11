@@ -1981,7 +1981,7 @@ pub fn show_triggers_tab(
             ..
         } = editor;
         let Some(slide) = session.course.slide(&selection.slide) else {
-            ui.label("No slide selected");
+            ui.label(tl!("No slide selected"));
             return;
         };
 
@@ -2017,20 +2017,25 @@ pub fn show_triggers_tab(
         let p = coursecraft_render::palette(ui.ctx());
         // Header row: caption on the left, quiet "+ Add trigger" on the right.
         ui.horizontal(|ui| {
-            let owner_name = match &selected_layer {
-                Some(lid) => format!("on layer {}", layer_name(slide, lid)),
-                None => "on this slide".to_owned(),
+            let header = match &selected_layer {
+                Some(lid) => craft_i18n::fmt(
+                    tl!("Triggers on layer {name}"),
+                    &[("name", layer_name(slide, lid).as_str())],
+                ),
+                None => tl!("Triggers on this slide").to_string(),
             };
-            ui.label(
-                coursecraft_render::caption(format!("Triggers {owner_name}"))
-                    .color(p.text_secondary),
-            );
+            ui.label(coursecraft_render::caption(header).color(p.text_secondary));
             let can_paste = !editor_ui.copied_triggers.is_empty();
             if !triggers.is_empty() || can_paste {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !triggers.is_empty()
-                        && crate::quiet_button(ui, "+ Add trigger", crate::QuietTone::Accent, true)
-                            .clicked()
+                        && crate::quiet_button(
+                            ui,
+                            tl!("+ Add trigger"),
+                            crate::QuietTone::Accent,
+                            true,
+                        )
+                        .clicked()
                     {
                         let default_target =
                             default_trigger_target(selection, &session.course, slide);
@@ -2044,8 +2049,13 @@ pub fn show_triggers_tab(
                         );
                     }
                     if can_paste
-                        && crate::quiet_button(ui, "Paste triggers", crate::QuietTone::Accent, true)
-                            .clicked()
+                        && crate::quiet_button(
+                            ui,
+                            tl!("Paste triggers"),
+                            crate::QuietTone::Accent,
+                            true,
+                        )
+                        .clicked()
                     {
                         paste_clicked = true;
                     }
@@ -2072,18 +2082,17 @@ pub fn show_triggers_tab(
                     .is_some_and(|issues| issues.iter().any(|i| i.severity == "error"))
             });
             let note_color = if has_error { p.danger } else { p.warning };
-            let scope = if selected_layer.is_some() {
-                "layer"
-            } else {
-                "slide"
-            };
-            let note = if problem_indices.len() == 1 {
-                format!("1 trigger on this {scope} needs attention")
-            } else {
-                format!(
-                    "{} triggers on this {scope} need attention",
-                    problem_indices.len()
-                )
+            let note = match (selected_layer.is_some(), problem_indices.len()) {
+                (true, 1) => tl!("1 trigger on this layer needs attention").to_string(),
+                (false, 1) => tl!("1 trigger on this slide needs attention").to_string(),
+                (true, n) => craft_i18n::fmt(
+                    tl!("{n} triggers on this layer need attention"),
+                    &[("n", &n.to_string())],
+                ),
+                (false, n) => craft_i18n::fmt(
+                    tl!("{n} triggers on this slide need attention"),
+                    &[("n", &n.to_string())],
+                ),
             };
             ui.horizontal(|ui| {
                 ui.label(
@@ -2096,8 +2105,13 @@ pub fn show_triggers_tab(
                 ui.label(coursecraft_render::small(note).color(note_color));
                 if let Some(&first_idx) = problem_indices.first()
                     && let Some(trig) = triggers.get(first_idx)
-                    && crate::quiet_button(ui, "Fix the first one", crate::QuietTone::Accent, true)
-                        .clicked()
+                    && crate::quiet_button(
+                        ui,
+                        tl!("Fix the first one"),
+                        crate::QuietTone::Accent,
+                        true,
+                    )
+                    .clicked()
                 {
                     new_active_row = Some(first_idx);
                     editor_ui.trigger_form = Some(TriggerFormState::from_existing(
@@ -2116,16 +2130,23 @@ pub fn show_triggers_tab(
                 let filter_w = (ui.available_width() - 180.0).clamp(140.0, 220.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
-                        .hint_text("Filter triggers…")
+                        .hint_text(tl!("Filter triggers…"))
                         .desired_width(filter_w),
                 );
                 if !editor_ui.triggers.filter.is_empty()
-                    && crate::widgets::icon_button(ui, coursecraft_render::Icon::X, "Clear filter")
-                        .clicked()
+                    && crate::widgets::icon_button(
+                        ui,
+                        coursecraft_render::Icon::X,
+                        tl!("Clear filter"),
+                    )
+                    .clicked()
                 {
                     editor_ui.triggers.filter.clear();
                 }
-                ui.checkbox(&mut editor_ui.triggers.group_by_object, "Group by object");
+                ui.checkbox(
+                    &mut editor_ui.triggers.group_by_object,
+                    tl!("Group by object"),
+                );
             });
         }
 
@@ -2147,7 +2168,7 @@ pub fn show_triggers_tab(
                                 .size(coursecraft_render::SIZE_BODY),
                         );
                         ui.add_space(12.0);
-                        if crate::primary_button(ui, "+ Add trigger").clicked() {
+                        if crate::primary_button(ui, tl!("+ Add trigger")).clicked() {
                             let default_target =
                                 default_trigger_target(selection, &session.course, slide);
                             editor_ui.trigger_form = Some(
@@ -2184,7 +2205,7 @@ pub fn show_triggers_tab(
                     ui.vertical_centered(|ui| {
                         ui.add_space(16.0);
                         ui.label(
-                            RichText::new("No triggers match the filter.")
+                            RichText::new(tl!("No triggers match the filter."))
                                 .color(p.text_secondary)
                                 .size(coursecraft_render::SIZE_BODY),
                         );
@@ -2205,7 +2226,7 @@ pub fn show_triggers_tab(
                             } else {
                                 let label = match key.as_deref() {
                                     Some(id) => target_display_name(slide, id),
-                                    None => "Slide".to_owned(),
+                                    None => tl!("Slide").to_string(),
                                 };
                                 grouped.push((key, label, vec![item]));
                             }
@@ -2458,7 +2479,7 @@ pub fn show_triggers_tab(
                                             );
                                             ui.add(
                                                 egui::Label::new(
-                                                    coursecraft_render::small("Off")
+                                                    coursecraft_render::small(tl!("Off"))
                                                         .color(p.text_tertiary),
                                                 )
                                                 .selectable(false),
@@ -2484,7 +2505,7 @@ pub fn show_triggers_tab(
                                         let more = crate::widgets::icon_button(
                                             ui,
                                             coursecraft_render::Icon::DotsThree,
-                                            "More trigger actions",
+                                            tl!("More trigger actions"),
                                         );
                                         // The row stays active so the menu below survives the pointer leaving it.
                                         if more.clicked() {
@@ -2492,10 +2513,13 @@ pub fn show_triggers_tab(
                                         }
                                         egui::Popup::menu(&more).show(|ui| {
                                             if ui
-                                                .add_enabled(!form_open, egui::Button::new("Duplicate"))
-                                                .on_disabled_hover_text(
-                                                    "Close the trigger editor to duplicate triggers",
+                                                .add_enabled(
+                                                    !form_open,
+                                                    egui::Button::new(tl!("Duplicate")),
                                                 )
+                                                .on_disabled_hover_text(tl!(
+                                                    "Close the trigger editor to duplicate triggers"
+                                                ))
                                                 .clicked()
                                             {
                                                 actions.push((
@@ -2516,9 +2540,9 @@ pub fn show_triggers_tab(
                                                 ui.close();
                                             }
                                             let label = if trig.disabled {
-                                                "Enable"
+                                                tl!("Enable")
                                             } else {
-                                                "Disable"
+                                                tl!("Disable")
                                             };
                                             if ui.button(label).clicked() {
                                                 let mut toggled = trig.clone();
@@ -2542,8 +2566,8 @@ pub fn show_triggers_tab(
                                             ui,
                                             coursecraft_render::Icon::Trash,
                                             !form_open,
-                                            "Delete trigger",
-                                            "Close the trigger editor first",
+                                            tl!("Delete trigger"),
+                                            tl!("Close the trigger editor first"),
                                         )
                                         .clicked()
                                         {
@@ -2564,11 +2588,11 @@ pub fn show_triggers_tab(
                                         // Move Down
                                         let can_down = !form_open && next_idx.is_some();
                                         let down_tip = if form_open {
-                                            "Close the trigger editor to reorder triggers"
+                                            tl!("Close the trigger editor to reorder triggers")
                                         } else if next_idx.is_none() {
-                                            "Already at the bottom"
+                                            tl!("Already at the bottom")
                                         } else {
-                                            "Move trigger down"
+                                            tl!("Move trigger down")
                                         };
                                         if crate::widgets::icon_button_enabled(
                                             ui,
@@ -2599,11 +2623,11 @@ pub fn show_triggers_tab(
                                         // Move Up
                                         let can_up = !form_open && prev_idx.is_some();
                                         let up_tip = if form_open {
-                                            "Close the trigger editor to reorder triggers"
+                                            tl!("Close the trigger editor to reorder triggers")
                                         } else if prev_idx.is_none() {
-                                            "Already at the top"
+                                            tl!("Already at the top")
                                         } else {
-                                            "Move trigger up"
+                                            tl!("Move trigger up")
                                         };
                                         if crate::widgets::icon_button_enabled(
                                             ui,
@@ -2635,7 +2659,7 @@ pub fn show_triggers_tab(
                                         if crate::widgets::icon_button(
                                             ui,
                                             coursecraft_render::Icon::PencilSimple,
-                                            "Edit trigger",
+                                            tl!("Edit trigger"),
                                         )
                                         .clicked()
                                         {
@@ -2778,10 +2802,24 @@ pub(crate) fn paste_triggers(editor: &mut crate::Editor, slide_id: &str, layer: 
         return;
     }
     if skipped > 0 {
-        editor.set_status(format!(
-            "Pasted {pasted} trigger{}; skipped {skipped} that do not fit here",
-            if pasted == 1 { "" } else { "s" }
-        ));
+        let msg = if pasted == 1 {
+            craft_i18n::fmt(
+                tl!("Pasted {pasted} trigger; skipped {skipped} that do not fit here"),
+                &[
+                    ("pasted", &pasted.to_string()),
+                    ("skipped", &skipped.to_string()),
+                ],
+            )
+        } else {
+            craft_i18n::fmt(
+                tl!("Pasted {pasted} triggers; skipped {skipped} that do not fit here"),
+                &[
+                    ("pasted", &pasted.to_string()),
+                    ("skipped", &skipped.to_string()),
+                ],
+            )
+        };
+        editor.set_status(msg);
     }
 }
 
@@ -2837,9 +2875,9 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
     }
 
     let title = if form.editing_index.is_some() {
-        "Edit trigger"
+        tl!("Edit trigger")
     } else {
-        "New trigger"
+        tl!("New trigger")
     };
 
     // The trigger being edited was undone, removed or changed elsewhere: close,
@@ -2866,13 +2904,17 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
         form.action_tag = ActionTag::JumpToSlide;
     }
 
+    let mut open = true;
     let mut close_dialog = false;
     let mut commit_requested = false;
     let popup_was_open = egui::Popup::is_any_open(ctx);
 
     Dialog::new(title)
+        .id(egui::Id::unique(("coursecraft_dialog", "trigger_editor")))
+        .open(&mut open)
         .default_size([550.0, 600.0])
         .resizable(true)
+        .pinned_top()
         .show_with_footer(ctx, |dialog| {
             let p = coursecraft_render::palette(ctx);
             if let Some(ref err) = form.error_message {
@@ -2882,16 +2924,20 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
             }
 
             dialog.body(|ui| {
+                render_live_summary_banner(ui, &form, slide, course);
+
                 // ---------------- 1. Action ----------------
-                ui.heading("1. Action");
-                tall_combo(ui, "trigger_action_combo")
-                    .selected_text(tl!(form.action_tag.name()))
-                    .show_ui(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        for tag in ActionTag::options(owner_is_master) {
-                            ui.selectable_value(&mut form.action_tag, tag, tl!(tag.name()));
-                        }
-                    });
+                ui.heading(tl!("1. Action"));
+                trigger_row(ui, "Action", |ui| {
+                    tall_combo(ui, "trigger_action_combo")
+                        .selected_text(tl!(form.action_tag.name()))
+                        .show_ui(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            for tag in ActionTag::options(owner_is_master) {
+                                ui.selectable_value(&mut form.action_tag, tag, tl!(tag.name()));
+                            }
+                        });
+                });
 
                 render_action_fields(&mut form, ui, slide, course);
 
@@ -2899,14 +2945,16 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ui.separator();
 
                 // ---------------- 2. When ----------------
-                ui.heading("2. When");
-                tall_combo(ui, "trigger_event_combo")
-                    .selected_text(form.event_tag.name())
-                    .show_ui(ui, |ui| {
-                        for tag in EventKindTag::ALL {
-                            ui.selectable_value(&mut form.event_tag, tag, tag.name());
-                        }
-                    });
+                ui.heading(tl!("2. When"));
+                trigger_row(ui, "When", |ui| {
+                    tall_combo(ui, "trigger_event_combo")
+                        .selected_text(tl!(form.event_tag.name()))
+                        .show_ui(ui, |ui| {
+                            for tag in EventKindTag::ALL {
+                                ui.selectable_value(&mut form.event_tag, tag, tl!(tag.name()));
+                            }
+                        });
+                });
 
                 render_event_fields(&mut form, ui, slide, course);
 
@@ -2914,8 +2962,8 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ui.separator();
 
                 // ---------------- 3. Conditions ----------------
-                ui.heading("3. Conditions (optional)");
-                ui.checkbox(&mut form.condition_enabled, "Enable condition");
+                ui.heading(tl!("3. Conditions (optional)"));
+                ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
                 if form.condition_enabled {
                     ui.indent("condition_tree_indent", |ui| {
                         render_condition_editor(&mut form.condition_root, ui, slide, course, 1);
@@ -2926,15 +2974,19 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
             dialog.footer(|ui| {
                 ui.add_space(coursecraft_render::SPACE_SM);
                 ui.horizontal(|ui| {
-                    if crate::primary_button(ui, "OK").clicked() {
+                    if crate::primary_button(ui, tl!("OK")).clicked() {
                         commit_requested = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tl!("Cancel")).clicked() {
                         close_dialog = true;
                     }
                 });
             });
         });
+
+    if !open {
+        close_dialog = true;
+    }
 
     if !close_dialog && !commit_requested {
         if ctx.input_mut(|i| {
@@ -2964,24 +3016,71 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
     }
 }
 
+fn live_summary_text(form: &TriggerFormState, slide: &Slide, course: &Course) -> String {
+    match form.build_trigger(course) {
+        Ok(trig) => describe_with_course(&trig, slide, course),
+        Err(err) => craft_i18n::fmt(
+            tl!("{action} when {when} ({missing})"),
+            &[
+                ("action", tl!(form.action_tag.name()).as_ref()),
+                ("when", tl!(form.event_tag.name()).as_ref()),
+                ("missing", tl!(err.as_str()).as_ref()),
+            ],
+        ),
+    }
+}
+
+fn render_live_summary_banner(
+    ui: &mut Ui,
+    form: &TriggerFormState,
+    slide: &Slide,
+    course: &Course,
+) {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Frame::new()
+        .fill(p.panel)
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(egui::CornerRadius::same(
+            coursecraft_render::RADIUS_MD as u8,
+        ))
+        .inner_margin(egui::Margin::same(coursecraft_render::SPACE_SM as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(coursecraft_render::caption(tl!("Trigger summary")).color(p.text_secondary));
+            let summary = live_summary_text(form, slide, course);
+            ui.add(egui::Label::new(RichText::new(summary).strong()).wrap());
+        });
+    ui.add_space(coursecraft_render::SPACE_SM);
+}
+
 /// Every label of a trigger dialog's rows. The label column is as wide as the widest, so all
 /// the fields of the dialog start at the same x.
 const TRIGGER_ROW_LABELS: &[&str] = &[
+    "Action",
+    "When",
     "Timer",
     "Target",
     "Slide",
+    "Scene",
     "Layer",
     "Object",
     "State",
     "Variable",
     "Operator",
+    "Source",
+    "Between",
+    "From variable",
     "Value",
     "Media object",
     "Status",
     "URL",
     "Path",
+    "Effect",
+    "Duration",
+    "Repeat",
     "Timeline",
     "Time (ms)",
+    "At",
     "To state",
     "Video",
     "Cue",
@@ -2990,12 +3089,15 @@ const TRIGGER_ROW_LABELS: &[&str] = &[
     "Draggable object",
     "Object A",
     "Object B",
+    "Choice",
+    "Marker",
     "Animation",
 ];
 
 /// One label-plus-field row of the trigger dialog.
 fn trigger_row<R>(ui: &mut Ui, label: &str, add_field: impl FnOnce(&mut Ui) -> R) -> R {
-    crate::dialog::Form::new(ui, TRIGGER_ROW_LABELS).row(ui, label, |ui, _| add_field(ui))
+    let refs: Vec<&str> = TRIGGER_ROW_LABELS.iter().map(|l| tl!(l)).collect();
+    crate::dialog::Form::new(ui, &refs).row(ui, tl!(label), |ui, _| add_field(ui))
 }
 
 /// Pick one of the slide's timers (base layer and layers).
@@ -3031,23 +3133,27 @@ pub(crate) fn render_action_fields(
     match form.action_tag {
         ActionTag::JumpToSlide => {
             trigger_row(ui, "Target", |ui| {
-                ui.selectable_value(&mut form.jump_target_tag, JumpTargetTag::Next, "Next");
+                ui.selectable_value(&mut form.jump_target_tag, JumpTargetTag::Next, tl!("Next"));
                 ui.selectable_value(
                     &mut form.jump_target_tag,
                     JumpTargetTag::Previous,
-                    "Previous",
+                    tl!("Previous"),
                 );
                 ui.selectable_value(
                     &mut form.jump_target_tag,
                     JumpTargetTag::LastVisited,
-                    "Last visited",
+                    tl!("Last visited"),
                 );
                 ui.selectable_value(
                     &mut form.jump_target_tag,
                     JumpTargetTag::SlideId,
-                    "Specific slide",
+                    tl!("Specific slide"),
                 );
-                ui.selectable_value(&mut form.jump_target_tag, JumpTargetTag::Scene, "Scene");
+                ui.selectable_value(
+                    &mut form.jump_target_tag,
+                    JumpTargetTag::Scene,
+                    tl!("Scene"),
+                );
             });
             if form.jump_target_tag == JumpTargetTag::SlideId {
                 trigger_row(ui, "Slide", |ui| {
@@ -3118,12 +3224,15 @@ pub(crate) fn render_action_fields(
                 let is_self = form.hide_layer_id.is_none();
                 let display = match form.hide_layer_id.as_deref() {
                     Some(id) => layer_name(slide, id),
-                    None => "This layer (owner)".to_owned(),
+                    None => tl!("This layer (owner)").to_string(),
                 };
                 tall_combo(ui, "action_hide_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(is_self, "This layer (owner)").clicked() {
+                        if ui
+                            .selectable_label(is_self, tl!("This layer (owner)"))
+                            .clicked()
+                        {
                             form.hide_layer_id = None;
                         }
                         for l in &slide.layers {
@@ -3216,27 +3325,19 @@ pub(crate) fn render_action_fields(
                 form.set_var_op = VarOp::Assign;
             }
             trigger_row(ui, "Operator", |ui| {
-                let op_name = match form.set_var_op {
-                    VarOp::Assign => "Assign (=)",
-                    VarOp::Add => "Add (+)",
-                    VarOp::Subtract => "Subtract (-)",
-                    VarOp::Multiply => "Multiply (*)",
-                    VarOp::Divide => "Divide (/)",
-                    VarOp::Toggle => "Toggle",
+                let op_name = |op| match op {
+                    VarOp::Assign => tl!("Assign (=)"),
+                    VarOp::Add => tl!("Add (+)"),
+                    VarOp::Subtract => tl!("Subtract (-)"),
+                    VarOp::Multiply => tl!("Multiply (*)"),
+                    VarOp::Divide => tl!("Divide (/)"),
+                    VarOp::Toggle => tl!("Toggle"),
                 };
                 tall_combo(ui, "action_set_var_op_combo")
-                    .selected_text(op_name)
+                    .selected_text(op_name(form.set_var_op))
                     .show_ui(ui, |ui| {
                         for op in valid_ops {
-                            let label = match op {
-                                VarOp::Assign => "Assign (=)",
-                                VarOp::Add => "Add (+)",
-                                VarOp::Subtract => "Subtract (-)",
-                                VarOp::Multiply => "Multiply (*)",
-                                VarOp::Divide => "Divide (/)",
-                                VarOp::Toggle => "Toggle",
-                            };
-                            ui.selectable_value(&mut form.set_var_op, op, label);
+                            ui.selectable_value(&mut form.set_var_op, op, op_name(op));
                         }
                     });
             });
@@ -3343,7 +3444,7 @@ pub(crate) fn render_action_fields(
                             ui.selectable_value(
                                 &mut form.media_object,
                                 BACKGROUND_AUDIO_ID.to_owned(),
-                                "Background audio",
+                                tl!("Background audio"),
                             );
                         }
                         for obj in &slide.objects {
@@ -3369,35 +3470,27 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::CompleteCourse => {
             trigger_row(ui, "Status", |ui| {
-                let label = match form.complete_status {
-                    CompletionStatus::Passed => "Passed",
-                    CompletionStatus::Failed => "Failed",
-                    CompletionStatus::Completed => "Completed",
-                    CompletionStatus::Incomplete => "Incomplete",
+                let status_label = |status| match status {
+                    CompletionStatus::Passed => tl!("Passed"),
+                    CompletionStatus::Failed => tl!("Failed"),
+                    CompletionStatus::Completed => tl!("Completed"),
+                    CompletionStatus::Incomplete => tl!("Incomplete"),
                 };
                 tall_combo(ui, "action_complete_status_combo")
-                    .selected_text(label)
+                    .selected_text(status_label(form.complete_status))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut form.complete_status,
+                        for status in [
                             CompletionStatus::Passed,
-                            "Passed",
-                        );
-                        ui.selectable_value(
-                            &mut form.complete_status,
                             CompletionStatus::Failed,
-                            "Failed",
-                        );
-                        ui.selectable_value(
-                            &mut form.complete_status,
                             CompletionStatus::Completed,
-                            "Completed",
-                        );
-                        ui.selectable_value(
-                            &mut form.complete_status,
                             CompletionStatus::Incomplete,
-                            "Incomplete",
-                        );
+                        ] {
+                            ui.selectable_value(
+                                &mut form.complete_status,
+                                status,
+                                status_label(status),
+                            );
+                        }
                     });
             });
         }
@@ -3437,7 +3530,7 @@ pub(crate) fn render_action_fields(
                     form.move_path_id = paths.first().cloned().unwrap_or_default();
                 }
                 let current_text = if form.move_path_id.is_empty() {
-                    "Select path".to_owned()
+                    tl!("Select path").to_string()
                 } else {
                     form.move_path_id.clone()
                 };
@@ -3509,7 +3602,7 @@ pub(crate) fn render_action_fields(
             });
         }
         ActionTag::RunJavaScript => {
-            ui.label("Code");
+            ui.label(tl!("Code"));
             let width = ui.available_width().max(120.0);
             egui::Resize::default()
                 .id_salt("trigger_javascript_resize")
@@ -3531,11 +3624,14 @@ pub(crate) fn render_action_fields(
             if form.javascript_code.len() > coursecraft_course::MAX_JAVASCRIPT_BYTES {
                 ui.colored_label(
                     coursecraft_render::palette(ui.ctx()).danger,
-                    format!("At most {} bytes", coursecraft_course::MAX_JAVASCRIPT_BYTES),
+                    craft_i18n::fmt(
+                        tl!("At most {max} bytes"),
+                        &[("max", &coursecraft_course::MAX_JAVASCRIPT_BYTES.to_string())],
+                    ),
                 );
             }
             ui.label(
-                RichText::new("Runs only in the published course")
+                RichText::new(tl!("Runs only in the published course"))
                     .small()
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
@@ -3564,9 +3660,10 @@ pub(crate) fn render_action_fields(
         ActionTag::StartTimer | ActionTag::PauseTimer | ActionTag::ResetTimer => {
             timer_picker(&mut form.timer_object, ui, slide, "action_timer_obj_combo");
         }
-        ActionTag::PauseTimeline
-        | ActionTag::ResumeTimeline
-        | ActionTag::SubmitQuestion
+        ActionTag::PauseTimeline | ActionTag::ResumeTimeline => {
+            timeline_target_picker(&mut form.timeline_target, ui, slide);
+        }
+        ActionTag::SubmitQuestion
         | ActionTag::SubmitResults
         | ActionTag::RetryQuiz
         | ActionTag::ReviewQuiz
@@ -3576,6 +3673,47 @@ pub(crate) fn render_action_fields(
         | ActionTag::RestartCourse
         | ActionTag::CloseLightbox => {}
     }
+}
+
+/// Pick which timeline a `PauseTimeline` or `ResumeTimeline` action targets.
+fn timeline_target_picker(
+    target: &mut Option<coursecraft_course::TimelineTarget>,
+    ui: &mut Ui,
+    slide: &Slide,
+) {
+    trigger_row(ui, "Timeline", |ui| {
+        let display = match target.as_ref() {
+            None => tl!("This slide").to_string(),
+            Some(coursecraft_course::TimelineTarget::Slide) => {
+                tl!("Slide base timeline").to_string()
+            }
+            Some(coursecraft_course::TimelineTarget::Layer(id)) => craft_i18n::fmt(
+                tl!("Layer: {name}"),
+                &[("name", layer_name(slide, id).as_str())],
+            ),
+        };
+        tall_combo(ui, "action_timeline_target_combo")
+            .selected_text(display)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(target, None, tl!("This slide"));
+                ui.selectable_value(
+                    target,
+                    Some(coursecraft_course::TimelineTarget::Slide),
+                    tl!("Slide base timeline"),
+                );
+                for l in &slide.layers {
+                    let label = craft_i18n::fmt(
+                        tl!("Layer: {name}"),
+                        &[("name", layer_name(slide, &l.id).as_str())],
+                    );
+                    ui.selectable_value(
+                        target,
+                        Some(coursecraft_course::TimelineTarget::Layer(l.id.clone())),
+                        label,
+                    );
+                }
+            });
+    });
 }
 
 fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, course: &Course) {
@@ -3651,20 +3789,26 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             trigger_row(ui, "Timeline", |ui| {
                 let is_base = form.event_layer.is_none();
                 let display = match form.event_layer.as_deref() {
-                    Some(id) => format!("Layer: {}", layer_name(slide, id)),
-                    None => "Slide base timeline".to_owned(),
+                    Some(id) => craft_i18n::fmt(
+                        tl!("Layer: {name}"),
+                        &[("name", layer_name(slide, id).as_str())],
+                    ),
+                    None => tl!("Slide base timeline").to_string(),
                 };
                 tall_combo(ui, "event_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_label(is_base, "Slide base timeline")
+                            .selectable_label(is_base, tl!("Slide base timeline"))
                             .clicked()
                         {
                             form.event_layer = None;
                         }
                         for l in &slide.layers {
-                            let label = format!("Layer: {}", layer_name(slide, &l.id));
+                            let label = craft_i18n::fmt(
+                                tl!("Layer: {name}"),
+                                &[("name", layer_name(slide, &l.id).as_str())],
+                            );
                             let sel = form.event_layer.as_deref() == Some(&l.id);
                             if ui.selectable_label(sel, label).clicked() {
                                 form.event_layer = Some(l.id.clone());
@@ -3677,21 +3821,27 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             trigger_row(ui, "Timeline", |ui| {
                 let is_base = form.event_layer.is_none();
                 let display = match form.event_layer.as_deref() {
-                    Some(id) => format!("Layer: {}", layer_name(slide, id)),
-                    None => "Slide base timeline".to_owned(),
+                    Some(id) => craft_i18n::fmt(
+                        tl!("Layer: {name}"),
+                        &[("name", layer_name(slide, id).as_str())],
+                    ),
+                    None => tl!("Slide base timeline").to_string(),
                 };
                 tall_combo(ui, "event_reach_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_label(is_base, "Slide base timeline")
+                            .selectable_label(is_base, tl!("Slide base timeline"))
                             .clicked()
                         {
                             form.event_layer = None;
                             form.event_timeline_cue = None;
                         }
                         for l in &slide.layers {
-                            let label = format!("Layer: {}", layer_name(slide, &l.id));
+                            let label = craft_i18n::fmt(
+                                tl!("Layer: {name}"),
+                                &[("name", layer_name(slide, &l.id).as_str())],
+                            );
                             let sel = form.event_layer.as_deref() == Some(&l.id);
                             if ui.selectable_label(sel, label).clicked() {
                                 form.event_layer = Some(l.id.clone());
@@ -3707,11 +3857,11 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             if !cues.is_empty() {
                 trigger_row(ui, "At", |ui| {
                     let cue_text = match form.event_timeline_cue.as_deref() {
-                        Some(cid) => cues
-                            .iter()
-                            .find(|c| c.id == cid)
-                            .map_or_else(|| cid.to_owned(), |c| format!("Cue: {}", c.name)),
-                        None => "Specific time (ms)".to_owned(),
+                        Some(cid) => cues.iter().find(|c| c.id == cid).map_or_else(
+                            || cid.to_owned(),
+                            |c| craft_i18n::fmt(tl!("Cue: {name}"), &[("name", c.name.as_str())]),
+                        ),
+                        None => tl!("Specific time (ms)").to_string(),
                     };
                     tall_combo(ui, "event_reach_cue_combo")
                         .selected_text(cue_text)
@@ -3719,7 +3869,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                             if ui
                                 .selectable_label(
                                     form.event_timeline_cue.is_none(),
-                                    "Specific time (ms)",
+                                    tl!("Specific time (ms)"),
                                 )
                                 .clicked()
                             {
@@ -3727,13 +3877,11 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                             }
                             for c in cues {
                                 let sel = form.event_timeline_cue.as_deref() == Some(c.id.as_str());
-                                if ui
-                                    .selectable_label(
-                                        sel,
-                                        format!("Cue: {} ({} ms)", c.name, c.at_ms),
-                                    )
-                                    .clicked()
-                                {
+                                let cue_label = craft_i18n::fmt(
+                                    tl!("Cue: {name} ({ms} ms)"),
+                                    &[("name", c.name.as_str()), ("ms", &c.at_ms.to_string())],
+                                );
+                                if ui.selectable_label(sel, cue_label).clicked() {
                                     form.event_timeline_cue = Some(c.id.clone());
                                     form.event_ms = c.at_ms;
                                 }
@@ -3799,12 +3947,18 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             let available_states = available_states_for_target(slide, &form.event_object);
 
             trigger_row(ui, "To state", |ui| {
-                let display = form.event_state_to.as_deref().unwrap_or("Any state change");
+                let display = form
+                    .event_state_to
+                    .as_deref()
+                    .map_or_else(|| tl!("Any state change").to_string(), str::to_owned);
                 let is_any = form.event_state_to.is_none();
                 tall_combo(ui, "event_state_to_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(is_any, "Any state change").clicked() {
+                        if ui
+                            .selectable_label(is_any, tl!("Any state change"))
+                            .clicked()
+                        {
                             form.event_state_to = None;
                         }
                         for st in &available_states {
@@ -3828,7 +3982,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                             ui.selectable_value(
                                 &mut form.event_object,
                                 BACKGROUND_AUDIO_ID.to_owned(),
-                                "Background audio",
+                                tl!("Background audio"),
                             );
                         }
                         for obj in &slide.objects {
@@ -3890,17 +4044,28 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 let cue_label = cues
                     .iter()
                     .find(|cue| cue.id == form.event_cue)
-                    .map(|cue| format!("{} ({} ms)", cue.name, cue.at_ms_u64()))
-                    .unwrap_or_else(|| "No cues".to_owned());
+                    .map(|cue| {
+                        craft_i18n::fmt(
+                            tl!("{name} ({ms} ms)"),
+                            &[
+                                ("name", cue.name.as_str()),
+                                ("ms", &cue.at_ms_u64().to_string()),
+                            ],
+                        )
+                    })
+                    .unwrap_or_else(|| tl!("No cues").to_string());
                 tall_combo(ui, "event_cue_combo")
                     .selected_text(cue_label)
                     .show_ui(ui, |ui| {
                         for cue in &cues {
-                            ui.selectable_value(
-                                &mut form.event_cue,
-                                cue.id.clone(),
-                                format!("{} ({} ms)", cue.name, cue.at_ms_u64()),
+                            let label = craft_i18n::fmt(
+                                tl!("{name} ({ms} ms)"),
+                                &[
+                                    ("name", cue.name.as_str()),
+                                    ("ms", &cue.at_ms_u64().to_string()),
+                                ],
                             );
+                            ui.selectable_value(&mut form.event_cue, cue.id.clone(), label);
                         }
                     });
             });
@@ -3918,12 +4083,16 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             trigger_row(ui, "Object (optional)", |ui| {
                 let current_label = match &form.event_key_object {
                     Some(obj) => object_label(slide, obj),
-                    None => "Anywhere on slide".to_string(),
+                    None => tl!("Anywhere on slide").to_string(),
                 };
                 tall_combo(ui, "event_key_pressed_obj_combo")
                     .selected_text(current_label)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut form.event_key_object, None, "Anywhere on slide");
+                        ui.selectable_value(
+                            &mut form.event_key_object,
+                            None,
+                            tl!("Anywhere on slide"),
+                        );
                         for obj in all_objects(slide) {
                             let label = object_label(slide, &obj.id);
                             ui.selectable_value(
@@ -4090,10 +4259,13 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     });
             });
             trigger_row(ui, "Animation", |ui| {
-                let mut options = vec![("entrance".to_owned(), "Entrance".to_owned())];
+                let mut options = vec![("entrance".to_owned(), tl!("Entrance").to_string())];
                 if let Some((o, _)) = slide.object(&form.anim_complete_object) {
                     for p in &o.motion_paths {
-                        options.push((p.id.clone(), format!("Path: {}", p.id)));
+                        options.push((
+                            p.id.clone(),
+                            craft_i18n::fmt(tl!("Path: {id}"), &[("id", p.id.as_str())]),
+                        ));
                     }
                 }
                 // A path of the previous object does not exist on this one (`N101`).
@@ -4106,9 +4278,12 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 let current_text = if form.anim_complete_which.is_empty()
                     || form.anim_complete_which == "entrance"
                 {
-                    "Entrance".to_owned()
+                    tl!("Entrance").to_string()
                 } else {
-                    format!("Path: {}", form.anim_complete_which)
+                    craft_i18n::fmt(
+                        tl!("Path: {id}"),
+                        &[("id", form.anim_complete_which.as_str())],
+                    )
                 };
                 tall_combo(ui, "event_anim_complete_which_combo")
                     .selected_text(current_text)
@@ -4200,9 +4375,9 @@ pub(crate) fn render_condition_editor(
                     CmpOp::Le => "<=",
                     CmpOp::Gt => ">",
                     CmpOp::Ge => ">=",
-                    CmpOp::Contains => "contains",
-                    CmpOp::EqIgnoreCase => "equals (ignore case)",
-                    CmpOp::ContainsIgnoreCase => "contains (ignore case)",
+                    CmpOp::Contains => tl!("contains"),
+                    CmpOp::EqIgnoreCase => tl!("equals (ignore case)"),
+                    CmpOp::ContainsIgnoreCase => tl!("contains (ignore case)"),
                 };
 
                 tall_combo(ui, ("op_picker", depth))
@@ -4217,13 +4392,13 @@ pub(crate) fn render_condition_editor(
                 let prev_is_var = is_var;
                 tall_combo(ui, ("cmp_source_picker", depth))
                     .selected_text(if is_var {
-                        "Another variable"
+                        tl!("Another variable")
                     } else {
-                        "A value"
+                        tl!("A value")
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut is_var, false, "A value");
-                        ui.selectable_value(&mut is_var, true, "Another variable");
+                        ui.selectable_value(&mut is_var, false, tl!("A value"));
+                        ui.selectable_value(&mut is_var, true, tl!("Another variable"));
                     });
                 if is_var != prev_is_var {
                     if is_var {
@@ -4317,12 +4492,12 @@ pub(crate) fn render_condition_editor(
                         }
                     });
 
-                let is_label = if *is { "is" } else { "is not" };
+                let is_label = if *is { tl!("is") } else { tl!("is not") };
                 tall_combo(ui, ("is_picker", depth))
                     .selected_text(is_label)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(is, true, "is");
-                        ui.selectable_value(is, false, "is not");
+                        ui.selectable_value(is, true, tl!("is"));
+                        ui.selectable_value(is, false, tl!("is not"));
                     });
 
                 let available_states = available_states_for_target(slide, object);
@@ -4339,21 +4514,21 @@ pub(crate) fn render_condition_editor(
         ConditionNode::All(list) => {
             ui.horizontal(|ui| {
                 condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
-                ui.label(RichText::new("the following").strong());
+                ui.label(RichText::new(tl!("the following")).strong());
             });
             render_condition_group(list, ui, slide, course, depth);
         }
         ConditionNode::Any(list) => {
             ui.horizontal(|ui| {
                 condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
-                ui.label(RichText::new("the following").strong());
+                ui.label(RichText::new(tl!("the following")).strong());
             });
             render_condition_group(list, ui, slide, course, depth);
         }
         ConditionNode::Not(inner) => {
             ui.horizontal(|ui| {
                 condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
-                ui.label(RichText::new("the following").strong());
+                ui.label(RichText::new(tl!("the following")).strong());
             });
             ui.indent("not_child_indent", |ui| {
                 render_condition_editor(inner, ui, slide, course, depth + 1);
@@ -4378,7 +4553,7 @@ fn condition_kind_picker(
 ) {
     let current = node.kind();
     tall_combo(ui, ("cond_kind_picker", depth))
-        .selected_text(current.name())
+        .selected_text(tl!(current.name()))
         .width(130.0)
         .show_ui(ui, |ui| {
             for kind in ConditionKind::ALL {
@@ -4389,7 +4564,11 @@ fn condition_kind_picker(
                         continue;
                     }
                 }
-                if ui.selectable_label(kind == current, kind.name()).clicked() && kind != current {
+                if ui
+                    .selectable_label(kind == current, tl!(kind.name()))
+                    .clicked()
+                    && kind != current
+                {
                     *replacement = Some(node.convert_to(kind, slide, course));
                 }
             }
@@ -4410,7 +4589,7 @@ fn render_condition_group(
                 ui,
                 coursecraft_render::Icon::Trash,
                 true,
-                "Remove condition",
+                tl!("Remove condition"),
             )
             .clicked()
             {
@@ -4431,7 +4610,7 @@ fn render_condition_group(
 
     if depth < coursecraft_course::MAX_CONDITION_DEPTH {
         ui.horizontal(|ui| {
-            if ui.button("+ Add comparison").clicked() {
+            if ui.button(tl!("+ Add comparison")).clicked() {
                 let first_var = crate::variables::default_variable(course);
                 list.push(ConditionNode::Compare {
                     variable: first_var,
@@ -4439,7 +4618,7 @@ fn render_condition_group(
                     value: ValueSource::Constant(Value::Number(0.0)),
                 });
             }
-            if ui.button("+ Add object state").clicked() {
+            if ui.button(tl!("+ Add object state")).clicked() {
                 let first_obj = slide
                     .objects
                     .first()

@@ -143,7 +143,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Saving… | File › Save, Save As, Save as folder | `crates/ui-egui/src/saving_modal.rs`, `apps/coursecraft/src/save_job.rs` | ✅ blocking box with a spinner while the save runs on a worker thread; keys, clicks and drops are ignored; a window close waits for the save; autosave never shows it |
 | Restore autosave | opening a project with a newer autosave | `apps/coursecraft` | ✅ Restore or Discard; Escape or a click outside opens the saved file and keeps the autosave |
 | Create New Theme Fonts | Design › Fonts ▾ | `theme_dialog.rs` (`show_theme_fonts_window`) | ✅ heading + body pickers, live sample, Save as `course.set_theme`; no custom preset name |
-| Trigger | Triggers › New | `triggers.rs` (inline editor) | 🟡 add the dialog form: Action, target, When, Object, Conditions |
+| Trigger | Triggers › New / Edit | `triggers.rs` | ✅ dialog form (Action, Target, When, Object, Conditions, live summary) with stable ID and close button, alongside quick edits in the panel |
 | Insert Slide | New Slide ▾ | `slides::show_new_slide_popup`, `interaction_gallery.rs` | 🟡 one dialog with filters (Type, In Use), search, sort, preview pane, multi-select |
 | Insert Question | New Slide › Graded/Survey/Custom | `toolbar::insert_question` | 🟡 same dialog, question tiles |
 | Player Properties | Home › Player | `course_settings.rs` | 🟡 own ribbon (Features, Menu, Resources, Glossary, Colours & Effects, Text Labels, Other) and live preview |

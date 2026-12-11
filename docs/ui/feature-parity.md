@@ -18,14 +18,14 @@
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
 | Media | 16 | 1 | 1 | 1 |
-| Interactivity | 20 | 2 | 0 | 0 |
+| Interactivity | 21 | 1 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 16 | 1 | 0 | 0 |
 | Player, preview, publish | 28 | 2 | 0 | 2 |
 | Editor shell and panels | 19 | 8 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **221** | **21** | **4** | **12** |
+| **Total** | **222** | **20** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -184,7 +184,7 @@ Counted from the tables below; recount when a row changes.
 | Timer, meter, motion path | `object.set_timer`, `object.set_meter`, `object.add_motion_path` | ✅ | — |
 | Glossary, resources | `glossary.*`, `resource.*` | ✅ | — |
 | Copy and paste triggers | `triggers.rs` | ✅ | — |
-| Trigger dialog (Action / When / Conditions form) | inline editor | 🟡 | M38 |
+| Trigger dialog (Action / When / Conditions form) | `triggers.rs` (`show_trigger_editor_window`): Action, Target, When, Object and Conditions sections, Timeline target picker, live summary banner, stable ID and close button | ✅ | M90 |
 | Built-in states for every input | M29; checked in M88: a button's normal, hover, down, selected, visited and disabled each draw (fill, outline, text, opacity), switch and reset as `docs/spec/triggers.md` says (`m88_button_states_tests`, `m88_button_border_render_tests`); the States tab offers + Hover, + Down, + Selected, + Visited, + Disabled | ✅ | M88 |
 | Custom mouse cursor | `slide.update` `{cursor}`: Insert › Mouse dialog (`cursor_dialog.rs`) and the Slide Properties Mouse cursor row; built-in kinds (including Hidden) or a PNG/SVG picture with a clickable hotspot, drawn at most 64×64 in the native player and Preview (hand over clickable objects unless Hidden), and as a CSS `url()` cursor with a built-in fallback in the published web player (`docs/spec/triggers.md` › Pointer cursor) | ✅ | M41 |
 | Convert slide to custom question | `question.convert_slide`: Insert › Slide › Convert to Custom Question dialog (`convert_question.rs`); pick one or many (text and button objects become the answers), drag and drop, hotspot (picture), text entry (graded by the input's variable) or custom, with optional feedback layers; objects stay where they are, one undo step | ✅ | — |
