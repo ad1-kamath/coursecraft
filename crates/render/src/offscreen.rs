@@ -625,7 +625,23 @@ fn apply_still_item_fixups(slide: &Slide, items: &mut [crate::compose::DrawItem]
     }
 }
 
-type VideoFrameKey = (String, Option<(usize, u32, u32)>);
+struct VideoFrameRef {
+    frame: std::sync::Weak<coursecraft_playback::VideoFrame>,
+    pts_ms: u64,
+    width: u32,
+    height: u32,
+}
+
+impl PartialEq for VideoFrameRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.frame.ptr_eq(&other.frame)
+            && self.pts_ms == other.pts_ms
+            && self.width == other.width
+            && self.height == other.height
+    }
+}
+
+type VideoFrameKey = (String, Option<VideoFrameRef>);
 
 #[derive(PartialEq)]
 struct FrameCacheKey {
@@ -666,10 +682,12 @@ impl OffscreenRenderer {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
         install_fonts(&ctx);
+        let mut media_cache = MediaCache::new();
+        media_cache.set_svg_debounce(false);
         Self {
             ctx,
             course_fonts_installed: false,
-            media_cache: MediaCache::new(),
+            media_cache,
             textures: HashMap::new(),
             warmed: false,
             last_key: None,
@@ -727,9 +745,12 @@ impl OffscreenRenderer {
             } = &item.visual
                 && let crate::compose::Hit::Object(object_id) = &item.hit
             {
-                let frame_key = source
-                    .video_frame(object_id)
-                    .map(|f| (std::sync::Arc::as_ptr(&f) as usize, f.width, f.height));
+                let frame_key = source.video_frame(object_id).map(|f| VideoFrameRef {
+                    frame: std::sync::Arc::downgrade(&f),
+                    pts_ms: f.pts_ms,
+                    width: f.width,
+                    height: f.height,
+                });
                 video_frames.push((object_id.clone(), frame_key));
             }
         }
@@ -802,6 +823,7 @@ impl OffscreenRenderer {
                 Some(_) => 0.0,
                 None => frame as f64 * 0.1,
             });
+            let mut pending_fonts = false;
             let mut output = self.ctx.run_pass(raw_input.clone(), |ctx| {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 paint(
@@ -813,6 +835,7 @@ impl OffscreenRenderer {
                     Some(&course.theme),
                     Some(course.slide_background(slide)),
                 );
+                pending_fonts = crate::font::fonts_pending_apply(ctx);
             });
 
             apply_texture_deltas(&self.ctx, &mut self.textures, &output.textures_delta);
@@ -820,7 +843,7 @@ impl OffscreenRenderer {
 
             let is_stable = (self.warmed || frame > 0)
                 && output.textures_delta.set.is_empty()
-                && !crate::font::fonts_pending_apply(&self.ctx);
+                && !pending_fonts;
             output.textures_delta.clear();
             last_shapes = Some(output.shapes);
             if is_stable {
@@ -1620,5 +1643,363 @@ mod tests {
             v1_persistent.pixels, v2_persistent.pixels,
             "changing video frame must invalidate frame cache"
         );
+    }
+
+    #[test]
+    fn m90_t1_persistent_renderer_settles_lazy_system_font_after_warmup() {
+        use std::sync::Arc;
+
+        struct MockSystemFont;
+
+        impl crate::font::SystemFontProvider for MockSystemFont {
+            fn load_face(
+                &self,
+                family: &str,
+                style: coursecraft_course::FontStyle,
+            ) -> Option<(coursecraft_course::FontStyle, crate::font::SystemFontData)> {
+                if family.eq_ignore_ascii_case("MockHeavy") {
+                    Some((
+                        style,
+                        crate::font::SystemFontData {
+                            bytes: Arc::from(coursecraft_media::text_metrics::INTER_BOLD),
+                            face_index: 0,
+                        },
+                    ))
+                } else {
+                    None
+                }
+            }
+        }
+
+        struct EmptyMedia;
+        impl MediaSource for EmptyMedia {
+            fn get(&self, _src: &str) -> crate::media::MediaFetch {
+                crate::media::MediaFetch::Missing
+            }
+        }
+
+        let course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "m90-lazy-font-test",
+            "title": "Lazy System Font Test",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Warmup",
+                        "duration_ms": 1000,
+                        "objects": [{
+                            "id": "t1",
+                            "kind": { "type": "text", "text": "Hello", "runs": [{ "text": "Hello", "size": 48, "color": "#000000" }] },
+                            "frame": { "x": 40, "y": 40, "w": 400, "h": 80 }
+                        }]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Lazy Font",
+                        "duration_ms": 1000,
+                        "objects": [
+                            {
+                                "id": "t2a",
+                                "kind": { "type": "text", "text": "Hello", "runs": [{ "text": "Hello", "size": 48, "color": "#000000" }] },
+                                "frame": { "x": 40, "y": 40, "w": 400, "h": 80 }
+                            },
+                            {
+                                "id": "t2b",
+                                "kind": { "type": "text", "text": "Hello", "runs": [{ "text": "Hello", "size": 48, "font": "MockHeavy", "color": "#000000" }] },
+                                "frame": { "x": 40, "y": 140, "w": 400, "h": 80 }
+                            }
+                        ]
+                    },
+                    {
+                        "id": "s3",
+                        "title": "Regular Control",
+                        "duration_ms": 1000,
+                        "objects": [
+                            {
+                                "id": "t3a",
+                                "kind": { "type": "text", "text": "Hello", "runs": [{ "text": "Hello", "size": 48, "color": "#000000" }] },
+                                "frame": { "x": 40, "y": 40, "w": 400, "h": 80 }
+                            },
+                            {
+                                "id": "t3b",
+                                "kind": { "type": "text", "text": "Hello", "runs": [{ "text": "Hello", "size": 48, "font": "Inter", "color": "#000000" }] },
+                                "frame": { "x": 40, "y": 140, "w": 400, "h": 80 }
+                            }
+                        ]
+                    }
+                ]
+            }]
+        }"##,
+        )
+        .expect("valid course");
+
+        let provider: Arc<dyn crate::font::SystemFontProvider> = Arc::new(MockSystemFont);
+        let mut renderer = OffscreenRenderer::new();
+        crate::font::set_system_font_provider(&renderer.ctx, Some(Arc::clone(&provider)));
+
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+
+        // Warm up on slide 1 so `renderer.warmed` is true and Inter Regular glyphs are cached.
+        renderer
+            .render_player(&player, 320, &[], &EmptyMedia, None)
+            .expect("warmup slide 1");
+        assert!(renderer.warmed, "renderer should be warmed after slide 1");
+
+        // Advance to slide 2 where default text touches ctx.fonts() before MockHeavy installs.
+        player.handle(&Input::Next);
+        let after_warmup = renderer
+            .render_player(&player, 320, &[], &EmptyMedia, None)
+            .expect("slide 2 after warmup")
+            .clone();
+
+        // Force an uncached re-render now that MockHeavy is definitely applied.
+        renderer.last_key = None;
+        renderer.last_image = None;
+        let settled = renderer
+            .render_player(&player, 320, &[], &EmptyMedia, None)
+            .expect("slide 2 settled")
+            .clone();
+
+        // Also compare with a fresh OffscreenRenderer carrying the same provider.
+        let mut fresh_renderer = OffscreenRenderer::new();
+        crate::font::set_system_font_provider(&fresh_renderer.ctx, Some(provider));
+        let fresh = fresh_renderer
+            .render_player(&player, 320, &[], &EmptyMedia, None)
+            .expect("slide 2 fresh")
+            .clone();
+
+        assert_eq!(
+            after_warmup.pixels, settled.pixels,
+            "lazy system font must settle before caching slide 2"
+        );
+        assert_eq!(
+            after_warmup.pixels, fresh.pixels,
+            "warmed renderer must match a fresh renderer with the same system font"
+        );
+
+        // Confirm MockHeavy actually rendered Inter Bold rather than falling back to Inter Regular.
+        player.handle(&Input::Next);
+        let regular_control = renderer
+            .render_player(&player, 320, &[], &EmptyMedia, None)
+            .expect("slide 3 regular")
+            .clone();
+        assert_ne!(
+            after_warmup.pixels, regular_control.pixels,
+            "MockHeavy (Inter Bold) must visibly differ from Inter Regular"
+        );
+    }
+
+    #[test]
+    fn m90_t1_persistent_renderer_invalidates_replaced_video_frame_in_fading_group() {
+        use coursecraft_playback::VideoFrame;
+        use std::sync::{Arc, Mutex};
+
+        struct MockVideoMedia {
+            frame: Mutex<Option<Arc<VideoFrame>>>,
+        }
+
+        impl MediaSource for MockVideoMedia {
+            fn get(&self, _src: &str) -> crate::media::MediaFetch {
+                crate::media::MediaFetch::Missing
+            }
+
+            fn video_frame(&self, object: &str) -> Option<Arc<VideoFrame>> {
+                if object == "vid1" {
+                    self.frame.lock().expect("lock").clone()
+                } else {
+                    None
+                }
+            }
+        }
+
+        let make_frame = |pts_ms: u64, r: u8, g: u8, b: u8| {
+            let w = 16u32;
+            let h = 12u32;
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for _ in 0..(w * h) {
+                rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+            Arc::new(VideoFrame {
+                pts_ms,
+                width: w,
+                height: h,
+                rgba,
+            })
+        };
+
+        // Direct ABA guard check: dropping the first Arc while VideoFrameRef holds Weak
+        // keeps the old control block reserved so a fresh allocation with identical
+        // pts_ms and dimensions never compares equal.
+        let first_arc = make_frame(0, 220, 40, 40);
+        let first_ref = VideoFrameRef {
+            frame: Arc::downgrade(&first_arc),
+            pts_ms: first_arc.pts_ms,
+            width: first_arc.width,
+            height: first_arc.height,
+        };
+        drop(first_arc);
+        let second_arc = make_frame(0, 40, 200, 80);
+        let second_ref = VideoFrameRef {
+            frame: Arc::downgrade(&second_arc),
+            pts_ms: second_arc.pts_ms,
+            width: second_arc.width,
+            height: second_arc.height,
+        };
+        assert!(
+            first_ref != second_ref,
+            "Weak guard must prevent ABA even when old Arc drops before new allocation"
+        );
+        drop(second_arc);
+
+        let course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "m90-fading-video-test",
+            "title": "Fading Group Video Test",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Fading Video Group",
+                    "duration_ms": 2000,
+                    "groups": [{
+                        "id": "g1",
+                        "entrance": { "effect": { "type": "fade" }, "duration_ms": 1000, "easing": "linear" }
+                    }],
+                    "objects": [
+                        {
+                            "id": "vid1",
+                            "group": "g1",
+                            "kind": { "type": "video", "src": "clip.mp4", "autoplay": true },
+                            "frame": { "x": 40, "y": 40, "w": 240, "h": 140 }
+                        },
+                        {
+                            "id": "box1",
+                            "group": "g1",
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#222222" },
+                            "frame": { "x": 320, "y": 40, "w": 120, "h": 120 }
+                        }
+                    ]
+                }]
+            }]
+        }"##,
+        )
+        .expect("valid course");
+
+        let media = MockVideoMedia {
+            frame: Mutex::new(Some(make_frame(0, 220, 40, 40))),
+        };
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        player.handle(&Input::Tick { ms: 500 });
+
+        let mut renderer = OffscreenRenderer::new();
+        let v1_persistent = renderer
+            .render_player(&player, 320, &[], &media, Some(0.5))
+            .expect("v1")
+            .clone();
+        let v1_fresh = render_player_rgba(&player, 320, &[], &media, Some(0.5)).expect("v1 fresh");
+        assert_eq!(v1_persistent.pixels, v1_fresh.pixels);
+
+        // Drop the old Arc<VideoFrame> before allocating the replacement frame.
+        *media.frame.lock().expect("lock") = None;
+        *media.frame.lock().expect("lock") = Some(make_frame(100, 40, 200, 80));
+
+        let v2_persistent = renderer
+            .render_player(&player, 320, &[], &media, Some(0.5))
+            .expect("v2")
+            .clone();
+        let v2_fresh = render_player_rgba(&player, 320, &[], &media, Some(0.5)).expect("v2 fresh");
+        assert_eq!(v2_persistent.pixels, v2_fresh.pixels);
+        assert_ne!(
+            v1_persistent.pixels, v2_persistent.pixels,
+            "replacing video frame in a fading group must invalidate cache"
+        );
+    }
+
+    #[test]
+    fn m90_t1_persistent_renderer_rerasterises_resized_svg_without_debounce() {
+        use std::sync::Arc;
+
+        const SVG_BYTES: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#FFFFFF"/><polygon points="50,5 95,95 5,95" fill="#1D4ED8"/><circle cx="50" cy="60" r="18" fill="#F59E0B"/></svg>"##;
+
+        struct SvgMedia;
+        impl MediaSource for SvgMedia {
+            fn get(&self, src: &str) -> crate::media::MediaFetch {
+                if src == "icon.svg" {
+                    crate::media::MediaFetch::Ready(Arc::from(SVG_BYTES))
+                } else {
+                    crate::media::MediaFetch::Missing
+                }
+            }
+        }
+
+        let course = Course::from_json(
+            r##"{
+            "schema_version": 1,
+            "id": "m90-svg-resize-test",
+            "title": "SVG Resize Test",
+            "slide_size": { "w": 640, "h": 360 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Small SVG",
+                        "duration_ms": 1000,
+                        "objects": [{
+                            "id": "img1",
+                            "kind": { "type": "image", "src": "icon.svg", "alt": "Small icon" },
+                            "frame": { "x": 20, "y": 20, "w": 40, "h": 40 }
+                        }]
+                    },
+                    {
+                        "id": "s2",
+                        "title": "Large SVG",
+                        "duration_ms": 1000,
+                        "objects": [{
+                            "id": "img2",
+                            "kind": { "type": "image", "src": "icon.svg", "alt": "Large icon" },
+                            "frame": { "x": 40, "y": 20, "w": 320, "h": 320 }
+                        }]
+                    }
+                ]
+            }]
+        }"##,
+        )
+        .expect("valid course");
+
+        for (t1, t2) in [(None, None), (Some(0.0), Some(0.04))] {
+            let mut player = Player::new(&course).expect("player");
+            player.handle(&Input::Start);
+
+            let mut renderer = OffscreenRenderer::new();
+            renderer
+                .render_player(&player, 640, &[], &SvgMedia, t1)
+                .expect("slide 1 small svg");
+
+            player.handle(&Input::Next);
+            let persistent = renderer
+                .render_player(&player, 640, &[], &SvgMedia, t2)
+                .expect("slide 2 large svg");
+            let fresh =
+                render_player_rgba(&player, 640, &[], &SvgMedia, t2).expect("fresh slide 2");
+
+            assert_eq!(persistent.width, fresh.width);
+            assert_eq!(persistent.height, fresh.height);
+            assert_eq!(
+                persistent.pixels, fresh.pixels,
+                "resized SVG (t1={t1:?}, t2={t2:?}) must re-rasterise cleanly without debounce"
+            );
+        }
     }
 }

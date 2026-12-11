@@ -446,6 +446,8 @@ pub struct MediaCache {
     frame: u64,
     use_counter: u64,
     picture_uses: HashMap<String, PictureUse>,
+    /// Interactive resize-drag debounce for SVG re-rasterisation (`false` for offscreen export).
+    svg_debounce: bool,
 }
 
 impl std::fmt::Debug for MediaCache {
@@ -512,6 +514,7 @@ impl Default for MediaCache {
             frame: 0,
             use_counter: 0,
             picture_uses: HashMap::new(),
+            svg_debounce: true,
         }
     }
 }
@@ -594,6 +597,14 @@ impl MediaCache {
     #[must_use]
     pub fn max_thumb_dim(&self) -> u32 {
         self.max_thumb_dim
+    }
+
+    /// Enable or disable the interactive resize-drag debounce for SVG re-rasterisation.
+    ///
+    /// Offscreen renderers disable this so an SVG drawn larger on a later frame or slide
+    /// is immediately re-rasterised at the requested size.
+    pub(crate) fn set_svg_debounce(&mut self, enabled: bool) {
+        self.svg_debounce = enabled;
     }
 
     /// Apply the memory ceiling and raster decode caps from `profile`.
@@ -1240,7 +1251,7 @@ impl MediaCache {
 
         // Debounce a resize drag: keep the old raster and come back later.
         let elapsed = (now - asset.last_raster).max(0.0);
-        if nearest.is_some() && elapsed < SVG_RERASTERISE_DEBOUNCE_SECONDS {
+        if self.svg_debounce && nearest.is_some() && elapsed < SVG_RERASTERISE_DEBOUNCE_SECONDS {
             let wait = SVG_RERASTERISE_DEBOUNCE_SECONDS - elapsed;
             ctx.request_repaint_after(Duration::from_secs_f64(wait.max(0.01)));
             if let Some(index) = nearest {
