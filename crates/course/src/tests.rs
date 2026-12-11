@@ -2813,6 +2813,25 @@ fn m43_s2_chrome_strings_list_matches_fallback_table() {
 }
 
 #[test]
+fn m90b_3_captions_and_aa_have_distinct_accessible_names_and_tooltips() {
+    let course = Course::from_json(HELLO).unwrap();
+    assert_eq!(course.chrome_string("captions"), "Captions on/off");
+    assert_eq!(
+        course.chrome_string("captionsTooltip"),
+        "Captions on/off (C)"
+    );
+    assert_eq!(course.chrome_string("captionStyle"), "Caption text size");
+    assert_ne!(
+        course.chrome_string("captions"),
+        course.chrome_string("captionStyle")
+    );
+    assert_ne!(
+        course.chrome_string("captionsTooltip"),
+        course.chrome_string("captionStyle")
+    );
+}
+
+#[test]
 fn m43_s2_validate_warns_when_override_drops_placeholder() {
     let mut course = Course::from_json(HELLO).unwrap();
     // Keeping the placeholder emits no warning.

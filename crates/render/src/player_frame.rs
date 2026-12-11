@@ -781,11 +781,11 @@ impl PlayerFrame {
                 (crate::focus::ChromeButton::Seek, layout.seek),
                 (crate::focus::ChromeButton::Mute, layout.volume),
                 (crate::focus::ChromeButton::Volume, layout.volume_slider),
-                (crate::focus::ChromeButton::Captions, layout.captions),
                 (
                     crate::focus::ChromeButton::CaptionStyle,
                     layout.caption_style,
                 ),
+                (crate::focus::ChromeButton::Captions, layout.captions),
                 (crate::focus::ChromeButton::Speed, layout.speed),
                 (crate::focus::ChromeButton::Outline, layout.outline),
                 (crate::focus::ChromeButton::Previous, layout.previous),
@@ -1886,10 +1886,10 @@ fn strip_width(
     if started && show_volume_slider {
         widths.push(VOLUME_SLIDER_WIDTH);
     }
-    if show_captions {
+    if show_captions && show_caption_style {
         widths.push(STRIP_BUTTON);
     }
-    if show_captions && show_caption_style {
+    if show_captions {
         widths.push(STRIP_BUTTON);
     }
     if show_menu {
@@ -2110,8 +2110,8 @@ fn strip_layout(
     let time = (show_seekbox && show_time).then(|| place(time_width));
     let volume = show_volume.then(|| place(STRIP_BUTTON));
     let volume_slider = (started && show_volume_slider).then(|| place(VOLUME_SLIDER_WIDTH));
-    let captions = show_captions.then(|| place(STRIP_BUTTON));
     let caption_style = (show_captions && show_caption_style).then(|| place(STRIP_BUTTON));
+    let captions = show_captions.then(|| place(STRIP_BUTTON));
     let speed = show_speed.then(|| place(SPEED_BUTTON));
     let outline = show_menu.then(|| place(STRIP_BUTTON));
     let title = show_title.then(|| place(title_width));

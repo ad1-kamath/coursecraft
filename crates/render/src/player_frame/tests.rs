@@ -4186,7 +4186,7 @@ fn caption_style_button_sits_beside_cc_and_only_with_captions() {
     harness.run(&player, Vec::new());
     let cc = captions_button(&harness.frame).expect("CC button");
     let style = caption_style_button(&harness.frame).expect("Aa button");
-    assert!(style.left() > cc.right() - 0.01);
+    assert!(style.right() <= cc.left() + 0.01);
     assert!(
         harness
             .frame
@@ -4194,7 +4194,7 @@ fn caption_style_button_sits_beside_cc_and_only_with_captions() {
             .expect("strip")
             .contains_rect(style)
     );
-    // The focus list offers it, right after the captions button.
+    // The focus list offers it, right before the captions button.
     let list = harness.frame.focus().list();
     let cc_at = list
         .iter()
@@ -4202,7 +4202,7 @@ fn caption_style_button_sits_beside_cc_and_only_with_captions() {
     let aa_at = list
         .iter()
         .position(|t| *t == FocusTarget::Chrome(ChromeButton::CaptionStyle));
-    assert!(cc_at.is_some() && aa_at == cc_at.map(|i| i + 1), "{list:?}");
+    assert!(aa_at.is_some() && cc_at == aa_at.map(|i| i + 1), "{list:?}");
 }
 
 #[test]
@@ -4541,4 +4541,53 @@ fn m90b_2_caption_menu_view_exposes_bounded_popup_and_applies_picks() {
     harness.run(&player, click(pos2(20.0, 20.0)));
     assert!(!harness.frame.caption_menu_open());
     assert!(harness.frame.caption_menu_view().is_none());
+}
+
+#[test]
+fn m90b_3_aa_button_precedes_captions_visually_and_in_focus_order() {
+    let (_course, player) = captions();
+    let mut harness = Harness::new(1280.0, 720.0);
+    harness.run(&player, Vec::new());
+
+    let aa = caption_style_button(&harness.frame).expect("Aa button");
+    let cc = captions_button(&harness.frame).expect("CC button");
+    assert!(
+        aa.right() <= cc.left() + 0.01,
+        "expected Aa ({aa:?}) to the left of CC ({cc:?})"
+    );
+    let strip = harness.frame.strip_rect().expect("strip");
+    assert!(strip.contains_rect(aa));
+    assert!(strip.contains_rect(cc));
+
+    let list = harness.frame.focus().list();
+    let aa_at = list
+        .iter()
+        .position(|t| *t == FocusTarget::Chrome(ChromeButton::CaptionStyle));
+    let cc_at = list
+        .iter()
+        .position(|t| *t == FocusTarget::Chrome(ChromeButton::Captions));
+    assert!(
+        aa_at.is_some() && cc_at == aa_at.map(|i| i + 1),
+        "expected CaptionStyle immediately before Captions in focus order: {list:?}"
+    );
+
+    // On a narrow strip where Aa drops for width, CC still shows and stays focusable.
+    let mut narrow = Harness::new(340.0, 320.0);
+    narrow.run(&player, Vec::new());
+    assert!(
+        caption_style_button(&narrow.frame).is_none(),
+        "expected Aa to drop on narrow strip"
+    );
+    assert!(
+        captions_button(&narrow.frame).is_some(),
+        "expected CC to remain visible on narrow strip"
+    );
+    assert!(
+        narrow
+            .frame
+            .focus()
+            .list()
+            .contains(&FocusTarget::Chrome(ChromeButton::Captions)),
+        "expected CC to stay focusable on narrow strip"
+    );
 }

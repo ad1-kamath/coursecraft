@@ -4187,10 +4187,10 @@ fn the_caption_style_button_is_a_labelled_button_with_its_current_choice() {
         .nodes
         .iter()
         .find(|n| n.key == "chrome:caption-style")
-        .or_else(|| tree.nodes.iter().find(|n| n.label == "Caption style"))
+        .or_else(|| tree.nodes.iter().find(|n| n.label == "Caption text size"))
         .expect("caption style node");
     assert_eq!(node.role, AccessRole::Button);
-    assert_eq!(node.label, "Caption style");
+    assert_eq!(node.label, "Caption text size");
     assert_eq!(node.value.as_deref(), Some("Large, Solid"));
     assert_eq!(
         node.target,
@@ -4266,5 +4266,51 @@ fn up_and_down_reach_the_caption_menu_from_its_dom_button() {
             false
         ),
         DomKeyAction::Ignore
+    );
+}
+
+#[test]
+fn m90b_3_captions_and_aa_have_distinct_accessible_names_and_tooltips() {
+    use crate::focus::ChromeVisibility;
+    let course = course(json!([{
+        "id": "s1", "title": "One",
+        "objects": [{
+            "id": "narration",
+            "kind": { "type": "audio", "src": "a.wav", "captions": "a.vtt" },
+            "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+        }]
+    }]));
+    let player = player(&course);
+    let mut frame = PlayerFrame::new();
+    frame.focus_mut().set_chrome_visibility(ChromeVisibility {
+        captions: true,
+        caption_style: true,
+        ..ChromeVisibility::default()
+    });
+    let drawer = frame.drawer_open();
+    frame.focus_mut().rebuild(&player, true, true, drawer);
+    let items = compose(&player);
+    let tree = build_access_tree(&player, &frame, &items, true, true);
+    let cc_node = tree
+        .nodes
+        .iter()
+        .find(|n| n.key == "chrome:captions")
+        .expect("captions node");
+    let aa_node = tree
+        .nodes
+        .iter()
+        .find(|n| n.key == "chrome:caption-style")
+        .expect("caption-style node");
+    assert_eq!(cc_node.label, "Captions on/off");
+    assert_eq!(aa_node.label, "Caption text size");
+    assert_ne!(cc_node.label, aa_node.label);
+    assert_eq!(
+        course.chrome_string("captionsTooltip"),
+        "Captions on/off (C)"
+    );
+    assert_eq!(course.chrome_string("captionStyle"), "Caption text size");
+    assert_ne!(
+        course.chrome_string("captionsTooltip"),
+        course.chrome_string("captionStyle")
     );
 }

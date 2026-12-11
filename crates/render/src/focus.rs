@@ -458,10 +458,10 @@ fn push_strip_targets(
         list.push(FocusTarget::Chrome(ChromeButton::Volume));
     }
     if visibility.captions && crate::media_driver::slide_has_captions(slide) {
-        list.push(FocusTarget::Chrome(ChromeButton::Captions));
         if visibility.caption_style {
             list.push(FocusTarget::Chrome(ChromeButton::CaptionStyle));
         }
+        list.push(FocusTarget::Chrome(ChromeButton::Captions));
     }
     if started && visibility.speed && player.course().player.show_speed {
         list.push(FocusTarget::Chrome(ChromeButton::Speed));
