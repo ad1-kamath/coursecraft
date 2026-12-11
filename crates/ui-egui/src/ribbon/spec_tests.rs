@@ -1007,6 +1007,23 @@ fn m90_t6_every_visible_ribbon_control_has_tooltip_sentence() {
             "tooltip help for {:?} should end with a period: {help:?}",
             item.id
         );
+        let lower = help.to_ascii_lowercase();
+        for forbidden in [
+            "feedback master",
+            "zoom region",
+            "starting scene",
+            "when clicked action",
+            "button set",
+            "center",
+            "color",
+            "behavior",
+        ] {
+            assert!(
+                !lower.contains(forbidden),
+                "tooltip help for {:?} contains disallowed term {forbidden:?}: {help:?}",
+                item.id
+            );
+        }
     }
 
     let mut seen_help_ids = HashSet::new();
@@ -1046,6 +1063,47 @@ fn m90_t6_ribbon_tooltip_includes_name_shortcut_and_help() {
     assert!(
         copy_tip.contains("Copy") && copy_tip.contains('(') && copy_tip.contains("clipboard."),
         "enabled+shortcut tooltip was {copy_tip:?}"
+    );
+
+    // UiAction controls backed by engine commands with shortcuts (New Slide, Find / Replace).
+    let new_slide = spec::all_items()
+        .find(|i| i.id == "slide.new")
+        .expect("slide.new exists");
+    let new_slide_sc = super::shortcut_of(new_slide.action);
+    assert_eq!(new_slide_sc, Some("Ctrl+M"));
+    let new_slide_tip = super::tooltip(
+        &h.ctx,
+        new_slide.label,
+        new_slide_sc,
+        super::help::effective_help(new_slide),
+        &Ok(()),
+    );
+    assert!(
+        new_slide_tip.contains("New Slide")
+            && new_slide_tip.contains('(')
+            && new_slide_tip.contains("M)")
+            && new_slide_tip.contains(super::help::effective_help(new_slide)),
+        "slide.new tooltip was {new_slide_tip:?}"
+    );
+
+    let find = spec::all_items()
+        .find(|i| i.id == "paragraph.find")
+        .expect("paragraph.find exists");
+    let find_sc = super::shortcut_of(find.action);
+    assert_eq!(find_sc, Some("Ctrl+F"));
+    let find_tip = super::tooltip(
+        &h.ctx,
+        find.label,
+        find_sc,
+        super::help::effective_help(find),
+        &Ok(()),
+    );
+    assert!(
+        find_tip.contains("Find / Replace")
+            && find_tip.contains('(')
+            && find_tip.contains("F)")
+            && find_tip.contains(super::help::effective_help(find)),
+        "paragraph.find tooltip was {find_tip:?}"
     );
 
     // Enabled control without a shortcut.
@@ -1090,5 +1148,77 @@ fn m90_t6_ribbon_tooltip_includes_name_shortcut_and_help() {
     assert!(
         tip.contains("⟦Select all objects on the current slide or layer.⟧"),
         "pseudo tooltip should route help through tl!, got {tip:?}"
+    );
+}
+
+#[test]
+fn m90_t6_gallery_tiles_and_more_button_show_help_and_disabled_reason() {
+    let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    let mut h = TestHarness::new_with_size(course, (2000.0, 900.0));
+    h.editor.ui.ribbon.visible = true;
+
+    // 1. Enabled gallery (Design › Themes): both tiles and the `All Themes` ▾ button show help.
+    h.editor.ui.ribbon.tab = "design";
+    h.idle_frame();
+    let themes_item = spec::all_items()
+        .find(|i| i.id == "design.themes")
+        .expect("design.themes exists");
+    let themes_help = super::help::effective_help(themes_item);
+    let ribbon = h.editor.ui.ribbon.rect;
+
+    let lagoon_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Lagoon") && ribbon.intersects(w.bounds))
+        .map(|w| w.bounds.center())
+        .expect("Themes gallery Lagoon tile");
+    let lagoon_tip = h.probe_tooltip(lagoon_pos).unwrap_or_default();
+    assert!(
+        lagoon_tip.contains("Lagoon") && lagoon_tip.contains(themes_help),
+        "enabled gallery tile tooltip should include gallery help, got {lagoon_tip:?}"
+    );
+
+    let all_themes_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("All Themes") && ribbon.intersects(w.bounds))
+        .map(|w| w.bounds.center())
+        .expect("All Themes ▾ button");
+    let all_themes_tip = h.probe_tooltip(all_themes_pos).unwrap_or_default();
+    assert!(
+        all_themes_tip.contains("All Themes") && all_themes_tip.contains(themes_help),
+        "enabled gallery ▾ tooltip should include gallery help, got {all_themes_tip:?}"
+    );
+
+    // 2. Disabled gallery (Animations › Entrance with no object selected): both tiles and ▾
+    //    explain why the gallery is unavailable.
+    h.editor.selection.clear_objects();
+    h.editor.ui.ribbon.tab = "animations";
+    h.idle_frame();
+    let ribbon = h.editor.ui.ribbon.rect;
+
+    let fade_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Fade in") && ribbon.intersects(w.bounds))
+        .map(|w| w.bounds.center())
+        .expect("Entrance gallery Fade in tile");
+    let fade_tip = h.probe_tooltip(fade_pos).unwrap_or_default();
+    assert!(
+        fade_tip.contains("Fade in") && fade_tip.contains("Select an object first"),
+        "disabled gallery tile tooltip should include disabled reason, got {fade_tip:?}"
+    );
+
+    let all_entrance_pos = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("All Entrance") && ribbon.intersects(w.bounds))
+        .map(|w| w.bounds.center())
+        .expect("All Entrance ▾ button");
+    let all_entrance_tip = h.probe_tooltip(all_entrance_pos).unwrap_or_default();
+    assert!(
+        all_entrance_tip.contains("All Entrance")
+            && all_entrance_tip.contains("Select an object first"),
+        "disabled gallery ▾ tooltip should include disabled reason, got {all_entrance_tip:?}"
     );
 }

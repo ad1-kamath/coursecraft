@@ -100,7 +100,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "font.case",
-        "Change the capitalization of the selected text.",
+        "Change the capitalisation of the selected text.",
     ),
     (
         "font.highlight",
@@ -134,7 +134,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "paragraph.align_center",
-        "Center the selected paragraphs horizontally.",
+        "Centre the selected paragraphs horizontally.",
     ),
     (
         "paragraph.align_right",
@@ -183,7 +183,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "map.question_banks",
-        "Open and manage question banks for randomized quizzes.",
+        "Open and manage question banks for randomised quizzes.",
     ),
     (
         "map.apply_layout",
@@ -264,7 +264,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "insert.camera_zoom",
-        "Insert a camera zoom region to pan and zoom across the slide.",
+        "Insert a camera zoom to pan and zoom across part of the slide.",
     ),
     (
         "insert.video",
@@ -334,7 +334,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ("slides.duplicate", "Duplicate the selected slides."),
     (
         "slides.banks",
-        "Open and manage question banks for randomized draws.",
+        "Open and manage question banks for randomised draws.",
     ),
     (
         "slides.results",
@@ -350,7 +350,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "slides.feedback_layouts",
-        "Switch to Feedback Master view to edit quiz feedback layers.",
+        "Switch to Feedback Layouts view to edit quiz feedback layers.",
     ),
     // View tab
     ("view.slide", "Switch to Normal slide editing view."),
@@ -360,7 +360,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "view.feedback_layouts",
-        "Switch to Feedback Master view to edit question feedback layers.",
+        "Switch to Feedback Layouts view to edit question feedback layers.",
     ),
     (
         "view.fit",
@@ -405,7 +405,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     // Design tab
     (
         "design.colors",
-        "Choose or customize the colour palette for this theme.",
+        "Choose or customise the colour palette for this theme.",
     ),
     (
         "design.fonts",
@@ -803,7 +803,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "table_layout.align_middle",
-        "Center cell text vertically within the cell.",
+        "Centre cell text vertically within the cell.",
     ),
     (
         "table_layout.align_bottom",
@@ -812,7 +812,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     // Question Tools › Design
     (
         "question_design.feedback_layouts",
-        "Switch to Feedback Master view to edit feedback layer layouts.",
+        "Switch to Feedback Layouts view to edit feedback layer layouts.",
     ),
     (
         "question_design.feedback",
@@ -830,7 +830,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
         "question_design.attempts",
         "Set how many tries learners get on this question.",
     ),
-    // Slide Master & Feedback Master
+    // Slide Master & Feedback Layouts
     (
         "master.placeholder.text",
         "Insert a text placeholder onto the master layout.",
@@ -868,9 +868,9 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ("master.themes", "Apply a visual theme to the slide master."),
     (
         "master.colors",
-        "Choose or customize the theme colour palette.",
+        "Choose or customise the theme colour palette.",
     ),
-    ("master.fonts", "Choose or customize the theme font pair."),
+    ("master.fonts", "Choose or customise the theme font pair."),
     (
         "master.background_styles",
         "Apply a background fill style to the master or layout.",

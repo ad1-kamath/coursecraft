@@ -967,8 +967,23 @@ pub fn duration_field(
 /// Size of one tile.
 const TILE: egui::Vec2 = egui::vec2(58.0, 62.0);
 
+fn tile_tooltip(
+    label: &str,
+    gallery_enabled: bool,
+    tile_disabled: Option<&'static str>,
+    extra_tip: Option<&str>,
+) -> String {
+    match (gallery_enabled, tile_disabled, extra_tip) {
+        (false, _, Some(extra)) if !extra.is_empty() => format!("{label}\n{extra}"),
+        (_, Some(reason), _) => format!("{label}\n{}", tl!(reason)),
+        (_, None, Some(extra)) if !extra.is_empty() => format!("{label}\n{extra}"),
+        _ => label.to_owned(),
+    }
+}
+
 /// Draw a tile; returns its response.
-fn tile(ui: &mut Ui, t: &Tile, enabled: bool) -> Response {
+fn tile(ui: &mut Ui, t: &Tile, enabled: bool, extra_tip: Option<&str>) -> Response {
+    let gallery_enabled = enabled;
     let enabled = enabled && t.disabled.is_none();
     let p = coursecraft_render::palette(ui.ctx());
     let label = tl!(t.label);
@@ -1124,10 +1139,7 @@ fn tile(ui: &mut Ui, t: &Tile, enabled: bool) -> Response {
         ink,
     );
     let resp = crate::widgets::with_pointer(resp, enabled);
-    match t.disabled {
-        Some(reason) => resp.on_hover_text(format!("{label}\n{}", tl!(reason))),
-        None => resp.on_hover_text(label),
-    }
+    resp.on_hover_text(tile_tooltip(label, gallery_enabled, t.disabled, extra_tip))
 }
 
 /// One effect tile (the Animate panel's effect gallery uses the ribbon's tiles): `effect`
@@ -1153,7 +1165,7 @@ pub fn effect_tile(
         disabled,
         selected,
     };
-    tile(ui, &t, true)
+    tile(ui, &t, true, None)
 }
 
 /// One spotlight effect tile (the Animate panel's gallery for a spotlight), drawn by
@@ -1180,7 +1192,7 @@ pub fn spotlight_effect_tile(
         disabled: None,
         selected,
     };
-    tile(ui, &t, true)
+    tile(ui, &t, true, None)
 }
 
 /// One emphasis tile (the Animate panel's emphasis picker).
@@ -1201,7 +1213,7 @@ pub fn emphasis_tile(
         disabled: None,
         selected: false,
     };
-    tile(ui, &t, true)
+    tile(ui, &t, true, None)
 }
 
 /// Draw `gallery` in the ribbon: its first `shown` tiles and a ▾ for all.
@@ -1211,8 +1223,15 @@ pub fn show(
     item: &'static Item,
     gallery: Gallery,
     shown: u8,
-    enabled: bool,
+    state: &Result<(), String>,
 ) -> Response {
+    let enabled = state.is_ok();
+    let help = super::help::effective_help(item);
+    let tile_extra: Option<&str> = match state {
+        Err(reason) => Some(reason.as_str()),
+        Ok(()) if !help.is_empty() => Some(tl!(help)),
+        Ok(()) => None,
+    };
     let tiles = tiles(editor, gallery);
     let mut picked = None;
     let mut hovered = None;
@@ -1225,7 +1244,7 @@ pub fn show(
             .position(|t| t.selected)
             .map_or(0, |i| i.saturating_sub(shown.saturating_sub(1)));
         for (i, t) in tiles.iter().enumerate().skip(start).take(shown) {
-            let r = tile(ui, t, enabled);
+            let r = tile(ui, t, enabled, tile_extra);
             if r.clicked() {
                 picked = Some(i);
             }
@@ -1255,7 +1274,12 @@ pub fn show(
             if enabled { p.text } else { p.text_disabled },
         );
         let name = craft_i18n::fmt(tl!("All {gallery}"), &[("gallery", tl!(item.label))]);
-        let more = more.on_hover_text(&name);
+        let more_tip = match state {
+            Err(reason) => format!("{name}\n{reason}"),
+            Ok(()) if help.is_empty() => name.clone(),
+            Ok(()) => format!("{name}\n{}", tl!(help)),
+        };
+        let more = more.on_hover_text(&more_tip);
         more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &name));
         egui::Popup::menu(&more).show(|ui| {
             let columns = if gallery == Gallery::TableStyles {
@@ -1268,7 +1292,7 @@ pub fn show(
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
                 for (i, t) in tiles.iter().enumerate() {
-                    let r = tile(ui, t, enabled);
+                    let r = tile(ui, t, enabled, tile_extra);
                     if r.clicked() {
                         picked = Some(i);
                         ui.close();

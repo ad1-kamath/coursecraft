@@ -2042,6 +2042,8 @@ pub(crate) fn shortcut_of(action: Action) -> Option<&'static str> {
             UiAction::Copy => S::Copy,
             UiAction::SelectAll => S::SelectAll,
             UiAction::FormatPainter => S::FormatPainter,
+            UiAction::NewSlide => return shortcut_for_command("slide.add"),
+            UiAction::FindReplace => return shortcut_for_command("course.find"),
             UiAction::Spelling => S::CheckSpelling,
             UiAction::Publish => S::Publish,
             UiAction::Preview => S::PreviewThisSlide,
@@ -2165,7 +2167,7 @@ fn control(
             let Action::Ui(UiAction::Gallery(g)) = item.action else {
                 return;
             };
-            let resp = gallery::show(editor, ui, item, g, tiles, enabled);
+            let resp = gallery::show(editor, ui, item, g, tiles, &state);
             let tip = tooltip(
                 ui.ctx(),
                 tl!(item.label),
