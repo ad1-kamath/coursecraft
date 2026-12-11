@@ -2343,6 +2343,7 @@ impl Preview {
         self.sync_viewport_fullscreen(ctx, prev_fullscreen, *open);
 
         let media_source = media.as_ref().map(|(_, s)| *s);
+        let media_cache = media.as_ref().map(|(c, _)| &**c);
         self.finish_frame_media_and_schedule(
             ctx,
             *open,
@@ -2351,6 +2352,7 @@ impl Preview {
             &frame_effects,
             post_paint_dispatched,
             media_source,
+            media_cache,
             &mut should_show_errors,
         );
     }
@@ -2400,6 +2402,7 @@ impl Preview {
         frame_effects: &[Effect],
         post_paint_dispatched: bool,
         media_source: Option<&dyn MediaSource>,
+        media_cache: Option<&coursecraft_render::MediaCache>,
         should_show_errors: &mut bool,
     ) {
         let mut media_outcome = FeedOutcome {
@@ -2491,7 +2494,26 @@ impl Preview {
                         self.end_of_preview_popup = true;
                     }
                     if !self.ended {
-                        wake = player.next_wake_ms();
+                        let opts = coursecraft_logic::WakeOptions {
+                            video_painted_on_canvas: true,
+                            captions_on: true,
+                            lottie_handles_own_wake: media_cache.is_some(),
+                        };
+                        let min_opt = |a: Option<u32>, b: Option<u32>| match (a, b) {
+                            (Some(x), Some(y)) => Some(x.min(y)),
+                            (x, None) => x,
+                            (None, y) => y,
+                        };
+                        let mut w = player.next_wake_ms_with(opts);
+                        w = min_opt(
+                            w,
+                            self.media
+                                .next_caption_wake_ms(&player, self.frame.captions_on),
+                        );
+                        if let Some(cache) = media_cache {
+                            w = min_opt(w, cache.next_lottie_wake_ms(&player));
+                        }
+                        wake = w;
                     }
                     self.state = Some(player.into_state());
                 }

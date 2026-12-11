@@ -1,5 +1,6 @@
 use super::{
-    CaptionError, Cue, MAX_CUE_CHARS, MAX_CUES, MAX_INPUT_BYTES, cue_text_at, parse_webvtt,
+    CaptionError, Cue, MAX_CUE_CHARS, MAX_CUES, MAX_INPUT_BYTES, cue_text_at, next_cue_change_ms,
+    parse_webvtt,
 };
 
 fn parse(input: &str) -> Vec<Cue> {
@@ -248,4 +249,33 @@ fn m53_b52_unterminated_numeric_entities_scale_linearly() {
     let cues = parse(&input);
     assert_eq!(cues.len(), 1);
     assert_eq!(cues[0].text.chars().count(), MAX_CUE_CHARS);
+}
+
+#[test]
+fn m90_t2_webvtt_next_cue_change_ms() {
+    assert_eq!(next_cue_change_ms(&[], 0), None);
+    let cues = parse(&format!(
+        "{HEADER}\
+         00:00:01.000 --> 00:00:03.000\nFirst\n\n\
+         00:00:05.000 --> 00:00:08.000\nSecond\n\n\
+         00:00:06.000 --> 00:00:07.000\nOverlap\n"
+    ));
+    // Before first cue
+    assert_eq!(next_cue_change_ms(&cues, 0), Some(1000));
+    assert_eq!(next_cue_change_ms(&cues, 999), Some(1000));
+    // At exact start boundary -> end of first cue
+    assert_eq!(next_cue_change_ms(&cues, 1000), Some(3000));
+    // Inside first cue
+    assert_eq!(next_cue_change_ms(&cues, 2500), Some(3000));
+    // At exact end boundary -> start of second cue
+    assert_eq!(next_cue_change_ms(&cues, 3000), Some(5000));
+    // In gap
+    assert_eq!(next_cue_change_ms(&cues, 4000), Some(5000));
+    // Inside overlapping cues: picks earliest start/end > position_ms
+    assert_eq!(next_cue_change_ms(&cues, 5500), Some(6000));
+    assert_eq!(next_cue_change_ms(&cues, 6000), Some(7000));
+    assert_eq!(next_cue_change_ms(&cues, 7000), Some(8000));
+    // At and after last cue end
+    assert_eq!(next_cue_change_ms(&cues, 8000), None);
+    assert_eq!(next_cue_change_ms(&cues, 9500), None);
 }

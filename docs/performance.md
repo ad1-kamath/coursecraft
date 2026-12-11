@@ -302,6 +302,6 @@ Measured on Apple M5 (10 cores, macOS arm64), release build, 2026-12-11. Run all
 | Large project first save (`large_project_save_first`) | 61.3 ms | — | 40 slides, 40 × 1 MiB generated blobs (40 MiB) |
 | Large project open (`large_project_open`) | 10.7 ms | — | `open_ccraft_file` on the 40 MiB `.ccraft` |
 | Large project repeat save (`large_project_save_median`) | 43.3 ms | — | Median of 3 `.ccraft` saves (40 MiB) |
-| 50-object slide intersection (`intersection_50_objects`) | 4261.30 ms (469 ticks/s) | — | 2,000 × 16 ms ticks, 50 objects, 2 intersection triggers |
+| 50-object slide intersection (`intersection_50_objects`) | 4261.30 ms (469 ticks/s) | 3.02 ms (661,978 ticks/s) | 2,000 × 16 ms ticks, 50 objects, 2 intersection triggers |
 | 200-slide edit latency (`edit_200_slides`) | median 1.68 ms / worst 2.82 ms | — | 30 `object.set_frame` + frame cycles on slide 100 |
 | Preview closed panels (`preview_closed_panels`) | median 0.59 ms / p95 0.62 ms | — | 300-slide course, 30 frames (T3.1 baseline) |

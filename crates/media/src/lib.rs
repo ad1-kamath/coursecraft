@@ -44,7 +44,7 @@ pub use picture::{
 };
 pub use srt::{parse_srt, tidy_cues, to_srt, to_webvtt};
 pub use svg::{MAX_SVG_BYTES, MAX_SVG_ELEMENTS, MAX_SVG_TEXT_CHARS, decode_svg, svg_natural_size};
-pub use webvtt::{CaptionError, Cue, cue_text_at, parse_webvtt};
+pub use webvtt::{CaptionError, Cue, cue_text_at, next_cue_change_ms, parse_webvtt};
 
 /// Default maximum permitted image width (8192 px).
 pub const DEFAULT_MAX_WIDTH: u32 = 8192;

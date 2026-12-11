@@ -77,8 +77,9 @@ struct AnimationEntry {
 
 enum LottieEntry {
     Ready {
-        composition: Composition,
+        composition: Box<Composition>,
         info: LottieInfo,
+        cached_frame: Option<lottie::CachedLottieFrame>,
     },
     Failed(String),
 }
@@ -448,6 +449,8 @@ pub struct MediaCache {
     picture_uses: HashMap<String, PictureUse>,
     /// Interactive resize-drag debounce for SVG re-rasterisation (`false` for offscreen export).
     svg_debounce: bool,
+    #[cfg(test)]
+    lottie_cache_hits: u64,
 }
 
 impl std::fmt::Debug for MediaCache {
@@ -515,6 +518,8 @@ impl Default for MediaCache {
             use_counter: 0,
             picture_uses: HashMap::new(),
             svg_debounce: true,
+            #[cfg(test)]
+            lottie_cache_hits: 0,
         }
     }
 }
@@ -888,8 +893,14 @@ impl MediaCache {
                             );
                             return self.lottie_view(src, source);
                         };
-                        self.lottie
-                            .insert(src.to_owned(), LottieEntry::Ready { composition, info });
+                        self.lottie.insert(
+                            src.to_owned(),
+                            LottieEntry::Ready {
+                                composition: Box::new(composition),
+                                info,
+                                cached_frame: None,
+                            },
+                        );
                     }
                     Err(error) => {
                         log::warn!("Lottie {src} could not be parsed: {error}");
@@ -907,13 +918,91 @@ impl MediaCache {
             }
         }
         match self.lottie.get(src) {
-            Some(LottieEntry::Ready { composition, info }) => LottieView::Ready {
+            Some(LottieEntry::Ready {
+                composition, info, ..
+            }) => LottieView::Ready {
                 composition,
                 info: *info,
             },
             Some(LottieEntry::Failed(message)) => LottieView::Failed(message.as_str()),
             None => LottieView::Pending,
         }
+    }
+
+    /// Paint a Lottie animation using its per-frame tessellated mesh cache.
+    ///
+    /// Returns `Ok(())` when painted, `Err(None)` when still pending, or
+    /// `Err(Some(msg))` when loading/parsing failed.
+    pub(crate) fn paint_lottie(
+        &mut self,
+        painter: &egui::Painter,
+        dest: egui::Rect,
+        src: &str,
+        source: &dyn MediaSource,
+        playback: (Option<u64>, f32, bool),
+        opacity: f32,
+    ) -> Result<(), Option<String>> {
+        // Ensure the composition is loaded or marked failed.
+        match self.lottie_view(src, source) {
+            LottieView::Ready { .. } => {}
+            LottieView::Pending => return Err(None),
+            LottieView::Failed(msg) => return Err(Some(msg.to_owned())),
+        }
+        let Some(LottieEntry::Ready {
+            composition,
+            info,
+            cached_frame,
+        }) = self.lottie.get_mut(src)
+        else {
+            return Err(None);
+        };
+        if !dest.is_positive()
+            || ![dest.min.x, dest.min.y, dest.max.x, dest.max.y]
+                .iter()
+                .all(|value| value.is_finite())
+        {
+            return Ok(());
+        }
+        let aspect = info.width as f32 / info.height as f32;
+        if !aspect.is_finite() || aspect <= 0.0 {
+            return Ok(());
+        }
+        let target =
+            crate::paint::image_dest_rect(dest, (info.width as f32, info.height as f32), None)
+                .unwrap_or(dest);
+        if !target.is_positive() {
+            return Ok(());
+        }
+        let (elapsed_ms, speed, loop_playback) = playback;
+        let frame = elapsed_ms.map_or(info.start_frame, |ms| {
+            lottie::frame_at(info, ms, speed, loop_playback)
+        });
+        let ppp = painter.pixels_per_point();
+        let key = lottie::frame_cache_key(frame, target.width(), target.height(), ppp, opacity);
+        if let Some(cached) = cached_frame.as_ref().filter(|c| c.key == key) {
+            #[cfg(test)]
+            {
+                self.lottie_cache_hits += 1;
+            }
+            cached.paint(painter, target.min);
+        } else {
+            let rendered = lottie::render_composition_cached(
+                composition,
+                info,
+                target.size(),
+                key,
+                opacity,
+                ppp,
+            );
+            rendered.paint(painter, target.min);
+            *cached_frame = Some(rendered);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lottie_cache_hits(&self) -> u64 {
+        self.lottie_cache_hits
     }
 
     /// Parsed metadata for `src`, once the animation has been loaded.
@@ -992,6 +1081,49 @@ impl MediaCache {
             }
         }
         ended
+    }
+
+    /// Milliseconds until the next Lottie animation frame for any playing,
+    /// visible Lottie object on the current slide.
+    #[must_use]
+    pub fn next_lottie_wake_ms(&self, player: &Player<'_>) -> Option<u32> {
+        let state = player.state();
+        if !state.started || state.exited || state.player_paused || state.reviewing_from.is_some() {
+            return None;
+        }
+        let slide = player.current_slide()?;
+        let player_speed = f64::from(player.speed().max(0.25));
+        let mut best: Option<u32> = None;
+        for object in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
+        {
+            let ObjectKind::Lottie { src, speed, .. } = &object.kind else {
+                continue;
+            };
+            if !player.is_media_playing(&object.id) {
+                continue;
+            }
+            let Some((_, layer_id)) = slide.object(&object.id) else {
+                continue;
+            };
+            let visible =
+                layer_id.is_none_or(|lid| state.visible_layers.iter().any(|vl| vl == lid));
+            if !visible {
+                continue;
+            }
+            let frame_ms = match self.lottie_info(src) {
+                Some(info) => {
+                    let obj_speed = f64::from(coursecraft_course::clamp_lottie_speed(*speed));
+                    let effective_fps = (info.frame_rate * obj_speed * player_speed).max(0.01);
+                    (1000.0 / effective_fps).round().clamp(16.0, 250.0) as u32
+                }
+                None => 150,
+            };
+            best = Some(best.map_or(frame_ms, |cur| cur.min(frame_ms)));
+        }
+        best
     }
 
     /// Load a texture for a picture object drawn at `target_px` pixels.

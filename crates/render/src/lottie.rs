@@ -208,9 +208,153 @@ pub fn paint_composition(
     } else {
         1.0
     };
-    let mut sink = EpaintSink::new(painter.clone(), base, alpha, pixels_per_point);
+    let mut sink = EpaintSink::new(
+        SinkTarget::Painter(painter.clone()),
+        base,
+        alpha,
+        pixels_per_point,
+    );
     Renderer::new().append(composition, frame, Affine::IDENTITY, 1.0, &mut sink);
     !sink.warned
+}
+
+/// Cache key for a single tessellated Lottie frame rendered at origin `(0, 0)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LottieFrameKey {
+    /// Frame quantized to 1/1000th of a frame.
+    pub frame_milliframes: i64,
+    /// Target width in physical pixels.
+    pub width_px: u32,
+    /// Target height in physical pixels.
+    pub height_px: u32,
+    /// Bit representation of `pixels_per_point`.
+    pub pixels_per_point_bits: u32,
+    /// Quantized opacity byte (`0..=255`).
+    pub alpha_byte: u8,
+}
+
+/// Cached tessellated meshes for one Lottie frame at origin `(0, 0)`.
+#[derive(Clone)]
+pub struct CachedLottieFrame {
+    /// Key describing the frame, dimensions, DPI scale, and opacity.
+    pub key: LottieFrameKey,
+    /// Optional local clip rect (relative to `(0, 0)`) paired with each mesh.
+    pub shapes: Vec<(Option<Rect>, Mesh)>,
+    /// False when the triangle budget was exceeded and drawing stopped early.
+    pub within_budget: bool,
+}
+
+impl CachedLottieFrame {
+    /// Paint the cached meshes translated by `origin`.
+    pub fn paint(&self, painter: &Painter, origin: egui::Pos2) {
+        let offset = origin.to_vec2();
+        let base_clip = painter.clip_rect();
+        for (clip, mesh) in &self.shapes {
+            let mut translated = mesh.clone();
+            for v in &mut translated.vertices {
+                v.pos += offset;
+            }
+            if let Some(c) = clip {
+                let target_clip = base_clip.intersect(c.translate(offset));
+                painter
+                    .with_clip_rect(target_clip)
+                    .add(egui::Shape::mesh(translated));
+            } else {
+                painter.add(egui::Shape::mesh(translated));
+            }
+        }
+    }
+}
+
+/// Build a [`LottieFrameKey`] for a given frame, logical target size, DPI scale, and opacity.
+#[must_use]
+pub fn frame_cache_key(
+    frame: f64,
+    target_width: f32,
+    target_height: f32,
+    pixels_per_point: f32,
+    opacity: f32,
+) -> LottieFrameKey {
+    let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+        pixels_per_point
+    } else {
+        1.0
+    };
+    let alpha = if opacity.is_finite() {
+        opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    LottieFrameKey {
+        frame_milliframes: if frame.is_finite() {
+            (frame * 1000.0)
+                .round()
+                .clamp(i64::MIN as f64, i64::MAX as f64) as i64
+        } else {
+            0
+        },
+        width_px: (target_width.max(0.0) * ppp).round() as u32,
+        height_px: (target_height.max(0.0) * ppp).round() as u32,
+        pixels_per_point_bits: ppp.to_bits(),
+        alpha_byte: (alpha * 255.0).round() as u8,
+    }
+}
+
+/// Tessellate `composition` at `frame` into a [`CachedLottieFrame`] at origin `(0, 0)`.
+#[must_use]
+pub fn render_composition_cached(
+    composition: &Composition,
+    info: &LottieInfo,
+    target_size: egui::Vec2,
+    key: LottieFrameKey,
+    opacity: f32,
+    pixels_per_point: f32,
+) -> CachedLottieFrame {
+    let sx = target_size.x as f64 / info.width as f64;
+    let sy = target_size.y as f64 / info.height as f64;
+    if !(sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0) {
+        return CachedLottieFrame {
+            key,
+            shapes: Vec::new(),
+            within_budget: true,
+        };
+    }
+    let base = Affine::scale_non_uniform(sx, sy);
+    let alpha = if opacity.is_finite() {
+        opacity.clamp(0.0, 1.0) as f64
+    } else {
+        1.0
+    };
+    let mut sink = EpaintSink::new(
+        SinkTarget::Record {
+            clip: None,
+            shapes: Vec::new(),
+        },
+        base,
+        alpha,
+        pixels_per_point,
+    );
+    Renderer::new().append(
+        composition,
+        frame_from_key(key),
+        Affine::IDENTITY,
+        1.0,
+        &mut sink,
+    );
+    let within_budget = !sink.warned;
+    let shapes = match sink.target {
+        SinkTarget::Record { shapes, .. } => shapes,
+        SinkTarget::Painter(_) => Vec::new(),
+    };
+    CachedLottieFrame {
+        key,
+        shapes,
+        within_budget,
+    }
+}
+
+fn frame_from_key(key: LottieFrameKey) -> f64 {
+    key.frame_milliframes as f64 / 1000.0
 }
 
 /// Whether two bytes start a ZIP archive (a `.lottie` file).
@@ -492,13 +636,26 @@ pub(crate) struct Contour {
     pub(crate) closed: bool,
 }
 
+enum SinkTarget {
+    Painter(Painter),
+    Record {
+        clip: Option<Rect>,
+        shapes: Vec<(Option<Rect>, Mesh)>,
+    },
+}
+
 enum Frame {
-    Layer { painter: Painter, alpha: f32 },
-    Clip { painter: Painter },
+    Layer {
+        alpha: f32,
+    },
+    Clip {
+        painter: Option<Painter>,
+        clip: Option<Rect>,
+    },
 }
 
 struct EpaintSink<'a> {
-    painter: Painter,
+    target: SinkTarget,
     base: Affine,
     alpha: f32,
     stack: Vec<Frame>,
@@ -509,9 +666,9 @@ struct EpaintSink<'a> {
 }
 
 impl<'a> EpaintSink<'a> {
-    fn new(painter: Painter, base: Affine, alpha: f64, pixels_per_point: f32) -> Self {
+    fn new(target: SinkTarget, base: Affine, alpha: f64, pixels_per_point: f32) -> Self {
         Self {
-            painter,
+            target,
             base,
             alpha: alpha.clamp(0.0, 1.0) as f32,
             stack: Vec::new(),
@@ -537,7 +694,14 @@ impl<'a> EpaintSink<'a> {
             return;
         }
         self.triangles = self.triangles.saturating_add(triangles);
-        self.painter.add(egui::Shape::mesh(mesh));
+        match &mut self.target {
+            SinkTarget::Painter(painter) => {
+                painter.add(egui::Shape::mesh(mesh));
+            }
+            SinkTarget::Record { clip, shapes } => {
+                shapes.push((*clip, mesh));
+            }
+        }
     }
 
     fn fill(&mut self, contours: &[Contour], affine: Affine, brush: &peniko::Brush) {
@@ -630,10 +794,7 @@ impl RenderSink for EpaintSink<'_> {
         _transform: Affine,
         _shape: &impl kurbo::Shape,
     ) {
-        self.stack.push(Frame::Layer {
-            painter: self.painter.clone(),
-            alpha: self.alpha,
-        });
+        self.stack.push(Frame::Layer { alpha: self.alpha });
         let alpha = if alpha.is_finite() {
             alpha.clamp(0.0, 1.0)
         } else {
@@ -643,24 +804,50 @@ impl RenderSink for EpaintSink<'_> {
     }
 
     fn push_clip_layer(&mut self, transform: Affine, shape: &impl kurbo::Shape) {
-        self.stack.push(Frame::Clip {
-            painter: self.painter.clone(),
-        });
         let affine = self.base * transform;
-        let clip = shape_bbox(shape, affine).map_or_else(
-            || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
-            |rect| self.painter.clip_rect().intersect(rect),
-        );
-        self.painter = self.painter.with_clip_rect(clip);
+        let bbox = shape_bbox(shape, affine);
+        match &mut self.target {
+            SinkTarget::Painter(painter) => {
+                let clip = bbox.map_or_else(
+                    || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
+                    |rect| painter.clip_rect().intersect(rect),
+                );
+                let prev = std::mem::replace(painter, painter.with_clip_rect(clip));
+                self.stack.push(Frame::Clip {
+                    painter: Some(prev),
+                    clip: None,
+                });
+            }
+            SinkTarget::Record { clip, .. } => {
+                let new_clip = bbox.map_or_else(
+                    || Rect::from_min_max(pos2(0.0, 0.0), pos2(0.0, 0.0)),
+                    |rect| clip.map_or(rect, |cur| cur.intersect(rect)),
+                );
+                let prev_clip = *clip;
+                *clip = Some(new_clip);
+                self.stack.push(Frame::Clip {
+                    painter: None,
+                    clip: prev_clip,
+                });
+            }
+        }
     }
 
     fn pop_layer(&mut self) {
         match self.stack.pop() {
-            Some(Frame::Layer { painter, alpha }) => {
-                self.painter = painter;
+            Some(Frame::Layer { alpha }) => {
                 self.alpha = alpha;
             }
-            Some(Frame::Clip { painter }) => self.painter = painter,
+            Some(Frame::Clip { painter, clip }) => match &mut self.target {
+                SinkTarget::Painter(cur) => {
+                    if let Some(prev) = painter {
+                        *cur = prev;
+                    }
+                }
+                SinkTarget::Record { clip: cur, .. } => {
+                    *cur = clip;
+                }
+            },
             None => {}
         }
     }

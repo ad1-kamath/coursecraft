@@ -1147,6 +1147,30 @@ pub struct SeekInfo {
     pub seek_allowed: bool,
 }
 
+/// Host capabilities that govern how often [`Player::next_wake_ms_with`] wakes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WakeOptions {
+    /// True when the host paints video frames onto the canvas (desktop player /
+    /// editor preview); false when a DOM `<video>` paints itself.
+    pub video_painted_on_canvas: bool,
+    /// True when the host's `MediaDriver` schedules caption cue wakes itself;
+    /// false when `Player::next_wake_ms` should wake immediately for captioned audio.
+    pub captions_on: bool,
+    /// True when the host's `MediaCache` schedules Lottie frame-rate wakes itself;
+    /// false when `Player::next_wake_ms` should wake immediately for playing Lottie.
+    pub lottie_handles_own_wake: bool,
+}
+
+impl Default for WakeOptions {
+    fn default() -> Self {
+        Self {
+            video_painted_on_canvas: true,
+            captions_on: false,
+            lottie_handles_own_wake: false,
+        }
+    }
+}
+
 /// What `player_seek` and `seek_info` act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SeekTarget {
@@ -1158,7 +1182,7 @@ pub(crate) enum SeekTarget {
 /// Per-slide trigger metadata cached while the active slide is unchanged.
 #[derive(Default)]
 pub(crate) struct SlideCache<'c> {
-    pub(crate) has_intersection_trigger: bool,
+    pub(crate) watched_intersections: Vec<(&'c str, &'c str)>,
     pub(crate) pointer_trigger_objects: std::collections::HashSet<&'c str>,
     /// Built-ins a `variable_changes` trigger on this slide listens to, with the
     /// value last seen (`None` until the first look after entry).
@@ -1564,14 +1588,21 @@ impl<'c> Player<'c> {
     /// Wall-clock milliseconds until the next time-driven change (animation
     /// frame, object appearance/disappearance, cue point, `timeline_reaches`,
     /// `timeline_ends`, running timer, motion path, playing media, or seekbar
-    /// update).
+    /// update), preserving desktop semantics.
+    #[must_use]
+    pub fn next_wake_ms(&self) -> Option<u32> {
+        self.next_wake_ms_with(WakeOptions::default())
+    }
+
+    /// Wall-clock milliseconds until the next time-driven change, tailored to
+    /// host capabilities in `opts`.
     ///
     /// Returns `Some(0)` when smooth visual motion needs the next display
     /// frame immediately, `Some(ms)` (`ms >= 1`) when the host may sleep for
     /// `ms` milliseconds before waking, or `None` when nothing time-driven is
     /// pending and the host can stay idle until user input arrives.
     #[must_use]
-    pub fn next_wake_ms(&self) -> Option<u32> {
+    pub fn next_wake_ms_with(&self, opts: WakeOptions) -> Option<u32> {
         if !self.st.started
             || self.st.exited
             || self.st.player_paused
@@ -1626,12 +1657,27 @@ impl<'c> Player<'c> {
                 continue;
             }
             match &obj.kind {
-                ObjectKind::Lottie { .. } | ObjectKind::Video { .. } => return Some(0),
-                ObjectKind::Audio { captions, .. } => {
-                    if captions.is_some() {
+                ObjectKind::Lottie { .. } => {
+                    if !opts.lottie_handles_own_wake {
                         return Some(0);
                     }
-                    record_wall(50);
+                    record_wall(150);
+                }
+                ObjectKind::Video { .. } => {
+                    if opts.video_painted_on_canvas {
+                        return Some(0);
+                    }
+                    record_wall(150);
+                }
+                ObjectKind::Audio { captions, .. } => {
+                    if captions.is_some() {
+                        if !opts.captions_on {
+                            return Some(0);
+                        }
+                        record_wall(150);
+                    } else {
+                        record_wall(50);
+                    }
                 }
                 _ => {}
             }

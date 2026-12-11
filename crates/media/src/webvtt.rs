@@ -107,6 +107,15 @@ pub fn cue_text_at(cues: &[Cue], position_ms: u64) -> Option<String> {
     }
 }
 
+/// Smallest timestamp strictly after `position_ms` where a cue starts or ends.
+#[must_use]
+pub fn next_cue_change_ms(cues: &[Cue], position_ms: u64) -> Option<u64> {
+    cues.iter()
+        .flat_map(|cue| [cue.start_ms, cue.end_ms])
+        .filter(|&t| t > position_ms)
+        .min()
+}
+
 fn is_header(line: &str) -> bool {
     let line = line.trim_end();
     line == "WEBVTT" || line.starts_with("WEBVTT ") || line.starts_with("WEBVTT\t")

@@ -811,6 +811,60 @@ impl MediaDriver {
         chosen
     }
 
+    /// Milliseconds until the next caption cue boundary for any playing
+    /// captioned media object, scaled by `player.speed()`.
+    ///
+    /// Returns `None` when `captions_on` is `false` or no playing captioned
+    /// media has a loaded caption track with an upcoming cue change.
+    #[must_use]
+    pub fn next_caption_wake_ms(&self, player: &Player<'_>, captions_on: bool) -> Option<u32> {
+        if !captions_on {
+            return None;
+        }
+        let slide = player.current_slide()?;
+        let video_window = player.video_window_object();
+        let speed = f64::from(player.speed().max(0.25));
+        let mut best: Option<u32> = None;
+        for object in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
+        {
+            if video_window.is_some_and(|open| object.id != open) {
+                continue;
+            }
+            let path = match &object.kind {
+                ObjectKind::Audio {
+                    captions: Some(path),
+                    ..
+                }
+                | ObjectKind::Video {
+                    captions: Some(path),
+                    ..
+                } => path,
+                _ => continue,
+            };
+            if !player.is_media_playing(&object.id) {
+                continue;
+            }
+            let Some(position) = self.backend.position_ms(&object.id) else {
+                continue;
+            };
+            let Some(CaptionEntry::Ready(cues)) = self.captions.entries.get(path.as_str()) else {
+                continue;
+            };
+            let Some(next_ms) = coursecraft_media::next_cue_change_ms(cues, position) else {
+                continue;
+            };
+            let media_delta = next_ms.saturating_sub(position);
+            let wall_ms = ((media_delta as f64) / speed)
+                .ceil()
+                .clamp(1.0, f64::from(u32::MAX)) as u32;
+            best = Some(best.map_or(wall_ms, |cur| cur.min(wall_ms)));
+        }
+        best
+    }
+
     /// Newest decoded frame for a video object via the backend. Never blocks.
     #[must_use]
     pub fn video_frame(&self, object: &str) -> Option<Arc<coursecraft_playback::VideoFrame>> {

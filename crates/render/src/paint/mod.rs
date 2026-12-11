@@ -26,7 +26,7 @@ use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Stroke, StrokeKind, pos2,
 
 use crate::compose::{DrawItem, Hit, ResolvedFill, ResolvedOutline, ResolvedTextRun, Visual};
 use crate::layout::SlideTransform;
-use crate::media::{LottieView, MediaCache, MediaSource, MediaView};
+use crate::media::{MediaCache, MediaSource, MediaView};
 use crate::shape_geometry::shape_text_rect;
 
 use charts_tables::{draw_draw_card, draw_image_placeholder, draw_web_placeholder, paint_table};
@@ -2289,24 +2289,17 @@ fn paint_single_item(
             let mut failure: Option<String> = None;
             let mut drawn = false;
             if let Some((ref mut cache, source)) = media {
-                match cache.lottie_view(src, source) {
-                    LottieView::Ready { composition, info } => {
-                        let frame = item.media_time_ms.map_or(info.start_frame, |ms| {
-                            crate::lottie::frame_at(&info, ms, *speed, *loop_playback)
-                        });
-                        let alpha = if item.dimmed { DIM_FACTOR } else { 1.0 } * op;
-                        crate::lottie::paint_composition(
-                            &item_painter,
-                            screen_rect,
-                            composition,
-                            frame,
-                            alpha,
-                            painter.pixels_per_point(),
-                        );
-                        drawn = true;
-                    }
-                    LottieView::Pending => {}
-                    LottieView::Failed(message) => failure = Some(message.to_owned()),
+                let alpha = if item.dimmed { DIM_FACTOR } else { 1.0 } * op;
+                match cache.paint_lottie(
+                    &item_painter,
+                    screen_rect,
+                    src,
+                    source,
+                    (item.media_time_ms, *speed, *loop_playback),
+                    alpha,
+                ) {
+                    Ok(()) => drawn = true,
+                    Err(msg) => failure = msg,
                 }
             }
             if !drawn {

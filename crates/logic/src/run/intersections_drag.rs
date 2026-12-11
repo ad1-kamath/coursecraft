@@ -5,51 +5,33 @@ use crate::{Effect, Player};
 
 impl<'c> Player<'c> {
     pub(super) fn check_intersections(&mut self, q: &mut Queue) {
-        if !self.slide_cache.has_intersection_trigger {
+        if self.slide_cache.watched_intersections.is_empty() {
+            if !self.st.intersecting_pairs.is_empty() {
+                self.st.intersecting_pairs.clear();
+            }
             return;
         }
-        let Some(slide) = self.slide() else { return };
-        // Collect all object IDs on the current slide (base objects + visible layers)
-        let mut object_ids = Vec::new();
-        if !self.base_objects_hidden() {
-            for obj in &slide.objects {
-                object_ids.push(obj.id.clone());
-            }
-        }
-        for lid in &self.st.visible_layers {
-            if let Some(layer) = slide.layer(lid) {
-                for obj in &layer.objects {
-                    object_ids.push(obj.id.clone());
-                }
-            }
+        if self.slide().is_none() {
+            return;
         }
 
+        let mut bounds_cache: std::collections::HashMap<&str, Option<coursecraft_course::Rect>> =
+            std::collections::HashMap::with_capacity(
+                self.slide_cache.watched_intersections.len() * 2,
+            );
         let mut current_intersections = std::collections::BTreeSet::new();
-        let len = object_ids.len();
-        for i in 0..len {
-            for j in (i + 1)..len {
-                let id_a = match object_ids.get(i) {
-                    Some(id) => id,
-                    None => continue,
-                };
-                let id_b = match object_ids.get(j) {
-                    Some(id) => id,
-                    None => continue,
-                };
-                let (pair_a, pair_b) = if id_a < id_b {
-                    (id_a.clone(), id_b.clone())
-                } else {
-                    (id_b.clone(), id_a.clone())
-                };
-
-                let bounds_a = self.object_current_bounds(&pair_a);
-                let bounds_b = self.object_current_bounds(&pair_b);
-                if let (Some(a), Some(b)) = (bounds_a, bounds_b) {
-                    let overlaps =
-                        a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-                    if overlaps {
-                        current_intersections.insert((pair_a, pair_b));
-                    }
+        for &(id_a, id_b) in &self.slide_cache.watched_intersections {
+            let bounds_a = *bounds_cache
+                .entry(id_a)
+                .or_insert_with(|| self.object_current_bounds(id_a));
+            let bounds_b = *bounds_cache
+                .entry(id_b)
+                .or_insert_with(|| self.object_current_bounds(id_b));
+            if let (Some(a), Some(b)) = (bounds_a, bounds_b) {
+                let overlaps =
+                    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+                if overlaps {
+                    current_intersections.insert((id_a.to_owned(), id_b.to_owned()));
                 }
             }
         }

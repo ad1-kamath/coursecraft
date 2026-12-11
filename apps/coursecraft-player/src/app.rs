@@ -1721,7 +1721,25 @@ impl Playing {
         let mut wake: Option<u32> = if playing.frame.awaiting_start || playing.ended {
             None
         } else {
-            playing.player.next_wake_ms()
+            let opts = coursecraft_logic::WakeOptions {
+                video_painted_on_canvas: !cfg!(target_arch = "wasm32"),
+                captions_on: true,
+                lottie_handles_own_wake: true,
+            };
+            let min_opt = |a: Option<u32>, b: Option<u32>| match (a, b) {
+                (Some(x), Some(y)) => Some(x.min(y)),
+                (x, None) => x,
+                (None, y) => y,
+            };
+            let mut w = playing.player.next_wake_ms_with(opts);
+            w = min_opt(
+                w,
+                playing
+                    .media
+                    .next_caption_wake_ms(&playing.player, playing.frame.captions_on),
+            );
+            w = min_opt(w, playing.media_cache.next_lottie_wake_ms(&playing.player));
+            w
         };
         if post_paint_dispatched
             || playing.view.transition_active()

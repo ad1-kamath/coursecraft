@@ -234,7 +234,7 @@ impl<'c> Player<'c> {
             self.slide_cache = crate::SlideCache::default();
             return;
         };
-        let mut has_intersection_trigger = false;
+        let mut watched_intersections: Vec<(&'c str, &'c str)> = Vec::new();
         let mut pointer_trigger_objects = std::collections::HashSet::new();
         for t in slide
             .triggers
@@ -245,8 +245,15 @@ impl<'c> Player<'c> {
                 continue;
             }
             match &t.when {
-                Event::ObjectsIntersect { .. } | Event::ObjectsStopIntersecting { .. } => {
-                    has_intersection_trigger = true;
+                Event::ObjectsIntersect { a, b } | Event::ObjectsStopIntersecting { a, b } => {
+                    if a != b {
+                        let pair = if a < b {
+                            (a.as_str(), b.as_str())
+                        } else {
+                            (b.as_str(), a.as_str())
+                        };
+                        watched_intersections.push(pair);
+                    }
                 }
                 Event::Click { object }
                 | Event::HoverStart { object }
@@ -256,6 +263,8 @@ impl<'c> Player<'c> {
                 _ => {}
             }
         }
+        watched_intersections.sort_unstable();
+        watched_intersections.dedup();
         let mut builtins: Vec<(coursecraft_course::Builtin, Option<Value>)> = Vec::new();
         for t in slide
             .triggers
@@ -272,7 +281,7 @@ impl<'c> Player<'c> {
         }
         let scene = self.play_scene_of(self.st.slide);
         self.slide_cache = crate::SlideCache {
-            has_intersection_trigger,
+            watched_intersections,
             pointer_trigger_objects,
             builtins,
             scene,

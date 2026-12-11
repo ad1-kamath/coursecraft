@@ -12585,3 +12585,143 @@ fn gradient_background_draws_under_master_objects() {
     let authoring = compose_authoring(&coloured, slide, None);
     assert_eq!(authoring.len(), 2);
 }
+
+#[test]
+fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
+    use crate::media::{MediaCache, MediaFetch, MediaSource};
+    use coursecraft_playback::NullBackend;
+
+    struct MemSource(std::collections::HashMap<&'static str, Vec<u8>>);
+    impl MediaSource for MemSource {
+        fn get(&self, src: &str) -> MediaFetch {
+            match self.0.get(src) {
+                Some(bytes) => MediaFetch::Ready(std::sync::Arc::from(bytes.as_slice())),
+                None => MediaFetch::Missing,
+            }
+        }
+    }
+
+    let lottie_24fps = br#"{"v":"5.5.7","fr":24,"ip":0,"op":48,"w":100,"h":100,"nm":"Anim","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"Rect","sr":1,"ks":{"a":{"a":0,"k":[0,0]},"p":{"a":0,"k":[50,50]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}},"ao":0,"shapes":[{"ty":"gr","it":[{"ty":"rc","d":1,"s":{"a":0,"k":[40,40]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":0}},{"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100},"r":1},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}}]}],"ip":0,"op":48,"st":0,"bm":0}]}"#;
+    let vtt = b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n";
+
+    let mut files = std::collections::HashMap::new();
+    files.insert("anim.json", lottie_24fps.to_vec());
+    files.insert("voice.vtt", vtt.to_vec());
+    files.insert("voice.mp3", vec![1, 2, 3]);
+    let source = MemSource(files);
+
+    let course = Course::from_json(
+        r#"{
+          "schema_version": 1,
+          "id": "m90-render-wake",
+          "title": "Render Wake",
+          "slide_size": { "w": 960, "h": 540 },
+          "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+              "id": "s1",
+              "title": "Slide",
+              "duration_ms": 10000,
+              "objects": [
+                {
+                  "id": "aud1",
+                  "kind": { "type": "audio", "src": "voice.mp3", "autoplay": true, "captions": "voice.vtt" },
+                  "frame": { "x": 10, "y": 10, "w": 40, "h": 40 }
+                },
+                {
+                  "id": "lot1",
+                  "kind": { "type": "lottie", "src": "anim.json", "autoplay": true },
+                  "frame": { "x": 60, "y": 10, "w": 100, "h": 100 }
+                }
+              ]
+            }]
+          }]
+        }"#,
+    )
+    .expect("course");
+
+    let mut player = Player::new(&course).expect("player");
+    let start_effects = player.handle(&Input::Start);
+
+    // Load Lottie into MediaCache and verify frame-rate wake (24 fps -> 42 ms).
+    let mut cache = MediaCache::new();
+    let _ = cache.lottie_view("anim.json", &source);
+    assert_eq!(cache.next_lottie_wake_ms(&player), Some(42));
+
+    // Load captions into MediaDriver via caption_frame and verify wake at cue boundary.
+    let backend = NullBackend::new();
+    let mut driver = crate::MediaDriver::new().with_backend(Box::new(backend.clone()));
+    driver.apply(&player, &start_effects, Some(&source));
+    backend.set_position_ms("aud1", 1500);
+    let view = SlideView::new();
+    let cf = driver.caption_frame(&player, Some(&source), &view);
+    assert!(cf.is_some());
+    assert_eq!(driver.next_caption_wake_ms(&player, false), None);
+    assert_eq!(driver.next_caption_wake_ms(&player, true), Some(1500));
+
+    // Before first cue at position 400 -> 600 ms until 1000 ms cue start.
+    backend.set_position_ms("aud1", 400);
+    assert_eq!(driver.next_caption_wake_ms(&player, true), Some(600));
+}
+
+#[test]
+fn m90_t2_lottie_mesh_cache_reuses_unchanged_frame() {
+    use crate::media::{MediaCache, MediaFetch, MediaSource};
+    struct MemSource(Vec<u8>);
+    impl MediaSource for MemSource {
+        fn get(&self, src: &str) -> MediaFetch {
+            if src == "anim.json" {
+                MediaFetch::Ready(std::sync::Arc::from(self.0.as_slice()))
+            } else {
+                MediaFetch::Missing
+            }
+        }
+    }
+
+    let lottie = br#"{"v":"5.5.7","fr":30,"ip":0,"op":30,"w":100,"h":100,"nm":"Rect","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"Rect","sr":1,"ks":{"a":{"a":0,"k":[0,0]},"p":{"a":0,"k":[50,50]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}},"ao":0,"shapes":[{"ty":"gr","it":[{"ty":"rc","d":1,"s":{"a":0,"k":[40,40]},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":0}},{"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100},"r":1},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}}]}],"ip":0,"op":30,"st":0,"bm":0}]}"#;
+    let source = MemSource(lottie.to_vec());
+    let mut cache = MediaCache::new();
+    let ctx = text_layout_context();
+
+    let paint_once = |cache: &mut MediaCache, rect: Rect, elapsed_ms: u64| -> Vec<egui::Shape> {
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let layer_id = egui::LayerId::new(egui::Order::Background, egui::Id::unique("lottie"));
+            let painter = ui.ctx().layer_painter(layer_id);
+            let res = cache.paint_lottie(
+                &painter,
+                rect,
+                "anim.json",
+                &source,
+                (Some(elapsed_ms), 1.0, true),
+                1.0,
+            );
+            assert!(res.is_ok());
+        });
+        output
+            .shapes
+            .into_iter()
+            .map(|cs| cs.shape)
+            .collect::<Vec<_>>()
+    };
+
+    let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(100.0, 100.0));
+    let first = paint_once(&mut cache, rect, 0);
+    assert_eq!(cache.lottie_cache_hits(), 0);
+    assert!(!first.is_empty());
+
+    // Same frame, same rect -> cache hit and identical shapes!
+    let second = paint_once(&mut cache, rect, 0);
+    assert_eq!(cache.lottie_cache_hits(), 1);
+    assert_eq!(first.len(), second.len());
+
+    // Translated rect, same frame -> still cache hit!
+    let moved_rect = Rect::from_min_size(pos2(50.0, 60.0), vec2(100.0, 100.0));
+    let moved = paint_once(&mut cache, moved_rect, 0);
+    assert_eq!(cache.lottie_cache_hits(), 2);
+    assert_eq!(first.len(), moved.len());
+
+    // Different frame -> cache miss (hits stays 2).
+    let _next_frame = paint_once(&mut cache, rect, 500);
+    assert_eq!(cache.lottie_cache_hits(), 2);
+}

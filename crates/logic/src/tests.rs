@@ -19875,3 +19875,244 @@ fn m90_t1_bench_intersection_50_objects() {
     assert_eq!(player.variable("hits"), Some(&Value::Number(1.0)));
     println!("m90-bench intersection_50_objects: {ms:.2} ms ({ticks_per_sec:.0} ticks/s)");
 }
+
+#[test]
+fn m90_t2_intersection_50_objects_matches_events_and_order() {
+    let mut objects = Vec::with_capacity(50);
+    // obj-0 and obj-1 overlap at start; obj-0 moves away over 200 ms.
+    objects.push(serde_json::json!({
+        "id": "obj-0",
+        "name": "Mover",
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+        "frame": { "x": 100.0, "y": 100.0, "w": 80.0, "h": 80.0 },
+        "timing": { "start_ms": 0 },
+        "motion_paths": [{
+            "id": "mp-0",
+            "points": [{ "x": 0.0, "y": 0.0 }, { "x": 200.0, "y": 0.0 }],
+            "duration_ms": 100,
+            "start_ms": 100
+        }]
+    }));
+    objects.push(serde_json::json!({
+        "id": "obj-1",
+        "name": "Target 1",
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+        "frame": { "x": 100.0, "y": 100.0, "w": 80.0, "h": 80.0 },
+        "timing": { "start_ms": 0 }
+    }));
+    objects.push(serde_json::json!({
+        "id": "obj-2",
+        "name": "Target 2",
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+        "frame": { "x": 500.0, "y": 100.0, "w": 80.0, "h": 80.0 },
+        "timing": { "start_ms": 0 }
+    }));
+    // 47 overlapping unwatched objects at (10, 10).
+    for i in 3..50usize {
+        objects.push(serde_json::json!({
+            "id": format!("obj-{i}"),
+            "name": format!("Unwatched {i}"),
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#999999" },
+            "frame": { "x": 10.0, "y": 10.0, "w": 80.0, "h": 80.0 },
+            "timing": { "start_ms": 0 }
+        }));
+    }
+
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "m90-t2-intersect",
+            "title": "M90 T2 Intersection",
+            "slide_size": { "w": 1280, "h": 720 },
+            "variables": [
+                { "name": "hits_01", "value": 0 },
+                { "name": "stops_01", "value": 0 },
+                { "name": "hits_2l", "value": 0 },
+                { "name": "stops_2l", "value": 0 }
+            ],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "50 Objects",
+                    "duration_ms": 2000,
+                    "objects": objects,
+                    "layers": [{
+                        "id": "lyr1",
+                        "name": "Overlay",
+                        "objects": [{
+                            "id": "layer-obj",
+                            "name": "Layer Obj",
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#10B981" },
+                            "frame": { "x": 500.0, "y": 100.0, "w": 80.0, "h": 80.0 },
+                            "timing": { "start_ms": 0 }
+                        }],
+                        "triggers": []
+                    }],
+                    "triggers": [
+                        {
+                            "when": { "event": "objects_intersect", "a": "obj-1", "b": "obj-0" },
+                            "action": { "action": "set_variable", "variable": "hits_01", "op": "add", "value": 1 }
+                        },
+                        {
+                            "when": { "event": "objects_stop_intersecting", "a": "obj-0", "b": "obj-1" },
+                            "action": { "action": "set_variable", "variable": "stops_01", "op": "add", "value": 1 }
+                        },
+                        {
+                            "when": { "event": "objects_intersect", "a": "obj-2", "b": "layer-obj" },
+                            "action": { "action": "set_variable", "variable": "hits_2l", "op": "add", "value": 1 }
+                        },
+                        {
+                            "when": { "event": "objects_stop_intersecting", "a": "layer-obj", "b": "obj-2" },
+                            "action": { "action": "set_variable", "variable": "stops_2l", "op": "add", "value": 1 }
+                        },
+                        {
+                            "when": { "event": "timeline_reaches", "ms": 50 },
+                            "action": { "action": "show_layer", "layer": "lyr1" }
+                        },
+                        {
+                            "when": { "event": "timeline_reaches", "ms": 150 },
+                            "action": { "action": "hide_layer", "layer": "lyr1" }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    // At t=0, only ("obj-0", "obj-1") intersects; the 47 unwatched overlapping objects are ignored.
+    assert_eq!(
+        player
+            .state()
+            .intersecting_pairs
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>(),
+        vec![("obj-0".to_string(), "obj-1".to_string())]
+    );
+    assert_eq!(player.variable("hits_01"), Some(&Value::Number(1.0)));
+    assert_eq!(player.variable("hits_2l"), Some(&Value::Number(0.0)));
+
+    // Tick past 50 ms so lyr1 shows and ("layer-obj", "obj-2") intersects.
+    for _ in 0..4 {
+        player.handle(&Input::Tick { ms: 16 });
+    }
+    assert!(
+        player
+            .state()
+            .intersecting_pairs
+            .contains(&("layer-obj".to_string(), "obj-2".to_string()))
+    );
+    assert_eq!(player.variable("hits_01"), Some(&Value::Number(1.0)));
+    assert_eq!(player.variable("hits_2l"), Some(&Value::Number(1.0)));
+    assert_eq!(player.variable("stops_2l"), Some(&Value::Number(0.0)));
+    assert_eq!(player.variable("stops_01"), Some(&Value::Number(0.0)));
+
+    // Tick past 200 ms so lyr1 hides and obj-0 separates from obj-1.
+    for _ in 0..10 {
+        player.handle(&Input::Tick { ms: 16 });
+    }
+    assert!(player.state().intersecting_pairs.is_empty());
+    assert_eq!(player.variable("stops_2l"), Some(&Value::Number(1.0)));
+    assert_eq!(player.variable("stops_01"), Some(&Value::Number(1.0)));
+}
+
+#[test]
+fn m90_t2_wake_cadence_web_video_captions_and_lottie() {
+    let mut c = Course::from_json(
+        r#"{
+          "schema_version": 1,
+          "id": "m90-wake-cadence",
+          "title": "Wake Cadence",
+          "slide_size": { "w": 960, "h": 540 },
+          "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+              "id": "s1",
+              "title": "Slide 1",
+              "duration_ms": 10000,
+              "objects": [
+                {
+                  "id": "aud-cc",
+                  "kind": { "type": "audio", "src": "voice.mp3", "autoplay": false, "captions": "voice.vtt" },
+                  "frame": { "x": 10.0, "y": 10.0, "w": 48.0, "h": 48.0 }
+                },
+                {
+                  "id": "vid1",
+                  "kind": { "type": "video", "src": "clip.mp4", "autoplay": false },
+                  "frame": { "x": 80.0, "y": 10.0, "w": 200.0, "h": 120.0 }
+                },
+                {
+                  "id": "lot1",
+                  "kind": { "type": "lottie", "src": "anim.json", "autoplay": false },
+                  "frame": { "x": 300.0, "y": 10.0, "w": 120.0, "h": 120.0 }
+                }
+              ],
+              "triggers": [
+                {
+                  "when": { "event": "click", "object": "aud-cc" },
+                  "action": { "action": "play_media", "object": "aud-cc" }
+                },
+                {
+                  "when": { "event": "click", "object": "vid1" },
+                  "action": { "action": "play_media", "object": "vid1" }
+                },
+                {
+                  "when": { "event": "click", "object": "lot1" },
+                  "action": { "action": "play_media", "object": "lot1" }
+                }
+              ]
+            }]
+          }]
+        }"#,
+    )
+    .expect("valid course");
+    c.player.show_seekbar = false;
+
+    let mut p = Player::new(&c).expect("player");
+    p.handle(&Input::Start);
+    p.handle(&Input::Tick { ms: 10_000 });
+    assert_eq!(p.next_wake_ms(), None);
+
+    // Web video wakes at 100-250 ms; desktop preview still wakes immediately (0 ms).
+    p.handle(&click("vid1"));
+    let web_opts = crate::WakeOptions {
+        video_painted_on_canvas: false,
+        captions_on: true,
+        lottie_handles_own_wake: true,
+    };
+    let desktop_opts = crate::WakeOptions {
+        video_painted_on_canvas: true,
+        captions_on: true,
+        lottie_handles_own_wake: true,
+    };
+    let web_wake = p.next_wake_ms_with(web_opts).expect("web video wake");
+    assert!((100..=250).contains(&web_wake), "got {web_wake}");
+    assert_eq!(p.next_wake_ms_with(desktop_opts), Some(0));
+    p.handle(&Input::MediaEnded {
+        object: "vid1".into(),
+    });
+
+    // Captioned audio: when MediaDriver handles captions, logic does not wake at 0.
+    p.handle(&click("aud-cc"));
+    assert_eq!(p.next_wake_ms_with(web_opts), Some(150));
+    assert_eq!(p.next_wake_ms(), Some(0));
+    p.handle(&Input::MediaEnded {
+        object: "aud-cc".into(),
+    });
+
+    // Lottie: when MediaCache handles its own wake, logic does not wake at 0.
+    p.handle(&click("lot1"));
+    assert_eq!(p.next_wake_ms_with(web_opts), Some(150));
+    assert_eq!(p.next_wake_ms(), Some(0));
+    p.handle(&Input::MediaEnded {
+        object: "lot1".into(),
+    });
+    assert_eq!(p.next_wake_ms_with(web_opts), None);
+}
