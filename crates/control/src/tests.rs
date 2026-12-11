@@ -1112,3 +1112,49 @@ fn m90_t1_bench_large_project_open_save() {
 
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+#[test]
+fn m90_t3_headless_save_reuses_arc_media_without_copy() {
+    use coursecraft_render::{MediaFetch, MediaSource};
+
+    let course_json = r#"{"schema_version":1,"id":"arc-save","title":"Arc Save","scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"s-0","title":"Slide 0","duration_ms":1000,"objects":[{"id":"img-0","name":"Image","kind":{"type":"image","src":"pic.png"},"frame":{"x":0,"y":0,"w":100,"h":100}}]}]}]}"#;
+    let course = coursecraft_course::Course::from_json(course_json).expect("course parses");
+    let mut host = HeadlessHost::new(Session::new(course), None);
+    let payload = vec![0xAB_u8; 4096];
+    host.media_source
+        .set_in_memory(&[("pic.png".to_string(), payload.clone())]);
+
+    let source_arc = match host.media_source.get("pic.png") {
+        MediaFetch::Ready(bytes) => bytes,
+        other => panic!("expected Ready, got {other:?}"),
+    };
+
+    let collected = host
+        .collect_media_for_save()
+        .expect("collect_media_for_save succeeds");
+    assert_eq!(collected.len(), 1);
+    assert_eq!(collected[0].0, "pic.png");
+    assert!(
+        std::sync::Arc::ptr_eq(&source_arc, &collected[0].1),
+        "collect_media_for_save must reuse the Arc<[u8]> without copying"
+    );
+
+    let scratch = scratch_dir("m90-t3-arc-save");
+    let ccraft_path = scratch.join("out.ccraft");
+    host.save(Some(&ccraft_path))
+        .expect(".ccraft save succeeds");
+    let reopened =
+        coursecraft_format::open_ccraft_file(&ccraft_path).expect(".ccraft reopen succeeds");
+    assert_eq!(
+        reopened.media,
+        vec![("pic.png".to_string(), payload.clone())]
+    );
+
+    let folder_path = scratch.join("out.ccraft-folder");
+    host.save(Some(&folder_path)).expect("folder save succeeds");
+    let folder_bytes =
+        std::fs::read(folder_path.join("media/pic.png")).expect("folder media written");
+    assert_eq!(folder_bytes, payload);
+
+    let _ = std::fs::remove_dir_all(&scratch);
+}

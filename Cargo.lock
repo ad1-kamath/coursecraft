@@ -1225,7 +1225,6 @@ dependencies = [
  "coursecraft-playback",
  "coursecraft-render",
  "coursecraft-video",
- "log",
  "quick-xml 0.41.0",
  "tempfile",
  "thiserror 2.0.21",

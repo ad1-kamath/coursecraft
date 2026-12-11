@@ -491,4 +491,10 @@ mod tests {
             Err(KokoroError::Cancelled)
         );
     }
+
+    #[test]
+    fn m90_t3_kokoro_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Kokoro>();
+    }
 }

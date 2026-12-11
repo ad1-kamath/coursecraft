@@ -132,6 +132,7 @@ impl Runtime {
         if self.job.is_some() {
             return Err("Wait for the download to stop first.".to_string());
         }
+        crate::kokoro_speech::evict_cached_model();
         match &self.paths {
             Some(paths) => dl::remove(paths),
             None => Ok(()),

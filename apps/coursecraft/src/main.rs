@@ -866,7 +866,7 @@ impl EditorApp {
             self.poll_system_fonts(ui.ctx());
             self.poll_system_voices();
             #[cfg(not(target_arch = "wasm32"))]
-            self.poll_kokoro();
+            self.poll_kokoro(ui.ctx());
             self.updates.tick(ui.ctx());
 
             // 3. System theme synchronization

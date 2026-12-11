@@ -1,16 +1,89 @@
 //! Narration with the downloaded Kokoro voice (desktop only).
 //!
 //! Runs on a worker thread started by [`crate::ai::AiClient::begin_kokoro_speech`].
-//! The model is loaded for each narration and dropped afterwards, so the
-//! roughly 650 MB it needs while loading is not held while the author edits.
+//! The loaded model is kept warm in memory and evicted after 5 minutes of idle
+//! time (or immediately when the model files are removed).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, TryLockError};
+use std::time::{Duration, Instant};
 
 use coursecraft_kokoro::{Kokoro, KokoroError, SAMPLE_RATE, encode_wav};
 
 /// The text limit, the same one the other narration sources use.
 const MAX_TEXT_CHARS: usize = coursecraft_ai::MAX_SPEECH_CHARS;
+
+/// How long an idle Kokoro model stays warm in memory before eviction.
+const IDLE_TTL: Duration = Duration::from_secs(300);
+
+struct WarmEntry<T> {
+    dir: PathBuf,
+    value: Arc<T>,
+    last_used: Instant,
+}
+
+struct WarmCache<T>(Option<WarmEntry<T>>);
+
+impl<T> WarmCache<T> {
+    const fn new() -> Self {
+        Self(None)
+    }
+
+    fn get(&mut self, dir: &Path, now: Instant) -> Option<Arc<T>> {
+        let entry = self.0.as_mut()?;
+        if entry.dir == dir {
+            entry.last_used = now;
+            Some(Arc::clone(&entry.value))
+        } else {
+            None
+        }
+    }
+
+    fn put(&mut self, dir: PathBuf, value: Arc<T>, now: Instant) {
+        self.0 = Some(WarmEntry {
+            dir,
+            value,
+            last_used: now,
+        });
+    }
+
+    fn evict_if_idle(&mut self, now: Instant, ttl: Duration) -> Option<Duration> {
+        let entry = self.0.as_ref()?;
+        let elapsed = now.saturating_duration_since(entry.last_used);
+        if elapsed >= ttl {
+            self.0 = None;
+            None
+        } else {
+            Some(ttl.saturating_sub(elapsed))
+        }
+    }
+
+    fn evict(&mut self) {
+        self.0 = None;
+    }
+}
+
+static KOKORO_CACHE: Mutex<WarmCache<Kokoro>> = Mutex::new(WarmCache::new());
+
+/// Evict the cached Kokoro model if it has been idle for [`IDLE_TTL`].
+///
+/// Uses `try_lock` so the UI thread never blocks while a worker is updating
+/// the cache. Returns `Some(remaining)` if a model is still warm so the caller
+/// can schedule a delayed wake.
+pub fn evict_if_idle(now: Instant) -> Option<Duration> {
+    match KOKORO_CACHE.try_lock() {
+        Ok(mut cache) => cache.evict_if_idle(now, IDLE_TTL),
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle(now, IDLE_TTL),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+/// Drop any cached Kokoro model immediately.
+pub fn evict_cached_model() {
+    let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+    cache.evict();
+}
 
 /// Make a WAV file (16-bit, 24 kHz, mono) from text.
 ///
@@ -33,8 +106,19 @@ pub fn synthesize_wav(
         return Err("Shorten the text to fit the character limit".to_string());
     }
     let run = || -> Result<Vec<u8>, KokoroError> {
-        let kokoro = Kokoro::load(model_dir)?;
+        let cached = {
+            let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+            cache.get(model_dir, Instant::now())
+        };
+        let kokoro = match cached {
+            Some(model) => model,
+            None => Arc::new(Kokoro::load(model_dir)?),
+        };
         let samples = kokoro.synthesize_with_progress(text, voice, speed, cancel, progress)?;
+        {
+            let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+            cache.put(model_dir.to_path_buf(), kokoro, Instant::now());
+        }
         Ok(encode_wav(&samples, SAMPLE_RATE))
     };
     // The engine already turns panics into errors; this is the second net, so a
@@ -62,5 +146,46 @@ mod tests {
         assert!(synthesize_wav(dir, &long, "af_heart", 1.0, &never, &mut ignore).is_err());
         let err = synthesize_wav(dir, "Hello", "af_heart", 1.0, &never, &mut ignore).unwrap_err();
         assert!(err.contains("voice files"), "{err}");
+    }
+
+    #[test]
+    fn m90_t3_kokoro_cache_reuses_and_evicts_on_idle_dir_change_and_remove() {
+        let mut cache: WarmCache<u32> = WarmCache::new();
+        let t0 = Instant::now();
+        let dir_a = PathBuf::from("/models/a");
+        let dir_b = PathBuf::from("/models/b");
+        let ttl = Duration::from_secs(300);
+
+        let val_a = Arc::new(1_u32);
+        cache.put(dir_a.clone(), Arc::clone(&val_a), t0);
+
+        // Same-dir hit reuses the Arc and refreshes last_used.
+        let t1 = t0 + Duration::from_secs(100);
+        let hit = cache.get(&dir_a, t1).expect("same dir hits");
+        assert!(Arc::ptr_eq(&hit, &val_a));
+
+        // Not expired before TTL relative to t1.
+        let t2 = t1 + Duration::from_secs(250);
+        assert_eq!(cache.evict_if_idle(t2, ttl), Some(Duration::from_secs(50)));
+        assert!(cache.get(&dir_a, t2).is_some());
+
+        // Different-dir miss, then replacement.
+        assert!(cache.get(&dir_b, t2).is_none());
+        let val_b = Arc::new(2_u32);
+        cache.put(dir_b.clone(), Arc::clone(&val_b), t2);
+        assert!(cache.get(&dir_a, t2).is_none());
+        assert!(Arc::ptr_eq(&cache.get(&dir_b, t2).unwrap(), &val_b));
+
+        // Idle TTL expiry drops the entry.
+        let t3 = t2 + Duration::from_secs(300);
+        assert_eq!(cache.evict_if_idle(t3, ttl), None);
+        assert!(cache.get(&dir_b, t3).is_none());
+
+        // Explicit evict drops immediately.
+        cache.put(dir_a.clone(), val_a, t3);
+        assert!(cache.get(&dir_a, t3).is_some());
+        cache.evict();
+        assert!(cache.get(&dir_a, t3).is_none());
+        assert_eq!(cache.evict_if_idle(t3, ttl), None);
     }
 }

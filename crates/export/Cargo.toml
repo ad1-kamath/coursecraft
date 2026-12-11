@@ -13,7 +13,6 @@ coursecraft-render.workspace = true
 coursecraft-media.workspace = true
 coursecraft-playback.workspace = true
 thiserror.workspace = true
-log.workspace = true
 zip.workspace = true
 
 [dev-dependencies]

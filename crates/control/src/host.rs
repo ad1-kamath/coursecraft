@@ -213,6 +213,9 @@ pub trait ControlHost {
     }
 }
 
+/// Shared in-memory media entries (`(key, bytes)`), cloned without copying bytes.
+type ArcMediaEntries = Vec<(String, std::sync::Arc<[u8]>)>;
+
 /// Synchronous media source for headless sessions.
 ///
 /// Resolves assets from in-memory packages (e.g. `.ccraft`) or disk `<course_dir>/media/<src>`.
@@ -272,6 +275,27 @@ impl HeadlessMediaSource {
             .collect();
         items.sort_by(|a, b| a.0.cmp(&b.0));
         items
+    }
+
+    /// The in-memory entries whose name starts with `prefix`, sorted by name, sharing `Arc<[u8]>`.
+    fn in_memory_arc_with_prefix(&self, prefix: &str) -> ArcMediaEntries {
+        let map = self.in_memory.lock().unwrap_or_else(|p| p.into_inner());
+        let mut items: ArcMediaEntries = map
+            .iter()
+            .filter(|(k, _)| k.starts_with(prefix))
+            .map(|(k, v)| (k.clone(), std::sync::Arc::clone(v)))
+            .collect();
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+        items
+    }
+
+    /// Add `Arc<[u8]>` entries that are not already in memory; existing entries stay.
+    fn merge_in_memory_arc(&self, media: &[(String, std::sync::Arc<[u8]>)]) {
+        let mut map = self.in_memory.lock().unwrap_or_else(|p| p.into_inner());
+        for (name, bytes) in media {
+            map.entry(name.clone())
+                .or_insert_with(|| std::sync::Arc::clone(bytes));
+        }
     }
 
     /// Update the current course path.
@@ -365,11 +389,11 @@ impl HeadlessHost {
 
     /// The media a save writes: only what the course references, taken from
     /// memory first and then from the media folder on disk.
-    fn collect_media_for_save(&self) -> Result<Vec<(String, Vec<u8>)>, HostError> {
+    pub(crate) fn collect_media_for_save(&self) -> Result<ArcMediaEntries, HostError> {
         use coursecraft_render::{MediaFetch, MediaSource};
 
         let (files, web_prefixes) = coursecraft_course::referenced_media_keys(&self.session.course);
-        let mut media: Vec<(String, Vec<u8>)> = Vec::new();
+        let mut media: ArcMediaEntries = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
 
         // An open font's licence is kept with its faces when the media hold it.
@@ -378,7 +402,7 @@ impl HeadlessHost {
             if let MediaFetch::Ready(bytes) = self.media_source.get(&key)
                 && seen.insert(key.clone())
             {
-                media.push((key, bytes.to_vec()));
+                media.push((key, bytes));
             }
         }
 
@@ -389,7 +413,7 @@ impl HeadlessHost {
         for prefix in web_prefixes {
             // A web folder: every file under `media/<folder>/` goes with it,
             // from memory (a `.ccraft` archive has no folder on disk) and disk.
-            for (name, bytes) in self.media_source.in_memory_with_prefix(&prefix) {
+            for (name, bytes) in self.media_source.in_memory_arc_with_prefix(&prefix) {
                 if seen.insert(name.clone()) {
                     media.push((name, bytes));
                 }
@@ -407,7 +431,7 @@ impl HeadlessHost {
             .map_err(|e| HostError::Io(format!("web folder {folder}: {e}")))?;
             for (name, bytes) in files {
                 if seen.insert(name.clone()) {
-                    media.push((name, bytes));
+                    media.push((name, std::sync::Arc::<[u8]>::from(bytes)));
                 }
             }
         }
@@ -588,7 +612,7 @@ impl ControlHost for HeadlessHost {
                     }
                 },
             )?;
-            self.media_source.merge_in_memory(&media);
+            self.media_source.merge_in_memory_arc(&media);
         } else {
             let is_dir = target.is_dir()
                 || target
@@ -613,7 +637,7 @@ impl ControlHost for HeadlessHost {
                 .map_err(|e| HostError::Engine(format!("save failed: {e}")));
                 self.folder = Some((target.clone(), record));
                 saved?;
-                self.media_source.merge_in_memory(&media);
+                self.media_source.merge_in_memory_arc(&media);
             } else {
                 // A bare `.json` keeps its pictures and sounds in a sibling
                 // `media/` folder. Write them first; if one fails, return the
@@ -633,7 +657,7 @@ impl ControlHost for HeadlessHost {
                         coursecraft_format::FormatError::Zip(msg) => HostError::Io(msg),
                         other => HostError::Io(other.to_string()),
                     })?;
-                self.media_source.merge_in_memory(&media);
+                self.media_source.merge_in_memory_arc(&media);
             }
         }
 

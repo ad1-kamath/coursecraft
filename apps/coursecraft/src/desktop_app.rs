@@ -2321,6 +2321,7 @@ impl EditorApp {
         let result = if self.ai.is_pending() {
             Err("Wait for the audio to finish first.".to_string())
         } else {
+            crate::kokoro_speech::evict_cached_model();
             self.kokoro.remove()
         };
         let (install, voices) = self.kokoro.status();
@@ -2363,12 +2364,17 @@ impl EditorApp {
         }
     }
 
-    /// Once a frame: the download bar and the narration progress.
-    pub(crate) fn poll_kokoro(&mut self) {
+    /// Once a frame: the download bar, narration progress, and idle model eviction.
+    pub(crate) fn poll_kokoro(&mut self, ctx: &egui::Context) {
         self.kokoro.poll(&mut self.editor);
         let progress = self.ai.kokoro_progress();
         if progress != self.editor.ui.kokoro.progress {
             self.editor.set_kokoro_progress(progress);
+        }
+        if !self.ai.is_pending()
+            && let Some(remaining) = crate::kokoro_speech::evict_if_idle(std::time::Instant::now())
+        {
+            ctx.request_repaint_after(remaining);
         }
     }
 
