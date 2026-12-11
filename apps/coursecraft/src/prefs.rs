@@ -326,6 +326,9 @@ pub struct Prefs {
     /// checks it on load and falls back to the default arrangement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel_layout: Option<serde_json::Value>,
+    /// Which outer edges of the editor shell are collapsed to slim bars/rails.
+    #[serde(default)]
+    pub collapsed_panels: coursecraft_ui_egui::dock::CollapsedEdges,
 }
 
 fn default_language() -> String {
@@ -510,6 +513,7 @@ impl Default for Prefs {
             ribbon: true,
             docked_panels: true,
             panel_layout: None,
+            collapsed_panels: coursecraft_ui_egui::dock::CollapsedEdges::default(),
             performance_mode: PerformanceModePref::default(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
@@ -529,6 +533,7 @@ impl Prefs {
             ribbon: self.ribbon,
             docked: self.docked_panels,
             workspace: self.panel_layout.clone(),
+            collapsed: self.collapsed_panels.clone(),
         }
     }
 
@@ -537,6 +542,7 @@ impl Prefs {
         self.ribbon = layout.ribbon;
         self.docked_panels = layout.docked;
         self.panel_layout = layout.workspace;
+        self.collapsed_panels = layout.collapsed;
     }
 }
 

@@ -408,3 +408,93 @@ fn timeline_focus_from_its_own_body() {
     h.idle_frame();
     assert!(!h.editor.ui.timeline.focused, "a click elsewhere drops it");
 }
+
+#[test]
+fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
+    let mut h = docked();
+    let canvas_before = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Canvas)
+        .expect("canvas drawn before collapse");
+
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, true);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
+    let reqs = h.idle_frame();
+    let saved = reqs.iter().find_map(|r| match r {
+        crate::EditorRequest::SaveLayout(prefs) => Some(prefs.clone()),
+        _ => None,
+    });
+    let saved = saved.expect("collapsing edges emits SaveLayout");
+    assert!(saved.collapsed.bottom && saved.collapsed.left && saved.collapsed.right);
+
+    let canvas_after = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Canvas)
+        .expect("canvas drawn after collapse");
+    assert!(
+        canvas_after.width() > canvas_before.width() + 100.0
+            && canvas_after.height() > canvas_before.height() + 100.0,
+        "canvas grows when edges collapse: before={canvas_before:?}, after={canvas_after:?}"
+    );
+    assert!(h.editor.ui.dock.rect(Panel::Slides).is_none());
+    assert!(h.editor.ui.dock.rect(Panel::Timeline).is_none());
+    assert!(h.editor.ui.dock.inspector_rect().is_none());
+
+    // Bottom one-line bar renders clickable tab chips; clicking "States" expands and activates it.
+    let states_chip = h.find_text("States").expect("States chip in collapsed bar");
+    h.click_at(states_chip);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(!h.editor.ui.dock.collapsed.bottom);
+    assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
+    assert!(dock::is_open(&h.editor, Panel::States));
+
+    // Expanding left and right restores Slides and Inspector panels.
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, false);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, false);
+    h.idle_frame();
+    assert!(h.editor.ui.dock.rect(Panel::Slides).is_some());
+    assert!(h.editor.ui.dock.inspector_rect().is_some());
+}
+
+#[test]
+fn m90_t6_collapse_and_expand_panels_fixed_mode() {
+    let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.ui.dock.enabled = false;
+    h.editor.ui.ribbon.visible = true;
+    for _ in 0..3 {
+        h.idle_frame();
+    }
+    let saved_height = h.editor.ui.timeline.panel_height;
+    assert!(saved_height > 100.0);
+
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, true);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
+    h.idle_frame();
+    assert!(h.editor.ui.timeline.panel_rect.is_none());
+    assert_eq!(
+        h.editor.ui.timeline.panel_height, saved_height,
+        "saved timeline height is preserved while collapsed"
+    );
+    assert!(h.find_text("States").is_some(), "bottom bar chip renders");
+
+    let states_chip = h.find_text("States").expect("States chip in fixed mode");
+    h.click_at(states_chip);
+    h.idle_frame();
+    assert!(!h.editor.ui.dock.collapsed.bottom);
+    assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
+    assert!(h.editor.ui.timeline.panel_rect.is_some());
+
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, false);
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, false);
+    h.idle_frame();
+    assert!(!h.editor.ui.dock.collapsed.left);
+    assert!(!h.editor.ui.dock.collapsed.right);
+}

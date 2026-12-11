@@ -3030,6 +3030,8 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     p.text_secondary
                 };
+                let show_inline_collapse = scene_idx == 0;
+                let buttons_reserve = if show_inline_collapse { 56.0 } else { 28.0 };
                 // One line, ending in "…" before the + so a long title never
                 // runs under it.
                 let mut job = egui::text::LayoutJob::simple_singleline(
@@ -3041,7 +3043,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     title_color,
                 );
                 job.wrap = egui::text::TextWrapping::truncate_at_width(
-                    (header_rect.width() - 28.0).max(16.0),
+                    (header_rect.width() - buttons_reserve).max(16.0),
                 );
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let elided = galley.elided;
@@ -3053,6 +3055,32 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 crate::widgets::paint_focus_ring(ui, header_rect, header_radius, &header_resp);
                 if elided {
                     header_resp.on_hover_text(&scene.title);
+                }
+                if show_inline_collapse {
+                    let collapse_size = vec2(26.0, 26.0);
+                    let collapse_rect = Rect::from_center_size(
+                        pos2(
+                            header_rect.max.x - 26.0 - collapse_size.x * 0.5,
+                            header_rect.center().y,
+                        ),
+                        collapse_size,
+                    );
+                    let collapse_resp = ui
+                        .scope_builder(egui::UiBuilder::new().max_rect(collapse_rect), |ui| {
+                            crate::widgets::icon_button(
+                                ui,
+                                coursecraft_render::Icon::CaretLeft,
+                                crate::tl!("Collapse Scenes panel"),
+                            )
+                        })
+                        .inner;
+                    if collapse_resp.clicked() {
+                        crate::dock::set_edge_collapsed(
+                            editor,
+                            crate::dock::CollapseEdge::Left,
+                            true,
+                        );
+                    }
                 }
                 // "+" at the right of the header: a new slide at the end of this
                 // scene, so a slide never has to be made elsewhere and dragged in.

@@ -94,6 +94,7 @@ fn new_ribbon_dock_harness(course: Course) -> TestHarness {
         ribbon: true,
         docked: true,
         workspace: None,
+        collapsed: crate::dock::CollapsedEdges::default(),
     });
     h.editor.ui.snap_to_guides = false;
     for _ in 0..3 {

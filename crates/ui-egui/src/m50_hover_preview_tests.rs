@@ -298,6 +298,7 @@ fn m50_s8_hover_slide_layout_works_in_docked_mode() {
         ribbon: true,
         docked: true,
         workspace: None,
+        collapsed: crate::dock::CollapsedEdges::default(),
     });
     h.editor.selection.set_many(Vec::<String>::new());
     h.idle_frame();

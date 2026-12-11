@@ -272,6 +272,46 @@ impl Panel {
     }
 }
 
+/// Which outer edges of the editor shell are collapsed to slim rails / a one-line bar.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollapsedEdges {
+    #[serde(default)]
+    pub left: bool,
+    #[serde(default)]
+    pub right: bool,
+    #[serde(default)]
+    pub bottom: bool,
+}
+
+impl CollapsedEdges {
+    /// Whether `edge` is collapsed.
+    #[must_use]
+    pub fn is(&self, edge: CollapseEdge) -> bool {
+        match edge {
+            CollapseEdge::Left => self.left,
+            CollapseEdge::Right => self.right,
+            CollapseEdge::Bottom => self.bottom,
+        }
+    }
+
+    /// Set whether `edge` is collapsed.
+    pub fn set(&mut self, edge: CollapseEdge, collapsed: bool) {
+        match edge {
+            CollapseEdge::Left => self.left = collapsed,
+            CollapseEdge::Right => self.right = collapsed,
+            CollapseEdge::Bottom => self.bottom = collapsed,
+        }
+    }
+}
+
+/// One collapsible outer edge of the editor shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CollapseEdge {
+    Left,
+    Right,
+    Bottom,
+}
+
 /// Docking on or off, and the arrangement.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DockState {
@@ -291,6 +331,11 @@ pub struct DockState {
     /// widget there used: replayed into the main window's next frame so the
     /// editor's shortcuts work from a detached panel too.
     pub forwarded: Vec<egui::Event>,
+    /// Which edges are collapsed to slim bars/rails.
+    pub collapsed: CollapsedEdges,
+    collapsed_left_panels: Vec<Panel>,
+    collapsed_right_panels: Vec<Panel>,
+    collapsed_bottom_panels: Vec<Panel>,
 }
 
 impl Default for DockState {
@@ -302,6 +347,10 @@ impl Default for DockState {
             shown_inspector: InspectorTab::default(),
             shown_bottom: BottomTab::default(),
             forwarded: Vec::new(),
+            collapsed: CollapsedEdges::default(),
+            collapsed_left_panels: Vec::new(),
+            collapsed_right_panels: Vec::new(),
+            collapsed_bottom_panels: Vec::new(),
         }
     }
 }
@@ -335,6 +384,8 @@ pub struct LayoutPrefs {
     pub docked: bool,
     /// The saved `craft_ui::docking::Workspace`; `None` for the default.
     pub workspace: Option<serde_json::Value>,
+    /// Which outer edges are collapsed to slim bars/rails.
+    pub collapsed: CollapsedEdges,
 }
 
 impl Default for LayoutPrefs {
@@ -343,6 +394,7 @@ impl Default for LayoutPrefs {
             ribbon: true,
             docked: true,
             workspace: None,
+            collapsed: CollapsedEdges::default(),
         }
     }
 }
@@ -555,9 +607,50 @@ pub fn is_open(editor: &Editor, panel: Panel) -> bool {
     editor.ui.dock.workspace.layout.contains(&panel)
 }
 
-/// Show or hide one panel (View › Panels). Shown panels come back where they
-/// were closed; the canvas can't be hidden.
-pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
+const BOTTOM_EDGE_PANELS: [Panel; 7] = [
+    Panel::Timeline,
+    Panel::States,
+    Panel::Triggers,
+    Panel::Variables,
+    Panel::Question,
+    Panel::Notes,
+    Panel::Layers,
+];
+
+fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
+    match edge {
+        CollapseEdge::Left => &[Panel::Slides],
+        CollapseEdge::Right => &Panel::INSPECTORS,
+        CollapseEdge::Bottom => &BOTTOM_EDGE_PANELS,
+    }
+}
+
+fn edge_for_panel(panel: Panel) -> Option<CollapseEdge> {
+    match panel {
+        Panel::Slides => Some(CollapseEdge::Left),
+        Panel::Format | Panel::Animate | Panel::SlideInspector | Panel::CourseInspector => {
+            Some(CollapseEdge::Right)
+        }
+        Panel::Timeline
+        | Panel::States
+        | Panel::Triggers
+        | Panel::Variables
+        | Panel::Question
+        | Panel::Notes
+        | Panel::Layers => Some(CollapseEdge::Bottom),
+        _ => None,
+    }
+}
+
+fn edge_saved_panels_mut(dock: &mut DockState, edge: CollapseEdge) -> &mut Vec<Panel> {
+    match edge {
+        CollapseEdge::Left => &mut dock.collapsed_left_panels,
+        CollapseEdge::Right => &mut dock.collapsed_right_panels,
+        CollapseEdge::Bottom => &mut dock.collapsed_bottom_panels,
+    }
+}
+
+fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) {
     let fallback = default_anchor(editor, panel);
     if let Err(err) = editor
         .ui
@@ -567,6 +660,72 @@ pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
     {
         log::debug!("panel {panel:?} not changed: {err:?}");
     }
+}
+
+/// Collapse or expand `edge` (left, right, or bottom).
+///
+/// In docked mode, collapsing remembers which panels were open in `edge` and hides them
+/// through `workspace.set_visible` so their split/tab positions are preserved; expanding
+/// restores those panels (or the edge's default panel set if none were recorded).
+pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bool) {
+    if editor.ui.dock.collapsed.is(edge) == collapsed {
+        return;
+    }
+    editor.ui.dock.collapsed.set(edge, collapsed);
+    if !editor.ui.dock.enabled {
+        return;
+    }
+    if collapsed {
+        let open_panels: Vec<Panel> = edge_candidates(edge)
+            .iter()
+            .copied()
+            .filter(|p| is_open(editor, *p))
+            .collect();
+        for panel in &open_panels {
+            set_open_raw(editor, *panel, false);
+        }
+        *edge_saved_panels_mut(&mut editor.ui.dock, edge) = open_panels;
+    } else {
+        let saved = std::mem::take(edge_saved_panels_mut(&mut editor.ui.dock, edge));
+        let panels = if saved.is_empty() {
+            edge_candidates(edge).to_vec()
+        } else {
+            saved
+        };
+        for panel in panels {
+            set_open_raw(editor, panel, true);
+        }
+        match edge {
+            CollapseEdge::Right => {
+                let active = Panel::for_inspector(editor.ui.inspector_tab);
+                if is_open(editor, active) {
+                    apply(editor, vec![Action::Activate { panel: active }]);
+                }
+            }
+            CollapseEdge::Bottom => {
+                let active = Panel::for_bottom_tab(editor.ui.bottom_tab);
+                if is_open(editor, active) {
+                    apply(editor, vec![Action::Activate { panel: active }]);
+                }
+            }
+            CollapseEdge::Left => {}
+        }
+    }
+}
+
+/// Toggle whether `edge` is collapsed.
+pub fn toggle_edge_collapsed(editor: &mut Editor, edge: CollapseEdge) {
+    let next = !editor.ui.dock.collapsed.is(edge);
+    set_edge_collapsed(editor, edge, next);
+}
+
+/// Show or hide one panel (View › Panels). Shown panels come back where they
+/// were closed; the canvas can't be hidden.
+pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
+    if open && let Some(edge) = edge_for_panel(panel) {
+        editor.ui.dock.collapsed.set(edge, false);
+    }
+    set_open_raw(editor, panel, open);
 }
 
 /// Where a panel with no recorded place opens: a settings panel joins the
@@ -584,6 +743,11 @@ fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
 
 /// Open `panel` if it is closed, then make it the active tab of its group.
 pub fn reveal(editor: &mut Editor, panel: Panel) {
+    if let Some(edge) = edge_for_panel(panel)
+        && editor.ui.dock.collapsed.is(edge)
+    {
+        set_edge_collapsed(editor, edge, false);
+    }
     if is_open(editor, panel) {
         apply(editor, vec![Action::Activate { panel }]);
     } else {
@@ -594,6 +758,10 @@ pub fn reveal(editor: &mut Editor, panel: Panel) {
 /// View › Reset Panel Layout: the default arrangement, every panel open.
 pub fn reset(editor: &mut Editor) {
     editor.ui.dock.workspace = Workspace::new(default_layout());
+    editor.ui.dock.collapsed = CollapsedEdges::default();
+    editor.ui.dock.collapsed_left_panels.clear();
+    editor.ui.dock.collapsed_right_panels.clear();
+    editor.ui.dock.collapsed_bottom_panels.clear();
 }
 
 /// Today's arrangement: slides at the left, the Inspector at the right, the
@@ -816,6 +984,9 @@ pub fn reveal_inspector(editor: &mut Editor) {
     if editor.ui.dock.shown_inspector == tab {
         return;
     }
+    if editor.ui.dock.collapsed.right {
+        set_edge_collapsed(editor, CollapseEdge::Right, false);
+    }
     editor.ui.dock.shown_inspector = tab;
     let panel = Panel::for_inspector(tab);
     if !is_open(editor, panel) {
@@ -829,6 +1000,9 @@ pub fn reveal_inspector(editor: &mut Editor) {
 /// another panel's tab (`N98`). The reveal waits for the next frame, as the panels are being
 /// drawn now.
 pub fn request_inspector_tab(editor: &mut Editor, tab: InspectorTab) {
+    if editor.ui.dock.collapsed.right {
+        set_edge_collapsed(editor, CollapseEdge::Right, false);
+    }
     editor.ui.inspector_tab = tab;
     if editor.ui.dock.shown_inspector == tab {
         // Forget what was brought forward, so that `reveal_inspector` acts again.
@@ -842,6 +1016,9 @@ pub fn request_inspector_tab(editor: &mut Editor, tab: InspectorTab) {
 
 /// Ask for the bottom `tab`: as [`request_inspector_tab`], for the bottom panels (`N98`).
 pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
+    if editor.ui.dock.collapsed.bottom {
+        set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+    }
     editor.ui.bottom_tab = tab;
     if editor.ui.dock.shown_bottom == tab {
         // Forget what was brought forward, so that `reveal_bottom_tab` acts
@@ -891,4 +1068,198 @@ fn follow_activated_bottom_tab(editor: &mut Editor, actions: &[Action<Panel>]) {
             editor.ui.dock.shown_bottom = tab;
         }
     }
+}
+
+/// Height of the collapsed bottom one-line bar and width of the collapsed side rails.
+pub const COLLAPSED_BAR_SIZE: f32 = 28.0;
+
+/// Draw the collapsed bottom one-line bar with an expand button and clickable tab chips.
+pub fn show_collapsed_bottom_bar(editor: &mut Editor, ui: &mut Ui) -> Rect {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Panel::bottom("editor_collapsed_bottom")
+        .exact_size(COLLAPSED_BAR_SIZE)
+        .resizable(false)
+        .frame(
+            egui::Frame::NONE
+                .fill(p.panel)
+                .inner_margin(egui::Margin::symmetric(6, 2)),
+        )
+        .show_separator_line(true)
+        .show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretUp,
+                    tl!("Expand bottom panel"),
+                )
+                .clicked()
+                {
+                    set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+                }
+                let mut tabs = vec![
+                    BottomTab::Timeline,
+                    BottomTab::States,
+                    BottomTab::Triggers,
+                    BottomTab::Variables,
+                ];
+                if !editor.ui.master_view {
+                    tabs.push(BottomTab::Question);
+                }
+                for tab in tabs {
+                    let label = tl!(tab.name());
+                    let resp = ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(label)
+                                    .size(coursecraft_render::SIZE_CAPTION)
+                                    .color(p.text_secondary),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .min_size(vec2(24.0, 24.0)),
+                        )
+                        .on_hover_text(label);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+                    if resp.clicked() {
+                        set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+                        request_bottom_tab(editor, tab);
+                    }
+                }
+                let notes_label = tl!("Notes");
+                let notes_resp = ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(notes_label)
+                                .size(coursecraft_render::SIZE_CAPTION)
+                                .color(p.text_secondary),
+                        )
+                        .fill(egui::Color32::TRANSPARENT)
+                        .min_size(vec2(24.0, 24.0)),
+                    )
+                    .on_hover_text(notes_label);
+                notes_resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, notes_label)
+                });
+                if notes_resp.clicked() {
+                    set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+                    if editor.ui.dock.enabled {
+                        reveal(editor, Panel::Notes);
+                    } else {
+                        request_inspector_tab(editor, InspectorTab::Slide);
+                    }
+                }
+                let layers_label = tl!("Layers");
+                let layers_resp = ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(layers_label)
+                                .size(coursecraft_render::SIZE_CAPTION)
+                                .color(p.text_secondary),
+                        )
+                        .fill(egui::Color32::TRANSPARENT)
+                        .min_size(vec2(24.0, 24.0)),
+                    )
+                    .on_hover_text(layers_label);
+                layers_resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, layers_label)
+                });
+                if layers_resp.clicked() {
+                    set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+                    if editor.ui.dock.enabled {
+                        reveal(editor, Panel::Layers);
+                    }
+                }
+            });
+        })
+        .response
+        .rect
+}
+
+/// Draw the collapsed left slim rail with an expand chevron and Scenes button.
+pub fn show_collapsed_left_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Panel::left("editor_collapsed_left")
+        .exact_size(COLLAPSED_BAR_SIZE)
+        .resizable(false)
+        .frame(
+            egui::Frame::NONE
+                .fill(p.panel)
+                .inner_margin(egui::Margin::symmetric(1, 4)),
+        )
+        .show_separator_line(true)
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretRight,
+                    tl!("Expand Scenes panel"),
+                )
+                .clicked()
+                {
+                    set_edge_collapsed(editor, CollapseEdge::Left, false);
+                }
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::Stack,
+                    tl!("Expand Scenes panel"),
+                )
+                .clicked()
+                {
+                    set_edge_collapsed(editor, CollapseEdge::Left, false);
+                }
+            });
+        })
+        .response
+        .rect
+}
+
+/// Draw the collapsed right slim rail with an expand chevron and inspector tab buttons.
+pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Panel::right("editor_collapsed_right")
+        .exact_size(COLLAPSED_BAR_SIZE)
+        .resizable(false)
+        .frame(
+            egui::Frame::NONE
+                .fill(p.panel)
+                .inner_margin(egui::Margin::symmetric(1, 4)),
+        )
+        .show_separator_line(true)
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretLeft,
+                    tl!("Expand Inspector panel"),
+                )
+                .clicked()
+                {
+                    set_edge_collapsed(editor, CollapseEdge::Right, false);
+                }
+                ui.add_space(4.0);
+                let tabs = [
+                    (
+                        InspectorTab::Format,
+                        coursecraft_render::Icon::SlidersHorizontal,
+                    ),
+                    (InspectorTab::Animate, coursecraft_render::Icon::Sparkle),
+                    (InspectorTab::Slide, coursecraft_render::Icon::Presentation),
+                    (
+                        InspectorTab::Course,
+                        coursecraft_render::Icon::GraduationCap,
+                    ),
+                ];
+                for (tab, icon) in tabs {
+                    let tip = craft_i18n::fmt(tl!("{tab} inspector"), &[("tab", tl!(tab.name()))]);
+                    if crate::widgets::icon_button(ui, icon, &tip).clicked() {
+                        set_edge_collapsed(editor, CollapseEdge::Right, false);
+                        request_inspector_tab(editor, tab);
+                    }
+                }
+            });
+        })
+        .response
+        .rect
 }

@@ -775,6 +775,15 @@ fn render_timeline_header(
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::widgets::icon_button(
+                ui,
+                coursecraft_render::Icon::CaretDown,
+                tl!("Collapse bottom panel"),
+            )
+            .clicked()
+            {
+                crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Bottom, true);
+            }
             let dur_val = crate::properties::duration_ms_drag(
                 ui,
                 &mut editor.ui.timeline.duration_ms,

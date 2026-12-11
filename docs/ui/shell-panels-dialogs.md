@@ -68,7 +68,7 @@ CourseCraft has Timeline (`timeline.rs`), States (`states.rs`, M29) and Notes. P
 
 | Feature | Status |
 |---|---|
-| Tabs Timeline, States, Notes; collapse to a one-line bar; undock | 🟡 (docked: Timeline, States, Triggers, Variables, Question and Notes undock as dock panels, and Slide Layers is one beside them; collapse to come) |
+| Tabs Timeline, States, Notes; collapse to a one-line bar; undock | ✅ (docked: Timeline, States, Triggers, Variables, Question and Notes undock as dock panels, and Slide Layers is one beside them; bottom panel collapses to a one-line bar with tab chips and side panels collapse to slim rails, persisted in preferences) |
 | Eye and lock columns | ✅ (`object.hide_in_editor`, `object.lock`) |
 | Double-click a row to rename | ✅ |
 | Bars with entrance/exit wedges; drag start, end, ends | ✅ (a selected bar's entrance and exit lengths drag from handles on their strips) |

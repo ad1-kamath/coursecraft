@@ -93,7 +93,9 @@ fn inspector_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
     ];
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        let available = ui.available_width();
+        ui.spacing_mut().button_padding.x = 4.0;
+        let collapse_reserve = 26.0;
+        let available = (ui.available_width() - collapse_reserve).max(96.0);
         let width = ((available - 6.0) / 4.0).floor().max(24.0);
         // Names when they fit in a quarter of the panel each, else icons.
         let font = egui::TextStyle::Button.resolve(ui.style());
@@ -121,6 +123,17 @@ fn inspector_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
                 editor.ui.inspector_tab = tab;
             }
         }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::widgets::icon_button(
+                ui,
+                coursecraft_render::Icon::CaretRight,
+                tl!("Collapse Inspector panel"),
+            )
+            .clicked()
+            {
+                crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Right, true);
+            }
+        });
     });
 }
 
@@ -3311,9 +3324,26 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
         .show(ui, |ui| {
             // Docked, the dock tab names the inspector and switches it.
             if docked.is_some() {
-                if tab == InspectorTab::Format {
-                    ui.horizontal(|ui| show_arrange_icons(editor, ui, &mut actions_to_run));
-                }
+                ui.horizontal(|ui| {
+                    if tab == InspectorTab::Format {
+                        show_arrange_icons(editor, ui, &mut actions_to_run);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::widgets::icon_button(
+                            ui,
+                            coursecraft_render::Icon::CaretRight,
+                            tl!("Collapse Inspector panel"),
+                        )
+                        .clicked()
+                        {
+                            crate::dock::set_edge_collapsed(
+                                editor,
+                                crate::dock::CollapseEdge::Right,
+                                true,
+                            );
+                        }
+                    });
+                });
                 return;
             }
             if editor.ui.ribbon.visible {
@@ -3334,6 +3364,21 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
                     ui.add_space(6.0);
                     show_arrange_icons(editor, ui, &mut actions_to_run);
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::widgets::icon_button(
+                        ui,
+                        coursecraft_render::Icon::CaretRight,
+                        tl!("Collapse Inspector panel"),
+                    )
+                    .clicked()
+                    {
+                        crate::dock::set_edge_collapsed(
+                            editor,
+                            crate::dock::CollapseEdge::Right,
+                            true,
+                        );
+                    }
+                });
             });
         });
 

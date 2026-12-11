@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 23 | 4 | 1 | 0 |
+| Editor shell and panels | 24 | 3 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **229** | **13** | **4** | **12** |
+| **Total** | **230** | **12** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -305,7 +305,7 @@ Counted from the tables below; recount when a row changes.
 | Status bar: slide n of m, size, theme, zoom | `status.rs` | ✅ | M90 |
 | Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
 | Right-click menus complete (canvas, timeline, scenes) | `menu.rs`, `timeline_menu.rs`, `slides.rs`, `course_map.rs`, `media_library.rs` | ✅ | M90 |
-| Collapse panels | | 🟡 | M38 |
+| Collapse panels | `dock.rs`, `slides.rs`, `properties/mod.rs`, `timeline.rs`: bottom panel collapses to a one-line bar with tab chips; left (Scenes) and right (Inspector) panels collapse to slim rails in both docked and fixed modes, persisted in preferences | ✅ | M90 |
 | Slide Properties in the Course Map | `course_map.rs`, `doc_tabs.rs`, `properties/slide.rs`: entering Course Map or selecting a slide focuses `InspectorTab::Slide` | ✅ | M90 |
 | **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
 | Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text, Grid and Guides, Size and Position and Shape Style; the other categories to come | 🟡 | M38–M43 |

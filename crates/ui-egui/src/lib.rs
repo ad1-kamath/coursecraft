@@ -694,7 +694,12 @@ pub struct Editor {
     pub language: String,
     /// The ribbon, docking and panel arrangement last saved (or loaded), so a
     /// change is sent once as [`EditorRequest::SaveLayout`].
-    saved_layout: (bool, bool, craft_ui::docking::Workspace<dock::Panel>),
+    saved_layout: (
+        bool,
+        bool,
+        dock::CollapsedEdges,
+        craft_ui::docking::Workspace<dock::Panel>,
+    ),
     /// User-selected editor performance mode (`Auto` / `Standard` / `Lite`).
     pub performance_mode: coursecraft_render::PerformanceMode,
     /// True when the host shell detected a constrained/low-memory device (e.g. `deviceMemory <= 4`).
@@ -866,6 +871,7 @@ impl Editor {
             saved_layout: (
                 true,
                 true,
+                dock::CollapsedEdges::default(),
                 craft_ui::docking::Workspace::new(dock::default_layout()),
             ),
             performance_mode: coursecraft_render::PerformanceMode::Auto,
@@ -1036,7 +1042,13 @@ impl Editor {
         self.ui.ribbon.visible = prefs.ribbon;
         self.ui.dock.enabled = prefs.docked;
         self.ui.dock.workspace = dock::load_workspace(prefs.workspace.as_ref());
-        self.saved_layout = (prefs.ribbon, prefs.docked, self.ui.dock.workspace.clone());
+        self.ui.dock.collapsed = prefs.collapsed.clone();
+        self.saved_layout = (
+            prefs.ribbon,
+            prefs.docked,
+            self.ui.dock.collapsed.clone(),
+            self.ui.dock.workspace.clone(),
+        );
     }
 
     /// The ribbon, docking and panel settings to save.
@@ -1046,6 +1058,7 @@ impl Editor {
             ribbon: self.ui.ribbon.visible,
             docked: self.ui.dock.enabled,
             workspace: serde_json::to_value(&self.ui.dock.workspace).ok(),
+            collapsed: self.ui.dock.collapsed.clone(),
         }
     }
 
@@ -1054,18 +1067,20 @@ impl Editor {
         let now = (
             self.ui.ribbon.visible,
             self.ui.dock.enabled,
+            &self.ui.dock.collapsed,
             &self.ui.dock.workspace,
         );
-        if (now.0, now.1, now.2)
+        if (now.0, now.1, now.2, now.3)
             == (
                 self.saved_layout.0,
                 self.saved_layout.1,
                 &self.saved_layout.2,
+                &self.saved_layout.3,
             )
         {
             return None;
         }
-        self.saved_layout = (now.0, now.1, now.2.clone());
+        self.saved_layout = (now.0, now.1, now.2.clone(), now.3.clone());
         Some(self.layout_prefs())
     }
 
@@ -4815,82 +4830,117 @@ impl Editor {
             panels::show_floating(self, ui.ctx());
         }
         if self.ui.dock.enabled {
-            // 3–6 docked: slides, canvas, timeline and Inspector in one workspace.
+            // 3–6 docked: collapsed edge bars/rails sit outside the CentralPanel so
+            // DockArea never enforces minimum sizes on them.
+            if self.ui.dock.collapsed.bottom {
+                dock::show_collapsed_bottom_bar(self, ui);
+                self.ui.timeline.panel_rect = None;
+            }
+            let collapsed_left_rect = self
+                .ui
+                .dock
+                .collapsed
+                .left
+                .then(|| dock::show_collapsed_left_rail(self, ui));
+            let collapsed_right_rect = self
+                .ui
+                .dock
+                .collapsed
+                .right
+                .then(|| dock::show_collapsed_right_rail(self, ui));
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(p.panel))
                 .show(ui, |ui| dock::show(self, ui));
             coach::set_chrome_rects(
                 ui.ctx(),
                 top_panel.response.rect,
-                self.ui
-                    .dock
-                    .rect(dock::Panel::Slides)
+                collapsed_left_rect
+                    .or_else(|| self.ui.dock.rect(dock::Panel::Slides))
                     .unwrap_or(egui::Rect::NOTHING),
-                self.ui.dock.inspector_rect().unwrap_or(egui::Rect::NOTHING),
+                collapsed_right_rect
+                    .or_else(|| self.ui.dock.inspector_rect())
+                    .unwrap_or(egui::Rect::NOTHING),
             );
         } else {
-            // 3. Bottom timeline panel. Keep at least 200 px of canvas above it.
-            let content_h = ui.ctx().content_rect().height();
-            let chrome_h = menu_h + top_h + STATUS_BAR_HEIGHT;
-            let max_by_canvas =
-                (content_h - chrome_h - 200.0).max(timeline::TIMELINE_PANEL_MIN_HEIGHT);
-            let max_panel_h = (content_h * timeline::TIMELINE_PANEL_MAX_FRACTION)
-                .min(max_by_canvas)
-                .max(timeline::TIMELINE_PANEL_MIN_HEIGHT);
-            let initial_panel_h = self
-                .ui
-                .timeline
-                .panel_height
-                .clamp(timeline::TIMELINE_PANEL_MIN_HEIGHT, max_panel_h);
-            // The canvas/side panels are laid out after this panel and sit on top of the outer half
-            // of the default 5px resize grab zone, leaving only ~4px inside the panel. Widen it and
-            // keep the first `RESIZE_GRAB_PX` of the panel free of content so it is easy to hit.
-            let old_grab = ui.style().interaction.resize_grab_radius_side;
-            ui.style_mut().interaction.resize_grab_radius_side = timeline::PANEL_RESIZE_GRAB_PX;
-            let timeline_panel = Panel::bottom("editor_timeline_panel")
-                .default_size(initial_panel_h)
-                .size_range(timeline::TIMELINE_PANEL_MIN_HEIGHT..=max_panel_h)
-                .resizable(true)
-                .frame(egui::Frame::NONE.fill(p.panel).inner_margin(edge_margin))
-                .show_separator_line(true)
-                .show(ui, |ui| {
-                    // A resizable panel otherwise shrinks to its content; always fill the
-                    // size the user picked (or the default).
-                    ui.set_min_height(ui.available_height());
-                    ui.add_space(timeline::PANEL_RESIZE_GRAB_PX - 2.0);
-                    self.timeline_body(ui);
-                });
-            ui.style_mut().interaction.resize_grab_radius_side = old_grab;
-            self.ui.timeline.panel_rect = Some(timeline_panel.response.rect);
-            self.ui.timeline.panel_height = timeline_panel.response.rect.height();
-            if ui.input(|i| i.pointer.primary_pressed())
-                && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
-            {
-                self.ui.timeline.focused = timeline_panel.response.rect.contains(pos);
+            // 3. Bottom timeline panel (or one-line collapsed bar). Keep at least 200 px of canvas above it.
+            if self.ui.dock.collapsed.bottom {
+                dock::show_collapsed_bottom_bar(self, ui);
+                self.ui.timeline.panel_rect = None;
+            } else {
+                let content_h = ui.ctx().content_rect().height();
+                let chrome_h = menu_h + top_h + STATUS_BAR_HEIGHT;
+                let max_by_canvas =
+                    (content_h - chrome_h - 200.0).max(timeline::TIMELINE_PANEL_MIN_HEIGHT);
+                let max_panel_h = (content_h * timeline::TIMELINE_PANEL_MAX_FRACTION)
+                    .min(max_by_canvas)
+                    .max(timeline::TIMELINE_PANEL_MIN_HEIGHT);
+                let initial_panel_h = self
+                    .ui
+                    .timeline
+                    .panel_height
+                    .clamp(timeline::TIMELINE_PANEL_MIN_HEIGHT, max_panel_h);
+                // The canvas/side panels are laid out after this panel and sit on top of the outer half
+                // of the default 5px resize grab zone, leaving only ~4px inside the panel. Widen it and
+                // keep the first `RESIZE_GRAB_PX` of the panel free of content so it is easy to hit.
+                let old_grab = ui.style().interaction.resize_grab_radius_side;
+                ui.style_mut().interaction.resize_grab_radius_side = timeline::PANEL_RESIZE_GRAB_PX;
+                let timeline_panel = Panel::bottom("editor_timeline_panel")
+                    .default_size(initial_panel_h)
+                    .size_range(timeline::TIMELINE_PANEL_MIN_HEIGHT..=max_panel_h)
+                    .resizable(true)
+                    .frame(egui::Frame::NONE.fill(p.panel).inner_margin(edge_margin))
+                    .show_separator_line(true)
+                    .show(ui, |ui| {
+                        // A resizable panel otherwise shrinks to its content; always fill the
+                        // size the user picked (or the default).
+                        ui.set_min_height(ui.available_height());
+                        ui.add_space(timeline::PANEL_RESIZE_GRAB_PX - 2.0);
+                        self.timeline_body(ui);
+                    });
+                ui.style_mut().interaction.resize_grab_radius_side = old_grab;
+                self.ui.timeline.panel_rect = Some(timeline_panel.response.rect);
+                self.ui.timeline.panel_height = timeline_panel.response.rect.height();
+                if ui.input(|i| i.pointer.primary_pressed())
+                    && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+                {
+                    self.ui.timeline.focused = timeline_panel.response.rect.contains(pos);
+                }
             }
 
-            // 4. Left slides panel
-            let slides_panel = Panel::left("editor_slides_panel")
-                .default_size(220.0)
-                .size_range(180.0..=320.0)
-                .resizable(true)
-                .frame(egui::Frame::NONE.fill(p.panel))
-                .show_separator_line(true)
-                .show(ui, |ui| self.slides_body(ui));
+            // 4. Left slides panel (or slim rail)
+            let slides_rect = if self.ui.dock.collapsed.left {
+                dock::show_collapsed_left_rail(self, ui)
+            } else {
+                Panel::left("editor_slides_panel")
+                    .default_size(220.0)
+                    .size_range(180.0..=320.0)
+                    .resizable(true)
+                    .frame(egui::Frame::NONE.fill(p.panel))
+                    .show_separator_line(true)
+                    .show(ui, |ui| self.slides_body(ui))
+                    .response
+                    .rect
+            };
 
-            // 5. Right properties panel (Inspector: Format, Animate, Slide, Course)
-            let properties_panel = Panel::right("editor_properties_panel")
-                .default_size(PROPERTIES_PANEL_WIDTH)
-                .size_range(260.0..=400.0)
-                .resizable(true)
-                .frame(egui::Frame::NONE.fill(p.panel))
-                .show_separator_line(true)
-                .show(ui, |ui| self.inspector_body(ui, None));
+            // 5. Right properties panel (Inspector: Format, Animate, Slide, Course), or slim rail
+            let properties_rect = if self.ui.dock.collapsed.right {
+                dock::show_collapsed_right_rail(self, ui)
+            } else {
+                Panel::right("editor_properties_panel")
+                    .default_size(PROPERTIES_PANEL_WIDTH)
+                    .size_range(260.0..=400.0)
+                    .resizable(true)
+                    .frame(egui::Frame::NONE.fill(p.panel))
+                    .show_separator_line(true)
+                    .show(ui, |ui| self.inspector_body(ui, None))
+                    .response
+                    .rect
+            };
             coach::set_chrome_rects(
                 ui.ctx(),
                 top_panel.response.rect,
-                slides_panel.response.rect,
-                properties_panel.response.rect,
+                slides_rect,
+                properties_rect,
             );
 
             // 6. Central canvas and layers strip, or the course map.

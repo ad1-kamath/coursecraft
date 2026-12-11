@@ -1877,6 +1877,47 @@ fn layout_preferences_default_on_and_round_trip() {
 }
 
 #[test]
+fn m90_t6_collapsed_edges_round_trip_in_prefs() {
+    let dir = scratch_dir("prefs-collapsed-edges");
+    std::fs::write(dir.join("prefs.json"), "{\"recent\": []}").unwrap();
+    let legacy = load_prefs(&dir);
+    assert_eq!(
+        legacy.collapsed_panels,
+        coursecraft_ui_egui::dock::CollapsedEdges::default()
+    );
+
+    let course = coursecraft_course::Course::from_json(include_str!(
+        "../../../examples/hello-course/course.json"
+    ))
+    .expect("hello course parses");
+    let mut editor = coursecraft_ui_egui::Editor::new(course.clone());
+    coursecraft_ui_egui::dock::set_edge_collapsed(
+        &mut editor,
+        coursecraft_ui_egui::dock::CollapseEdge::Bottom,
+        true,
+    );
+    coursecraft_ui_egui::dock::set_edge_collapsed(
+        &mut editor,
+        coursecraft_ui_egui::dock::CollapseEdge::Left,
+        true,
+    );
+    let mut prefs = Prefs::default();
+    prefs.set_layout(editor.layout_prefs());
+    save_prefs(&dir, &prefs).expect("save prefs");
+
+    let back = load_prefs(&dir);
+    assert!(back.collapsed_panels.bottom);
+    assert!(back.collapsed_panels.left);
+    assert!(!back.collapsed_panels.right);
+
+    let mut reopened = coursecraft_ui_egui::Editor::new(course);
+    reopened.set_layout_prefs(&back.layout());
+    assert!(reopened.ui.dock.collapsed.bottom);
+    assert!(reopened.ui.dock.collapsed.left);
+    assert!(!reopened.ui.dock.collapsed.right);
+}
+
+#[test]
 fn m31_19_web_unsaved_clean_runs_immediately_and_dirty_queues_pending() {
     use crate::web_state::{WebPendingAction, WebUnsavedState};
     use coursecraft_ui_egui::{ExampleId, TemplateId};
