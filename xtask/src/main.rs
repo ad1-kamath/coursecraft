@@ -372,6 +372,91 @@ fn remove_bundled_demo_course(dist: &Path) -> Result<(), String> {
     }
 }
 
+const WASM_OPT_FLAGS: &[&str] = &[
+    "-Oz",
+    "--enable-bulk-memory",
+    "--enable-nontrapping-float-to-int",
+    "--enable-sign-ext",
+    "--enable-mutable-globals",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WasmOptReport {
+    file_name: String,
+    raw_before: u64,
+    raw_after: u64,
+    gzip_before: Option<u64>,
+    gzip_after: Option<u64>,
+}
+
+fn format_byte_delta(before: u64, after: u64) -> String {
+    let before_mib = before as f64 / (1024.0 * 1024.0);
+    let after_mib = after as f64 / (1024.0 * 1024.0);
+    let delta = i128::from(after) - i128::from(before);
+    let pct = if before == 0 {
+        0.0
+    } else {
+        (delta as f64 / before as f64) * 100.0
+    };
+    format!(
+        "{before} B ({before_mib:.2} MiB) -> {after} B ({after_mib:.2} MiB) ({delta:+} B, {pct:+.1}%)"
+    )
+}
+
+fn format_wasm_opt_report(report: &WasmOptReport) -> String {
+    let raw = format_byte_delta(report.raw_before, report.raw_after);
+    let gzip = match (report.gzip_before, report.gzip_after) {
+        (Some(before), Some(after)) => format_byte_delta(before, after),
+        _ => "n/a".to_owned(),
+    };
+    format!("wasm-opt {}: raw {raw}; gzip {gzip}", report.file_name)
+}
+
+fn optimize_player_wasm(dist: &Path) -> Result<Option<WasmOptReport>, String> {
+    let Some(wasm_path) = find_player_wasm(dist) else {
+        return Ok(None);
+    };
+    let file_name = wasm_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "player_bg.wasm".to_owned());
+    let Some((raw_before, gzip_before)) = measure_wasm_file(&wasm_path) else {
+        return Err(format!("failed to measure {}", wasm_path.display()));
+    };
+    let tmp_path = wasm_path.with_extension("wasm.opt");
+    let status = match Command::new("wasm-opt")
+        .args(WASM_OPT_FLAGS)
+        .arg("-o")
+        .arg(&tmp_path)
+        .arg(&wasm_path)
+        .status()
+    {
+        Ok(status) => status,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            println!("build-player: wasm-opt not found on PATH; skipping wasm-opt pass");
+            return Ok(None);
+        }
+        Err(err) => return Err(format!("wasm-opt: {err}")),
+    };
+    if !status.success() {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("wasm-opt failed with status {status}"));
+    }
+    std::fs::rename(&tmp_path, &wasm_path).map_err(|e| format!("{}: {e}", wasm_path.display()))?;
+    let Some((raw_after, gzip_after)) = measure_wasm_file(&wasm_path) else {
+        return Err(format!("failed to measure {}", wasm_path.display()));
+    };
+    let report = WasmOptReport {
+        file_name,
+        raw_before,
+        raw_after,
+        gzip_before,
+        gzip_after,
+    };
+    println!("build-player: {}", format_wasm_opt_report(&report));
+    Ok(Some(report))
+}
+
 /// Build the release web player into `target/player-dist` for the desktop editor to embed.
 fn build_player() -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -393,6 +478,7 @@ fn build_player() -> Result<(), String> {
         return Err("trunk build failed".into());
     }
     remove_bundled_demo_course(&dist)?;
+    let _ = optimize_player_wasm(&dist)?;
     println!("build-player: player written to {}", dist.display());
     Ok(())
 }
@@ -716,9 +802,8 @@ fn perf() -> Result<(), String> {
     Ok(())
 }
 
-fn measure_wasm_size(dist: &Path) -> Option<(String, u64, Option<u64>)> {
+fn find_player_wasm(dist: &Path) -> Option<std::path::PathBuf> {
     let entries = std::fs::read_dir(dist).ok()?;
-    let mut wasm_path = None;
     for entry in entries.flatten() {
         let path = entry.path();
         if path
@@ -726,20 +811,28 @@ fn measure_wasm_size(dist: &Path) -> Option<(String, u64, Option<u64>)> {
             .and_then(|n| n.to_str())
             .is_some_and(|n| n.ends_with("_bg.wasm"))
         {
-            wasm_path = Some(path);
-            break;
+            return Some(path);
         }
     }
-    let path = wasm_path?;
-    let name = path.file_name()?.to_string_lossy().into_owned();
-    let raw_bytes = std::fs::metadata(&path).ok()?.len();
+    None
+}
+
+fn measure_wasm_file(path: &Path) -> Option<(u64, Option<u64>)> {
+    let raw_bytes = std::fs::metadata(path).ok()?.len();
     let gzip_bytes = Command::new("gzip")
         .arg("-c")
-        .arg(&path)
+        .arg(path)
         .output()
         .ok()
         .filter(|out| out.status.success())
         .map(|out| out.stdout.len() as u64);
+    Some((raw_bytes, gzip_bytes))
+}
+
+fn measure_wasm_size(dist: &Path) -> Option<(String, u64, Option<u64>)> {
+    let path = find_player_wasm(dist)?;
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let (raw_bytes, gzip_bytes) = measure_wasm_file(&path)?;
     Some((name, raw_bytes, gzip_bytes))
 }
 
@@ -1115,5 +1208,51 @@ mod perf_tests {
             super::M90_BENCH_SUITES
                 .contains(&("coursecraft-ui-egui", "m90_t1_bench_200_slide_edit_latency"))
         );
+    }
+
+    #[test]
+    fn m90_t2_wasm_opt_flags_and_report_formatting() {
+        for flag in [
+            "-Oz",
+            "--enable-bulk-memory",
+            "--enable-nontrapping-float-to-int",
+            "--enable-sign-ext",
+            "--enable-mutable-globals",
+        ] {
+            assert!(
+                super::WASM_OPT_FLAGS.contains(&flag),
+                "missing wasm-opt flag: {flag}"
+            );
+        }
+
+        let shrunk = super::format_wasm_opt_report(&super::WasmOptReport {
+            file_name: "player_bg.wasm".to_owned(),
+            raw_before: 10 * 1024 * 1024,
+            raw_after: 8 * 1024 * 1024,
+            gzip_before: Some(4 * 1024 * 1024),
+            gzip_after: Some(3 * 1024 * 1024),
+        });
+        assert!(shrunk.contains("player_bg.wasm"));
+        assert!(shrunk.contains("-2097152 B"));
+        assert!(shrunk.contains("-20.0%"));
+
+        let grew = super::format_wasm_opt_report(&super::WasmOptReport {
+            file_name: "grew_bg.wasm".to_owned(),
+            raw_before: 100,
+            raw_after: 120,
+            gzip_before: None,
+            gzip_after: None,
+        });
+        assert!(grew.contains("+20 B"));
+        assert!(grew.contains("gzip n/a"));
+
+        let zero = super::format_wasm_opt_report(&super::WasmOptReport {
+            file_name: "zero_bg.wasm".to_owned(),
+            raw_before: 0,
+            raw_after: 0,
+            gzip_before: Some(0),
+            gzip_after: Some(0),
+        });
+        assert!(zero.contains("+0 B, +0.0%"));
     }
 }

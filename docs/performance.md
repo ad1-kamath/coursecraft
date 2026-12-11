@@ -305,3 +305,12 @@ Measured on Apple M5 (10 cores, macOS arm64), release build, 2026-12-11. Run all
 | 50-object slide intersection (`intersection_50_objects`) | 4261.30 ms (469 ticks/s) | 3.02 ms (661,978 ticks/s) | 2,000 × 16 ms ticks, 50 objects, 2 intersection triggers |
 | 200-slide edit latency (`edit_200_slides`) | median 1.68 ms / worst 2.82 ms | — | 30 `object.set_frame` + frame cycles on slide 100 |
 | Preview closed panels (`preview_closed_panels`) | median 0.59 ms / p95 0.62 ms | — | 300-slide course, 30 frames (T3.1 baseline) |
+| Web player wasm size (`coursecraft-player*_bg.wasm`) | 11,199,989 B raw (10.68 MiB) / 4,140,088 B gzip (3.95 MiB) | 11,985,122 B raw (11.43 MiB) / 4,113,799 B gzip (3.92 MiB) | `strip = true` in `[profile.wasm-release]`, `data-wasm-opt="0"` in `index.html` (Trunk's unflagged `wasm-opt -O` rejects `memory.copy`); `wasm-opt` was not on `PATH` on this machine so the `xtask` `wasm-opt -Oz --enable-bulk-memory ...` pass was skipped |
+
+### Web player Brotli (`.br`) investigation (T2.5)
+
+CourseCraft does **not** ship `.br` sidecar files in `target/player-dist` or published LMS/web zips:
+
+- `apps/coursecraft/build.rs` embeds every file in `target/player-dist` into the desktop editor binary.
+- `crates/scorm` and `crates/strict-lms` require exact manifest parity, and LMSs unzip SCORM/cmi5/xAPI packages and serve static files without `.br` `Content-Encoding` negotiation (and some reject unknown `.br` extensions).
+- `crates/format/src/lib.rs` (`is_precompressed`) would also deflate `.br` files and inflate zips.

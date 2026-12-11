@@ -5634,3 +5634,18 @@ fn m89_meta_injection_skips_pages_without_a_head() {
     let text = String::from_utf8(out).expect("utf8");
     assert!(text.contains("content=\"cmi5\">\n</HEAD>"), "{text}");
 }
+
+#[test]
+fn m90_t2_published_index_keeps_course_json_preload() {
+    let html = include_bytes!("../../../apps/coursecraft-player/index.html");
+    let out = inject_standard_meta(html, "scorm2004").expect("head present");
+    let text = String::from_utf8(out).expect("utf8");
+    assert!(
+        text.contains("<link rel=\"preload\" href=\"course.json\""),
+        "missing preload link: {text}"
+    );
+    assert!(
+        text.contains("<meta name=\"coursecraft-standard\" content=\"scorm2004\">"),
+        "missing standard meta tag: {text}"
+    );
+}
