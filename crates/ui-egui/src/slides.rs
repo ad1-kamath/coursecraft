@@ -289,6 +289,7 @@ struct BankSummary {
 #[derive(Default)]
 struct NavigatorData {
     scenes: Vec<SceneSummary>,
+    scene_menu: Vec<(String, String)>,
     bank_menu: Vec<(String, String)>,
     layout_menu: Vec<LayoutGroup>,
     banks: Vec<BankSummary>,
@@ -442,6 +443,11 @@ impl NavigatorIndex {
                         .collect(),
                 })
                 .collect();
+            let scene_menu: Vec<(String, String)> = course
+                .scenes
+                .iter()
+                .map(|scene| (scene.id.clone(), scene.title.clone()))
+                .collect();
             let bank_menu: Vec<(String, String)> = course
                 .banks
                 .iter()
@@ -466,6 +472,7 @@ impl NavigatorIndex {
             let total_course_slides = course.slides().count();
             self.data = Arc::new(NavigatorData {
                 scenes,
+                scene_menu,
                 bank_menu,
                 layout_menu: layout_groups(course),
                 banks,
@@ -570,15 +577,20 @@ pub const THUMBNAIL_WIDTH: f32 = 186.0;
 pub const THUMBNAIL_HEIGHT: f32 = 105.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum SlideMenuAction {
+pub(crate) enum SlideMenuAction {
     Copy(String),
     Cut(String),
     Paste,
     Rename(String),
     DeleteSelected,
-    PreviewSelected,
     DuplicateSelected,
     MoveSelected { up: bool },
+    MoveToScene { slide: String, scene: String },
+    NewScene,
+    PreviewSlide(String),
+    PreviewScene(String),
+    PreviewSelected,
+    PreviewCourse,
     ApplyLayout { slide: String, layout: String },
 }
 
@@ -2221,26 +2233,47 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(crate) struct SlideMenuInput<'a> {
+    pub(crate) slide_id: &'a str,
+    pub(crate) scene_id: &'a str,
+    pub(crate) slide_idx: usize,
+    pub(crate) total_in_scene: usize,
+    pub(crate) total_slides: usize,
+    pub(crate) multi_selected: bool,
+    pub(crate) selected_count: usize,
+    pub(crate) multi_move: Option<(bool, bool)>,
+    pub(crate) can_paste: bool,
+    pub(crate) has_question: bool,
+    pub(crate) has_master: bool,
+    pub(crate) is_start: bool,
+    pub(crate) include_new_scene: bool,
+    pub(crate) scenes: &'a [(String, String)],
+    pub(crate) banks: &'a [(String, String)],
+    pub(crate) layouts: &'a [LayoutGroup],
+}
+
 fn show_slide_menu_items(
     ui: &mut Ui,
-    slide_id: &str,
-    scene_id: &str,
-    slide_idx: usize,
-    total_in_scene: usize,
-    total_slides: usize,
-    multi_selected: bool,
-    selected_count: usize,
-    multi_move: Option<(bool, bool)>,
-    can_paste: bool,
-    has_question: bool,
-    has_master: bool,
-    is_start: bool,
-    banks: &[(String, String)],
-    layouts: &[LayoutGroup],
+    input: &SlideMenuInput<'_>,
     action_to_run: &mut Option<(&'static str, Json)>,
     slide_action: &mut Option<SlideMenuAction>,
 ) {
+    let slide_id = input.slide_id;
+    let scene_id = input.scene_id;
+    let slide_idx = input.slide_idx;
+    let total_in_scene = input.total_in_scene;
+    let total_slides = input.total_slides;
+    let multi_selected = input.multi_selected;
+    let selected_count = input.selected_count;
+    let multi_move = input.multi_move;
+    let can_paste = input.can_paste;
+    let has_question = input.has_question;
+    let has_master = input.has_master;
+    let is_start = input.is_start;
+    let scenes = input.scenes;
+    let banks = input.banks;
+    let layouts = input.layouts;
+
     if crate::menu::menu_button(
         ui,
         "New slide after",
@@ -2268,6 +2301,10 @@ fn show_slide_menu_items(
                 *action_to_run = Some(("slide.add_with_layout", params));
             }
         });
+    }
+    if input.include_new_scene && ui.button(crate::tl!("New scene")).clicked() {
+        *slide_action = Some(SlideMenuAction::NewScene);
+        ui.close();
     }
     let duplicate_label = if multi_selected {
         "Duplicate slides"
@@ -2427,6 +2464,23 @@ fn show_slide_menu_items(
         }
         ui.close();
     }
+    let other_scenes: Vec<&(String, String)> =
+        scenes.iter().filter(|(id, _)| id != scene_id).collect();
+    ui.add_enabled_ui(!other_scenes.is_empty(), |ui| {
+        ui.menu_button(crate::tl!("Move to Scene"), |ui| {
+            for (target_id, title) in &other_scenes {
+                if ui.button(title).clicked() {
+                    *slide_action = Some(SlideMenuAction::MoveToScene {
+                        slide: slide_id.to_owned(),
+                        scene: target_id.clone(),
+                    });
+                    ui.close();
+                }
+            }
+        });
+    })
+    .response
+    .on_disabled_hover_text(crate::tl!("Add another scene first"));
     ui.separator();
 
     if ui.button(crate::tl!("Save as template")).clicked() {
@@ -2449,17 +2503,27 @@ fn show_slide_menu_items(
     }
     ui.separator();
 
-    if ui
-        .add_enabled(
-            multi_selected && selected_count >= 2,
-            egui::Button::new(crate::tl!("Preview selected slides")),
-        )
-        .on_disabled_hover_text(crate::tl!("Select two or more slides to preview them"))
-        .clicked()
-    {
-        *slide_action = Some(SlideMenuAction::PreviewSelected);
-        ui.close();
-    }
+    ui.menu_button(crate::tl!("Preview"), |ui| {
+        if ui.button(crate::tl!("This slide")).clicked() {
+            *slide_action = Some(SlideMenuAction::PreviewSlide(slide_id.to_owned()));
+            ui.close();
+        }
+        if ui.button(crate::tl!("This scene")).clicked() {
+            *slide_action = Some(SlideMenuAction::PreviewScene(scene_id.to_owned()));
+            ui.close();
+        }
+        if multi_selected
+            && selected_count >= 2
+            && ui.button(crate::tl!("Selected slides")).clicked()
+        {
+            *slide_action = Some(SlideMenuAction::PreviewSelected);
+            ui.close();
+        }
+        if ui.button(crate::tl!("Entire course")).clicked() {
+            *slide_action = Some(SlideMenuAction::PreviewCourse);
+            ui.close();
+        }
+    });
     ui.separator();
 
     let can_delete = if multi_selected {
@@ -2487,6 +2551,190 @@ fn show_slide_menu_items(
             ));
         }
         ui.close();
+    }
+}
+
+fn move_selected_slides_to_scene(editor: &mut Editor, target_scene_id: &str) {
+    let Some(target_len) = editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .find(|sc| sc.id == target_scene_id)
+        .map(|sc| sc.slides.len())
+    else {
+        return;
+    };
+    let selected = editor.selected_slides_in_order();
+    let steps: Vec<(String, Json)> = selected
+        .into_iter()
+        .filter(|sid| {
+            editor
+                .session
+                .course
+                .scenes
+                .iter()
+                .find(|sc| sc.slides.iter().any(|s| s.id == *sid))
+                .is_some_and(|sc| sc.id != target_scene_id)
+        })
+        .enumerate()
+        .map(|(offset, sid)| {
+            (
+                "slide.move".to_owned(),
+                serde_json::json!({
+                    "slide": sid,
+                    "scene": target_scene_id,
+                    "index": target_len + offset,
+                }),
+            )
+        })
+        .collect();
+    match steps.as_slice() {
+        [] => {}
+        [(_, params)] => {
+            editor.run("slide.move", params.clone());
+        }
+        _ => {
+            editor.run_batch(&steps);
+        }
+    }
+}
+
+pub(crate) fn apply_slide_menu_action(editor: &mut Editor, action: SlideMenuAction) {
+    editor.ui.last_active_area = crate::ActiveArea::Navigator;
+    match action {
+        SlideMenuAction::Copy(id) => {
+            select_slide_for_menu(editor, id);
+            crate::clipboard::copy(editor);
+        }
+        SlideMenuAction::Cut(id) => {
+            select_slide_for_menu(editor, id);
+            crate::clipboard::cut(editor);
+        }
+        SlideMenuAction::DuplicateSelected => editor.duplicate_selected_slides(),
+        SlideMenuAction::ApplyLayout { slide, layout } => {
+            // The menu acts on the whole selection when the slide is part of it.
+            select_slide_for_menu(editor, slide);
+            apply_layout(editor, &layout);
+        }
+        SlideMenuAction::MoveSelected { up } => editor.move_selected_slides(up),
+        SlideMenuAction::MoveToScene { slide, scene } => {
+            select_slide_for_menu(editor, slide);
+            move_selected_slides_to_scene(editor, &scene);
+        }
+        SlideMenuAction::NewScene => crate::toolbar::add_new_scene(editor),
+        SlideMenuAction::PreviewSlide(id) => {
+            editor.flush_pending_edits();
+            editor.open_preview_at(Some(&id));
+            editor.request(crate::EditorRequest::Preview { slide: id });
+        }
+        SlideMenuAction::PreviewScene(scene_id) => {
+            let scene_slides: Vec<String> = editor
+                .session
+                .course
+                .scenes
+                .iter()
+                .find(|sc| sc.id == scene_id)
+                .map(|sc| sc.slides.iter().map(|s| s.id.clone()).collect())
+                .unwrap_or_default();
+            let first = scene_slides.first().cloned().unwrap_or_default();
+            editor.flush_pending_edits();
+            editor.open_preview_subset(&scene_slides);
+            editor.request(crate::EditorRequest::Preview { slide: first });
+        }
+        SlideMenuAction::PreviewSelected => {
+            editor.flush_pending_edits();
+            let slide = editor.selection.slide.clone();
+            editor.open_preview_selected();
+            editor.request(crate::EditorRequest::Preview { slide });
+        }
+        SlideMenuAction::PreviewCourse => {
+            editor.flush_pending_edits();
+            editor.open_preview_at(None);
+            editor.request(crate::EditorRequest::Preview {
+                slide: String::new(),
+            });
+        }
+        SlideMenuAction::Paste => crate::clipboard::paste_private(editor),
+        SlideMenuAction::Rename(id) => start_slide_rename(editor, &id),
+        SlideMenuAction::DeleteSelected => editor.delete_selected_slides(),
+    }
+}
+
+/// Draw the full slide context menu for `slide_id` and dispatch any chosen action.
+pub(crate) fn show_slide_context_menu_for_id(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    slide_id: &str,
+    include_new_scene: bool,
+) {
+    let course = &editor.session.course;
+    let Some((scene_idx, slide_idx, scene, slide)) =
+        course.scenes.iter().enumerate().find_map(|(si, sc)| {
+            sc.slides
+                .iter()
+                .position(|sl| sl.id == slide_id)
+                .map(|li| (si, li, sc, &sc.slides[li]))
+        })
+    else {
+        return;
+    };
+    let _ = scene_idx;
+    let scene_id = scene.id.clone();
+    let total_in_scene = scene.slides.len();
+    let total_slides = course.slides().count();
+    let has_question = slide.question.is_some();
+    let has_master = slide.master.is_some();
+    let is_start = slide_is_scene_start(course, slide_id);
+    let scenes: Vec<(String, String)> = course
+        .scenes
+        .iter()
+        .map(|sc| (sc.id.clone(), sc.title.clone()))
+        .collect();
+    let banks: Vec<(String, String)> = course
+        .banks
+        .iter()
+        .map(|b| (b.id.clone(), b.title.clone()))
+        .collect();
+    let layouts = layout_groups(course);
+    let can_paste = editor.ui.clipboard.is_some();
+    let multi_selected =
+        !editor.selection.also_slides.is_empty() && editor.selection.is_slide_selected(slide_id);
+    let selected_count = editor.selection.slide_ids().len();
+    let multi_move = multi_selected.then(|| {
+        let selected = editor.selected_slides_in_order();
+        (
+            !plan_slide_moves(course, &selected, true).is_empty(),
+            !plan_slide_moves(course, &selected, false).is_empty(),
+        )
+    });
+
+    let mut action_to_run: Option<(&'static str, Json)> = None;
+    let mut slide_action: Option<SlideMenuAction> = None;
+    let input = SlideMenuInput {
+        slide_id,
+        scene_id: &scene_id,
+        slide_idx,
+        total_in_scene,
+        total_slides,
+        multi_selected,
+        selected_count,
+        multi_move,
+        can_paste,
+        has_question,
+        has_master,
+        is_start,
+        include_new_scene,
+        scenes: &scenes,
+        banks: &banks,
+        layouts: &layouts,
+    };
+    show_slide_menu_items(ui, &input, &mut action_to_run, &mut slide_action);
+    if let Some((cmd, params)) = action_to_run {
+        editor.run(cmd, params);
+    }
+    if let Some(action) = slide_action {
+        apply_slide_menu_action(editor, action);
     }
 }
 
@@ -3012,26 +3260,26 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 && editor.selection.is_slide_selected(&slide.id);
             let selected_slide_count = editor.selection.slide_ids().len();
             let multi_move = multi_selected.then_some(multi_move_all).flatten();
+            let slide_menu_input = SlideMenuInput {
+                slide_id: &slide.id,
+                scene_id: &scene.id,
+                slide_idx,
+                total_in_scene,
+                total_slides: total_course_slides,
+                multi_selected,
+                selected_count: selected_slide_count,
+                multi_move,
+                can_paste,
+                has_question: slide.is_question,
+                has_master: slide.has_master,
+                is_start: slide.is_start,
+                include_new_scene: false,
+                scenes: &nav.scene_menu,
+                banks: &nav.bank_menu,
+                layouts: &nav.layout_menu,
+            };
             thumb_response.context_menu(|ui| {
-                show_slide_menu_items(
-                    ui,
-                    &slide.id,
-                    &scene.id,
-                    slide_idx,
-                    total_in_scene,
-                    total_course_slides,
-                    multi_selected,
-                    selected_slide_count,
-                    multi_move,
-                    can_paste,
-                    slide.is_question,
-                    slide.has_master,
-                    slide.is_start,
-                    &nav.bank_menu,
-                    &nav.layout_menu,
-                    &mut action_to_run,
-                    &mut slide_action,
-                );
+                show_slide_menu_items(ui, &slide_menu_input, &mut action_to_run, &mut slide_action);
             });
 
             // Outline strokes based on states:
@@ -3148,20 +3396,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 egui::Popup::menu(&more_resp).show(|ui| {
                     show_slide_menu_items(
                         ui,
-                        &slide.id,
-                        &scene.id,
-                        slide_idx,
-                        total_in_scene,
-                        total_course_slides,
-                        multi_selected,
-                        selected_slide_count,
-                        multi_move,
-                        can_paste,
-                        slide.is_question,
-                        slide.has_master,
-                        slide.is_start,
-                        &nav.bank_menu,
-                        &nav.layout_menu,
+                        &slide_menu_input,
                         &mut action_to_run,
                         &mut slide_action,
                     );
@@ -3204,20 +3439,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 title_resp.context_menu(|ui| {
                     show_slide_menu_items(
                         ui,
-                        &slide.id,
-                        &scene.id,
-                        slide_idx,
-                        total_in_scene,
-                        total_course_slides,
-                        multi_selected,
-                        selected_slide_count,
-                        multi_move,
-                        can_paste,
-                        slide.is_question,
-                        slide.has_master,
-                        slide.is_start,
-                        &nav.bank_menu,
-                        &nav.layout_menu,
+                        &slide_menu_input,
                         &mut action_to_run,
                         &mut slide_action,
                     );
@@ -3614,28 +3836,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     }
 
     if let Some(action) = slide_action {
-        editor.ui.last_active_area = crate::ActiveArea::Navigator;
-        match action {
-            SlideMenuAction::Copy(id) => {
-                select_slide_for_menu(editor, id);
-                crate::clipboard::copy(editor);
-            }
-            SlideMenuAction::Cut(id) => {
-                select_slide_for_menu(editor, id);
-                crate::clipboard::cut(editor);
-            }
-            SlideMenuAction::DuplicateSelected => editor.duplicate_selected_slides(),
-            SlideMenuAction::ApplyLayout { slide, layout } => {
-                // The menu acts on the whole selection when the slide is part of it.
-                select_slide_for_menu(editor, slide);
-                apply_layout(editor, &layout);
-            }
-            SlideMenuAction::MoveSelected { up } => editor.move_selected_slides(up),
-            SlideMenuAction::Paste => crate::clipboard::paste_private(editor),
-            SlideMenuAction::Rename(id) => start_slide_rename(editor, &id),
-            SlideMenuAction::DeleteSelected => editor.delete_selected_slides(),
-            SlideMenuAction::PreviewSelected => editor.open_preview_selected(),
-        }
+        apply_slide_menu_action(editor, action);
     }
 
     if !ui.ctx().egui_wants_keyboard_input()

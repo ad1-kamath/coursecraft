@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 22 | 5 | 1 | 0 |
+| Editor shell and panels | 23 | 4 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **228** | **14** | **4** | **12** |
+| **Total** | **229** | **13** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -304,7 +304,7 @@ Counted from the tables below; recount when a row changes.
 | Tooltips with name, shortcut and help | `ribbon/mod.rs`, `ribbon/help.rs` | ✅ | M90 |
 | Status bar: slide n of m, size, theme, zoom | `status.rs` | ✅ | M90 |
 | Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
-| Right-click menus complete (canvas, timeline, scenes) | | 🟡 | M38 |
+| Right-click menus complete (canvas, timeline, scenes) | `menu.rs`, `timeline_menu.rs`, `slides.rs`, `course_map.rs`, `media_library.rs` | ✅ | M90 |
 | Collapse panels | | 🟡 | M38 |
 | Slide Properties in the Course Map | `course_map.rs`, `doc_tabs.rs`, `properties/slide.rs`: entering Course Map or selecting a slide focuses `InspectorTab::Slide` | ✅ | M90 |
 | **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |

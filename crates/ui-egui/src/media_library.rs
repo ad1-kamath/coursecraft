@@ -88,7 +88,18 @@ pub struct MediaLibraryState {
     pub filter: String,
     pub kind: MediaKindFilter,
     pub selected: Option<String>,
+    pub scroll_to_selected: bool,
     pub(crate) confirm: Option<DeleteTarget>,
+}
+
+/// Open the Media Library window, clear active filters, and reveal `src`.
+pub fn reveal(editor: &mut Editor, src: &str) {
+    editor.ui.show_media_library = true;
+    editor.ui.media_library.filter.clear();
+    editor.ui.media_library.kind = MediaKindFilter::All;
+    editor.ui.media_library.selected = Some(src.to_owned());
+    editor.ui.media_library.scroll_to_selected = true;
+    editor.ui.media_library.confirm = None;
 }
 
 enum Action {
@@ -357,6 +368,10 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                                         .on_hover_text(src.as_str())
                                 })
                                 .inner;
+                            if is_selected && editor.ui.media_library.scroll_to_selected {
+                                name_resp.scroll_to_me(Some(egui::Align::Center));
+                                editor.ui.media_library.scroll_to_selected = false;
+                            }
                             let kind_resp = ui.add(Label::new(kind.label()).sense(Sense::click()));
                             let size_resp =
                                 ui.add(Label::new(format_size(*size)).sense(Sense::click()));

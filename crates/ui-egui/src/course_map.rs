@@ -870,26 +870,9 @@ fn show_map_thumbnail(
         egui::WidgetInfo::selected(egui::Role::Button, true, is_selected, thumb_label.clone())
     });
     let resp = resp.on_hover_text(slide_title.clone());
-    if let Some(scene_id) = find_slide_position(&editor.session.course, slide_id).0 {
-        resp.context_menu(|ui| {
-            if ui
-                .add_enabled(
-                    !is_scene_start,
-                    egui::Button::new(crate::tl!("Set as start slide")),
-                )
-                .on_disabled_hover_text(crate::tl!(
-                    "This slide is already the start slide of its scene"
-                ))
-                .clicked()
-            {
-                editor.run(
-                    "scene.update",
-                    serde_json::json!({ "scene": scene_id, "start_slide": slide_id }),
-                );
-                ui.close();
-            }
-        });
-    }
+    resp.context_menu(|ui| {
+        crate::slides::show_slide_context_menu_for_id(editor, ui, slide_id, true);
+    });
     if editor.ui.course_map.drag.is_none() && resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }

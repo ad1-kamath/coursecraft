@@ -1398,10 +1398,7 @@ fn disabled_controls_show_explanatory_hover_reasons() {
     for (item, expected) in [
         ("Move up", "Slide is already at the top of this scene"),
         ("Move down", "Slide is already at the bottom of this scene"),
-        (
-            "Preview selected slides",
-            "Select two or more slides to preview them",
-        ),
+        ("Move to Scene", "Add another scene first"),
     ] {
         let pos = h_one
             .find_text_last(item)
@@ -1698,4 +1695,274 @@ fn disabled_controls_show_explanatory_hover_reasons() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn m90_t6_media_library_reveal_opens_clears_filters_and_selects_item() {
+    let mut h = TestHarness::new(sample_course());
+    h.editor.media.push(
+        "img/a.png".to_owned(),
+        std::sync::Arc::from([0x89, 0x50, 0x4E, 0x47]),
+    );
+    h.editor.ui.show_media_library = false;
+    h.editor.ui.media_library.filter = "unrelated".to_owned();
+    h.editor.ui.media_library.kind = crate::media_library::MediaKindFilter::Audio;
+    h.editor.ui.media_library.selected = None;
+
+    crate::media_library::reveal(&mut h.editor, "img/a.png");
+    assert!(h.editor.ui.show_media_library);
+    assert!(h.editor.ui.media_library.filter.is_empty());
+    assert_eq!(
+        h.editor.ui.media_library.kind,
+        crate::media_library::MediaKindFilter::All
+    );
+    assert_eq!(
+        h.editor.ui.media_library.selected.as_deref(),
+        Some("img/a.png")
+    );
+    assert!(h.editor.ui.media_library.scroll_to_selected);
+
+    h.frame(Vec::new());
+    assert!(!h.editor.ui.media_library.scroll_to_selected);
+}
+
+#[test]
+fn m90_t6_canvas_and_timeline_menus_include_paste_special_picture_and_media_library() {
+    let mut h = TestHarness::new(sample_course());
+    let slide_id = h.editor.selection.slide.clone();
+    h.editor.media.push(
+        "img/a.png".to_owned(),
+        std::sync::Arc::from([0x89, 0x50, 0x4E, 0x47]),
+    );
+    let res = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "kind": { "type": "image", "src": "img/a.png", "alt": "Sample" },
+                "frame": { "x": 40.0, "y": 40.0, "w": 120.0, "h": 90.0 }
+            }),
+        )
+        .expect("object.add");
+    let obj_id = res["id"].as_str().expect("object id").to_owned();
+    h.editor.select_object_group(&obj_id);
+
+    let ctx = egui::Context::default();
+    let mut collect_labels =
+        |draw: &mut dyn FnMut(&mut crate::Editor, &mut egui::Ui)| -> Vec<String> {
+            let mut labels = Vec::new();
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    draw(&mut h.editor, ui);
+                });
+            })
+            .drop_without_applying_deltas();
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    draw(&mut h.editor, ui);
+                });
+            });
+            for shape in &output.shapes {
+                if let egui::Shape::Text(t) = &shape.shape {
+                    labels.push(t.galley.text().to_owned());
+                }
+            }
+            output.drop_without_applying_deltas();
+            labels
+        };
+
+    let canvas_labels = collect_labels(&mut |ed, ui| crate::menu::show_object_row_menu(ed, ui));
+    for expected in [
+        "Paste Special…",
+        "Replace Picture…",
+        "Export Picture…",
+        "Show in Media Library…",
+    ] {
+        assert!(
+            canvas_labels.iter().any(|l| l.contains(expected)),
+            "canvas object menu missing {expected:?}: {canvas_labels:?}"
+        );
+    }
+
+    let timeline_labels = collect_labels(&mut |ed, ui| crate::timeline_menu::show_row_menu(ed, ui));
+    for expected in [
+        "Paste Special…",
+        "Replace Picture…",
+        "Export Picture…",
+        "Show in Media Library…",
+    ] {
+        assert!(
+            timeline_labels.iter().any(|l| l.contains(expected)),
+            "timeline row menu missing {expected:?}: {timeline_labels:?}"
+        );
+    }
+
+    let bg_labels = collect_labels(&mut |ed, ui| crate::menu::show_canvas_background_menu(ed, ui));
+    assert!(
+        bg_labels.iter().any(|l| l.contains("Paste Special…")),
+        "canvas background menu missing Paste Special…: {bg_labels:?}"
+    );
+
+    // Click "Show in Media Library…" directly via a pointer click on its button rect.
+    let mut btn_center = None;
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::menu::show_object_row_menu(&mut h.editor, ui);
+        });
+    })
+    .drop_without_applying_deltas();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::menu::show_object_row_menu(&mut h.editor, ui);
+        });
+    });
+    for c in &out.shapes {
+        if let egui::Shape::Text(t) = &c.shape
+            && t.galley.text().contains("Show in Media Library…")
+        {
+            let reveal_rect = egui::Rect::from_center_size(
+                t.pos + egui::vec2(t.galley.size().x * 0.5, t.galley.size().y * 0.5),
+                t.galley.size(),
+            );
+            btn_center = Some(reveal_rect.center());
+        }
+    }
+    out.drop_without_applying_deltas();
+    let pos = btn_center.expect("Show in Media Library… rect");
+    for pressed in [true, false] {
+        let mut raw = egui::RawInput::default();
+        raw.events.push(egui::Event::PointerMoved(pos));
+        raw.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                crate::menu::show_object_row_menu(&mut h.editor, ui);
+            });
+        })
+        .drop_without_applying_deltas();
+    }
+    assert!(h.editor.ui.show_media_library);
+    assert_eq!(
+        h.editor.ui.media_library.selected.as_deref(),
+        Some("img/a.png")
+    );
+}
+
+#[test]
+fn m90_t6_scenes_and_course_map_menus_move_to_scene_and_preview() {
+    let mut h = TestHarness::new(sample_course());
+    let scene1_id = h.editor.session.course.scenes[0].id.clone();
+    let slide_to_move = h.editor.session.course.scenes[0].slides[0].id.clone();
+    let scene2_res = h
+        .editor
+        .run("scene.add", serde_json::json!({ "title": "Target Scene" }))
+        .expect("scene.add");
+    let scene2_id = scene2_res["id"].as_str().expect("scene2 id").to_owned();
+    h.editor.run(
+        "slide.add",
+        serde_json::json!({ "scene": scene2_id, "title": "Target Slide" }),
+    );
+    let orig_scene1_len = h.editor.session.course.scenes[0].slides.len();
+    let orig_scene2_len = h
+        .editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .find(|s| s.id == scene2_id)
+        .expect("scene2")
+        .slides
+        .len();
+
+    let ctx = egui::Context::default();
+    let mut labels = Vec::new();
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::slides::show_slide_context_menu_for_id(&mut h.editor, ui, &slide_to_move, true);
+        });
+    })
+    .drop_without_applying_deltas();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            crate::slides::show_slide_context_menu_for_id(&mut h.editor, ui, &slide_to_move, true);
+        });
+    });
+    for c in &out.shapes {
+        if let egui::Shape::Text(t) = &c.shape {
+            labels.push(t.galley.text().to_owned());
+        }
+    }
+    out.drop_without_applying_deltas();
+    for expected in [
+        "Move to Scene",
+        "Preview",
+        "New scene",
+        "Set as start slide",
+    ] {
+        assert!(
+            labels.iter().any(|l| l.contains(expected)),
+            "slide context menu missing {expected:?}: {labels:?}"
+        );
+    }
+
+    // Dispatch Move to Scene via the shared slide menu action.
+    crate::slides::apply_slide_menu_action(
+        &mut h.editor,
+        crate::slides::SlideMenuAction::MoveToScene {
+            slide: slide_to_move.clone(),
+            scene: scene2_id.clone(),
+        },
+    );
+    assert_eq!(
+        h.editor.session.course.scenes[0].slides.len(),
+        orig_scene1_len - 1
+    );
+    let scene2_after = h
+        .editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .find(|s| s.id == scene2_id)
+        .expect("scene2");
+    assert_eq!(scene2_after.slides.len(), orig_scene2_len + 1);
+    assert!(scene2_after.slides.iter().any(|s| s.id == slide_to_move));
+
+    // Undoes in one step.
+    assert!(h.editor.session.undo().is_ok());
+    assert_eq!(
+        h.editor.session.course.scenes[0].slides.len(),
+        orig_scene1_len
+    );
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .scenes
+            .iter()
+            .find(|s| s.id == scene2_id)
+            .expect("scene2")
+            .slides
+            .len(),
+        orig_scene2_len
+    );
+
+    // Preview submenu actions open preview cleanly.
+    crate::slides::apply_slide_menu_action(
+        &mut h.editor,
+        crate::slides::SlideMenuAction::PreviewScene(scene1_id),
+    );
+    assert!(h.editor.preview.is_some());
+    h.editor.preview = None;
+
+    crate::slides::apply_slide_menu_action(
+        &mut h.editor,
+        crate::slides::SlideMenuAction::PreviewSlide(slide_to_move),
+    );
+    assert!(h.editor.preview.is_some());
 }

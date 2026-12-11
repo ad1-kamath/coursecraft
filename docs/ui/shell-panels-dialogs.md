@@ -105,14 +105,14 @@ States tab: Edit States button, Initial state combo, one thumbnail per state, bu
 | Item | Action | Status |
 |---|---|---|
 | Cut, Copy | `ui:edit.*` | ✅ |
-| Paste Options (3), Paste Special… | `object.paste` | 🟡 |
+| Paste Options (3), Paste Special… | `object.paste` | ✅ |
 | Group ▸ Group / Ungroup | `object.group`, `object.ungroup` | ✅ |
 | Bring to Front ▸ / Send to Back ▸ | `object.reorder` | ✅ |
 | Selection group ▸ Create, Add to ▸, Remove from group | `object.set_button_set` (shown when a button, or an object with a Selected state, is selected; one undo step) | ✅ |
 | Drag and Drop ▸ | `object.set_drag` | ✅ |
 | Add new horizontal / vertical guide line | `view.guides.add` | ✅ |
-| Replace Picture ▸ / Export Picture ▸ | `object.update` / `ui:media.export` | 🟡 |
-| Show in Media Library… | `ui:mediaLibrary.reveal` | ⛔ |
+| Replace Picture ▸ / Export Picture ▸ | `object.update` / `ui:media.export` | ✅ |
+| Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
 | Rename "<name>" | `ui:rename` | ✅ |
 | Size and Position… | `UiAction::PanelAt(SizePosition)` | ✅ (a settings panel, [panels.md](panels.md) step 3) |
 | Accessibility… | `ui:altText` | ✅ (`alt_text.rs`) |
@@ -121,7 +121,7 @@ States tab: Edit States button, Initial state combo, one thumbnail per state, bu
 
 ### Timeline row
 
-Cut, Copy, Paste, Paste Special… 🟡 · Rename ✅ · Show in Media Library… ⛔ · Bring to Front ▸,
+Cut, Copy, Paste, Paste Special… ✅ · Rename ✅ · Show in Media Library… ✅ · Bring to Front ▸,
 Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
@@ -130,7 +130,7 @@ Accessibility… ✅.
 ### Scenes panel / Course Map
 
 New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to Scene ▸, Preview ▸
-🟡.
+✅.
 
 ## Dialogs
 

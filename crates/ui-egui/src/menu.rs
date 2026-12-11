@@ -1696,6 +1696,7 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         crate::clipboard::paste_private(editor);
         ui.close();
     }
+    render_paste_special_menu_item(editor, ui);
 
     if menu_button(
         ui,
@@ -1767,6 +1768,7 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         crate::dock::request_bottom_tab(editor, crate::BottomTab::States);
         ui.close();
     }
+    render_media_object_menu_items(editor, ui);
 
     ui.separator();
     let state_edit_locked = editor.ui.editing_state.is_some();
@@ -1806,6 +1808,103 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     {
         editor.select_all_objects();
         ui.close();
+    }
+}
+
+fn render_paste_special_menu_item(editor: &mut Editor, ui: &mut Ui) {
+    let has_paste_format = crate::clipboard::paste_formats(editor)
+        .iter()
+        .any(|(_, available)| available.is_ok());
+    let enabled = has_paste_format && !editor.ui.master_view;
+    let reason = if editor.ui.master_view {
+        tl!("Not available in slide masters")
+    } else {
+        tl!("Copy something first")
+    };
+    if menu_button(ui, tl!("Paste Special…"), None, enabled, Some(reason)).clicked() {
+        editor.open_paste_special();
+        ui.close();
+    }
+}
+
+fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
+    if editor.selection.is_multi() {
+        return;
+    }
+    let Some(obj_id) = editor.selection.object.clone() else {
+        return;
+    };
+    let Some(kind) = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .and_then(|slide| slide.object(&obj_id))
+        .map(|(obj, _)| obj.kind.clone())
+    else {
+        return;
+    };
+
+    if let coursecraft_course::ObjectKind::Image { src, .. } = &kind {
+        let replace_enabled = !editor.ui.master_view && editor.ui.editing_state.is_none();
+        let replace_reason = if editor.ui.master_view {
+            tl!("Not available in slide masters")
+        } else {
+            crate::STATE_LOCK_TOOLTIP
+        };
+        if menu_button(
+            ui,
+            tl!("Replace Picture…"),
+            None,
+            replace_enabled,
+            Some(replace_reason),
+        )
+        .clicked()
+        {
+            editor.pending_image_pick = Some(crate::PendingImagePick::ReplaceObject(obj_id));
+            editor.request(EditorRequest::PickImage);
+            ui.close();
+        }
+
+        let export_enabled = !src.is_empty() && editor.media.contains(src);
+        if menu_button(
+            ui,
+            tl!("Export Picture…"),
+            None,
+            export_enabled,
+            Some(tl!("Media file is missing from the project")),
+        )
+        .clicked()
+        {
+            editor.request(EditorRequest::ExportMedia { src: src.clone() });
+            ui.close();
+        }
+    }
+
+    let media_src = match &kind {
+        coursecraft_course::ObjectKind::Image { src, .. }
+        | coursecraft_course::ObjectKind::Video { src, .. }
+        | coursecraft_course::ObjectKind::Audio { src, .. }
+        | coursecraft_course::ObjectKind::Lottie { src, .. }
+            if !src.is_empty() =>
+        {
+            Some(src.clone())
+        }
+        _ => None,
+    };
+    if let Some(src) = media_src {
+        let reveal_enabled = editor.media.contains(&src);
+        if menu_button(
+            ui,
+            tl!("Show in Media Library…"),
+            None,
+            reveal_enabled,
+            Some(tl!("Media file is missing from the project")),
+        )
+        .clicked()
+        {
+            crate::media_library::reveal(editor, &src);
+            ui.close();
+        }
     }
 }
 
@@ -2031,6 +2130,7 @@ pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
         crate::clipboard::paste_private_at(editor, point);
         ui.close();
     }
+    render_paste_special_menu_item(editor, ui);
 
     if menu_button(
         ui,
