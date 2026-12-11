@@ -94,7 +94,7 @@ fn inspector_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.spacing_mut().button_padding.x = 4.0;
-        let collapse_reserve = 26.0;
+        let collapse_reserve = 28.0;
         let available = (ui.available_width() - collapse_reserve).max(96.0);
         let width = ((available - 6.0) / 4.0).floor().max(24.0);
         // Names when they fit in a quarter of the panel each, else icons.

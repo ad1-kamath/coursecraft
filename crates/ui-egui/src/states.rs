@@ -1217,6 +1217,9 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
     let p = coursecraft_render::palette(ui.ctx());
 
     if editor.selection.is_multi() {
+        if editor.ui.dock.enabled {
+            crate::dock::show_bottom_collapse_header(editor, ui);
+        }
         let count = 1 + editor.selection.also.len();
         let msg = craft_i18n::fmt(
             crate::tl!("Select a single object to edit its states ({n} selected)."),
@@ -1235,18 +1238,27 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
         .slide(&editor.selection.slide)
         .cloned()
     else {
+        if editor.ui.dock.enabled {
+            crate::dock::show_bottom_collapse_header(editor, ui);
+        }
         ui.centered_and_justified(|ui| {
             ui.label(RichText::new(empty_states_msg).color(p.text_secondary));
         });
         return;
     };
     let Some(ref obj_id) = editor.selection.object else {
+        if editor.ui.dock.enabled {
+            crate::dock::show_bottom_collapse_header(editor, ui);
+        }
         ui.centered_and_justified(|ui| {
             ui.label(RichText::new(empty_states_msg).color(p.text_secondary));
         });
         return;
     };
     let Some((obj_ref, _)) = slide.object(obj_id) else {
+        if editor.ui.dock.enabled {
+            crate::dock::show_bottom_collapse_header(editor, ui);
+        }
         ui.centered_and_justified(|ui| {
             ui.label(RichText::new(empty_states_msg).color(p.text_secondary));
         });
@@ -1387,6 +1399,9 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                     ui.separator();
                     show_chips(ui, editor, actions);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if editor.ui.dock.enabled {
+                            crate::dock::show_bottom_collapse_button(editor, ui);
+                        }
                         show_edit_btn(ui, editor);
                     });
                 });
@@ -1394,6 +1409,9 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                 ui.horizontal(|ui| {
                     show_identity(ui, actions);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if editor.ui.dock.enabled {
+                            crate::dock::show_bottom_collapse_button(editor, ui);
+                        }
                         show_edit_btn(ui, editor);
                     });
                 });

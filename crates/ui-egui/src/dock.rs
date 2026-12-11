@@ -664,17 +664,16 @@ fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) {
 
 /// Collapse or expand `edge` (left, right, or bottom).
 ///
-/// In docked mode, collapsing remembers which panels were open in `edge` and hides them
-/// through `workspace.set_visible` so their split/tab positions are preserved; expanding
+/// Always updates `workspace` (even when fixed panels are active) so toggling between
+/// docked and fixed layouts never desynchronizes `dock.collapsed` from open dock panels.
+/// Collapsing remembers which panels were open in `edge` and hides them through
+/// `workspace.set_visible` so their split/tab positions are preserved; expanding
 /// restores those panels (or the edge's default panel set if none were recorded).
 pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bool) {
     if editor.ui.dock.collapsed.is(edge) == collapsed {
         return;
     }
     editor.ui.dock.collapsed.set(edge, collapsed);
-    if !editor.ui.dock.enabled {
-        return;
-    }
     if collapsed {
         let open_panels: Vec<Panel> = edge_candidates(edge)
             .iter()
@@ -713,6 +712,35 @@ pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bo
     }
 }
 
+/// Reconcile `dock.workspace` against `dock.collapsed` after loading saved preferences.
+///
+/// Clears any stale saved panel lists and hides panels belonging to edges marked collapsed
+/// (for example when `prefs.workspace` fell back to `default_layout()` while `prefs.collapsed`
+/// has collapsed edges).
+pub fn reconcile_collapsed(editor: &mut Editor) {
+    editor.ui.dock.collapsed_left_panels.clear();
+    editor.ui.dock.collapsed_right_panels.clear();
+    editor.ui.dock.collapsed_bottom_panels.clear();
+    for edge in [
+        CollapseEdge::Left,
+        CollapseEdge::Right,
+        CollapseEdge::Bottom,
+    ] {
+        if !editor.ui.dock.collapsed.is(edge) {
+            continue;
+        }
+        let open_panels: Vec<Panel> = edge_candidates(edge)
+            .iter()
+            .copied()
+            .filter(|p| is_open(editor, *p))
+            .collect();
+        for panel in &open_panels {
+            set_open_raw(editor, *panel, false);
+        }
+        *edge_saved_panels_mut(&mut editor.ui.dock, edge) = open_panels;
+    }
+}
+
 /// Toggle whether `edge` is collapsed.
 pub fn toggle_edge_collapsed(editor: &mut Editor, edge: CollapseEdge) {
     let next = !editor.ui.dock.collapsed.is(edge);
@@ -724,6 +752,7 @@ pub fn toggle_edge_collapsed(editor: &mut Editor, edge: CollapseEdge) {
 pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
     if open && let Some(edge) = edge_for_panel(panel) {
         editor.ui.dock.collapsed.set(edge, false);
+        edge_saved_panels_mut(&mut editor.ui.dock, edge).clear();
     }
     set_open_raw(editor, panel, open);
 }
@@ -818,6 +847,38 @@ pub fn default_layout() -> Layout<Panel> {
     }
 }
 
+/// Right-aligned icon button to collapse the bottom panel.
+pub(crate) fn show_bottom_collapse_button(editor: &mut Editor, ui: &mut Ui) {
+    if crate::widgets::icon_button(
+        ui,
+        coursecraft_render::Icon::CaretDown,
+        tl!("Collapse bottom panel"),
+    )
+    .clicked()
+    {
+        set_edge_collapsed(editor, CollapseEdge::Bottom, true);
+    }
+}
+
+/// Compact header strip with a right-aligned collapse button for docked bottom panels
+/// that do not render the timeline header.
+pub(crate) fn show_bottom_collapse_header(editor: &mut Editor, ui: &mut Ui) {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Frame::NONE
+        .fill(p.panel)
+        .inner_margin(egui::Margin::symmetric(
+            coursecraft_render::PANEL_MARGIN as i8,
+            2,
+        ))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    show_bottom_collapse_button(editor, ui);
+                });
+            });
+        });
+}
+
 struct Content<'a> {
     editor: &'a mut Editor,
     rects: Vec<(Panel, Rect)>,
@@ -845,15 +906,33 @@ impl DockContent<Panel> for Content<'_> {
             }
             Panel::Layers => {
                 if self.editor.ui.master_view {
+                    show_bottom_collapse_header(self.editor, ui);
                     ui.add_space(8.0);
                     ui.label(tl!("Slide masters have no layers."));
+                } else if self
+                    .editor
+                    .session
+                    .course
+                    .slide(&self.editor.selection.slide)
+                    .is_none()
+                {
+                    show_bottom_collapse_header(self.editor, ui);
                 } else {
                     self.editor.layers_body(ui);
                 }
             }
-            Panel::Notes => crate::properties::show_notes_panel(self.editor, ui),
+            Panel::Notes => {
+                show_bottom_collapse_header(self.editor, ui);
+                crate::properties::show_notes_panel(self.editor, ui);
+            }
             Panel::Timeline => self.editor.timeline_body(ui),
-            Panel::States | Panel::Triggers | Panel::Variables | Panel::Question => {
+            Panel::States => {
+                if let Some(tab) = panel.bottom_tab() {
+                    self.editor.bottom_tab_body(ui, tab);
+                }
+            }
+            Panel::Triggers | Panel::Variables | Panel::Question => {
+                show_bottom_collapse_header(self.editor, ui);
                 if let Some(tab) = panel.bottom_tab() {
                     self.editor.bottom_tab_body(ui, tab);
                 }
@@ -1082,7 +1161,7 @@ pub fn show_collapsed_bottom_bar(editor: &mut Editor, ui: &mut Ui) -> Rect {
         .frame(
             egui::Frame::NONE
                 .fill(p.panel)
-                .inner_margin(egui::Margin::symmetric(6, 2)),
+                .inner_margin(egui::Margin::symmetric(6, 1)),
         )
         .show_separator_line(true)
         .show(ui, |ui| {
@@ -1148,25 +1227,27 @@ pub fn show_collapsed_bottom_bar(editor: &mut Editor, ui: &mut Ui) -> Rect {
                         request_inspector_tab(editor, InspectorTab::Slide);
                     }
                 }
-                let layers_label = tl!("Layers");
-                let layers_resp = ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(layers_label)
-                                .size(coursecraft_render::SIZE_CAPTION)
-                                .color(p.text_secondary),
+                if !editor.ui.master_view {
+                    let layers_label = tl!("Layers");
+                    let layers_resp = ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(layers_label)
+                                    .size(coursecraft_render::SIZE_CAPTION)
+                                    .color(p.text_secondary),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .min_size(vec2(24.0, 24.0)),
                         )
-                        .fill(egui::Color32::TRANSPARENT)
-                        .min_size(vec2(24.0, 24.0)),
-                    )
-                    .on_hover_text(layers_label);
-                layers_resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, layers_label)
-                });
-                if layers_resp.clicked() {
-                    set_edge_collapsed(editor, CollapseEdge::Bottom, false);
-                    if editor.ui.dock.enabled {
-                        reveal(editor, Panel::Layers);
+                        .on_hover_text(layers_label);
+                    layers_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, layers_label)
+                    });
+                    if layers_resp.clicked() {
+                        set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+                        if editor.ui.dock.enabled {
+                            reveal(editor, Panel::Layers);
+                        }
                     }
                 }
             });

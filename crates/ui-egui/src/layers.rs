@@ -359,6 +359,32 @@ pub fn show_layers_panel(
     );
     editor.ui.layers.header_rect = Some(header_rect);
     painter_header(ui, header_rect, &p);
+    if editor.ui.dock.enabled {
+        let btn_size = vec2(
+            coursecraft_render::CONTROL_COMPACT,
+            coursecraft_render::CONTROL_COMPACT,
+        );
+        let btn_rect = Rect::from_center_size(
+            pos2(
+                header_rect.right() - 4.0 - btn_size.x * 0.5,
+                header_rect.center().y,
+            ),
+            btn_size,
+        );
+        if ui
+            .scope_builder(egui::UiBuilder::new().max_rect(btn_rect), |ui| {
+                crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretDown,
+                    crate::tl!("Collapse bottom panel"),
+                )
+            })
+            .inner
+            .clicked()
+        {
+            crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Bottom, true);
+        }
+    }
 
     let footer_height = if layers.is_empty() { 76.0 } else { 38.0 };
     let footer_rect = Rect::from_min_max(

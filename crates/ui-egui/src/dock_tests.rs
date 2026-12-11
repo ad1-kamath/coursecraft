@@ -409,6 +409,20 @@ fn timeline_focus_from_its_own_body() {
     assert!(!h.editor.ui.timeline.focused, "a click elsewhere drops it");
 }
 
+fn widget_center(h: &TestHarness, label: &str) -> Option<egui::Pos2> {
+    h.last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some(label))
+        .map(|w| w.bounds.center())
+}
+
+fn widget_center_in(h: &TestHarness, label: &str, rect: egui::Rect) -> Option<egui::Pos2> {
+    h.last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some(label) && rect.contains(w.bounds.center()))
+        .map(|w| w.bounds.center())
+}
+
 #[test]
 fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
     let mut h = docked();
@@ -419,11 +433,29 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
         .rect(Panel::Canvas)
         .expect("canvas drawn before collapse");
 
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, true);
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
-    let reqs = h.idle_frame();
-    let saved = reqs.iter().find_map(|r| match r {
+    // Collapse all three edges via their actual chevron buttons.
+    let timeline_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Timeline)
+        .expect("timeline drawn before collapse");
+    let collapse_bottom = widget_center_in(&h, "Collapse bottom panel", timeline_rect)
+        .expect("Collapse bottom panel button in Timeline");
+    h.click_at(collapse_bottom);
+    h.idle_frame();
+
+    let collapse_left =
+        widget_center(&h, "Collapse Scenes panel").expect("Collapse Scenes panel button");
+    h.click_at(collapse_left);
+    h.idle_frame();
+
+    let collapse_right =
+        widget_center(&h, "Collapse Inspector panel").expect("Collapse Inspector panel button");
+    let reqs = h.click_at_requests(collapse_right);
+    let mut all_reqs = reqs;
+    all_reqs.extend(h.idle_frame());
+    let saved = all_reqs.iter().rev().find_map(|r| match r {
         crate::EditorRequest::SaveLayout(prefs) => Some(prefs.clone()),
         _ => None,
     });
@@ -454,12 +486,58 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
     assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
     assert!(dock::is_open(&h.editor, Panel::States));
 
-    // Expanding left and right restores Slides and Inspector panels.
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, false);
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, false);
+    // Expanding left and right via the collapsed side rails restores Slides and Inspector panels.
+    let expand_left =
+        widget_center(&h, "Expand Scenes panel").expect("Expand Scenes panel button on left rail");
+    h.click_at(expand_left);
     h.idle_frame();
-    assert!(h.editor.ui.dock.rect(Panel::Slides).is_some());
-    assert!(h.editor.ui.dock.inspector_rect().is_some());
+
+    let expand_animate = widget_center(&h, "Animate inspector")
+        .expect("Animate inspector button on collapsed right rail");
+    h.click_at(expand_animate);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(!h.editor.ui.dock.collapsed.left);
+    assert!(!h.editor.ui.dock.collapsed.right);
+    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Animate);
+
+    let canvas_restored = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Canvas)
+        .expect("canvas drawn after expand");
+    let slides_restored = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Slides)
+        .expect("Slides panel restored");
+    let inspector_restored = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Animate)
+        .expect("Animate inspector restored");
+    let states_restored = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::States)
+        .expect("States panel restored");
+    assert!(
+        slides_restored.max.x <= canvas_restored.min.x + 2.0,
+        "Slides stays left of Canvas: slides={slides_restored:?}, canvas={canvas_restored:?}"
+    );
+    assert!(
+        inspector_restored.min.x >= canvas_restored.max.x - 2.0,
+        "Inspector stays right of Canvas: inspector={inspector_restored:?}, canvas={canvas_restored:?}"
+    );
+    assert!(
+        states_restored.min.y >= canvas_restored.max.y - 2.0,
+        "Bottom panel stays below Canvas: bottom={states_restored:?}, canvas={canvas_restored:?}"
+    );
 }
 
 #[test]
@@ -473,12 +551,33 @@ fn m90_t6_collapse_and_expand_panels_fixed_mode() {
     }
     let saved_height = h.editor.ui.timeline.panel_height;
     assert!(saved_height > 100.0);
+    h.editor.ui.timeline.focused = true;
+    assert!(h.editor.timeline_visible());
 
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, true);
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, true);
+    let collapse_bottom =
+        widget_center(&h, "Collapse bottom panel").expect("Collapse bottom panel in fixed mode");
+    h.click_at(collapse_bottom);
     h.idle_frame();
+
+    let collapse_left =
+        widget_center(&h, "Collapse Scenes panel").expect("Collapse Scenes panel in fixed mode");
+    h.click_at(collapse_left);
+    h.idle_frame();
+
+    let collapse_right = widget_center(&h, "Collapse Inspector panel")
+        .expect("Collapse Inspector panel in fixed mode");
+    h.click_at(collapse_right);
+    h.idle_frame();
+
     assert!(h.editor.ui.timeline.panel_rect.is_none());
+    assert!(
+        !h.editor.timeline_visible(),
+        "timeline_visible must be false while bottom panel is collapsed in fixed mode"
+    );
+    assert!(
+        !h.editor.ui.timeline.focused,
+        "timeline focus must clear while bottom panel is collapsed in fixed mode"
+    );
     assert_eq!(
         h.editor.ui.timeline.panel_height, saved_height,
         "saved timeline height is preserved while collapsed"
@@ -492,9 +591,196 @@ fn m90_t6_collapse_and_expand_panels_fixed_mode() {
     assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
     assert!(h.editor.ui.timeline.panel_rect.is_some());
 
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, false);
-    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Right, false);
+    let expand_left =
+        widget_center(&h, "Expand Scenes panel").expect("Expand Scenes panel in fixed mode");
+    h.click_at(expand_left);
+    h.idle_frame();
+
+    let expand_animate =
+        widget_center(&h, "Animate inspector").expect("Animate inspector on right rail");
+    h.click_at(expand_animate);
     h.idle_frame();
     assert!(!h.editor.ui.dock.collapsed.left);
     assert!(!h.editor.ui.dock.collapsed.right);
+    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Animate);
+}
+
+#[test]
+fn m90_t6_collapse_button_in_other_docked_bottom_tabs_and_empty_course() {
+    let mut h = docked();
+
+    // Activate States in docked mode and collapse via its own collapse button.
+    dock::reveal(&mut h.editor, Panel::States);
+    h.idle_frame();
+    h.idle_frame();
+    let states_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::States)
+        .expect("States panel active");
+    let collapse_btn = widget_center_in(&h, "Collapse bottom panel", states_rect)
+        .expect("Collapse bottom panel button in States tab");
+    h.click_at(collapse_btn);
+    h.idle_frame();
+    assert!(h.editor.ui.dock.collapsed.bottom);
+    assert!(h.editor.ui.dock.rect(Panel::States).is_none());
+
+    // Expand onto Notes via the collapsed bottom bar, then collapse again from Notes.
+    let notes_chip = h.find_text("Notes").expect("Notes chip in collapsed bar");
+    h.click_at(notes_chip);
+    h.idle_frame();
+    h.idle_frame();
+    let notes_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Notes)
+        .expect("Notes panel active");
+    let notes_collapse = widget_center_in(&h, "Collapse bottom panel", notes_rect)
+        .expect("Collapse bottom panel button in Notes tab");
+    h.click_at(notes_collapse);
+    h.idle_frame();
+    assert!(h.editor.ui.dock.collapsed.bottom);
+    assert!(h.editor.ui.dock.rect(Panel::Notes).is_none());
+
+    // Empty course (no slides) still shows the collapse button in Timeline.
+    let mut empty_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    empty_course.scenes.clear();
+    let mut h_empty = TestHarness::new_with_size(empty_course, (1600.0, 900.0));
+    h_empty.editor.ui.dock.enabled = true;
+    for _ in 0..3 {
+        h_empty.idle_frame();
+    }
+    let tl_rect = h_empty
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Timeline)
+        .expect("Timeline drawn on empty course");
+    let empty_collapse = widget_center_in(&h_empty, "Collapse bottom panel", tl_rect)
+        .expect("Collapse bottom panel button on empty course");
+    h_empty.click_at(empty_collapse);
+    h_empty.idle_frame();
+    assert!(h_empty.editor.ui.dock.collapsed.bottom);
+    assert!(h_empty.editor.ui.dock.rect(Panel::Timeline).is_none());
+}
+
+#[test]
+fn m90_t6_collapsed_state_stays_in_sync_across_mode_toggle_and_prefs_fallback() {
+    let mut h = docked();
+    h.editor.ui.dock.enabled = false;
+    h.idle_frame();
+
+    // Collapse Bottom in fixed mode, then switch to docked mode: workspace must match.
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
+    h.editor.ui.dock.enabled = true;
+    h.idle_frame();
+    assert!(h.editor.ui.dock.collapsed.bottom);
+    assert!(
+        h.editor.ui.dock.rect(Panel::Timeline).is_none(),
+        "Timeline must stay hidden after collapsing in fixed mode and toggling docked on"
+    );
+
+    // Switch back to fixed mode, expand Bottom, then switch back to docked mode: must restore.
+    h.editor.ui.dock.enabled = false;
+    h.idle_frame();
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, false);
+    h.editor.ui.dock.enabled = true;
+    h.idle_frame();
+    assert!(!h.editor.ui.dock.collapsed.bottom);
+    assert!(
+        h.editor.ui.dock.rect(Panel::Timeline).is_some(),
+        "Timeline must restore after expanding in fixed mode and toggling docked on"
+    );
+
+    // Loading prefs with workspace=None (default fallback) and collapsed edges reconciles cleanly.
+    let prefs = dock::LayoutPrefs {
+        docked: true,
+        workspace: None,
+        collapsed: dock::CollapsedEdges {
+            bottom: true,
+            left: true,
+            right: false,
+        },
+        ..dock::LayoutPrefs::default()
+    };
+    h.editor.set_layout_prefs(&prefs);
+    let reqs = h.idle_frame();
+    assert!(h.editor.ui.dock.rect(Panel::Timeline).is_none());
+    assert!(h.editor.ui.dock.rect(Panel::Slides).is_none());
+    assert!(h.editor.ui.dock.inspector_rect().is_some());
+    assert!(
+        !reqs
+            .iter()
+            .any(|r| matches!(r, crate::EditorRequest::SaveLayout(_))),
+        "reconciling on set_layout_prefs must not emit a spurious SaveLayout"
+    );
+}
+
+#[test]
+fn m90_t6_scenes_collapse_button_pinned_after_scroll_and_in_master_view() {
+    let mut session = coursecraft_engine::Session::blank("Many Slides");
+    let scene_id = session.course.scenes[0].id.clone();
+    for i in 2..=12 {
+        session
+            .execute(
+                "slide.add",
+                &serde_json::json!({ "scene": scene_id, "title": format!("Slide {i}") }),
+            )
+            .expect("slide.add");
+    }
+    let mut h = TestHarness::new_with_size(session.course, (1600.0, 700.0));
+    h.editor.ui.dock.enabled = true;
+    for _ in 0..3 {
+        h.idle_frame();
+    }
+
+    // Scroll the Scenes list down so scene 0's header scrolls off-screen.
+    let left_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Slides)
+        .expect("Slides panel drawn");
+    for _ in 0..8 {
+        h.scroll_over(left_rect.center(), -200.0);
+    }
+    assert!(
+        h.editor.ui.slides_scroll_y > 50.0,
+        "expected Scenes list to scroll down, got {}",
+        h.editor.ui.slides_scroll_y
+    );
+
+    let collapse_left = widget_center_in(&h, "Collapse Scenes panel", left_rect)
+        .expect("Collapse Scenes panel button stays pinned after scrolling");
+    h.click_at(collapse_left);
+    h.idle_frame();
+    assert!(h.editor.ui.dock.collapsed.left);
+    assert!(h.editor.ui.dock.rect(Panel::Slides).is_none());
+
+    // Expand Left, enter Master View, and verify the collapse button is still present.
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Left, false);
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.idle_frame();
+    let master_left = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Slides)
+        .expect("Slides panel drawn in Master View");
+    let master_collapse = widget_center_in(&h, "Collapse Scenes panel", master_left)
+        .expect("Collapse Scenes panel button in Master View");
+    h.click_at(master_collapse);
+    h.idle_frame();
+    assert!(h.editor.ui.dock.collapsed.left);
+
+    // Collapsing Bottom in Master View hides the Layers chip (masters have no layers).
+    dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
+    h.idle_frame();
+    assert!(
+        h.find_text("Layers").is_none(),
+        "Layers chip must be hidden in collapsed bottom bar while in Master View"
+    );
 }

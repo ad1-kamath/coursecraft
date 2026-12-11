@@ -902,10 +902,7 @@ impl Editor {
 /// Both the slides panel rendering and tests use this helper so layout is deterministic.
 #[must_use]
 pub fn slide_thumbnail_rect(course: &Course, panel_rect: Rect, slide_id: &str) -> Option<Rect> {
-    let mut current_y = panel_rect.min.y;
-    if scene_combo_shown(course) {
-        current_y += SCENE_COMBO_HEIGHT;
-    }
+    let mut current_y = panel_rect.min.y + SCENE_COMBO_HEIGHT;
     let thumb_w = (panel_rect.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0);
     let thumb_h = (thumb_w * 9.0 / 16.0).round();
     let row_height = thumb_h + TITLE_GAP + TITLE_HEIGHT + ROW_GAP;
@@ -934,10 +931,12 @@ pub fn slide_thumbnail_rect(course: &Course, panel_rect: Rect, slide_id: &str) -
 /// to the panel bottom with a hairline above.
 pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     if editor.ui.feedback_layouts_view {
+        show_left_panel_header(editor, ui, false);
         crate::feedback_layouts::show_panel(editor, ui);
         return;
     }
     if editor.ui.master_view {
+        show_left_panel_header(editor, ui, false);
         show_masters_panel(editor, ui, panel_rect);
         return;
     }
@@ -992,22 +991,8 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             });
         });
 
-    // 1b. Scene combo at the top, with two or more scenes
-    if scene_combo_shown(&editor.session.course) {
-        egui::Panel::top(ui.auto_id_with("slides_panel_scene_combo"))
-            .exact_size(SCENE_COMBO_HEIGHT)
-            .resizable(false)
-            .frame(
-                egui::Frame::NONE
-                    .fill(p.panel)
-                    .inner_margin(egui::Margin::symmetric(
-                        coursecraft_render::PANEL_MARGIN as i8,
-                        4,
-                    )),
-            )
-            .show_separator_line(false)
-            .show(ui, |ui| show_scene_combo(editor, ui));
-    }
+    // 1b. Pinned top header (scene combo with two or more scenes, plus collapse button)
+    show_left_panel_header(editor, ui, scene_combo_shown(&editor.session.course));
 
     // 2. Scrolling thumbnails area
     let out = ScrollArea::vertical()
@@ -1020,9 +1005,47 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     editor.ui.slides_scroll_y = out.state.clamped_offset().y;
 }
 
+/// Pinned top strip of the left navigator panel: shows the scene combo when two or
+/// more scenes exist (in slide view) and a right-aligned button to collapse the panel.
+fn show_left_panel_header(editor: &mut Editor, ui: &mut Ui, with_scene_combo: bool) {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Panel::top(ui.auto_id_with("slides_panel_header"))
+        .exact_size(SCENE_COMBO_HEIGHT)
+        .resizable(false)
+        .frame(
+            egui::Frame::NONE
+                .fill(p.panel)
+                .inner_margin(egui::Margin::symmetric(
+                    coursecraft_render::PANEL_MARGIN as i8,
+                    4,
+                )),
+        )
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretLeft,
+                    crate::tl!("Collapse Scenes panel"),
+                )
+                .clicked()
+                {
+                    crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Left, true);
+                }
+                if with_scene_combo {
+                    let combo_w = ui.available_width().max(40.0);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        show_scene_combo(editor, ui, combo_w);
+                    });
+                }
+            });
+        });
+}
+
 /// The scene combo: the scene of the selected slide; choosing one selects its first slide and
 /// scrolls the list there. The mouse wheel over it steps to the previous or next scene.
-fn show_scene_combo(editor: &mut Editor, ui: &mut Ui) {
+fn show_scene_combo(editor: &mut Editor, ui: &mut Ui, width: f32) {
     let revision = editor.session.revision;
     let nav = editor
         .ui
@@ -1041,7 +1064,8 @@ fn show_scene_combo(editor: &mut Editor, ui: &mut Ui) {
     let mut chosen: Option<String> = None;
     let combo = egui::ComboBox::from_id_salt("scene_combo")
         .selected_text(selected_text)
-        .width(ui.available_width())
+        .width(width)
+        .truncate()
         .show_ui(ui, |ui| {
             for scene in &nav.scenes {
                 let on = Some(&scene.id) == current.as_ref();
@@ -3030,8 +3054,6 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     p.text_secondary
                 };
-                let show_inline_collapse = scene_idx == 0;
-                let buttons_reserve = if show_inline_collapse { 56.0 } else { 28.0 };
                 // One line, ending in "…" before the + so a long title never
                 // runs under it.
                 let mut job = egui::text::LayoutJob::simple_singleline(
@@ -3043,7 +3065,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     title_color,
                 );
                 job.wrap = egui::text::TextWrapping::truncate_at_width(
-                    (header_rect.width() - buttons_reserve).max(16.0),
+                    (header_rect.width() - 28.0).max(16.0),
                 );
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let elided = galley.elided;
@@ -3055,32 +3077,6 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 crate::widgets::paint_focus_ring(ui, header_rect, header_radius, &header_resp);
                 if elided {
                     header_resp.on_hover_text(&scene.title);
-                }
-                if show_inline_collapse {
-                    let collapse_size = vec2(26.0, 26.0);
-                    let collapse_rect = Rect::from_center_size(
-                        pos2(
-                            header_rect.max.x - 26.0 - collapse_size.x * 0.5,
-                            header_rect.center().y,
-                        ),
-                        collapse_size,
-                    );
-                    let collapse_resp = ui
-                        .scope_builder(egui::UiBuilder::new().max_rect(collapse_rect), |ui| {
-                            crate::widgets::icon_button(
-                                ui,
-                                coursecraft_render::Icon::CaretLeft,
-                                crate::tl!("Collapse Scenes panel"),
-                            )
-                        })
-                        .inner;
-                    if collapse_resp.clicked() {
-                        crate::dock::set_edge_collapsed(
-                            editor,
-                            crate::dock::CollapseEdge::Left,
-                            true,
-                        );
-                    }
                 }
                 // "+" at the right of the header: a new slide at the end of this
                 // scene, so a slide never has to be made elsewhere and dragged in.

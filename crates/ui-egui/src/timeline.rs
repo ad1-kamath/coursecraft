@@ -3886,7 +3886,24 @@ pub(crate) fn show_timeline_content(
     }
 
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        ui.label("No slide selected");
+        ui.horizontal(|ui| {
+            ui.label(tl!("No slide selected"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretDown,
+                    tl!("Collapse bottom panel"),
+                )
+                .clicked()
+                {
+                    crate::dock::set_edge_collapsed(
+                        editor,
+                        crate::dock::CollapseEdge::Bottom,
+                        true,
+                    );
+                }
+            });
+        });
         return;
     };
 

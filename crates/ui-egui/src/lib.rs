@@ -1043,6 +1043,7 @@ impl Editor {
         self.ui.dock.enabled = prefs.docked;
         self.ui.dock.workspace = dock::load_workspace(prefs.workspace.as_ref());
         self.ui.dock.collapsed = prefs.collapsed.clone();
+        dock::reconcile_collapsed(self);
         self.saved_layout = (
             prefs.ribbon,
             prefs.docked,
@@ -4490,7 +4491,7 @@ impl Editor {
         if self.ui.dock.enabled {
             self.ui.dock.rect(dock::Panel::Timeline).is_some()
         } else {
-            self.ui.bottom_tab == BottomTab::Timeline
+            !self.ui.dock.collapsed.bottom && self.ui.bottom_tab == BottomTab::Timeline
         }
     }
 
@@ -4835,6 +4836,7 @@ impl Editor {
             if self.ui.dock.collapsed.bottom {
                 dock::show_collapsed_bottom_bar(self, ui);
                 self.ui.timeline.panel_rect = None;
+                self.ui.timeline.focused = false;
             }
             let collapsed_left_rect = self
                 .ui
@@ -4866,6 +4868,7 @@ impl Editor {
             if self.ui.dock.collapsed.bottom {
                 dock::show_collapsed_bottom_bar(self, ui);
                 self.ui.timeline.panel_rect = None;
+                self.ui.timeline.focused = false;
             } else {
                 let content_h = ui.ctx().content_rect().height();
                 let chrome_h = menu_h + top_h + STATUS_BAR_HEIGHT;

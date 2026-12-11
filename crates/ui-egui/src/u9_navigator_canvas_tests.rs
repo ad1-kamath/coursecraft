@@ -327,7 +327,10 @@ fn t4_3_inline_scene_rename_commits_in_one_undo_rejects_empty_and_reverts_on_esc
     let texts = painted_texts_in(&mut h, left);
     let (_, scene_rect, _) = texts
         .into_iter()
-        .find(|(t, _, _)| t.starts_with("Scene One"))
+        // The header in the list, not the scene combo above it.
+        .find(|(t, r, _)| {
+            t.starts_with("Scene One") && r.min.y > left.min.y + crate::slides::SCENE_COMBO_HEIGHT
+        })
         .expect("scene header visible");
 
     let undo_before = h.editor.undo_len_for_test();
