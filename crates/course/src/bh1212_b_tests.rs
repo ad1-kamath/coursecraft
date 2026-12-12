@@ -38,7 +38,6 @@ fn errors(course: &Course) -> Vec<Issue> {
 }
 
 #[test]
-#[ignore = "BH-B10: Course::validate accepts 0, negative, and 1e30 font sizes on Text and ShapeText"]
 fn text_and_shape_text_reject_zero_negative_and_absurd_font_sizes() {
     for bad_size in [0.0_f64, -50.0, 1e30] {
         let c = course_from(json!({

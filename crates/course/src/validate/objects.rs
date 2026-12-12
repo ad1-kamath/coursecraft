@@ -37,6 +37,19 @@ fn text_matches_runs(text: &str, runs: &[crate::TextRun]) -> bool {
     rest.is_empty()
 }
 
+/// Font sizes must be finite, positive, and at most [`crate::MAX_TEXT_SIZE`].
+pub(super) fn check_font_size(cx: &mut Ctx<'_>, path: &str, size: f32) {
+    if !size.is_finite() || size <= 0.0 || size > crate::MAX_TEXT_SIZE {
+        cx.err_at(
+            path,
+            format!(
+                "text size must be finite and within 0..={}",
+                crate::MAX_TEXT_SIZE
+            ),
+        );
+    }
+}
+
 fn check_text_runs(
     course: &Course,
     cx: &mut Ctx<'_>,
@@ -55,6 +68,9 @@ fn check_text_runs(
     cx.with_field("runs", |cx| {
         for (ri, run) in runs.iter().enumerate() {
             cx.with_index(ri, |cx| {
+                if let Some(size) = run.size {
+                    check_font_size(cx, "size", size);
+                }
                 if let Some(ref c) = run.color
                     && !c.is_valid()
                 {
@@ -456,6 +472,7 @@ fn check_shape_text(course: &Course, cx: &mut Ctx<'_>, text: &crate::ShapeText) 
             format!("color {:?} is not #RRGGBB or #RRGGBBAA", text.style.color.0),
         );
     }
+    check_font_size(cx, "style/size", text.style.size);
     check_font_name(course, cx, &text.style.font, "style/font");
     check_insets(cx, text.style.insets.as_ref());
     if !cx.should_stop() {
@@ -659,6 +676,7 @@ fn check_table_cell(
             format!("color {:?} is not #RRGGBB or #RRGGBBAA", cell.style.color.0),
         );
     }
+    check_font_size(cx, "style/size", cell.style.size);
     check_font_name(course, cx, &cell.style.font, "style/font");
     for (name, edge) in ["top", "right", "bottom", "left"]
         .into_iter()
@@ -1609,6 +1627,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                     format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
                 );
             }
+            check_font_size(cx, "kind/style/size", style.size);
             check_font_name(course, cx, &style.font, "kind/style/font");
             if !cx.should_stop() && (!runs.is_empty() || !paragraphs.is_empty()) {
                 cx.with_field("kind", |cx| {
@@ -2036,6 +2055,7 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
                 format!("color {:?} is not #RRGGBB or #RRGGBBAA", ts.color.0),
             );
         }
+        check_font_size(cx, "text_style/size", ts.size);
         check_font_name(course, cx, &ts.font, "text_style/font");
         if cx.should_stop() {
             return;
@@ -2156,6 +2176,7 @@ fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::State
                     format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
                 );
             }
+            check_font_size(cx, "kind/style/size", style.size);
             check_font_name(course, cx, &style.font, "kind/style/font");
             if !cx.should_stop()
                 && (!runs.is_empty() || !paragraphs.is_empty() || outline.is_some())

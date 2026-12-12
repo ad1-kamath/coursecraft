@@ -490,9 +490,15 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
     };
 
     if let Some(sz) = size
-        && (!sz.is_finite() || sz <= 0.0)
+        && (!sz.is_finite() || sz <= 0.0 || sz > coursecraft_course::MAX_TEXT_SIZE)
     {
-        return Err(bad(C, "size must be a finite positive number"));
+        return Err(bad(
+            C,
+            format!(
+                "size must be a finite number within 0..={}",
+                coursecraft_course::MAX_TEXT_SIZE
+            ),
+        ));
     }
     let color = if let Some(cs) = color_str {
         let col = Color(cs);

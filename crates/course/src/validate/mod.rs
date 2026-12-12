@@ -1035,6 +1035,7 @@ fn check_text_styles(course: &Course, cx: &mut Ctx<'_>) {
                         ),
                     );
                 }
+                objects::check_font_size(cx, "style/size", named.style.size);
                 check_font_name(course, cx, &named.style.font, "style/font");
                 if let Some(paragraph) = &named.paragraphs {
                     check_paragraphs(cx, std::slice::from_ref(paragraph));

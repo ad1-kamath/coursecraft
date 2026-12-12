@@ -33,7 +33,6 @@ fn add_rect(s: &mut Session, id: &str, x: f32, y: f32) {
 }
 
 #[test]
-#[ignore = "BH-B10: text.style_range has no upper bound on font size for Text and Shape"]
 fn text_style_range_rejects_absurd_font_size() {
     let mut s = Session::blank("Font Size Cap");
     add_text(&mut s, "t1", "Hello world");

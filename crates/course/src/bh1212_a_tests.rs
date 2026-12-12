@@ -11,7 +11,6 @@ fn has_error(course: &Course) -> bool {
 }
 
 #[test]
-#[ignore = "BH-A18: validation accepts negative and 1e30 font sizes in state text_style, runs, and state extras"]
 fn state_text_style_and_run_accept_absurd_font_sizes() {
     let raw = json!({
         "schema_version": 1,
