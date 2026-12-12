@@ -1466,10 +1466,14 @@ pub(super) fn draw_placeholder_hints(
                     label: &str| {
         let slide_rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
         let rect = t.to_screen_rect(slide_rect);
-        if !rect.is_positive() {
+        if !rect.is_finite() || !rect.is_positive() {
             return;
         }
         draw_dashed_rect(painter, rect, stroke);
+        let clip = painter.clip_rect().intersect(rect);
+        if !clip.is_positive() {
+            return;
+        }
         let prompt = placeholder_prompt_style(object, t.scale(), p.text);
         let (font, slant) = coursecraft_render::font::slide_font_styled(
             ui.ctx(),
@@ -1478,7 +1482,7 @@ pub(super) fn draw_placeholder_hints(
             prompt.italic,
             prompt.px,
         );
-        let clipped = painter.with_clip_rect(rect);
+        let clipped = painter.with_clip_rect(clip);
         let max_w = (rect.width() - 8.0).max(1.0);
         let mut job = egui::text::LayoutJob::simple(label.to_owned(), font, prompt.color, max_w);
         job.halign = egui::Align::Center;

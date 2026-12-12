@@ -585,6 +585,7 @@ fn m90b_5_placeholder_prompt_uses_style_size_and_muted_colour() {
 
     let fallback = egui::Color32::from_rgb(20, 20, 20);
     let title_style = placeholder_prompt_style(&title_obj, 1.0, fallback);
+    let title_half = placeholder_prompt_style(&title_obj, 0.5, fallback);
     let body_style = placeholder_prompt_style(&body_obj, 1.0, fallback);
     let bad_style = placeholder_prompt_style(&bad_obj, f32::NAN, fallback);
 
@@ -593,6 +594,18 @@ fn m90b_5_placeholder_prompt_uses_style_size_and_muted_colour() {
         "title prompt ({}) should be larger than body prompt ({})",
         title_style.px,
         body_style.px
+    );
+    assert!(
+        title_style.px > coursecraft_render::SIZE_BODY * 2.0,
+        "title prompt ({}) should be much larger than UI body size ({})",
+        title_style.px,
+        coursecraft_render::SIZE_BODY
+    );
+    assert!(
+        (title_half.px - title_style.px * 0.5).abs() < 0.01,
+        "prompt size should scale with zoom: half={} full={}",
+        title_half.px,
+        title_style.px
     );
     assert_eq!(title_style.weight, 700, "bold title uses weight 700");
     assert_eq!(body_style.weight, 400, "regular body uses weight 400");
@@ -674,5 +687,86 @@ fn m90b_5_title_placeholder_prompt_renders_larger_and_clipped_on_canvas() {
             && title_clip.max.x <= title_screen_rect.max.x + 0.5
             && title_clip.max.y <= title_screen_rect.max.y + 0.5,
         "title prompt clip rect {title_clip:?} must stay within placeholder rect {title_screen_rect:?}"
+    );
+}
+
+#[test]
+fn m90b_5_zoomed_placeholder_prompt_stays_clipped_to_canvas_viewport() {
+    let c: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m90b-5-zoom-clip",
+        "title": "Zoomed Prompt Clip",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1", "title": "Master 1",
+            "objects": [
+                { "id": "ph_title", "placeholder": "title",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 44, "color": "#111111", "bold": true } },
+                  "frame": { "x": 80, "y": 60, "w": 1120, "h": 110 } },
+                { "id": "ph_offscreen", "placeholder": "text",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 20, "color": "#111111", "bold": false } },
+                  "frame": { "x": 1000, "y": 580, "w": 240, "h": 100 } }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1", "title": "Scene 1",
+            "slides": [{ "id": "s1", "title": "Slide 1", "master": "m1", "objects": [] }]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut h = TestHarness::new_with_size(c, (1600.0, 1000.0));
+    h.editor.ui.zoom = crate::ZoomLevel::Percent200;
+    h.idle_frame();
+    h.idle_frame();
+    let shapes = h.frame_shapes(vec![]);
+
+    let title_clip = shapes
+        .iter()
+        .find_map(|cs| {
+            if let egui::Shape::Text(ts) = &cs.shape
+                && ts.galley.text() == "Click to add title"
+            {
+                Some(cs.clip_rect)
+            } else {
+                None
+            }
+        })
+        .expect("title prompt painted at 200% zoom");
+
+    let title_min = slide_point(&h, 80.0, 60.0);
+    let title_max = slide_point(&h, 1200.0, 170.0);
+    let title_screen_rect = egui::Rect::from_min_max(title_min, title_max);
+    let zoom_hud = h
+        .editor
+        .ui
+        .last_zoom_hud_rect
+        .expect("canvas zoom HUD rect recorded");
+    let viewport_right = zoom_hud.max.x + 9.0;
+
+    assert!(
+        title_screen_rect.max.x > viewport_right + 100.0,
+        "at 200% zoom the placeholder ({title_screen_rect:?}) should overflow the canvas viewport right edge ({viewport_right})"
+    );
+    assert!(
+        title_clip.min.x >= title_screen_rect.min.x - 0.5
+            && title_clip.min.y >= title_screen_rect.min.y - 0.5
+            && title_clip.max.x <= title_screen_rect.max.x + 0.5
+            && title_clip.max.y <= title_screen_rect.max.y + 0.5,
+        "zoomed prompt clip rect {title_clip:?} must stay within placeholder rect {title_screen_rect:?}"
+    );
+    assert!(
+        title_clip.max.x <= viewport_right,
+        "zoomed prompt clip rect {title_clip:?} must stay within the canvas viewport right edge ({viewport_right}) instead of bleeding over panels"
+    );
+
+    let offscreen_emitted = shapes.iter().any(
+        |cs| matches!(&cs.shape, egui::Shape::Text(ts) if ts.galley.text() == "Click to add text"),
+    );
+    assert!(
+        !offscreen_emitted,
+        "a placeholder completely outside the canvas viewport should not emit a prompt text shape"
     );
 }
