@@ -1763,6 +1763,11 @@ impl EditorApp {
         let mut added = false;
         let mut restricted = false;
 
+        if !already_in_course && let Some(index) = self.system_font_index.clone() {
+            // Make room first: installed fonts tried earlier and no longer used go (#35).
+            self.editor
+                .free_unused_installed_fonts(family, &|name| index.find_family(name).is_some());
+        }
         if !already_in_course
             && let Some(index) = self.system_font_index.as_ref()
             && let Some(found) = index.find_family(family)

@@ -4,7 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## 0.12.1
 
-A fix release: three issues reported on GitHub, and 41 bugs found by a bug hunt on states, layers, gradients, text, groups, quizzes and course files.
+A fix release: four issues reported on GitHub, and 41 bugs found by a bug hunt on states, layers, gradients, text, groups, quizzes and course files.
 
 **Downloads**
 - macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
@@ -15,6 +15,7 @@ A fix release: three issues reported on GitHub, and 41 bugs found by a bug hunt 
 **Editor**
 - Fixes: text in a shape set to Middle or Bottom stays where it belongs while you type in it, instead of jumping to the top of the shape until you finish (#32). With a custom state showing in the States panel, double-clicking the object edits that state's text and leaves Normal as it was (#33). Typing a state's text in the States panel keeps its font, size and style (#33). Thanks to nexariusol.
 - Fixes: clicking a placeholder such as "Click to add title" on a new slide no longer fills it with the slide's name or blanks it: it starts typing in an empty box, and clicking away without typing puts the prompt back (#34). Thanks to nexariusol.
+- Fixes: trying one installed font after another no longer fills the course's font list and stops with "a course may register at most 40 font faces". Picking an installed font first removes other installed fonts no text uses (they stay on your computer, so picking one again brings it back); fonts you added from a file are kept (#35). Thanks to nexariusol.
 - Fixes from a bug hunt on states, layers, gradients and text:
   - **States:** typing a state's text in the States panel or the Format panel and clicking away keeps its font, size and style, and so does retyping a button's label in a state. A new state no longer hides the object's gradient, picture fill or later changes to Normal's fill. Choosing a solid fill for a state replaces its gradient. Line spacing, bullets and indents set while editing a state stay.
   - **Gradients:** you can type a colour into a gradient stop's hex box. A shape with a gradient and a transparent solid colour shows its gradient controls. Use theme appears for a slide with a gradient background. Closed freeform shapes take gradients. Sharp colour steps at the very edge of a gradient no longer bleed into the shape.

@@ -268,6 +268,8 @@ mod github_32_33_tests;
 #[cfg(test)]
 mod github_34_tests;
 #[cfg(test)]
+mod github_35_tests;
+#[cfg(test)]
 mod guard_counters;
 #[cfg(test)]
 mod guard_tests;
@@ -3246,6 +3248,46 @@ impl Editor {
             ));
         }
         self.run_batch(&steps).is_some()
+    }
+
+    /// Before an installed font is copied into the course: drop the other installed
+    /// families no text uses, so trying fonts one after another never fills the course's
+    /// font list (GitHub #35). Only families `installed` says are on this
+    /// computer go, since picking one again copies it back; fonts imported from a file
+    /// stay. One undo step; returns how many families were removed.
+    pub fn free_unused_installed_fonts(
+        &mut self,
+        keep: &str,
+        installed: &dyn Fn(&str) -> bool,
+    ) -> usize {
+        let mut families: Vec<String> = Vec::new();
+        for face in &self.session.course.fonts {
+            let family = face.family.trim();
+            if family.eq_ignore_ascii_case(keep.trim())
+                || families.iter().any(|f| f.eq_ignore_ascii_case(family))
+            {
+                continue;
+            }
+            families.push(family.to_owned());
+        }
+        families.retain(|family| installed(family) && !self.font_family_in_use(family));
+        if families.is_empty() {
+            return 0;
+        }
+        let steps: Vec<(String, serde_json::Value)> = families
+            .iter()
+            .map(|family| {
+                (
+                    "course.remove_font".to_owned(),
+                    serde_json::json!({ "family": family }),
+                )
+            })
+            .collect();
+        if self.run_batch(&steps).is_some() {
+            families.len()
+        } else {
+            0
+        }
     }
 
     /// Remove every face of `family`. The caller confirms first when text uses it.
