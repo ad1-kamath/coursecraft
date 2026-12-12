@@ -3111,6 +3111,10 @@ pub(super) fn show_fill_style_editor(
 ) {
     let mut changed = false;
     let mut live_changed = false;
+    // A stop hex field was typed in but not yet committed: its (possibly invalid)
+    // text must be kept in the edit buffer instead of being dropped with
+    // `next_style` at the end of the frame (BH-A6).
+    let mut text_changed = false;
     let mut preview_id: Option<egui::Id> = None;
     let mut next_style: Option<coursecraft_course::FillStyle> = props.fill_style.clone();
 
@@ -3206,6 +3210,7 @@ pub(super) fn show_fill_style_editor(
                 stops,
                 &mut changed,
                 &mut live_changed,
+                &mut text_changed,
                 &mut preview_id,
                 &mut props.fill_add_stop_rect,
             );
@@ -3264,6 +3269,7 @@ pub(super) fn show_fill_style_editor(
                 stops,
                 &mut changed,
                 &mut live_changed,
+                &mut text_changed,
                 &mut preview_id,
                 &mut props.fill_add_stop_rect,
             );
@@ -3377,6 +3383,10 @@ pub(super) fn show_fill_style_editor(
                 vec![build_fill_cmd(&props.fill_style)],
             );
         }
+    } else if text_changed {
+        // Keep the typed hex in the buffer (commit happens on a valid colour with
+        // Enter/focus loss, via `changed` above); do not push a command yet (BH-A6).
+        props.fill_style = next_style;
     }
 }
 
@@ -3447,6 +3457,7 @@ fn show_gradient_stops(
     stops: &mut Vec<coursecraft_course::GradientStop>,
     changed: &mut bool,
     live_changed: &mut bool,
+    text_changed: &mut bool,
     preview_id: &mut Option<egui::Id>,
     add_stop_rect: &mut Option<Rect>,
 ) {
@@ -3475,6 +3486,9 @@ fn show_gradient_stops(
                         |ui| show_color_field(ui, "", &mut stop.color.0, "prop_stop_color"),
                     )
                     .inner;
+                if color_response.changed() {
+                    *text_changed = true;
+                }
                 if is_committed(&color_response, ui) && valid {
                     *changed = true;
                 }

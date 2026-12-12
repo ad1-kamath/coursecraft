@@ -346,46 +346,23 @@ fn edit_state_inspector_shows_normal_gradient_when_state_draws_solid_fill() {
 }
 
 #[test]
-#[ignore = "BH-A6: typing into any gradient stop hex colour field in Format inspector is erased on the next frame"]
 fn typing_into_gradient_stop_hex_field_is_immediately_erased_next_frame() {
     let mut h = TestHarness::new_with_size(gradient_shape_course(), SIZE);
     h.editor.selection.set_many(["shp1".to_owned()]);
     h.editor.ui.inspector_tab = InspectorTab::Format;
     h.idle_frame();
 
-    // Find a gradient stop's hex TextEdit (currently "#FF0000") via accesskit/text or widget search.
-    // Click into the first TextEdit whose value is "#FF0000" — let's locate it via TextInput widgets.
-    let stop_widget = h
-        .last_widgets
-        .iter()
-        .find(|w| {
-            w.role == egui::accesskit::Role::TextInput
-                && w.bounds.min.x > 900.0
-                && w.bounds.min.y > 200.0
-        })
-        .cloned();
-
-    // Better: find exact stop TextEdit by scanning TextInputs in the inspector that hold "#FF0000".
-    // Click each inspector TextInput until one gets focus, or directly locate the stop row below "Angle".
-    let angle_y = h
-        .last_widgets
-        .iter()
-        .find(|w| w.label.as_deref() == Some("Angle"))
-        .map(|w| w.bounds.max.y)
-        .unwrap_or(200.0);
-    let stop_input = h
-        .last_widgets
-        .iter()
-        .find(|w| {
-            w.role == egui::accesskit::Role::TextInput
-                && w.bounds.min.x > 900.0
-                && w.bounds.min.y >= angle_y
-        })
-        .cloned()
-        .or(stop_widget)
-        .expect("gradient stop color TextEdit in inspector");
-
-    h.click_at(stop_input.bounds.center());
+    // Locate the first stop row by its painted "Colour 1" label (same approach as
+    // `hex_field_for_colour` in the M26 tests). The original accesskit search for
+    // an "Angle" label never matched — that label is painted text, not an
+    // accesskit-labelled widget — so it fell back to y=200 and clicked the shape
+    // Fill field above the stop rows, where Backspace could not edit a stop.
+    let panel = h.right_panel_rect();
+    let colour_y = h
+        .find_text_in("Colour 1", panel)
+        .expect("Colour 1 stop row")
+        .y;
+    h.click_at(pos2(panel.min.x + 150.0, colour_y));
     h.idle_frame();
 
     // Press Backspace to delete the last '0' of "#FF0000" (turning it into "#FF000").
