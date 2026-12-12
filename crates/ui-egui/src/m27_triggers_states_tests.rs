@@ -1950,9 +1950,20 @@ fn m53_b28_properties_state_text_patch_clears_runs() {
         .find(|s| s.name == "hover")
         .expect("hover state");
     assert_eq!(hover.text.as_deref(), Some("Updated Label"));
-    assert!(
-        hover.runs.is_none(),
-        "properties patch_state must clear runs when text changes"
+    // BH-A3 supersedes the old M53 B-28 clear-runs rule: the patch restyles the
+    // state's first run with the new label (preserving its formatting) instead of
+    // clearing runs, so the displayed label is the new text, not the stale run.
+    let run_texts: Vec<&str> = hover
+        .runs
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(|r| r.text.as_str())
+        .collect();
+    assert_eq!(
+        run_texts,
+        vec!["Updated Label"],
+        "properties patch_state must restyle runs with the new text, not leave the stale run"
     );
 }
 
