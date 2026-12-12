@@ -1250,6 +1250,10 @@ impl Object {
 #[cfg(test)]
 mod anim_window_tests;
 #[cfg(test)]
+mod bh1212_a_tests;
+#[cfg(test)]
+mod bh1212_b_tests;
+#[cfg(test)]
 mod bughunt_m25_strings;
 #[cfg(test)]
 mod icon_tests;
