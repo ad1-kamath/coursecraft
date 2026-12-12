@@ -853,10 +853,7 @@ fn paragraphs_match(a: &[Paragraph], b: &[Paragraph]) -> bool {
 /// Whether the inline edit's live runs/paragraphs differ from what is stored
 /// for its object, even though the plain text may be back to the original
 /// (pending-caret formatting typed over a deletion, BH-B2's shape).
-fn inline_live_differs_from_stored(
-    editor: &Editor,
-    edit: &crate::canvas::InlineEdit,
-) -> bool {
+fn inline_live_differs_from_stored(editor: &Editor, edit: &crate::canvas::InlineEdit) -> bool {
     if edit.is_button || edit.state_name.is_some() || edit.extra_id.is_some() {
         return false;
     }
@@ -864,12 +861,8 @@ fn inline_live_differs_from_stored(
     if !edit.live_runs.is_empty() && live_plain != edit.buffer {
         return false;
     }
-    let Some(stored) = stored_text(
-        &editor.session.course,
-        &edit.slide,
-        &edit.object,
-        edit.cell,
-    ) else {
+    let Some(stored) = stored_text(&editor.session.course, &edit.slide, &edit.object, edit.cell)
+    else {
         return false;
     };
     coursecraft_course::normalize_runs(&edit.live_runs)
@@ -904,11 +897,9 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
                 params["column"] = json!(column);
             }
             if !e.is_button {
-                let live_plain: String =
-                    e.live_runs.iter().map(|r| r.text.as_str()).collect();
+                let live_plain: String = e.live_runs.iter().map(|r| r.text.as_str()).collect();
                 if !e.live_runs.is_empty() && live_plain == e.buffer {
-                    params["runs"] =
-                        serde_json::to_value(&e.live_runs).unwrap_or(Json::Null);
+                    params["runs"] = serde_json::to_value(&e.live_runs).unwrap_or(Json::Null);
                     params["paragraphs"] =
                         serde_json::to_value(&e.live_paragraphs).unwrap_or(Json::Null);
                 }

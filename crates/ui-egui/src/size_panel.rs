@@ -41,6 +41,9 @@ struct Target {
     one: Option<(Rect, f32, bool, bool, bool)>,
     /// Every selected object is locked.
     all_locked: bool,
+    /// At least one selected object is locked: position, size, rotation and
+    /// flips stay disabled (BH-B7), only the lock checkbox remains usable.
+    any_locked: bool,
     /// Every selected object is flipped horizontally.
     all_flip_h: bool,
     /// Every selected object is flipped vertically.
@@ -64,12 +67,21 @@ struct StateOverrides {
     scale: Option<f32>,
 }
 
+/// Why a locked object gives no Size & Position controls (BH-B7).
+const LOCKED_TOOLTIP: &str =
+    "Locked objects cannot be moved or resized. Unlock the object to change it.";
+
 /// Runs `add` in a disabled area with the Edit-State Mode tooltip when `locked`, else plainly.
 fn gated(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
+    gated_with_tip(ui, locked, crate::STATE_LOCK_TOOLTIP, add);
+}
+
+/// Like [`gated`], with the tooltip for the reason the area is disabled.
+fn gated_with_tip(ui: &mut Ui, locked: bool, tip: &'static str, add: impl FnOnce(&mut Ui)) {
     if locked {
         ui.add_enabled_ui(false, add)
             .response
-            .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
+            .on_disabled_hover_text(tl!(tip));
     } else {
         add(ui);
     }
@@ -93,6 +105,9 @@ fn target(editor: &Editor) -> Option<Target> {
     let all_locked = ids
         .iter()
         .all(|id| slide.object(id).is_some_and(|(o, _)| o.locked));
+    let any_locked = ids
+        .iter()
+        .any(|id| slide.object(id).is_some_and(|(o, _)| o.locked));
     let all_flip_h = ids
         .iter()
         .all(|id| slide.object(id).is_some_and(|(o, _)| o.flip_h));
@@ -133,6 +148,7 @@ fn target(editor: &Editor) -> Option<Target> {
         ids,
         one,
         all_locked,
+        any_locked,
         all_flip_h,
         all_flip_v,
         picture,
@@ -253,146 +269,156 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
 
     section_header(&mut editor.ui.panels, ui, Section::Size);
     let state_locked = t.state.is_some();
-    gated(ui, state_locked, |ui| match t.one {
-        Some((frame, ..)) => {
-            let set_frame = |frame: Rect| {
-                (
-                    "object.set_frame",
-                    json!({ "slide": t.slide, "object": t.ids[0], "frame": frame }),
-                )
-            };
-            inspector_row(ui, tl!("Width"), |ui| {
-                let build_w = |w: f32| {
-                    let h = if lock_aspect && frame.w > 0.0 {
-                        frame.h * w / frame.w
-                    } else {
-                        frame.h
-                    };
-                    set_frame(Rect { w, h, ..frame })
+    // Locked objects keep their size where it is (BH-B7); in Edit-State Mode
+    // the base size is shared across states, so it is off limits either way.
+    let size_tip = if t.any_locked && !state_locked {
+        LOCKED_TOOLTIP
+    } else {
+        crate::STATE_LOCK_TOOLTIP
+    };
+    gated_with_tip(ui, state_locked || t.any_locked, size_tip, |ui| {
+        match t.one {
+            Some((frame, ..)) => {
+                let set_frame = |frame: Rect| {
+                    (
+                        "object.set_frame",
+                        json!({ "slide": t.slide, "object": t.ids[0], "frame": frame }),
+                    )
                 };
-                if let Some(cmd) = crate::drag_preview::live_committed_value(
-                    ui,
-                    egui::Id::unique("size_panel_w"),
-                    frame.w,
-                    1.0..=MAX_SPAN,
-                    &t.slide,
-                    build_w,
-                ) {
-                    actions.push(cmd);
-                }
-            });
-            inspector_row(ui, tl!("Height"), |ui| {
-                let build_h = |h: f32| {
-                    let w = if lock_aspect && frame.h > 0.0 {
-                        frame.w * h / frame.h
-                    } else {
-                        frame.w
+                inspector_row(ui, tl!("Width"), |ui| {
+                    let build_w = |w: f32| {
+                        let h = if lock_aspect && frame.w > 0.0 {
+                            frame.h * w / frame.w
+                        } else {
+                            frame.h
+                        };
+                        set_frame(Rect { w, h, ..frame })
                     };
-                    set_frame(Rect { w, h, ..frame })
-                };
-                if let Some(cmd) = crate::drag_preview::live_committed_value(
-                    ui,
-                    egui::Id::unique("size_panel_h"),
-                    frame.h,
-                    1.0..=MAX_SPAN,
-                    &t.slide,
-                    build_h,
-                ) {
-                    actions.push(cmd);
-                }
-            });
-            ui.checkbox(&mut lock_aspect, tl!("Lock aspect ratio"));
-
-            // Scale: a percentage of the picture's original size, or for
-            // other objects of the size they had when selected.
-            let original = t.picture.as_ref().and_then(|(src, crop)| {
-                editor
-                    .loaded_image_size(src)
-                    .and_then(|natural| original_size(natural, *crop))
-            });
-            let base_id = egui::Id::unique("size_panel_scale_base");
-            let stored = ui.data(|d| d.get_temp::<ScaleBase>(base_id));
-            let base = match original {
-                Some(o) => o,
-                None => scale_base(stored.as_ref(), &t.ids[0], (frame.w, frame.h)),
-            };
-            ui.data_mut(|d| {
-                d.insert_temp(
-                    base_id,
-                    (t.ids[0].clone(), base.0, base.1, frame.w, frame.h),
-                );
-            });
-            // A Scale field sets the frame itself, so it keeps the base.
-            let keep_base = |ui: &Ui, new: Rect| {
-                ui.data_mut(|d| {
-                    d.insert_temp(base_id, (t.ids[0].clone(), base.0, base.1, new.w, new.h));
+                    if let Some(cmd) = crate::drag_preview::live_committed_value(
+                        ui,
+                        egui::Id::unique("size_panel_w"),
+                        frame.w,
+                        1.0..=MAX_SPAN,
+                        &t.slide,
+                        build_w,
+                    ) {
+                        actions.push(cmd);
+                    }
                 });
-            };
-            inspector_row(ui, tl!("Scale width"), |ui| {
-                if let Some(cmd) = crate::drag_preview::live_committed_number(
-                    ui,
-                    egui::Id::unique("size_panel_scale_w"),
-                    scale_percent(frame.w, base.0),
-                    SCALE_RANGE,
-                    "%",
-                    &t.slide,
-                    |pct| set_frame(scaled_frame(frame, base, pct, true, lock_aspect)),
-                ) {
-                    if let Some(f) = cmd
-                        .1
-                        .get("frame")
-                        .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
-                    {
-                        keep_base(ui, f);
+                inspector_row(ui, tl!("Height"), |ui| {
+                    let build_h = |h: f32| {
+                        let w = if lock_aspect && frame.h > 0.0 {
+                            frame.w * h / frame.h
+                        } else {
+                            frame.w
+                        };
+                        set_frame(Rect { w, h, ..frame })
+                    };
+                    if let Some(cmd) = crate::drag_preview::live_committed_value(
+                        ui,
+                        egui::Id::unique("size_panel_h"),
+                        frame.h,
+                        1.0..=MAX_SPAN,
+                        &t.slide,
+                        build_h,
+                    ) {
+                        actions.push(cmd);
                     }
-                    actions.push(cmd);
-                }
-            });
-            inspector_row(ui, tl!("Scale height"), |ui| {
-                if let Some(cmd) = crate::drag_preview::live_committed_number(
-                    ui,
-                    egui::Id::unique("size_panel_scale_h"),
-                    scale_percent(frame.h, base.1),
-                    SCALE_RANGE,
-                    "%",
-                    &t.slide,
-                    |pct| set_frame(scaled_frame(frame, base, pct, false, lock_aspect)),
-                ) {
-                    if let Some(f) = cmd
-                        .1
-                        .get("frame")
-                        .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
-                    {
-                        keep_base(ui, f);
+                });
+                ui.checkbox(&mut lock_aspect, tl!("Lock aspect ratio"));
+
+                // Scale: a percentage of the picture's original size, or for
+                // other objects of the size they had when selected.
+                let original = t.picture.as_ref().and_then(|(src, crop)| {
+                    editor
+                        .loaded_image_size(src)
+                        .and_then(|natural| original_size(natural, *crop))
+                });
+                let base_id = egui::Id::unique("size_panel_scale_base");
+                let stored = ui.data(|d| d.get_temp::<ScaleBase>(base_id));
+                let base = match original {
+                    Some(o) => o,
+                    None => scale_base(stored.as_ref(), &t.ids[0], (frame.w, frame.h)),
+                };
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        base_id,
+                        (t.ids[0].clone(), base.0, base.1, frame.w, frame.h),
+                    );
+                });
+                // A Scale field sets the frame itself, so it keeps the base.
+                let keep_base = |ui: &Ui, new: Rect| {
+                    ui.data_mut(|d| {
+                        d.insert_temp(base_id, (t.ids[0].clone(), base.0, base.1, new.w, new.h));
+                    });
+                };
+                inspector_row(ui, tl!("Scale width"), |ui| {
+                    if let Some(cmd) = crate::drag_preview::live_committed_number(
+                        ui,
+                        egui::Id::unique("size_panel_scale_w"),
+                        scale_percent(frame.w, base.0),
+                        SCALE_RANGE,
+                        "%",
+                        &t.slide,
+                        |pct| set_frame(scaled_frame(frame, base, pct, true, lock_aspect)),
+                    ) {
+                        if let Some(f) = cmd
+                            .1
+                            .get("frame")
+                            .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                        {
+                            keep_base(ui, f);
+                        }
+                        actions.push(cmd);
                     }
-                    actions.push(cmd);
-                }
-            });
-            if t.picture.is_some() {
-                let slide_size = editor.session.course.slide_size;
-                let reason =
-                    tl!("The picture's original size is not known until the picture has loaded.");
-                let mut button = ui.add_enabled(
-                    original.is_some(),
-                    egui::Button::new(tl!("Reset to original size")),
-                );
-                if original.is_none() {
-                    button = button.on_disabled_hover_text(reason);
-                }
-                if button.clicked()
-                    && let Some(o) = original
-                {
-                    #[allow(clippy::cast_precision_loss)]
-                    let slide = (slide_size.w as f32, slide_size.h as f32);
-                    actions.push(set_frame(reset_frame(frame, o, slide)));
+                });
+                inspector_row(ui, tl!("Scale height"), |ui| {
+                    if let Some(cmd) = crate::drag_preview::live_committed_number(
+                        ui,
+                        egui::Id::unique("size_panel_scale_h"),
+                        scale_percent(frame.h, base.1),
+                        SCALE_RANGE,
+                        "%",
+                        &t.slide,
+                        |pct| set_frame(scaled_frame(frame, base, pct, false, lock_aspect)),
+                    ) {
+                        if let Some(f) = cmd
+                            .1
+                            .get("frame")
+                            .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                        {
+                            keep_base(ui, f);
+                        }
+                        actions.push(cmd);
+                    }
+                });
+                if t.picture.is_some() {
+                    let slide_size = editor.session.course.slide_size;
+                    let reason = tl!(
+                        "The picture's original size is not known until the picture has loaded."
+                    );
+                    let mut button = ui.add_enabled(
+                        original.is_some(),
+                        egui::Button::new(tl!("Reset to original size")),
+                    );
+                    if original.is_none() {
+                        button = button.on_disabled_hover_text(reason);
+                    }
+                    if button.clicked()
+                        && let Some(o) = original
+                    {
+                        #[allow(clippy::cast_precision_loss)]
+                        let slide = (slide_size.w as f32, slide_size.h as f32);
+                        actions.push(set_frame(reset_frame(frame, o, slide)));
+                    }
                 }
             }
-        }
-        None => {
-            ui.label(
-                egui::RichText::new(one_only)
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            None => {
+                ui.label(
+                    egui::RichText::new(one_only)
+                        .color(coursecraft_render::palette(ui.ctx()).text_secondary),
+                );
+            }
         }
     });
 
@@ -404,155 +430,159 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
         Some(state) => state.rotation.unwrap_or(t.rotation),
         None => t.rotation,
     };
-    inspector_row(ui, tl!("Rotation"), |ui| {
-        if let Some(cmd) = crate::drag_preview::live_committed_number(
-            ui,
-            egui::Id::unique("size_panel_rotation"),
-            rotation,
-            -360.0..=360.0,
-            "°",
-            &t.slide,
-            |degrees| match &t.state {
-                Some(state) => (
-                    "object.patch_state",
-                    json!({
-                        "slide": t.slide,
-                        "object": t.ids[0],
-                        "name": state.name,
-                        "patch": { "rotation": degrees },
-                    }),
-                ),
-                None => (
-                    "object.set_rotation",
-                    json!({ "slide": t.slide, "objects": objects, "degrees": degrees }),
-                ),
-            },
-        ) {
-            actions.push(cmd);
+    // Locked objects are not rotated or flipped either (BH-B7); only the
+    // lock checkbox below stays usable, so the author can unlock again.
+    gated_with_tip(ui, t.any_locked, LOCKED_TOOLTIP, |ui| {
+        inspector_row(ui, tl!("Rotation"), |ui| {
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                egui::Id::unique("size_panel_rotation"),
+                rotation,
+                -360.0..=360.0,
+                "°",
+                &t.slide,
+                |degrees| match &t.state {
+                    Some(state) => (
+                        "object.patch_state",
+                        json!({
+                            "slide": t.slide,
+                            "object": t.ids[0],
+                            "name": state.name,
+                            "patch": { "rotation": degrees },
+                        }),
+                    ),
+                    None => (
+                        "object.set_rotation",
+                        json!({ "slide": t.slide, "objects": objects, "degrees": degrees }),
+                    ),
+                },
+            ) {
+                actions.push(cmd);
+            }
+        });
+        if t.mixed_rotation {
+            ui.label(
+                egui::RichText::new(tl!("The rotations differ. The first object's is shown."))
+                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
+            );
         }
-    });
-    if t.mixed_rotation {
-        ui.label(
-            egui::RichText::new(tl!("The rotations differ. The first object's is shown."))
-                .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-        );
-    }
-    ui.horizontal_wrapped(|ui| {
-        let flip_h_active = t
-            .state
-            .as_ref()
-            .and_then(|s| s.flip_h)
-            .unwrap_or(t.all_flip_h);
-        let flip_v_active = t
-            .state
-            .as_ref()
-            .and_then(|s| s.flip_v)
-            .unwrap_or(t.all_flip_v);
-        for (label, axis, active) in [
-            (tl!("Flip horizontal"), "horizontal", flip_h_active),
-            (tl!("Flip vertical"), "vertical", flip_v_active),
-        ] {
-            let resp = ui.add(egui::Button::selectable(active, label));
-            resp.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::Button, true, active, label.to_owned())
-            });
-            ui.ctx().accesskit_node_builder(resp.id, |builder| {
-                builder.set_toggled(if active {
-                    egui::accesskit::Toggled::True
-                } else {
-                    egui::accesskit::Toggled::False
+        ui.horizontal_wrapped(|ui| {
+            let flip_h_active = t
+                .state
+                .as_ref()
+                .and_then(|s| s.flip_h)
+                .unwrap_or(t.all_flip_h);
+            let flip_v_active = t
+                .state
+                .as_ref()
+                .and_then(|s| s.flip_v)
+                .unwrap_or(t.all_flip_v);
+            for (label, axis, active) in [
+                (tl!("Flip horizontal"), "horizontal", flip_h_active),
+                (tl!("Flip vertical"), "vertical", flip_v_active),
+            ] {
+                let resp = ui.add(egui::Button::selectable(active, label));
+                resp.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, true, active, label.to_owned())
                 });
-            });
-            if resp.clicked() {
-                actions.push(match &t.state {
-                    Some(state) => {
-                        let (field, now) = if axis == "horizontal" {
-                            ("flip_h", state.flip_h.or(t.one.map(|o| o.2)))
-                        } else {
-                            ("flip_v", state.flip_v.or(t.one.map(|o| o.3)))
-                        };
+                ui.ctx().accesskit_node_builder(resp.id, |builder| {
+                    builder.set_toggled(if active {
+                        egui::accesskit::Toggled::True
+                    } else {
+                        egui::accesskit::Toggled::False
+                    });
+                });
+                if resp.clicked() {
+                    actions.push(match &t.state {
+                        Some(state) => {
+                            let (field, now) = if axis == "horizontal" {
+                                ("flip_h", state.flip_h.or(t.one.map(|o| o.2)))
+                            } else {
+                                ("flip_v", state.flip_v.or(t.one.map(|o| o.3)))
+                            };
+                            (
+                                "object.patch_state",
+                                json!({
+                                    "slide": t.slide,
+                                    "object": t.ids[0],
+                                    "name": state.name,
+                                    "patch": { field: !now.unwrap_or(false) },
+                                }),
+                            )
+                        }
+                        None => (
+                            "object.flip",
+                            json!({ "slide": t.slide, "objects": objects, "axis": axis }),
+                        ),
+                    });
+                }
+            }
+        });
+
+        if let Some(state) = &t.state {
+            // The state's size factor about the object's centre, in percent (M87).
+            let percent = state.scale.unwrap_or(1.0) * 100.0;
+            inspector_row(ui, tl!("Scale"), |ui| {
+                let (resp, committed) = crate::drag_preview::live_committed_drag(
+                    ui,
+                    egui::Id::unique("size_panel_state_scale"),
+                    percent,
+                    |drag| {
+                        drag.range(
+                            coursecraft_course::MIN_STATE_SCALE * 100.0
+                                ..=coursecraft_course::MAX_STATE_SCALE * 100.0,
+                        )
+                        .speed(5.0)
+                        .max_decimals(0)
+                        .suffix(" %")
+                    },
+                    &t.slide,
+                    |percent| {
                         (
                             "object.patch_state",
                             json!({
                                 "slide": t.slide,
                                 "object": t.ids[0],
                                 "name": state.name,
-                                "patch": { field: !now.unwrap_or(false) },
+                                "patch": { "scale": (percent / 100.0).clamp(
+                                    coursecraft_course::MIN_STATE_SCALE,
+                                    coursecraft_course::MAX_STATE_SCALE,
+                                ) },
                             }),
                         )
-                    }
-                    None => (
-                        "object.flip",
-                        json!({ "slide": t.slide, "objects": objects, "axis": axis }),
-                    ),
+                    },
+                );
+                resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tl!("Scale"))
                 });
-            }
-        }
-    });
-
-    if let Some(state) = &t.state {
-        // The state's size factor about the object's centre, in percent (M87).
-        let percent = state.scale.unwrap_or(1.0) * 100.0;
-        inspector_row(ui, tl!("Scale"), |ui| {
-            let (resp, committed) = crate::drag_preview::live_committed_drag(
-                ui,
-                egui::Id::unique("size_panel_state_scale"),
-                percent,
-                |drag| {
-                    drag.range(
-                        coursecraft_course::MIN_STATE_SCALE * 100.0
-                            ..=coursecraft_course::MAX_STATE_SCALE * 100.0,
-                    )
-                    .speed(5.0)
-                    .max_decimals(0)
-                    .suffix(" %")
-                },
-                &t.slide,
-                |percent| {
-                    (
+                if let Some((_, cmd)) = committed {
+                    actions.push(cmd);
+                }
+                if crate::quiet_button(
+                    ui,
+                    tl!("Reset"),
+                    crate::QuietTone::Secondary,
+                    state.scale.is_some(),
+                )
+                .clicked()
+                {
+                    actions.push((
                         "object.patch_state",
                         json!({
                             "slide": t.slide,
                             "object": t.ids[0],
                             "name": state.name,
-                            "patch": { "scale": (percent / 100.0).clamp(
-                                coursecraft_course::MIN_STATE_SCALE,
-                                coursecraft_course::MAX_STATE_SCALE,
-                            ) },
+                            "patch": { "scale": Json::Null },
                         }),
-                    )
-                },
-            );
-            resp.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tl!("Scale"))
+                    ));
+                }
             });
-            if let Some((_, cmd)) = committed {
-                actions.push(cmd);
-            }
-            if crate::quiet_button(
-                ui,
-                tl!("Reset"),
-                crate::QuietTone::Secondary,
-                state.scale.is_some(),
-            )
-            .clicked()
-            {
-                actions.push((
-                    "object.patch_state",
-                    json!({
-                        "slide": t.slide,
-                        "object": t.ids[0],
-                        "name": state.name,
-                        "patch": { "scale": Json::Null },
-                    }),
-                ));
-            }
-        });
-    }
+        }
+    });
 
     inspector_separator(ui);
     section_header(&mut editor.ui.panels, ui, Section::Position);
-    gated(ui, state_locked, |ui| {
+    gated_with_tip(ui, state_locked || t.any_locked, size_tip, |ui| {
         if let Some((frame, ..)) = t.one {
             inspector_row(ui, tl!("From"), |ui| {
                 egui::ComboBox::from_id_salt("size_panel_origin_combo")

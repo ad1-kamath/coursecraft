@@ -32,9 +32,24 @@ pub struct InlineEdit {
     pub extra_id: Option<String>,
 }
 
+/// Whether `object_id` on `slide_id` is locked ("Lock position and size").
+/// Locked objects take no inline edit — by Enter, double-click, or any
+/// other entry point (BH-B7), exactly as they take no drag on the canvas.
+fn inline_edit_target_locked(editor: &Editor, slide_id: &str, object_id: &str) -> bool {
+    editor
+        .session
+        .course
+        .slide(slide_id)
+        .and_then(|slide| slide.object(object_id))
+        .is_some_and(|(object, _)| object.locked)
+}
+
 /// Enter in-place editing for a text object, button or shape on the current slide.
 pub(super) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
     let slide_id = editor.selection.slide.clone();
+    if inline_edit_target_locked(editor, &slide_id, object_id) {
+        return;
+    }
     if let Some(session) = editor.ui.editing_state.clone()
         && session.slide_id == slide_id
         && session.object_id == object_id
@@ -171,6 +186,9 @@ pub(super) fn start_extra_inline_edit(
     let Some((object, _)) = slide.object(object_id) else {
         return;
     };
+    if object.locked {
+        return;
+    }
     let Some(extra) = object
         .states
         .iter()
@@ -251,6 +269,9 @@ pub(super) fn start_table_cell_edit(
     let Some((object, _)) = slide.object(object_id) else {
         return;
     };
+    if object.locked {
+        return;
+    }
     let ObjectKind::Table { rows, .. } = &object.kind else {
         return;
     };
@@ -585,8 +606,7 @@ fn inline_edit_rich_unchanged(edit: &InlineEdit, object: &coursecraft_course::Ob
         trimmed_len(&edit.live_paragraphs),
         trimmed_len(&stored_paragraphs),
     );
-    live_end == stored_end
-        && edit.live_paragraphs[..live_end] == stored_paragraphs[..stored_end]
+    live_end == stored_end && edit.live_paragraphs[..live_end] == stored_paragraphs[..stored_end]
 }
 
 /// The engine's text limit (`text.set`'s `MAX_TEXT`): an inline edit longer
@@ -635,9 +655,10 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
     // commands reject). Refuse here instead, keep the editor open with the
     // typed text intact, and say so in the status bar (BH-B3).
     if edit.buffer.len() > MAX_INLINE_TEXT_BYTES {
-        let message =
-            tl!("Text is too long (4096 bytes maximum). Shorten the text, then click away to save it.")
-                .to_owned();
+        let message = tl!(
+            "Text is too long (4096 bytes maximum). Shorten the text, then click away to save it."
+        )
+        .to_owned();
         editor.ui.last_error = Some((message.clone(), editor.ui.current_time));
         editor.ui.error_history.push(message);
         restore_failed_inline_edit(editor, edit, measured_raw);
@@ -1676,8 +1697,7 @@ pub(crate) fn apply_inline_edit_style_shortcut(
         {
             let live_plain: String = live.live_runs.iter().map(|r| r.text.as_str()).collect();
             if !live.live_runs.is_empty() && live_plain == buffer {
-                text_params["runs"] =
-                    serde_json::to_value(&live.live_runs).unwrap_or_default();
+                text_params["runs"] = serde_json::to_value(&live.live_runs).unwrap_or_default();
                 text_params["paragraphs"] =
                     serde_json::to_value(&live.live_paragraphs).unwrap_or_default();
             }

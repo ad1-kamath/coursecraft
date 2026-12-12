@@ -260,7 +260,6 @@ fn ribbon_delete_must_not_delete_single_locked_object() {
 }
 
 #[test]
-#[ignore = "BH-B7: pressing Enter opens inline editing on a locked text object"]
 fn enter_key_must_not_open_inline_edit_on_locked_text_object() {
     let c = course_from(json!({
         "schema_version": 1, "id": "lock-enter", "title": "Lock Enter",
@@ -289,7 +288,6 @@ fn enter_key_must_not_open_inline_edit_on_locked_text_object() {
 }
 
 #[test]
-#[ignore = "BH-B7: Size and Position panel resizes and modifies locked objects"]
 fn size_panel_disables_position_size_and_flip_for_locked_object() {
     let c = course_from(json!({
         "schema_version": 1, "id": "lock-size", "title": "Lock Size",
