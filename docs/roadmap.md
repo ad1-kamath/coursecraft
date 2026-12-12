@@ -887,7 +887,7 @@ preview Host check). Ships with M88. Reports: `docs/testing/m89-t1-report.md` â€
 `m89-neon-findings.md` (10 findings, all fixed: `m89-fix-report.md`). Left: Windows `control.json`
 owner-only ACL (needs unsafe code; documented); object and layer ids are not retired.
 
-## M90 Faster and finished (done, pending release)
+## M90 Faster and finished âœ…
 
 Plan: `docs/testing/m90-plan.md`; report: `docs/testing/m90-report.md`. Performance from an outside optimization report (MP4 export that
 reuses video decoding and one renderer, intersection triggers that check only watched pairs, a web
@@ -895,7 +895,7 @@ player that streams media and stops redrawing while it downloads, no editor draw
 preview, quieter spinners, validation off the hot path), with a benchmark set so every claim has a
 number; and the everyday editor controls left over from M38 (trigger dialog, Insert Slide and
 Question dialog, Publish and Player Properties dialogs, tooltips, status bar, right-click menus,
-collapsing panels, Quick Access customize). Media imports stay at 512 MiB per file. Ships as 0.12.0.
+collapsing panels, Quick Access customize). Media imports stay at 512 MiB per file. Released in 0.12.0 with M90b (tester feedback from Prism and yudark: masters and layouts update their slides, placeholder prompts, caption button order and box) and M90c (feedback from Aurelie: live drag values, status bar Preview buttons, Slide size dialog). Reports: `docs/testing/m90-report.md`, `m90b-report.md`, `m90c-report.md`.
 
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
