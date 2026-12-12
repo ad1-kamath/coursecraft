@@ -148,7 +148,6 @@ fn states_panel_text_flush_drops_run_formatting() {
 }
 
 #[test]
-#[ignore = "BH-A3: flushing Format inspector Text edit in Edit-State Mode drops run formatting"]
 fn properties_panel_edit_state_text_flush_drops_run_formatting() {
     let mut course = gradient_shape_course();
     course.scenes[0].slides[0].objects[0]

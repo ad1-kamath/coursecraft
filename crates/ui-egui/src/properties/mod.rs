@@ -2468,6 +2468,26 @@ fn collect_object_pending_edits(
     }
 }
 
+/// Patch for a state's text replaced from the Format inspector: the new text keeps the
+/// formatting of the state's first run, or of the object's first run when the state has
+/// none (`restyled_state_runs`, as in the States panel). `runs: null` only when neither
+/// has runs (or the new text is empty), so the text takes the box style (BH-A3).
+fn state_text_patch(
+    edit_state: Option<&coursecraft_course::StateDef>,
+    kind: &ObjectKind,
+    new_text: &str,
+) -> Json {
+    let runs = if new_text.is_empty() {
+        Json::Null
+    } else {
+        edit_state
+            .and_then(|s| crate::states::restyled_state_runs(s, kind, new_text))
+            .map(|runs| serde_json::to_value(runs).unwrap_or(Json::Null))
+            .unwrap_or(Json::Null)
+    };
+    serde_json::json!({ "text": new_text, "runs": runs })
+}
+
 fn collect_visual_kind_edits(
     props: &PropertiesState,
     slide: &coursecraft_course::Slide,
@@ -2497,7 +2517,7 @@ fn collect_visual_kind_edits(
             if props.text_body != eff_text {
                 if state_name.is_some() {
                     push_state_patch(
-                        serde_json::json!({ "text": props.text_body, "runs": serde_json::Value::Null }),
+                        state_text_patch(edit_state, &obj.kind, &props.text_body),
                         actions,
                     );
                 } else {
@@ -2524,7 +2544,7 @@ fn collect_visual_kind_edits(
             if state_name.is_some() {
                 if label_changed {
                     push_state_patch(
-                        serde_json::json!({ "text": props.button_label, "runs": serde_json::Value::Null }),
+                        state_text_patch(edit_state, &obj.kind, &props.button_label),
                         actions,
                     );
                 }
@@ -2705,10 +2725,7 @@ fn collect_shape_pending_edits(
             );
         }
         if text_changed {
-            push(
-                serde_json::json!({ "text": props.text_body, "runs": serde_json::Value::Null }),
-                actions,
-            );
+            push(state_text_patch(edit_state, &obj.kind, &props.text_body), actions);
         }
     } else {
         if fill_changed || outline_changed {
@@ -5365,10 +5382,7 @@ fn show_object_properties(
                         if let Some(ctx) = state_ctx_ref {
                             action_to_run = Some(patch_state_action(
                                 ctx,
-                                serde_json::json!({
-                                    "text": props.button_label,
-                                    "runs": serde_json::Value::Null,
-                                }),
+                                state_text_patch(Some(ctx.state), &obj.kind, &props.button_label),
                             ));
                         } else {
                             let mut kind = base_kind.clone();
