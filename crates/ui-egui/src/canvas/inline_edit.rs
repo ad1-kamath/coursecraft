@@ -32,7 +32,7 @@ pub struct InlineEdit {
     pub extra_id: Option<String>,
 }
 
-/// Whether `object_id` on `slide_id` is locked ("Lock position and size").
+/// Whether `object_id` on `slide_id` is locked (the Lock box in Size & Position).
 /// Locked objects take no inline edit — by Enter, double-click, or any
 /// other entry point (BH-B7), exactly as they take no drag on the canvas.
 fn inline_edit_target_locked(editor: &Editor, slide_id: &str, object_id: &str) -> bool {

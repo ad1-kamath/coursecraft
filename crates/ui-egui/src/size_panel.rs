@@ -683,9 +683,9 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
     let mut locked = t.all_locked;
     gated(ui, state_locked, |ui| {
         if ui
-            .checkbox(&mut locked, tl!("Lock position and size"))
+            .checkbox(&mut locked, tl!("Lock"))
             .on_hover_text(tl!(
-                "Locked objects cannot be moved or resized on the canvas."
+                "A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it."
             ))
             .changed()
         {

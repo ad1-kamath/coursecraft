@@ -556,9 +556,7 @@ fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
     h.click_at(flip);
     frames(&mut h, 2);
     assert!(shape(&h).flip_h);
-    let locked = h
-        .find_text_in("Lock position and size", rect)
-        .expect("lock position");
+    let locked = h.find_text_in("Lock", rect).expect("lock");
     h.click_at(locked);
     frames(&mut h, 2);
     assert!(shape(&h).locked);
