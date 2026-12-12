@@ -4,7 +4,7 @@
 
 An open-source, clean-room alternative to Articulate Storyline 360, written in pure Rust. You build interactive eLearning with slides, layers, states, triggers, variables and quizzes, and publish it to any LMS.
 
-> **Status: early.** You can build a course in the visual editor, from text, shapes, images, audio, video, triggers, variables, layers and quizzes, and publish it for SCORM 1.2, SCORM 2004, cmi5, xAPI or LTI 1.3. It's tested against local mock servers. It has not yet been certified against commercial LMSs, so try a package in yours before relying on it.
+> **Status: early.** You can build a course in the visual editor, from text, shapes, images, audio, video, triggers, variables, layers, states and quizzes, and publish it for SCORM 1.2, SCORM 2004, cmi5, xAPI or LTI 1.3, or export it as an MP4 video. It's tested against local mock servers. It has not yet been certified against commercial LMSs, so try a package in yours before relying on it.
 
 ## Screenshots
 
@@ -13,12 +13,14 @@ An open-source, clean-room alternative to Articulate Storyline 360, written in p
 The sample course "Healthy Habits at Work" was built entirely with `coursecraft-cli` commands; its pictures were made with AI. Tap or click any picture below to see it full size.
 
 <details>
-<summary><b>All screenshots (18)</b></summary>
+<summary><b>All screenshots (22)</b></summary>
 <br>
 <table>
 <tr><td width="50%" align="center"><a href="docs/screenshots/editor.jpg"><img src="docs/screenshots/editor.jpg" alt="The editor"></a><br><sub>The editor</sub></td><td width="50%" align="center"><a href="docs/screenshots/editor-dark-light.jpg"><img src="docs/screenshots/editor-dark-light.jpg" alt="Dark and light themes"></a><br><sub>Dark and light themes</sub></td></tr>
 <tr><td width="50%" align="center"><a href="docs/screenshots/design-light.jpg"><img src="docs/screenshots/design-light.jpg" alt="Designing a slide"></a><br><sub>Designing a slide</sub></td><td width="50%" align="center"><a href="docs/screenshots/interactions-gallery.jpg"><img src="docs/screenshots/interactions-gallery.jpg" alt="Ready-made interactions"></a><br><sub>Ready-made interactions</sub></td></tr>
 <tr><td width="50%" align="center"><a href="docs/screenshots/markers-dark-light.jpg"><img src="docs/screenshots/markers-dark-light.jpg" alt="Markers on a picture"></a><br><sub>Markers on a picture</sub></td><td width="50%" align="center"><a href="docs/screenshots/triggers.jpg"><img src="docs/screenshots/triggers.jpg" alt="Triggers, without code"></a><br><sub>Triggers, without code</sub></td></tr>
+<tr><td width="50%" align="center"><a href="docs/screenshots/states-dark-light.jpg"><img src="docs/screenshots/states-dark-light.jpg" alt="Object states, dark and light"></a><br><sub>Object states, dark and light</sub></td><td width="50%" align="center"><a href="docs/screenshots/trigger-dialog.jpg"><img src="docs/screenshots/trigger-dialog.jpg" alt="The Trigger dialog"></a><br><sub>The Trigger dialog</sub></td></tr>
+<tr><td width="50%" align="center"><a href="docs/screenshots/layer-settings.jpg"><img src="docs/screenshots/layer-settings.jpg" alt="Layer settings"></a><br><sub>Layer settings</sub></td><td width="50%" align="center"><a href="docs/screenshots/player-properties.jpg"><img src="docs/screenshots/player-properties.jpg" alt="Player properties"></a><br><sub>Player properties</sub></td></tr>
 <tr><td width="50%" align="center"><a href="docs/screenshots/quiz-editor.jpg"><img src="docs/screenshots/quiz-editor.jpg" alt="Question editor"></a><br><sub>Question editor</sub></td><td width="50%" align="center"><a href="docs/screenshots/animate.jpg"><img src="docs/screenshots/animate.jpg" alt="Animation"></a><br><sub>Animation</sub></td></tr>
 <tr><td width="50%" align="center"><a href="docs/screenshots/publish.jpg"><img src="docs/screenshots/publish.jpg" alt="Publish to any LMS"></a><br><sub>Publish to any LMS</sub></td><td width="50%" align="center"><a href="docs/screenshots/cards-dark-light.jpg"><img src="docs/screenshots/cards-dark-light.jpg" alt="Cards, dark and light"></a><br><sub>Cards, dark and light</sub></td></tr>
 <tr><td width="50%" align="center"><a href="docs/screenshots/triggers-dark-light.jpg"><img src="docs/screenshots/triggers-dark-light.jpg" alt="Triggers, dark and light"></a><br><sub>Triggers, dark and light</sub></td><td width="50%" align="center"><a href="docs/screenshots/steps-dark-light.jpg"><img src="docs/screenshots/steps-dark-light.jpg" alt="Process steps, dark and light"></a><br><sub>Process steps, dark and light</sub></td></tr>
@@ -51,15 +53,20 @@ Built to the conventions of the [ArtCraft](https://github.com/storytold) Craftin
 ## What it does
 
 - **A ribbon editor with panels you arrange:** commands grouped in ribbon tabs, with extra tabs for what you select, and Slides, Timeline, Triggers, States, the inspectors and more as panels you can move, tab, split, float or close. Your layout is saved, and every label is ready for translation.
-- **A visual editor** on the desktop and in the browser: multi-select, align and distribute, smart guides, grouping, copy and paste, slide masters, layouts and templates, find and replace, image crop, a timeline, and PowerPoint import.
-- **Interactive courses:** layers, triggers, variables, animation, and twelve question types with feedback, question banks and results slides.
+- **A visual editor** on the desktop and in the browser: multi-select, align and distribute, smart guides, grouping, copy and paste, find and replace, image crop, a timeline, a Quick Access Toolbar, Command Search, and number fields that update the slide live while you drag them.
+- **Slide masters and layouts:** masters with their own layouts, placeholders, feedback layouts and working buttons; changes carry to every slide that uses them, and Reset to Master puts a slide back.
+- **Interactive courses:** layers, triggers (written as a plain sentence in the Trigger dialog), variables, animation, and thirteen question types, numeric and word bank included, with feedback, question banks, scoring by choice and results slides. Any slide can become a graded question.
+- **Bring what you have:** import PowerPoint (with its masters, layouts and pictures), Word, SCORM packages and packages published from Storyline. Importing Storyline `.story` files is experimental.
 - **Animation and transitions:** 25 entrance and exit effects, played as one, by paragraph or letter by letter, 12 emphasis effects layered on top, and 15 slide transitions, each previewed live while you pick it. The Animation Painter copies animations from one object to others.
 - **Text formatting:** fonts, highlight colour, text shadow, Change Case, bullets and numbering styles, text direction, theme heading and body fonts, symbols, and variables inserted right into the text.
 - **Text and buttons that behave:** click to place a label that fits its text and grows as you type, or drag a box that wraps. Group a shape, icon and text and make the group act as one button, with one hover look, one click, one Tab stop and one screen-reader name.
-- **Rich object states:** hover, pressed, selected, visited and your own states, each a full second look for an object (picture, text, fill, outline, shadow, glow, rotation and items of its own), all side by side in the States tab and edited right on the canvas.
+- **Rich object states:** hover, pressed, selected, visited and your own states, each a full second look for an object (picture, text, fill, outline, shadow, glow, rotation and items of its own), all side by side in the States tab and edited right on the canvas: pick a state and double-click to type its text.
+- **Pictures and effects:** 18 picture frames, picture adjustments, zoomable pictures, gradients, shadow, glow, reflection, soft edges and 3-D, and button icons and button sets.
+- **Audio and video:** trim and edit clips, compress each one, write closed captions in the captions editor with one caption style for the whole course, record your webcam, and embed YouTube, Vimeo, web pages and PDFs. Media files up to 512 MiB import, `.mov` and `.m4v` included. Narration can use your computer's own voices or the optional offline Kokoro voice.
+- **Know why:** the Why? panel explains why a trigger did or didn't run, course logic is checked for mistakes before learners find them, and Test course shows how a course talks to an LMS without uploading it anywhere.
 - **Any slide size:** Full HD, HD, 4:3, square or portrait, or your own; resize a whole course with a live preview of how content fits.
-- **A calm, consistent editor** in dark and light, checked screen by screen against the same UI rules, and a learner player with a seekbar you can lock and a Play button before a web course starts.
-- **Publish from the editor** (desktop) to SCORM 1.2, SCORM 2004 4th edition, cmi5, xAPI or LTI 1.3, with validation and accessibility checks first.
+- **A calm, consistent editor** in dark and light, checked screen by screen against the same UI rules. A learner player with a classic or side menu, a seekbar you can lock, swipe navigation, custom cursors, a caption size menu and a Play button before a web course starts. The web player streams its video and audio instead of downloading them first.
+- **Publish from the editor** (desktop) to SCORM 1.2, SCORM 2004 4th edition, cmi5, xAPI or LTI 1.3, with validation and accessibility checks first, or export the course as an MP4 video. Preview any slide or the whole course at desktop, tablet or phone size first.
 - **Teams and automation:** keep a project as a folder in git, see changes in plain words with `coursecraft-cli diff`, run one script over many courses, and let an AI agent drive the editor through the same commands you use. See [docs/cli.md](docs/cli.md) and [docs/git.md](docs/git.md).
 - **Accessible output:** keyboard use, screen reader support, captions, and translation through XLIFF.
 - **Optional AI, and you bring your own.** It's off by default and CourseCraft works fully without it. Point it at a free model on your own computer, such as Ollama or LM Studio, or at a hosted provider you pay for yourself. It can turn a document into a course, suggest alt text, translate a course, make captions from audio and make narration from text. Narration from text can also use your own ElevenLabs API key and account credits, chosen with **Voice source** in the Narration from Text window; that has its own settings, separate from the AI provider. Browsers may block ElevenLabs, so the desktop app is the sure way to use it. You review everything before it goes in, and it tells you where your content is going before it's sent.
@@ -156,7 +163,9 @@ feature by feature, is in [docs/ui/feature-parity.md](docs/ui/feature-parity.md)
 
 ## Contributors
 
-Thanks to [LucaFontanot](https://github.com/LucaFontanot), who designed and built the animation system (PR #13), the ribbon editor interface (PR #6), and the player's seekbar settings and web Play gate (PRs #3 and #4).
+Thanks to [LucaFontanot](https://github.com/LucaFontanot), who designed and built the animation system (PR #13), the ribbon editor interface (PR #6), the player's seekbar settings and web Play gate (PRs #3 and #4), SCORM package import, interactive slide masters, the Storyline question types, rebuilding slides from published Storyline packages, clip art import, the assets control and much more; and to [natestoker](https://github.com/natestoker) for work on `.story` import (PRs #28 and #29).
+
+Thanks also to everyone who tests CourseCraft and reports what goes wrong, among them Aurelie, Noé, PhilOB, AAPhysics, apomultimedia70, Prism, yudark and nexariusol.
 
 ## Help and contributing
 

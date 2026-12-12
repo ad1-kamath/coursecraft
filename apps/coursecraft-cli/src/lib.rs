@@ -388,7 +388,7 @@ enum Cmd {
         /// Inspector tab: format, animate, slide, or course.
         #[arg(long)]
         inspector: Option<String>,
-        /// Bottom panel tab: timeline, triggers, variables, or question.
+        /// Bottom panel tab: timeline, states, triggers, variables, or question.
         #[arg(long)]
         bottom: Option<String>,
         /// Render welcome screen instead of editor panels.
@@ -1164,12 +1164,13 @@ fn run_snapshot_editor(
 
     let bottom_tab = match bottom.as_deref() {
         Some("timeline") => Some(coursecraft_ui_egui::BottomTab::Timeline),
+        Some("states") => Some(coursecraft_ui_egui::BottomTab::States),
         Some("triggers") => Some(coursecraft_ui_egui::BottomTab::Triggers),
         Some("variables") => Some(coursecraft_ui_egui::BottomTab::Variables),
         Some("question") => Some(coursecraft_ui_egui::BottomTab::Question),
         Some(other) => {
             return Err(format!(
-                "unknown bottom tab '{other}'; expected timeline, triggers, variables, or question"
+                "unknown bottom tab '{other}'; expected timeline, states, triggers, variables, or question"
             ));
         }
         None => None,
