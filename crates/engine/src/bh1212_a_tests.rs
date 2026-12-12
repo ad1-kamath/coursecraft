@@ -198,7 +198,6 @@ fn object_set_fill_style_rejects_closed_path() {
 }
 
 #[test]
-#[ignore = "BH-A21: object.patch_state with rotation -1e-20 fails validation after normalize_rotation rounds to 360.0"]
 fn patch_state_tiny_negative_rotation_fails_validation() {
     let mut s = basic_session();
     s.execute(

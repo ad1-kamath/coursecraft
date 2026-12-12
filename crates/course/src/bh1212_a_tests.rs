@@ -107,7 +107,6 @@ fn empty_and_huge_state_names_pass_validation_without_error() {
 }
 
 #[test]
-#[ignore = "BH-A21: normalize_rotation(-1e-20) rounds to 360.0 outside valid 0..360 range"]
 fn normalize_rotation_tiny_negative_produces_invalid_360() {
     let r = normalize_rotation(-1e-20_f32);
     assert!(
