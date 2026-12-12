@@ -89,7 +89,6 @@ fn text_and_shape_text_reject_zero_negative_and_absurd_font_sizes() {
 }
 
 #[test]
-#[ignore = "BH-B12: Course::validate accepts 0x0 and 1e30 object frames"]
 fn object_frame_rejects_zero_dimensions_and_huge_coordinates() {
     for frame in [
         json!({ "x": 10.0, "y": 10.0, "w": 0.0, "h": 50.0 }),
@@ -196,7 +195,6 @@ fn first_error_catches_oversized_button_set_name() {
 }
 
 #[test]
-#[ignore = "BH-B11: Course::validate accepts negative and 1e30 TextInsets with only warnings"]
 fn negative_and_absurd_text_insets_rejected() {
     let c = course_from(json!({
         "schema_version": 1, "id": "c1", "title": "T",

@@ -18,6 +18,44 @@ use super::{
 };
 use crate::{EngineError, Result, Session};
 
+/// Validate an object's frame coordinates and dimensions for `object.add` and
+/// `object.set_frame`, matching `object.paste`'s ±100000 coordinate bounds and
+/// positive-size requirement while keeping horizontal/vertical lines, open
+/// paths, and non-visual audio objects working.
+fn validate_object_frame(cmd: &str, frame: Rect, kind: &ObjectKind) -> Result<()> {
+    let max = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+    if ![frame.x, frame.y, frame.w, frame.h]
+        .iter()
+        .all(|v| v.is_finite())
+        || frame.w < 0.0
+        || frame.h < 0.0
+        || frame.x.abs() > max
+        || frame.y.abs() > max
+        || frame.w > max
+        || frame.h > max
+    {
+        return Err(bad(
+            cmd,
+            "object frame values must be finite, non-negative and within ±100000",
+        ));
+    }
+    let dims_ok = match kind {
+        ObjectKind::Audio { .. } => true,
+        ObjectKind::Shape { shape, .. } if !coursecraft_course::shape_allows_text(*shape) => {
+            frame.w > 0.0 || frame.h > 0.0
+        }
+        ObjectKind::Path { path } if !path.closed => frame.w > 0.0 || frame.h > 0.0,
+        _ => frame.w > 0.0 && frame.h > 0.0,
+    };
+    if !dims_ok {
+        return Err(bad(
+            cmd,
+            "object frame width and height must be greater than 0",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.add";
     let was_valid = s.is_playable();
@@ -121,6 +159,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
     }
+    validate_object_frame(C, frame, &kind)?;
     let id = match id {
         Some(custom) => {
             validate_id(C, &custom)?;
@@ -2027,11 +2066,13 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 pub(super) fn object_set_frame(s: &mut Session, p: &Json) -> Result<Json> {
-    let sid: String = req("object.set_frame", p, "slide")?;
-    let oid: String = req("object.set_frame", p, "object")?;
-    let frame: Rect = req("object.set_frame", p, "frame")?;
+    const C: &str = "object.set_frame";
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let frame: Rect = req(C, p, "frame")?;
     {
         let obj = find_object_mut(slide_mut(s, &sid)?, &oid)?;
+        validate_object_frame(C, frame, &obj.kind)?;
         if obj.frame == frame {
             s.skip_undo = true;
             return Ok(Json::Null);

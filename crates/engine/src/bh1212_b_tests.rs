@@ -53,7 +53,6 @@ fn text_style_range_rejects_absurd_font_size() {
 }
 
 #[test]
-#[ignore = "BH-B11: text.set_paragraph accepts negative and 1e30 insets on Text and Shape"]
 fn text_set_paragraph_rejects_negative_and_huge_insets() {
     let mut s = Session::blank("Insets Bounds");
     add_text(&mut s, "t1", "Hello");
@@ -171,7 +170,6 @@ fn paste_single_member_of_group_does_not_create_singleton_group() {
 }
 
 #[test]
-#[ignore = "BH-B12: object.set_frame accepts 0x0 and 1e30 frames that object.paste later rejects"]
 fn object_set_frame_rejects_zero_size_and_huge_coords_that_break_paste() {
     let mut s = Session::blank("Zero And Huge Frame");
     add_rect(&mut s, "r1", 20.0, 20.0);

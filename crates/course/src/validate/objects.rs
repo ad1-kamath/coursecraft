@@ -483,9 +483,12 @@ fn check_shape_text(course: &Course, cx: &mut Ctx<'_>, text: &crate::ShapeText) 
     }
 }
 
-/// Insets are clamped when drawn, so a stray value is a warning; a value that
-/// is not a number is an error.
-fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>) {
+/// Insets must be finite and within `0..=MAX_OBJECT_FRAME_SIZE`.
+pub(super) fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>) {
+    check_insets_at(cx, "style/insets", insets);
+}
+
+fn check_insets_at(cx: &mut Ctx<'_>, prefix: &str, insets: Option<&crate::TextInsets>) {
     let Some(insets) = insets else {
         return;
     };
@@ -495,15 +498,13 @@ fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>) {
         ("right", insets.right),
         ("bottom", insets.bottom),
     ] {
-        if !value.is_finite() {
+        if !value.is_finite() || !(0.0..=crate::MAX_OBJECT_FRAME_SIZE).contains(&value) {
             cx.err_at(
-                &format!("style/insets/{name}"),
-                format!("inset {name} must be a finite number"),
-            );
-        } else if !cx.skip_warnings && !(0.0..=100_000.0).contains(&value) {
-            cx.warn_at(
-                &format!("style/insets/{name}"),
-                format!("inset {name} is outside 0..=100000 and is clamped when drawn"),
+                &format!("{prefix}/{name}"),
+                format!(
+                    "inset {name} must be finite and within 0..={}",
+                    crate::MAX_OBJECT_FRAME_SIZE
+                ),
             );
         }
     }
@@ -678,6 +679,7 @@ fn check_table_cell(
     }
     check_font_size(cx, "style/size", cell.style.size);
     check_font_name(course, cx, &cell.style.font, "style/font");
+    check_insets(cx, cell.style.insets.as_ref());
     for (name, edge) in ["top", "right", "bottom", "left"]
         .into_iter()
         .zip(cell.borders.sides())
@@ -1467,6 +1469,19 @@ fn object_completely_outside_slide(frame: crate::Rect, rotation: f32, slide: cra
     max_x <= 0.0 || min_x >= sw || max_y <= 0.0 || min_y >= sh
 }
 
+fn frame_dimensions_allowed(f: crate::Rect, kind: &ObjectKind) -> bool {
+    match kind {
+        // Audio objects are non-visual timeline items and routinely carry 0x0 frames.
+        ObjectKind::Audio { .. } => true,
+        // Horizontal and vertical line shapes / open paths may have one zero dimension.
+        ObjectKind::Shape { shape, .. } if !crate::shape_allows_text(*shape) => {
+            f.w > 0.0 || f.h > 0.0
+        }
+        ObjectKind::Path { path } if !path.closed => f.w > 0.0 || f.h > 0.0,
+        _ => f.w > 0.0 && f.h > 0.0,
+    }
+}
+
 pub(super) fn check_object(
     course: &Course,
     cx: &mut Ctx<'_>,
@@ -1477,8 +1492,15 @@ pub(super) fn check_object(
     let f = o.frame;
     if ![f.x, f.y, f.w, f.h].iter().all(|v| v.is_finite()) || f.w < 0.0 || f.h < 0.0 {
         cx.err_at("frame", "frame values must be finite and w/h non-negative");
-    }
-    if f.w > crate::MAX_OBJECT_FRAME_SIZE || f.h > crate::MAX_OBJECT_FRAME_SIZE {
+    } else if !coord_ok(f.x) || !coord_ok(f.y) {
+        cx.err_at(
+            "frame",
+            format!(
+                "frame x and y must be finite and within ±{} px",
+                crate::MAX_OBJECT_FRAME_SIZE
+            ),
+        );
+    } else if f.w > crate::MAX_OBJECT_FRAME_SIZE || f.h > crate::MAX_OBJECT_FRAME_SIZE {
         cx.err_at(
             "frame",
             format!(
@@ -1486,6 +1508,8 @@ pub(super) fn check_object(
                 crate::MAX_OBJECT_FRAME_SIZE
             ),
         );
+    } else if !frame_dimensions_allowed(f, &o.kind) {
+        cx.err_at("frame", "frame width and height must be greater than 0");
     }
     if !o.rotation.is_finite() || !(0.0..360.0).contains(&o.rotation) {
         cx.err_at(
@@ -2078,6 +2102,7 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
         }
         check_font_size(cx, "text_style/size", ts.size);
         check_font_name(course, cx, &ts.font, "text_style/font");
+        check_insets_at(cx, "text_style/insets", ts.insets.as_ref());
         if cx.should_stop() {
             return;
         }
@@ -2199,6 +2224,7 @@ fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::State
             }
             check_font_size(cx, "kind/style/size", style.size);
             check_font_name(course, cx, &style.font, "kind/style/font");
+            cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
             if !cx.should_stop()
                 && (!runs.is_empty() || !paragraphs.is_empty() || outline.is_some())
             {
