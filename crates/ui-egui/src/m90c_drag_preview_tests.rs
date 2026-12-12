@@ -406,3 +406,420 @@ fn m90c_s2_typing_number_and_arrow_keys_keep_working() {
         "ArrowUp + Enter must increment font size above {size_after_type}, got {size_after_arrow}"
     );
 }
+
+fn drawn_table_cell_size(h: &TestHarness, obj_id: &str, row: usize, col: usize) -> f32 {
+    h.editor
+        .ui
+        .canvas_compose_cache
+        .items()
+        .iter()
+        .find_map(|item| match (&item.hit, &item.visual) {
+            (Hit::Object(id), Visual::Table(table)) if id == obj_id => table
+                .rows
+                .get(row)
+                .and_then(|r| r.cells.get(col))
+                .and_then(|c| c.text.runs.first())
+                .map(|run| run.size),
+            _ => None,
+        })
+        .expect("drawn table cell in canvas_compose_cache")
+}
+
+fn drawn_text_paragraph(
+    h: &TestHarness,
+    obj_id: &str,
+) -> (
+    f32,
+    Option<coursecraft_course::LineHeight>,
+    coursecraft_course::ListKind,
+    Option<u32>,
+) {
+    h.editor
+        .ui
+        .canvas_compose_cache
+        .items()
+        .iter()
+        .find_map(|item| match (&item.hit, &item.visual) {
+            (Hit::Object(id), Visual::Text { paragraphs, .. }) if id == obj_id => {
+                let p = paragraphs.first();
+                Some((
+                    p.map_or(1.0, |p| p.line_spacing),
+                    p.and_then(|p| p.line_height),
+                    p.map_or(coursecraft_course::ListKind::None, |p| p.list),
+                    p.and_then(|p| p.start_at),
+                ))
+            }
+            _ => None,
+        })
+        .expect("drawn text paragraph in canvas_compose_cache")
+}
+
+#[test]
+fn m90c_s2_table_cell_font_size_drag_previews_live_and_commits_once() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let slide_id = h.editor.selection.slide.clone();
+    let res = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "kind": {
+                    "type": "table",
+                    "columns": [0.5, 0.5],
+                    "rows": [
+                        {
+                            "height": 0.5,
+                            "cells": [
+                                { "text": "Cell A" },
+                                { "text": "Cell B" }
+                            ]
+                        },
+                        {
+                            "height": 0.5,
+                            "cells": [
+                                { "text": "Cell C" },
+                                { "text": "Cell D" }
+                            ]
+                        }
+                    ]
+                },
+                "frame": { "x": 100.0, "y": 100.0, "w": 400.0, "h": 200.0 }
+            }),
+        )
+        .expect("add table object");
+    let tbl_id = res["id"].as_str().expect("table id").to_owned();
+    h.editor.selection.object = Some(tbl_id.clone());
+    h.editor.ui.table_cell = Some((0, 0));
+    h.idle_frame();
+    h.idle_frame();
+
+    let field = field_pos_in_inspector(&mut h, "Font size");
+    let undo_before = h.editor.session.undo_len();
+    let size_before = drawn_table_cell_size(&h, &tbl_id, 0, 0);
+
+    let end_pos = begin_drag_without_release(&mut h, field, 24.0, 6);
+    assert!(
+        h.editor.ui.drag_preview.is_active(),
+        "table cell drag preview must be active mid-drag"
+    );
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let size_mid = drawn_table_cell_size(&h, &tbl_id, 0, 0);
+    assert!(
+        size_mid > size_before + 1.0,
+        "table cell run size must update live mid-drag: before={size_before}, mid={size_mid}"
+    );
+
+    release_drag(&mut h, end_pos);
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before + 1,
+        "releasing table cell drag must commit exactly once"
+    );
+    let size_after = drawn_table_cell_size(&h, &tbl_id, 0, 0);
+    assert!((size_after - size_mid).abs() < 1e-3);
+}
+
+#[test]
+fn m90c_s2_custom_line_spacing_escape_restores_without_commit() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let obj_id = add_text_and_select(&mut h, "Line one\nLine two", 20.0);
+    let slide_id = h.editor.selection.slide.clone();
+
+    let panel = h.right_panel_rect();
+    let combo = (0..8)
+        .find_map(|_| {
+            if let Some(p) = h.find_text_in("1.00x", panel) {
+                Some(p)
+            } else {
+                h.scroll_over(panel.center(), -200.0);
+                h.idle_frame();
+                None
+            }
+        })
+        .expect("line spacing combo in inspector");
+    h.click_at(combo);
+    h.idle_frame();
+    h.idle_frame();
+
+    let custom = h
+        .find_text_containing("custom")
+        .expect("custom line spacing drag field in popup");
+    let undo_before = h.editor.session.undo_len();
+    let (ls_before, _, _, _) = drawn_text_paragraph(&h, &obj_id);
+
+    let end_pos = begin_drag_without_release(&mut h, custom, 30.0, 6);
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let (ls_mid, _, _, _) = drawn_text_paragraph(&h, &obj_id);
+    assert!(
+        ls_mid > ls_before + 0.05,
+        "custom line spacing must preview live: before={ls_before}, mid={ls_mid}"
+    );
+
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, end_pos);
+
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before,
+        "Escape while dragging custom line spacing must not commit"
+    );
+    assert!(
+        (h.editor.ui.properties.line_spacing_custom - ls_before).abs() < 1e-3,
+        "props.line_spacing_custom must restore to {ls_before}, got {}",
+        h.editor.ui.properties.line_spacing_custom
+    );
+    let course_ls = match &h
+        .editor
+        .session
+        .course
+        .slide(&slide_id)
+        .and_then(|s| s.object(&obj_id))
+        .expect("text object")
+        .0
+        .kind
+    {
+        ObjectKind::Text { paragraphs, .. } => {
+            paragraphs.first().map(|p| p.line_spacing).unwrap_or(1.0)
+        }
+        _ => panic!("expected text object"),
+    };
+    assert!(
+        (course_ls - ls_before).abs() < 1e-3,
+        "course line_spacing must stay {ls_before}, got {course_ls}"
+    );
+    let (ls_after, _, _, _) = drawn_text_paragraph(&h, &obj_id);
+    assert!(
+        (ls_after - ls_before).abs() < 1e-3,
+        "canvas line_spacing must restore to {ls_before}, got {ls_after}"
+    );
+}
+
+#[test]
+fn m90c_s2_ribbon_paragraph_preview_mixed_selection_and_layer() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1600.0, 1200.0));
+    h.editor.ui.ribbon.visible = true;
+    h.idle_frame();
+    let slide_id = h.editor.selection.slide.clone();
+    let text_id = add_text_and_select(&mut h, "Mixed line 1\nMixed line 2", 20.0);
+    let shape_id = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+                "frame": { "x": 450.0, "y": 100.0, "w": 140.0, "h": 80.0 }
+            }),
+        )
+        .expect("add textless shape")["id"]
+        .as_str()
+        .expect("shape id")
+        .to_owned();
+
+    // Multi-select text box + textless shape.
+    h.editor.selection.object = Some(text_id.clone());
+    h.editor.selection.also = vec![shape_id];
+    h.idle_frame();
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+
+    let ls_btn = h
+        .find_icon_last(coursecraft_render::Icon::Rows)
+        .expect("Line Spacing ribbon button");
+    h.click_at(ls_btn);
+    h.idle_frame();
+    h.idle_frame();
+
+    let exactly_label = h
+        .find_text("Exactly")
+        .expect("Exactly label in ribbon menu");
+    let exactly_field = pos2(exactly_label.x + 60.0, exactly_label.y);
+    let undo_before = h.editor.session.undo_len();
+    let end_pos = begin_drag_without_release(&mut h, exactly_field, 24.0, 6);
+    assert!(
+        h.editor.ui.drag_preview.is_active(),
+        "ribbon Exactly preview must stay active on mixed selection"
+    );
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let (_, lh_mid, _, _) = drawn_text_paragraph(&h, &text_id);
+    assert!(
+        matches!(lh_mid, Some(coursecraft_course::LineHeight::Exactly(v)) if v > 25.0),
+        "mixed selection must preview line_height on text box, got {lh_mid:?}"
+    );
+    release_drag(&mut h, end_pos);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+
+    // Now test a text box on a slide layer.
+    let layer_id = h
+        .editor
+        .run(
+            "layer.add",
+            serde_json::json!({ "slide": slide_id, "name": "Layer 1" }),
+        )
+        .expect("add layer")["id"]
+        .as_str()
+        .expect("layer id")
+        .to_owned();
+    let layer_text_id = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "layer": layer_id,
+                "kind": {
+                    "type": "text",
+                    "text": "Layer text\nSecond line",
+                    "style": { "font": "Inter", "size": 20.0, "color": "#111111" }
+                },
+                "frame": { "x": 100.0, "y": 260.0, "w": 260.0, "h": 100.0 }
+            }),
+        )
+        .expect("add layer text")["id"]
+        .as_str()
+        .expect("layer text id")
+        .to_owned();
+    h.editor.selection.layer = Some(layer_id);
+    h.editor.selection.object = Some(layer_text_id.clone());
+    h.editor.selection.also.clear();
+    h.idle_frame();
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+
+    let ls_btn = h
+        .find_icon_last(coursecraft_render::Icon::Rows)
+        .expect("Line Spacing ribbon button");
+    h.click_at(ls_btn);
+    h.idle_frame();
+    h.idle_frame();
+
+    let exactly_label = h
+        .find_text("Exactly")
+        .expect("Exactly label in ribbon menu");
+    let exactly_field = pos2(exactly_label.x + 60.0, exactly_label.y);
+    let undo_layer_before = h.editor.session.undo_len();
+    let end_layer = begin_drag_without_release(&mut h, exactly_field, 24.0, 6);
+    assert!(
+        h.editor.ui.drag_preview.is_active(),
+        "ribbon Exactly preview must work on slide layer text object"
+    );
+    assert_eq!(h.editor.session.undo_len(), undo_layer_before);
+    let (_, layer_lh_mid, _, _) = drawn_text_paragraph(&h, &layer_text_id);
+    assert!(
+        matches!(layer_lh_mid, Some(coursecraft_course::LineHeight::Exactly(v)) if v > 25.0),
+        "layer text box must preview line_height, got {layer_lh_mid:?}"
+    );
+    release_drag(&mut h, end_layer);
+}
+
+#[test]
+fn m90c_s2_ribbon_numbering_escape_discards_temp_value() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1600.0, 1200.0));
+    h.editor.ui.ribbon.visible = true;
+    h.idle_frame();
+    let obj_id = add_text_and_select(&mut h, "Item A\nItem B", 20.0);
+    h.editor.ui.ribbon.tab = "home";
+    h.idle_frame();
+
+    let num_icon = h
+        .find_icon_last(coursecraft_render::Icon::ListNumbers)
+        .expect("Numbering ribbon button");
+    let arrow = pos2(num_icon.x + 18.0, num_icon.y);
+    h.click_at(arrow);
+    h.idle_frame();
+    h.idle_frame();
+
+    let start_label = h.find_text("Start at").expect("Start at label in menu");
+    let start_field = pos2(start_label.x + 60.0, start_label.y);
+    let undo_before = h.editor.session.undo_len();
+
+    let end_pos = begin_drag_without_release(&mut h, start_field, 40.0, 6);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let (_, _, list_mid, start_mid) = drawn_text_paragraph(&h, &obj_id);
+    assert_eq!(list_mid, coursecraft_course::ListKind::Number);
+    assert!(
+        start_mid.is_some_and(|n| n > 1),
+        "Start at drag must preview start_at > 1, got {start_mid:?}"
+    );
+
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, end_pos);
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+
+    // Reopen the Numbering menu and verify the stale dragged value was discarded.
+    h.click_at(arrow);
+    h.idle_frame();
+    h.idle_frame();
+    let start_label_2 = h
+        .find_text("Start at")
+        .expect("Start at label after reopen");
+    let field_rect = egui::Rect::from_min_max(
+        pos2(start_label_2.x + 20.0, start_label_2.y - 14.0),
+        pos2(start_label_2.x + 140.0, start_label_2.y + 14.0),
+    );
+    assert!(
+        h.find_text_in("1", field_rect).is_some(),
+        "reopened Start at field must show original value 1, not the cancelled drag value"
+    );
+    // Clicking in and away must not commit the cancelled value.
+    h.click_at(pos2(start_label_2.x + 60.0, start_label_2.y));
+    h.idle_frame();
+    h.click_at(pos2(20.0, 20.0));
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before,
+        "blurring reopened Start at field without editing must not commit"
+    );
+}
+
+#[test]
+fn m90c_s2_drag_back_to_original_clears_stale_preview() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let obj_id = add_text_and_select(&mut h, "Return to origin", 20.0);
+    let field = field_pos_in_inspector(&mut h, "Font size");
+
+    let (size_before, _, _) = drawn_text_item(&h, &obj_id);
+    assert!((size_before - 20.0).abs() < 1e-3);
+
+    // Drag right to > 25 without releasing.
+    let mid_pos = begin_drag_without_release(&mut h, field, 24.0, 6);
+    let (size_mid, _, _) = drawn_text_item(&h, &obj_id);
+    assert!(
+        size_mid > 25.0,
+        "expected dragged font size > 25, got {size_mid}"
+    );
+    assert!(h.editor.ui.drag_preview.is_active());
+
+    // Drag back without releasing until props.text_size returns to 20.0.
+    let mut cur_x = mid_pos.x;
+    for _ in 0..80 {
+        let diff = h.editor.ui.properties.text_size - 20.0;
+        if diff.abs() < 1e-3 {
+            break;
+        }
+        cur_x -= diff.signum() * diff.abs().min(1.0);
+        h.frame(vec![Event::PointerMoved(pos2(cur_x, field.y))]);
+    }
+    h.idle_frame();
+
+    assert!(
+        (h.editor.ui.properties.text_size - 20.0).abs() < 1e-3,
+        "expected props.text_size back at 20.0, got {}",
+        h.editor.ui.properties.text_size
+    );
+    let (size_back, _, _) = drawn_text_item(&h, &obj_id);
+    assert!(
+        (size_back - 20.0).abs() < 1e-3,
+        "dragging back to original must immediately clear stale preview: expected 20.0, got {size_back}"
+    );
+    assert!(
+        !h.editor.ui.drag_preview.is_active(),
+        "drag preview must clear when value returns to original"
+    );
+
+    release_drag(&mut h, pos2(cur_x, field.y));
+}

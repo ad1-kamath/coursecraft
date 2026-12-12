@@ -2952,9 +2952,18 @@ fn numbering_menu(
     }
     ui.separator();
     let id = egui::Id::unique("ribbon_numbering_start_at");
+    let pass = ui.ctx().cumulative_pass_nr();
     // The number only counts once it was edited: clicking in and away must not turn the
-    // text into a numbered list (`N100`).
-    let edited_before = ui.ctx().data(|d| d.get_temp::<u32>(id));
+    // text into a numbered list (`N100`). Entries older than the previous pass came from
+    // a popup closed by Escape and are discarded.
+    let edited_before = ui
+        .ctx()
+        .data(|d| d.get_temp::<(u32, u64)>(id))
+        .filter(|(_, saved_pass)| saved_pass.saturating_add(1) >= pass)
+        .map(|(v, _)| v);
+    if edited_before.is_none() {
+        ui.ctx().data_mut(|d| d.remove::<(u32, u64)>(id));
+    }
     let original = st.start_at.unwrap_or(1);
     let mut value: u32 = edited_before.unwrap_or(original);
     ui.horizontal(|ui| {
@@ -2968,29 +2977,38 @@ fn numbering_menu(
         match phase {
             crate::drag_preview::DragPhase::Preview => {
                 if resp.changed() || edited_before.is_some() {
-                    ui.ctx().data_mut(|d| d.insert_temp(id, value));
-                    submit_ribbon_paragraphs_preview(
-                        editor,
-                        ui.ctx(),
-                        resp.id,
-                        serde_json::json!({
-                            "list": "number",
-                            "start_at": value,
-                        }),
-                    );
+                    ui.ctx().data_mut(|d| d.insert_temp(id, (value, pass)));
+                    if st.list == Some(coursecraft_course::ListKind::Number) && value == original {
+                        crate::drag_preview::clear_preview_for(ui.ctx(), resp.id);
+                    } else {
+                        submit_ribbon_paragraphs_preview(
+                            editor,
+                            ui.ctx(),
+                            resp.id,
+                            serde_json::json!({
+                                "list": "number",
+                                "start_at": value,
+                            }),
+                        );
+                    }
+                } else {
+                    crate::drag_preview::clear_preview_for(ui.ctx(), resp.id);
                 }
             }
             crate::drag_preview::DragPhase::Commit => {
-                ui.ctx().data_mut(|d| d.remove::<u32>(id));
+                ui.ctx().data_mut(|d| d.remove::<(u32, u64)>(id));
                 if let Some(change) =
                     start_at_change(edited_before.is_some() || resp.changed(), value)
                 {
                     *picked = Some(change);
                 }
             }
-            crate::drag_preview::DragPhase::Cancelled | crate::drag_preview::DragPhase::Idle => {
-                if phase == crate::drag_preview::DragPhase::Cancelled {
-                    ui.ctx().data_mut(|d| d.remove::<u32>(id));
+            crate::drag_preview::DragPhase::Cancelled => {
+                ui.ctx().data_mut(|d| d.remove::<(u32, u64)>(id));
+            }
+            crate::drag_preview::DragPhase::Idle => {
+                if !resp.has_focus() && !resp.dragged() {
+                    ui.ctx().data_mut(|d| d.remove::<(u32, u64)>(id));
                 }
             }
         }
@@ -3015,12 +3033,20 @@ fn line_height_menu(
     let natural = (st.size.unwrap_or(20.0) * 1.2)
         .round()
         .clamp(1.0, LineHeight::MAX);
+    let pass = ui.ctx().cumulative_pass_nr();
     for (label, exact) in [("Exactly", true), ("At least", false)] {
         let id = egui::Id::unique(("ribbon_line_height", exact));
         let current = st
             .line_height
             .filter(|h| matches!(h, LineHeight::Exactly(_)) == exact);
-        let edited_before = ui.ctx().data(|d| d.get_temp::<f32>(id));
+        let edited_before = ui
+            .ctx()
+            .data(|d| d.get_temp::<(f32, u64)>(id))
+            .filter(|(_, saved_pass)| saved_pass.saturating_add(1) >= pass)
+            .map(|(v, _)| v);
+        if edited_before.is_none() {
+            ui.ctx().data_mut(|d| d.remove::<(f32, u64)>(id));
+        }
         let original = current.map(LineHeight::px).unwrap_or(natural);
         let mut value = edited_before.unwrap_or(original);
         ui.horizontal(|ui| {
@@ -3048,25 +3074,35 @@ fn line_height_menu(
             match phase {
                 crate::drag_preview::DragPhase::Preview => {
                     if (resp.changed() || edited_before.is_some()) && value.is_finite() {
-                        ui.ctx().data_mut(|d| d.insert_temp(id, value));
-                        submit_ribbon_paragraphs_preview(
-                            editor,
-                            ui.ctx(),
-                            resp.id,
-                            serde_json::json!({ "line_height": make_height(value) }),
-                        );
+                        ui.ctx().data_mut(|d| d.insert_temp(id, (value, pass)));
+                        if current.is_some_and(|h| (h.px() - value).abs() <= 1e-3) {
+                            crate::drag_preview::clear_preview_for(ui.ctx(), resp.id);
+                        } else {
+                            submit_ribbon_paragraphs_preview(
+                                editor,
+                                ui.ctx(),
+                                resp.id,
+                                serde_json::json!({ "line_height": make_height(value) }),
+                            );
+                        }
+                    } else {
+                        crate::drag_preview::clear_preview_for(ui.ctx(), resp.id);
                     }
                 }
                 crate::drag_preview::DragPhase::Commit => {
-                    ui.ctx().data_mut(|d| d.remove::<f32>(id));
+                    ui.ctx().data_mut(|d| d.remove::<(f32, u64)>(id));
                     if (edited_before.is_some() || resp.changed()) && value.is_finite() {
                         *picked = Some(crate::text_format::Change::LineHeight(make_height(value)));
                     }
                 }
                 crate::drag_preview::DragPhase::Cancelled => {
-                    ui.ctx().data_mut(|d| d.remove::<f32>(id));
+                    ui.ctx().data_mut(|d| d.remove::<(f32, u64)>(id));
                 }
-                crate::drag_preview::DragPhase::Idle => {}
+                crate::drag_preview::DragPhase::Idle => {
+                    if !resp.has_focus() && !resp.dragged() {
+                        ui.ctx().data_mut(|d| d.remove::<(f32, u64)>(id));
+                    }
+                }
             }
         });
     }
@@ -3092,7 +3128,14 @@ fn submit_ribbon_paragraphs_preview(
         .iter()
         .chain(editor.selection.also.iter())
     {
-        if slide.objects.iter().any(|o| o.id == *obj_id) {
+        let supports_paragraphs = slide.object(obj_id).is_some_and(|(o, _)| {
+            matches!(
+                o.kind,
+                coursecraft_course::ObjectKind::Text { .. }
+                    | coursecraft_course::ObjectKind::Shape { text: Some(_), .. }
+            )
+        });
+        if supports_paragraphs {
             let mut params = serde_json::json!({
                 "slide": slide_id,
                 "object": obj_id,
@@ -3105,7 +3148,9 @@ fn submit_ribbon_paragraphs_preview(
             cmds.push(("text.set_paragraphs", params));
         }
     }
-    if !cmds.is_empty() {
+    if cmds.is_empty() {
+        crate::drag_preview::clear_preview_for(ctx, widget_id);
+    } else {
         crate::drag_preview::submit_preview(ctx, widget_id, slide_id, cmds);
     }
 }

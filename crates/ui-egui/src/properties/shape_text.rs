@@ -1100,13 +1100,17 @@ pub(super) fn show_state_extra_properties(
         let op = coursecraft_course::clamp_opacity(props.extra_opacity);
         let valid = (op - extra.opacity).abs() > 1e-4;
         match phase {
-            crate::drag_preview::DragPhase::Preview if valid => {
-                crate::drag_preview::submit_preview(
-                    ui.ctx(),
-                    r.id,
-                    slide_id,
-                    vec![build_patch(serde_json::json!({ "opacity": op }))],
-                );
+            crate::drag_preview::DragPhase::Preview => {
+                if valid {
+                    crate::drag_preview::submit_preview(
+                        ui.ctx(),
+                        r.id,
+                        slide_id,
+                        vec![build_patch(serde_json::json!({ "opacity": op }))],
+                    );
+                } else {
+                    crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                }
             }
             crate::drag_preview::DragPhase::Commit if valid => {
                 props.extra_opacity = op;
@@ -1177,25 +1181,29 @@ pub(super) fn show_state_extra_properties(
             _ => {}
         }
     });
+    let frame_finite = props.extra_x.is_finite()
+        && props.extra_y.is_finite()
+        && props.extra_w.is_finite()
+        && props.extra_h.is_finite();
     let new_frame = coursecraft_course::Rect {
         x: props.extra_x,
         y: props.extra_y,
         w: props.extra_w.max(1.0),
         h: props.extra_h.max(1.0),
     };
-    if let Some(wid) = frame_preview_id
-        && new_frame != extra.frame
-        && new_frame.x.is_finite()
-        && new_frame.y.is_finite()
-    {
-        crate::drag_preview::submit_preview(
-            ui.ctx(),
-            wid,
-            slide_id,
-            vec![build_patch(serde_json::json!({ "frame": new_frame }))],
-        );
+    if let Some(wid) = frame_preview_id {
+        if frame_finite && new_frame != extra.frame {
+            crate::drag_preview::submit_preview(
+                ui.ctx(),
+                wid,
+                slide_id,
+                vec![build_patch(serde_json::json!({ "frame": new_frame }))],
+            );
+        } else {
+            crate::drag_preview::clear_preview_for(ui.ctx(), wid);
+        }
     }
-    if frame_changed && new_frame != extra.frame {
+    if frame_changed && frame_finite && new_frame != extra.frame {
         push_patch(serde_json::json!({ "frame": new_frame }), actions_to_run);
     }
 
@@ -1215,15 +1223,19 @@ pub(super) fn show_state_extra_properties(
         let valid = props.extra_rotation.is_finite()
             && (props.extra_rotation - extra.rotation).abs() > 1e-3;
         match phase {
-            crate::drag_preview::DragPhase::Preview if valid => {
-                crate::drag_preview::submit_preview(
-                    ui.ctx(),
-                    r.id,
-                    slide_id,
-                    vec![build_patch(
-                        serde_json::json!({ "rotation": props.extra_rotation }),
-                    )],
-                );
+            crate::drag_preview::DragPhase::Preview => {
+                if valid {
+                    crate::drag_preview::submit_preview(
+                        ui.ctx(),
+                        r.id,
+                        slide_id,
+                        vec![build_patch(
+                            serde_json::json!({ "rotation": props.extra_rotation }),
+                        )],
+                    );
+                } else {
+                    crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                }
             }
             crate::drag_preview::DragPhase::Commit if valid => {
                 push_patch(
@@ -1639,6 +1651,8 @@ fn show_text_box_rows(
                                         _ => preview_ins.bottom = value,
                                     }
                                     preview_side = Some((resp.id, preview_ins));
+                                } else {
+                                    crate::drag_preview::clear_preview_for(ui.ctx(), resp.id);
                                 }
                             }
                             crate::drag_preview::DragPhase::Commit => {
@@ -2119,8 +2133,12 @@ pub(super) fn show_text_controls(
             )
         };
         match phase {
-            crate::drag_preview::DragPhase::Preview if valid => {
-                *preview_out = Some((r_size.id, build_cmd(props.text_size)));
+            crate::drag_preview::DragPhase::Preview => {
+                if valid {
+                    *preview_out = Some((r_size.id, build_cmd(props.text_size)));
+                } else {
+                    crate::drag_preview::clear_preview_for(ui.ctx(), r_size.id);
+                }
             }
             crate::drag_preview::DragPhase::Commit if valid => {
                 action_to_run = Some(build_cmd(props.text_size));
@@ -2165,8 +2183,12 @@ pub(super) fn show_text_controls(
             )
         };
         match phase {
-            crate::drag_preview::DragPhase::Preview if valid => {
-                *preview_out = Some((r.id, build_cmd(props.text_letter_spacing)));
+            crate::drag_preview::DragPhase::Preview => {
+                if valid {
+                    *preview_out = Some((r.id, build_cmd(props.text_letter_spacing)));
+                } else {
+                    crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                }
             }
             crate::drag_preview::DragPhase::Commit if valid => {
                 action_to_run = Some(build_cmd(props.text_letter_spacing));
@@ -2253,11 +2275,19 @@ pub(super) fn show_text_controls(
         action_to_run = Some(action);
     }
 
-    if let (Some((row, column)), Some((_, params))) = (cell, action_to_run.as_mut())
-        && let Some(map) = params.as_object_mut()
-    {
-        map.insert("row".to_owned(), serde_json::json!(row));
-        map.insert("column".to_owned(), serde_json::json!(column));
+    if let Some((row, column)) = cell {
+        if let Some((_, params)) = action_to_run.as_mut()
+            && let Some(map) = params.as_object_mut()
+        {
+            map.insert("row".to_owned(), serde_json::json!(row));
+            map.insert("column".to_owned(), serde_json::json!(column));
+        }
+        if let Some((_, (_, params))) = preview_out.as_mut()
+            && let Some(map) = params.as_object_mut()
+        {
+            map.insert("row".to_owned(), serde_json::json!(row));
+            map.insert("column".to_owned(), serde_json::json!(column));
+        }
     }
     action_to_run
 }
@@ -2786,6 +2816,7 @@ pub(super) fn show_paragraph_controls(
         let id = egui::Id::unique(("line_spacing", id_prefix, obj_id));
         let mut chosen = None;
         let mut popup_was_drawn = false;
+        let esc_pressed = ui.input(|i| i.key_pressed(egui::Key::Escape));
         let rem_w = ui.available_width().max(30.0);
         crate::widgets::styled_combo(ui, id, rem_w)
             .selected_text(format!("{current:.2}x"))
@@ -2825,6 +2856,8 @@ pub(super) fn show_paragraph_controls(
                             let mut params = paragraph_base();
                             params["line_spacing"] = serde_json::json!(props.line_spacing_custom);
                             *preview_out = Some((response.id, ("text.set_paragraphs", params)));
+                        } else {
+                            crate::drag_preview::clear_preview_for(ui.ctx(), response.id);
                         }
                     }
                     crate::drag_preview::DragPhase::Commit => {
@@ -2846,7 +2879,16 @@ pub(super) fn show_paragraph_controls(
             });
         if chosen.is_none() && props.line_spacing_editing && !popup_was_drawn {
             props.line_spacing_editing = false;
-            if props.line_spacing_custom.is_finite()
+            let cancelled = esc_pressed
+                || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                || crate::drag_preview::cancelled_this_pass(
+                    ui.ctx(),
+                    ui.ctx().cumulative_pass_nr(),
+                );
+            if cancelled {
+                props.line_spacing_custom = current;
+                let _ = crate::drag_preview::cancel_active_drag(ui.ctx());
+            } else if props.line_spacing_custom.is_finite()
                 && (props.line_spacing_custom - current).abs() > 0.001
             {
                 chosen = Some(props.line_spacing_custom);
@@ -2885,10 +2927,14 @@ pub(super) fn show_paragraph_controls(
                 let phase = crate::drag_preview::track_drag_value(ui, &r, buf, value);
                 let valid = buf.is_finite() && (*buf - value).abs() > 0.001;
                 match phase {
-                    crate::drag_preview::DragPhase::Preview if valid => {
-                        let mut params = paragraph_base();
-                        params[key] = serde_json::json!(*buf);
-                        *preview_out = Some((r.id, ("text.set_paragraphs", params)));
+                    crate::drag_preview::DragPhase::Preview => {
+                        if valid {
+                            let mut params = paragraph_base();
+                            params[key] = serde_json::json!(*buf);
+                            *preview_out = Some((r.id, ("text.set_paragraphs", params)));
+                        } else {
+                            crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                        }
                     }
                     crate::drag_preview::DragPhase::Commit if valid => {
                         let mut params = paragraph_base();
@@ -2997,11 +3043,19 @@ pub(super) fn show_paragraph_controls(
         }
     }
 
-    if let (Some((row, column)), Some((_, params))) = (cell, action_to_run.as_mut())
-        && let Some(map) = params.as_object_mut()
-    {
-        map.insert("row".to_owned(), serde_json::json!(row));
-        map.insert("column".to_owned(), serde_json::json!(column));
+    if let Some((row, column)) = cell {
+        if let Some((_, params)) = action_to_run.as_mut()
+            && let Some(map) = params.as_object_mut()
+        {
+            map.insert("row".to_owned(), serde_json::json!(row));
+            map.insert("column".to_owned(), serde_json::json!(column));
+        }
+        if let Some((_, (_, params))) = preview_out.as_mut()
+            && let Some(map) = params.as_object_mut()
+        {
+            map.insert("row".to_owned(), serde_json::json!(row));
+            map.insert("column".to_owned(), serde_json::json!(column));
+        }
     }
     action_to_run
 }
@@ -4412,13 +4466,17 @@ pub(super) fn shape_outline_rows(
             let valid = props.shape_outline_width.is_finite()
                 && (0.0..=50.0).contains(&props.shape_outline_width);
             match phase {
-                crate::drag_preview::DragPhase::Preview if valid => {
-                    crate::drag_preview::submit_preview(
-                        ui.ctx(),
-                        r.id,
-                        &slide.id,
-                        vec![build_outline_cmd(props)],
-                    );
+                crate::drag_preview::DragPhase::Preview => {
+                    if valid {
+                        crate::drag_preview::submit_preview(
+                            ui.ctx(),
+                            r.id,
+                            &slide.id,
+                            vec![build_outline_cmd(props)],
+                        );
+                    } else {
+                        crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                    }
                 }
                 crate::drag_preview::DragPhase::Commit if valid => {
                     *action_to_run = Some(build_outline_cmd(props));
@@ -4607,8 +4665,12 @@ pub(super) fn show_dash_controls(
                 let phase = crate::drag_preview::track_drag_value(ui, &r, value, orig);
                 let valid = value.is_finite() && (0.2..=50.0).contains(value);
                 match phase {
-                    crate::drag_preview::DragPhase::Preview if valid => {
-                        spacing_preview = Some(r.id);
+                    crate::drag_preview::DragPhase::Preview => {
+                        if valid {
+                            spacing_preview = Some(r.id);
+                        } else {
+                            crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                        }
                     }
                     crate::drag_preview::DragPhase::Commit if valid => {
                         spacing_committed = true;
