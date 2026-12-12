@@ -652,7 +652,6 @@ fn shape_with_transparent_solid_fill_and_gradient_hides_gradient_controls() {
 }
 
 #[test]
-#[ignore = "BH-A15: Slide inspector hides 'Use theme' button when a slide has only a gradient background_fill"]
 fn slide_inspector_hides_use_theme_for_gradient_only_background() {
     let course = Course::from_json(
         &json!({
