@@ -1905,6 +1905,23 @@ fn check_button_kind(
     }
 }
 
+/// Hard cap on state names in validation: values longer than
+/// [`crate::MAX_STATE_NAME_CHARS`] warn for legacy compatibility, while
+/// hostile multi-kilobyte strings are rejected as errors.
+const MAX_STATE_NAME_HARD_CHARS: usize = 1024;
+
+/// Truncate a string for inclusion in validation diagnostics so hostile
+/// multi-kilobyte values are never echoed in full.
+fn truncate_for_issue(s: &str, max_chars: usize) -> String {
+    let mut chars = s.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{prefix}\u{2026}")
+    } else {
+        prefix
+    }
+}
+
 fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
     if !cx.skip_warnings && o.states.len() > crate::MAX_STATES_PER_OBJECT {
         cx.warn_at(
@@ -1921,29 +1938,33 @@ fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
         cx.with_field("states", |cx| {
             for (i, s) in o.states.iter().enumerate() {
                 cx.with_index(i, |cx| {
-                    if s.name.trim() != s.name && !s.name.trim().is_empty() {
+                    let preview = truncate_for_issue(&s.name, crate::MAX_STATE_NAME_CHARS);
+                    if !cx.skip_warnings && s.name.trim() != s.name && !s.name.trim().is_empty() {
                         cx.warn(format!(
-                            "state name {:?} has leading or trailing space; names are compared exactly, so trigger targets will miss it. Rename the state.",
-                            s.name
+                            "state name {preview:?} has leading or trailing space; names are compared exactly, so trigger targets will miss it. Rename the state.",
                         ));
                     }
-                    if s.name == "normal" {
+                    let char_count = s.name.chars().count();
+                    if s.name.eq_ignore_ascii_case("normal") {
                         cx.err("`normal` is the object's own appearance; don't redefine it");
+                    } else if s.name.trim().is_empty() {
+                        cx.err("state name is empty");
+                    } else if char_count > MAX_STATE_NAME_HARD_CHARS {
+                        cx.err(format!(
+                            "state name {preview:?} is longer than {MAX_STATE_NAME_HARD_CHARS} characters",
+                        ));
                     } else if !cx.skip_warnings {
-                        if s.name == "hidden" {
+                        if s.name.eq_ignore_ascii_case("hidden") {
                             cx.warn("`hidden` is built in and needs no state definition");
-                        } else if s.name.trim().is_empty() {
-                            cx.warn("state name is empty");
-                        } else if s.name.chars().count() > crate::MAX_STATE_NAME_CHARS {
+                        } else if char_count > crate::MAX_STATE_NAME_CHARS {
                             cx.warn(format!(
-                                "state name {:?} is longer than {} characters",
-                                s.name,
+                                "state name {preview:?} is longer than {} characters",
                                 crate::MAX_STATE_NAME_CHARS
                             ));
                         }
                     }
                     if !seen.insert(s.name.as_str()) {
-                        cx.err(format!("duplicate state {:?}", s.name));
+                        cx.err(format!("duplicate state {preview:?}"));
                     }
                     if let Some(c) = &s.fill
                         && !c.is_valid()

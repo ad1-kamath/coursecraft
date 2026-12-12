@@ -364,10 +364,39 @@ impl Course {
             Ok(course) if course.schema_version > SCHEMA_VERSION => {
                 Err(newer(u64::from(course.schema_version)))
             }
-            Ok(course) => Ok(course),
+            Ok(mut course) => {
+                course.repair_legacy();
+                Ok(course)
+            }
             // A newer file may use fields this build does not know, so say
             // that plainly instead of naming a field.
             Err(error) => Err(newer_version(text).map_or(error, newer)),
+        }
+    }
+
+    /// Silently repair benign values that older CourseCraft versions or
+    /// commands could write before stricter validation was added, so existing
+    /// saved courses stay playable. Hostile values that no CourseCraft path
+    /// could produce are left intact for [`Course::validate`] to reject.
+    pub fn repair_legacy(&mut self) {
+        let slides = self
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| scene.slides.iter_mut())
+            .chain(
+                self.banks
+                    .iter_mut()
+                    .flat_map(|bank| bank.slides.iter_mut()),
+            )
+            .chain(self.masters.iter_mut())
+            .chain(self.templates.iter_mut())
+            .chain(self.feedback_layouts.iter_mut());
+        for slide in slides {
+            for (idx, layer) in slide.layers.iter_mut().enumerate() {
+                if layer.name.trim().is_empty() {
+                    layer.name = format!("Layer {}", idx + 1);
+                }
+            }
         }
     }
 

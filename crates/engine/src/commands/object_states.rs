@@ -25,10 +25,10 @@ fn validate_state_name(cmd: &str, raw: &str) -> Result<String> {
             ),
         ));
     }
-    if trimmed == "normal" {
+    if trimmed.eq_ignore_ascii_case("normal") {
         return Err(bad(cmd, "`normal` is built in and cannot be redefined"));
     }
-    if trimmed == "hidden" {
+    if trimmed.eq_ignore_ascii_case("hidden") {
         return Err(bad(
             cmd,
             "`hidden` is built in and needs no state definition",

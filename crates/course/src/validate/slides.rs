@@ -389,6 +389,9 @@ fn check_slide_layers<'a>(
     cx.with_field("layers", |cx| {
         for (li, layer) in slide.layers.iter().enumerate() {
             cx.with_index(li, |cx| {
+                if layer.name.trim().is_empty() {
+                    cx.err_at("name", "layer name is empty");
+                }
                 if layer.duration_ms > crate::MAX_TIMELINE_DURATION_MS {
                     cx.err_at(
                         "duration_ms",

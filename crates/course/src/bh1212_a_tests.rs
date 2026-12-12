@@ -71,7 +71,6 @@ fn state_text_style_and_run_accept_absurd_font_sizes() {
 }
 
 #[test]
-#[ignore = "BH-A19: empty, whitespace, and 100,000-char state names pass validation with zero errors"]
 fn empty_and_huge_state_names_pass_validation_without_error() {
     let huge = "x".repeat(100_000);
     let raw = json!({
@@ -115,7 +114,6 @@ fn normalize_rotation_tiny_negative_produces_invalid_360() {
 }
 
 #[test]
-#[ignore = "BH-A20: Course::validate accepts empty layer names without error"]
 fn empty_layer_name_passes_validation_without_error() {
     let raw = json!({
         "schema_version": 1,
@@ -131,12 +129,18 @@ fn empty_layer_name_passes_validation_without_error() {
             }]
         }]
     });
-    let course = Course::from_json(&raw.to_string()).expect("deserializes");
+    // Course::validate() strictly rejects empty layer names when bypassing from_json,
+    // while Course::from_json() repairs legacy empty layer names to "Layer N" so
+    // previously saved courses remain playable.
+    let direct: Course = serde_json::from_str(&raw.to_string()).expect("deserializes");
     assert!(
-        has_error(&course),
+        has_error(&direct),
         "validation should reject an empty layer name, got: {:?}",
-        course.validate()
+        direct.validate()
     );
+    let repaired = Course::from_json(&raw.to_string()).expect("deserializes and repairs");
+    assert_eq!(repaired.scenes[0].slides[0].layers[0].name, "Layer 1");
+    assert!(!has_error(&repaired), "repaired course should validate");
 }
 
 #[test]
