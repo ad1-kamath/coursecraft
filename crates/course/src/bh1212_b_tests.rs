@@ -172,7 +172,6 @@ fn shape_with_100k_string_rejected() {
 }
 
 #[test]
-#[ignore = "BH-B18: Course::first_error skips check_button_sets error for >64-byte button_set names"]
 fn first_error_catches_oversized_button_set_name() {
     let c = course_from(json!({
         "schema_version": 1, "id": "c1", "title": "T",
@@ -246,7 +245,6 @@ fn slide_duration_zero_and_u32_max_object_start_rejected() {
 }
 
 #[test]
-#[ignore = "BH-B19: invalid shape fill skips validating outline and text errors on the same shape"]
 fn invalid_shape_fill_still_reports_invalid_outline_error() {
     let c = course_from(json!({
         "schema_version": 1, "id": "c1", "title": "T",

@@ -1578,12 +1578,6 @@ fn check_spotlight_kind(cx: &mut Ctx<'_>, kind: &ObjectKind) {
 
 fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms: u32) {
     match &o.kind {
-        ObjectKind::Shape { fill, .. } if !fill.is_valid() => {
-            cx.err_at(
-                "kind/fill",
-                format!("color {:?} is not #RRGGBB or #RRGGBBAA", fill.0),
-            );
-        }
         ObjectKind::Text {
             text,
             style,
@@ -1627,7 +1621,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
         }
         ObjectKind::Shape {
             shape,
-            fill: _,
+            fill,
             fill_style,
             outline,
             text,
@@ -1636,6 +1630,15 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             soft_edge,
             effect_3d,
         } => {
+            if !fill.is_valid() {
+                cx.err_at(
+                    "kind/fill",
+                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", fill.0),
+                );
+                if cx.should_stop() {
+                    return;
+                }
+            }
             check_picture_effects(cx, reflection.as_ref(), *soft_edge);
             check_effect_3d(cx, effect_3d.as_ref());
             if let Some(fill_style) = fill_style {
