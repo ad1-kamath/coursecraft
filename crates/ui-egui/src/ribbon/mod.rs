@@ -2714,7 +2714,7 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
                     Change::LineSpacing(lines),
                 );
             }
-            line_height_menu(ui, &st, &mut picked);
+            line_height_menu(editor, ui, &st, &mut picked);
         }
         TextOp::AlignText => {
             for (label, valign) in [
@@ -2955,7 +2955,8 @@ fn numbering_menu(
     // The number only counts once it was edited: clicking in and away must not turn the
     // text into a numbered list (`N100`).
     let edited_before = ui.ctx().data(|d| d.get_temp::<u32>(id));
-    let mut value: u32 = edited_before.or(st.start_at).unwrap_or(1);
+    let original = st.start_at.unwrap_or(1);
+    let mut value: u32 = edited_before.unwrap_or(original);
     ui.horizontal(|ui| {
         ui.label(tl!("Start at"));
         let resp = ui.add(
@@ -2963,14 +2964,34 @@ fn numbering_menu(
                 .range(1..=99_999)
                 .speed(0.2),
         );
-        if resp.changed() {
-            ui.ctx().data_mut(|d| d.insert_temp(id, value));
-        }
-        if resp.drag_stopped() || resp.lost_focus() {
-            ui.ctx().data_mut(|d| d.remove::<u32>(id));
-            if let Some(change) = start_at_change(edited_before.is_some() || resp.changed(), value)
-            {
-                *picked = Some(change);
+        let phase = crate::drag_preview::track_drag_value(ui, &resp, &mut value, original);
+        match phase {
+            crate::drag_preview::DragPhase::Preview => {
+                if resp.changed() || edited_before.is_some() {
+                    ui.ctx().data_mut(|d| d.insert_temp(id, value));
+                    submit_ribbon_paragraphs_preview(
+                        editor,
+                        ui.ctx(),
+                        resp.id,
+                        serde_json::json!({
+                            "list": "number",
+                            "start_at": value,
+                        }),
+                    );
+                }
+            }
+            crate::drag_preview::DragPhase::Commit => {
+                ui.ctx().data_mut(|d| d.remove::<u32>(id));
+                if let Some(change) =
+                    start_at_change(edited_before.is_some() || resp.changed(), value)
+                {
+                    *picked = Some(change);
+                }
+            }
+            crate::drag_preview::DragPhase::Cancelled | crate::drag_preview::DragPhase::Idle => {
+                if phase == crate::drag_preview::DragPhase::Cancelled {
+                    ui.ctx().data_mut(|d| d.remove::<u32>(id));
+                }
             }
         }
     });
@@ -2984,6 +3005,7 @@ fn numbering_menu(
 /// Line Spacing ▾ below the multiples: Exactly… and At least…, a height in slide
 /// pixels that applies once it was edited.
 fn line_height_menu(
+    editor: &Editor,
     ui: &mut Ui,
     st: &crate::text_format::TextState,
     picked: &mut Option<crate::text_format::Change>,
@@ -2999,9 +3021,8 @@ fn line_height_menu(
             .line_height
             .filter(|h| matches!(h, LineHeight::Exactly(_)) == exact);
         let edited_before = ui.ctx().data(|d| d.get_temp::<f32>(id));
-        let mut value = edited_before
-            .or(current.map(LineHeight::px))
-            .unwrap_or(natural);
+        let original = current.map(LineHeight::px).unwrap_or(natural);
+        let mut value = edited_before.unwrap_or(original);
         ui.horizontal(|ui| {
             // The kind in use reads strong.
             let text = egui::RichText::new(tl!(label));
@@ -3016,21 +3037,76 @@ fn line_height_menu(
                     .speed(0.5)
                     .suffix(" px"),
             );
-            if resp.changed() {
-                ui.ctx().data_mut(|d| d.insert_temp(id, value));
-            }
-            if resp.drag_stopped() || resp.lost_focus() {
-                ui.ctx().data_mut(|d| d.remove::<f32>(id));
-                if edited_before.is_some() || resp.changed() {
-                    let height = if exact {
-                        LineHeight::Exactly(value)
-                    } else {
-                        LineHeight::AtLeast(value)
-                    };
-                    *picked = Some(crate::text_format::Change::LineHeight(height));
+            let phase = crate::drag_preview::track_drag_value(ui, &resp, &mut value, original);
+            let make_height = |v: f32| {
+                if exact {
+                    LineHeight::Exactly(v)
+                } else {
+                    LineHeight::AtLeast(v)
                 }
+            };
+            match phase {
+                crate::drag_preview::DragPhase::Preview => {
+                    if (resp.changed() || edited_before.is_some()) && value.is_finite() {
+                        ui.ctx().data_mut(|d| d.insert_temp(id, value));
+                        submit_ribbon_paragraphs_preview(
+                            editor,
+                            ui.ctx(),
+                            resp.id,
+                            serde_json::json!({ "line_height": make_height(value) }),
+                        );
+                    }
+                }
+                crate::drag_preview::DragPhase::Commit => {
+                    ui.ctx().data_mut(|d| d.remove::<f32>(id));
+                    if (edited_before.is_some() || resp.changed()) && value.is_finite() {
+                        *picked = Some(crate::text_format::Change::LineHeight(make_height(value)));
+                    }
+                }
+                crate::drag_preview::DragPhase::Cancelled => {
+                    ui.ctx().data_mut(|d| d.remove::<f32>(id));
+                }
+                crate::drag_preview::DragPhase::Idle => {}
             }
         });
+    }
+}
+
+fn submit_ribbon_paragraphs_preview(
+    editor: &Editor,
+    ctx: &egui::Context,
+    widget_id: egui::Id,
+    fields: serde_json::Value,
+) {
+    let slide_id = &editor.selection.slide;
+    let Some(slide) = editor.session.course.slide(slide_id) else {
+        return;
+    };
+    let Some(obj_map) = fields.as_object() else {
+        return;
+    };
+    let mut cmds = Vec::new();
+    for obj_id in editor
+        .selection
+        .object
+        .iter()
+        .chain(editor.selection.also.iter())
+    {
+        if slide.objects.iter().any(|o| o.id == *obj_id) {
+            let mut params = serde_json::json!({
+                "slide": slide_id,
+                "object": obj_id,
+            });
+            if let Some(dst) = params.as_object_mut() {
+                for (k, v) in obj_map {
+                    dst.insert(k.clone(), v.clone());
+                }
+            }
+            cmds.push(("text.set_paragraphs", params));
+        }
+    }
+    if !cmds.is_empty() {
+        crate::drag_preview::submit_preview(ctx, widget_id, slide_id, cmds);
     }
 }
 

@@ -218,6 +218,7 @@ pub(super) fn show_table_controls(
                 ));
             }
         });
+        let mut preview = None;
         if let Some(action) = show_text_controls(
             ui,
             props,
@@ -237,9 +238,14 @@ pub(super) fn show_table_controls(
             },
             system_fonts,
             font_requests,
+            &mut preview,
         ) {
             actions.push(action);
         }
+        if let Some((wid, cmd)) = preview {
+            crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
+        }
+        let mut para_preview = None;
         if let Some(action) = show_paragraph_controls(
             ui,
             props,
@@ -252,8 +258,12 @@ pub(super) fn show_table_controls(
             "table_cell",
             Some((row, column)),
             false,
+            &mut para_preview,
         ) {
             actions.push(action);
+        }
+        if let Some((wid, cmd)) = para_preview {
+            crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
         }
     } else {
         inspector_row(ui, "Cell", |ui| {

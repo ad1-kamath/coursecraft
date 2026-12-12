@@ -4538,6 +4538,7 @@ fn show_multi_properties(
                         outline_changed = true;
                     }
                 });
+                let mut unused_preview = None;
                 if show_dash_controls(
                     ui,
                     "prop_multi_shape_outline",
@@ -4545,6 +4546,7 @@ fn show_multi_properties(
                     &mut props.shape_outline_dash_pattern,
                     &mut props.shape_outline_dash_length,
                     &mut props.shape_outline_gap,
+                    &mut unused_preview,
                 ) {
                     outline_changed = true;
                 }
@@ -5032,6 +5034,7 @@ fn show_object_properties(
             let eff_autofit = state_ctx_ref
                 .and_then(|ctx| ctx.state.autofit)
                 .unwrap_or(*autofit);
+            let mut preview = None;
             if let Some(action) = show_text_controls(
                 ui,
                 props,
@@ -5051,6 +5054,7 @@ fn show_object_properties(
                 },
                 system_fonts,
                 &mut font_requests,
+                &mut preview,
             ) {
                 action_to_run = Some(match state_ctx_ref {
                     Some(ctx) => {
@@ -5059,6 +5063,16 @@ fn show_object_properties(
                     }
                     None => action,
                 });
+            }
+            if let Some((wid, cmd)) = preview {
+                let routed = match state_ctx_ref {
+                    Some(ctx) => {
+                        let view = state_text_view(ctx, style, runs, paragraphs, text);
+                        route_text_set_to_state(cmd, ctx, &view)
+                    }
+                    None => cmd,
+                };
+                crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
             }
             let outline_overridden = state_ctx_ref
                 .is_some_and(|ctx| ctx.state.outline.is_some() || ctx.state.clear_outline);
@@ -5356,6 +5370,7 @@ fn show_object_properties(
             let eff_style = style
                 .clone()
                 .unwrap_or_else(|| coursecraft_course::button_default_style(fill, slide_bg));
+            let mut preview = None;
             let text_resp = ui.add_enabled_ui(state_ctx_ref.is_none(), |ui| {
                 show_text_controls(
                     ui,
@@ -5377,6 +5392,7 @@ fn show_object_properties(
                     },
                     system_fonts,
                     &mut font_requests,
+                    &mut preview,
                 )
             });
             if fill_color_rect.is_some() {
@@ -5385,6 +5401,9 @@ fn show_object_properties(
             if state_ctx_ref.is_none() {
                 if let Some(action) = text_resp.inner {
                     action_to_run = Some(action);
+                }
+                if let Some((wid, cmd)) = preview {
+                    crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![cmd]);
                 }
             } else {
                 text_resp
@@ -5538,6 +5557,7 @@ fn show_object_properties(
                 let eff_autofit = state_ctx_ref
                     .and_then(|ctx| ctx.state.autofit)
                     .or(base_autofit);
+                let mut preview = None;
                 if let Some(action) = show_text_controls(
                     ui,
                     props,
@@ -5557,6 +5577,7 @@ fn show_object_properties(
                     },
                     system_fonts,
                     &mut font_requests,
+                    &mut preview,
                 ) {
                     action_to_run = Some(match state_ctx_ref {
                         Some(ctx) => {
@@ -5567,6 +5588,18 @@ fn show_object_properties(
                         }
                         None => action,
                     });
+                }
+                if let Some((wid, cmd)) = preview {
+                    let routed = match state_ctx_ref {
+                        Some(ctx) => {
+                            let base_paras = text.as_ref().map_or(&[][..], |t| &t.paragraphs[..]);
+                            let view =
+                                state_text_view(ctx, base_style, base_runs, base_paras, base_text);
+                            route_text_set_to_state(cmd, ctx, &view)
+                        }
+                        None => cmd,
+                    };
+                    crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
                 }
             }
         }
@@ -5672,6 +5705,7 @@ fn show_object_properties(
                 }
             });
 
+            let mut unused_preview = None;
             if show_dash_controls(
                 ui,
                 "prop_path_outline",
@@ -5679,6 +5713,7 @@ fn show_object_properties(
                 &mut props.path_outline_dash_pattern,
                 &mut props.path_outline_dash_length,
                 &mut props.path_outline_gap,
+                &mut unused_preview,
             ) {
                 if let Some(ctx) = state_ctx_ref {
                     action_to_run = Some(patch_state_action(
@@ -6874,6 +6909,7 @@ fn show_object_properties(
             let state_text =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
             let eff_text = state_text.as_deref().unwrap_or(text.as_str());
+            let mut preview = None;
             if let Some(action) = show_paragraph_controls(
                 ui,
                 props,
@@ -6886,6 +6922,7 @@ fn show_object_properties(
                 "text",
                 None,
                 false,
+                &mut preview,
             ) {
                 action_to_run = Some(match state_ctx_ref {
                     Some(ctx) => {
@@ -6894,6 +6931,16 @@ fn show_object_properties(
                     }
                     None => action,
                 });
+            }
+            if let Some((wid, cmd)) = preview {
+                let routed = match state_ctx_ref {
+                    Some(ctx) => {
+                        let view = state_text_view(ctx, style, runs, paragraphs, text);
+                        route_text_set_to_state(cmd, ctx, &view)
+                    }
+                    None => cmd,
+                };
+                crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
             }
         }
         ObjectKind::Shape {
@@ -6910,6 +6957,7 @@ fn show_object_properties(
             let state_text =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
             let eff_text = state_text.as_deref().unwrap_or(text.text.as_str());
+            let mut preview = None;
             if let Some(action) = show_paragraph_controls(
                 ui,
                 props,
@@ -6922,6 +6970,7 @@ fn show_object_properties(
                 "shape",
                 None,
                 false,
+                &mut preview,
             ) {
                 action_to_run = Some(match state_ctx_ref {
                     Some(ctx) => {
@@ -6936,6 +6985,22 @@ fn show_object_properties(
                     }
                     None => action,
                 });
+            }
+            if let Some((wid, cmd)) = preview {
+                let routed = match state_ctx_ref {
+                    Some(ctx) => {
+                        let view = state_text_view(
+                            ctx,
+                            &text.style,
+                            &text.runs,
+                            &text.paragraphs,
+                            &text.text,
+                        );
+                        route_text_set_to_state(cmd, ctx, &view)
+                    }
+                    None => cmd,
+                };
+                crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
             }
         }
         _ => {}

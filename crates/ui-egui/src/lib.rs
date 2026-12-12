@@ -403,6 +403,8 @@ mod m88_t2_tests;
 #[cfg(test)]
 mod m88_t3_tests;
 #[cfg(test)]
+mod m90c_drag_preview_tests;
+#[cfg(test)]
 mod metafile_import_tests;
 #[cfg(test)]
 mod motion_timeline_tests;
