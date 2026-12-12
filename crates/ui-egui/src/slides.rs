@@ -364,7 +364,62 @@ pub(crate) fn new_slide_with_layout_params(layout: &str, after: &str, scene: &st
     serde_json::json!({ "layout": layout, "after": after, "scene": scene })
 }
 
-/// Apply Layout ▾: choose a master or layout for the selected slides (`slide.set_master`).
+/// Result of picking from an Apply Layout menu.
+pub(crate) enum ApplyLayoutPick {
+    Layout(String),
+    AddStandardLayouts(String),
+}
+
+/// Draw the master and layout choices for Apply Layout menus, offering `"Add standard layouts"`
+/// under any master that has no layouts yet.
+pub(crate) fn show_apply_layout_choices(
+    ui: &mut Ui,
+    groups: &[LayoutGroup],
+    current: Option<&str>,
+) -> Option<ApplyLayoutPick> {
+    let mut picked = None;
+    for group in groups {
+        let (id, title) = &group.master;
+        if group.layouts.is_empty() {
+            ui.push_id(id, |ui| {
+                ui.label(coursecraft_render::small(title).strong());
+                if ui
+                    .selectable_label(current == Some(id), crate::tl!("Master"))
+                    .clicked()
+                {
+                    picked = Some(ApplyLayoutPick::Layout(id.clone()));
+                    ui.close();
+                }
+                if ui.button(crate::tl!("Add standard layouts")).clicked() {
+                    picked = Some(ApplyLayoutPick::AddStandardLayouts(id.clone()));
+                    ui.close();
+                }
+            });
+            continue;
+        }
+        ui.label(coursecraft_render::small(title).strong());
+        if ui
+            .selectable_label(current == Some(id), crate::tl!("Master"))
+            .clicked()
+        {
+            picked = Some(ApplyLayoutPick::Layout(id.clone()));
+            ui.close();
+        }
+        for (layout_id, layout_title) in &group.layouts {
+            if ui
+                .selectable_label(current == Some(layout_id.as_str()), layout_title)
+                .clicked()
+            {
+                picked = Some(ApplyLayoutPick::Layout(layout_id.clone()));
+                ui.close();
+            }
+        }
+    }
+    picked
+}
+
+/// Apply Layout ▾: choose a master or layout for the selected slides (`slide.set_master`), or add
+/// standard layouts to a master that has none.
 pub(crate) fn show_apply_layout_menu(ui: &mut Ui, editor: &mut Editor) {
     let groups = layout_groups(&editor.session.course);
     let current = editor
@@ -372,8 +427,15 @@ pub(crate) fn show_apply_layout_menu(ui: &mut Ui, editor: &mut Editor) {
         .course
         .play_slide(&editor.selection.slide)
         .and_then(|slide| slide.master.clone());
-    if let Some(layout) = show_layout_choices(ui, &groups, current.as_deref()) {
-        apply_layout(editor, &layout);
+    match show_apply_layout_choices(ui, &groups, current.as_deref()) {
+        Some(ApplyLayoutPick::Layout(layout)) => apply_layout(editor, &layout),
+        Some(ApplyLayoutPick::AddStandardLayouts(master)) => {
+            editor.run(
+                "master.add_standard_layouts",
+                serde_json::json!({ "master": master }),
+            );
+        }
+        None => {}
     }
 }
 
@@ -2373,14 +2435,24 @@ fn show_slide_menu_items(
         ui.add_enabled(false, egui::Button::new(crate::tl!("Apply layout")))
             .on_disabled_hover_text(crate::tl!("This course has no masters"));
     } else {
-        ui.menu_button(crate::tl!("Apply layout"), |ui| {
-            if let Some(layout) = show_layout_choices(ui, layouts, None) {
-                *slide_action = Some(SlideMenuAction::ApplyLayout {
-                    slide: slide_id.to_owned(),
-                    layout,
-                });
-            }
-        });
+        ui.menu_button(
+            crate::tl!("Apply layout"),
+            |ui| match show_apply_layout_choices(ui, layouts, None) {
+                Some(ApplyLayoutPick::Layout(layout)) => {
+                    *slide_action = Some(SlideMenuAction::ApplyLayout {
+                        slide: slide_id.to_owned(),
+                        layout,
+                    });
+                }
+                Some(ApplyLayoutPick::AddStandardLayouts(master)) => {
+                    *action_to_run = Some((
+                        "master.add_standard_layouts",
+                        serde_json::json!({ "master": master }),
+                    ));
+                }
+                None => {}
+            },
+        );
     }
     if ui
         .add_enabled(

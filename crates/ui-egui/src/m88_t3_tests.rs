@@ -449,3 +449,54 @@ fn fixa_timeline_scrub_animates_parent_and_layout_objects_each_at_its_own_time()
         played.iter().map(|i| i.opacity).collect::<Vec<_>>()
     );
 }
+
+fn open_apply_layout_menu(h: &mut TestHarness) {
+    let top_h = h.top_bars_height();
+    let arrow = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.label.as_deref() == Some("Apply Layout options") && w.bounds.center().y <= top_h
+        })
+        .map(|w| w.bounds)
+        .expect("Apply Layout options arrow");
+    h.click_at(arrow.center());
+    h.idle_frame();
+}
+
+#[test]
+fn m90b_4_apply_layout_menu_offers_add_standard_layouts_for_empty_master() {
+    let mut h = harness();
+    assert_eq!(h.editor.session.course.layouts_of("m2").count(), 0);
+    open_apply_layout_menu(&mut h);
+    let add_pos = h
+        .find_text("Add standard layouts")
+        .expect("Add standard layouts should be shown for empty master m2");
+    h.click_at(add_pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.session.course.layouts_of("m2").count(),
+        9,
+        "clicking Add standard layouts should add the 9 standard layouts"
+    );
+    h.editor.run("edit.undo", json!({}));
+    assert_eq!(
+        h.editor.session.course.layouts_of("m2").count(),
+        0,
+        "one undo should remove all 9 added layouts"
+    );
+}
+
+#[test]
+fn m90b_4_apply_layout_menu_hides_add_standard_layouts_when_master_has_layouts() {
+    let mut h = harness();
+    h.editor
+        .run("master.add_standard_layouts", json!({ "master": "m2" }))
+        .expect("populate m2");
+    h.idle_frame();
+    open_apply_layout_menu(&mut h);
+    assert!(
+        h.find_text("Add standard layouts").is_none(),
+        "Add standard layouts must not appear when every master already has layouts"
+    );
+}
