@@ -251,7 +251,6 @@ fn button_state_with_styled_runs_inline_edit_leaves_stale_runs_and_reverts_label
 }
 
 #[test]
-#[ignore = "BH-A12: changing Fill colour in States panel on a gradient state leaves fill_style shadowing it"]
 fn states_panel_fill_change_on_gradient_state_is_shadowed_by_fill_style() {
     let mut course = gradient_shape_course();
     course.scenes[0].slides[0].objects[0].states.push(

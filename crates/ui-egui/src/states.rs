@@ -386,7 +386,13 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 } else {
                     Some(Color(fill_trimmed.to_owned()))
                 };
-                if new_fill != updated.fill {
+                // A solid fill shadows a gradient `fill_style` (ST-05), so setting one
+                // must clear the state's own gradient or the edit is invisible (BH-A12).
+                let clears_fill_style = new_fill.is_some() && updated.fill_style.is_some();
+                if new_fill != updated.fill || clears_fill_style {
+                    if new_fill.is_some() {
+                        updated.fill_style = None;
+                    }
                     updated.fill = new_fill;
                     changed = true;
                 }
@@ -1672,8 +1678,14 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                         } else {
                             Some(Color(buf.fill_hex.trim().to_owned()))
                         };
-                        if new_fill != state.fill {
+                        // As in `collect_pending_edits`: a solid fill must clear the
+                        // state's gradient `fill_style` or it stays shadowed (BH-A12).
+                        let clears_fill_style = new_fill.is_some() && state.fill_style.is_some();
+                        if new_fill != state.fill || clears_fill_style {
                             let mut updated = state.clone();
+                            if new_fill.is_some() {
+                                updated.fill_style = None;
+                            }
                             updated.fill = new_fill;
                             if let Ok(state_val) = serde_json::to_value(&updated) {
                                 actions.push((
