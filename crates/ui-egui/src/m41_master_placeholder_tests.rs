@@ -554,3 +554,125 @@ fn audio_import_is_not_swallowed_by_a_pending_video_placeholder_fill() {
     let slide = h.editor.session.course.play_slide("s1").expect("slide");
     assert!(slide.object("ph_media").is_none(), "nothing was filled");
 }
+
+#[test]
+fn m90b_5_placeholder_prompt_uses_style_size_and_muted_colour() {
+    use crate::canvas::placeholder_prompt_style;
+    use coursecraft_course::Object;
+
+    let title_obj: Object = serde_json::from_value(json!({
+        "id": "ph_title",
+        "placeholder": "title",
+        "kind": { "type": "text", "text": "",
+                  "style": { "font": "Inter", "size": 36.0, "color": "#112233", "bold": true } },
+        "frame": { "x": 60, "y": 40, "w": 1160, "h": 100 }
+    }))
+    .expect("title object");
+
+    let body_obj: Object = serde_json::from_value(json!({
+        "id": "ph_body",
+        "placeholder": "text",
+        "kind": { "type": "text", "text": "",
+                  "style": { "font": "Inter", "size": 20.0, "color": "#112233", "bold": false } },
+        "frame": { "x": 60, "y": 160, "w": 1160, "h": 400 }
+    }))
+    .expect("body object");
+
+    let mut bad_obj = body_obj.clone();
+    if let ObjectKind::Text { style, .. } = &mut bad_obj.kind {
+        style.size = f32::NAN;
+    }
+
+    let fallback = egui::Color32::from_rgb(20, 20, 20);
+    let title_style = placeholder_prompt_style(&title_obj, 1.0, fallback);
+    let body_style = placeholder_prompt_style(&body_obj, 1.0, fallback);
+    let bad_style = placeholder_prompt_style(&bad_obj, f32::NAN, fallback);
+
+    assert!(
+        title_style.px > body_style.px,
+        "title prompt ({}) should be larger than body prompt ({})",
+        title_style.px,
+        body_style.px
+    );
+    assert_eq!(title_style.weight, 700, "bold title uses weight 700");
+    assert_eq!(body_style.weight, 400, "regular body uses weight 400");
+    assert!(
+        title_style.color.a() < 255,
+        "prompt colour should be muted (alpha < 255), got {}",
+        title_style.color.a()
+    );
+    assert!(
+        bad_style.px.is_finite() && bad_style.px >= 6.0,
+        "non-finite inputs must produce a safe positive font size, got {}",
+        bad_style.px
+    );
+}
+
+#[test]
+fn m90b_5_title_placeholder_prompt_renders_larger_and_clipped_on_canvas() {
+    let c: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m90b-5-canvas",
+        "title": "Prompt Size",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1", "title": "Master 1",
+            "objects": [
+                { "id": "ph_title", "placeholder": "title",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 44, "color": "#111111", "bold": true } },
+                  "frame": { "x": 80, "y": 60, "w": 1120, "h": 110 } },
+                { "id": "ph_text", "placeholder": "text",
+                  "kind": { "type": "text", "text": "",
+                            "style": { "font": "Inter", "size": 20, "color": "#111111", "bold": false } },
+                  "frame": { "x": 80, "y": 200, "w": 1120, "h": 420 } }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1", "title": "Scene 1",
+            "slides": [{ "id": "s1", "title": "Slide 1", "master": "m1", "objects": [] }]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut h = TestHarness::new_with_size(c, (1600.0, 1000.0));
+    h.idle_frame();
+    let shapes = h.frame_shapes(vec![]);
+
+    let find_text_shape = |needle: &str| -> Option<(f32, u8, egui::Rect)> {
+        for cs in &shapes {
+            if let egui::Shape::Text(ts) = &cs.shape
+                && ts.galley.text() == needle
+                && let Some(sec) = ts.galley.job.sections.first()
+            {
+                return Some((sec.format.font_id.size, sec.format.color.a(), cs.clip_rect));
+            }
+        }
+        None
+    };
+
+    let (title_px, title_alpha, title_clip) =
+        find_text_shape("Click to add title").expect("title prompt painted");
+    let (body_px, _body_alpha, _body_clip) =
+        find_text_shape("Click to add text").expect("body prompt painted");
+
+    assert!(
+        title_px > body_px * 1.5,
+        "title prompt ({title_px} px) should be substantially larger than body prompt ({body_px} px)"
+    );
+    assert!(
+        title_alpha < 255,
+        "title prompt alpha ({title_alpha}) should be muted"
+    );
+
+    let title_min = slide_point(&h, 80.0, 60.0);
+    let title_max = slide_point(&h, 1200.0, 170.0);
+    let title_screen_rect = egui::Rect::from_min_max(title_min, title_max);
+    assert!(
+        title_clip.min.x >= title_screen_rect.min.x - 0.5
+            && title_clip.min.y >= title_screen_rect.min.y - 0.5
+            && title_clip.max.x <= title_screen_rect.max.x + 0.5
+            && title_clip.max.y <= title_screen_rect.max.y + 0.5,
+        "title prompt clip rect {title_clip:?} must stay within placeholder rect {title_screen_rect:?}"
+    );
+}

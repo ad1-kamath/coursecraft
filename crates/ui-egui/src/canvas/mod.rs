@@ -27,6 +27,8 @@ pub(crate) use inline_edit::{
 pub(crate) use inline_edit::{
     inline_button_label_color_for_test, inline_button_style_for_test, inline_measure_count,
 };
+#[cfg(test)]
+pub(crate) use overlays::placeholder_prompt_style;
 pub use path_edit::{
     DrawSession, PathEdit, delete_selected_path_point, path_points_editable, start_path_edit,
 };

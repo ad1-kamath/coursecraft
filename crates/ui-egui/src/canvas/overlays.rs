@@ -1394,6 +1394,58 @@ pub(super) fn draw_spotlight_outlines(
     }
 }
 
+/// Resolved visual style for a placeholder's canvas prompt label.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlaceholderPromptStyle {
+    pub(crate) family: Option<String>,
+    pub(crate) weight: u16,
+    pub(crate) italic: bool,
+    pub(crate) px: f32,
+    pub(crate) color: Color32,
+}
+
+/// Computes the font family, weight, italic flag, screen pixel size, and muted
+/// colour for a placeholder's prompt label from its own text style.
+pub(crate) fn placeholder_prompt_style(
+    object: &coursecraft_course::Object,
+    scale: f32,
+    fallback_color: Color32,
+) -> PlaceholderPromptStyle {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    match &object.kind {
+        ObjectKind::Text { style, .. } => {
+            let raw_size = if style.size.is_finite() && style.size > 0.0 {
+                style.size
+            } else {
+                18.0
+            };
+            let px = (raw_size * scale).clamp(6.0, 200.0);
+            let weight = coursecraft_course::effective_weight(style.bold, style.weight);
+            let base_color =
+                coursecraft_render::parse_color(&style.color).unwrap_or(fallback_color);
+            let family = (!style.font.trim().is_empty()).then(|| style.font.clone());
+            PlaceholderPromptStyle {
+                family,
+                weight,
+                italic: style.italic,
+                px,
+                color: base_color.gamma_multiply(0.55),
+            }
+        }
+        _ => PlaceholderPromptStyle {
+            family: None,
+            weight: 400,
+            italic: false,
+            px: (18.0 * scale).clamp(coursecraft_render::SIZE_BODY, 48.0),
+            color: fallback_color.gamma_multiply(0.55),
+        },
+    }
+}
+
 /// Dashed placeholder hints: in Master View each placeholder on the master being
 /// edited shows its kind label; on a slide using a master, each placeholder the
 /// slide has not filled shows its click hint. Placeholders the slide has filled
@@ -1409,24 +1461,38 @@ pub(super) fn draw_placeholder_hints(
     };
     let p = coursecraft_render::palette(ui.ctx());
     let stroke = Stroke::new(1.5, p.accent);
-    let font = FontId::new(
-        coursecraft_render::SIZE_BODY,
-        egui::FontFamily::Name("inter".into()),
-    );
-    let draw_one = |frame: coursecraft_course::Rect, label: &str| {
+    let draw_one = |object: &coursecraft_course::Object,
+                    frame: coursecraft_course::Rect,
+                    label: &str| {
         let slide_rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
         let rect = t.to_screen_rect(slide_rect);
         if !rect.is_positive() {
             return;
         }
         draw_dashed_rect(painter, rect, stroke);
-        painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            label,
-            font.clone(),
-            p.text,
+        let prompt = placeholder_prompt_style(object, t.scale(), p.text);
+        let (font, slant) = coursecraft_render::font::slide_font_styled(
+            ui.ctx(),
+            prompt.family.as_deref(),
+            prompt.weight,
+            prompt.italic,
+            prompt.px,
         );
+        let clipped = painter.with_clip_rect(rect);
+        let max_w = (rect.width() - 8.0).max(1.0);
+        let mut job = egui::text::LayoutJob::simple(label.to_owned(), font, prompt.color, max_w);
+        job.halign = egui::Align::Center;
+        if slant {
+            for section in &mut job.sections {
+                section.format.italics = true;
+            }
+        }
+        let galley = clipped.layout_job(job);
+        let text_pos = pos2(
+            rect.center().x,
+            (rect.center().y - galley.size().y * 0.5).max(rect.top() + 4.0),
+        );
+        clipped.galley(text_pos, galley, prompt.color);
     };
     if editor.ui.master_view {
         let pointer = ui.input(|i| i.pointer.latest_pos());
@@ -1447,6 +1513,7 @@ pub(super) fn draw_placeholder_hints(
                 let rect = Rect::from_min_size(pos2(frame.x, frame.y), vec2(frame.w, frame.h));
                 let live = live_drag_frame(editor, t, pointer, shift, &object.id, rect);
                 draw_one(
+                    object,
                     coursecraft_course::Rect {
                         x: live.min.x,
                         y: live.min.y,
@@ -1480,7 +1547,7 @@ pub(super) fn draw_placeholder_hints(
             coursecraft_course::PlaceholderKind::Content => tl!("Click to add content"),
             coursecraft_course::PlaceholderKind::Title => tl!("Click to add title"),
         };
-        draw_one(object.frame, label);
+        draw_one(object, object.frame, label);
     }
 }
 
