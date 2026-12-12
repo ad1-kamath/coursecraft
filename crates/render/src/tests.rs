@@ -12913,6 +12913,16 @@ fn m90b_6_master_background_and_layout_placeholder_reach_render() {
     .expect("valid course");
 
     let slide = course.slide("s1").expect("s1");
+    assert_eq!(course.slide_background(slide).0, "#224466");
+    assert_eq!(
+        crate::compose::slide_background_with_override(
+            &course,
+            slide,
+            &crate::compose::AuthoringPreviewOverride::default(),
+        )
+        .0,
+        "#224466"
+    );
     let authoring = compose_authoring(&course, slide, None);
     assert!(
         authoring

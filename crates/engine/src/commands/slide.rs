@@ -2203,7 +2203,10 @@ fn sync_text_runs_from_master(
         if a_style.bold != b_style.bold && run.bold == Some(b_style.bold) {
             run.bold = Some(a_style.bold);
         }
-        if a_style.weight != b_style.weight && run.weight == b_style.weight {
+        if a_style.weight != b_style.weight
+            && let Some(old_w) = b_style.weight
+            && run.weight == Some(old_w)
+        {
             run.weight = a_style.weight;
         }
         if a_style.italic != b_style.italic && run.italic == Some(b_style.italic) {

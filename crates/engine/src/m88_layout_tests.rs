@@ -964,3 +964,149 @@ fn m90b_6_reapplying_layout_refreshes_filled_placeholders_keeping_text() {
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(s.course, before_reapply);
 }
+
+#[test]
+fn m90b_6_master_weight_edit_preserves_inheriting_runs_and_updates_matching_runs() {
+    let (mut s, _parent, layout) = setup();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": layout,
+            "id": "ph_title",
+            "placeholder": "title",
+            "kind": { "type": "text", "text": "Title", "style": { "size": 32, "color": "#333333" } },
+            "frame": { "x": 60, "y": 50, "w": 900, "h": 90 }
+        }),
+    );
+
+    let scene = s.course.scenes[0].id.clone();
+    // Slide 1 overrides `style.weight = Some(500)` and has an italic run with `weight: None`
+    // that inherits `style.weight`.
+    let s1 = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "scene": scene, "layout": layout, "title": "Slide 1" }),
+    ));
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": s1,
+            "object": "ph_title",
+            "kind": {
+                "type": "text",
+                "text": "My Title",
+                "style": { "size": 32, "color": "#333333", "weight": 500 },
+                "runs": [{ "text": "My Title", "italic": true }]
+            }
+        }),
+    );
+
+    // Changing the layout placeholder's weight from `None` to `Some(700)` must preserve
+    // slide 1's explicit `style.weight = Some(500)` and leave the inheriting run's `weight` as `None`.
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": layout,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "Title", "style": { "size": 32, "color": "#333333", "weight": 700 } }
+        }),
+    );
+    let s1_obj = s
+        .course
+        .play_slide(&s1)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    match &s1_obj.kind {
+        coursecraft_course::ObjectKind::Text { style, runs, .. } => {
+            assert_eq!(style.weight, Some(500));
+            assert_eq!(runs.len(), 1);
+            assert_eq!(
+                runs[0].weight, None,
+                "inheriting run.weight == None must not be clobbered by master weight edit"
+            );
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+
+    // Slide 2 has one run explicitly matching the layout's current `Some(700)` weight and one
+    // run pinned to `Some(400)`.
+    let s2 = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "scene": scene, "layout": layout, "title": "Slide 2" }),
+    ));
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": s2,
+            "object": "ph_title",
+            "kind": {
+                "type": "text",
+                "text": "Hello World",
+                "style": { "size": 32, "color": "#333333", "weight": 700 },
+                "runs": [
+                    { "text": "Hello ", "weight": 700 },
+                    { "text": "World", "weight": 400 }
+                ]
+            }
+        }),
+    );
+
+    // Updating the layout placeholder from `Some(700)` to `Some(800)` updates only the matching run.
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": layout,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "Title", "style": { "size": 32, "color": "#333333", "weight": 800 } }
+        }),
+    );
+    let s2_obj = s
+        .course
+        .play_slide(&s2)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    match &s2_obj.kind {
+        coursecraft_course::ObjectKind::Text { style, runs, .. } => {
+            assert_eq!(style.weight, Some(800));
+            assert_eq!(runs[0].weight, Some(800));
+            assert_eq!(runs[1].weight, Some(400));
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+
+    // Clearing the layout placeholder's weight from `Some(800)` back to `None` clears the matching run.
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": layout,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "Title", "style": { "size": 32, "color": "#333333" } }
+        }),
+    );
+    let s2_obj = s
+        .course
+        .play_slide(&s2)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    match &s2_obj.kind {
+        coursecraft_course::ObjectKind::Text { style, runs, .. } => {
+            assert_eq!(style.weight, None);
+            assert_eq!(runs[0].weight, None);
+            assert_eq!(runs[1].weight, Some(400));
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+}

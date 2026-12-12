@@ -595,3 +595,142 @@ fn m90b_6_master_edits_show_after_leaving_master_view() {
         "canvas should show moved placeholder with kept text"
     );
 }
+
+#[test]
+fn m90b_6_master_background_and_layout_placeholder_edit_reach_render_and_publish() {
+    use std::sync::Arc;
+
+    let initial: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "m90b-6-e2e",
+        "title": "Master Edit End-to-End",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [
+            {
+                "id": "m1",
+                "title": "Parent",
+                "background": "#FFFFFF",
+                "objects": []
+            },
+            {
+                "id": "l1",
+                "title": "Title",
+                "master": "m1",
+                "objects": [
+                    {
+                        "id": "ph_title",
+                        "placeholder": "title",
+                        "kind": { "type": "text", "text": "", "style": { "size": 36, "color": "#FFFFFF" } },
+                        "frame": { "x": 50, "y": 40, "w": 600, "h": 90 }
+                    }
+                ]
+            }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "master": "l1",
+                "objects": [{
+                    "id": "ph_title",
+                    "kind": { "type": "text", "text": "Slide Title", "style": { "size": 36, "color": "#FFFFFF" } },
+                    "frame": { "x": 50, "y": 40, "w": 600, "h": 90 }
+                }]
+            }]
+        }]
+    }))
+    .expect("valid initial course");
+
+    let mut session = coursecraft_engine::Session::new(initial);
+    session
+        .execute(
+            "slide.set_background",
+            &json!({ "slide": "m1", "background": "#224466" }),
+        )
+        .expect("set parent master background");
+    session
+        .execute(
+            "object.set_frame",
+            &json!({
+                "slide": "l1",
+                "object": "ph_title",
+                "frame": { "x": 210, "y": 150, "w": 600, "h": 90 }
+            }),
+        )
+        .expect("move layout placeholder");
+
+    let slide = session.course.slide("s1").expect("s1");
+    assert_eq!(session.course.slide_background(slide).0, "#224466");
+    assert_eq!(
+        coursecraft_render::slide_background_with_override(
+            &session.course,
+            slide,
+            &coursecraft_render::AuthoringPreviewOverride::default(),
+        )
+        .0,
+        "#224466"
+    );
+    let authoring = coursecraft_render::compose_authoring(&session.course, slide, None);
+    assert!(
+        authoring
+            .iter()
+            .any(|item| (item.rect.min.x - 210.0).abs() < 1.0
+                && (item.rect.min.y - 150.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Slide Title")),
+        "compose_authoring should render propagated placeholder rect with slide text"
+    );
+
+    let player = coursecraft_logic::Player::new(&session.course).expect("player");
+    let played = coursecraft_render::compose(&player);
+    assert!(
+        played
+            .iter()
+            .any(|item| (item.rect.min.x - 210.0).abs() < 1.0
+                && (item.rect.min.y - 150.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Slide Title")),
+        "compose(&player) should render propagated placeholder rect with slide text"
+    );
+
+    let player_files = vec![coursecraft_publish::PackageFile {
+        path: "index.html".to_owned(),
+        bytes: Arc::from(b"<!doctype html><html></html>".as_slice()),
+    }];
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let json_text = session.course.to_json_compact().expect("compact json");
+    let input = coursecraft_publish::PackageInput {
+        course: &session.course,
+        course_json: &json_text,
+        player_files: &player_files,
+        media: &no_media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let web_files = coursecraft_publish::build_package_standard(
+        &input,
+        coursecraft_publish::PackageStandard::Web,
+    )
+    .expect("web publish");
+    let course_bytes = &web_files
+        .iter()
+        .find(|f| f.path == "course.json")
+        .expect("published course.json")
+        .bytes;
+    let published_json = std::str::from_utf8(course_bytes).expect("utf-8 course.json");
+    let published = Course::from_json(published_json).expect("parse published course");
+
+    let published_slide = published.slide("s1").expect("published s1");
+    assert_eq!(published.slide_background(published_slide).0, "#224466");
+    let published_player = coursecraft_logic::Player::new(&published).expect("published player");
+    let published_played = coursecraft_render::compose(&published_player);
+    assert!(
+        published_played
+            .iter()
+            .any(|item| (item.rect.min.x - 210.0).abs() < 1.0
+                && (item.rect.min.y - 150.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Slide Title")),
+        "published course should render propagated placeholder rect with slide text"
+    );
+}

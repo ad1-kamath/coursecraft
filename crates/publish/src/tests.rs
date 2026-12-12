@@ -5753,6 +5753,7 @@ fn m90b_6_master_background_and_layout_placeholder_reach_publish() {
         Some("#224466")
     );
     let slide = published.slide("s1").expect("s1");
+    assert_eq!(published.slide_background(slide).0, "#224466");
     let obj = slide.object("ph_title").expect("ph_title").0;
     assert_eq!(obj.frame.x, 210.0);
     assert_eq!(obj.frame.y, 150.0);
