@@ -111,10 +111,21 @@ impl Player<'_> {
         }
     }
 
-    fn score_percent(&self) -> u64 {
+    pub(crate) fn score_percent(&self) -> u64 {
         let (raw, max) = self.score_points_and_max();
         if max == 0 {
-            100
+            // BH-B5: graded questions exist but are worth 0 points in total,
+            // so the points share is meaningless. The percent is then the
+            // share of graded questions answered correctly (all correct =
+            // 100, otherwise proportional, unanswered counts as not
+            // correct). With no graded questions at all it stays 100, as
+            // for a course without questions.
+            let (correct, total) = self.graded_correct_and_total();
+            if total == 0 {
+                100
+            } else {
+                correct.saturating_mul(100).checked_div(total).unwrap_or(0).min(100)
+            }
         } else {
             raw.saturating_mul(100)
                 .checked_div(max)

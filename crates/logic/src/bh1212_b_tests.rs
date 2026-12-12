@@ -6,7 +6,6 @@ use crate::{Effect, Input, Player};
 use coursecraft_course::{CompletionStatus, Course, Value};
 
 #[test]
-#[ignore = "BH-B5: answering a 0-point graded question wrong scores 100% and Passed"]
 fn zero_point_graded_question_answered_wrong_must_not_score_100_percent_passed() {
     let course = Course::from_json(
         &serde_json::json!({

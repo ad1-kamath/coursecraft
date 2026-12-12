@@ -582,12 +582,11 @@ impl<'c> Player<'c> {
     pub(super) fn results(&mut self, out: &mut Vec<Effect>) {
         self.st.quiz_attempts = self.st.quiz_attempts.saturating_add(1);
         let (raw, max) = self.score_points_and_max();
-        // No questions at all counts as 100%.
-        let percent = raw
-            .saturating_mul(100)
-            .checked_div(max)
-            .map_or(100, |p| p.min(100));
-        let percent = u8::try_from(percent).unwrap_or(100);
+        // `score_percent` is the one percent rule (points share, with the
+        // BH-B5 graded-share fallback when graded questions total 0 points,
+        // and 100 when there are no graded questions): `Course.ScorePercent`
+        // and `Quiz.Passed` read the same value.
+        let percent = u8::try_from(self.score_percent()).unwrap_or(100);
         let status = match self.course.quiz {
             Some(qz) if percent >= qz.passing_percent => CompletionStatus::Passed,
             Some(_) => CompletionStatus::Failed,
