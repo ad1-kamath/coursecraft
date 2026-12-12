@@ -63,7 +63,6 @@ fn gradient_shape_course() -> Course {
 }
 
 #[test]
-#[ignore = "BH-A5: adding a state in States panel copies Normal's solid fill, destroying gradients and breaking fill inheritance"]
 fn adding_state_to_gradient_shape_destroys_gradient_and_breaks_normal_inheritance() {
     let mut h = TestHarness::new_with_size(gradient_shape_course(), SIZE);
     h.editor.selection.set_many(["shp1".to_owned()]);
@@ -104,7 +103,6 @@ fn adding_state_to_gradient_shape_destroys_gradient_and_breaks_normal_inheritanc
 }
 
 #[test]
-#[ignore = "BH-A2: flushing States panel Text edit drops run formatting"]
 fn states_panel_text_flush_drops_run_formatting() {
     let mut course = gradient_shape_course();
     course.scenes[0].slides[0].objects[0]
@@ -149,7 +147,6 @@ fn states_panel_text_flush_drops_run_formatting() {
 }
 
 #[test]
-#[ignore = "BH-A3: flushing Format inspector Text edit in Edit-State Mode drops run formatting"]
 fn properties_panel_edit_state_text_flush_drops_run_formatting() {
     let mut course = gradient_shape_course();
     course.scenes[0].slides[0].objects[0]
@@ -253,7 +250,6 @@ fn button_state_with_styled_runs_inline_edit_leaves_stale_runs_and_reverts_label
 }
 
 #[test]
-#[ignore = "BH-A12: changing Fill colour in States panel on a gradient state leaves fill_style shadowing it"]
 fn states_panel_fill_change_on_gradient_state_is_shadowed_by_fill_style() {
     let mut course = gradient_shape_course();
     course.scenes[0].slides[0].objects[0].states.push(
@@ -349,46 +345,23 @@ fn edit_state_inspector_shows_normal_gradient_when_state_draws_solid_fill() {
 }
 
 #[test]
-#[ignore = "BH-A6: typing into any gradient stop hex colour field in Format inspector is erased on the next frame"]
 fn typing_into_gradient_stop_hex_field_is_immediately_erased_next_frame() {
     let mut h = TestHarness::new_with_size(gradient_shape_course(), SIZE);
     h.editor.selection.set_many(["shp1".to_owned()]);
     h.editor.ui.inspector_tab = InspectorTab::Format;
     h.idle_frame();
 
-    // Find a gradient stop's hex TextEdit (currently "#FF0000") via accesskit/text or widget search.
-    // Click into the first TextEdit whose value is "#FF0000" — let's locate it via TextInput widgets.
-    let stop_widget = h
-        .last_widgets
-        .iter()
-        .find(|w| {
-            w.role == egui::accesskit::Role::TextInput
-                && w.bounds.min.x > 900.0
-                && w.bounds.min.y > 200.0
-        })
-        .cloned();
-
-    // Better: find exact stop TextEdit by scanning TextInputs in the inspector that hold "#FF0000".
-    // Click each inspector TextInput until one gets focus, or directly locate the stop row below "Angle".
-    let angle_y = h
-        .last_widgets
-        .iter()
-        .find(|w| w.label.as_deref() == Some("Angle"))
-        .map(|w| w.bounds.max.y)
-        .unwrap_or(200.0);
-    let stop_input = h
-        .last_widgets
-        .iter()
-        .find(|w| {
-            w.role == egui::accesskit::Role::TextInput
-                && w.bounds.min.x > 900.0
-                && w.bounds.min.y >= angle_y
-        })
-        .cloned()
-        .or(stop_widget)
-        .expect("gradient stop color TextEdit in inspector");
-
-    h.click_at(stop_input.bounds.center());
+    // Locate the first stop row by its painted "Colour 1" label (same approach as
+    // `hex_field_for_colour` in the M26 tests). The original accesskit search for
+    // an "Angle" label never matched — that label is painted text, not an
+    // accesskit-labelled widget — so it fell back to y=200 and clicked the shape
+    // Fill field above the stop rows, where Backspace could not edit a stop.
+    let panel = h.right_panel_rect();
+    let colour_y = h
+        .find_text_in("Colour 1", panel)
+        .expect("Colour 1 stop row")
+        .y;
+    h.click_at(pos2(panel.min.x + 150.0, colour_y));
     h.idle_frame();
 
     // Press Backspace to delete the last '0' of "#FF0000" (turning it into "#FF000").
@@ -414,7 +387,6 @@ fn typing_into_gradient_stop_hex_field_is_immediately_erased_next_frame() {
 }
 
 #[test]
-#[ignore = "BH-A13: Edit-State Mode text.set_paragraphs routing drops line_height, bullet, bullet_color, margin_left, and indent"]
 fn state_text_route_drops_line_height_and_bullet_fields_in_edit_state_mode() {
     let style = coursecraft_course::TextStyle::default();
     let view = crate::state_text_route::StateTextView {
@@ -608,7 +580,6 @@ fn cut_and_paste_interactive_group_to_layer_loses_group_record_and_triggers() {
 }
 
 #[test]
-#[ignore = "BH-A14: shape with #00000000 solid fill and gradient fill_style hides gradient controls in Format inspector"]
 fn shape_with_transparent_solid_fill_and_gradient_hides_gradient_controls() {
     let course = Course::from_json(
         &json!({
@@ -657,7 +628,6 @@ fn shape_with_transparent_solid_fill_and_gradient_hides_gradient_controls() {
 }
 
 #[test]
-#[ignore = "BH-A15: Slide inspector hides 'Use theme' button when a slide has only a gradient background_fill"]
 fn slide_inspector_hides_use_theme_for_gradient_only_background() {
     let course = Course::from_json(
         &json!({

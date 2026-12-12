@@ -852,7 +852,9 @@ pub(super) fn show_slide_properties(
         }
     });
     // On its own row: beside the colour field it overflows the panel.
-    if slide.background.is_some() {
+    // A gradient/picture `background_fill` counts too, or a gradient-only slide
+    // could never be reset to the theme from here (BH-A15).
+    if slide.background.is_some() || slide.background_fill.is_some() {
         inspector_row(ui, "", |ui| {
             if ui.button("Use theme").clicked() {
                 action_to_run = Some((
@@ -860,6 +862,7 @@ pub(super) fn show_slide_properties(
                     serde_json::json!({
                         "slide": slide.id,
                         "background": serde_json::Value::Null,
+                        "fill_style": serde_json::Value::Null,
                     }),
                 ));
             }

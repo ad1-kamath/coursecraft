@@ -2501,10 +2501,9 @@ fn adding_visited_state_and_editing_fill_commits() {
         .iter()
         .find(|s| s.name == "visited")
         .expect("visited state added");
-    assert_eq!(
-        visited_state.fill,
-        Some(coursecraft_course::Color("#5A5A5A".into()))
-    );
+    // BH-A5: a new state must start with `fill: None` so it inherits Normal's fill
+    // (solid, gradient, picture, or pattern) instead of freezing a copy of it.
+    assert_eq!(visited_state.fill, None);
 
     // 2. Edit visited state's fill
     harness.scroll_over(pos2(1100.0, 300.0), -200.0);

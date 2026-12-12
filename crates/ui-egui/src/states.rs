@@ -165,17 +165,15 @@ fn push_add_state(
     actions: &mut Vec<(&'static str, Json)>,
     slide_id: &str,
     obj_id: &str,
-    obj_kind: &ObjectKind,
+    _obj_kind: &ObjectKind,
     name: &str,
 ) {
-    let default_fill = match obj_kind {
-        ObjectKind::Button { fill, .. } | ObjectKind::Shape { fill, .. } => Some(fill.clone()),
-        ObjectKind::Path { path } if path.closed => path.fill.clone(),
-        _ => None,
-    };
+    // A new state starts untouched (`fill: None`) so it inherits Normal's solid,
+    // gradient, picture, or pattern fill — copying Normal's solid fill would shadow
+    // a gradient `fill_style` and freeze the fill against later Normal edits (BH-A5).
     let state_def = StateDef {
         name: name.to_owned(),
-        fill: default_fill,
+        fill: None,
         text: None,
         src: None,
         ..Default::default()
@@ -388,7 +386,13 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 } else {
                     Some(Color(fill_trimmed.to_owned()))
                 };
-                if new_fill != updated.fill {
+                // A solid fill shadows a gradient `fill_style` (ST-05), so setting one
+                // must clear the state's own gradient or the edit is invisible (BH-A12).
+                let clears_fill_style = new_fill.is_some() && updated.fill_style.is_some();
+                if new_fill != updated.fill || clears_fill_style {
+                    if new_fill.is_some() {
+                        updated.fill_style = None;
+                    }
                     updated.fill = new_fill;
                     changed = true;
                 }
@@ -402,8 +406,11 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 Some(buf.text_override.clone())
             };
             if new_text != state_plain_text(&updated) {
+                let restyled = new_text
+                    .as_deref()
+                    .and_then(|t| restyled_state_runs(&updated, &obj.kind, t));
                 updated.text = new_text;
-                updated.runs = None;
+                updated.runs = restyled;
                 changed = true;
             }
         }
@@ -1671,8 +1678,14 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                         } else {
                             Some(Color(buf.fill_hex.trim().to_owned()))
                         };
-                        if new_fill != state.fill {
+                        // As in `collect_pending_edits`: a solid fill must clear the
+                        // state's gradient `fill_style` or it stays shadowed (BH-A12).
+                        let clears_fill_style = new_fill.is_some() && state.fill_style.is_some();
+                        if new_fill != state.fill || clears_fill_style {
                             let mut updated = state.clone();
+                            if new_fill.is_some() {
+                                updated.fill_style = None;
+                            }
                             updated.fill = new_fill;
                             if let Ok(state_val) = serde_json::to_value(&updated) {
                                 actions.push((
