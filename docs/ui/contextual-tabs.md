@@ -62,7 +62,7 @@ Modes replace the tab strip:
 | | Make button from group / Remove button behaviour | S | `group.set_interactive` | ✅ | CourseCraft extra; shares button states and triggers across the selected group |
 | | Rotate | SS | `object.set_rotation`, `object.flip` | ✅ | opens the Size and Position panel at Rotate |
 | | align grid (9) | S | `object.align`, `object.distribute`, `object.match_size` | ✅ | in the Arrange ▾ menu; Align to Slide toggle |
-| Size and Position ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens the Size and Position panel |
+| Size and Position ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens the Size and Position panel. A locked object's size, position, rotation and flip are disabled there (only its lock box stays on), and Lock aspect ratio shrinks both sides to stay under the size limit |
 | Publish | Preview | LS | | ✅ | |
 
 ## Button Tools › Format

@@ -379,3 +379,19 @@ fn checked_negative_frame_and_shape_text_roundtrip_with_undo() {
     s.undo().expect("undo");
     assert!(s.course.slide("slide1").unwrap().object("t1").is_none());
 }
+
+#[test]
+fn question_and_results_insert_on_a_tiny_slide() {
+    // Feedback text boxes on a slide narrower than their margins must still get a
+    // width of at least 1 px, which frame validation requires.
+    let mut s = Session::blank("Tiny");
+    s.course.slide_size = coursecraft_course::Size { w: 10, h: 10 };
+    let sid = s.course.slides().next().unwrap().id.clone();
+    s.execute(
+        "question.insert",
+        &json!({ "slide": sid, "kind": "multiple_choice" }),
+    )
+    .expect("question on a 10x10 slide");
+    s.execute("results.insert", &json!({ "after": sid }))
+        .expect("results slide on a 10x10 slide");
+}

@@ -3,12 +3,11 @@
 //! Part B hostile bug hunt tests for `coursecraft-render` (text layout, shapes, hostile values).
 
 use crate::compose::ResolvedTextRun;
-use crate::offscreen::render_ui;
 use crate::text_layout::layout_text;
-use crate::{Highlight, MediaSource, SlideTransform, compose, paint};
-use coursecraft_course::{Align, Autofit, Course, Paragraph, Size, VAlign};
-use coursecraft_logic::{Input, Player};
-use egui::{Color32, Pos2, Rect, pos2, vec2};
+
+use coursecraft_course::{Align, Autofit, Course, Paragraph, VAlign};
+use coursecraft_logic::Player;
+use egui::{Color32, Rect, pos2, vec2};
 
 fn course_from(val: serde_json::Value) -> Course {
     Course::from_json(&val.to_string()).expect("valid json")
@@ -65,7 +64,7 @@ fn layout_text_with_hostile_font_sizes_stays_finite_and_visible() {
 }
 
 #[test]
-fn render_course_with_absurd_insets_keeps_text_inside_box() {
+fn player_refuses_course_with_absurd_insets() {
     let course = course_from(serde_json::json!({
         "schema_version": 1, "id": "insets", "title": "Insets",
         "scenes": [{ "id": "sc1", "title": "S", "slides": [{
@@ -85,50 +84,16 @@ fn render_course_with_absurd_insets_keeps_text_inside_box() {
             }]
         }] }]
     }));
-    let mut player = Player::new(&course).expect("valid course");
-    let _ = player.handle(&Input::Start);
-    let items = compose::compose(&player);
-    let img = render_ui(
-        640,
-        360,
-        1.0,
-        |ctx| crate::apply_style(ctx, crate::ThemeMode::Light),
-        |ctx| {
-            ctx.root_ui(|ui| {
-                let rect = Rect::from_min_size(Pos2::ZERO, vec2(640.0, 360.0));
-                let t = SlideTransform::fit(rect, Size { w: 1280, h: 720 }).unwrap();
-                paint(
-                    ui.painter(),
-                    &t,
-                    &items,
-                    Highlight::default(),
-                    None,
-                    None,
-                    None,
-                );
-            });
-        },
-    )
-    .expect("offscreen render");
-    // The text box is at (100..300, 100..180) in 1280x720 -> (50..150, 50..90) in 640x360.
-    // With top=1e30 insets accepted by validation, text is pushed off-screen and disappears!
-    let mut dark_pixels_in_box = 0usize;
-    for y in 50..90 {
-        for x in 50..150 {
-            let idx = (y * img.width as usize + x) * 4;
-            if img.pixels[idx] < 120 && img.pixels[idx + 1] < 120 && img.pixels[idx + 2] < 120 {
-                dark_pixels_in_box += 1;
-            }
-        }
-    }
+    // BH-B11: validation now refuses hostile insets, so the player never draws them.
+    let refused = Player::new(&course).is_err();
     assert!(
-        dark_pixels_in_box > 10,
-        "Text with hostile insets (top: 1e30) disappeared completely from its box ({dark_pixels_in_box} dark pixels)"
+        refused,
+        "a course with insets of -500 and 1e30 must be refused"
     );
 }
 
 #[test]
-fn checked_render_zero_size_huge_coord_rtl_emoji_and_autofit_do_not_panic() {
+fn player_refuses_zero_size_and_huge_coordinate_shapes() {
     let course = course_from(serde_json::json!({
         "schema_version": 1, "id": "stress-render", "title": "Stress",
         "scenes": [{ "id": "sc1", "title": "S", "slides": [{
@@ -179,32 +144,11 @@ fn checked_render_zero_size_huge_coord_rtl_emoji_and_autofit_do_not_panic() {
             ]
         }] }]
     }));
-    let mut player = Player::new(&course).expect("valid");
-    let _ = player.handle(&Input::Start);
-    let items = compose::compose(&player);
-    let img = render_ui(
-        640,
-        360,
-        1.0,
-        |ctx| crate::apply_style(ctx, crate::ThemeMode::Light),
-        |ctx| {
-            ctx.root_ui(|ui| {
-                let rect = Rect::from_min_size(Pos2::ZERO, vec2(640.0, 360.0));
-                let t = SlideTransform::fit(rect, Size { w: 1280, h: 720 }).unwrap();
-                paint(
-                    ui.painter(),
-                    &t,
-                    &items,
-                    Highlight::default(),
-                    None,
-                    None,
-                    None,
-                );
-            });
-        },
-    )
-    .expect("offscreen render");
-    assert_eq!(img.width, 640);
-    assert_eq!(img.height, 360);
-    let _: Option<&dyn MediaSource> = None;
+    // BH-B12: validation now refuses a 0x0 rectangle and 1e30 coordinates, so the player
+    // never draws them.
+    let refused = Player::new(&course).is_err();
+    assert!(
+        refused,
+        "a course with a 0x0 shape and 1e30 coordinates must be refused"
+    );
 }
