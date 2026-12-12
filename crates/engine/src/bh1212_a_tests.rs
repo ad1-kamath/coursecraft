@@ -59,7 +59,6 @@ fn layer_add_accepts_empty_and_whitespace_names() {
 }
 
 #[test]
-#[ignore = "BH-A16: duplicating one member of an interactive group creates a 1-member interactive group"]
 fn duplicate_single_member_of_interactive_group_creates_single_member_group() {
     let mut s = basic_session();
     let grouped = s
@@ -152,7 +151,6 @@ fn state_commands_accept_case_variant_builtin_names_normal_and_hidden() {
 }
 
 #[test]
-#[ignore = "BH-A17: object.set_fill_style rejects closed Path objects"]
 fn object_set_fill_style_rejects_closed_path() {
     let mut s = basic_session();
     s.execute(

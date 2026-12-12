@@ -1701,6 +1701,15 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
     let mut copy_map: BTreeMap<String, String> = BTreeMap::new();
     let mut cloned: Vec<(Object, Option<String>)> = Vec::new();
     let mut new_ids: Vec<String> = Vec::new();
+    // A group needs two members: copying fewer leaves the copy ungrouped, with no Group record.
+    let mut member_counts: BTreeMap<(Option<String>, String), usize> = BTreeMap::new();
+    for (object, layer) in &sources {
+        if let Some(group) = &object.group {
+            *member_counts
+                .entry((layer.clone(), group.clone()))
+                .or_insert(0) += 1;
+        }
+    }
     for (mut object, layer) in sources {
         let new_id = fresh_id_in(kind_prefix(&object.kind), &taken);
         taken.insert(new_id.clone());
@@ -1709,14 +1718,17 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         object.frame.x += dx;
         object.frame.y += dy;
         if let Some(old_group) = object.group.clone() {
-            let new_group = group_map
-                .entry((layer.clone(), old_group))
-                .or_insert_with(|| {
+            let key = (layer.clone(), old_group);
+            if member_counts.get(&key).copied().unwrap_or(0) < 2 {
+                object.group = None;
+            } else {
+                let new_group = group_map.entry(key).or_insert_with(|| {
                     let fresh = fresh_id_in("group", &taken);
                     taken.insert(fresh.clone());
                     fresh
                 });
-            object.group = Some(new_group.clone());
+                object.group = Some(new_group.clone());
+            }
         }
         new_ids.push(new_id);
         cloned.push((object, layer));
@@ -1936,8 +1948,19 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
     remap_object_glues(&mut pasted, &object_map);
 
     let mut group_map: BTreeMap<String, String> = BTreeMap::new();
+    // A group needs two members: pasting fewer leaves the copy ungrouped, with no Group record.
+    let mut member_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for object in &pasted {
+        if let Some(group) = &object.group {
+            *member_counts.entry(group.clone()).or_insert(0) += 1;
+        }
+    }
     for object in &mut pasted {
         if let Some(old_group) = object.group.clone() {
+            if member_counts.get(&old_group).copied().unwrap_or(0) < 2 {
+                object.group = None;
+                continue;
+            }
             let new_group = group_map.entry(old_group).or_insert_with(|| {
                 let fresh = fresh_id_in("group", &taken);
                 taken.insert(fresh.clone());
@@ -2655,11 +2678,16 @@ pub(super) fn object_set_fill_style(s: &mut Session, p: &Json) -> Result<Json> {
                 ObjectKind::Shape { fill_style, .. } | ObjectKind::Button { fill_style, .. } => {
                     Some(fill_style)
                 }
+                // Only a closed path has a fill.
+                ObjectKind::Path { path } if path.closed => Some(&mut path.fill_style),
                 _ => None,
             };
             let Some(slot) = slot else {
                 if single {
-                    return Err(bad(C, format!("object {id:?} is not a shape or button")));
+                    return Err(bad(
+                        C,
+                        format!("object {id:?} is not a shape, button or closed path"),
+                    ));
                 }
                 continue;
             };

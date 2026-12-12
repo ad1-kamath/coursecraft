@@ -421,7 +421,6 @@ fn state_text_route_drops_line_height_and_bullet_fields_in_edit_state_mode() {
 }
 
 #[test]
-#[ignore = "BH-A7: deleting a selected interactive group fails when initial_state is defined only on the first member"]
 fn deleting_interactive_group_fails_when_initial_state_lives_on_first_member() {
     let course = Course::from_json(
         &json!({
@@ -481,7 +480,6 @@ fn deleting_interactive_group_fails_when_initial_state_lives_on_first_member() {
 }
 
 #[test]
-#[ignore = "BH-A1: cutting and pasting an interactive group across layers drops its Group record and group triggers"]
 fn cut_and_paste_interactive_group_to_layer_loses_group_record_and_triggers() {
     let course = Course::from_json(
         &json!({

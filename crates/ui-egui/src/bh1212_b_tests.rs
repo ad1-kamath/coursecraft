@@ -442,7 +442,6 @@ fn timeline_with_zero_duration_slide_does_not_produce_nan_bars() {
 }
 
 #[test]
-#[ignore = "BH-B8: duplicating one focused child of a group creates a 1-member group"]
 fn ui_duplicate_single_group_child_via_group_focus_must_not_create_singleton_group() {
     let c = course_from(json!({
         "schema_version": 1, "id": "grp-ui", "title": "Group UI",

@@ -73,7 +73,6 @@ fn text_set_paragraph_rejects_negative_and_huge_insets() {
 }
 
 #[test]
-#[ignore = "BH-B8: object.duplicate on 1 group member creates a 1-member group"]
 fn duplicate_single_member_of_group_does_not_create_singleton_group() {
     let mut s = Session::blank("Duplicate Group Member");
     add_rect(&mut s, "r1", 20.0, 20.0);
@@ -100,7 +99,6 @@ fn duplicate_single_member_of_group_does_not_create_singleton_group() {
 }
 
 #[test]
-#[ignore = "BH-B8: object.duplicate on 1 interactive group member clones a 1-member Group record"]
 fn duplicate_single_member_of_interactive_group_works_without_singleton_group() {
     let mut s = Session::blank("Duplicate Interactive Group Member");
     add_rect(&mut s, "r1", 20.0, 20.0);
@@ -133,7 +131,6 @@ fn duplicate_single_member_of_interactive_group_works_without_singleton_group() 
 }
 
 #[test]
-#[ignore = "BH-B8: object.paste of 1 group member creates a 1-member group"]
 fn paste_single_member_of_group_does_not_create_singleton_group() {
     let mut s = Session::blank("Paste Group Member");
     add_rect(&mut s, "r1", 20.0, 20.0);
@@ -248,7 +245,6 @@ fn variable_add_and_set_value_reject_100k_string() {
 }
 
 #[test]
-#[ignore = "BH-B15: object.delete leaves a dangling question.prompt_object reference"]
 fn object_delete_cleans_up_question_prompt_object_reference() {
     let mut s = Session::blank("Prompt Ref");
     add_text(&mut s, "prompt_box", "What is 2+2?");
