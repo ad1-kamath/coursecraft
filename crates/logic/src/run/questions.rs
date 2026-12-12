@@ -1,4 +1,6 @@
-use coursecraft_course::{CompletionStatus, Event, QuestionKind, Scoring, Slide};
+use coursecraft_course::{
+    CompletionStatus, Event, ObjectKind, QuestionKind, Scoring, Slide, Value,
+};
 
 use super::{Queue, warn};
 use crate::{Answer, Effect, LearnerResponse, Player};
@@ -582,12 +584,11 @@ impl<'c> Player<'c> {
     pub(super) fn results(&mut self, out: &mut Vec<Effect>) {
         self.st.quiz_attempts = self.st.quiz_attempts.saturating_add(1);
         let (raw, max) = self.score_points_and_max();
-        // No questions at all counts as 100%.
-        let percent = raw
-            .saturating_mul(100)
-            .checked_div(max)
-            .map_or(100, |p| p.min(100));
-        let percent = u8::try_from(percent).unwrap_or(100);
+        // `score_percent` is the one percent rule (points share, with the
+        // BH-B5 graded-share fallback when graded questions total 0 points,
+        // and 100 when there are no graded questions): `Course.ScorePercent`
+        // and `Quiz.Passed` read the same value.
+        let percent = u8::try_from(self.score_percent()).unwrap_or(100);
         let status = match self.course.quiz {
             Some(qz) if percent >= qz.passing_percent => CompletionStatus::Passed,
             Some(_) => CompletionStatus::Failed,
@@ -661,6 +662,51 @@ impl<'c> Player<'c> {
         self.st.hotspot_markers.clear();
         self.st.drops.clear();
         self.st.last_response = None;
+        // BH-B6: a FillIn question bound to a text entry grades that object's
+        // variable, so clearing the answer must also reset the variable to
+        // its initial value (emitting `VariableChanged`), or the old answer
+        // would carry into the retry. Collected from the pre-rebuild play
+        // order, for quiz questions only (practice answers are kept), and
+        // de-duplicated when questions share a variable.
+        let mut fill_in_resets: Vec<(String, Value)> = Vec::new();
+        for slide in self.slides.iter().filter(|s| Self::in_quiz(s, graded)) {
+            let Some(question) = slide.question.as_ref() else {
+                continue;
+            };
+            if question.kind != QuestionKind::FillIn {
+                continue;
+            }
+            let Some(input_id) = question.input_object.as_deref() else {
+                continue;
+            };
+            let Some((object, _)) = slide.object(input_id) else {
+                continue;
+            };
+            let ObjectKind::TextEntry { variable, .. } = &object.kind else {
+                continue;
+            };
+            if fill_in_resets.iter().any(|(name, _)| name == variable) {
+                continue;
+            }
+            if let Some(definition) = course.variables.iter().find(|v| &v.name == variable) {
+                fill_in_resets.push((variable.clone(), definition.value.clone()));
+            }
+        }
+        for (name, initial) in fill_in_resets {
+            if self
+                .st
+                .variables
+                .get(&name)
+                .is_some_and(|current| *current == initial)
+            {
+                continue;
+            }
+            self.st.variables.insert(name.clone(), initial.clone());
+            out.push(Effect::VariableChanged {
+                variable: name,
+                value: initial,
+            });
+        }
         // Run leave steps before clearing `saved_slides` or replacing `self.slides`
         // so `self.st.slide` still indexes the current play order and the current slide's
         // state is saved before question slides are forgotten.

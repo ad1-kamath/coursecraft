@@ -77,19 +77,30 @@ fn changing_only_the_end_keeps_emphasis_and_huge_moves_saturate() {
         json!({ "slide": "slide1", "object": a, "timing": { "start_ms": 2000, "end_ms": 5000 } }),
     );
     assert_eq!(get(&s, &a).emphasis[0].start_ms, 2500);
+    // BH-B16: object timing.start_ms is capped at MAX_TIMELINE_DURATION_MS (24h).
+    // Moving near the 24h limit shifts emphasis safely without overflow, while
+    // values past MAX_TIMELINE_DURATION_MS are rejected by validation.
+    let near_max = coursecraft_course::MAX_TIMELINE_DURATION_MS - 10_000;
     ok(
         &mut s,
         "object.update",
-        json!({ "slide": "slide1", "object": a, "timing": { "start_ms": 4_000_000_000u32 } }),
+        json!({ "slide": "slide1", "object": a, "timing": { "start_ms": near_max } }),
     );
-    assert!(get(&s, &a).emphasis[0].start_ms >= 4_000_000_000u32);
+    assert_eq!(get(&s, &a).emphasis[0].start_ms, near_max + 500);
     ok(
         &mut s,
         "object.update",
         json!({ "slide": "slide1", "object": a, "timing": { "start_ms": 0 } }),
     );
-    // Never below the new start, and it keeps its offset (500 ms after it, saturated).
-    assert!(get(&s, &a).emphasis[0].start_ms <= 500 + 4_000_000_000u32);
+    assert_eq!(get(&s, &a).emphasis[0].start_ms, 500);
+    assert!(
+        s.execute(
+            "object.update",
+            &json!({ "slide": "slide1", "object": a, "timing": { "start_ms": 4_000_000_000u32 } }),
+        )
+        .is_err(),
+        "start_ms past MAX_TIMELINE_DURATION_MS must be rejected"
+    );
 }
 
 #[test]

@@ -490,9 +490,15 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
     };
 
     if let Some(sz) = size
-        && (!sz.is_finite() || sz <= 0.0)
+        && (!sz.is_finite() || sz <= 0.0 || sz > coursecraft_course::MAX_TEXT_SIZE)
     {
-        return Err(bad(C, "size must be a finite positive number"));
+        return Err(bad(
+            C,
+            format!(
+                "size must be a finite number within 0..={}",
+                coursecraft_course::MAX_TEXT_SIZE
+            ),
+        ));
     }
     let color = if let Some(cs) = color_str {
         let col = Color(cs);
@@ -761,21 +767,31 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
         Some(other) => return Err(bad(C, format!("unknown direction {other:?}"))),
     };
 
+    if let Some(ins) = insets_val {
+        let sides = [ins.left, ins.top, ins.right, ins.bottom];
+        if !sides.iter().all(|v| v.is_finite()) {
+            return Err(bad(C, "insets must be finite numbers"));
+        }
+        if !sides
+            .iter()
+            .all(|v| (0.0..=coursecraft_course::MAX_OBJECT_FRAME_SIZE).contains(v))
+        {
+            return Err(bad(
+                C,
+                format!(
+                    "insets must be non-negative and at most {}",
+                    coursecraft_course::MAX_OBJECT_FRAME_SIZE
+                ),
+            ));
+        }
+    }
+
     let theme_bg = s.course.theme.background.clone();
     let sl = slide_mut(s, &sid)?;
     let slide_bg =
         coursecraft_course::effective_slide_background(sl.background.as_ref(), Some(&theme_bg));
     let obj = find_object_mut(sl, &oid)?;
     if let ObjectKind::Button { fill, style, .. } = &mut obj.kind {
-        if let Some(ins) = insets_val {
-            let sides = [ins.left, ins.top, ins.right, ins.bottom];
-            if !sides.iter().all(|v| v.is_finite()) {
-                return Err(bad(C, "insets must be finite numbers"));
-            }
-            if !sides.iter().all(|v| *v >= 0.0) {
-                return Err(bad(C, "insets must be non-negative"));
-            }
-        }
         let st =
             style.get_or_insert_with(|| coursecraft_course::button_default_style(fill, slide_bg));
         if let Some(a) = align {

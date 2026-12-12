@@ -803,7 +803,10 @@ pub(crate) fn run_command(editor: &mut Editor, id: &'static str) {
     if id == "object.duplicate" && editor.selection.is_multi() {
         // Every selected object, as Ctrl+D does (`N97`).
         editor.duplicate_selection();
-    } else if id == "object.delete" && editor.selection.is_multi() {
+    } else if id == "object.delete" {
+        // Always through `delete_selection`, single selection included: it
+        // refuses locked objects (and handles state extras and path points)
+        // where a bare `object.delete` would delete a locked object (BH-B4).
         editor.delete_selection();
     } else if let Some(params) = crate::menu::adapter(editor, id) {
         editor.run(id, params);

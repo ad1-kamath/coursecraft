@@ -268,16 +268,19 @@ fn spotlight_padding_grows_frame() {
 
 #[test]
 fn spotlight_zero_size_target_skipped() {
-    let c = course(
+    let mut c = course(
         json!([
-            rect("a", [100.0, 100.0, 0.0, 30.0], json!({})),
+            rect("a", [100.0, 100.0, 40.0, 30.0], json!({})),
             rect("b", [300.0, 100.0, 40.0, 30.0], json!({})),
             spot(json!({ "targets": ["a", "b"] }), json!({})),
         ]),
         json!([]),
         json!([]),
     );
-    let s = sample(&c, 100);
+    // Loading repairs a zero-size frame to 1 px and validation refuses one, so set it
+    // afterwards: the runtime must still skip it.
+    c.scenes[0].slides[0].objects[0].frame.w = 0.0;
+    let s = sample_hostile(&c, 100);
     assert_eq!(s.holes.len(), 1);
     assert_eq!(s.holes[0].frame.x, 300.0);
 }

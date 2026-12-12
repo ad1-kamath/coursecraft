@@ -6061,10 +6061,12 @@ fn hide_when_timeline_ends_fires_triggers_first_then_hides_once() {
         .count();
     assert_eq!(hides, 1, "{fx:?}");
 
-    // A zero-duration layer is not auto-hidden.
+    // BH-A11: a zero-duration layer's empty timeline ends on the first tick,
+    // so it hides like any other `hide_when_timeline_ends` layer (this
+    // replaces the old expectation that it stayed visible forever).
     p.handle(&click("btn_show_zero"));
     p.handle(&Input::Tick { ms: 100 });
-    assert!(p.state().visible_layers.iter().any(|id| id == "l_zero"));
+    assert!(!p.state().visible_layers.iter().any(|id| id == "l_zero"));
 }
 
 #[test]
@@ -6351,20 +6353,30 @@ fn layer_revisit_resume_continues_clock_media_and_does_not_refire_start_or_end()
 
     let fx = p.handle(&click("btn_show"));
     assert!(urls(&fx).is_empty(), "start does not fire at 1500: {fx:?}");
+    // BH-A10: `timeline_starts` still does not re-fire, but autoplay media
+    // whose timing window contains the resumed clock (1500 ms) resumes —
+    // this replaces the old expectation that no media restarted on resume.
+    assert!(fx.iter().any(|e| matches!(
+        e,
+        Effect::Media {
+            object,
+            op: MediaOp::Play
+        } if object == "aud_1"
+    )));
     assert!(!fx.iter().any(|e| matches!(
         e,
         Effect::Media {
-            op: MediaOp::Play,
-            ..
-        }
+            object,
+            op: MediaOp::Play
+        } if object == "aud_2"
     )));
     assert_eq!(p.state().layer_clocks.get("l1").map(|c| c.ms), Some(1500));
     assert_eq!(p.object_state("obj1"), Some("marked"));
 
-    // The already-passed 1000 ms autoplay cue does not run again, but a later
-    // one does when its window is crossed.
+    // `aud_1` (cued at 1000 ms, window containing 1500 ms) resumed and keeps
+    // playing; a later cue (`aud_2` at 2000 ms) runs when crossed.
     p.handle(&Input::Tick { ms: 400 });
-    assert!(!p.is_media_playing("aud_1"));
+    assert!(p.is_media_playing("aud_1"));
     p.handle(&Input::Tick { ms: 200 });
     assert!(p.is_media_playing("aud_2"));
     assert!(!urls(&p.handle(&Input::Tick { ms: 200 })).contains(&"r1000".to_owned()));

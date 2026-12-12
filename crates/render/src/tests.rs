@@ -6287,7 +6287,7 @@ mod offscreen_tests {
     }
 
     #[test]
-    fn duplicate_end_stop_still_samples_final_colour() {
+    fn duplicate_end_stop_keeps_interior_colour_inside_edge() {
         let linear = gradient_slide(
             serde_json::json!({
                 "type": "linear",
@@ -6303,9 +6303,15 @@ mod offscreen_tests {
         let img = render_slide_rgba(&linear, "slide1", &RenderOptions::default(), &DummyMedia)
             .expect("render");
         let right = pixel_at(&img, 399, 300);
+        // BH-A22: the pixel centre is strictly inside the hard step at
+        // t = 1.0, so it takes the interior colour approaching red at the
+        // step, not the final stop's yellow — the yellow applies only at
+        // the exact edge. (This replaces the old expectation that the
+        // rightmost pixel sampled the final stop colour, which was the
+        // edge-bleed bug.)
         assert!(
-            right[0] > 200 && right[1] > 200 && right[2] < 60,
-            "rightmost pixel uses last stop yellow: {right:?}"
+            right[0] > 200 && right[1] < 60 && right[2] < 60,
+            "rightmost interior pixel approaches red: {right:?}"
         );
     }
 

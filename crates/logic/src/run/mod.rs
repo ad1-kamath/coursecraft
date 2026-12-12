@@ -540,6 +540,16 @@ impl<'c> Player<'c> {
                 }
             }
             Input::HoverStart { object } | Input::HoverEnd { object } => {
+                // Disabled objects (and disabled interactive groups) and base
+                // objects under a `prevent_base_clicks` layer swallow hover
+                // silently, exactly like clicks (BH-A8, BH-A9).
+                {
+                    let check = self.click_check(object);
+                    if matches!(check, ClickCheck::Disabled | ClickCheck::Prevented) {
+                        self.trace_click_block(object, &check, &mut trace);
+                        return;
+                    }
+                }
                 let is_start = matches!(input, Input::HoverStart { .. });
                 if let Some(slide) = self.slide()
                     && let Some((group, _)) = slide
@@ -3994,7 +4004,7 @@ impl<'c> Player<'c> {
             if ended {
                 let hide_after = layer.and_then(|id| {
                     self.layer(id)
-                        .filter(|layer| layer.hide_when_timeline_ends && duration > 0)
+                        .filter(|layer| layer.hide_when_timeline_ends)
                         .map(|_| id.to_owned())
                 });
                 self.push_with_hide(q, Event::TimelineEnds { layer: layer_owned }, hide_after);
@@ -4103,7 +4113,7 @@ impl<'c> Player<'c> {
                 if ended {
                     let hide_after = layer.and_then(|id| {
                         self.layer(id)
-                            .filter(|layer| layer.hide_when_timeline_ends && duration > 0)
+                            .filter(|layer| layer.hide_when_timeline_ends)
                             .map(|_| id.to_owned())
                     });
                     self.push_with_hide(q, Event::TimelineEnds { layer: layer_owned }, hide_after);
@@ -4145,7 +4155,7 @@ impl<'c> Player<'c> {
         if ended {
             let hide_after = layer.and_then(|id| {
                 self.layer(id)
-                    .filter(|layer| layer.hide_when_timeline_ends && duration > 0)
+                    .filter(|layer| layer.hide_when_timeline_ends)
                     .map(|_| id.to_owned())
             });
             self.push_with_hide(q, Event::TimelineEnds { layer: layer_owned }, hide_after);

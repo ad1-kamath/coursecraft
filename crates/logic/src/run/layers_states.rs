@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use coursecraft_course::{Event, RevisitMode, Slide};
+use coursecraft_course::{Event, ObjectKind, RevisitMode, Slide};
 
-use super::{Queue, warn};
+use super::{Queue, object_in_timing_window, warn};
 use crate::{Clock, Effect, Player};
 
 pub(super) fn seed_slide_states(slide: &Slide, states: &mut BTreeMap<String, String>) {
@@ -157,10 +157,41 @@ impl<'c> Player<'c> {
             layer: id.to_owned(),
         });
         self.update_base_media_pause_state(was_base_paused, out);
-        // A resumed clock past 0 must not replay start cues or autoplay that
-        // are behind the learner. Ticking on crosses later cues normally.
+        // A resumed clock past 0 must not replay start cues: `timeline_starts`
+        // fires only at 0, and ticking on crosses later cues normally. But
+        // autoplay media whose timing window contains the resumed clock
+        // resumes at the elapsed offset (BH-A10): hiding the layer stopped
+        // it, and no later cue would ever restart it.
         if clock.ms == 0 {
             self.push_timeline_starts(q, Some(id.to_owned()));
+        } else if !clock.ended {
+            let due: Vec<(String, u64)> = layer
+                .objects
+                .iter()
+                .filter_map(|object| {
+                    let auto = matches!(
+                        object.kind,
+                        ObjectKind::Audio { autoplay: true, .. }
+                            | ObjectKind::Video {
+                                autoplay: true,
+                                new_window: false,
+                                ..
+                            }
+                            | ObjectKind::Lottie { autoplay: true, .. }
+                    );
+                    (auto && object_in_timing_window(object, clock.ms, layer.duration_ms)).then(
+                        || {
+                            (
+                                object.id.clone(),
+                                u64::from(clock.ms.saturating_sub(object.timing.start_ms)),
+                            )
+                        },
+                    )
+                })
+                .collect();
+            for (object, elapsed_ms) in due {
+                self.start_autoplay(&object, elapsed_ms, out);
+            }
         }
     }
 

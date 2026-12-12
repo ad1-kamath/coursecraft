@@ -18,6 +18,73 @@ use super::{
 };
 use crate::{EngineError, Result, Session};
 
+/// Validate an object's frame coordinates and dimensions for `object.add` and
+/// `object.set_frame`, matching `object.paste`'s ±100000 coordinate bounds and
+/// positive-size requirement while keeping horizontal/vertical lines, open
+/// paths, and non-visual audio objects working.
+fn validate_object_frame(cmd: &str, frame: Rect, kind: &ObjectKind) -> Result<()> {
+    let max = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+    if ![frame.x, frame.y, frame.w, frame.h]
+        .iter()
+        .all(|v| v.is_finite())
+        || frame.w < 0.0
+        || frame.h < 0.0
+        || frame.x.abs() > max
+        || frame.y.abs() > max
+        || frame.w > max
+        || frame.h > max
+    {
+        return Err(bad(
+            cmd,
+            "object frame values must be finite, non-negative and within ±100000",
+        ));
+    }
+    let dims_ok = match kind {
+        ObjectKind::Audio { .. } => true,
+        ObjectKind::Shape { shape, .. } if !coursecraft_course::shape_allows_text(*shape) => {
+            frame.w > 0.0 || frame.h > 0.0
+        }
+        ObjectKind::Path { path } if !path.closed => frame.w > 0.0 || frame.h > 0.0,
+        _ => frame.w > 0.0 && frame.h > 0.0,
+    };
+    if !dims_ok {
+        return Err(bad(
+            cmd,
+            "object frame width and height must be greater than 0",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_kind_text(cmd: &str, kind: &ObjectKind) -> Result<()> {
+    let text_len = match kind {
+        ObjectKind::Shape {
+            text: Some(shape_text),
+            ..
+        } => {
+            let runs_len = shape_text
+                .runs
+                .iter()
+                .fold(0usize, |acc, r| acc.saturating_add(r.text.len()));
+            shape_text.text.len().max(runs_len)
+        }
+        ObjectKind::Text { text, runs, .. } => {
+            let runs_len = runs
+                .iter()
+                .fold(0usize, |acc, r| acc.saturating_add(r.text.len()));
+            text.len().max(runs_len)
+        }
+        _ => 0,
+    };
+    if text_len > super::MAX_TEXT {
+        return Err(bad(
+            cmd,
+            format!("text is longer than {} bytes", super::MAX_TEXT),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.add";
     let was_valid = s.is_playable();
@@ -33,6 +100,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         *url = clean;
     }
     clamp_shape_adjust(&mut kind);
+    validate_kind_text(C, &kind)?;
     refuse_spotlight_on_master(C, s, &sid, &kind)?;
     let placeholder: Option<PlaceholderKind> = opt(C, p, "placeholder")?;
     check_new_placeholder(C, s, &sid, layer.as_deref(), &kind, placeholder)?;
@@ -121,6 +189,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
     }
+    validate_object_frame(C, frame, &kind)?;
     let id = match id {
         Some(custom) => {
             validate_id(C, &custom)?;
@@ -384,6 +453,7 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     let decorative: Option<bool> = opt(C, p, "decorative")?;
     let map = obj(C, p)?;
     if let Some(k) = &kind {
+        validate_kind_text(C, k)?;
         refuse_spotlight_on_master(C, s, &sid, k)?;
     }
     let placeholder_update = placeholder_update_for(C, s, &sid, &oid, &kind, map)?;
@@ -1701,6 +1771,15 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
     let mut copy_map: BTreeMap<String, String> = BTreeMap::new();
     let mut cloned: Vec<(Object, Option<String>)> = Vec::new();
     let mut new_ids: Vec<String> = Vec::new();
+    // A group needs two members: copying fewer leaves the copy ungrouped, with no Group record.
+    let mut member_counts: BTreeMap<(Option<String>, String), usize> = BTreeMap::new();
+    for (object, layer) in &sources {
+        if let Some(group) = &object.group {
+            *member_counts
+                .entry((layer.clone(), group.clone()))
+                .or_insert(0) += 1;
+        }
+    }
     for (mut object, layer) in sources {
         let new_id = fresh_id_in(kind_prefix(&object.kind), &taken);
         taken.insert(new_id.clone());
@@ -1709,14 +1788,17 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         object.frame.x += dx;
         object.frame.y += dy;
         if let Some(old_group) = object.group.clone() {
-            let new_group = group_map
-                .entry((layer.clone(), old_group))
-                .or_insert_with(|| {
+            let key = (layer.clone(), old_group);
+            if member_counts.get(&key).copied().unwrap_or(0) < 2 {
+                object.group = None;
+            } else {
+                let new_group = group_map.entry(key).or_insert_with(|| {
                     let fresh = fresh_id_in("group", &taken);
                     taken.insert(fresh.clone());
                     fresh
                 });
-            object.group = Some(new_group.clone());
+                object.group = Some(new_group.clone());
+            }
         }
         new_ids.push(new_id);
         cloned.push((object, layer));
@@ -1936,8 +2018,19 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
     remap_object_glues(&mut pasted, &object_map);
 
     let mut group_map: BTreeMap<String, String> = BTreeMap::new();
+    // A group needs two members: pasting fewer leaves the copy ungrouped, with no Group record.
+    let mut member_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for object in &pasted {
+        if let Some(group) = &object.group {
+            *member_counts.entry(group.clone()).or_insert(0) += 1;
+        }
+    }
     for object in &mut pasted {
         if let Some(old_group) = object.group.clone() {
+            if member_counts.get(&old_group).copied().unwrap_or(0) < 2 {
+                object.group = None;
+                continue;
+            }
             let new_group = group_map.entry(old_group).or_insert_with(|| {
                 let fresh = fresh_id_in("group", &taken);
                 taken.insert(fresh.clone());
@@ -2027,11 +2120,13 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 pub(super) fn object_set_frame(s: &mut Session, p: &Json) -> Result<Json> {
-    let sid: String = req("object.set_frame", p, "slide")?;
-    let oid: String = req("object.set_frame", p, "object")?;
-    let frame: Rect = req("object.set_frame", p, "frame")?;
+    const C: &str = "object.set_frame";
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let frame: Rect = req(C, p, "frame")?;
     {
         let obj = find_object_mut(slide_mut(s, &sid)?, &oid)?;
+        validate_object_frame(C, frame, &obj.kind)?;
         if obj.frame == frame {
             s.skip_undo = true;
             return Ok(Json::Null);
@@ -2655,11 +2750,16 @@ pub(super) fn object_set_fill_style(s: &mut Session, p: &Json) -> Result<Json> {
                 ObjectKind::Shape { fill_style, .. } | ObjectKind::Button { fill_style, .. } => {
                     Some(fill_style)
                 }
+                // Only a closed path has a fill.
+                ObjectKind::Path { path } if path.closed => Some(&mut path.fill_style),
                 _ => None,
             };
             let Some(slot) = slot else {
                 if single {
-                    return Err(bad(C, format!("object {id:?} is not a shape or button")));
+                    return Err(bad(
+                        C,
+                        format!("object {id:?} is not a shape, button or closed path"),
+                    ));
                 }
                 continue;
             };

@@ -6,6 +6,18 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor**
 - Fixes: text in a shape set to Middle or Bottom stays where it belongs while you type in it, instead of jumping to the top of the shape until you finish (#32). With a custom state showing in the States panel, double-clicking the object edits that state's text and leaves Normal as it was (#33). Typing a state's text in the States panel keeps its font, size and style (#33). Thanks to nexariusol.
+- Fixes from a bug hunt on states, layers, gradients and text:
+  - **States:** typing a state's text in the States panel or the Format panel and clicking away keeps its font, size and style, and so does retyping a button's label in a state. A new state no longer hides the object's gradient, picture fill or later changes to Normal's fill. Choosing a solid fill for a state replaces its gradient. Line spacing, bullets and indents set while editing a state stay.
+  - **Gradients:** you can type a colour into a gradient stop's hex box. A shape with a gradient and a transparent solid colour shows its gradient controls. Use theme appears for a slide with a gradient background. Closed freeform shapes take gradients. Sharp colour steps at the very edge of a gradient no longer bleed into the shape.
+  - **Text editing:** bold or another format you switch on while typing survives a ribbon format button and clicking away, even when the words end up the same. Pasting more than about 4,000 characters keeps the editor open with a message instead of throwing the edit away.
+  - **Locking:** the ribbon's Delete leaves a locked object alone, like the Delete key. Size & Position doesn't move, resize, rotate or flip a locked object, and a locked object can't be text-edited until it's unlocked. Resizing a tall object with Lock aspect ratio shrinks both sides to fit instead of silently doing nothing.
+  - **Groups:** cutting and pasting an interactive group keeps it interactive, with its triggers. Duplicating or pasting one member of a group gives a plain object instead of a group of one. Deleting a whole interactive group works when its starting state is on one member. Deleting the text a question uses as its prompt or answer box clears the link.
+
+**Player**
+- Fixes: disabled objects no longer react to hover, and a layer that blocks clicks on the base layer blocks hover too. Showing a layer again with Resume picks its playing media back up. A layer with a zero-length timeline set to hide when the timeline ends now hides. A wrong answer on a graded question worth 0 points no longer scores 100% and passes; such a quiz is scored by the share of questions answered correctly. Retry Quiz clears the previous answer from fill-in-the-blank boxes.
+
+**Course files**
+- Checks: font sizes must be between 1 and 400, text insets must not be negative, objects need a size above 0 (lines may be 0 in one direction), positions stay within ±100,000 px, and shape text and text variables are limited to 32 KiB (about 4,000 characters when typed in the editor). Layer and state names can't be empty, and a state can't be named a variant of Normal or Hidden. Timing and cue points stay within the longest timeline. Older files load as before: an empty layer name becomes "Layer N" and a visual object with no width or height gets 1 px, so the stricter checks don't stop old courses from playing. An empty scene is reported as a warning.
 
 ## 0.12.0
 

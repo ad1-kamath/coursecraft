@@ -319,6 +319,12 @@ pub struct PointerState {
     pub(crate) markers_open: bool,
     /// Whether a visible layer with `prevent_base_clicks` blocks base question input.
     pub(crate) base_clicks_prevented: bool,
+    /// Base-layer object ids for the current slide, set by the slide view so a
+    /// `prevent_base_clicks` layer blocks hover only on base objects, never on
+    /// the layer's own objects. `None` when the caller has not supplied the
+    /// list (direct `PointerState` use in tests): then the prevented flag
+    /// alone blocks object hover, as it already blocks question input.
+    pub(crate) base_object_ids: Option<Vec<String>>,
 }
 
 impl PointerState {
@@ -328,11 +334,30 @@ impl PointerState {
         Self::default()
     }
 
+    /// Whether hover on `id` is blocked because a visible `prevent_base_clicks`
+    /// layer covers the base layer (BH-A9). Layer objects are never blocked.
+    fn hover_blocked(&self, id: &str) -> bool {
+        if !self.base_clicks_prevented {
+            return false;
+        }
+        match &self.base_object_ids {
+            Some(base_ids) => base_ids.iter().any(|base_id| base_id == id),
+            None => true,
+        }
+    }
+
     /// Drop hovered or pressed items if they are no longer in `items`.
     ///
     /// When the active slide changes, old hover/pressed objects vanish from
     /// composition and are dropped silently without emitting [`Input::HoverEnd`].
     pub fn prune_uncomposed(&mut self, items: &[DrawItem]) {
+        if let Some(Hit::Object(id)) = &self.hovered
+            && self.hover_blocked(id)
+        {
+            // A modal layer now covers this base object; drop its hover
+            // silently, as for a vanished item.
+            self.hovered = None;
+        }
         if let Some(ref hit) = self.hovered
             && !items.iter().any(|item| &item.hit == hit)
         {
@@ -495,7 +520,17 @@ impl PointerState {
                         Some(Hit::Object(id)) => {
                             let held_by_keyboard =
                                 self.keyboard_hover.as_deref() == Some(id.as_str());
-                            if self.hovered.as_ref() == Some(&Hit::Object(id.clone())) {
+                            if self.hover_blocked(&id) {
+                                // A modal `prevent_base_clicks` layer blocks hover
+                                // on base objects: no HoverStart, and any hover the
+                                // pointer held ends (BH-A9).
+                                if let Some(Hit::Object(old)) = self.hovered.take()
+                                    && self.keyboard_hover.as_deref() != Some(old.as_str())
+                                {
+                                    out.push(Input::HoverEnd { object: old });
+                                }
+                                self.hovered = None;
+                            } else if self.hovered.as_ref() == Some(&Hit::Object(id.clone())) {
                                 // The pointer already holds this hover.
                             } else if held_by_keyboard {
                                 // Keyboard focus holds it; do not duplicate hover_start.
@@ -1582,6 +1617,20 @@ impl SlideView {
         };
         self.pointer.drop_targets = open_drop_targets(player);
         self.pointer.base_clicks_prevented = player.base_clicks_prevented();
+        // Which objects are on the base layer, so the prevented flag blocks
+        // hover only there and never on a visible layer's own objects.
+        self.pointer.base_object_ids = Some(
+            player
+                .current_slide()
+                .map(|slide| {
+                    slide
+                        .objects
+                        .iter()
+                        .map(|object| object.id.clone())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        );
         self.pointer.draggable_specs = open_draggable_specs(player);
         self.pointer.slide_bounds = Some(egui::Rect::from_min_size(
             Pos2::ZERO,

@@ -2,7 +2,7 @@
 
 use super::hit_test::{state_extra_world_geometry, table_cell_slide_rect, table_next_cell};
 use super::overlays::draw_dashed_rect;
-use crate::Editor;
+use crate::{Editor, tl};
 use coursecraft_course::ObjectKind;
 use coursecraft_render::{DrawItem, Hit, SlideTransform, Visual};
 use egui::{Color32, CornerRadius, FontId, Id, Rect, Stroke, Ui, pos2, vec2};
@@ -32,9 +32,24 @@ pub struct InlineEdit {
     pub extra_id: Option<String>,
 }
 
+/// Whether `object_id` on `slide_id` is locked ("Lock position and size").
+/// Locked objects take no inline edit — by Enter, double-click, or any
+/// other entry point (BH-B7), exactly as they take no drag on the canvas.
+fn inline_edit_target_locked(editor: &Editor, slide_id: &str, object_id: &str) -> bool {
+    editor
+        .session
+        .course
+        .slide(slide_id)
+        .and_then(|slide| slide.object(object_id))
+        .is_some_and(|(object, _)| object.locked)
+}
+
 /// Enter in-place editing for a text object, button or shape on the current slide.
 pub(super) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
     let slide_id = editor.selection.slide.clone();
+    if inline_edit_target_locked(editor, &slide_id, object_id) {
+        return;
+    }
     if let Some(session) = editor.ui.editing_state.clone()
         && session.slide_id == slide_id
         && session.object_id == object_id
@@ -171,6 +186,9 @@ pub(super) fn start_extra_inline_edit(
     let Some((object, _)) = slide.object(object_id) else {
         return;
     };
+    if object.locked {
+        return;
+    }
     let Some(extra) = object
         .states
         .iter()
@@ -251,6 +269,9 @@ pub(super) fn start_table_cell_edit(
     let Some((object, _)) = slide.object(object_id) else {
         return;
     };
+    if object.locked {
+        return;
+    }
     let ObjectKind::Table { rows, .. } = &object.kind else {
         return;
     };
@@ -323,6 +344,9 @@ pub(super) fn enter_edits_selection(editor: &mut Editor, ui: &Ui) {
     }
 }
 
+/// Whether the commit closed the edit: the command ran, or its target is
+/// gone/unsupported so there is nothing left to keep open. `false` means the
+/// command was refused and `commit_inline_edit` restores the editor (BH-B3).
 fn commit_state_extra_inline_edit(
     editor: &mut Editor,
     edit: InlineEdit,
@@ -330,14 +354,14 @@ fn commit_state_extra_inline_edit(
     state_name: String,
     extra_id: String,
     measured_size: Option<(f32, f32)>,
-) {
+) -> bool {
     let Some(extra) = object
         .states
         .iter()
         .find(|s| s.name == state_name)
         .and_then(|s| s.extras.iter().find(|e| e.id == extra_id))
     else {
-        return;
+        return true;
     };
     let live_plain: String = edit.live_runs.iter().map(|r| r.text.as_str()).collect();
     let mut updated_kind = extra.kind.clone();
@@ -404,7 +428,7 @@ fn commit_state_extra_inline_edit(
             }
             st.text = edit.buffer;
         }
-        _ => return,
+        _ => return true,
     }
     let mut params = serde_json::json!({
         "slide": edit.slide,
@@ -416,24 +440,31 @@ fn commit_state_extra_inline_edit(
     if pass_measured_size && let Some((w, h)) = measured_size {
         params["measured_size"] = serde_json::json!({ "w": w, "h": h });
     }
-    editor.run("object.state_update_extra", params);
+    editor.run("object.state_update_extra", params).is_some()
 }
 
 /// Writes the text of an inline edit into the state `state_name` of `object`.
+/// Returns whether the command ran (see `commit_state_extra_inline_edit`).
 fn commit_state_inline_edit(
     editor: &mut Editor,
     edit: &InlineEdit,
     object: &coursecraft_course::Object,
     state_name: &str,
-) {
+) -> bool {
     let mut patch = serde_json::json!({ "text": edit.buffer });
     let live_plain: String = edit.live_runs.iter().map(|r| r.text.as_str()).collect();
     if !edit.live_runs.is_empty() && live_plain == edit.buffer {
         patch["runs"] = serde_json::to_value(coursecraft_course::normalize_runs(&edit.live_runs))
             .unwrap_or_default();
         patch["paragraphs"] = serde_json::to_value(&edit.live_paragraphs).unwrap_or_default();
-    } else if !matches!(object.kind, coursecraft_course::ObjectKind::Button { .. }) {
+    } else {
+        // Buttons included (BH-A4): a state with styled runs renders those
+        // runs over `state.text`, so leaving them stale resurrects the old
+        // label. `apply_text_edit` below rewrites them with the new text;
+        // a button state without runs simply sends no `runs` patch.
         let state_def = object.states.iter().find(|s| s.name == state_name);
+        let empty_runs: &[coursecraft_course::TextRun] = &[];
+        let empty_paras: &[coursecraft_course::Paragraph] = &[];
         let (base_runs, base_paras, base_text) = match &object.kind {
             coursecraft_course::ObjectKind::Text {
                 text,
@@ -444,7 +475,10 @@ fn commit_state_inline_edit(
             coursecraft_course::ObjectKind::Shape { text: Some(t), .. } => {
                 (t.runs.as_slice(), t.paragraphs.as_slice(), t.text.as_str())
             }
-            _ => (&[][..], &[][..], ""),
+            coursecraft_course::ObjectKind::Button { label, .. } => {
+                (empty_runs, empty_paras, label.as_str())
+            }
+            _ => (empty_runs, empty_paras, ""),
         };
         let prev_runs = state_def
             .and_then(|s| s.runs.as_deref())
@@ -477,53 +511,178 @@ fn commit_state_inline_edit(
             .unwrap_or_default();
         }
     }
-    editor.run(
-        "object.patch_state",
-        serde_json::json!({
-            "slide": edit.slide,
-            "object": edit.object,
-            "name": state_name,
-            "patch": patch,
-        }),
+    editor
+        .run(
+            "object.patch_state",
+            serde_json::json!({
+                "slide": edit.slide,
+                "object": edit.object,
+                "name": state_name,
+                "patch": patch,
+            }),
+        )
+        .is_some()
+}
+
+/// The runs and paragraphs actually stored for an inline edit's target:
+/// the state's own (or the extra's) inside Edit-State Mode, else the base
+/// object's or table cell's.
+fn stored_inline_runs_paragraphs(
+    object: &coursecraft_course::Object,
+    edit: &InlineEdit,
+) -> (
+    Vec<coursecraft_course::TextRun>,
+    Vec<coursecraft_course::Paragraph>,
+) {
+    if let (Some(state_name), Some(extra_id)) = (&edit.state_name, &edit.extra_id) {
+        let extra = object
+            .states
+            .iter()
+            .find(|s| s.name == *state_name)
+            .and_then(|s| s.extras.iter().find(|e| e.id == *extra_id));
+        return match extra.map(|e| &e.kind) {
+            Some(coursecraft_course::StateExtraKind::Text {
+                runs, paragraphs, ..
+            }) => (runs.clone(), paragraphs.clone()),
+            Some(coursecraft_course::StateExtraKind::Shape { text: Some(t), .. }) => {
+                (t.runs.clone(), t.paragraphs.clone())
+            }
+            _ => (Vec::new(), Vec::new()),
+        };
+    }
+    if edit.state_name.is_some() {
+        if let Some((_, runs, paragraphs, _)) = state_inline_parts(object, edit) {
+            return (runs, paragraphs);
+        }
+        // Buttons (and shapes without text) have no base runs to fall back
+        // to: the state's own runs/paragraphs are the stored ones.
+        let state = edit
+            .state_name
+            .as_deref()
+            .and_then(|name| object.states.iter().find(|s| s.name == name));
+        return (
+            state.and_then(|s| s.runs.clone()).unwrap_or_default(),
+            state.and_then(|s| s.paragraphs.clone()).unwrap_or_default(),
+        );
+    }
+    match (&object.kind, edit.cell) {
+        (
+            coursecraft_course::ObjectKind::Text {
+                runs, paragraphs, ..
+            },
+            None,
+        ) => (runs.clone(), paragraphs.clone()),
+        (coursecraft_course::ObjectKind::Shape { text: Some(t), .. }, None) => {
+            (t.runs.clone(), t.paragraphs.clone())
+        }
+        (coursecraft_course::ObjectKind::Table { rows, .. }, Some((row, column))) => rows
+            .get(row)
+            .and_then(|line| line.cells.get(column))
+            .map_or((Vec::new(), Vec::new()), |cell| {
+                (cell.runs.clone(), cell.paragraphs.clone())
+            }),
+        _ => (Vec::new(), Vec::new()),
+    }
+}
+
+/// Whether only formatting changed compares equal: live runs/paragraphs
+/// mean the same as the stored ones, ignoring run splitting and trailing
+/// default paragraphs.
+fn inline_edit_rich_unchanged(edit: &InlineEdit, object: &coursecraft_course::Object) -> bool {
+    let (stored_runs, stored_paragraphs) = stored_inline_runs_paragraphs(object, edit);
+    if coursecraft_course::normalize_runs(&edit.live_runs)
+        != coursecraft_course::normalize_runs(&stored_runs)
+    {
+        return false;
+    }
+    fn trimmed_len(list: &[coursecraft_course::Paragraph]) -> usize {
+        let mut end = list.len();
+        while end > 0 && list[end - 1] == coursecraft_course::Paragraph::default() {
+            end -= 1;
+        }
+        end
+    }
+    let (live_end, stored_end) = (
+        trimmed_len(&edit.live_paragraphs),
+        trimmed_len(&stored_paragraphs),
     );
+    live_end == stored_end && edit.live_paragraphs[..live_end] == stored_paragraphs[..stored_end]
+}
+
+/// The engine's text limit (`text.set`'s `MAX_TEXT`): an inline edit longer
+/// than this cannot be saved, whatever kind it feeds (shape text committed
+/// through `object.update` included, BH-B3/BH-B13's UI half).
+const MAX_INLINE_TEXT_BYTES: usize = 4096;
+
+/// Put back an inline edit whose commit was refused, so the typed text is
+/// not lost: the author shortens or fixes it and clicks away again. The
+/// refusal itself is already in `ui.last_error` (the status-bar toast), or
+/// set by the caller for the length pre-check below.
+fn restore_failed_inline_edit(
+    editor: &mut Editor,
+    mut edit: InlineEdit,
+    measured_raw: Option<(String, (f32, f32))>,
+) {
+    edit.just_entered = false;
+    editor.ui.inline_edit_measured_size = measured_raw;
+    editor.ui.inline_edit = Some(edit);
 }
 
 pub(crate) fn commit_inline_edit(editor: &mut Editor) {
     let Some(edit) = editor.ui.inline_edit.take() else {
         return;
     };
-    let measured_size = editor
-        .ui
-        .inline_edit_measured_size
-        .take()
-        .and_then(|(buf, (w, h))| {
-            (buf == edit.buffer && w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0)
-                .then_some((w, h))
-        });
+    let measured_raw = editor.ui.inline_edit_measured_size.take();
+    let measured_size = measured_raw.clone().and_then(|(buf, (w, h))| {
+        (buf == edit.buffer && w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0)
+            .then_some((w, h))
+    });
     editor.ui.inline_edit_live_rect = None;
-    if edit.buffer == edit.original {
-        return;
-    }
     let Some(slide) = editor.session.course.slide(&edit.slide) else {
         return;
     };
     let Some((object, _)) = slide.object(&edit.object) else {
         return;
     };
+    // Same plain text is not the same edit when pending-caret formatting
+    // changed the runs (type, delete, bold, retype): only skip the commit
+    // when the live runs/paragraphs also match what is stored (BH-B2).
+    if edit.buffer == edit.original && inline_edit_rich_unchanged(&edit, object) {
+        return;
+    }
+    // Over the engine's text limit the save would be refused (for shape
+    // text, `object.update` would even accept it and save a course other
+    // commands reject). Refuse here instead, keep the editor open with the
+    // typed text intact, and say so in the status bar (BH-B3).
+    if edit.buffer.len() > MAX_INLINE_TEXT_BYTES {
+        let message = tl!(
+            "Text is too long (4096 bytes maximum). Shorten the text, then click away to save it."
+        )
+        .to_owned();
+        editor.ui.last_error = Some((message.clone(), editor.ui.current_time));
+        editor.ui.error_history.push(message);
+        restore_failed_inline_edit(editor, edit, measured_raw);
+        return;
+    }
     let object = object.clone();
+    let restore_edit = edit.clone();
     if let Some(state_name) = edit.state_name.clone() {
         if let Some(extra_id) = edit.extra_id.clone() {
-            commit_state_extra_inline_edit(
+            if !commit_state_extra_inline_edit(
                 editor,
                 edit,
                 &object,
                 state_name,
                 extra_id,
                 measured_size,
-            );
+            ) {
+                restore_failed_inline_edit(editor, restore_edit, measured_raw);
+            }
             return;
         }
-        commit_state_inline_edit(editor, &edit, &object, &state_name);
+        if !commit_state_inline_edit(editor, &edit, &object, &state_name) {
+            restore_failed_inline_edit(editor, restore_edit, measured_raw);
+        }
         return;
     }
     match &object.kind {
@@ -548,17 +707,24 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
             {
                 params["measured_size"] = serde_json::json!({ "w": w, "h": h });
             }
-            editor.run("text.set", params);
+            if editor.run("text.set", params).is_none() {
+                restore_failed_inline_edit(editor, restore_edit, measured_raw);
+            }
         }
         coursecraft_course::ObjectKind::Button { .. } => {
-            editor.run(
-                "text.set",
-                serde_json::json!({
-                    "slide": edit.slide,
-                    "object": edit.object,
-                    "text": edit.buffer,
-                }),
-            );
+            if editor
+                .run(
+                    "text.set",
+                    serde_json::json!({
+                        "slide": edit.slide,
+                        "object": edit.object,
+                        "text": edit.buffer,
+                    }),
+                )
+                .is_none()
+            {
+                restore_failed_inline_edit(editor, restore_edit, measured_raw);
+            }
         }
         coursecraft_course::ObjectKind::Shape {
             shape,
@@ -627,15 +793,21 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
                 soft_edge: *soft_edge,
                 effect_3d: effect_3d.clone(),
             };
-            if let Ok(kind) = serde_json::to_value(kind) {
-                editor.run(
-                    "object.update",
-                    serde_json::json!({
-                        "slide": edit.slide,
-                        "object": edit.object,
-                        "kind": kind,
-                    }),
-                );
+            let committed = match serde_json::to_value(kind) {
+                Ok(kind) => editor
+                    .run(
+                        "object.update",
+                        serde_json::json!({
+                            "slide": edit.slide,
+                            "object": edit.object,
+                            "kind": kind,
+                        }),
+                    )
+                    .is_some(),
+                Err(_) => false,
+            };
+            if !committed {
+                restore_failed_inline_edit(editor, restore_edit, measured_raw);
             }
         }
         coursecraft_course::ObjectKind::Table { rows, .. } => {
@@ -666,18 +838,23 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
                     ),
                 )
             };
-            editor.run(
-                "table.set_cell",
-                serde_json::json!({
-                    "slide": edit.slide,
-                    "object": edit.object,
-                    "row": row,
-                    "column": column,
-                    "text": edit.buffer,
-                    "runs": runs,
-                    "paragraphs": paragraphs,
-                }),
-            );
+            if editor
+                .run(
+                    "table.set_cell",
+                    serde_json::json!({
+                        "slide": edit.slide,
+                        "object": edit.object,
+                        "row": row,
+                        "column": column,
+                        "text": edit.buffer,
+                        "runs": runs,
+                        "paragraphs": paragraphs,
+                    }),
+                )
+                .is_none()
+            {
+                restore_failed_inline_edit(editor, restore_edit, measured_raw);
+            }
         }
         _ => {}
     }
@@ -1253,7 +1430,13 @@ pub(super) fn hide_edited_text(items: &mut [DrawItem], edit: &InlineEdit) {
         }
         match (&mut item.visual, edit.cell) {
             (Visual::Text { runs, .. }, None) => runs.clear(),
-            (Visual::Button { label, .. }, None) => label.clear(),
+            // Clear the runs too (BH-A4): a styled button state renders them
+            // over the label, so clearing only the label leaves the old
+            // styled text drawn behind the inline editor.
+            (Visual::Button { label, runs, .. }, None) => {
+                label.clear();
+                runs.clear();
+            }
             (
                 Visual::Shape {
                     text: Some(text), ..
@@ -1311,7 +1494,7 @@ fn apply_state_inline_style(
     let Some(state_name) = edit.state_name.clone() else {
         return;
     };
-    match edit.extra_id.clone() {
+    let committed = match edit.extra_id.clone() {
         Some(extra_id) => commit_state_extra_inline_edit(
             editor,
             next.clone(),
@@ -1321,9 +1504,13 @@ fn apply_state_inline_style(
             None,
         ),
         None => commit_state_inline_edit(editor, &next, &object, &state_name),
-    }
+    };
     if let Some(live) = editor.ui.inline_edit.as_mut() {
-        live.original = next.buffer.clone();
+        // Only a commit that ran may mark the text as saved; a refused one
+        // keeps the old `original` so closing the editor retries it (BH-B3).
+        if committed {
+            live.original = next.buffer.clone();
+        }
         live.buffer = next.buffer;
         live.live_runs = next.live_runs;
         live.live_paragraphs = next.live_paragraphs;
@@ -1495,6 +1682,25 @@ pub(crate) fn apply_inline_edit_style_shortcut(
         if let Some((row, col)) = edit.cell {
             text_params["row"] = serde_json::json!(row);
             text_params["column"] = serde_json::json!(col);
+        }
+        // Carry the live runs/paragraphs like `commit_inline_edit` does, or
+        // this flush rebuilds runs from the stored text and drops
+        // pending-caret formatting (BH-B1). The live edit in the editor is
+        // current; the `edit` snapshot predates this frame's typing.
+        if !edit.is_button
+            && let Some(live) = editor.ui.inline_edit.as_ref().filter(|live| {
+                live.slide == edit.slide
+                    && live.object == edit.object
+                    && live.cell == edit.cell
+                    && live.buffer == buffer
+            })
+        {
+            let live_plain: String = live.live_runs.iter().map(|r| r.text.as_str()).collect();
+            if !live.live_runs.is_empty() && live_plain == buffer {
+                text_params["runs"] = serde_json::to_value(&live.live_runs).unwrap_or_default();
+                text_params["paragraphs"] =
+                    serde_json::to_value(&live.live_paragraphs).unwrap_or_default();
+            }
         }
         if editor
             .run_batch(&[

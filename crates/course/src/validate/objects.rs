@@ -37,6 +37,19 @@ fn text_matches_runs(text: &str, runs: &[crate::TextRun]) -> bool {
     rest.is_empty()
 }
 
+/// Font sizes must be finite, positive, and at most [`crate::MAX_TEXT_SIZE`].
+pub(super) fn check_font_size(cx: &mut Ctx<'_>, path: &str, size: f32) {
+    if !size.is_finite() || size <= 0.0 || size > crate::MAX_TEXT_SIZE {
+        cx.err_at(
+            path,
+            format!(
+                "text size must be finite and within 0..={}",
+                crate::MAX_TEXT_SIZE
+            ),
+        );
+    }
+}
+
 fn check_text_runs(
     course: &Course,
     cx: &mut Ctx<'_>,
@@ -52,9 +65,27 @@ fn check_text_runs(
             return;
         }
     }
+    let runs_bytes = runs
+        .iter()
+        .fold(0usize, |acc, r| acc.saturating_add(r.text.len()));
+    if runs_bytes > super::MAX_VALIDATION_TEXT_BYTES {
+        cx.err_at(
+            "runs",
+            format!(
+                "text runs must total at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
     cx.with_field("runs", |cx| {
         for (ri, run) in runs.iter().enumerate() {
             cx.with_index(ri, |cx| {
+                if let Some(size) = run.size {
+                    check_font_size(cx, "size", size);
+                }
                 if let Some(ref c) = run.color
                     && !c.is_valid()
                 {
@@ -450,12 +481,22 @@ fn check_shape_outline_and_text(
 
 /// The text inside a shape or path: style colour, font, insets, runs and paragraphs.
 fn check_shape_text(course: &Course, cx: &mut Ctx<'_>, text: &crate::ShapeText) {
+    if text.text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+        cx.err_at(
+            "text",
+            format!(
+                "text must be at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+    }
     if !text.style.color.is_valid() {
         cx.err_at(
             "style/color",
             format!("color {:?} is not #RRGGBB or #RRGGBBAA", text.style.color.0),
         );
     }
+    check_font_size(cx, "style/size", text.style.size);
     check_font_name(course, cx, &text.style.font, "style/font");
     check_insets(cx, text.style.insets.as_ref());
     if !cx.should_stop() {
@@ -466,9 +507,12 @@ fn check_shape_text(course: &Course, cx: &mut Ctx<'_>, text: &crate::ShapeText) 
     }
 }
 
-/// Insets are clamped when drawn, so a stray value is a warning; a value that
-/// is not a number is an error.
-fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>) {
+/// Insets must be finite and within `0..=MAX_OBJECT_FRAME_SIZE`.
+pub(super) fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>) {
+    check_insets_at(cx, "style/insets", insets);
+}
+
+fn check_insets_at(cx: &mut Ctx<'_>, prefix: &str, insets: Option<&crate::TextInsets>) {
     let Some(insets) = insets else {
         return;
     };
@@ -478,15 +522,13 @@ fn check_insets(cx: &mut Ctx<'_>, insets: Option<&crate::TextInsets>) {
         ("right", insets.right),
         ("bottom", insets.bottom),
     ] {
-        if !value.is_finite() {
+        if !value.is_finite() || !(0.0..=crate::MAX_OBJECT_FRAME_SIZE).contains(&value) {
             cx.err_at(
-                &format!("style/insets/{name}"),
-                format!("inset {name} must be a finite number"),
-            );
-        } else if !cx.skip_warnings && !(0.0..=100_000.0).contains(&value) {
-            cx.warn_at(
-                &format!("style/insets/{name}"),
-                format!("inset {name} is outside 0..=100000 and is clamped when drawn"),
+                &format!("{prefix}/{name}"),
+                format!(
+                    "inset {name} must be finite and within 0..={}",
+                    crate::MAX_OBJECT_FRAME_SIZE
+                ),
             );
         }
     }
@@ -659,7 +701,9 @@ fn check_table_cell(
             format!("color {:?} is not #RRGGBB or #RRGGBBAA", cell.style.color.0),
         );
     }
+    check_font_size(cx, "style/size", cell.style.size);
     check_font_name(course, cx, &cell.style.font, "style/font");
+    check_insets(cx, cell.style.insets.as_ref());
     for (name, edge) in ["top", "right", "bottom", "left"]
         .into_iter()
         .zip(cell.borders.sides())
@@ -1449,6 +1493,19 @@ fn object_completely_outside_slide(frame: crate::Rect, rotation: f32, slide: cra
     max_x <= 0.0 || min_x >= sw || max_y <= 0.0 || min_y >= sh
 }
 
+pub(crate) fn frame_dimensions_allowed(f: crate::Rect, kind: &ObjectKind) -> bool {
+    match kind {
+        // Audio objects are non-visual timeline items and routinely carry 0x0 frames.
+        ObjectKind::Audio { .. } => true,
+        // Horizontal and vertical line shapes / open paths may have one zero dimension.
+        ObjectKind::Shape { shape, .. } if !crate::shape_allows_text(*shape) => {
+            f.w > 0.0 || f.h > 0.0
+        }
+        ObjectKind::Path { path } if !path.closed => f.w > 0.0 || f.h > 0.0,
+        _ => f.w > 0.0 && f.h > 0.0,
+    }
+}
+
 pub(super) fn check_object(
     course: &Course,
     cx: &mut Ctx<'_>,
@@ -1459,8 +1516,15 @@ pub(super) fn check_object(
     let f = o.frame;
     if ![f.x, f.y, f.w, f.h].iter().all(|v| v.is_finite()) || f.w < 0.0 || f.h < 0.0 {
         cx.err_at("frame", "frame values must be finite and w/h non-negative");
-    }
-    if f.w > crate::MAX_OBJECT_FRAME_SIZE || f.h > crate::MAX_OBJECT_FRAME_SIZE {
+    } else if !coord_ok(f.x) || !coord_ok(f.y) {
+        cx.err_at(
+            "frame",
+            format!(
+                "frame x and y must be finite and within ±{} px",
+                crate::MAX_OBJECT_FRAME_SIZE
+            ),
+        );
+    } else if f.w > crate::MAX_OBJECT_FRAME_SIZE || f.h > crate::MAX_OBJECT_FRAME_SIZE {
         cx.err_at(
             "frame",
             format!(
@@ -1468,6 +1532,8 @@ pub(super) fn check_object(
                 crate::MAX_OBJECT_FRAME_SIZE
             ),
         );
+    } else if !frame_dimensions_allowed(f, &o.kind) {
+        cx.err_at("frame", "frame width and height must be greater than 0");
     }
     if !o.rotation.is_finite() || !(0.0..360.0).contains(&o.rotation) {
         cx.err_at(
@@ -1493,10 +1559,27 @@ pub(super) fn check_object(
         );
     }
     check_object_effects(cx, o);
-    if let Some(end) = o.timing.end_ms
-        && end <= o.timing.start_ms
-    {
-        cx.err_at("timing", "end_ms must be after start_ms");
+    if o.timing.start_ms > crate::MAX_TIMELINE_DURATION_MS {
+        cx.err_at(
+            "timing/start_ms",
+            format!(
+                "object start_ms must be at most {}",
+                crate::MAX_TIMELINE_DURATION_MS
+            ),
+        );
+    }
+    if let Some(end) = o.timing.end_ms {
+        if end > crate::MAX_TIMELINE_DURATION_MS {
+            cx.err_at(
+                "timing/end_ms",
+                format!(
+                    "object end_ms must be at most {}",
+                    crate::MAX_TIMELINE_DURATION_MS
+                ),
+            );
+        } else if end <= o.timing.start_ms {
+            cx.err_at("timing", "end_ms must be after start_ms");
+        }
     }
     if !cx.skip_warnings && o.timing.start_ms > timeline_ms {
         cx.warn_at(
@@ -1576,58 +1659,68 @@ fn check_spotlight_kind(cx: &mut Ctx<'_>, kind: &ObjectKind) {
     }
 }
 
+fn check_text_kind(course: &Course, cx: &mut Ctx<'_>, kind: &ObjectKind) {
+    let ObjectKind::Text {
+        text,
+        style,
+        runs,
+        paragraphs,
+        text_style,
+        outline,
+        ..
+    } = kind
+    else {
+        return;
+    };
+    if text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+        cx.err_at(
+            "kind/text",
+            format!(
+                "text must be at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+    }
+    if let Some(outline) = outline {
+        cx.with_field("kind", |cx| {
+            cx.with_field("outline", |cx| check_outline(cx, outline));
+        });
+    }
+    cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
+    if !cx.skip_warnings
+        && let Some(id) = text_style
+        && !course.text_styles.iter().any(|named| &named.id == id)
+        && !crate::is_builtin_text_style(id)
+    {
+        cx.warn_at(
+            "kind/text_style",
+            format!("text style {id:?} does not exist; the box keeps its own look"),
+        );
+    }
+    if !style.color.is_valid() {
+        cx.err_at(
+            "kind/style/color",
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
+        );
+    }
+    check_font_size(cx, "kind/style/size", style.size);
+    check_font_name(course, cx, &style.font, "kind/style/font");
+    if !cx.should_stop() && (!runs.is_empty() || !paragraphs.is_empty()) {
+        cx.with_field("kind", |cx| {
+            check_text_runs(course, cx, Some(text), runs);
+            if !cx.should_stop() {
+                check_paragraphs(cx, paragraphs);
+            }
+        });
+    }
+}
+
 fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms: u32) {
     match &o.kind {
-        ObjectKind::Shape { fill, .. } if !fill.is_valid() => {
-            cx.err_at(
-                "kind/fill",
-                format!("color {:?} is not #RRGGBB or #RRGGBBAA", fill.0),
-            );
-        }
-        ObjectKind::Text {
-            text,
-            style,
-            runs,
-            paragraphs,
-            text_style,
-            outline,
-            ..
-        } => {
-            if let Some(outline) = outline {
-                cx.with_field("kind", |cx| {
-                    cx.with_field("outline", |cx| check_outline(cx, outline));
-                });
-            }
-            cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
-            if !cx.skip_warnings
-                && let Some(id) = text_style
-                && !course.text_styles.iter().any(|named| &named.id == id)
-                && !crate::is_builtin_text_style(id)
-            {
-                cx.warn_at(
-                    "kind/text_style",
-                    format!("text style {id:?} does not exist; the box keeps its own look"),
-                );
-            }
-            if !style.color.is_valid() {
-                cx.err_at(
-                    "kind/style/color",
-                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
-                );
-            }
-            check_font_name(course, cx, &style.font, "kind/style/font");
-            if !cx.should_stop() && (!runs.is_empty() || !paragraphs.is_empty()) {
-                cx.with_field("kind", |cx| {
-                    check_text_runs(course, cx, Some(text), runs);
-                    if !cx.should_stop() {
-                        check_paragraphs(cx, paragraphs);
-                    }
-                });
-            }
-        }
+        ObjectKind::Text { .. } => check_text_kind(course, cx, &o.kind),
         ObjectKind::Shape {
             shape,
-            fill: _,
+            fill,
             fill_style,
             outline,
             text,
@@ -1636,6 +1729,15 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             soft_edge,
             effect_3d,
         } => {
+            if !fill.is_valid() {
+                cx.err_at(
+                    "kind/fill",
+                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", fill.0),
+                );
+                if cx.should_stop() {
+                    return;
+                }
+            }
             check_picture_effects(cx, reflection.as_ref(), *soft_edge);
             check_effect_3d(cx, effect_3d.as_ref());
             if let Some(fill_style) = fill_style {
@@ -1883,6 +1985,23 @@ fn check_button_kind(
     }
 }
 
+/// Hard cap on state names in validation: values longer than
+/// [`crate::MAX_STATE_NAME_CHARS`] warn for legacy compatibility, while
+/// hostile multi-kilobyte strings are rejected as errors.
+const MAX_STATE_NAME_HARD_CHARS: usize = 1024;
+
+/// Truncate a string for inclusion in validation diagnostics so hostile
+/// multi-kilobyte values are never echoed in full.
+fn truncate_for_issue(s: &str, max_chars: usize) -> String {
+    let mut chars = s.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{prefix}\u{2026}")
+    } else {
+        prefix
+    }
+}
+
 fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
     if !cx.skip_warnings && o.states.len() > crate::MAX_STATES_PER_OBJECT {
         cx.warn_at(
@@ -1899,29 +2018,33 @@ fn check_object_states(course: &Course, cx: &mut Ctx<'_>, o: &Object) {
         cx.with_field("states", |cx| {
             for (i, s) in o.states.iter().enumerate() {
                 cx.with_index(i, |cx| {
-                    if s.name.trim() != s.name && !s.name.trim().is_empty() {
+                    let preview = truncate_for_issue(&s.name, crate::MAX_STATE_NAME_CHARS);
+                    if !cx.skip_warnings && s.name.trim() != s.name && !s.name.trim().is_empty() {
                         cx.warn(format!(
-                            "state name {:?} has leading or trailing space; names are compared exactly, so trigger targets will miss it. Rename the state.",
-                            s.name
+                            "state name {preview:?} has leading or trailing space; names are compared exactly, so trigger targets will miss it. Rename the state.",
                         ));
                     }
-                    if s.name == "normal" {
+                    let char_count = s.name.chars().count();
+                    if s.name.eq_ignore_ascii_case("normal") {
                         cx.err("`normal` is the object's own appearance; don't redefine it");
+                    } else if s.name.trim().is_empty() {
+                        cx.err("state name is empty");
+                    } else if char_count > MAX_STATE_NAME_HARD_CHARS {
+                        cx.err(format!(
+                            "state name {preview:?} is longer than {MAX_STATE_NAME_HARD_CHARS} characters",
+                        ));
                     } else if !cx.skip_warnings {
-                        if s.name == "hidden" {
+                        if s.name.eq_ignore_ascii_case("hidden") {
                             cx.warn("`hidden` is built in and needs no state definition");
-                        } else if s.name.trim().is_empty() {
-                            cx.warn("state name is empty");
-                        } else if s.name.chars().count() > crate::MAX_STATE_NAME_CHARS {
+                        } else if char_count > crate::MAX_STATE_NAME_CHARS {
                             cx.warn(format!(
-                                "state name {:?} is longer than {} characters",
-                                s.name,
+                                "state name {preview:?} is longer than {} characters",
                                 crate::MAX_STATE_NAME_CHARS
                             ));
                         }
                     }
                     if !seen.insert(s.name.as_str()) {
-                        cx.err(format!("duplicate state {:?}", s.name));
+                        cx.err(format!("duplicate state {preview:?}"));
                     }
                     if let Some(c) = &s.fill
                         && !c.is_valid()
@@ -2026,6 +2149,20 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
             return;
         }
     }
+    if let Some(t) = &s.text
+        && t.len() > super::MAX_VALIDATION_TEXT_BYTES
+    {
+        cx.err_at(
+            "text",
+            format!(
+                "text must be at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
     if let Some(ts) = &s.text_style {
         if !ts.color.is_valid() {
             cx.err_at(
@@ -2033,7 +2170,9 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
                 format!("color {:?} is not #RRGGBB or #RRGGBBAA", ts.color.0),
             );
         }
+        check_font_size(cx, "text_style/size", ts.size);
         check_font_name(course, cx, &ts.font, "text_style/font");
+        check_insets_at(cx, "text_style/insets", ts.insets.as_ref());
         if cx.should_stop() {
             return;
         }
@@ -2147,13 +2286,24 @@ fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::State
             outline,
             point_text: _,
         } => {
+            if text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+                cx.err_at(
+                    "kind/text",
+                    format!(
+                        "text must be at most {} bytes",
+                        super::MAX_VALIDATION_TEXT_BYTES
+                    ),
+                );
+            }
             if !style.color.is_valid() {
                 cx.err_at(
                     "kind/style/color",
                     format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
                 );
             }
+            check_font_size(cx, "kind/style/size", style.size);
             check_font_name(course, cx, &style.font, "kind/style/font");
+            cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
             if !cx.should_stop()
                 && (!runs.is_empty() || !paragraphs.is_empty() || outline.is_some())
             {

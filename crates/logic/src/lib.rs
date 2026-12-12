@@ -2249,6 +2249,35 @@ impl<'c> Player<'c> {
         (raw, max)
     }
 
+    /// `(correct, total)` over graded questions in play order: every
+    /// non-practice, non-survey question counts once, correct when its
+    /// recorded answer is correct. Practice and survey questions are not
+    /// graded, so they never enter the fallback share in
+    /// [`Self::score_percent`] (BH-B5). Bank questions not drawn into play
+    /// order do not count, matching [`Self::score_points_and_max`].
+    pub(crate) fn graded_correct_and_total(&self) -> (u64, u64) {
+        let mut correct: u64 = 0;
+        let mut total: u64 = 0;
+        for slide in &self.slides {
+            if slide
+                .question
+                .as_ref()
+                .is_some_and(|q| !q.practice && !q.is_survey())
+            {
+                total += 1;
+                if self
+                    .st
+                    .answers
+                    .get(&slide.id)
+                    .is_some_and(|answer| answer.correct)
+                {
+                    correct += 1;
+                }
+            }
+        }
+        (correct, total)
+    }
+
     /// Read a variable value, resolving built-in variables or user variables.
     #[must_use]
     pub fn value(&self, name: &str) -> Option<Value> {
@@ -3264,6 +3293,10 @@ pub fn choice_order_for(
     }
 }
 
+#[cfg(test)]
+mod bh1212_a_tests;
+#[cfg(test)]
+mod bh1212_b_tests;
 #[cfg(test)]
 mod bughunt_m26_a3_exit_transitions;
 #[cfg(test)]

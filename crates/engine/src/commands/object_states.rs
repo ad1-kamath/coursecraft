@@ -25,10 +25,10 @@ fn validate_state_name(cmd: &str, raw: &str) -> Result<String> {
             ),
         ));
     }
-    if trimmed == "normal" {
+    if trimmed.eq_ignore_ascii_case("normal") {
         return Err(bad(cmd, "`normal` is built in and cannot be redefined"));
     }
-    if trimmed == "hidden" {
+    if trimmed.eq_ignore_ascii_case("hidden") {
         return Err(bad(
             cmd,
             "`hidden` is built in and needs no state definition",
@@ -823,81 +823,92 @@ pub(super) fn object_state_reorder_extra(s: &mut Session, p: &Json) -> Result<Js
 pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let sid: String = req("object.delete", p, "slide")?;
-    let oid: String = req("object.delete", p, "object")?;
+    // One object, or several deleted as a single validated step (a whole interactive group
+    // can only be removed together).
+    let oids = super::object::object_or_objects_param("object.delete", p)?;
     let slide = slide_mut(s, &sid)?;
-    let is_panel = slide
-        .object(&oid)
-        .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::ScrollPanel { .. }));
-    let is_timer = slide
-        .object(&oid)
-        .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::Timer { .. }));
-    let removed_frame = slide.object(&oid).map(|(object, _)| object.frame);
-    let before = slide.local_ids().count();
-    slide.objects.retain(|o| o.id != oid);
-    for l in &mut slide.layers {
-        l.objects.retain(|o| o.id != oid);
-    }
-    if slide.local_ids().count() == before {
-        return Err(EngineError::NotFound(format!(
-            "object {oid:?} is not on slide {sid:?}"
-        )));
-    }
-    let removed_groups = super::remove_empty_group_records(slide);
-    // A spotlight stops following the deleted object (or the group that went with it); the last
-    // target going leaves a standalone rounded spotlight on its frame.
-    {
-        let gone: Vec<&str> = std::iter::once(oid.as_str())
-            .chain(removed_groups.iter().map(String::as_str))
-            .collect();
-        super::spotlight::rewrite_targets(slide, removed_frame, &|target| {
-            gone.contains(&target).then(Vec::new)
-        });
-        super::spotlight::sync_frames(slide);
-    }
-    // A draggable object no longer lists the deleted object as a drop target.
-    for object in slide
-        .objects
-        .iter_mut()
-        .chain(slide.layers.iter_mut().flat_map(|l| l.objects.iter_mut()))
-    {
-        if let Some(drag) = object.drag.as_mut() {
-            drag.targets.retain(|target| target != &oid);
+    let mut gone = GoneRefs::default();
+    for oid in &oids {
+        let is_panel = slide
+            .object(oid)
+            .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::ScrollPanel { .. }));
+        let is_timer = slide
+            .object(oid)
+            .is_some_and(|(object, _)| matches!(object.kind, ObjectKind::Timer { .. }));
+        let removed_frame = slide.object(oid).map(|(object, _)| object.frame);
+        let before = slide.local_ids().count();
+        slide.objects.retain(|o| &o.id != oid);
+        for l in &mut slide.layers {
+            l.objects.retain(|o| &o.id != oid);
         }
-    }
-    // An answer no longer takes its text from the deleted object.
-    if let Some(question) = slide.question.as_mut() {
-        for choice in &mut question.choices {
-            if choice.object.as_deref() == Some(oid.as_str()) {
-                choice.object = None;
+        if slide.local_ids().count() == before {
+            return Err(EngineError::NotFound(format!(
+                "object {oid:?} is not on slide {sid:?}"
+            )));
+        }
+        let removed_groups = super::remove_empty_group_records(slide);
+        // A spotlight stops following the deleted object (or the group that went with it); the
+        // last target going leaves a standalone rounded spotlight on its frame.
+        {
+            let gone_ids: Vec<&str> = std::iter::once(oid.as_str())
+                .chain(removed_groups.iter().map(String::as_str))
+                .collect();
+            super::spotlight::rewrite_targets(slide, removed_frame, &|target| {
+                gone_ids.contains(&target).then(Vec::new)
+            });
+            super::spotlight::sync_frames(slide);
+        }
+        // A draggable object no longer lists the deleted object as a drop target.
+        for object in slide
+            .objects
+            .iter_mut()
+            .chain(slide.layers.iter_mut().flat_map(|l| l.objects.iter_mut()))
+        {
+            if let Some(drag) = object.drag.as_mut() {
+                drag.targets.retain(|target| target != oid);
             }
         }
-    }
-    // Deleting a panel releases every child in the same undo step.
-    if is_panel {
-        for object in &mut slide.objects {
-            if object.panel.as_deref() == Some(oid.as_str()) {
-                object.panel = None;
+        // An answer no longer takes its text from the deleted object, and the question no
+        // longer points at it as its prompt or text entry.
+        if let Some(question) = slide.question.as_mut() {
+            for choice in &mut question.choices {
+                if choice.object.as_deref() == Some(oid.as_str()) {
+                    choice.object = None;
+                }
+            }
+            if question.prompt_object.as_deref() == Some(oid.as_str()) {
+                question.prompt_object = None;
+            }
+            if question.input_object.as_deref() == Some(oid.as_str()) {
+                question.input_object = None;
             }
         }
-        for layer in &mut slide.layers {
-            for object in &mut layer.objects {
+        // Deleting a panel releases every child in the same undo step.
+        if is_panel {
+            for object in &mut slide.objects {
                 if object.panel.as_deref() == Some(oid.as_str()) {
                     object.panel = None;
                 }
             }
+            for layer in &mut slide.layers {
+                for object in &mut layer.objects {
+                    if object.panel.as_deref() == Some(oid.as_str()) {
+                        object.panel = None;
+                    }
+                }
+            }
+        }
+        gone.ids.insert(oid.clone());
+        gone.ids.extend(removed_groups);
+        if is_timer {
+            gone.variables
+                .insert(coursecraft_course::timer_remaining_variable(oid));
         }
     }
     // Triggers that start from the object or act on it (or on any group record
     // left empty by this delete) go with it, in the same undo step, whether or
     // not the course was valid before. Anything else that still needs it (a
     // question) makes keep_valid refuse the delete and name it.
-    let mut gone = GoneRefs::default();
-    gone.ids.insert(oid.clone());
-    gone.ids.extend(removed_groups.iter().cloned());
-    if is_timer {
-        gone.variables
-            .insert(coursecraft_course::timer_remaining_variable(&oid));
-    }
     let removed = remove_triggers_naming(s, &sid, &gone);
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed_triggers": removed }))

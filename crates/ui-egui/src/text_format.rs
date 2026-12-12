@@ -836,6 +836,40 @@ fn change_unsupported_on_button(change: &Change) -> bool {
     )
 }
 
+/// Whether two paragraph lists mean the same thing, ignoring trailing
+/// default paragraphs (which `align_paragraphs` drops).
+fn paragraphs_match(a: &[Paragraph], b: &[Paragraph]) -> bool {
+    fn trimmed_len(list: &[Paragraph]) -> usize {
+        let mut end = list.len();
+        while end > 0 && list[end - 1] == Paragraph::default() {
+            end -= 1;
+        }
+        end
+    }
+    let (a_end, b_end) = (trimmed_len(a), trimmed_len(b));
+    a_end == b_end && a[..a_end] == b[..b_end]
+}
+
+/// Whether the inline edit's live runs/paragraphs differ from what is stored
+/// for its object, even though the plain text may be back to the original
+/// (pending-caret formatting typed over a deletion, BH-B2's shape).
+fn inline_live_differs_from_stored(editor: &Editor, edit: &crate::canvas::InlineEdit) -> bool {
+    if edit.is_button || edit.state_name.is_some() || edit.extra_id.is_some() {
+        return false;
+    }
+    let live_plain: String = edit.live_runs.iter().map(|r| r.text.as_str()).collect();
+    if !edit.live_runs.is_empty() && live_plain != edit.buffer {
+        return false;
+    }
+    let Some(stored) = stored_text(&editor.session.course, &edit.slide, &edit.object, edit.cell)
+    else {
+        return false;
+    };
+    coursecraft_course::normalize_runs(&edit.live_runs)
+        != coursecraft_course::normalize_runs(stored.runs)
+        || !paragraphs_match(&edit.live_paragraphs, stored.paragraphs)
+}
+
 /// Apply `change` to what the text controls act on, as one undo step.
 /// Returns whether anything changed.
 pub fn apply(editor: &mut Editor, change: &Change) -> bool {
@@ -847,16 +881,28 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
     };
     let mut steps: Vec<(String, Json)> = Vec::new();
     // Typed text not yet committed goes first, so ranges match what is shown.
+    // The flush must carry the live runs/paragraphs like `commit_inline_edit`
+    // does: a plain `text.set` rebuilds runs from the stored text and would
+    // wipe pending-caret formatting typed moments earlier (BH-B1). That
+    // formatting counts as dirty even when the text is back to the original.
     let dirty = editor
         .ui
         .inline_edit
         .as_ref()
-        .filter(|e| e.buffer != e.original)
+        .filter(|e| e.buffer != e.original || inline_live_differs_from_stored(editor, e))
         .map(|e| {
             let mut params = json!({ "slide": e.slide, "object": e.object, "text": e.buffer });
             if let Some((row, column)) = e.cell {
                 params["row"] = json!(row);
                 params["column"] = json!(column);
+            }
+            if !e.is_button {
+                let live_plain: String = e.live_runs.iter().map(|r| r.text.as_str()).collect();
+                if !e.live_runs.is_empty() && live_plain == e.buffer {
+                    params["runs"] = serde_json::to_value(&e.live_runs).unwrap_or(Json::Null);
+                    params["paragraphs"] =
+                        serde_json::to_value(&e.live_paragraphs).unwrap_or(Json::Null);
+                }
             }
             params
         });

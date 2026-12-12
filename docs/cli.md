@@ -397,7 +397,7 @@ object.state_add_extra -                      -          {"slide": id, "object":
 object.state_update_extra -                   -          {"slide": id, "object": id, "state": string, "extra": id, "patch": object}
 object.state_delete_extra -                   -          {"slide": id, "object": id, "state": string, "extra": id}
 object.state_reorder_extra -                  -          {"slide": id, "object": id, "state": string, "extra": id, "index": usize}
-object.delete        Edit/Delete              Delete     {"slide": id, "object": id}
+object.delete        Edit/Delete              Delete     {"slide": id, "object": id} | {"slide": id, "objects": [id]}
 animation.effects    -                        -          {}
 object.set_animation -                        -          {"slide": id, "object": id, "which": "entrance"|"exit", "animation": Animation|null}
 object.add_emphasis  -                        -          {"slide": id, "object": id, "effect": EmphasisId, "start_ms"?: u32, "duration_ms"?: u32, "easing"?: Easing, "repeat"?: u8}

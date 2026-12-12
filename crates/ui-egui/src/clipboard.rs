@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use crate::Editor;
 use crate::clipboard_media::{self, ClipMedia};
 use crate::tl;
-use coursecraft_course::{Action, Condition, Event, Object, Slide, Trigger};
+use coursecraft_course::{Action, Condition, Event, Group, Object, Slide, Trigger};
 
 /// Marker key and version for our clipboard JSON.
 pub const CLIPBOARD_KEY: &str = "coursecraft_clipboard";
@@ -84,6 +84,9 @@ pub struct Clipboard {
     pub source_layer: Option<String>,
     pub objects: Vec<Object>,
     pub triggers: Vec<Trigger>,
+    /// The Group records of the groups copied whole, so a paste keeps interactive groups
+    /// even when the source objects are gone (cut) or on another slide.
+    pub groups: Vec<Group>,
     /// The copied slides, in slide-list order (empty for an object payload).
     pub slides: Vec<Slide>,
     /// The theme of the course the objects came from. `None` for payloads written
@@ -122,6 +125,11 @@ impl Clipboard {
             && let Ok(value) = serde_json::to_value(&self.triggers)
         {
             map.insert("triggers".to_owned(), value);
+        }
+        if !self.groups.is_empty()
+            && let Ok(value) = serde_json::to_value(&self.groups)
+        {
+            map.insert("groups".to_owned(), value);
         }
         if let Some(ref theme) = self.theme
             && let Ok(value) = serde_json::to_value(theme)
@@ -177,6 +185,10 @@ impl Clipboard {
             Some(value) => serde_json::from_value(value.clone()).ok()?,
             None => Vec::new(),
         };
+        let groups: Vec<Group> = match map.get("groups") {
+            Some(value) => serde_json::from_value(value.clone()).ok()?,
+            None => Vec::new(),
+        };
         let slides: Vec<Slide> = match (map.get("slides"), map.get("slide")) {
             (Some(value), _) => serde_json::from_value(value.clone()).ok()?,
             (None, Some(value)) => vec![serde_json::from_value(value.clone()).ok()?],
@@ -199,6 +211,7 @@ impl Clipboard {
             source_layer,
             objects,
             triggers,
+            groups,
             slides,
             theme,
             media,
@@ -322,7 +335,7 @@ pub fn copy_objects(editor: &Editor) -> Option<(Clipboard, usize)> {
     if ids.is_empty() {
         return None;
     }
-    let copied: BTreeSet<String> = ids.iter().cloned().collect();
+    let mut copied: BTreeSet<String> = ids.iter().cloned().collect();
     let mut objects = Vec::with_capacity(ids.len());
     for id in &ids {
         if let Some((object, _)) = slide.object(id) {
@@ -331,6 +344,30 @@ pub fn copy_objects(editor: &Editor) -> Option<(Clipboard, usize)> {
     }
     if objects.is_empty() {
         return None;
+    }
+    // Groups with at least two copied members travel with their Group record. Triggers aimed
+    // at such an (interactive) group count as aimed at copied objects.
+    let mut groups: Vec<Group> = Vec::new();
+    let mut group_ids: BTreeSet<&str> = BTreeSet::new();
+    for object in &objects {
+        if let Some(group) = object.group.as_deref() {
+            group_ids.insert(group);
+        }
+    }
+    for gid in group_ids {
+        let members = objects
+            .iter()
+            .filter(|object| object.group.as_deref() == Some(gid))
+            .count();
+        if members < 2 {
+            continue;
+        }
+        if let Some((group, _)) = slide.group(gid) {
+            groups.push(group.clone());
+            if group.interactive {
+                copied.insert(gid.to_owned());
+            }
+        }
     }
     let mut triggers = Vec::new();
     let mut skipped = 0usize;
@@ -351,6 +388,7 @@ pub fn copy_objects(editor: &Editor) -> Option<(Clipboard, usize)> {
             source_layer: editor.selection.layer.clone(),
             objects,
             triggers,
+            groups,
             slides: Vec::new(),
             theme: Some(SourceTheme::of(&editor.session.course)),
             media,
@@ -376,6 +414,7 @@ pub fn copy_slide(editor: &Editor) -> Option<Clipboard> {
         source_layer: None,
         objects: Vec::new(),
         triggers: Vec::new(),
+        groups: Vec::new(),
         slides,
         theme: None,
         media,
@@ -863,6 +902,11 @@ fn paste_objects(
         && let Ok(triggers) = serde_json::to_value(&clipboard.triggers)
     {
         params["triggers"] = triggers;
+    }
+    if !clipboard.groups.is_empty()
+        && let Ok(groups) = serde_json::to_value(&clipboard.groups)
+    {
+        params["groups"] = groups;
     }
     let Some(result) = editor.run("object.paste", params) else {
         editor.media.truncate(imported.media_len_before);

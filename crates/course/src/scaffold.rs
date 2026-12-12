@@ -419,7 +419,7 @@ pub fn feedback_text_frame(slide_size: Size, question: Option<&Question>) -> Rec
     const ROW_GAP: f32 = 16.0;
     const MIN_H: f32 = 28.0;
     const MIN_GAP: f32 = 4.0;
-    let w = (slide_size.w as f32 - 160.0).clamp(0.0, 900.0);
+    let w = (slide_size.w as f32 - 160.0).clamp(1.0, 900.0);
     let slide_h = slide_size.h as f32;
     let below = question.map_or(ROW_START - 20.0, |q| {
         let rows = match q.kind {

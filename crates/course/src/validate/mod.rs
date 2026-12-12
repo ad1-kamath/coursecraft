@@ -16,11 +16,17 @@ mod questions;
 mod slides;
 mod triggers;
 
+pub(crate) use objects::frame_dimensions_allowed;
 use objects::{check_paragraphs, is_safe_relative_path};
 use slides::{check_feedback_layouts, check_master, check_slide};
 
 /// Conditions nested deeper than this are rejected (and the player refuses them).
 pub const MAX_CONDITION_DEPTH: usize = 32;
+
+/// Generous validation limit on text fields (shape/text boxes and text variable
+/// initial values): large enough that long imported passages validate cleanly,
+/// while hostile 100 KB+ payloads are rejected as errors.
+pub(super) const MAX_VALIDATION_TEXT_BYTES: usize = 32 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -728,10 +734,16 @@ impl Course {
                     if !names.insert(v.name.as_str()) {
                         cx.err(format!("duplicate variable {:?}", v.name));
                     }
-                    if let crate::Value::Number(n) = v.value
-                        && !n.is_finite()
-                    {
-                        cx.err("variable value must be finite");
+                    match &v.value {
+                        crate::Value::Number(n) if !n.is_finite() => {
+                            cx.err("variable value must be finite");
+                        }
+                        crate::Value::Text(s) if s.len() > MAX_VALIDATION_TEXT_BYTES => {
+                            cx.err(format!(
+                                "text variable value must be at most {MAX_VALIDATION_TEXT_BYTES} bytes"
+                            ));
+                        }
+                        _ => {}
                     }
                 });
                 if cx.should_stop() {
@@ -768,6 +780,9 @@ impl Course {
                         }
                         if scene.title.trim().is_empty() {
                             cx.warn_at("title", "scene title is empty");
+                        }
+                        if scene.slides.is_empty() {
+                            cx.warn_at("slides", format!("scene {:?} is empty", scene.id));
                         }
                     }
                     if let Some(start) = &scene.start_slide
@@ -1035,7 +1050,9 @@ fn check_text_styles(course: &Course, cx: &mut Ctx<'_>) {
                         ),
                     );
                 }
+                objects::check_font_size(cx, "style/size", named.style.size);
                 check_font_name(course, cx, &named.style.font, "style/font");
+                objects::check_insets(cx, named.style.insets.as_ref());
                 if let Some(paragraph) = &named.paragraphs {
                     check_paragraphs(cx, std::slice::from_ref(paragraph));
                 }

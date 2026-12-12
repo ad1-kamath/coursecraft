@@ -181,8 +181,16 @@ fn apply_paragraph_fields(paragraph: &mut Paragraph, params: &Json) {
         ("list", "list"),
         ("level", "level"),
         ("line_spacing", "line_spacing"),
+        // BH-A13: newer `text.set_paragraphs` fields must not be dropped here.
+        ("line_height", "line_height"),
         ("space_before", "space_before"),
         ("space_after", "space_after"),
+        ("bullet", "bullet"),
+        ("bullet_icon", "bullet_icon"),
+        ("bullet_scale", "bullet_scale"),
+        ("bullet_color", "bullet_color"),
+        ("margin_left", "margin_left"),
+        ("indent", "indent"),
         ("number_scheme", "number_scheme"),
         ("start_at", "start_at"),
     ];
