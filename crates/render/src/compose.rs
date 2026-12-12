@@ -4696,6 +4696,7 @@ fn compose_inner(
     tween: Option<TweenCtx<'_>>,
     forced_layers: Option<&[String]>,
 ) -> Vec<DrawItem> {
+    crate::font::note_course_fonts(player.course());
     let Some(slide) = player.current_slide() else {
         return Vec::new();
     };
@@ -5477,6 +5478,7 @@ pub fn compose_authoring_layers_with_override(
     show_base: bool,
     ov: &AuthoringPreviewOverride<'_>,
 ) -> Vec<DrawItem> {
+    crate::font::note_course_fonts(course);
     let mut items = Vec::new();
     let focused_layer = focus_layer.and_then(|id| slide.layer(id));
     let has_focus_layer = focused_layer.is_some();

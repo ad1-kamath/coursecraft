@@ -602,7 +602,7 @@ fn course_font_key(course: &Course, media: &dyn MediaSource) -> (usize, u64) {
 
 thread_local! {
     /// Whether the course whose fonts this thread installed last holds faces named
-    /// "Open Sans" ([`install_course_fonts`] sets it before any slide is composed).
+    /// "Open Sans" (set by [`note_course_fonts`]).
     static REAL_OPEN_SANS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -613,6 +613,14 @@ pub fn course_has_open_sans_faces(course: &Course) -> bool {
         .fonts
         .iter()
         .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans"))
+}
+
+/// Record whether `course` holds Open Sans faces for [`is_legacy_default_font`] on this
+/// thread. [`install_course_fonts`] and every course-level compose call it, so text
+/// composed before the fonts are installed (offscreen renders, publish thumbnails)
+/// resolves "Open Sans" for the right course too.
+pub fn note_course_fonts(course: &Course) {
+    REAL_OPEN_SANS.with(|flag| flag.set(course_has_open_sans_faces(course)));
 }
 
 /// Whether `name` is the old default font name "Open Sans", drawn with Inter (or the
@@ -630,7 +638,7 @@ pub fn is_legacy_default_font(name: &str) -> bool {
 /// Safe to call every frame: the font atlas is only reset when the set of
 /// faces, their sources or their loaded sizes change.
 pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn MediaSource) {
-    REAL_OPEN_SANS.with(|flag| flag.set(course_has_open_sans_faces(course)));
+    note_course_fonts(course);
     if course.fonts.is_empty() {
         if installed_course_font_key(ctx) != Some((0, 0)) {
             install_base(ctx);
@@ -1337,5 +1345,34 @@ mod tests {
         // Removing course fonts resets to base and bumps epoch again.
         install_course_fonts(&ctx, &empty_course, &StaticFontMedia);
         assert_eq!(font_epoch(&ctx), after_custom + 1);
+    }
+}
+
+#[cfg(test)]
+mod open_sans_compose_tests {
+    use super::*;
+
+    /// Offscreen renders and publish thumbnails compose before they install fonts: the
+    /// compose call itself must record whether the course holds real Open Sans.
+    #[test]
+    fn composing_a_course_records_its_open_sans_faces() {
+        let with = Course::from_json(
+            r#"{"schema_version":1,"id":"o","title":"O","slide_size":{"w":1280,"h":720},
+              "fonts":[{"family":"Open Sans","style":"regular","src":"fonts/os.ttf"}],
+              "scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"S","objects":[]}]}]}"#,
+        )
+        .expect("course parses");
+        let without = Course::from_json(
+            r#"{"schema_version":1,"id":"p","title":"P","slide_size":{"w":1280,"h":720},
+              "scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"S","objects":[]}]}]}"#,
+        )
+        .expect("course parses");
+        let slide = |c: &Course| c.slides().next().cloned().expect("a slide");
+        let _ = crate::compose::compose_authoring(&without, &slide(&without), None);
+        assert!(is_legacy_default_font("Open Sans"));
+        let _ = crate::compose::compose_authoring(&with, &slide(&with), None);
+        assert!(!is_legacy_default_font("Open Sans"));
+        let _ = crate::compose::compose_authoring(&without, &slide(&without), None);
+        assert!(is_legacy_default_font("Open Sans"));
     }
 }

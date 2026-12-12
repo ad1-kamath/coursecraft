@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor**
+- Fixes: a text placeholder's "Click to add title" or "Click to add text" prompt sits where the text you type will go, following the placeholder's alignment and padding, instead of always in the middle of the box (#37). Thanks to nexariusol.
+- Fixes: slide pictures made without the editor window (the command line's `render`, thumbnails in exports) draw "Open Sans" with the course's own Open Sans faces, as the editor does since 0.12.1.
+
 ## 0.12.1
 
 A fix release: five issues reported on GitHub, all by nexariusol (thank you for such careful testing), and 41 bugs found by a bug hunt on states, layers, gradients, text, groups, quizzes and course files.

@@ -270,6 +270,8 @@ mod github_34_tests;
 #[cfg(test)]
 mod github_35_tests;
 #[cfg(test)]
+mod github_37_tests;
+#[cfg(test)]
 mod guard_counters;
 #[cfg(test)]
 mod guard_tests;

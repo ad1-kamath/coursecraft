@@ -1446,6 +1446,65 @@ pub(crate) fn placeholder_prompt_style(
     }
 }
 
+/// Where a placeholder's "Click to add…" prompt goes on screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PromptPlacement {
+    pub rect: Rect,
+    pub halign: egui::Align,
+    pub valign: egui::Align,
+}
+
+/// A text placeholder's prompt follows its text box: the frame less its insets, its
+/// horizontal and vertical alignment, so filling it puts typed text where the prompt
+/// was (GitHub #37). Picture, media and other placeholders centre the prompt.
+pub(crate) fn placeholder_prompt_placement(
+    object: &coursecraft_course::Object,
+    rect: Rect,
+    scale: f32,
+) -> PromptPlacement {
+    let ObjectKind::Text { style, .. } = &object.kind else {
+        return PromptPlacement {
+            rect,
+            halign: egui::Align::Center,
+            valign: egui::Align::Center,
+        };
+    };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let inner = style.insets.map_or(rect, |ins| {
+        let side = |v: f32, limit: f32| (v.max(0.0) * scale).min(limit * 0.45);
+        Rect::from_min_max(
+            pos2(
+                rect.left() + side(ins.left, rect.width()),
+                rect.top() + side(ins.top, rect.height()),
+            ),
+            pos2(
+                rect.right() - side(ins.right, rect.width()),
+                rect.bottom() - side(ins.bottom, rect.height()),
+            ),
+        )
+    });
+    let inner = if inner.is_positive() { inner } else { rect };
+    let halign = match style.align {
+        coursecraft_course::Align::Left | coursecraft_course::Align::Justify => egui::Align::Min,
+        coursecraft_course::Align::Center => egui::Align::Center,
+        coursecraft_course::Align::Right => egui::Align::Max,
+    };
+    let valign = match style.valign {
+        coursecraft_course::VAlign::Top => egui::Align::Min,
+        coursecraft_course::VAlign::Middle => egui::Align::Center,
+        coursecraft_course::VAlign::Bottom => egui::Align::Max,
+    };
+    PromptPlacement {
+        rect: inner,
+        halign,
+        valign,
+    }
+}
+
 /// Dashed placeholder hints: in Master View each placeholder on the master being
 /// edited shows its kind label; on a slide using a master, each placeholder the
 /// slide has not filled shows its click hint. Placeholders the slide has filled
@@ -1483,20 +1542,30 @@ pub(super) fn draw_placeholder_hints(
             prompt.px,
         );
         let clipped = painter.with_clip_rect(clip);
-        let max_w = (rect.width() - 8.0).max(1.0);
+        // The prompt sits where typed text will go: a text placeholder's own alignment
+        // and insets (GitHub #37); other placeholders centre it.
+        let place = placeholder_prompt_placement(object, rect, t.scale());
+        let max_w = (place.rect.width() - 8.0).max(1.0);
         let mut job = egui::text::LayoutJob::simple(label.to_owned(), font, prompt.color, max_w);
-        job.halign = egui::Align::Center;
+        job.halign = place.halign;
         if slant {
             for section in &mut job.sections {
                 section.format.italics = true;
             }
         }
         let galley = clipped.layout_job(job);
-        let text_pos = pos2(
-            rect.center().x,
-            (rect.center().y - galley.size().y * 0.5).max(rect.top() + 4.0),
-        );
-        clipped.galley(text_pos, galley, prompt.color);
+        let x = match place.halign {
+            egui::Align::Min => place.rect.left(),
+            egui::Align::Center => place.rect.center().x,
+            egui::Align::Max => place.rect.right(),
+        };
+        let h = galley.size().y;
+        let y = match place.valign {
+            egui::Align::Min => place.rect.top(),
+            egui::Align::Center => (place.rect.center().y - h * 0.5).max(place.rect.top()),
+            egui::Align::Max => (place.rect.bottom() - h).max(place.rect.top()),
+        };
+        clipped.galley(pos2(x, y), galley, prompt.color);
     };
     if editor.ui.master_view {
         let pointer = ui.input(|i| i.pointer.latest_pos());
