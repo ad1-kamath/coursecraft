@@ -116,7 +116,6 @@ fn prevent_base_clicks_modal_layer_still_allows_base_hover_triggers() {
 }
 
 #[test]
-#[ignore = "BH-A11: duration_ms=0 layer with hide_when_timeline_ends=true never hides"]
 fn zero_duration_layer_with_hide_when_timeline_ends_never_hides() {
     let (course, _) = load_player(json!({
         "schema_version": 1,

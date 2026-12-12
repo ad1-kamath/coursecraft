@@ -4004,7 +4004,7 @@ impl<'c> Player<'c> {
             if ended {
                 let hide_after = layer.and_then(|id| {
                     self.layer(id)
-                        .filter(|layer| layer.hide_when_timeline_ends && duration > 0)
+                        .filter(|layer| layer.hide_when_timeline_ends)
                         .map(|_| id.to_owned())
                 });
                 self.push_with_hide(q, Event::TimelineEnds { layer: layer_owned }, hide_after);
@@ -4113,7 +4113,7 @@ impl<'c> Player<'c> {
                 if ended {
                     let hide_after = layer.and_then(|id| {
                         self.layer(id)
-                            .filter(|layer| layer.hide_when_timeline_ends && duration > 0)
+                            .filter(|layer| layer.hide_when_timeline_ends)
                             .map(|_| id.to_owned())
                     });
                     self.push_with_hide(q, Event::TimelineEnds { layer: layer_owned }, hide_after);
@@ -4155,7 +4155,7 @@ impl<'c> Player<'c> {
         if ended {
             let hide_after = layer.and_then(|id| {
                 self.layer(id)
-                    .filter(|layer| layer.hide_when_timeline_ends && duration > 0)
+                    .filter(|layer| layer.hide_when_timeline_ends)
                     .map(|_| id.to_owned())
             });
             self.push_with_hide(q, Event::TimelineEnds { layer: layer_owned }, hide_after);

@@ -6061,10 +6061,12 @@ fn hide_when_timeline_ends_fires_triggers_first_then_hides_once() {
         .count();
     assert_eq!(hides, 1, "{fx:?}");
 
-    // A zero-duration layer is not auto-hidden.
+    // BH-A11: a zero-duration layer's empty timeline ends on the first tick,
+    // so it hides like any other `hide_when_timeline_ends` layer (this
+    // replaces the old expectation that it stayed visible forever).
     p.handle(&click("btn_show_zero"));
     p.handle(&Input::Tick { ms: 100 });
-    assert!(p.state().visible_layers.iter().any(|id| id == "l_zero"));
+    assert!(!p.state().visible_layers.iter().any(|id| id == "l_zero"));
 }
 
 #[test]
