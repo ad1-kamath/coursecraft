@@ -488,6 +488,92 @@ fn commit_state_inline_edit(
     );
 }
 
+/// The runs and paragraphs actually stored for an inline edit's target:
+/// the state's own (or the extra's) inside Edit-State Mode, else the base
+/// object's or table cell's.
+fn stored_inline_runs_paragraphs(
+    object: &coursecraft_course::Object,
+    edit: &InlineEdit,
+) -> (
+    Vec<coursecraft_course::TextRun>,
+    Vec<coursecraft_course::Paragraph>,
+) {
+    if let (Some(state_name), Some(extra_id)) = (&edit.state_name, &edit.extra_id) {
+        let extra = object
+            .states
+            .iter()
+            .find(|s| s.name == *state_name)
+            .and_then(|s| s.extras.iter().find(|e| e.id == *extra_id));
+        return match extra.map(|e| &e.kind) {
+            Some(coursecraft_course::StateExtraKind::Text {
+                runs, paragraphs, ..
+            }) => (runs.clone(), paragraphs.clone()),
+            Some(coursecraft_course::StateExtraKind::Shape { text: Some(t), .. }) => {
+                (t.runs.clone(), t.paragraphs.clone())
+            }
+            _ => (Vec::new(), Vec::new()),
+        };
+    }
+    if edit.state_name.is_some() {
+        if let Some((_, runs, paragraphs, _)) = state_inline_parts(object, edit) {
+            return (runs, paragraphs);
+        }
+        // Buttons (and shapes without text) have no base runs to fall back
+        // to: the state's own runs/paragraphs are the stored ones.
+        let state = edit
+            .state_name
+            .as_deref()
+            .and_then(|name| object.states.iter().find(|s| s.name == name));
+        return (
+            state.and_then(|s| s.runs.clone()).unwrap_or_default(),
+            state.and_then(|s| s.paragraphs.clone()).unwrap_or_default(),
+        );
+    }
+    match (&object.kind, edit.cell) {
+        (
+            coursecraft_course::ObjectKind::Text {
+                runs, paragraphs, ..
+            },
+            None,
+        ) => (runs.clone(), paragraphs.clone()),
+        (coursecraft_course::ObjectKind::Shape { text: Some(t), .. }, None) => {
+            (t.runs.clone(), t.paragraphs.clone())
+        }
+        (coursecraft_course::ObjectKind::Table { rows, .. }, Some((row, column))) => rows
+            .get(row)
+            .and_then(|line| line.cells.get(column))
+            .map_or((Vec::new(), Vec::new()), |cell| {
+                (cell.runs.clone(), cell.paragraphs.clone())
+            }),
+        _ => (Vec::new(), Vec::new()),
+    }
+}
+
+/// Whether only formatting changed compares equal: live runs/paragraphs
+/// mean the same as the stored ones, ignoring run splitting and trailing
+/// default paragraphs.
+fn inline_edit_rich_unchanged(edit: &InlineEdit, object: &coursecraft_course::Object) -> bool {
+    let (stored_runs, stored_paragraphs) = stored_inline_runs_paragraphs(object, edit);
+    if coursecraft_course::normalize_runs(&edit.live_runs)
+        != coursecraft_course::normalize_runs(&stored_runs)
+    {
+        return false;
+    }
+    fn trimmed_len(list: &[coursecraft_course::Paragraph]) -> usize {
+        let mut end = list.len();
+        while end > 0 && list[end - 1] == coursecraft_course::Paragraph::default() {
+            end -= 1;
+        }
+        end
+    }
+    let (live_end, stored_end) = (
+        trimmed_len(&edit.live_paragraphs),
+        trimmed_len(&stored_paragraphs),
+    );
+    live_end == stored_end
+        && edit.live_paragraphs[..live_end] == stored_paragraphs[..stored_end]
+}
+
 pub(crate) fn commit_inline_edit(editor: &mut Editor) {
     let Some(edit) = editor.ui.inline_edit.take() else {
         return;
@@ -501,15 +587,18 @@ pub(crate) fn commit_inline_edit(editor: &mut Editor) {
                 .then_some((w, h))
         });
     editor.ui.inline_edit_live_rect = None;
-    if edit.buffer == edit.original {
-        return;
-    }
     let Some(slide) = editor.session.course.slide(&edit.slide) else {
         return;
     };
     let Some((object, _)) = slide.object(&edit.object) else {
         return;
     };
+    // Same plain text is not the same edit when pending-caret formatting
+    // changed the runs (type, delete, bold, retype): only skip the commit
+    // when the live runs/paragraphs also match what is stored (BH-B2).
+    if edit.buffer == edit.original && inline_edit_rich_unchanged(&edit, object) {
+        return;
+    }
     let object = object.clone();
     if let Some(state_name) = edit.state_name.clone() {
         if let Some(extra_id) = edit.extra_id.clone() {

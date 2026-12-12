@@ -115,7 +115,6 @@ fn inline_edit_pending_caret_bold_survives_ribbon_alignment_click() {
 }
 
 #[test]
-#[ignore = "BH-B2: committing inline edit drops pending-caret runs when final text equals original"]
 fn inline_edit_pending_caret_bold_not_dropped_when_text_equals_original() {
     let mut h = TestHarness::new_with_size(single_text_course("Hello"), SIZE);
     frames(&mut h, 2);
