@@ -859,14 +859,16 @@ fn sample_gradient_side(
     } else {
         0.0
     };
-    if t < first.position
-        || (t <= first.position && (first.position <= 1e-6 || tri_mid_t <= first.position))
-    {
+    // Short-circuit to an end colour only when the sample (or its triangle)
+    // is actually outside the stops. A hard step with duplicate stops at
+    // 0.0 / 1.0 must not bleed the outer stop into interior edge triangles:
+    // a vertex on the step whose triangle lies inside takes the interior
+    // stop below instead (BH-A22).
+    if t < first.position || (t <= first.position && tri_mid_t <= first.position) {
         return first.color;
     }
     if let Some(last) = stops.last()
-        && (t > last.position
-            || (t >= last.position && (last.position >= 1.0 - 1e-6 || tri_mid_t >= last.position)))
+        && (t > last.position || (t >= last.position && tri_mid_t >= last.position))
     {
         return last.color;
     }
