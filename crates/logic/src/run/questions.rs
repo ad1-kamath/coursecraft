@@ -1,4 +1,6 @@
-use coursecraft_course::{CompletionStatus, Event, ObjectKind, QuestionKind, Scoring, Slide, Value};
+use coursecraft_course::{
+    CompletionStatus, Event, ObjectKind, QuestionKind, Scoring, Slide, Value,
+};
 
 use super::{Queue, warn};
 use crate::{Answer, Effect, LearnerResponse, Player};
@@ -691,7 +693,12 @@ impl<'c> Player<'c> {
             }
         }
         for (name, initial) in fill_in_resets {
-            if self.st.variables.get(&name).is_some_and(|current| *current == initial) {
+            if self
+                .st
+                .variables
+                .get(&name)
+                .is_some_and(|current| *current == initial)
+            {
                 continue;
             }
             self.st.variables.insert(name.clone(), initial.clone());

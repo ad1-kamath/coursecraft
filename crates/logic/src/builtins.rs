@@ -124,7 +124,11 @@ impl Player<'_> {
             if total == 0 {
                 100
             } else {
-                correct.saturating_mul(100).checked_div(total).unwrap_or(0).min(100)
+                correct
+                    .saturating_mul(100)
+                    .checked_div(total)
+                    .unwrap_or(0)
+                    .min(100)
             }
         } else {
             raw.saturating_mul(100)
