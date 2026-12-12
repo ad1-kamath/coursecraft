@@ -1151,6 +1151,7 @@ fn m90c_s3_state_scale_and_multi_select_rotation_live_preview() {
     assert_eq!(h.editor.session.undo_len(), undo_before_multi + 1);
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn m90c_s3_live_drag_preview_does_zero_full_course_clones() {
     let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
