@@ -397,6 +397,24 @@ impl Course {
                     layer.name = format!("Layer {}", idx + 1);
                 }
             }
+            // Importers (PowerPoint among them) could write a visual object with a zero
+            // width or height. Validation now refuses those, so give the zero side 1 px.
+            let objects = slide
+                .objects
+                .iter_mut()
+                .chain(slide.layers.iter_mut().flat_map(|l| l.objects.iter_mut()));
+            for object in objects {
+                let f = object.frame;
+                if f.w.is_finite()
+                    && f.h.is_finite()
+                    && f.w >= 0.0
+                    && f.h >= 0.0
+                    && !validate::frame_dimensions_allowed(f, &object.kind)
+                {
+                    object.frame.w = f.w.max(1.0);
+                    object.frame.h = f.h.max(1.0);
+                }
+            }
         }
     }
 

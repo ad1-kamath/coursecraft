@@ -16,6 +16,7 @@ mod questions;
 mod slides;
 mod triggers;
 
+pub(crate) use objects::frame_dimensions_allowed;
 use objects::{check_paragraphs, is_safe_relative_path};
 use slides::{check_feedback_layouts, check_master, check_slide};
 

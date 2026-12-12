@@ -1493,7 +1493,7 @@ fn object_completely_outside_slide(frame: crate::Rect, rotation: f32, slide: cra
     max_x <= 0.0 || min_x >= sw || max_y <= 0.0 || min_y >= sh
 }
 
-fn frame_dimensions_allowed(f: crate::Rect, kind: &ObjectKind) -> bool {
+pub(crate) fn frame_dimensions_allowed(f: crate::Rect, kind: &ObjectKind) -> bool {
     match kind {
         // Audio objects are non-visual timeline items and routinely carry 0x0 frames.
         ObjectKind::Audio { .. } => true,

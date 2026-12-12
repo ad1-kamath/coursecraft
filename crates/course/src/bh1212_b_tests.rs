@@ -95,17 +95,20 @@ fn object_frame_rejects_zero_dimensions_and_huge_coordinates() {
         json!({ "x": 10.0, "y": 10.0, "w": 50.0, "h": 0.0 }),
         json!({ "x": 1e30, "y": -1e30, "w": 100.0, "h": 50.0 }),
     ] {
-        let c = course_from(json!({
+        let mut c = course_from(json!({
             "schema_version": 1, "id": "c1", "title": "T",
             "scenes": [{ "id": "sc1", "title": "S", "slides": [{
                 "id": "s1", "title": "S1",
                 "objects": [{
                     "id": "sh1",
-                    "frame": frame,
+                    "frame": { "x": 10.0, "y": 10.0, "w": 50.0, "h": 50.0 },
                     "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }
                 }]
             }] }]
         }));
+        // Set the frame after loading: `from_json` repairs legacy zero-size frames to 1 px,
+        // and validation must still refuse a course built without it.
+        c.scenes[0].slides[0].objects[0].frame = serde_json::from_value(frame.clone()).unwrap();
         assert!(
             !errors(&c).is_empty(),
             "Object with hostile frame {frame} should fail validation"
@@ -374,4 +377,31 @@ fn empty_scene_is_rejected_or_removed() {
         "Empty scene should emit a validation warning; got: {:?}",
         c_empty_scene.validate()
     );
+}
+
+#[test]
+fn loading_a_course_gives_zero_size_visual_objects_one_pixel() {
+    let course = course_from(json!({
+        "schema_version": 1,
+        "id": "bh-b-course",
+        "title": "Zero frame",
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "objects": [{
+                    "id": "t1",
+                    "name": "Text 1",
+                    "kind": { "type": "text", "text": "Hi" },
+                    "frame": { "x": 10, "y": 10, "w": 100, "h": 0 }
+                }]
+            }]
+        }]
+    }));
+    let (object, _) = course.scenes[0].slides[0].object("t1").unwrap();
+    assert!((object.frame.h - 1.0).abs() < f32::EPSILON);
+    assert!((object.frame.w - 100.0).abs() < f32::EPSILON);
+    assert!(errors(&course).is_empty(), "{:?}", errors(&course));
 }
