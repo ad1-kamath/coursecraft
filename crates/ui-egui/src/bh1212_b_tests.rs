@@ -51,7 +51,6 @@ fn frames(h: &mut TestHarness, n: usize) {
 }
 
 #[test]
-#[ignore = "BH-B1: ribbon formatting during inline edit wipes pending-caret bold runs"]
 fn inline_edit_pending_caret_bold_survives_ribbon_alignment_click() {
     let mut h = TestHarness::new_with_size(single_text_course("Hello"), SIZE);
     frames(&mut h, 2);

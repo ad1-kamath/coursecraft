@@ -1496,6 +1496,26 @@ pub(crate) fn apply_inline_edit_style_shortcut(
             text_params["row"] = serde_json::json!(row);
             text_params["column"] = serde_json::json!(col);
         }
+        // Carry the live runs/paragraphs like `commit_inline_edit` does, or
+        // this flush rebuilds runs from the stored text and drops
+        // pending-caret formatting (BH-B1). The live edit in the editor is
+        // current; the `edit` snapshot predates this frame's typing.
+        if !edit.is_button
+            && let Some(live) = editor.ui.inline_edit.as_ref().filter(|live| {
+                live.slide == edit.slide
+                    && live.object == edit.object
+                    && live.cell == edit.cell
+                    && live.buffer == buffer
+            })
+        {
+            let live_plain: String = live.live_runs.iter().map(|r| r.text.as_str()).collect();
+            if !live.live_runs.is_empty() && live_plain == buffer {
+                text_params["runs"] =
+                    serde_json::to_value(&live.live_runs).unwrap_or_default();
+                text_params["paragraphs"] =
+                    serde_json::to_value(&live.live_paragraphs).unwrap_or_default();
+            }
+        }
         if editor
             .run_batch(&[
                 ("text.set".to_owned(), text_params),
