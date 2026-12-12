@@ -104,7 +104,6 @@ fn adding_state_to_gradient_shape_destroys_gradient_and_breaks_normal_inheritanc
 }
 
 #[test]
-#[ignore = "BH-A2: flushing States panel Text edit drops run formatting"]
 fn states_panel_text_flush_drops_run_formatting() {
     let mut course = gradient_shape_course();
     course.scenes[0].slides[0].objects[0]

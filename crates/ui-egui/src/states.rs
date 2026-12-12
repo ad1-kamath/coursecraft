@@ -402,8 +402,11 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 Some(buf.text_override.clone())
             };
             if new_text != state_plain_text(&updated) {
+                let restyled = new_text
+                    .as_deref()
+                    .and_then(|t| restyled_state_runs(&updated, &obj.kind, t));
                 updated.text = new_text;
-                updated.runs = None;
+                updated.runs = restyled;
                 changed = true;
             }
         }
