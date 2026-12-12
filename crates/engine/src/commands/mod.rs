@@ -1741,7 +1741,7 @@ static REGISTRY: &[Command] = &[
         label: "Delete object",
         menu: "Edit/Delete",
         shortcut: Some("Delete"),
-        params: r#"{"slide": id, "object": id}"#,
+        params: r#"{"slide": id, "object": id} | {"slide": id, "objects": [id]}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,
