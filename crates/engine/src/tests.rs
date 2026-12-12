@@ -19756,3 +19756,200 @@ fn m90_t3_batch_mid_batch_course_validate_sees_mutated_slide() {
     let expected_after_noop = s.course.validate();
     assert_eq!(s.validation_issues(), expected_after_noop.as_slice());
 }
+
+#[test]
+fn m90c_s1_preview_slide_commands_returns_mutated_slide_without_touching_session() {
+    let mut s = Session::blank("Preview");
+    let slide1 = s.course.slides().next().expect("slide1").id.clone();
+    let txt_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide1,
+            "kind": { "type": "text", "text": "Hello" },
+            "frame": { "x": 100.0, "y": 120.0, "w": 240.0, "h": 80.0 },
+        }),
+    )["id"]
+        .as_str()
+        .expect("txt id")
+        .to_owned();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide1,
+            "kind": { "type": "text", "text": "Extra" },
+            "frame": { "x": 10.0, "y": 10.0, "w": 80.0, "h": 40.0 },
+        }),
+    );
+    ok(&mut s, "edit.undo", json!({}));
+
+    let course_before = s.course.clone();
+    let rev_before = s.revision;
+    let undo_before = s.undo_len();
+    let redo_before = s.can_redo();
+    assert!(redo_before);
+
+    crate::test_counts::reset();
+    let preview = s
+        .preview_slide_commands(
+            &slide1,
+            &[
+                (
+                    "text.style_range",
+                    json!({
+                        "slide": slide1,
+                        "object": txt_id,
+                        "start": 0,
+                        "end": 5,
+                        "size": 42.0,
+                    }),
+                ),
+                (
+                    "object.set_frame",
+                    json!({
+                        "slide": slide1,
+                        "object": txt_id,
+                        "frame": { "x": 220.0, "y": 180.0, "w": 300.0, "h": 90.0 },
+                    }),
+                ),
+            ],
+        )
+        .expect("preview should succeed");
+
+    assert_eq!(crate::test_counts::full_course_clones(), 0);
+    assert_eq!(s.course, course_before);
+    assert_eq!(s.revision, rev_before);
+    assert_eq!(s.undo_len(), undo_before);
+    assert_eq!(s.can_redo(), redo_before);
+
+    let (obj, _) = preview.object(&txt_id).expect("previewed txt");
+    assert!((obj.frame.x - 220.0).abs() < 1e-4);
+    assert!((obj.frame.w - 300.0).abs() < 1e-4);
+    if let ObjectKind::Text { runs, .. } = &obj.kind {
+        assert_eq!(runs[0].size, Some(42.0));
+    } else {
+        panic!("expected text object");
+    }
+}
+
+#[test]
+fn m90c_s1_preview_slide_commands_rejects_invalid_and_non_single_slide_cleanly() {
+    let mut s = Session::blank("Reject");
+    let slide1 = s.course.slides().next().expect("slide1").id.clone();
+    let slide2 = ok(&mut s, "slide.add", json!({ "title": "Two" }))["id"]
+        .as_str()
+        .expect("slide2 id")
+        .to_owned();
+    let shp_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide1,
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+            "frame": { "x": 40.0, "y": 50.0, "w": 120.0, "h": 80.0 },
+        }),
+    )["id"]
+        .as_str()
+        .expect("shp id")
+        .to_owned();
+    let before_json = serde_json::to_vec(&s.course).expect("serialize");
+
+    assert!(s.preview_slide_commands(&slide1, &[]).is_none());
+    assert!(
+        s.preview_slide_commands(&slide1, &[("no.such.command", json!({ "slide": slide1 }))])
+            .is_none()
+    );
+    assert!(
+        s.preview_slide_commands(
+            &slide1,
+            &[(
+                "course.set_slide_size",
+                json!({ "slide": slide1, "width": 1280.0, "height": 720.0 }),
+            )],
+        )
+        .is_none()
+    );
+    assert!(
+        s.preview_slide_commands(
+            &slide1,
+            &[(
+                "object.set_frame",
+                json!({
+                    "slide": slide2,
+                    "object": shp_id,
+                    "frame": { "x": 99.0, "y": 50.0, "w": 120.0, "h": 80.0 },
+                }),
+            )],
+        )
+        .is_none()
+    );
+    assert!(
+        s.preview_slide_commands(
+            &slide1,
+            &[
+                (
+                    "object.set_frame",
+                    json!({
+                        "slide": slide1,
+                        "object": shp_id,
+                        "frame": { "x": 150.0, "y": 50.0, "w": 120.0, "h": 80.0 },
+                    }),
+                ),
+                (
+                    "object.set_frame",
+                    json!({
+                        "slide": slide1,
+                        "object": "missing-obj",
+                        "frame": { "x": 10.0, "y": 50.0, "w": 120.0, "h": 80.0 },
+                    }),
+                ),
+            ],
+        )
+        .is_none()
+    );
+
+    let after_json = serde_json::to_vec(&s.course).expect("serialize");
+    assert_eq!(before_json, after_json);
+}
+
+#[test]
+fn m90c_s1_preview_slide_commands_works_on_master_slide() {
+    let mut s = Session::blank("MasterPreview");
+    let master_id = ok(&mut s, "master.add", json!({}))["id"]
+        .as_str()
+        .expect("master id")
+        .to_owned();
+    let shp_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": master_id,
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+            "frame": { "x": 20.0, "y": 30.0, "w": 100.0, "h": 60.0 },
+        }),
+    )["id"]
+        .as_str()
+        .expect("master shp id")
+        .to_owned();
+    let masters_before = s.course.masters.clone();
+
+    let preview = s
+        .preview_slide_commands(
+            &master_id,
+            &[(
+                "object.set_frame",
+                json!({
+                    "slide": master_id,
+                    "object": shp_id,
+                    "frame": { "x": 250.0, "y": 140.0, "w": 100.0, "h": 60.0 },
+                }),
+            )],
+        )
+        .expect("master preview should succeed");
+
+    assert_eq!(s.course.masters, masters_before);
+    let (obj, _) = preview.object(&shp_id).expect("previewed master object");
+    assert!((obj.frame.x - 250.0).abs() < 1e-4);
+    assert!((obj.frame.y - 140.0).abs() < 1e-4);
+}

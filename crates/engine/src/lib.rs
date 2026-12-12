@@ -1044,6 +1044,60 @@ impl Session {
     pub fn history_truncated(&self) -> bool {
         self.history_truncated
     }
+
+    /// Run `SingleSlide` commands against a single slide for live preview, then
+    /// immediately restore the original slide so `course`, `revision`, and undo
+    /// history remain untouched.
+    pub fn preview_slide_commands(
+        &mut self,
+        slide_id: &str,
+        commands: &[(&str, Json)],
+    ) -> Option<Slide> {
+        if commands.is_empty() {
+            return None;
+        }
+        let loc = SlideLoc::find_editable(&self.course, slide_id)?;
+        let mut resolved = Vec::with_capacity(commands.len());
+        for (id, params) in commands {
+            let cmd = registry().iter().find(|c| c.id == *id)?;
+            if !cmd.mutates
+                || cmd.scope() != UndoScope::SingleSlide
+                || params.get("slide").and_then(Json::as_str) != Some(slide_id)
+            {
+                return None;
+            }
+            resolved.push((cmd, params));
+        }
+        let before_slide = slide_at(&self.course, loc)?.clone();
+        let saved_valid = self.valid_at_revision;
+        self.skip_undo = false;
+        self.validated_in_cmd = false;
+        self.active_single_slide = Some(loc);
+        let mut ok = true;
+        for (cmd, params) in resolved {
+            if (cmd.run)(self, params).is_err() {
+                ok = false;
+                break;
+            }
+        }
+        self.active_single_slide = None;
+        self.skip_undo = false;
+        self.validated_in_cmd = false;
+        if saved_valid.is_some() {
+            self.valid_at_revision = saved_valid;
+        }
+        if ok {
+            if let Some(slide) = slide_at_mut(&mut self.course, loc) {
+                connectors::reroute_connectors_in_slide(slide);
+            }
+            return slide_at_mut(&mut self.course, loc)
+                .map(|slot| std::mem::replace(slot, before_slide));
+        }
+        if let Some(slot) = slide_at_mut(&mut self.course, loc) {
+            *slot = before_slide;
+        }
+        None
+    }
 }
 
 #[cfg(test)]

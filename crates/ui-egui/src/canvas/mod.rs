@@ -544,11 +544,27 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         // double click. Text fields and other modals keep their own Enter.
         enter_edits_selection(editor, ui);
 
-        let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        editor.sync_drag_preview(ui.ctx());
+        let drag_preview_seq = editor
+            .ui
+            .drag_preview
+            .seq_for(editor.session.revision, &editor.selection.slide);
+        let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
+        editor
+            .ui
+            .drag_preview
+            .note_canvas_pass(pass, drag_preview_seq.is_some());
+        let scroll_to_object = editor.ui.scroll_to_object.take();
+        let Some(course_slide) = editor.session.course.slide(&editor.selection.slide) else {
             return;
         };
+        let slide = editor
+            .ui
+            .drag_preview
+            .slide_for(editor.session.revision, &editor.selection.slide)
+            .unwrap_or(course_slide);
 
-        if let Some(target_id) = editor.ui.scroll_to_object.take()
+        if let Some(target_id) = scroll_to_object
             && let Some((obj, _)) = slide.object(&target_id)
         {
             let obj_rect = t.to_screen_rect(Rect::from_min_size(
@@ -591,7 +607,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     is_extra: edit.extra_id.is_some(),
                 });
         let media_fp = canvas_media_fingerprint(&editor.media);
-        let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
         editor
             .ui
             .hover_preview
@@ -622,6 +637,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             inline_edit_target,
             media_fp,
             hover_preview_key.as_ref(),
+            drag_preview_seq,
         ) {
             hit
         } else {
@@ -729,6 +745,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     }),
                 media_fp,
                 hover_preview_key,
+                drag_preview_seq,
                 std::sync::Arc::clone(&arc_items),
             );
             arc_items
@@ -751,6 +768,12 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             let had_drag = editor.ui.canvas_drag.is_some();
             let had_edit = editor.ui.inline_edit.is_some();
             let had_crop = crop_cancelled || editor.ui.crop_edit.is_some();
+            let had_drag_preview = editor.ui.drag_preview.is_active()
+                || crate::drag_preview::cancelled_this_pass(ui.ctx(), pass);
+            if editor.ui.drag_preview.is_active() {
+                crate::drag_preview::cancel_active_drag(ui.ctx());
+                editor.ui.drag_preview.clear();
+            }
             editor.ui.placement_tool = None;
             editor.ui.placement_drag = None;
             editor.ui.draw = None;
@@ -770,6 +793,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 && !had_drag
                 && !had_edit
                 && !had_crop
+                && !had_drag_preview
                 && !other_modal
                 && !ui.ctx().egui_wants_keyboard_input()
                 && !ui.memory(|m| m.focused().is_some())
@@ -999,9 +1023,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         );
         let theme = paint_ov.theme.or(Some(&editor.session.course.theme));
         let slide_bg = editor
-            .session
-            .course
-            .slide(&editor.selection.slide)
+            .ui
+            .drag_preview
+            .slide_for(editor.session.revision, &editor.selection.slide)
+            .or_else(|| editor.session.course.slide(&editor.selection.slide))
             .map(|s| {
                 coursecraft_render::slide_background_with_override(
                     &editor.session.course,
@@ -1022,9 +1047,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         // playhead 0 when paused, every object stays at rest for editing.
         let animated = if time_view {
             editor
-                .session
-                .course
-                .slide(&editor.selection.slide)
+                .ui
+                .drag_preview
+                .slide_for(editor.session.revision, &editor.selection.slide)
+                .or_else(|| editor.session.course.slide(&editor.selection.slide))
                 .map(|slide| {
                     let effective_master = paint_ov.master.unwrap_or(slide.master.as_deref());
                     let master_hidden = slide.hide_master_graphics
@@ -1161,7 +1187,12 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             draw_snap_guides(editor, &painter, &t, view_items, ui);
         }
         crate::rulers::show(editor, ui, &painter, &t, canvas_rect);
-        if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
+        if let Some(slide) = editor
+            .ui
+            .drag_preview
+            .slide_for(editor.session.revision, &editor.selection.slide)
+            .or_else(|| editor.session.course.slide(&editor.selection.slide))
+        {
             let base_hidden = editor.selection.layer.is_some()
                 && editor.session.course.editor.base_slide_view
                     == coursecraft_course::BaseSlideView::Hide;

@@ -85,6 +85,7 @@ pub use ui_state::{
 #[allow(unused_imports)]
 pub(crate) use ui_state::{CanvasComposeCache, InlineEditTargetRef, NudgeBurst};
 pub mod bullets_dialog;
+pub(crate) mod drag_preview;
 pub mod font_picker;
 pub mod format_painter;
 pub mod history;
@@ -943,6 +944,13 @@ impl Editor {
         self.ui.prefs.preview_choices_on_hover = enabled;
         self.ui.hover_preview.set_enabled(enabled);
         self.ui.anim_preview.set_hover_enabled(enabled);
+    }
+
+    /// Synchronize live drag preview state with the current egui pass.
+    pub(crate) fn sync_drag_preview(&mut self, ctx: &egui::Context) {
+        self.ui
+            .drag_preview
+            .sync(ctx, &mut self.session, &self.selection.slide);
     }
 
     /// Set whether the Scenes panel draws slide-flow arrows (a saved view preference).
@@ -4054,6 +4062,7 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// Nothing else in the crate calls `execute`.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
+        self.ui.drag_preview.clear();
         #[cfg(test)]
         let before_for_log = std::env::var("CC_FAILED_LOG")
             .ok()
@@ -4100,6 +4109,7 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// On success, selects the last created item if any.
     pub fn run_batch(&mut self, steps: &[(String, Json)]) -> Option<Vec<Json>> {
+        self.ui.drag_preview.clear();
         let rev_before = self.session.revision;
         let slide_before = self.selection.slide.clone();
         match self.session.execute_batch(steps) {
@@ -4959,6 +4969,7 @@ impl Editor {
                 .show(ui, |ui| self.canvas_body(ui));
         }
         self.ui.hover_preview.end_pass(ui.ctx());
+        self.sync_drag_preview(ui.ctx());
 
         // Insert menu's shape gallery (search needs a real text field).
         shape_gallery::show_shape_gallery_window(self, ui.ctx());

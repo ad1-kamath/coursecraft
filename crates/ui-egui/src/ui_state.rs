@@ -279,6 +279,7 @@ struct CanvasComposeKey {
     inline_edit_target: Option<InlineEditTargetKey>,
     media_fingerprint: (usize, u64),
     hover_preview_key: Option<hover_preview::HoverPreviewKey>,
+    drag_preview_seq: Option<u64>,
 }
 
 impl CanvasComposeCache {
@@ -301,6 +302,7 @@ impl CanvasComposeCache {
         inline_edit_target: Option<InlineEditTargetRef<'_>>,
         media_fingerprint: (usize, u64),
         hover_preview_key: Option<&hover_preview::HoverPreviewKey>,
+        drag_preview_seq: Option<u64>,
     ) -> Option<std::sync::Arc<[coursecraft_render::DrawItem]>> {
         let key = self.key.as_ref()?;
         let matches = key.revision == revision
@@ -321,7 +323,8 @@ impl CanvasComposeCache {
                 .map(InlineEditTargetKey::as_ref)
                 == inline_edit_target
             && key.media_fingerprint == media_fingerprint
-            && key.hover_preview_key.as_ref() == hover_preview_key;
+            && key.hover_preview_key.as_ref() == hover_preview_key
+            && key.drag_preview_seq == drag_preview_seq;
         matches.then(|| std::sync::Arc::clone(&self.items))
     }
 
@@ -339,6 +342,7 @@ impl CanvasComposeCache {
         inline_edit_target: Option<InlineEditTargetRef<'_>>,
         media_fingerprint: (usize, u64),
         hover_preview_key: Option<hover_preview::HoverPreviewKey>,
+        drag_preview_seq: Option<u64>,
         items: std::sync::Arc<[coursecraft_render::DrawItem]>,
     ) {
         self.key = Some(CanvasComposeKey {
@@ -353,6 +357,7 @@ impl CanvasComposeCache {
             inline_edit_target: inline_edit_target.map(InlineEditTargetKey::from_ref),
             media_fingerprint,
             hover_preview_key,
+            drag_preview_seq,
         });
         self.items = items;
     }
@@ -949,6 +954,8 @@ pub struct UiState {
     pub editing_state: Option<StateEditSession>,
     /// Live hover preview state for Themes, Theme fonts, Text styles, and Slide layouts.
     pub(crate) hover_preview: hover_preview::HoverPreviewState,
+    /// Live drag preview state for property `DragValue` and `Slider` controls.
+    pub(crate) drag_preview: crate::drag_preview::DragPreviewState,
     pub inline_edit: Option<canvas::InlineEdit>,
     /// Latest live fitted slide-space rect for an active point-text inline edit.
     pub(crate) inline_edit_live_rect: Option<egui::Rect>,
@@ -1024,6 +1031,7 @@ impl Default for UiState {
             crop_edit: None,
             editing_state: None,
             hover_preview: hover_preview::HoverPreviewState::default(),
+            drag_preview: crate::drag_preview::DragPreviewState::default(),
             inline_edit: None,
             inline_edit_live_rect: None,
             inline_edit_measured_size: None,
@@ -1056,6 +1064,7 @@ impl UiState {
         self.crop_edit = None;
         self.editing_state = None;
         self.hover_preview.clear();
+        self.drag_preview.clear();
         self.inline_edit = None;
         self.inline_edit_live_rect = None;
         self.inline_edit_measured_size = None;
