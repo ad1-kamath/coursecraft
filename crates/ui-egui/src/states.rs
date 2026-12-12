@@ -1813,7 +1813,7 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                 ui.horizontal(|ui| {
                     ui.label(crate::tl!("Scale"));
                     let percent = state.scale.unwrap_or(1.0) * 100.0;
-                    let (resp, committed) = crate::grid_panel::committed_drag(
+                    let (resp, committed) = crate::drag_preview::live_committed_drag(
                         ui,
                         ui.scope_id().with(("state_tab_scale", &active_name)),
                         percent,
@@ -1826,23 +1826,27 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                             .max_decimals(0)
                             .suffix(" %")
                         },
+                        &slide.id,
+                        |percent| {
+                            (
+                                "object.patch_state",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "name": state.name,
+                                    "patch": { "scale": (percent / 100.0).clamp(
+                                        coursecraft_course::MIN_STATE_SCALE,
+                                        coursecraft_course::MAX_STATE_SCALE,
+                                    ) },
+                                }),
+                            )
+                        },
                     );
                     resp.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::Role::SpinButton, true, crate::tl!("Scale"))
                     });
-                    if let Some(percent) = committed {
-                        actions.push((
-                            "object.patch_state",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": obj.id,
-                                "name": state.name,
-                                "patch": { "scale": (percent / 100.0).clamp(
-                                    coursecraft_course::MIN_STATE_SCALE,
-                                    coursecraft_course::MAX_STATE_SCALE,
-                                ) },
-                            }),
-                        ));
+                    if let Some((_, cmd)) = committed {
+                        actions.push(cmd);
                     }
                     if crate::quiet_button(
                         ui,

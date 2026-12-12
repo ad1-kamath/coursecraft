@@ -322,7 +322,11 @@ pub(super) fn show_input_controls(
                 });
             });
         }
-        ObjectKind::Dial { .. } => {
+        ObjectKind::Dial {
+            start_angle,
+            end_angle,
+            ..
+        } => {
             show_number_range(ui, props, kind, slide_id, object_id, &mut action_to_run);
             inspector_row(ui, "Start angle", |ui| {
                 let r = ui.add(
@@ -331,8 +335,35 @@ pub(super) fn show_input_controls(
                         .range(-360.0..=360.0)
                         .suffix("°"),
                 );
-                if crate::grid_panel::drag_committed(ui, &r) {
-                    commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
+                let valid = props.input_start_angle.is_finite();
+                match crate::drag_preview::track_drag_value(
+                    ui,
+                    &r,
+                    &mut props.input_start_angle,
+                    *start_angle,
+                ) {
+                    crate::drag_preview::DragPhase::Preview if valid => {
+                        crate::drag_preview::submit_preview(
+                            ui.ctx(),
+                            r.id,
+                            slide_id,
+                            vec![(
+                                "object.set_input",
+                                serde_json::json!({
+                                    "slide": slide_id,
+                                    "object": object_id,
+                                    "patch": input_patch(kind, props),
+                                }),
+                            )],
+                        );
+                    }
+                    crate::drag_preview::DragPhase::Preview => {
+                        crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                    }
+                    crate::drag_preview::DragPhase::Commit if valid => {
+                        commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
+                    }
+                    _ => {}
                 }
             });
             inspector_row(ui, "End angle", |ui| {
@@ -342,8 +373,35 @@ pub(super) fn show_input_controls(
                         .range(-360.0..=360.0)
                         .suffix("°"),
                 );
-                if crate::grid_panel::drag_committed(ui, &r) {
-                    commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
+                let valid = props.input_end_angle.is_finite();
+                match crate::drag_preview::track_drag_value(
+                    ui,
+                    &r,
+                    &mut props.input_end_angle,
+                    *end_angle,
+                ) {
+                    crate::drag_preview::DragPhase::Preview if valid => {
+                        crate::drag_preview::submit_preview(
+                            ui.ctx(),
+                            r.id,
+                            slide_id,
+                            vec![(
+                                "object.set_input",
+                                serde_json::json!({
+                                    "slide": slide_id,
+                                    "object": object_id,
+                                    "patch": input_patch(kind, props),
+                                }),
+                            )],
+                        );
+                    }
+                    crate::drag_preview::DragPhase::Preview => {
+                        crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                    }
+                    crate::drag_preview::DragPhase::Commit if valid => {
+                        commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
+                    }
+                    _ => {}
                 }
             });
         }
@@ -518,6 +576,14 @@ pub(super) fn show_timer_controls(
         )
     };
     inspector_row(ui, "Duration", |ui| {
+        let orig_dur = match course
+            .slide(slide_id)
+            .and_then(|s| s.object(object_id))
+            .map(|(o, _)| &o.kind)
+        {
+            Some(ObjectKind::Timer { duration_ms, .. }) => *duration_ms,
+            _ => props.timer_duration_ms,
+        };
         let r = super::duration_ms_drag(
             ui,
             &mut props.timer_duration_ms,
@@ -525,9 +591,15 @@ pub(super) fn show_timer_controls(
             0.1,
         );
         props.timer_duration_rect = Some(r.rect);
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.drag_stopped() || r.lost_focus() || enter {
-            action_to_run = Some(commit(props));
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.timer_duration_ms, orig_dur)
+        {
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
+            }
+            crate::drag_preview::DragPhase::Commit => {
+                action_to_run = Some(commit(props));
+            }
+            _ => {}
         }
     });
     inspector_row(ui, "Format", |ui| {
@@ -663,10 +735,18 @@ pub(super) fn show_timer_controls(
             _ => props.text_size,
         };
         let r = unit.drag_px(ui, &mut props.text_size, 1.0, 1.0..=400.0, false);
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (r.drag_stopped() || r.lost_focus() || enter) && !unit.same(props.text_size, size_before)
-        {
-            action_to_run = Some(commit(props));
+        let valid = props.text_size.is_finite() && !unit.same(props.text_size, size_before);
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.text_size, size_before) {
+            crate::drag_preview::DragPhase::Preview if valid => {
+                crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
+            }
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if valid => {
+                action_to_run = Some(commit(props));
+            }
+            _ => {}
         }
     });
     let (cr, valid_color) =
@@ -805,17 +885,37 @@ pub(super) fn show_meter_controls(
         props.input_variable = name;
     }
     inspector_row(ui, "Min", |ui| {
+        let orig = props.input_min;
         let r = ui.add(DragValue::new(&mut props.input_min).speed(1.0));
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.drag_stopped() || r.lost_focus() || enter {
-            action_to_run = Some(commit(props));
+        let valid = props.input_min.is_finite();
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_min, orig) {
+            crate::drag_preview::DragPhase::Preview if valid => {
+                crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
+            }
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if valid => {
+                action_to_run = Some(commit(props));
+            }
+            _ => {}
         }
     });
     inspector_row(ui, "Max", |ui| {
+        let orig = props.input_max;
         let r = ui.add(DragValue::new(&mut props.input_max).speed(1.0));
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.drag_stopped() || r.lost_focus() || enter {
-            action_to_run = Some(commit(props));
+        let valid = props.input_max.is_finite();
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_max, orig) {
+            crate::drag_preview::DragPhase::Preview if valid => {
+                crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
+            }
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if valid => {
+                action_to_run = Some(commit(props));
+            }
+            _ => {}
         }
     });
     inspector_row(ui, "Style", |ui| {
@@ -867,6 +967,7 @@ pub(super) fn show_scroll_panel_controls(
             0.0,
             coursecraft_course::MAX_SCROLL_CONTENT_HEIGHT,
         );
+        let orig = props.scroll_content_height;
         let r = ui.add(
             DragValue::new(&mut props.scroll_content_height)
                 .speed(1.0)
@@ -874,15 +975,31 @@ pub(super) fn show_scroll_panel_controls(
                 .suffix(" px"),
         );
         props.scroll_content_height_rect = Some(r.rect);
-        if crate::grid_panel::drag_committed(ui, &r) {
-            actions.push((
-                "object.set_scroll_panel",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "patch": { "content_height": props.scroll_content_height },
-                }),
-            ));
+        let mut h_val = props.scroll_content_height;
+        let valid = h_val.is_finite();
+        let mut commit_cmd = None;
+        crate::drag_preview::handle_drag(
+            ui,
+            &r,
+            &mut h_val,
+            orig,
+            valid,
+            slide_id,
+            |content_height| {
+                (
+                    "object.set_scroll_panel",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "patch": { "content_height": content_height },
+                    }),
+                )
+            },
+            &mut commit_cmd,
+        );
+        props.scroll_content_height = h_val;
+        if let Some(cmd) = commit_cmd {
+            actions.push(cmd);
         }
     });
     inspector_row(ui, "Scrollbar", |ui| {
@@ -979,26 +1096,84 @@ fn show_number_range(
     object_id: &str,
     action_to_run: &mut Option<(&'static str, Json)>,
 ) {
+    let preview_cmd = |props: &PropertiesState| {
+        (
+            "object.set_input",
+            serde_json::json!({
+                "slide": slide_id,
+                "object": object_id,
+                "patch": input_patch(kind, props),
+            }),
+        )
+    };
     inspector_row(ui, "Min", |ui| {
+        let orig = props.input_min;
         let r = ui.add(DragValue::new(&mut props.input_min).speed(0.1));
-        if crate::grid_panel::drag_committed(ui, &r) {
-            commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+        let valid = props.input_min.is_finite();
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_min, orig) {
+            crate::drag_preview::DragPhase::Preview if valid => {
+                crate::drag_preview::submit_preview(
+                    ui.ctx(),
+                    r.id,
+                    slide_id,
+                    vec![preview_cmd(props)],
+                );
+            }
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if valid => {
+                commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+            }
+            _ => {}
         }
     });
     inspector_row(ui, "Max", |ui| {
+        let orig = props.input_max;
         let r = ui.add(DragValue::new(&mut props.input_max).speed(0.1));
-        if crate::grid_panel::drag_committed(ui, &r) {
-            commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+        let valid = props.input_max.is_finite();
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_max, orig) {
+            crate::drag_preview::DragPhase::Preview if valid => {
+                crate::drag_preview::submit_preview(
+                    ui.ctx(),
+                    r.id,
+                    slide_id,
+                    vec![preview_cmd(props)],
+                );
+            }
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if valid => {
+                commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+            }
+            _ => {}
         }
     });
     inspector_row(ui, "Step", |ui| {
+        let orig = props.input_step;
         let r = ui.add(
             DragValue::new(&mut props.input_step)
                 .speed(0.1)
                 .range(0.0..=1_000_000.0),
         );
-        if crate::grid_panel::drag_committed(ui, &r) {
-            commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+        let valid = props.input_step.is_finite();
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_step, orig) {
+            crate::drag_preview::DragPhase::Preview if valid => {
+                crate::drag_preview::submit_preview(
+                    ui.ctx(),
+                    r.id,
+                    slide_id,
+                    vec![preview_cmd(props)],
+                );
+            }
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if valid => {
+                commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+            }
+            _ => {}
         }
     });
 }

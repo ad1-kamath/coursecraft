@@ -177,16 +177,28 @@ pub(crate) fn rows(
     for (label, key, value, lo, hi, unit) in numbers {
         inspector_row(ui, tl!(label), |ui| {
             let id = egui::Id::unique((command, "effect_3d", object, key));
-            if let Some(entered) = crate::grid_panel::committed_number(ui, id, value, lo..=hi, unit)
-            {
-                let mut next = now.clone();
-                match key {
-                    "rot_x" => next.rot_x = entered,
-                    "rot_y" => next.rot_y = entered,
-                    "perspective" => next.perspective = entered,
-                    _ => next.depth = entered,
-                }
-                push(&next, actions);
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                id,
+                value,
+                lo..=hi,
+                unit,
+                slide,
+                |entered| {
+                    let mut next = now.clone();
+                    match key {
+                        "rot_x" => next.rot_x = entered,
+                        "rot_y" => next.rot_y = entered,
+                        "perspective" => next.perspective = entered,
+                        _ => next.depth = entered,
+                    }
+                    (
+                        command,
+                        json!({ "slide": slide, "object": object, "effect_3d": to_json(&next) }),
+                    )
+                },
+            ) {
+                actions.push(cmd);
             }
         });
     }
@@ -229,24 +241,31 @@ pub(crate) fn rows(
         ] {
             inspector_row(ui, tl!(label), |ui| {
                 let id = egui::Id::unique((command, "effect_3d_bevel", object, key));
-                if let Some(entered) = crate::grid_panel::committed_number(
+                if let Some(cmd) = crate::drag_preview::live_committed_number(
                     ui,
                     id,
                     value,
                     0.0..=coursecraft_course::MAX_BEVEL_SIZE,
                     " px",
+                    slide,
+                    |entered| {
+                        let mut b = bevel;
+                        if key == "width" {
+                            b.width = entered;
+                        } else {
+                            b.height = entered;
+                        }
+                        let next = Effect3d {
+                            bevel: Some(b),
+                            ..now.clone()
+                        };
+                        (
+                            command,
+                            json!({ "slide": slide, "object": object, "effect_3d": to_json(&next) }),
+                        )
+                    },
                 ) {
-                    let mut b = bevel;
-                    if key == "width" {
-                        b.width = entered;
-                    } else {
-                        b.height = entered;
-                    }
-                    let next = Effect3d {
-                        bevel: Some(b),
-                        ..now.clone()
-                    };
-                    push(&next, actions);
+                    actions.push(cmd);
                 }
             });
         }

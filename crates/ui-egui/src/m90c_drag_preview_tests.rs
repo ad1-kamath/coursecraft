@@ -823,3 +823,362 @@ fn m90c_s2_drag_back_to_original_clears_stale_preview() {
 
     release_drag(&mut h, pos2(cur_x, field.y));
 }
+
+fn drawn_item(h: &TestHarness, obj_id: &str) -> coursecraft_render::DrawItem {
+    h.editor
+        .ui
+        .canvas_compose_cache
+        .items()
+        .iter()
+        .find(|item| matches!(&item.hit, Hit::Object(id) if id == obj_id))
+        .cloned()
+        .expect("drawn item in canvas_compose_cache")
+}
+
+fn add_image_and_select(h: &mut TestHarness) -> String {
+    h.editor.media.push(
+        "assets/photo.png".to_owned(),
+        std::sync::Arc::from([0_u8; 4]),
+    );
+    let slide_id = h.editor.selection.slide.clone();
+    let res = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "kind": {
+                    "type": "image",
+                    "src": "assets/photo.png",
+                    "alt": "Photo"
+                },
+                "frame": { "x": 100.0, "y": 100.0, "w": 240.0, "h": 160.0 }
+            }),
+        )
+        .expect("add image object");
+    let obj_id = res["id"].as_str().expect("object id").to_owned();
+    h.editor.selection.object = Some(obj_id.clone());
+    h.idle_frame();
+    h.idle_frame();
+    obj_id
+}
+
+#[test]
+fn m90c_s3_frame_xywh_drag_previews_live_commits_once_and_escape_restores() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
+    let _ = field_pos_in_inspector(&mut h, "Position");
+    let field = h
+        .editor
+        .ui
+        .properties
+        .frame_x_rect
+        .expect("frame_x_rect")
+        .center();
+
+    let x_before = drawn_item(&h, &obj_id).rect.min.x;
+    assert!((x_before - 120.0).abs() < 1e-3);
+    let undo_before = h.editor.session.undo_len();
+
+    let end_pos = begin_drag_without_release(&mut h, field, 30.0, 6);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let x_mid = drawn_item(&h, &obj_id).rect.min.x;
+    assert!(
+        x_mid > x_before + 1.0,
+        "Frame X drag must shift DrawItem.rect.min.x before release: before={x_before}, mid={x_mid}"
+    );
+
+    release_drag(&mut h, end_pos);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+    let x_committed = drawn_item(&h, &obj_id).rect.min.x;
+    assert!((x_committed - x_mid).abs() < 1.5);
+
+    // Second drag + Escape must restore and add 0 undo steps.
+    let undo_after_commit = h.editor.session.undo_len();
+    let esc_end = begin_drag_without_release(&mut h, field, 25.0, 5);
+    assert!(drawn_item(&h, &obj_id).rect.min.x > x_committed + 1.0);
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, esc_end);
+    assert_eq!(h.editor.session.undo_len(), undo_after_commit);
+    assert!((drawn_item(&h, &obj_id).rect.min.x - x_committed).abs() < 1e-3);
+}
+
+#[test]
+fn m90c_s3_rotation_and_opacity_drag_previews_live_commits_once_and_escape_restores() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
+
+    // Opacity slider drag -> live preview -> commit once -> Escape restores.
+    let _ = field_pos_in_inspector(&mut h, "Opacity");
+    let op_rect = h.editor.ui.properties.opacity_rect.expect("opacity_rect");
+    let op_start = pos2(op_rect.min.x + 24.0, op_rect.center().y);
+    let undo_before_op = h.editor.session.undo_len();
+
+    let end_op = begin_drag_without_release(&mut h, op_start, 20.0, 6);
+    assert!(
+        h.editor.ui.drag_preview.is_active(),
+        "Opacity drag_preview not active; op_rect={op_rect:?}, panel={:?}",
+        h.right_panel_rect()
+    );
+    assert_eq!(h.editor.session.undo_len(), undo_before_op);
+    let op_mid = drawn_item(&h, &obj_id).opacity;
+    assert!(
+        op_mid < 0.99,
+        "Opacity drag must reduce DrawItem.opacity before release, got {op_mid}"
+    );
+
+    release_drag(&mut h, end_op);
+    assert_eq!(h.editor.session.undo_len(), undo_before_op + 1);
+    let op_committed = drawn_item(&h, &obj_id).opacity;
+
+    let esc_op = begin_drag_without_release(&mut h, end_op, 15.0, 5);
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, esc_op);
+    assert_eq!(h.editor.session.undo_len(), undo_before_op + 1);
+    assert!((drawn_item(&h, &obj_id).opacity - op_committed).abs() < 1e-3);
+
+    let _ = field_pos_in_inspector(&mut h, "Rotation");
+    let rot_field = h
+        .editor
+        .ui
+        .properties
+        .rotation_rect
+        .expect("rotation_rect")
+        .center();
+
+    let undo_before = h.editor.session.undo_len();
+    let end_rot = begin_drag_without_release(&mut h, rot_field, 30.0, 6);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let rot_mid = drawn_item(&h, &obj_id).rotation;
+    assert!(
+        rot_mid > 1.0,
+        "Rotation drag must update DrawItem.rotation before release, got {rot_mid}"
+    );
+
+    release_drag(&mut h, end_rot);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+
+    // Drag Rotation again and press Escape -> restores committed rotation.
+    let rot_committed = drawn_item(&h, &obj_id).rotation;
+    let esc_rot = begin_drag_without_release(&mut h, rot_field, 25.0, 5);
+    assert!(drawn_item(&h, &obj_id).rotation > rot_committed + 1.0);
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, esc_rot);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+    assert!((drawn_item(&h, &obj_id).rotation - rot_committed).abs() < 1e-3);
+}
+
+#[test]
+fn m90c_s3_size_panel_width_and_scale_live_preview() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        docked: true,
+        ..Default::default()
+    });
+    let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::SizePosition,
+        Some(crate::panels::Section::Size),
+    );
+    h.idle_frame();
+    h.idle_frame();
+
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::SizePosition)
+        .expect("SizePosition panel rect");
+    let w_label = h.find_text_in("Width", rect).expect("Width label");
+    let w_field = pos2(rect.min.x + 150.0, w_label.y);
+    let w_before = drawn_item(&h, &obj_id).rect.width();
+    let undo_before = h.editor.session.undo_len();
+
+    let end_w = begin_drag_without_release(&mut h, w_field, 30.0, 6);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let w_mid = drawn_item(&h, &obj_id).rect.width();
+    assert!(
+        w_mid > w_before + 1.0,
+        "Size panel Width drag must widen DrawItem.rect before release: before={w_before}, mid={w_mid}"
+    );
+    release_drag(&mut h, end_w);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+
+    let sw_label = h
+        .find_text_in("Scale width", rect)
+        .expect("Scale width label");
+    let sw_field = pos2(rect.min.x + 150.0, sw_label.y);
+    let w_after_first = drawn_item(&h, &obj_id).rect.width();
+    let undo_before_scale = h.editor.session.undo_len();
+
+    let end_sw = begin_drag_without_release(&mut h, sw_field, 30.0, 6);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before_scale);
+    let w_scale_mid = drawn_item(&h, &obj_id).rect.width();
+    assert!(
+        w_scale_mid > w_after_first + 1.0,
+        "Size panel Scale width drag must widen DrawItem.rect before release: before={w_after_first}, mid={w_scale_mid}"
+    );
+    release_drag(&mut h, end_sw);
+    assert_eq!(h.editor.session.undo_len(), undo_before_scale + 1);
+}
+
+#[test]
+fn m90c_s3_picture_brightness_and_3d_tilt_live_preview() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let obj_id = add_image_and_select(&mut h);
+
+    let bright_field = field_pos_in_inspector(&mut h, "Brightness");
+    let undo_before = h.editor.session.undo_len();
+    let end_b = begin_drag_without_release(&mut h, bright_field, 25.0, 5);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let visual_mid = drawn_item(&h, &obj_id).visual;
+    let has_adjust = matches!(
+        visual_mid,
+        Visual::Image {
+            adjust: Some(_),
+            ..
+        }
+    );
+    assert!(
+        has_adjust,
+        "Brightness drag must update Visual::Image.adjust before release, got {visual_mid:?}"
+    );
+    release_drag(&mut h, end_b);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+
+    let tilt_field = field_pos_in_inspector(&mut h, "3-D tilt");
+    let undo_before_tilt = h.editor.session.undo_len();
+    let end_t = begin_drag_without_release(&mut h, tilt_field, 20.0, 5);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before_tilt);
+    let tilt_mid = match drawn_item(&h, &obj_id).visual {
+        Visual::Image {
+            effect_3d: Some(e), ..
+        } => e.rot_x,
+        _ => 0.0,
+    };
+    assert!(
+        tilt_mid > 0.5,
+        "3-D tilt drag must update Visual::Image.effect_3d.rot_x before release, got {tilt_mid}"
+    );
+
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, end_t);
+    assert_eq!(h.editor.session.undo_len(), undo_before_tilt);
+    let tilt_after_esc = match drawn_item(&h, &obj_id).visual {
+        Visual::Image {
+            effect_3d: Some(e), ..
+        } => e.rot_x,
+        _ => 0.0,
+    };
+    assert!(
+        tilt_after_esc.abs() < 1e-3,
+        "Escape must restore 3-D tilt to 0.0, got {tilt_after_esc}"
+    );
+}
+
+#[test]
+fn m90c_s3_state_scale_and_multi_select_rotation_live_preview() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        docked: true,
+        ..Default::default()
+    });
+    let slide_id = h.editor.selection.slide.clone();
+    let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
+    h.editor
+        .run(
+            "object.add_state",
+            serde_json::json!({
+                "slide": slide_id,
+                "object": obj_id,
+                "state": { "name": "Hover" }
+            }),
+        )
+        .expect("add Hover state");
+    h.editor.enter_edit_state(&slide_id, &obj_id, "Hover");
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::SizePosition,
+        Some(crate::panels::Section::Rotate),
+    );
+    h.idle_frame();
+    h.idle_frame();
+
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::SizePosition)
+        .expect("SizePosition panel rect");
+    let scale_label = h.find_text_in("Scale", rect).expect("State Scale label");
+    let scale_field = pos2(rect.min.x + 150.0, scale_label.y);
+    let w_before = drawn_item(&h, &obj_id).rect.width();
+    let undo_before = h.editor.session.undo_len();
+
+    let end_scale = begin_drag_without_release(&mut h, scale_field, 25.0, 5);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let w_mid = drawn_item(&h, &obj_id).rect.width();
+    assert!(
+        w_mid > w_before + 1.0,
+        "State Scale drag must scale DrawItem.rect before release: before={w_before}, mid={w_mid}"
+    );
+    release_drag(&mut h, end_scale);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+
+    h.editor.exit_edit_state();
+    let obj_id_2 = add_shape_with_shadow_outline_and_select(&mut h);
+    h.editor.selection.object = Some(obj_id.clone());
+    h.editor.selection.also = vec![obj_id_2.clone()];
+    h.idle_frame();
+    h.idle_frame();
+
+    let rot_field = field_pos_in_inspector(&mut h, "Rotation");
+    let undo_before_multi = h.editor.session.undo_len();
+    let end_rot = begin_drag_without_release(&mut h, rot_field, 25.0, 5);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before_multi);
+    assert!(drawn_item(&h, &obj_id).rotation > 1.0);
+    assert!(drawn_item(&h, &obj_id_2).rotation > 1.0);
+    release_drag(&mut h, end_rot);
+    assert_eq!(h.editor.session.undo_len(), undo_before_multi + 1);
+}
+
+#[test]
+fn m90c_s3_live_drag_preview_does_zero_full_course_clones() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let _ = h
+        .editor
+        .run("slide.add", serde_json::json!({ "title": "Slide 2" }));
+    let _ = h
+        .editor
+        .run("slide.add", serde_json::json!({ "title": "Slide 3" }));
+    let obj_id = add_shape_with_shadow_outline_and_select(&mut h);
+    let _ = field_pos_in_inspector(&mut h, "Position");
+    let field = h
+        .editor
+        .ui
+        .properties
+        .frame_x_rect
+        .expect("frame_x_rect")
+        .center();
+
+    let clones_before = coursecraft_engine::test_counts::full_course_clones();
+    let end_pos = begin_drag_without_release(&mut h, field, 30.0, 5);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert!(drawn_item(&h, &obj_id).rect.min.x > 120.0);
+    let clones_during = coursecraft_engine::test_counts::full_course_clones();
+    assert_eq!(
+        clones_during - clones_before,
+        0,
+        "live drag preview must do 0 full-course clones"
+    );
+    release_drag(&mut h, end_pos);
+}

@@ -2234,6 +2234,8 @@ pub(crate) fn show_paired_committed_row(
     ui: &mut Ui,
     label: &str,
     halves: [(&str, f32, egui::Id); 2],
+    slide_id: &str,
+    mut build_cmd: impl FnMut(usize, f32) -> (&'static str, Json),
 ) -> [Option<f32>; 2] {
     inspector_row(ui, label, |ui| {
         let p = coursecraft_render::palette(ui.ctx());
@@ -2241,7 +2243,7 @@ pub(crate) fn show_paired_committed_row(
         let half_w = ((ui.available_width() - gap) * 0.5).max(30.0);
         ui.spacing_mut().item_spacing.x = gap;
         let mut out = [None, None];
-        for (slot, (l, current, id)) in out.iter_mut().zip(halves) {
+        for (idx, (slot, (l, current, id))) in out.iter_mut().zip(halves).enumerate() {
             *slot = ui
                 .allocate_ui_with_layout(
                     vec2(half_w, coursecraft_render::CONTROL_COMPACT),
@@ -2258,10 +2260,16 @@ pub(crate) fn show_paired_committed_row(
                             vec2(rem, coursecraft_render::CONTROL_COMPACT),
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
-                                crate::grid_panel::committed_drag(ui, id, current, |d| {
-                                    d.speed(1.0).suffix(tl!(" px"))
-                                })
+                                crate::drag_preview::live_committed_drag(
+                                    ui,
+                                    id,
+                                    current,
+                                    |d| d.speed(1.0).suffix(tl!(" px")),
+                                    slide_id,
+                                    |v| build_cmd(idx, v),
+                                )
                                 .1
+                                .map(|(v, _)| v)
                             },
                         )
                         .inner
@@ -4288,35 +4296,51 @@ fn show_multi_properties(
             } else {
                 parse_finite(&props.multi_text_size).unwrap_or(16.0)
             };
+            let orig_size = size_val;
             let unit = props.text_unit;
             let r = unit.drag_px(ui, &mut size_val, 0.5, 1.0..=400.0, mixed);
-            let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let ended = r.drag_stopped() || r.lost_focus() || enter;
             if r.changed() {
                 props.multi_text_size = format!("{size_val}");
                 props.multi_text_size_mixed = false;
             }
-            if ended && !props.multi_text_size_mixed {
-                for object in &objects {
-                    let needs = matches!(
-                        &object.kind,
-                        ObjectKind::Text { style, runs, .. }
-                            if !unit.same(style.size, size_val)
-                                || runs.iter().any(|run| run.size.is_some_and(|s| !unit.same(s, size_val)))
-                    );
-                    if needs {
-                        actions_to_run.push((
-                            "text.style_range",
-                            serde_json::json!({
-                                "slide": slide.id,
-                                "object": object.id,
-                                "start": 0,
-                                "end": 0,
-                                "size": size_val,
-                            }),
-                        ));
+            let valid = size_val.is_finite()
+                && (1.0..=400.0).contains(&size_val)
+                && !props.multi_text_size_mixed;
+            let phase = crate::drag_preview::handle_drag_many(
+                ui,
+                &r,
+                &mut size_val,
+                orig_size,
+                valid,
+                &slide.id,
+                |v| {
+                    let mut cmds = Vec::new();
+                    for object in &objects {
+                        let needs = matches!(
+                            &object.kind,
+                            ObjectKind::Text { style, runs, .. }
+                                if !unit.same(style.size, v)
+                                    || runs.iter().any(|run| run.size.is_some_and(|s| !unit.same(s, v)))
+                        );
+                        if needs {
+                            cmds.push((
+                                "text.style_range",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": object.id,
+                                    "start": 0,
+                                    "end": 0,
+                                    "size": v,
+                                }),
+                            ));
+                        }
                     }
-                }
+                    cmds
+                },
+                actions_to_run,
+            );
+            if phase == crate::drag_preview::DragPhase::Cancelled {
+                props.multi_text_size = format!("{size_val}");
             }
         });
 
@@ -4522,6 +4546,7 @@ fn show_multi_properties(
                 });
                 inspector_row(ui, "Width", |ui| {
                     let rem_w = ui.available_width().max(30.0);
+                    let orig_w = props.shape_outline_width;
                     let r = add_drag_left(
                         ui,
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
@@ -4530,13 +4555,44 @@ fn show_multi_properties(
                             .range(0.0..=50.0)
                             .suffix(" px"),
                     );
-                    let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if (r.drag_stopped() || r.lost_focus() || enter)
-                        && props.shape_outline_width.is_finite()
-                        && (0.0..=50.0).contains(&props.shape_outline_width)
-                    {
-                        outline_changed = true;
-                    }
+                    let valid = props.shape_outline_width.is_finite()
+                        && (0.0..=50.0).contains(&props.shape_outline_width);
+                    let mut width_val = props.shape_outline_width;
+                    crate::drag_preview::handle_drag_many(
+                        ui,
+                        &r,
+                        &mut width_val,
+                        orig_w,
+                        valid,
+                        &slide.id,
+                        |w| {
+                            let out_json = outline_json(
+                                &props.shape_outline_color,
+                                w,
+                                props.shape_outline_dash,
+                                &props.shape_outline_dash_pattern,
+                                props.shape_outline_join,
+                            );
+                            objects
+                                .iter()
+                                .map(|object| {
+                                    let mut kind =
+                                        serde_json::to_value(&object.kind).unwrap_or(Json::Null);
+                                    kind["outline"] = out_json.clone();
+                                    (
+                                        "object.update",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": object.id,
+                                            "kind": kind,
+                                        }),
+                                    )
+                                })
+                                .collect()
+                        },
+                        actions_to_run,
+                    );
+                    props.shape_outline_width = width_val;
                 });
                 let mut unused_preview = None;
                 if show_dash_controls(
@@ -4581,29 +4637,46 @@ fn show_multi_properties(
 
     inspector_separator(ui);
     inspector_row(ui, "Opacity", |ui| {
+        let orig_opacity = objects.first().map_or(props.opacity, |o| o.opacity);
         let response = add_inspector_slider(
             ui,
             egui::Slider::new(&mut props.opacity, 0.0..=1.0)
                 .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
         );
         props.opacity_rect = Some(response.rect);
-        let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if response.drag_stopped() || response.lost_focus() || enter {
-            let opacity = coursecraft_course::clamp_opacity(props.opacity);
-            props.opacity = opacity;
-            for object in &objects {
-                if (opacity - object.opacity).abs() > 0.001 {
-                    actions_to_run.push((
-                        "object.set_opacity",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": object.id,
-                            "opacity": opacity,
-                        }),
-                    ));
-                }
-            }
-        }
+        let valid = props.opacity.is_finite();
+        let mut op_val = props.opacity;
+        let phase = crate::drag_preview::handle_drag_many(
+            ui,
+            &response,
+            &mut op_val,
+            orig_opacity,
+            valid,
+            &slide.id,
+            |v| {
+                let opacity = coursecraft_course::clamp_opacity(v);
+                objects
+                    .iter()
+                    .filter(|object| (opacity - object.opacity).abs() > 0.001)
+                    .map(|object| {
+                        (
+                            "object.set_opacity",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": object.id,
+                                "opacity": opacity,
+                            }),
+                        )
+                    })
+                    .collect()
+            },
+            actions_to_run,
+        );
+        props.opacity = if phase == crate::drag_preview::DragPhase::Commit {
+            coursecraft_course::clamp_opacity(op_val)
+        } else {
+            op_val
+        };
     });
 
     inspector_separator(ui);
@@ -4636,6 +4709,7 @@ fn show_multi_properties(
     inspector_separator(ui);
     inspector_section_header(ui, "Rotate");
     inspector_row(ui, "Rotation", |ui| {
+        let orig_rot = objects.first().map_or(props.rotation, |o| o.rotation);
         let rem_w = ui.available_width().max(30.0);
         let r = add_drag_left(
             ui,
@@ -4645,19 +4719,37 @@ fn show_multi_properties(
                 .range(0.0..=360.0)
                 .suffix("°"),
         );
-        let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if r.drag_stopped() || r.lost_focus() || enter {
-            let rotation = coursecraft_course::normalize_rotation(props.rotation);
-            props.rotation = rotation;
-            let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
-            actions_to_run.push((
-                "object.set_rotation",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "objects": ids,
-                    "degrees": rotation,
-                }),
-            ));
+        let valid = props.rotation.is_finite();
+        let mut rot_val = props.rotation;
+        let mut commit_cmd = None;
+        let phase = crate::drag_preview::handle_drag(
+            ui,
+            &r,
+            &mut rot_val,
+            orig_rot,
+            valid,
+            &slide.id,
+            |v| {
+                let rotation = coursecraft_course::normalize_rotation(v);
+                let ids: Vec<String> = objects.iter().map(|object| object.id.clone()).collect();
+                (
+                    "object.set_rotation",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "objects": ids,
+                        "degrees": rotation,
+                    }),
+                )
+            },
+            &mut commit_cmd,
+        );
+        props.rotation = if phase == crate::drag_preview::DragPhase::Commit {
+            coursecraft_course::normalize_rotation(rot_val)
+        } else {
+            rot_val
+        };
+        if let Some(cmd) = commit_cmd {
+            actions_to_run.push(cmd);
         }
     });
 
@@ -4970,31 +5062,42 @@ fn show_object_properties(
                     .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
             );
             props.opacity_rect = Some(response.rect);
-            let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if response.drag_stopped() || response.lost_focus() || enter {
-                let opacity = coursecraft_course::clamp_opacity(props.opacity);
-                props.opacity = opacity;
-                let base_or_curr = state_ctx_ref
-                    .and_then(|ctx| ctx.state.opacity)
-                    .unwrap_or(obj.opacity);
-                if (opacity - base_or_curr).abs() > 0.001 || state_ctx_ref.is_some() {
+            let base_or_curr = state_ctx_ref
+                .and_then(|ctx| ctx.state.opacity)
+                .unwrap_or(obj.opacity);
+            let mut op_val = props.opacity;
+            let clamped = coursecraft_course::clamp_opacity(op_val);
+            let valid = op_val.is_finite()
+                && ((clamped - base_or_curr).abs() > 0.001 || state_ctx_ref.is_some());
+            let phase = crate::drag_preview::handle_drag(
+                ui,
+                &response,
+                &mut op_val,
+                base_or_curr,
+                valid,
+                &slide.id,
+                |v| {
+                    let opacity = coursecraft_course::clamp_opacity(v);
                     if let Some(ctx) = state_ctx_ref {
-                        opacity_action = Some(patch_state_action(
-                            ctx,
-                            serde_json::json!({ "opacity": opacity }),
-                        ));
-                    } else if (opacity - obj.opacity).abs() > 0.001 {
-                        opacity_action = Some((
+                        patch_state_action(ctx, serde_json::json!({ "opacity": opacity }))
+                    } else {
+                        (
                             "object.set_opacity",
                             serde_json::json!({
                                 "slide": slide.id,
                                 "object": obj.id,
                                 "opacity": opacity,
                             }),
-                        ));
+                        )
                     }
-                }
-            }
+                },
+                &mut opacity_action,
+            );
+            props.opacity = if phase == crate::drag_preview::DragPhase::Commit {
+                coursecraft_course::clamp_opacity(op_val)
+            } else {
+                op_val
+            };
         },
     );
     if let Some(act) = opacity_action {
@@ -5107,11 +5210,34 @@ fn show_object_properties(
                         // The outline comes from the document every frame: edit a buffer and
                         // commit once, so a drag or a typed number is one undo step.
                         let id = ui.make_persistent_id(("prop_text_border_width", obj.id.as_str()));
-                        let (_, committed) =
-                            crate::grid_panel::committed_drag(ui, id, cur.width, |d| {
-                                d.speed(0.25).range(0.5..=50.0).suffix(" px")
-                            });
-                        if let Some(width) = committed {
+                        let (_, committed) = crate::drag_preview::live_committed_drag(
+                            ui,
+                            id,
+                            cur.width,
+                            |d| d.speed(0.25).range(0.5..=50.0).suffix(" px"),
+                            &slide.id,
+                            |width| {
+                                let mut next = cur.clone();
+                                next.width = width;
+                                if let Some(ctx) = state_ctx_ref {
+                                    patch_state_action(ctx, serde_json::json!({ "outline": next }))
+                                } else {
+                                    let mut kind =
+                                        serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
+                                    kind["outline"] =
+                                        serde_json::to_value(&next).unwrap_or(Json::Null);
+                                    (
+                                        "object.update",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "kind": kind,
+                                        }),
+                                    )
+                                }
+                            },
+                        );
+                        if let Some((width, _)) = committed {
                             cur.width = width;
                             changed = true;
                         }
@@ -5672,6 +5798,9 @@ fn show_object_properties(
 
             inspector_row(ui, "Width", |ui| {
                 let rem_w = ui.available_width().max(30.0);
+                let orig_w = state_ctx_ref
+                    .and_then(|ctx| ctx.state.outline.as_ref().map(|o| o.width))
+                    .unwrap_or(path.outline.width);
                 let r = add_drag_left(
                     ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
@@ -5680,28 +5809,51 @@ fn show_object_properties(
                         .range(0.0..=50.0)
                         .suffix(" px"),
                 );
-                let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (r.drag_stopped() || r.lost_focus() || enter)
-                    && props.path_outline_width.is_finite()
-                    && (0.0..=50.0).contains(&props.path_outline_width)
-                {
+                let valid = props.path_outline_width.is_finite()
+                    && (0.0..=50.0).contains(&props.path_outline_width);
+                let mut width_val = props.path_outline_width;
+                let phase = crate::drag_preview::track_drag_value(ui, &r, &mut width_val, orig_w);
+                props.path_outline_width = width_val;
+                let build_cmd = |p: &PropertiesState| {
+                    let out = outline_json(
+                        &p.path_outline_color,
+                        p.path_outline_width,
+                        p.path_outline_dash,
+                        &p.path_outline_dash_pattern,
+                        p.path_outline_join,
+                    );
                     if let Some(ctx) = state_ctx_ref {
-                        action_to_run = Some(patch_state_action(
-                            ctx,
-                            serde_json::json!({ "outline": build_path_outline(props) }),
-                        ));
+                        patch_state_action(ctx, serde_json::json!({ "outline": out }))
                     } else {
                         let mut kind = base_kind.clone();
-                        kind["outline"] = build_path_outline(props);
-                        action_to_run = Some((
+                        kind["outline"] = out;
+                        (
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
                                 "object": obj.id,
                                 "kind": kind,
                             }),
-                        ));
+                        )
                     }
+                };
+                match phase {
+                    crate::drag_preview::DragPhase::Preview => {
+                        if valid {
+                            crate::drag_preview::submit_preview(
+                                ui.ctx(),
+                                r.id,
+                                &slide.id,
+                                vec![build_cmd(props)],
+                            );
+                        } else {
+                            crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+                        }
+                    }
+                    crate::drag_preview::DragPhase::Commit if valid => {
+                        action_to_run = Some(build_cmd(props));
+                    }
+                    _ => {}
                 }
             });
 
@@ -6572,9 +6724,10 @@ fn show_object_properties(
     // 4. Frame x, y, w, h
     inspector_section_header(ui, "Frame");
     let mut frame_committed = false;
+    let mut frame_preview_id: Option<egui::Id> = None;
 
     ui.add_enabled_ui(!state_edit_locked, |ui| {
-        let ((rx, enter_x), (ry, enter_y)) = show_paired_numeric_row(
+        let ((rx, _enter_x), (ry, _enter_y)) = show_paired_numeric_row(
             ui,
             "Position",
             "X",
@@ -6585,10 +6738,18 @@ fn show_object_properties(
             1.0,
         );
         props.frame_x_rect = Some(rx.rect);
-        frame_committed |= rx.drag_stopped() || rx.lost_focus() || enter_x;
-        frame_committed |= ry.drag_stopped() || ry.lost_focus() || enter_y;
+        match crate::drag_preview::track_drag_value(ui, &rx, &mut props.frame_x, obj.frame.x) {
+            crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rx.id),
+            crate::drag_preview::DragPhase::Commit => frame_committed = true,
+            _ => {}
+        }
+        match crate::drag_preview::track_drag_value(ui, &ry, &mut props.frame_y, obj.frame.y) {
+            crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(ry.id),
+            crate::drag_preview::DragPhase::Commit => frame_committed = true,
+            _ => {}
+        }
 
-        let ((rw, enter_w), (rh, enter_h)) = show_paired_numeric_row(
+        let ((rw, _enter_w), (rh, _enter_h)) = show_paired_numeric_row(
             ui,
             "Size",
             "W",
@@ -6598,32 +6759,57 @@ fn show_object_properties(
             &mut props.frame_h,
             1.0,
         );
-        frame_committed |= rw.drag_stopped() || rw.lost_focus() || enter_w;
-        frame_committed |= rh.drag_stopped() || rh.lost_focus() || enter_h;
+        match crate::drag_preview::track_drag_value(ui, &rw, &mut props.frame_w, obj.frame.w) {
+            crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rw.id),
+            crate::drag_preview::DragPhase::Commit => frame_committed = true,
+            _ => {}
+        }
+        match crate::drag_preview::track_drag_value(ui, &rh, &mut props.frame_h, obj.frame.h) {
+            crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(rh.id),
+            crate::drag_preview::DragPhase::Commit => frame_committed = true,
+            _ => {}
+        }
     })
     .response
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
 
-    if frame_committed {
-        let fx = props.frame_x.round();
-        let fy = props.frame_y.round();
-        let fw = props.frame_w.round().max(4.0);
-        let fh = props.frame_h.round().max(4.0);
-        if fx.is_finite()
-            && fy.is_finite()
-            && fw.is_finite()
-            && fh.is_finite()
-            && (fx != obj.frame.x || fy != obj.frame.y || fw != obj.frame.w || fh != obj.frame.h)
-        {
-            action_to_run = Some((
-                "object.set_frame",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "frame": { "x": fx, "y": fy, "w": fw, "h": fh },
-                }),
-            ));
+    let fx = props.frame_x.round();
+    let fy = props.frame_y.round();
+    let fw = props.frame_w.round().max(4.0);
+    let fh = props.frame_h.round().max(4.0);
+    let frame_valid_changed = fx.is_finite()
+        && fy.is_finite()
+        && fw.is_finite()
+        && fh.is_finite()
+        && (fx != obj.frame.x || fy != obj.frame.y || fw != obj.frame.w || fh != obj.frame.h);
+    if let Some(wid) = frame_preview_id {
+        if frame_valid_changed {
+            crate::drag_preview::submit_preview(
+                ui.ctx(),
+                wid,
+                &slide.id,
+                vec![(
+                    "object.set_frame",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "frame": { "x": fx, "y": fy, "w": fw, "h": fh },
+                    }),
+                )],
+            );
+        } else {
+            crate::drag_preview::clear_preview_for(ui.ctx(), wid);
         }
+    }
+    if frame_committed && frame_valid_changed {
+        action_to_run = Some((
+            "object.set_frame",
+            serde_json::json!({
+                "slide": slide.id,
+                "object": obj.id,
+                "frame": { "x": fx, "y": fy, "w": fw, "h": fh },
+            }),
+        ));
     }
 
     let mut hovered_text_style: Option<String> = None;
@@ -6667,6 +6853,7 @@ fn show_object_properties(
     // 5. Timing
     inspector_section_header(ui, "Timing");
     let mut timing_committed = false;
+    let mut timing_preview_id: Option<egui::Id> = None;
 
     ui.add_enabled_ui(!state_edit_locked, |ui| {
         inspector_row(ui, "Start (ms)", |ui| {
@@ -6678,8 +6865,16 @@ fn show_object_properties(
                     .speed(10.0)
                     .suffix(" ms"),
             );
-            let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            timing_committed |= r.drag_stopped() || r.lost_focus() || enter;
+            match crate::drag_preview::track_drag_value(
+                ui,
+                &r,
+                &mut props.start_ms,
+                obj.timing.start_ms,
+            ) {
+                crate::drag_preview::DragPhase::Preview => timing_preview_id = Some(r.id),
+                crate::drag_preview::DragPhase::Commit => timing_committed = true,
+                _ => {}
+            }
         });
 
         inspector_row(ui, "End", |ui| {
@@ -6694,38 +6889,59 @@ fn show_object_properties(
         if !props.until_end {
             inspector_row(ui, "End (ms)", |ui| {
                 let rem_w = ui.available_width().max(30.0);
+                let orig_end = obj.timing.end_ms.unwrap_or(props.end_ms);
                 let r = add_drag_left(
                     ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
                     DragValue::new(&mut props.end_ms).speed(10.0).suffix(" ms"),
                 );
-                let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                timing_committed |= r.drag_stopped() || r.lost_focus() || enter;
+                match crate::drag_preview::track_drag_value(ui, &r, &mut props.end_ms, orig_end) {
+                    crate::drag_preview::DragPhase::Preview => timing_preview_id = Some(r.id),
+                    crate::drag_preview::DragPhase::Commit => timing_committed = true,
+                    _ => {}
+                }
             });
         }
     })
     .response
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
 
-    if timing_committed {
-        let new_timing = Timing {
-            start_ms: props.start_ms,
-            end_ms: if props.until_end {
-                None
-            } else {
-                Some(props.end_ms)
-            },
-        };
+    let new_timing = Timing {
+        start_ms: props.start_ms,
+        end_ms: if props.until_end {
+            None
+        } else {
+            Some(props.end_ms)
+        },
+    };
+    if let Some(wid) = timing_preview_id {
         if new_timing != obj.timing {
-            action_to_run = Some((
-                "object.update",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "timing": new_timing,
-                }),
-            ));
+            crate::drag_preview::submit_preview(
+                ui.ctx(),
+                wid,
+                &slide.id,
+                vec![(
+                    "object.update",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "timing": new_timing,
+                    }),
+                )],
+            );
+        } else {
+            crate::drag_preview::clear_preview_for(ui.ctx(), wid);
         }
+    }
+    if timing_committed && new_timing != obj.timing {
+        action_to_run = Some((
+            "object.update",
+            serde_json::json!({
+                "slide": slide.id,
+                "object": obj.id,
+                "timing": new_timing,
+            }),
+        ));
     }
 
     inspector_separator(ui);
@@ -6752,36 +6968,43 @@ fn show_object_properties(
                     .suffix("°"),
             );
             props.rotation_rect = Some(r.rect);
-            let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if r.drag_stopped() || r.lost_focus() || enter {
-                let rotation = coursecraft_course::normalize_rotation(props.rotation);
-                props.rotation = rotation;
-                let curr = state_ctx_ref
-                    .and_then(|ctx| ctx.state.rotation)
-                    .unwrap_or(obj.rotation);
-                if (rotation - coursecraft_course::normalize_rotation(curr)).abs() > 0.001
-                    || state_ctx_ref.is_some()
-                {
+            let curr = state_ctx_ref
+                .and_then(|ctx| ctx.state.rotation)
+                .unwrap_or(obj.rotation);
+            let mut rot_val = props.rotation;
+            let rotation = coursecraft_course::normalize_rotation(rot_val);
+            let valid = rot_val.is_finite()
+                && ((rotation - coursecraft_course::normalize_rotation(curr)).abs() > 0.001
+                    || state_ctx_ref.is_some());
+            let phase = crate::drag_preview::handle_drag(
+                ui,
+                &r,
+                &mut rot_val,
+                curr,
+                valid,
+                &slide.id,
+                |v| {
+                    let deg = coursecraft_course::normalize_rotation(v);
                     if let Some(ctx) = state_ctx_ref {
-                        action_to_run = Some(patch_state_action(
-                            ctx,
-                            serde_json::json!({ "rotation": rotation }),
-                        ));
-                    } else if (rotation - coursecraft_course::normalize_rotation(obj.rotation))
-                        .abs()
-                        > 0.001
-                    {
-                        action_to_run = Some((
+                        patch_state_action(ctx, serde_json::json!({ "rotation": deg }))
+                    } else {
+                        (
                             "object.set_rotation",
                             serde_json::json!({
                                 "slide": slide.id,
                                 "object": obj.id,
-                                "degrees": rotation,
+                                "degrees": deg,
                             }),
-                        ));
+                        )
                     }
-                }
-            }
+                },
+                &mut action_to_run,
+            );
+            props.rotation = if phase == crate::drag_preview::DragPhase::Commit {
+                coursecraft_course::normalize_rotation(rot_val)
+            } else {
+                rot_val
+            };
         },
     );
 

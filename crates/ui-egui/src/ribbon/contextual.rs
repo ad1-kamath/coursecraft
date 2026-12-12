@@ -704,32 +704,58 @@ pub fn spotlight_field(
         ui.label(egui::RichText::new(tl!(item.label)).size(11.0).color(color));
         ui.add_enabled_ui(enabled, |ui| {
             ui.set_width(width);
-            crate::grid_panel::committed_number(
-                ui,
-                egui::Id::unique(("ribbon_spotlight", item.id)),
-                current,
-                range,
-                suffix,
-            )
+            let id = egui::Id::unique(("ribbon_spotlight", item.id));
+            match (op, spot.as_ref()) {
+                (ContextOp::SpotlightOpacity, Some(s)) => {
+                    crate::drag_preview::live_committed_number(
+                        ui,
+                        id,
+                        current,
+                        range,
+                        suffix,
+                        &s.slide,
+                        |value| {
+                            let opacity = (value / 100.0).clamp(0.0, 1.0);
+                            (
+                                "spotlight.set_style",
+                                json!({ "slide": s.slide, "object": s.object, "opacity": opacity }),
+                            )
+                        },
+                    )
+                    .map(|cmd| (None, Some(cmd)))
+                }
+                (ContextOp::SpotlightPadding, Some(s)) => {
+                    crate::drag_preview::live_committed_number(
+                        ui,
+                        id,
+                        current,
+                        range,
+                        suffix,
+                        &s.slide,
+                        |value| {
+                            (
+                                "spotlight.set_style",
+                                json!({ "slide": s.slide, "object": s.object, "padding": value }),
+                            )
+                        },
+                    )
+                    .map(|cmd| (None, Some(cmd)))
+                }
+                _ => crate::grid_panel::committed_number(ui, id, current, range, suffix)
+                    .map(|v| (Some(v), None)),
+            }
         })
         .inner
     });
-    if let Some(value) = inner.inner.filter(|v| v.is_finite())
-        && (value - current).abs() > f32::EPSILON
-    {
-        match op {
-            ContextOp::SpotlightOpacity => {
-                let opacity = (value / 100.0).clamp(0.0, 1.0);
-                set_spotlight_style(editor, json!({ "opacity": opacity }));
-            }
-            ContextOp::SpotlightPadding => {
-                set_spotlight_style(editor, json!({ "padding": value }));
-            }
-            ContextOp::SpotlightDuration(motion) => {
-                let ms = (value * 1000.0).round().clamp(1.0, 60_000.0) as u32;
-                update_spotlight_animation(editor, motion, |a| a.duration_ms = ms);
-            }
-            _ => {}
+    if let Some((opt_val, opt_cmd)) = inner.inner {
+        if let Some((cmd, params)) = opt_cmd {
+            editor.run(cmd, params);
+        } else if let Some(value) = opt_val.filter(|v| v.is_finite())
+            && (value - current).abs() > f32::EPSILON
+            && let ContextOp::SpotlightDuration(motion) = op
+        {
+            let ms = (value * 1000.0).round().clamp(1.0, 60_000.0) as u32;
+            update_spotlight_animation(editor, motion, |a| a.duration_ms = ms);
         }
     }
     inner.response
@@ -1459,26 +1485,29 @@ pub fn number_field(
         };
         ui.add_enabled_ui(enabled, |ui| {
             ui.set_width(width);
-            crate::grid_panel::committed_value(
-                ui,
-                egui::Id::unique(("ribbon_frame", item.id)),
-                current,
-                range,
-            )
+            let id = egui::Id::unique(("ribbon_frame", item.id));
+            if let Some((slide, object, frame)) = target.as_ref() {
+                crate::drag_preview::live_committed_value(ui, id, current, range, slide, |value| {
+                    let frame = match field {
+                        FrameField::X => Rect { x: value, ..*frame },
+                        FrameField::Y => Rect { y: value, ..*frame },
+                        FrameField::Width => Rect { w: value, ..*frame },
+                        FrameField::Height => Rect { h: value, ..*frame },
+                    };
+                    (
+                        "object.set_frame",
+                        json!({ "slide": slide, "object": object, "frame": frame }),
+                    )
+                })
+            } else {
+                let _ = crate::grid_panel::committed_value(ui, id, current, range);
+                None
+            }
         })
         .inner
     });
-    if let (Some(value), Some((slide, object, frame))) = (inner.inner, target) {
-        let frame = match field {
-            FrameField::X => Rect { x: value, ..frame },
-            FrameField::Y => Rect { y: value, ..frame },
-            FrameField::Width => Rect { w: value, ..frame },
-            FrameField::Height => Rect { h: value, ..frame },
-        };
-        editor.run(
-            "object.set_frame",
-            json!({ "slide": slide, "object": object, "frame": frame }),
-        );
+    if let Some((cmd, params)) = inner.inner {
+        editor.run(cmd, params);
     }
     inner.response
 }
@@ -1829,28 +1858,38 @@ pub fn table_size_field(
         );
         ui.add_enabled_ui(enabled, |ui| {
             ui.set_width(width);
-            crate::grid_panel::committed_value(
-                ui,
-                egui::Id::unique(("ribbon_table_size", item.id)),
-                current,
-                1.0..=MAX_CELL_SPAN,
-            )
+            let id = egui::Id::unique(("ribbon_table_size", item.id));
+            if let Some(t) = t.as_ref() {
+                let (fracs, at, total, count) = if rows_axis {
+                    (t.heights.clone(), t.row, t.frame.h, t.rows)
+                } else {
+                    (t.widths.clone(), t.column, t.frame.w, t.columns)
+                };
+                let key = if rows_axis { "rows" } else { "columns" };
+                crate::drag_preview::live_committed_value(
+                    ui,
+                    id,
+                    current,
+                    1.0..=MAX_CELL_SPAN,
+                    &t.slide,
+                    |value| {
+                        let next = resized(&fracs, at.min(count.saturating_sub(1)), value, total)
+                            .unwrap_or_else(|| fracs.clone());
+                        (
+                            "table.resize",
+                            json!({ "slide": t.slide, "object": t.object, key: next }),
+                        )
+                    },
+                )
+            } else {
+                let _ = crate::grid_panel::committed_value(ui, id, current, 1.0..=MAX_CELL_SPAN);
+                None
+            }
         })
         .inner
     });
-    if let (Some(value), Some(t)) = (inner.inner, t) {
-        let (fracs, at, total, count) = if rows_axis {
-            (t.heights.clone(), t.row, t.frame.h, t.rows)
-        } else {
-            (t.widths.clone(), t.column, t.frame.w, t.columns)
-        };
-        if let Some(fracs) = resized(&fracs, at.min(count.saturating_sub(1)), value, total) {
-            let key = if rows_axis { "rows" } else { "columns" };
-            editor.run(
-                "table.resize",
-                json!({ "slide": t.slide, "object": t.object, key: fracs }),
-            );
-        }
+    if let Some((cmd, params)) = inner.inner {
+        editor.run(cmd, params);
     }
     inner.response
 }

@@ -1492,6 +1492,26 @@ pub fn show_animations_section(
                             ui,
                             &format!("Point {}", pt_idx + 1),
                             [("X", pt.x, id_x), ("Y", pt.y, id_y)],
+                            &slide.id,
+                            |axis, val| {
+                                let mut pts = path.points.clone();
+                                if let Some(target) = pts.get_mut(pt_idx) {
+                                    if axis == 0 {
+                                        target.x = val;
+                                    } else {
+                                        target.y = val;
+                                    }
+                                }
+                                (
+                                    "object.update_motion_path",
+                                    serde_json::json!({
+                                        "slide": slide.id,
+                                        "object": obj.id,
+                                        "path": path.id,
+                                        "points": pts,
+                                    }),
+                                )
+                            },
                         );
                         if let Some(target) = updated_points.get_mut(pt_idx) {
                             if let Some(x) = cx {

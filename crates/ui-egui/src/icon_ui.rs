@@ -595,19 +595,20 @@ pub fn inspector_section(
             action = Some(set(json!({ "outline": outline_json(&next) })));
         }
         crate::properties::inspector_row(ui, "Outline Width", |ui| {
-            let mut width = current.width;
-            let r = ui.add(
-                egui::DragValue::new(&mut width)
-                    .speed(0.1)
-                    .range(0.0..=50.0)
-                    .suffix(" px"),
-            );
-            if crate::grid_panel::drag_committed(ui, &r)
-                && (width - current.width).abs() > f32::EPSILON
-            {
-                let mut next = current.clone();
-                next.width = width;
-                action = Some(set(json!({ "outline": outline_json(&next) })));
+            let id = ui.make_persistent_id(("icon_outline_width", object.id.as_str()));
+            if let (_, Some((_, cmd))) = crate::drag_preview::live_committed_drag(
+                ui,
+                id,
+                current.width,
+                |d| d.speed(0.1).range(0.0..=50.0).suffix(" px"),
+                slide,
+                |width| {
+                    let mut next = current.clone();
+                    next.width = width;
+                    set(json!({ "outline": outline_json(&next) }))
+                },
+            ) {
+                action = Some(cmd);
             }
         });
     }
@@ -646,19 +647,24 @@ pub fn inspector_section(
             action = Some(set(json!({ "background": next })));
         }
         crate::properties::inspector_row(ui, "Padding", |ui| {
-            let mut padding = current.padding * 100.0;
-            let r = ui.add(
-                egui::DragValue::new(&mut padding)
-                    .speed(0.5)
-                    .range(0.0..=ICON_MAX_PADDING * 100.0)
-                    .suffix(" %"),
-            );
-            if crate::grid_panel::drag_committed(ui, &r)
-                && (padding / 100.0 - current.padding).abs() > f32::EPSILON
-            {
-                let mut next = current.clone();
-                next.padding = (padding / 100.0).clamp(0.0, ICON_MAX_PADDING);
-                action = Some(set(json!({ "background": next })));
+            let id = ui.make_persistent_id(("icon_bg_padding", object.id.as_str()));
+            if let (_, Some((_, cmd))) = crate::drag_preview::live_committed_drag(
+                ui,
+                id,
+                current.padding * 100.0,
+                |d| {
+                    d.speed(0.5)
+                        .range(0.0..=ICON_MAX_PADDING * 100.0)
+                        .suffix(" %")
+                },
+                slide,
+                |padding| {
+                    let mut next = current.clone();
+                    next.padding = (padding / 100.0).clamp(0.0, ICON_MAX_PADDING);
+                    set(json!({ "background": next }))
+                },
+            ) {
+                action = Some(cmd);
             }
         });
         let mut has_border = current.outline.is_some();

@@ -9,7 +9,6 @@ use egui::Ui;
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
-use crate::grid_panel::{committed_drag, committed_number, committed_value};
 use crate::panels::{Section, section_header};
 use crate::properties::{inspector_row, inspector_separator};
 
@@ -263,33 +262,43 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                 )
             };
             inspector_row(ui, tl!("Width"), |ui| {
-                if let Some(w) = committed_value(
-                    ui,
-                    egui::Id::unique("size_panel_w"),
-                    frame.w,
-                    1.0..=MAX_SPAN,
-                ) {
+                let build_w = |w: f32| {
                     let h = if lock_aspect && frame.w > 0.0 {
                         frame.h * w / frame.w
                     } else {
                         frame.h
                     };
-                    actions.push(set_frame(Rect { w, h, ..frame }));
+                    set_frame(Rect { w, h, ..frame })
+                };
+                if let Some(cmd) = crate::drag_preview::live_committed_value(
+                    ui,
+                    egui::Id::unique("size_panel_w"),
+                    frame.w,
+                    1.0..=MAX_SPAN,
+                    &t.slide,
+                    build_w,
+                ) {
+                    actions.push(cmd);
                 }
             });
             inspector_row(ui, tl!("Height"), |ui| {
-                if let Some(h) = committed_value(
-                    ui,
-                    egui::Id::unique("size_panel_h"),
-                    frame.h,
-                    1.0..=MAX_SPAN,
-                ) {
+                let build_h = |h: f32| {
                     let w = if lock_aspect && frame.h > 0.0 {
                         frame.w * h / frame.h
                     } else {
                         frame.w
                     };
-                    actions.push(set_frame(Rect { w, h, ..frame }));
+                    set_frame(Rect { w, h, ..frame })
+                };
+                if let Some(cmd) = crate::drag_preview::live_committed_value(
+                    ui,
+                    egui::Id::unique("size_panel_h"),
+                    frame.h,
+                    1.0..=MAX_SPAN,
+                    &t.slide,
+                    build_h,
+                ) {
+                    actions.push(cmd);
                 }
             });
             ui.checkbox(&mut lock_aspect, tl!("Lock aspect ratio"));
@@ -320,29 +329,43 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                 });
             };
             inspector_row(ui, tl!("Scale width"), |ui| {
-                if let Some(pct) = committed_number(
+                if let Some(cmd) = crate::drag_preview::live_committed_number(
                     ui,
                     egui::Id::unique("size_panel_scale_w"),
                     scale_percent(frame.w, base.0),
                     SCALE_RANGE,
                     "%",
+                    &t.slide,
+                    |pct| set_frame(scaled_frame(frame, base, pct, true, lock_aspect)),
                 ) {
-                    let new = scaled_frame(frame, base, pct, true, lock_aspect);
-                    keep_base(ui, new);
-                    actions.push(set_frame(new));
+                    if let Some(f) = cmd
+                        .1
+                        .get("frame")
+                        .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                    {
+                        keep_base(ui, f);
+                    }
+                    actions.push(cmd);
                 }
             });
             inspector_row(ui, tl!("Scale height"), |ui| {
-                if let Some(pct) = committed_number(
+                if let Some(cmd) = crate::drag_preview::live_committed_number(
                     ui,
                     egui::Id::unique("size_panel_scale_h"),
                     scale_percent(frame.h, base.1),
                     SCALE_RANGE,
                     "%",
+                    &t.slide,
+                    |pct| set_frame(scaled_frame(frame, base, pct, false, lock_aspect)),
                 ) {
-                    let new = scaled_frame(frame, base, pct, false, lock_aspect);
-                    keep_base(ui, new);
-                    actions.push(set_frame(new));
+                    if let Some(f) = cmd
+                        .1
+                        .get("frame")
+                        .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                    {
+                        keep_base(ui, f);
+                    }
+                    actions.push(cmd);
                 }
             });
             if t.picture.is_some() {
@@ -382,14 +405,14 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
         None => t.rotation,
     };
     inspector_row(ui, tl!("Rotation"), |ui| {
-        if let Some(degrees) = committed_number(
+        if let Some(cmd) = crate::drag_preview::live_committed_number(
             ui,
             egui::Id::unique("size_panel_rotation"),
             rotation,
             -360.0..=360.0,
             "°",
-        ) {
-            actions.push(match &t.state {
+            &t.slide,
+            |degrees| match &t.state {
                 Some(state) => (
                     "object.patch_state",
                     json!({
@@ -403,7 +426,9 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                     "object.set_rotation",
                     json!({ "slide": t.slide, "objects": objects, "degrees": degrees }),
                 ),
-            });
+            },
+        ) {
+            actions.push(cmd);
         }
     });
     if t.mixed_rotation {
@@ -469,7 +494,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
         // The state's size factor about the object's centre, in percent (M87).
         let percent = state.scale.unwrap_or(1.0) * 100.0;
         inspector_row(ui, tl!("Scale"), |ui| {
-            let (resp, committed) = committed_drag(
+            let (resp, committed) = crate::drag_preview::live_committed_drag(
                 ui,
                 egui::Id::unique("size_panel_state_scale"),
                 percent,
@@ -482,23 +507,27 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                     .max_decimals(0)
                     .suffix(" %")
                 },
+                &t.slide,
+                |percent| {
+                    (
+                        "object.patch_state",
+                        json!({
+                            "slide": t.slide,
+                            "object": t.ids[0],
+                            "name": state.name,
+                            "patch": { "scale": (percent / 100.0).clamp(
+                                coursecraft_course::MIN_STATE_SCALE,
+                                coursecraft_course::MAX_STATE_SCALE,
+                            ) },
+                        }),
+                    )
+                },
             );
             resp.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tl!("Scale"))
             });
-            if let Some(percent) = committed {
-                actions.push((
-                    "object.patch_state",
-                    json!({
-                        "slide": t.slide,
-                        "object": t.ids[0],
-                        "name": state.name,
-                        "patch": { "scale": (percent / 100.0).clamp(
-                            coursecraft_course::MIN_STATE_SCALE,
-                            coursecraft_course::MAX_STATE_SCALE,
-                        ) },
-                    }),
-                ));
+            if let Some((_, cmd)) = committed {
+                actions.push(cmd);
             }
             if crate::quiet_button(
                 ui,
@@ -547,23 +576,27 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                 )
             };
             inspector_row(ui, tl!("Horizontal"), |ui| {
-                if let Some(x) = committed_value(
+                if let Some(cmd) = crate::drag_preview::live_committed_value(
                     ui,
                     egui::Id::unique(("size_panel_x", origin == Origin::Centre)),
                     frame.x + dx,
                     -MAX_SPAN..=MAX_SPAN,
+                    &t.slide,
+                    |x| set_pos(x - dx, frame.y),
                 ) {
-                    actions.push(set_pos(x - dx, frame.y));
+                    actions.push(cmd);
                 }
             });
             inspector_row(ui, tl!("Vertical"), |ui| {
-                if let Some(y) = committed_value(
+                if let Some(cmd) = crate::drag_preview::live_committed_value(
                     ui,
                     egui::Id::unique(("size_panel_y", origin == Origin::Centre)),
                     frame.y + dy,
                     -MAX_SPAN..=MAX_SPAN,
+                    &t.slide,
+                    |y| set_pos(frame.x, y - dy),
                 ) {
-                    actions.push(set_pos(frame.x, y - dy));
+                    actions.push(cmd);
                 }
             });
         } else {

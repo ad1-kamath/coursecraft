@@ -549,30 +549,37 @@ pub(crate) fn effect_rows(
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     use crate::properties::inspector_row;
-    let push = |patch: Json, actions: &mut Vec<(&'static str, Json)>| {
+    let build_cmd = |patch: Json| -> (&'static str, Json) {
         let mut params = json!({ "slide": slide, "object": object });
         if let (Some(map), Some(extra)) = (params.as_object_mut(), patch.as_object()) {
             for (key, value) in extra {
                 map.insert(key.clone(), value.clone());
             }
         }
-        actions.push((command, params));
+        (command, params)
+    };
+    let push = |patch: Json, actions: &mut Vec<(&'static str, Json)>| {
+        actions.push(build_cmd(patch));
     };
     inspector_row(ui, tl!("Soft edge"), |ui| {
         let id = egui::Id::unique((command, "soft_edge", object));
-        if let Some(width) = crate::grid_panel::committed_number(
+        if let Some(cmd) = crate::drag_preview::live_committed_number(
             ui,
             id,
             soft_edge.unwrap_or(0.0),
             0.0..=coursecraft_course::MAX_SOFT_EDGE,
             " px",
+            slide,
+            |width| {
+                let value = if width > 0.0 {
+                    json!(width)
+                } else {
+                    Json::Null
+                };
+                build_cmd(json!({ "soft_edge": value }))
+            },
         ) {
-            let value = if width > 0.0 {
-                json!(width)
-            } else {
-                Json::Null
-            };
-            push(json!({ "soft_edge": value }), actions);
+            actions.push(cmd);
         }
     });
     inspector_row(ui, tl!("Reflection"), |ui| {
@@ -631,24 +638,30 @@ pub(crate) fn effect_rows(
     for (label, key, value, lo, hi, unit, divisor) in rows {
         inspector_row(ui, tl!(label), |ui| {
             let id = egui::Id::unique((command, "reflection", object, key));
-            if let Some(entered) = crate::grid_panel::committed_number(ui, id, value, lo..=hi, unit)
-            {
-                let mut next = current.clone();
-                let amount = entered / divisor;
-                match key {
-                    "size" => next.size = amount,
-                    "opacity" => next.opacity = amount,
-                    "gap" => next.gap = amount,
-                    _ => next.blur = amount,
-                }
-                let next = next.sanitised();
-                push(
-                    json!({ "reflection": {
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                id,
+                value,
+                lo..=hi,
+                unit,
+                slide,
+                |entered| {
+                    let mut next = current.clone();
+                    let amount = entered / divisor;
+                    match key {
+                        "size" => next.size = amount,
+                        "opacity" => next.opacity = amount,
+                        "gap" => next.gap = amount,
+                        _ => next.blur = amount,
+                    }
+                    let next = next.sanitised();
+                    build_cmd(json!({ "reflection": {
                         "size": next.size, "opacity": next.opacity,
                         "gap": next.gap, "blur": next.blur
-                    } }),
-                    actions,
-                );
+                    } }))
+                },
+            ) {
+                actions.push(cmd);
             }
         });
     }
@@ -677,17 +690,28 @@ pub(crate) fn adjust_rows(
     ] {
         inspector_row(ui, label, |ui| {
             let id = egui::Id::unique(("picture_adjust", object, key));
-            if let Some(percent) =
-                crate::grid_panel::committed_number(ui, id, value * 100.0, -100.0..=100.0, " %")
-            {
-                let mut next = current.clone();
-                let amount = percent / 100.0;
-                if key == "brightness" {
-                    next.brightness = amount;
-                } else {
-                    next.contrast = amount;
-                }
-                push(&next, actions);
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                id,
+                value * 100.0,
+                -100.0..=100.0,
+                " %",
+                slide,
+                |percent| {
+                    let mut next = current.clone();
+                    let amount = percent / 100.0;
+                    if key == "brightness" {
+                        next.brightness = amount;
+                    } else {
+                        next.contrast = amount;
+                    }
+                    (
+                        "image.set_style",
+                        json!({ "slide": slide, "object": object, "adjust": adjust_json(&next) }),
+                    )
+                },
+            ) {
+                actions.push(cmd);
             }
         });
     }

@@ -324,25 +324,41 @@ pub(super) fn show_table_controls(
     });
     if props.table_outer_enabled {
         inspector_row(ui, "Outer width", |ui| {
+            let orig_w = props.table_outer_width;
             let response = ui.add(
                 DragValue::new(&mut props.table_outer_width)
                     .speed(0.25)
                     .range(0.0..=50.0)
                     .suffix(" px"),
             );
-            let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if response.drag_stopped() || response.lost_focus() || enter {
-                actions.push((
-                    "table.set_borders",
-                    serde_json::json!({
-                        "slide": slide_id,
-                        "object": object_id,
-                        "outer": {
-                            "color": props.table_outer_color.trim(),
-                            "width": props.table_outer_width,
-                        },
-                    }),
-                ));
+            let mut w_val = props.table_outer_width;
+            let valid = w_val.is_finite();
+            let mut commit_cmd = None;
+            crate::drag_preview::handle_drag(
+                ui,
+                &response,
+                &mut w_val,
+                orig_w,
+                valid,
+                slide_id,
+                |width| {
+                    (
+                        "table.set_borders",
+                        serde_json::json!({
+                            "slide": slide_id,
+                            "object": object_id,
+                            "outer": {
+                                "color": props.table_outer_color.trim(),
+                                "width": width,
+                            },
+                        }),
+                    )
+                },
+                &mut commit_cmd,
+            );
+            props.table_outer_width = w_val;
+            if let Some(cmd) = commit_cmd {
+                actions.push(cmd);
             }
         });
     }
@@ -386,25 +402,41 @@ pub(super) fn show_table_controls(
     });
     if props.table_inner_enabled {
         inspector_row(ui, "Inner width", |ui| {
+            let orig_w = props.table_inner_width;
             let response = ui.add(
                 DragValue::new(&mut props.table_inner_width)
                     .speed(0.25)
                     .range(0.0..=50.0)
                     .suffix(" px"),
             );
-            let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if response.drag_stopped() || response.lost_focus() || enter {
-                actions.push((
-                    "table.set_borders",
-                    serde_json::json!({
-                        "slide": slide_id,
-                        "object": object_id,
-                        "inner": {
-                            "color": props.table_inner_color.trim(),
-                            "width": props.table_inner_width,
-                        },
-                    }),
-                ));
+            let mut w_val = props.table_inner_width;
+            let valid = w_val.is_finite();
+            let mut commit_cmd = None;
+            crate::drag_preview::handle_drag(
+                ui,
+                &response,
+                &mut w_val,
+                orig_w,
+                valid,
+                slide_id,
+                |width| {
+                    (
+                        "table.set_borders",
+                        serde_json::json!({
+                            "slide": slide_id,
+                            "object": object_id,
+                            "inner": {
+                                "color": props.table_inner_color.trim(),
+                                "width": width,
+                            },
+                        }),
+                    )
+                },
+                &mut commit_cmd,
+            );
+            props.table_inner_width = w_val;
+            if let Some(cmd) = commit_cmd {
+                actions.push(cmd);
             }
         });
     }
