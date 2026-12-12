@@ -4,9 +4,9 @@
 
 **Sources read**
 
-- `docs/user-feedback/aaphysics-discord-2026-12-06.md` (Discord notes, tested on 0.8.8)
-- `docs/user-feedback/aurelie-v02-issues.md` and `docs/user-feedback/V02/aurelie-v02-issues.md` (identical copies; counted once), tested on 0.2.4
-- `docs/user-feedback/V03/Feedback_Noe.md`
+- `ScormCraft-feedback/aaphysics-discord-2026-12-06.md` (Discord notes, tested on 0.8.8)
+- `ScormCraft-feedback/aurelie-v02-issues.md` and `ScormCraft-feedback/V02/aurelie-v02-issues.md` (identical copies; counted once), tested on 0.2.4
+- `ScormCraft-feedback/V03/Feedback_Noe.md`
 - `docs/roadmap.md` (M0–M75, planned M40–M43, M56–M65, release status)
 - `docs/ui/feature-parity.md` (154 ✅ / 35 🟡 / 42 ⛔ / 12 🚫, per the summary table)
 - `github-issues.json` (13 issues: 12 closed, 1 open)
@@ -27,7 +27,7 @@
 
 ### A1. A single HTML file cannot be inserted as a web object · *high / P1*
 - **Reported by:** AAPhysics (Discord)
-- **Where:** `docs/user-feedback/aaphysics-discord-2026-12-06.md` § 1, "I could not insert the HTML file"
+- **Where:** `ScormCraft-feedback/aaphysics-discord-2026-12-06.md` § 1, "I could not insert the HTML file"
 - **Status:** Open; the file itself calls it a *"confirmed, real gap"*. Feature parity marks Web object ✅ for `object.add`, `object.set_web_source`, `object.set_web_trusted`, but the picking flow is the gap.
 - **Evidence:** *"Insert › Web Object only takes an `https://` address or a **folder**."* and *"The folder needs an index.html file at its top level."*
 - **Why it matters:** A valid author file (`shm_clockwise_phasor.html`) cannot be added at all. The workaround is renaming the file and moving it into its own folder.
@@ -72,7 +72,7 @@
 
 ### A7. Windows video crash · *high / P2 (verify)*
 - **Reported by:** cocoon (GitHub #16, named in the owner's reply; the author field is absent), Aurelie (A7)
-- **Where:** `github-issues.json` #16 and `docs/user-feedback/aurelie-v02-issues.md` A7
+- **Where:** `github-issues.json` #16 and `ScormCraft-feedback/aurelie-v02-issues.md` A7
 - **Status:** Fixed in 0.6.4 per the owner; A7 fixed in M26. Reporter confirmation is absent. Same symptom class, not proven the same bug.
 - **Evidence #16:** *"Playing the Video from Showcase Example crashes the program after a few seconds."*
 - **Evidence A7:** *"Dropped a few-second video from the PC onto a slide; it imported, but clicking it froze and crashed the app (Windows)."*
@@ -114,7 +114,7 @@
 
 ### B5. Preview cannot be closed by clicking outside or with Esc · *low / closed*
 - **Reported by:** Aurelie
-- **Where:** `docs/user-feedback/aurelie-v02-issues.md` A12
+- **Where:** `ScormCraft-feedback/aurelie-v02-issues.md` A12
 - **Status:** Fixed in M26 (claimed; verify).
 - **Evidence:** *"Cannot close the preview by clicking outside it; only the X works."*
 - **Why it matters:** Small but frequent friction.
@@ -146,7 +146,7 @@
 
 ### C1. Text size and spacing fields reset or do not drag · *medium / closed (verify)*
 - **Reported by:** Aurelie
-- **Where:** `docs/user-feedback/aurelie-v02-issues.md` A1
+- **Where:** `ScormCraft-feedback/aurelie-v02-issues.md` A1
 - **Status:** Fixed in M26; feature parity marks font size ✅.
 - **Evidence:** *"Font size cannot be changed: typing a value resets it, dragging does nothing. Same for the spacing field just below it."*
 - **Why it matters:** Core text editing. Keep a real-UI test because round-1 fixes had already failed once.
@@ -224,7 +224,7 @@
 
 ### C13. States are hard to find and compare · *medium / closed*
 - **Reported by:** Noe
-- **Where:** `docs/user-feedback/V03/Feedback_Noe.md` No. 1
+- **Where:** `ScormCraft-feedback/V03/Feedback_Noe.md` No. 1
 - **Status:** Fixed M29 (States tab with thumbnails; right-click Edit states).
 - **Evidence:** *"Because States are tucked further down in the right-hand Format panel, they are easy to miss at first."*
 

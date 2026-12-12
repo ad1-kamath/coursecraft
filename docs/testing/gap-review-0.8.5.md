@@ -61,7 +61,7 @@ On the learner side, non-English and compliance courses still lack a "Prompt to 
 
 ## 3. Tester Feedback Re-check
 
-### Noé (`docs/user-feedback/V03/Feedback_Noe.md`)
+### Noé (`ScormCraft-feedback/V03/Feedback_Noe.md`)
 
 | # | Request | Status | Evidence |
 |---|---|---|---|
@@ -69,7 +69,7 @@ On the learner side, non-English and compliance courses still lack a "Prompt to 
 | **No. 2** | Replace raw `Src` text box with a file picker when setting an image for a state | **Fixed** | States tab shows filename + `Choose image…` / `Replace…` / `From project…` buttons and flags invalid paths (`crates/ui-egui/src/states.rs:1585-1650`); Format inspector for Images shows read-only `Src` + `Replace image…` (`crates/ui-egui/src/properties/media.rs:145-153`). *(Note: Audio and Video objects still have raw editable `Src` text boxes — see `N09`.)* |
 | **No. 3** | Direct canvas "Edit State" mode & mixing shapes, text, pictures, and icons inside a state (e.g., checkmark icon on a Visited button) | **Partly fixed** | Canvas Edit State mode (`crates/ui-egui/src/canvas/overlays.rs:1083-1176`), full visual property overrides (`object.patch_state`), and adding shapes, images, text, and paths inside a state (`StateExtraKind` in `crates/course/src/model/objects.rs:3253-3299`) are built and working. **Still missing:** (1) **`Insert › Icons` is disabled inside Edit State mode** (`crates/ui-egui/src/ribbon/mod.rs:357,366` returns `"Not available inside a state"` and `StateExtraKind` has no `Icon` variant), directly blocking Noé's checkmark-icon-on-Visited-button use case (`N13`); (2) Home ribbon Font/Paragraph controls do not format text inside a state (`docs/ui/ribbon.md:111`), and there is no contextual `Editing State` ribbon tab (`docs/ui/contextual-tabs.md:45`). |
 
-### Aurélie (`docs/user-feedback/V02/aurelie-v02-issues.md`)
+### Aurélie (`ScormCraft-feedback/V02/aurelie-v02-issues.md`)
 
 | # | Issue | Status | Evidence |
 |---|---|---|---|

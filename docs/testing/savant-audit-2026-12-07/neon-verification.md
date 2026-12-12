@@ -100,7 +100,7 @@ Read-only verification of all four reports in `docs/testing/savant-audit-2026-12
 
 ## Report 4: `4-feedback-triage.md` (User Feedback Triage)
 
-*(Note: `github-issues.json` is not present in this checkout, and `aaphysics-discord-2026-12-06.md` resides under `docs/testing/savant-audit-2026-12-07/` rather than `docs/user-feedback/`. All 60 numbered items `A1–A7`, `B1–B8`, `C1–C15`, `D1–D3`, `E1–E3`, `F1–F4`, `G1–G3`, `H1–H5`, `I1–I5`, `K1–K7` are checked against current code and docs below; pure opinion/policy notes are marked accordingly.)*
+*(Note: `github-issues.json` is not present in this checkout, and `aaphysics-discord-2026-12-06.md` resides under `docs/testing/savant-audit-2026-12-07/` rather than `ScormCraft-feedback/`. All 60 numbered items `A1–A7`, `B1–B8`, `C1–C15`, `D1–D3`, `E1–E3`, `F1–F4`, `G1–G3`, `H1–H5`, `I1–I5`, `K1–K7` are checked against current code and docs below; pure opinion/policy notes are marked accordingly.)*
 
 | ID | Short claim (and triage status) | Verdict | Severity | Evidence (`path:line` + short quote) |
 |---|---|---|---|---|

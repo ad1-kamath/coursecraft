@@ -13,3 +13,6 @@ examples/healthy-habits/flow/*.mp4
 
 # Storyline project samples for format analysis (never committed, see docs/formats/story/README.md)
 *.story
+
+# Tester feedback (notes, screenshots, recordings) lives outside the repo, in ../ScormCraft-feedback
+docs/user-feedback/

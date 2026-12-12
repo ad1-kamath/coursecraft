@@ -1,7 +1,7 @@
 # M90c: Aurelie's feedback (quick wins)
 
 Runs on the Neon kit after M90b (worktree `target/wt-m90c`, based on branch `m90b`), ships in 0.12.0.
-Source: `docs/user-feedback/0.11.0/feedback-2026-12-11.md` items 7–9 and
+Source: `ScormCraft-feedback/0.11.0/feedback-2026-12-11.md` items 7–9 and
 `aurelie-slide-size-dialog.png`. The M90 plan's "Rules for every task" apply. Confirm each item in
 the code first. CHANGELOG lines credit by name only: "Thanks to Aurelie".
 

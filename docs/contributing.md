@@ -65,3 +65,7 @@ A patent check on 2026-11-11 found nothing that CourseCraft as built practises. 
 
 - Never panic on input. Use `get()` instead of indexing for input-derived indices, use checked/saturating arithmetic, and bound recursion.
 - Write tests first for formats and runtime rules. One behaviour per test, named after the behaviour.
+
+## Tester feedback
+
+Tester notes, screenshots and screen recordings are kept outside the repo, in a `ScormCraft-feedback/` folder next to the checkout (`docs/user-feedback/` is ignored by git). Plans and reports cite those files by name; summarize what a plan needs from them rather than committing the originals.

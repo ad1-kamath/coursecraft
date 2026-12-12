@@ -1,7 +1,7 @@
 # M76 plan (Neon part): web objects, embeds, video play/pause, Preview full screen
 
 Source: Discord feedback on 0.8.8 from AAPhysics and yudark (2026-12-06), and the owner's request to
-embed YouTube videos and PDFs. Full notes: `docs/user-feedback/aaphysics-discord-2026-12-06.md`
+embed YouTube videos and PDFs. Full notes: `ScormCraft-feedback/aaphysics-discord-2026-12-06.md`
 (copied below in short). Base: `main` at v0.8.8 (`b7a5a934`).
 
 **Split:** another system is building the drag-and-drop half of M76 at the same time, on branch

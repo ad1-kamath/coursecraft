@@ -2,7 +2,7 @@
 
 **Milestone:** M90b (Tester feedback on 0.11.0 from Prism and yudark)
 **Plan:** [`docs/testing/m90b-plan.md`](m90b-plan.md)
-**Source feedback:** [`docs/user-feedback/0.11.0/feedback-2026-12-11.md`](../user-feedback/0.11.0/feedback-2026-12-11.md)
+**Source feedback:** `ScormCraft-feedback/0.11.0/feedback-2026-12-11.md` (outside the repo)
 **Branch / Worktree:** `target/wt-m90b` (based on `m90`)
 **Implementer / Reviewer:** Briefs by Gemini 4 Neon; implementation by Gemini 4 Hydrogen (`agy`, medium); per-step review and fixes by Gemini 4 Neon.
 **Scope:** Player captions (items 1–3, steps `S1`–`S3`, yudark) and slide masters & layouts (items 4–6, steps `S4`–`S7`, Prism).

@@ -2,7 +2,7 @@
 
 **Milestone:** M90c (Aurelie's feedback on 0.9.2, items 7–9)
 **Plan:** [`docs/testing/m90c-plan.md`](m90c-plan.md)
-**Source feedback:** [`docs/user-feedback/0.11.0/feedback-2026-12-11.md`](../user-feedback/0.11.0/feedback-2026-12-11.md) (items 7–9) and `aurelie-slide-size-dialog.png`
+**Source feedback:** `ScormCraft-feedback/0.11.0/feedback-2026-12-11.md` (outside the repo) (items 7–9) and `aurelie-slide-size-dialog.png`
 **Branch / Worktree:** `target/wt-m90c` (based on `m90b`)
 **Implementer / Reviewer:** Briefs by Gemini 4 Neon; implementation by Gemini 4 Hydrogen (`agy`, medium); per-step review and fixes by Gemini 4 Neon.
 **Scope:** Live canvas drag preview for property drag fields (`S1`–`S3`), status-bar Preview buttons (`S4`), and the Slide size dialog collapse fix (`S5`).

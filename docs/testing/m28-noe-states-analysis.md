@@ -1,7 +1,7 @@
 # Tester Feedback Analysis: Object States (Noe, V03)
 
 **Type:** Read-only engineering & UX analysis (zero source edits)  
-**Source feedback:** `docs/user-feedback/V03/Feedback_Noe.md` + screen recordings (`a.png`, `a_end.png`, `b2.png`)  
+**Source feedback:** `ScormCraft-feedback/V03/Feedback_Noe.md` + screen recordings (`a.png`, `a_end.png`, `b2.png`)  
 **Scope:** Silent hover-image failure on the silhouette, plus Suggestions 1–3 (discoverability/layout, file picker for `StateDef.src`, direct canvas state editing & mixed elements).
 
 ---

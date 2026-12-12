@@ -1,6 +1,6 @@
 # M26 Test Plan: Aurelie's Feedback (A1–A13) & Cross-Cutting Regression Suite
 
-This plan specifies concrete, automated Rust and CLI tests for every item in [`docs/user-feedback/aurelie-v02-issues.md`](../user-feedback/aurelie-v02-issues.md) (**A1–A13**), plus **Cross-Cutting Checks** spanning undo/redo, persistence, published web player parity, multi-select, layers/states, window sizes, and focus/keyboard routing.
+This plan specifies concrete, automated Rust and CLI tests for every item in `ScormCraft-feedback/aurelie-v02-issues.md` (outside the repo) (**A1–A13**), plus **Cross-Cutting Checks** spanning undo/redo, persistence, published web player parity, multi-select, layers/states, window sizes, and focus/keyboard routing.
 
 Several items in round 2 had been marked fixed once before and still failed for a real user. Every planned test therefore drives the **real user path** (`TestHarness` pointer/keyboard events in `coursecraft-ui-egui`, `Player` in `coursecraft-logic`, `render_slide_rgba` / `render_player_rgba` / `compose` in `coursecraft-render`, `import_pptx` in `coursecraft-pptx`, and `coursecraft-cli`), and tests **the same class of bug from multiple other angles** rather than repeating only the reported reproduction.
 

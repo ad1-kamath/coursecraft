@@ -276,7 +276,7 @@ Review: `docs/bug-hunt/2026-11-20-code-review.md`. 20 steps by Gemini 4 Hydrogen
 
 ## M26 Tester feedback round 2 ✅
 
-Feedback: `docs/user-feedback/aurelie-v02-issues.md` (A1–A13 from Aurelie, A14–A15 from the owner). Steps by Gemini 4 Hydrogen (agy CLI); test plan by Gemini 4 Neon; checked by Opus.
+Feedback: `ScormCraft-feedback/aurelie-v02-issues.md` (A1–A13 from Aurelie, A14–A15 from the owner). Steps by Gemini 4 Hydrogen (agy CLI); test plan by Gemini 4 Neon; checked by Opus.
 
 - A1–A15 fixed, each reproduced through the real user path first.
 - PowerPoint fidelity: a reference deck (`crates/pptx/tests/fidelity/`) compared slide by slide with PowerPoint's own pictures in a permanent test.

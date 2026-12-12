@@ -147,7 +147,7 @@ Every stage below was checked against both `docs/ui/feature-parity.md` and the a
 
 ## 4. User Feedback Themes (Task 2)
 
-Grouped across all GitHub issues (`target-notes/github-issues.md`), Aurelie V02 (`docs/user-feedback/V02/aurelie-v02-issues.md`), Noe V03 (`docs/user-feedback/V03/Feedback_Noe.md`), PhilOB (`docs/roadmap.md:304,322`), Luca (`docs/roadmap.md:315,379`), and owner feedback (`docs/roadmap.md:279,299`, `docs/testing/text-resize-0.5.1.md`).
+Grouped across all GitHub issues (`target-notes/github-issues.md`), Aurelie V02 (`ScormCraft-feedback/V02/aurelie-v02-issues.md`), Noe V03 (`ScormCraft-feedback/V03/Feedback_Noe.md`), PhilOB (`docs/roadmap.md:304,322`), Luca (`docs/roadmap.md:315,379`), and owner feedback (`docs/roadmap.md:279,299`, `docs/testing/text-resize-0.5.1.md`).
 
 | Theme | Feedback items | Status | Evidence (tests / code / release) |
 |---|---|---|---|
@@ -279,7 +279,7 @@ The current M39–M43 roadmap (`docs/roadmap.md:441-476`) was derived from walki
 ## 8. Verified vs. Assumed, and Open Questions
 
 ### What Was Directly Verified
-- **Docs & feedback read:** `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/architecture.md`, `docs/roadmap.md`, `docs/contributing.md`, `docs/release-checklist.md`, `docs/spec/course-model.md`, `docs/spec/triggers.md`, `docs/ui/{README,feature-parity,ribbon,contextual-tabs,shell-panels-dialogs,panels,localization}.md`, `target-notes/github-issues.md`, `docs/user-feedback/V02/aurelie-v02-issues.md`, `docs/user-feedback/V03/Feedback_Noe.md`, `docs/testing/{m29,m30,m31,m32,m34,m35,m36,m37,m44,pr6-update}-report.md`, `docs/testing/{refactor-proposal,text-resize-0.5.1}.md`.
+- **Docs & feedback read:** `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/architecture.md`, `docs/roadmap.md`, `docs/contributing.md`, `docs/release-checklist.md`, `docs/spec/course-model.md`, `docs/spec/triggers.md`, `docs/ui/{README,feature-parity,ribbon,contextual-tabs,shell-panels-dialogs,panels,localization}.md`, `target-notes/github-issues.md`, `ScormCraft-feedback/V02/aurelie-v02-issues.md`, `ScormCraft-feedback/V03/Feedback_Noe.md`, `docs/testing/{m29,m30,m31,m32,m34,m35,m36,m37,m44,pr6-update}-report.md`, `docs/testing/{refactor-proposal,text-resize-0.5.1}.md`.
 - **Source code inspected directly (with file & line citations above):** `.github/workflows/release.yml`, `scripts/package-macos.sh`, `packaging/windows/coursecraft.iss`, `packaging/linux/coursecraft.desktop`, `crates/course/src/{model,audit,strings,shapes,validate}.rs`, `crates/logic/src/suspend.rs`, `crates/lms/src/bridge.rs`, `crates/render/src/player_frame.rs`, `crates/engine/src/commands/slide.rs`, `crates/pptx/src/lib.rs`, `crates/video-native/src/lib.rs`, `crates/playback/src/record.rs`, `crates/export/src/mp4.rs`, `crates/spell/dictionaries/`, `crates/ui-egui/src/{build.rs,i18n.rs,clipboard.rs,course_settings.rs,publish.rs,record_narration.rs,media_library.rs,question.rs,preview.rs,file_page.rs,welcome.rs,preferences.rs,triggers.rs,toolbar.rs,theme_dialog.rs,spell_check.rs,course_map.rs}` and `crates/ui-egui/src/ribbon/{spec,mod,contextual,gallery}.rs`, `apps/coursecraft/src/{main,files,template_library}.rs`, `apps/coursecraft-player/{index.html,src/{lms,web_resume,a11y,app,load}.rs}`.
 - **Read-only CLI & unit tests executed in this run:**
   - `cargo run -p coursecraft-cli -- validate examples/hello-course/course.json` → `0 error(s), 0 warning(s)`.

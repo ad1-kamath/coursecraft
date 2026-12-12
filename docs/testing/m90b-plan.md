@@ -1,7 +1,7 @@
 # M90b: Tester feedback on 0.11.0
 
 Runs on the Neon kit after M90 (worktree `target/wt-m90b`, based on branch `m90`), ships in 0.12.0.
-Source: `docs/user-feedback/0.11.0/feedback-2026-12-11.md` (Prism, yudark) and its screenshots.
+Source: `ScormCraft-feedback/0.11.0/feedback-2026-12-11.md` (Prism, yudark) and its screenshots.
 Rules: the M90 plan's "Rules for every task" apply (spec first for runtime, `docs/ui/` status tables,
 `tl!` strings, clean-room, never crash, wasm stays working). Confirm each item in the code with a
 failing test first; if it is not real, say why in the report. CHANGELOG lines credit by name only:
