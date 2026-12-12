@@ -4,6 +4,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+**Editor**
+- Fixes: text in a shape set to Middle or Bottom stays where it belongs while you type in it, instead of jumping to the top of the shape until you finish (#32). With a custom state showing in the States panel, double-clicking the object edits that state's text and leaves Normal as it was (#33). Typing a state's text in the States panel keeps its font, size and style (#33). Thanks to nexariusol.
+
 ## 0.12.0
 
 Faster and finished: MP4 export about 2.6 times faster, intersection triggers that no longer slow a busy slide, a web player that streams its video and audio instead of downloading them first, and a lighter editor while Preview is open. The everyday controls left over from earlier milestones are in: a full Trigger dialog, one Insert Slide dialog for slides and questions, redesigned Publish and Player Properties dialogs, tooltips on every ribbon control, a complete status bar, more right-click menus, collapsible panels and a Quick Access Toolbar you can customise. Property fields now update the slide live while you drag them, and slide masters and layouts carry their changes to the slides that use them. Videos, sounds and pictures up to 512 MiB import, `.mov` and `.m4v` included.

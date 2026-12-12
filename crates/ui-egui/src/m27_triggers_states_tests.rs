@@ -1864,9 +1864,18 @@ fn m53_b28_states_panel_text_override_clears_runs_and_updates_display() {
         .find(|s| s.name == "hover")
         .expect("hover state");
     assert_eq!(hover.text.as_deref(), Some("Plain Hover"));
+    // The old runs no longer win over the new text (B-28); the new text keeps the first
+    // run's formatting in a single run (GitHub #33).
+    assert_eq!(
+        crate::states::state_plain_text(hover).as_deref(),
+        Some("Plain Hover")
+    );
     assert!(
-        hover.runs.is_none(),
-        "runs must be cleared when text override changes"
+        hover
+            .runs
+            .as_ref()
+            .is_none_or(|runs| runs.len() == 1 && runs[0].text == "Plain Hover"),
+        "stale runs must not survive a text override change"
     );
 
     // Also test clearing text when only runs is present.

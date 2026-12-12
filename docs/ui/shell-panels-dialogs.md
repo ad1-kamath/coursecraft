@@ -85,7 +85,9 @@ Notes tab: per-slide text, background follows the player colours, optional learn
 Rows restack by drag and groups expand with ▸ ✅ (verify group rows).
 
 States tab: Edit States button, Initial state combo, one thumbnail per state, built-in markers ✅
-(M29).
+(M29). Double-clicking an object while one of its custom states is showing enters Edit-State
+Mode for that state, so the typed text goes to the state (GitHub #33). The state's Text field keeps
+the text's formatting.
 
 ### Right panel
 

@@ -99,6 +99,30 @@ impl StatesState {
     }
 }
 
+/// Runs for a state whose text is replaced from the States panel's Text field: the new
+/// text keeps the formatting of the state's first run, or of the object's first run when
+/// the state has none (GitHub #33). `None` when neither has runs, so the text takes the
+/// box style as before.
+pub(crate) fn restyled_state_runs(
+    state: &StateDef,
+    kind: &ObjectKind,
+    new_text: &str,
+) -> Option<Vec<coursecraft_course::TextRun>> {
+    let base_runs: &[coursecraft_course::TextRun] = match kind {
+        ObjectKind::Text { runs, .. } => runs,
+        ObjectKind::Shape { text: Some(t), .. } => &t.runs,
+        _ => &[],
+    };
+    let template = state
+        .runs
+        .as_deref()
+        .and_then(<[coursecraft_course::TextRun]>::first)
+        .or_else(|| base_runs.first())?;
+    let mut run = template.clone();
+    run.text = new_text.to_owned();
+    Some(vec![run])
+}
+
 pub(crate) fn state_plain_text(state: &StateDef) -> Option<String> {
     if let Some(runs) = &state.runs
         && !runs.is_empty()
@@ -1695,8 +1719,10 @@ pub fn show_states_tab(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'st
                             };
                             if new_text != state_plain_text(&state) {
                                 let mut updated = state.clone();
+                                updated.runs = new_text
+                                    .as_deref()
+                                    .and_then(|t| restyled_state_runs(&state, &obj.kind, t));
                                 updated.text = new_text;
-                                updated.runs = None;
                                 if let Ok(state_val) = serde_json::to_value(&updated) {
                                     actions.push((
                                         "object.update_state",

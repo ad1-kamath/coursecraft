@@ -260,6 +260,8 @@ mod font_harness_tests;
 #[cfg(test)]
 mod font_picker_tests;
 #[cfg(test)]
+mod github_32_33_tests;
+#[cfg(test)]
 mod guard_counters;
 #[cfg(test)]
 mod guard_tests;

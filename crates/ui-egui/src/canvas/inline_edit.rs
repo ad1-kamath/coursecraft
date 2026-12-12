@@ -43,6 +43,22 @@ pub(super) fn start_inline_edit(editor: &mut Editor, object_id: &str) {
         start_extra_inline_edit(editor, &slide_id, object_id, &session.state_name, &extra_id);
         return;
     }
+    // Double-clicking an object while one of its custom states is showing edits that
+    // state's text (GitHub #33): enter Edit-State Mode for it first, so the text lands
+    // in the state and the Normal text stays as it was.
+    if editor.ui.editing_state.is_none()
+        && !editor.ui.master_view
+        && editor.selection.object.as_deref() == Some(object_id)
+        && let Some(state_name) = editor.ui.preview_state.clone().filter(|s| s != "normal")
+        && editor
+            .session
+            .course
+            .slide(&slide_id)
+            .and_then(|s| s.object(object_id))
+            .is_some_and(|(o, _)| o.has_state(&state_name))
+    {
+        editor.enter_edit_state(&slide_id, object_id, &state_name);
+    }
     let Some(slide) = editor.session.course.slide(&slide_id) else {
         return;
     };
@@ -2236,7 +2252,9 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             frame
         })
         .layouter(&mut layouter);
-    if live_resize {
+    // Fill the text area so Middle and Bottom place the text where the slide draws it;
+    // a one-row editor sits at the top and only aligns inside its own row (GitHub #32).
+    if live_resize || valign != egui::Align::TOP {
         edit_builder = edit_builder.min_size(text_rect.size());
     }
     let mut output = edit_builder.show(&mut child);
