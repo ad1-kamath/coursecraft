@@ -346,7 +346,6 @@ fn size_panel_disables_position_size_and_flip_for_locked_object() {
 }
 
 #[test]
-#[ignore = "BH-B9: Size panel aspect-locked resize overflows MAX_OBJECT_FRAME_SIZE and silently fails"]
 fn size_panel_lock_aspect_ratio_clamps_tall_object_instead_of_failing() {
     let c = course_from(json!({
         "schema_version": 1, "id": "aspect-cap", "title": "Aspect Cap",

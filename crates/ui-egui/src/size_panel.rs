@@ -186,6 +186,28 @@ pub(crate) fn scale_percent(frame: f32, base: f32) -> f32 {
     }
 }
 
+/// Scale `(w, h)` down proportionally so neither side exceeds `max_dim`
+/// (BH-B9): an aspect-locked resize of a tall object must not derive a
+/// height past the frame maximum and then fail `object.set_frame`
+/// outright — both sides shrink together, keeping the ratio.
+pub(crate) fn clamped_aspect_pair(w: f32, h: f32, max_dim: f32) -> (f32, f32) {
+    if !(w.is_finite() && h.is_finite() && max_dim.is_finite() && max_dim > 0.0) {
+        return (w, h);
+    }
+    let mut scale = 1.0_f32;
+    if w > max_dim {
+        scale = scale.min(max_dim / w);
+    }
+    if h > max_dim {
+        scale = scale.min(max_dim / h);
+    }
+    if scale.is_finite() && scale > 0.0 && scale < 1.0 {
+        (w * scale, h * scale)
+    } else {
+        (w, h)
+    }
+}
+
 /// The frame after Scale sets one side to `percent` of `base`. With
 /// `lock_aspect` the other side follows by the same ratio. The top left stays.
 pub(crate) fn scaled_frame(
@@ -200,12 +222,20 @@ pub(crate) fn scaled_frame(
     if width_side {
         out.w = (base.0 * percent / 100.0).clamp(1.0, MAX_SPAN);
         if lock_aspect && frame.w > 0.0 {
-            out.h = (frame.h * out.w / frame.w).clamp(1.0, MAX_SPAN);
+            out.h = frame.h * out.w / frame.w;
+            // Both sides shrink together past the panel maximum, instead
+            // of clamping the derived side alone and breaking the ratio.
+            let (w, h) = clamped_aspect_pair(out.w, out.h, MAX_SPAN);
+            out.w = w.clamp(1.0, MAX_SPAN);
+            out.h = h.clamp(1.0, MAX_SPAN);
         }
     } else {
         out.h = (base.1 * percent / 100.0).clamp(1.0, MAX_SPAN);
         if lock_aspect && frame.h > 0.0 {
-            out.w = (frame.w * out.h / frame.h).clamp(1.0, MAX_SPAN);
+            out.w = frame.w * out.h / frame.h;
+            let (w, h) = clamped_aspect_pair(out.w, out.h, MAX_SPAN);
+            out.w = w.clamp(1.0, MAX_SPAN);
+            out.h = h.clamp(1.0, MAX_SPAN);
         }
     }
     out
@@ -292,6 +322,13 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                         } else {
                             frame.h
                         };
+                        // A tall object's derived height can pass the
+                        // frame maximum: shrink both sides together (BH-B9).
+                        let (w, h) = if lock_aspect {
+                            clamped_aspect_pair(w, h, coursecraft_course::MAX_OBJECT_FRAME_SIZE)
+                        } else {
+                            (w, h)
+                        };
                         set_frame(Rect { w, h, ..frame })
                     };
                     if let Some(cmd) = crate::drag_preview::live_committed_value(
@@ -311,6 +348,11 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
                             frame.w * h / frame.h
                         } else {
                             frame.w
+                        };
+                        let (w, h) = if lock_aspect {
+                            clamped_aspect_pair(w, h, coursecraft_course::MAX_OBJECT_FRAME_SIZE)
+                        } else {
+                            (w, h)
                         };
                         set_frame(Rect { w, h, ..frame })
                     };
