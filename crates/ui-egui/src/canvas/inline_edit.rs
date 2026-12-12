@@ -432,8 +432,14 @@ fn commit_state_inline_edit(
         patch["runs"] = serde_json::to_value(coursecraft_course::normalize_runs(&edit.live_runs))
             .unwrap_or_default();
         patch["paragraphs"] = serde_json::to_value(&edit.live_paragraphs).unwrap_or_default();
-    } else if !matches!(object.kind, coursecraft_course::ObjectKind::Button { .. }) {
+    } else {
+        // Buttons included (BH-A4): a state with styled runs renders those
+        // runs over `state.text`, so leaving them stale resurrects the old
+        // label. `apply_text_edit` below rewrites them with the new text;
+        // a button state without runs simply sends no `runs` patch.
         let state_def = object.states.iter().find(|s| s.name == state_name);
+        let empty_runs: &[coursecraft_course::TextRun] = &[];
+        let empty_paras: &[coursecraft_course::Paragraph] = &[];
         let (base_runs, base_paras, base_text) = match &object.kind {
             coursecraft_course::ObjectKind::Text {
                 text,
@@ -444,7 +450,10 @@ fn commit_state_inline_edit(
             coursecraft_course::ObjectKind::Shape { text: Some(t), .. } => {
                 (t.runs.as_slice(), t.paragraphs.as_slice(), t.text.as_str())
             }
-            _ => (&[][..], &[][..], ""),
+            coursecraft_course::ObjectKind::Button { label, .. } => {
+                (empty_runs, empty_paras, label.as_str())
+            }
+            _ => (empty_runs, empty_paras, ""),
         };
         let prev_runs = state_def
             .and_then(|s| s.runs.as_deref())
@@ -1342,7 +1351,13 @@ pub(super) fn hide_edited_text(items: &mut [DrawItem], edit: &InlineEdit) {
         }
         match (&mut item.visual, edit.cell) {
             (Visual::Text { runs, .. }, None) => runs.clear(),
-            (Visual::Button { label, .. }, None) => label.clear(),
+            // Clear the runs too (BH-A4): a styled button state renders them
+            // over the label, so clearing only the label leaves the old
+            // styled text drawn behind the inline editor.
+            (Visual::Button { label, runs, .. }, None) => {
+                label.clear();
+                runs.clear();
+            }
             (
                 Visual::Shape {
                     text: Some(text), ..

@@ -185,7 +185,6 @@ fn properties_panel_edit_state_text_flush_drops_run_formatting() {
 }
 
 #[test]
-#[ignore = "BH-A4: inline-editing a Button state with styled runs leaves stale runs and reverts the displayed label"]
 fn button_state_with_styled_runs_inline_edit_leaves_stale_runs_and_reverts_label() {
     let course = Course::from_json(
         &json!({
