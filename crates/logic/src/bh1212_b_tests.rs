@@ -83,7 +83,6 @@ fn zero_point_graded_question_answered_wrong_must_not_score_100_percent_passed()
 }
 
 #[test]
-#[ignore = "BH-B6: RetryQuiz does not reset the TextEntry variable bound to a FillIn question"]
 fn retry_quiz_resets_fill_in_bound_text_entry_variable() {
     let course = Course::from_json(
         &serde_json::json!({
