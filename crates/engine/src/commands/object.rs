@@ -56,6 +56,35 @@ fn validate_object_frame(cmd: &str, frame: Rect, kind: &ObjectKind) -> Result<()
     Ok(())
 }
 
+fn validate_kind_text(cmd: &str, kind: &ObjectKind) -> Result<()> {
+    let text_len = match kind {
+        ObjectKind::Shape {
+            text: Some(shape_text),
+            ..
+        } => {
+            let runs_len = shape_text
+                .runs
+                .iter()
+                .fold(0usize, |acc, r| acc.saturating_add(r.text.len()));
+            shape_text.text.len().max(runs_len)
+        }
+        ObjectKind::Text { text, runs, .. } => {
+            let runs_len = runs
+                .iter()
+                .fold(0usize, |acc, r| acc.saturating_add(r.text.len()));
+            text.len().max(runs_len)
+        }
+        _ => 0,
+    };
+    if text_len > super::MAX_TEXT {
+        return Err(bad(
+            cmd,
+            format!("text is longer than {} bytes", super::MAX_TEXT),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.add";
     let was_valid = s.is_playable();
@@ -71,6 +100,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
         *url = clean;
     }
     clamp_shape_adjust(&mut kind);
+    validate_kind_text(C, &kind)?;
     refuse_spotlight_on_master(C, s, &sid, &kind)?;
     let placeholder: Option<PlaceholderKind> = opt(C, p, "placeholder")?;
     check_new_placeholder(C, s, &sid, layer.as_deref(), &kind, placeholder)?;
@@ -423,6 +453,7 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     let decorative: Option<bool> = opt(C, p, "decorative")?;
     let map = obj(C, p)?;
     if let Some(k) = &kind {
+        validate_kind_text(C, k)?;
         refuse_spotlight_on_master(C, s, &sid, k)?;
     }
     let placeholder_update = placeholder_update_for(C, s, &sid, &oid, &kind, map)?;

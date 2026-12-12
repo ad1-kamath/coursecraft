@@ -201,7 +201,6 @@ fn object_set_frame_rejects_zero_size_and_huge_coords_that_break_paste() {
 }
 
 #[test]
-#[ignore = "BH-B13: object.update accepts 100k-char shape text unlike text.set"]
 fn shape_update_rejects_100k_text_like_text_set() {
     let mut s = Session::blank("Shape Huge Text");
     add_rect(&mut s, "r1", 20.0, 20.0);
@@ -226,7 +225,6 @@ fn shape_update_rejects_100k_text_like_text_set() {
 }
 
 #[test]
-#[ignore = "BH-B14: variable.add accepts 100k-char text variable values"]
 fn variable_add_and_set_value_reject_100k_string() {
     let mut s = Session::blank("Variable Huge Text");
     let huge = "V".repeat(100_000);

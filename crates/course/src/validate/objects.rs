@@ -65,6 +65,21 @@ fn check_text_runs(
             return;
         }
     }
+    let runs_bytes = runs
+        .iter()
+        .fold(0usize, |acc, r| acc.saturating_add(r.text.len()));
+    if runs_bytes > super::MAX_VALIDATION_TEXT_BYTES {
+        cx.err_at(
+            "runs",
+            format!(
+                "text runs must total at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
     cx.with_field("runs", |cx| {
         for (ri, run) in runs.iter().enumerate() {
             cx.with_index(ri, |cx| {
@@ -466,6 +481,15 @@ fn check_shape_outline_and_text(
 
 /// The text inside a shape or path: style colour, font, insets, runs and paragraphs.
 fn check_shape_text(course: &Course, cx: &mut Ctx<'_>, text: &crate::ShapeText) {
+    if text.text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+        cx.err_at(
+            "text",
+            format!(
+                "text must be at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+    }
     if !text.style.color.is_valid() {
         cx.err_at(
             "style/color",
@@ -1629,6 +1653,15 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             outline,
             ..
         } => {
+            if text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+                cx.err_at(
+                    "kind/text",
+                    format!(
+                        "text must be at most {} bytes",
+                        super::MAX_VALIDATION_TEXT_BYTES
+                    ),
+                );
+            }
             if let Some(outline) = outline {
                 cx.with_field("kind", |cx| {
                     cx.with_field("outline", |cx| check_outline(cx, outline));
@@ -2093,6 +2126,20 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
             return;
         }
     }
+    if let Some(t) = &s.text
+        && t.len() > super::MAX_VALIDATION_TEXT_BYTES
+    {
+        cx.err_at(
+            "text",
+            format!(
+                "text must be at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
     if let Some(ts) = &s.text_style {
         if !ts.color.is_valid() {
             cx.err_at(
@@ -2216,6 +2263,15 @@ fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::State
             outline,
             point_text: _,
         } => {
+            if text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+                cx.err_at(
+                    "kind/text",
+                    format!(
+                        "text must be at most {} bytes",
+                        super::MAX_VALIDATION_TEXT_BYTES
+                    ),
+                );
+            }
             if !style.color.is_valid() {
                 cx.err_at(
                     "kind/style/color",

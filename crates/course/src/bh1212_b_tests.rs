@@ -131,7 +131,6 @@ fn slide_cue_point_past_duration_or_max_timeline_rejected() {
 }
 
 #[test]
-#[ignore = "BH-B14: Course::validate accepts 100k-char variable text values"]
 fn variable_with_100k_text_value_rejected() {
     let mut c = minimal_course();
     c.variables.push(VariableDef {
@@ -145,7 +144,6 @@ fn variable_with_100k_text_value_rejected() {
 }
 
 #[test]
-#[ignore = "BH-B13: Course::validate accepts 100k-char shape text strings"]
 fn shape_with_100k_string_rejected() {
     let c = course_from(json!({
         "schema_version": 1, "id": "c1", "title": "T",

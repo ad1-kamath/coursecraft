@@ -22,6 +22,11 @@ use slides::{check_feedback_layouts, check_master, check_slide};
 /// Conditions nested deeper than this are rejected (and the player refuses them).
 pub const MAX_CONDITION_DEPTH: usize = 32;
 
+/// Generous validation limit on text fields (shape/text boxes and text variable
+/// initial values): large enough that long imported passages validate cleanly,
+/// while hostile 100 KB+ payloads are rejected as errors.
+pub(super) const MAX_VALIDATION_TEXT_BYTES: usize = 32 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
@@ -728,10 +733,16 @@ impl Course {
                     if !names.insert(v.name.as_str()) {
                         cx.err(format!("duplicate variable {:?}", v.name));
                     }
-                    if let crate::Value::Number(n) = v.value
-                        && !n.is_finite()
-                    {
-                        cx.err("variable value must be finite");
+                    match &v.value {
+                        crate::Value::Number(n) if !n.is_finite() => {
+                            cx.err("variable value must be finite");
+                        }
+                        crate::Value::Text(s) if s.len() > MAX_VALIDATION_TEXT_BYTES => {
+                            cx.err(format!(
+                                "text variable value must be at most {MAX_VALIDATION_TEXT_BYTES} bytes"
+                            ));
+                        }
+                        _ => {}
                     }
                 });
                 if cx.should_stop() {

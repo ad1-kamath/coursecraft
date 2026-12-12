@@ -1600,9 +1600,18 @@ pub(super) fn glossary_sort(s: &mut Session, _p: &Json) -> Result<Json> {
 }
 
 pub(super) fn variable_add(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "variable.add";
     let was_valid = s.is_playable();
-    let name: String = req("variable.add", p, "name")?;
-    let value: Value = req("variable.add", p, "value")?;
+    let name: String = req(C, p, "name")?;
+    let value: Value = req(C, p, "value")?;
+    if let Value::Text(s) = &value
+        && s.len() > MAX_TEXT
+    {
+        return Err(bad(
+            C,
+            format!("variable value is longer than {MAX_TEXT} bytes"),
+        ));
+    }
     if s.course.variable(&name).is_some() {
         return Err(EngineError::Invalid(format!(
             "variable {name:?} already exists"
@@ -1623,6 +1632,14 @@ pub(super) fn variable_set_value(s: &mut Session, p: &Json) -> Result<Json> {
         && !n.is_finite()
     {
         return Err(bad(C, "variable value must be finite"));
+    }
+    if let Value::Text(s) = &value
+        && s.len() > MAX_TEXT
+    {
+        return Err(bad(
+            C,
+            format!("variable value is longer than {MAX_TEXT} bytes"),
+        ));
     }
 
     let var = s
@@ -1713,6 +1730,14 @@ pub(super) fn variable_change_type(s: &mut Session, p: &Json) -> Result<Json> {
         && !n.is_finite()
     {
         return Err(bad(C, "variable value must be finite"));
+    }
+    if let Value::Text(s) = &value
+        && s.len() > MAX_TEXT
+    {
+        return Err(bad(
+            C,
+            format!("variable value is longer than {MAX_TEXT} bytes"),
+        ));
     }
     require_variable(s, C, &name)?;
     let uses = field_uses(&s.course, &name);
