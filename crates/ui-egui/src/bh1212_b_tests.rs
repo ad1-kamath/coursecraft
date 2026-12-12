@@ -167,7 +167,6 @@ fn inline_edit_pending_caret_bold_not_dropped_when_text_equals_original() {
 }
 
 #[test]
-#[ignore = "BH-B3: committing >4096 bytes in text box inline edit closes editor and discards edit"]
 fn inline_edit_pasting_over_4096_bytes_into_text_box_must_not_silently_lose_edit() {
     let mut h = TestHarness::new_with_size(single_text_course("Hello"), SIZE);
     frames(&mut h, 2);
