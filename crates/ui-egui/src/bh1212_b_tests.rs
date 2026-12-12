@@ -214,7 +214,6 @@ fn inline_edit_pasting_over_4096_bytes_into_text_box_must_not_silently_lose_edit
 }
 
 #[test]
-#[ignore = "BH-B4: ribbon Delete deletes a single selected locked object"]
 fn ribbon_delete_must_not_delete_single_locked_object() {
     let c = course_from(json!({
         "schema_version": 1, "id": "lock-del", "title": "Lock Delete",
