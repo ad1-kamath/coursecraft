@@ -472,7 +472,7 @@ The target is chosen by taking visible layers **front to back** (the topmost fir
 - **Layer revisit.** Applies when a layer is shown again within the same slide visit, or on a later visit:
   - `auto`: today's behaviour. The clock restarts at 0 and object states are kept.
   - `reset`: the clock restarts at 0 and the layer's object states return to `initial_state`.
-  - `resume`: the clock continues from where it was when the layer was last hidden. Object states are kept. Media that was playing when hidden does not auto-restart unless its timing window is crossed again: autoplay runs only for cues after the resumed position. `timeline_starts` fires only if the clock is at 0. A layer whose saved clock had ended stays ended and never re-fires `timeline_ends`, unless it has `hide_when_timeline_ends`: that one starts over from 0, or it would stay on screen for good. **[verify]**
+  - `resume`: the clock continues from where it was when the layer was last hidden. Object states are kept. Hiding the layer stops its media; showing it again mid-timeline resumes its autoplay media whose timing window contains the resumed clock, at the elapsed offset (`clock − timing.start_ms`, through the trimmed start when trimmed), and cues after the resumed position still cross normally on later ticks. `timeline_starts` fires only if the clock is at 0, so start triggers are not replayed. A layer whose saved clock had ended stays ended and never re-fires `timeline_ends` (and resumes no media), unless it has `hide_when_timeline_ends`: that one starts over from 0, or it would stay on screen for good. **[verify]**
 - Saved layer clocks are runtime-only, kept per layer id, and never encoded in `suspend_data`.
 
 ## Slides

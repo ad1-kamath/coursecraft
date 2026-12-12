@@ -152,7 +152,6 @@ fn zero_duration_layer_with_hide_when_timeline_ends_never_hides() {
 }
 
 #[test]
-#[ignore = "BH-A10: re-showing a revisit:resume layer mid-timeline never resumes its autoplaying media"]
 fn resumed_layer_does_not_resume_its_autoplaying_media() {
     let (course, _) = load_player(json!({
         "schema_version": 1,
