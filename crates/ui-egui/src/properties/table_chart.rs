@@ -324,7 +324,10 @@ pub(super) fn show_table_controls(
     });
     if props.table_outer_enabled {
         inspector_row(ui, "Outer width", |ui| {
-            let orig_w = props.table_outer_width;
+            let orig_w = borders
+                .outer
+                .as_ref()
+                .map_or(props.table_outer_width, |b| b.width);
             let response = ui.add(
                 DragValue::new(&mut props.table_outer_width)
                     .speed(0.25)
@@ -332,7 +335,7 @@ pub(super) fn show_table_controls(
                     .suffix(" px"),
             );
             let mut w_val = props.table_outer_width;
-            let valid = w_val.is_finite();
+            let valid = w_val.is_finite() && (w_val - orig_w).abs() > f32::EPSILON;
             let mut commit_cmd = None;
             crate::drag_preview::handle_drag(
                 ui,
@@ -402,7 +405,10 @@ pub(super) fn show_table_controls(
     });
     if props.table_inner_enabled {
         inspector_row(ui, "Inner width", |ui| {
-            let orig_w = props.table_inner_width;
+            let orig_w = borders
+                .inner
+                .as_ref()
+                .map_or(props.table_inner_width, |b| b.width);
             let response = ui.add(
                 DragValue::new(&mut props.table_inner_width)
                     .speed(0.25)
@@ -410,7 +416,7 @@ pub(super) fn show_table_controls(
                     .suffix(" px"),
             );
             let mut w_val = props.table_inner_width;
-            let valid = w_val.is_finite();
+            let valid = w_val.is_finite() && (w_val - orig_w).abs() > f32::EPSILON;
             let mut commit_cmd = None;
             crate::drag_preview::handle_drag(
                 ui,
@@ -440,5 +446,4 @@ pub(super) fn show_table_controls(
             }
         });
     }
-    let _ = borders;
 }

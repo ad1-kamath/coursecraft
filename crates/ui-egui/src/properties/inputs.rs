@@ -335,7 +335,8 @@ pub(super) fn show_input_controls(
                         .range(-360.0..=360.0)
                         .suffix("°"),
                 );
-                let valid = props.input_start_angle.is_finite();
+                let valid = props.input_start_angle.is_finite()
+                    && (props.input_start_angle - *start_angle).abs() > f32::EPSILON;
                 match crate::drag_preview::track_drag_value(
                     ui,
                     &r,
@@ -373,7 +374,8 @@ pub(super) fn show_input_controls(
                         .range(-360.0..=360.0)
                         .suffix("°"),
                 );
-                let valid = props.input_end_angle.is_finite();
+                let valid = props.input_end_angle.is_finite()
+                    && (props.input_end_angle - *end_angle).abs() > f32::EPSILON;
                 match crate::drag_preview::track_drag_value(
                     ui,
                     &r,
@@ -591,12 +593,17 @@ pub(super) fn show_timer_controls(
             0.1,
         );
         props.timer_duration_rect = Some(r.rect);
-        match crate::drag_preview::track_drag_value(ui, &r, &mut props.timer_duration_ms, orig_dur)
-        {
-            crate::drag_preview::DragPhase::Preview => {
+        let phase =
+            crate::drag_preview::track_drag_value(ui, &r, &mut props.timer_duration_ms, orig_dur);
+        let changed = props.timer_duration_ms != orig_dur;
+        match phase {
+            crate::drag_preview::DragPhase::Preview if changed => {
                 crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
             }
-            crate::drag_preview::DragPhase::Commit => {
+            crate::drag_preview::DragPhase::Preview => {
+                crate::drag_preview::clear_preview_for(ui.ctx(), r.id);
+            }
+            crate::drag_preview::DragPhase::Commit if changed => {
                 action_to_run = Some(commit(props));
             }
             _ => {}
@@ -884,11 +891,18 @@ pub(super) fn show_meter_controls(
         ));
         props.input_variable = name;
     }
+    let (doc_min, doc_max) = match course
+        .slide(slide_id)
+        .and_then(|s| s.object(object_id))
+        .map(|(o, _)| &o.kind)
+    {
+        Some(ObjectKind::ProgressMeter { min, max, .. }) => (*min, *max),
+        _ => (props.input_min, props.input_max),
+    };
     inspector_row(ui, "Min", |ui| {
-        let orig = props.input_min;
         let r = ui.add(DragValue::new(&mut props.input_min).speed(1.0));
-        let valid = props.input_min.is_finite();
-        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_min, orig) {
+        let valid = props.input_min.is_finite() && (props.input_min - doc_min).abs() > 1e-9;
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_min, doc_min) {
             crate::drag_preview::DragPhase::Preview if valid => {
                 crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
             }
@@ -902,10 +916,9 @@ pub(super) fn show_meter_controls(
         }
     });
     inspector_row(ui, "Max", |ui| {
-        let orig = props.input_max;
         let r = ui.add(DragValue::new(&mut props.input_max).speed(1.0));
-        let valid = props.input_max.is_finite();
-        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_max, orig) {
+        let valid = props.input_max.is_finite() && (props.input_max - doc_max).abs() > 1e-9;
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_max, doc_max) {
             crate::drag_preview::DragPhase::Preview if valid => {
                 crate::drag_preview::submit_preview(ui.ctx(), r.id, slide_id, vec![commit(props)]);
             }
@@ -952,11 +965,13 @@ pub(super) fn show_meter_controls(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn show_scroll_panel_controls(
     ui: &mut Ui,
     props: &mut PropertiesState,
     slide_id: &str,
     object_id: &str,
+    orig_content_height: f32,
     frame_height: f32,
     fit_height: f32,
     actions: &mut Vec<(&'static str, Json)>,
@@ -967,7 +982,7 @@ pub(super) fn show_scroll_panel_controls(
             0.0,
             coursecraft_course::MAX_SCROLL_CONTENT_HEIGHT,
         );
-        let orig = props.scroll_content_height;
+        let orig = orig_content_height;
         let r = ui.add(
             DragValue::new(&mut props.scroll_content_height)
                 .speed(1.0)
@@ -976,7 +991,7 @@ pub(super) fn show_scroll_panel_controls(
         );
         props.scroll_content_height_rect = Some(r.rect);
         let mut h_val = props.scroll_content_height;
-        let valid = h_val.is_finite();
+        let valid = h_val.is_finite() && (h_val - orig).abs() > f32::EPSILON;
         let mut commit_cmd = None;
         crate::drag_preview::handle_drag(
             ui,
@@ -1106,11 +1121,16 @@ fn show_number_range(
             }),
         )
     };
+    let (doc_min, doc_max, doc_step) = match kind {
+        ObjectKind::Slider { min, max, step, .. } | ObjectKind::Dial { min, max, step, .. } => {
+            (*min, *max, *step)
+        }
+        _ => (props.input_min, props.input_max, props.input_step),
+    };
     inspector_row(ui, "Min", |ui| {
-        let orig = props.input_min;
         let r = ui.add(DragValue::new(&mut props.input_min).speed(0.1));
-        let valid = props.input_min.is_finite();
-        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_min, orig) {
+        let valid = props.input_min.is_finite() && (props.input_min - doc_min).abs() > 1e-9;
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_min, doc_min) {
             crate::drag_preview::DragPhase::Preview if valid => {
                 crate::drag_preview::submit_preview(
                     ui.ctx(),
@@ -1129,10 +1149,9 @@ fn show_number_range(
         }
     });
     inspector_row(ui, "Max", |ui| {
-        let orig = props.input_max;
         let r = ui.add(DragValue::new(&mut props.input_max).speed(0.1));
-        let valid = props.input_max.is_finite();
-        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_max, orig) {
+        let valid = props.input_max.is_finite() && (props.input_max - doc_max).abs() > 1e-9;
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_max, doc_max) {
             crate::drag_preview::DragPhase::Preview if valid => {
                 crate::drag_preview::submit_preview(
                     ui.ctx(),
@@ -1151,14 +1170,13 @@ fn show_number_range(
         }
     });
     inspector_row(ui, "Step", |ui| {
-        let orig = props.input_step;
         let r = ui.add(
             DragValue::new(&mut props.input_step)
                 .speed(0.1)
                 .range(0.0..=1_000_000.0),
         );
-        let valid = props.input_step.is_finite();
-        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_step, orig) {
+        let valid = props.input_step.is_finite() && (props.input_step - doc_step).abs() > 1e-9;
+        match crate::drag_preview::track_drag_value(ui, &r, &mut props.input_step, doc_step) {
             crate::drag_preview::DragPhase::Preview if valid => {
                 crate::drag_preview::submit_preview(
                     ui.ctx(),

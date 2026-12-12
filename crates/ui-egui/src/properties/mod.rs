@@ -4340,7 +4340,20 @@ fn show_multi_properties(
                 actions_to_run,
             );
             if phase == crate::drag_preview::DragPhase::Cancelled {
-                props.multi_text_size = format!("{size_val}");
+                let mut sizes = objects.iter().filter_map(|object| match &object.kind {
+                    ObjectKind::Text { style, .. } => Some(style.size),
+                    _ => None,
+                });
+                let same_size = sizes
+                    .next()
+                    .is_none_or(|first| sizes.all(|s| (s - first).abs() < 0.001));
+                if same_size {
+                    props.multi_text_size = format!("{size_val}");
+                    props.multi_text_size_mixed = false;
+                } else {
+                    props.multi_text_size.clear();
+                    props.multi_text_size_mixed = true;
+                }
             }
         });
 
@@ -4575,18 +4588,21 @@ fn show_multi_properties(
                             );
                             objects
                                 .iter()
-                                .map(|object| {
+                                .filter_map(|object| {
                                     let mut kind =
                                         serde_json::to_value(&object.kind).unwrap_or(Json::Null);
+                                    if kind["outline"] == out_json {
+                                        return None;
+                                    }
                                     kind["outline"] = out_json.clone();
-                                    (
+                                    Some((
                                         "object.update",
                                         serde_json::json!({
                                             "slide": slide.id,
                                             "object": object.id,
                                             "kind": kind,
                                         }),
-                                    )
+                                    ))
                                 })
                                 .collect()
                         },
@@ -4594,7 +4610,7 @@ fn show_multi_properties(
                     );
                     props.shape_outline_width = width_val;
                 });
-                let mut unused_preview = None;
+                let mut dash_preview_id = None;
                 if show_dash_controls(
                     ui,
                     "prop_multi_shape_outline",
@@ -4602,9 +4618,36 @@ fn show_multi_properties(
                     &mut props.shape_outline_dash_pattern,
                     &mut props.shape_outline_dash_length,
                     &mut props.shape_outline_gap,
-                    &mut unused_preview,
+                    &mut dash_preview_id,
                 ) {
                     outline_changed = true;
+                } else if let Some(wid) = dash_preview_id {
+                    let out_json = outline_json(
+                        &props.shape_outline_color,
+                        props.shape_outline_width,
+                        props.shape_outline_dash,
+                        &props.shape_outline_dash_pattern,
+                        props.shape_outline_join,
+                    );
+                    let cmds: Vec<(&'static str, Json)> = objects
+                        .iter()
+                        .filter_map(|object| {
+                            let mut kind = serde_json::to_value(&object.kind).unwrap_or(Json::Null);
+                            if kind["outline"] == out_json {
+                                return None;
+                            }
+                            kind["outline"] = out_json.clone();
+                            Some((
+                                "object.update",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": object.id,
+                                    "kind": kind,
+                                }),
+                            ))
+                        })
+                        .collect();
+                    crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, cmds);
                 }
             }
             if outline_changed {
@@ -4709,7 +4752,9 @@ fn show_multi_properties(
     inspector_separator(ui);
     inspector_section_header(ui, "Rotate");
     inspector_row(ui, "Rotation", |ui| {
-        let orig_rot = objects.first().map_or(props.rotation, |o| o.rotation);
+        let orig_rot = objects.first().map_or(props.rotation, |o| {
+            coursecraft_course::normalize_rotation(o.rotation)
+        });
         let rem_w = ui.available_width().max(30.0);
         let r = add_drag_left(
             ui,
@@ -4719,7 +4764,12 @@ fn show_multi_properties(
                 .range(0.0..=360.0)
                 .suffix("°"),
         );
-        let valid = props.rotation.is_finite();
+        let valid = props.rotation.is_finite() && {
+            let rotation = coursecraft_course::normalize_rotation(props.rotation);
+            objects.iter().any(|o| {
+                (rotation - coursecraft_course::normalize_rotation(o.rotation)).abs() > 0.001
+            })
+        };
         let mut rot_val = props.rotation;
         let mut commit_cmd = None;
         let phase = crate::drag_preview::handle_drag(
@@ -5809,11 +5859,12 @@ fn show_object_properties(
                         .range(0.0..=50.0)
                         .suffix(" px"),
                 );
-                let valid = props.path_outline_width.is_finite()
-                    && (0.0..=50.0).contains(&props.path_outline_width);
                 let mut width_val = props.path_outline_width;
                 let phase = crate::drag_preview::track_drag_value(ui, &r, &mut width_val, orig_w);
                 props.path_outline_width = width_val;
+                let valid = width_val.is_finite()
+                    && (0.0..=50.0).contains(&width_val)
+                    && ((width_val - orig_w).abs() > f32::EPSILON || state_ctx_ref.is_some());
                 let build_cmd = |p: &PropertiesState| {
                     let out = outline_json(
                         &p.path_outline_color,
@@ -5857,7 +5908,26 @@ fn show_object_properties(
                 }
             });
 
-            let mut unused_preview = None;
+            let mut dash_preview_id = None;
+            let build_path_dash_cmd = |props: &PropertiesState| {
+                if let Some(ctx) = state_ctx_ref {
+                    patch_state_action(
+                        ctx,
+                        serde_json::json!({ "outline": build_path_outline(props) }),
+                    )
+                } else {
+                    let mut kind = base_kind.clone();
+                    kind["outline"] = build_path_outline(props);
+                    (
+                        "object.update",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "kind": kind,
+                        }),
+                    )
+                }
+            };
             if show_dash_controls(
                 ui,
                 "prop_path_outline",
@@ -5865,25 +5935,16 @@ fn show_object_properties(
                 &mut props.path_outline_dash_pattern,
                 &mut props.path_outline_dash_length,
                 &mut props.path_outline_gap,
-                &mut unused_preview,
+                &mut dash_preview_id,
             ) {
-                if let Some(ctx) = state_ctx_ref {
-                    action_to_run = Some(patch_state_action(
-                        ctx,
-                        serde_json::json!({ "outline": build_path_outline(props) }),
-                    ));
-                } else {
-                    let mut kind = base_kind.clone();
-                    kind["outline"] = build_path_outline(props);
-                    action_to_run = Some((
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "kind": kind,
-                        }),
-                    ));
-                }
+                action_to_run = Some(build_path_dash_cmd(props));
+            } else if let Some(wid) = dash_preview_id {
+                crate::drag_preview::submit_preview(
+                    ui.ctx(),
+                    wid,
+                    &slide.id,
+                    vec![build_path_dash_cmd(props)],
+                );
             }
 
             inspector_separator(ui);
@@ -6649,7 +6710,7 @@ fn show_object_properties(
         ObjectKind::Marker { .. } => {
             show_marker_controls(ui, props, &slide.id, &obj.id, actions_to_run);
         }
-        ObjectKind::ScrollPanel { .. } => {
+        ObjectKind::ScrollPanel { content_height, .. } => {
             let fit_height = {
                 let top = obj.frame.y;
                 let layer = slide.object(&obj.id).and_then(|(_, layer)| layer);
@@ -6671,6 +6732,7 @@ fn show_object_properties(
                 props,
                 &slide.id,
                 &obj.id,
+                *content_height,
                 obj.frame.h,
                 fit_height,
                 actions_to_run,

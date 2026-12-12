@@ -1865,22 +1865,31 @@ pub fn table_size_field(
                 } else {
                     (t.widths.clone(), t.column, t.frame.w, t.columns)
                 };
-                let key = if rows_axis { "rows" } else { "columns" };
-                crate::drag_preview::live_committed_value(
-                    ui,
-                    id,
-                    current,
-                    1.0..=MAX_CELL_SPAN,
-                    &t.slide,
-                    |value| {
-                        let next = resized(&fracs, at.min(count.saturating_sub(1)), value, total)
-                            .unwrap_or_else(|| fracs.clone());
-                        (
-                            "table.resize",
-                            json!({ "slide": t.slide, "object": t.object, key: next }),
-                        )
-                    },
-                )
+                let idx = at.min(count.saturating_sub(1));
+                let can_resize =
+                    fracs.len() >= 2 && total.is_finite() && total > 0.0 && idx < fracs.len();
+                if can_resize {
+                    let key = if rows_axis { "rows" } else { "columns" };
+                    crate::drag_preview::live_committed_value(
+                        ui,
+                        id,
+                        current,
+                        1.0..=MAX_CELL_SPAN,
+                        &t.slide,
+                        |value| {
+                            let next =
+                                resized(&fracs, idx, value, total).unwrap_or_else(|| fracs.clone());
+                            (
+                                "table.resize",
+                                json!({ "slide": t.slide, "object": t.object, key: next }),
+                            )
+                        },
+                    )
+                } else {
+                    let _ =
+                        crate::grid_panel::committed_value(ui, id, current, 1.0..=MAX_CELL_SPAN);
+                    None
+                }
             } else {
                 let _ = crate::grid_panel::committed_value(ui, id, current, 1.0..=MAX_CELL_SPAN);
                 None

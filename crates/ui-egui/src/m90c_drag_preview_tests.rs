@@ -1182,3 +1182,250 @@ fn m90c_s3_live_drag_preview_does_zero_full_course_clones() {
     );
     release_drag(&mut h, end_pos);
 }
+
+#[test]
+fn m90c_s3_multi_select_mixed_text_size_escape_restores_mixed_state() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let id_a = add_text_and_select(&mut h, "Small", 16.0);
+    let id_b = add_text_and_select(&mut h, "Large", 32.0);
+    h.editor.selection.object = Some(id_a.clone());
+    h.editor.selection.also = vec![id_b.clone()];
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.properties.multi_text_size_mixed,
+        "expected mixed text size state before drag"
+    );
+    assert!(h.editor.ui.properties.multi_text_size.is_empty());
+
+    let panel = h.right_panel_rect();
+    let style_pos = h
+        .find_text_in("Style", panel)
+        .expect("Style label in multi-select Text section");
+    let text_section = egui::Rect::from_min_max(pos2(panel.min.x, style_pos.y + 8.0), panel.max);
+    let size_pos = h
+        .find_text_in("Size", text_section)
+        .expect("Text Size label in multi-select Text section");
+    let field = pos2(panel.min.x + 150.0, size_pos.y);
+    let undo_before = h.editor.session.undo_len();
+
+    let end_pos = begin_drag_without_release(&mut h, field, 24.0, 6);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, end_pos);
+
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    assert!(
+        h.editor.ui.properties.multi_text_size_mixed,
+        "Escape must restore multi_text_size_mixed = true"
+    );
+    assert!(
+        h.editor.ui.properties.multi_text_size.is_empty(),
+        "Escape must restore empty multi_text_size buffer, got {:?}",
+        h.editor.ui.properties.multi_text_size
+    );
+    let (size_a, _, _) = drawn_text_item(&h, &id_a);
+    let (size_b, _, _) = drawn_text_item(&h, &id_b);
+    assert!((size_a - 16.0).abs() < 1e-3, "got {size_a}");
+    assert!((size_b - 32.0).abs() < 1e-3, "got {size_b}");
+}
+
+#[test]
+fn m90c_s3_path_dash_length_drag_previews_live_and_escape_restores() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let slide_id = h.editor.selection.slide.clone();
+    let res = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "kind": {
+                    "type": "path",
+                    "points": [
+                        { "x": 0.0, "y": 0.5 },
+                        { "x": 1.0, "y": 0.5 }
+                    ],
+                    "outline": {
+                        "color": "#1E293B",
+                        "width": 4.0,
+                        "dash": "dash"
+                    }
+                },
+                "frame": { "x": 100.0, "y": 150.0, "w": 240.0, "h": 40.0 }
+            }),
+        )
+        .expect("add dashed path");
+    let path_id = res["id"].as_str().expect("path id").to_owned();
+    h.editor.selection.object = Some(path_id.clone());
+    h.idle_frame();
+    h.idle_frame();
+
+    let drawn_dash_len = |h: &TestHarness| -> f32 {
+        match drawn_item(h, &path_id).visual {
+            Visual::Path(p) => p
+                .outline
+                .as_ref()
+                .and_then(|o| o.dash_pattern.as_ref())
+                .and_then(|pat| pat.first().copied())
+                .unwrap_or(3.0),
+            other => panic!("expected Visual::Path, got {other:?}"),
+        }
+    };
+
+    let field = field_pos_in_inspector(&mut h, "Dash length");
+    let dash_before = drawn_dash_len(&h);
+    let undo_before = h.editor.session.undo_len();
+
+    let end_pos = begin_drag_without_release(&mut h, field, 30.0, 6);
+    assert!(
+        h.editor.ui.drag_preview.is_active(),
+        "Path Dash length drag must activate live drag preview"
+    );
+    assert_eq!(h.editor.session.undo_len(), undo_before);
+    let dash_mid = drawn_dash_len(&h);
+    assert!(
+        dash_mid > dash_before + 0.5,
+        "Path Dash length must update drawn dash pattern before release: before={dash_before}, mid={dash_mid}"
+    );
+
+    release_drag(&mut h, end_pos);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+    let dash_committed = drawn_dash_len(&h);
+    assert!((dash_committed - dash_mid).abs() < 1e-3);
+
+    let esc_end = begin_drag_without_release(&mut h, field, 30.0, 6);
+    assert!(drawn_dash_len(&h) > dash_committed + 0.5);
+    h.press(Key::Escape, Modifiers::NONE);
+    release_drag(&mut h, esc_end);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+    let dash_restored = drawn_dash_len(&h);
+    assert!(
+        (dash_restored - dash_committed).abs() < 1e-3,
+        "Escape must restore Path dash length to {dash_committed}, got {dash_restored}"
+    );
+}
+
+#[test]
+fn m90c_s3_contextual_table_size_single_row_does_not_push_noop_undo() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1600.0, 1200.0));
+    h.editor.ui.ribbon.visible = true;
+    h.idle_frame();
+    let slide_id = h.editor.selection.slide.clone();
+    let res = h
+        .editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide_id,
+                "kind": {
+                    "type": "table",
+                    "columns": [0.5, 0.5],
+                    "rows": [
+                        {
+                            "height": 1.0,
+                            "cells": [
+                                { "text": "A" },
+                                { "text": "B" }
+                            ]
+                        }
+                    ]
+                },
+                "frame": { "x": 100.0, "y": 100.0, "w": 300.0, "h": 80.0 }
+            }),
+        )
+        .expect("add 1-row table");
+    let tbl_id = res["id"].as_str().expect("table id").to_owned();
+    h.editor.selection.object = Some(tbl_id);
+    h.editor.ui.table_cell = Some((0, 0));
+    h.idle_frame();
+    h.editor.ui.ribbon.tab = "table_layout";
+    h.idle_frame();
+    h.idle_frame();
+
+    let ribbon_rect = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1600.0, 180.0));
+    let height_label = h
+        .find_text_in("Height", ribbon_rect)
+        .expect("Height label in Table Tools Layout ribbon");
+    let field = pos2(height_label.x + 48.0, height_label.y);
+    let undo_before = h.editor.session.undo_len();
+
+    let end_pos = begin_drag_without_release(&mut h, field, 24.0, 5);
+    assert!(
+        !h.editor.ui.drag_preview.is_active(),
+        "1-row table Height drag must not activate preview"
+    );
+    release_drag(&mut h, end_pos);
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before,
+        "1-row table Height drag must not push a no-op undo entry"
+    );
+    assert!(!h.editor.ui.drag_preview.is_active());
+
+    // Sanity check: the 2-column Width field in the same group still previews and commits.
+    let width_label = h
+        .find_text_in("Width", ribbon_rect)
+        .expect("Width label in Table Tools Layout ribbon");
+    let width_field = pos2(width_label.x + 48.0, width_label.y);
+    let end_w = begin_drag_without_release(&mut h, width_field, 24.0, 5);
+    assert!(
+        h.editor.ui.drag_preview.is_active(),
+        "2-column table Width drag must activate live preview"
+    );
+    release_drag(&mut h, end_w);
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+}
+
+#[test]
+fn m90c_s3_drag_back_to_original_clears_preview_and_avoids_noop_commit() {
+    let mut h = TestHarness::new_with_size(minimal_course(), (1280.0, 1400.0));
+    let id_a = add_shape_with_shadow_outline_and_select(&mut h);
+    let id_b = add_shape_with_shadow_outline_and_select(&mut h);
+    h.editor.selection.object = Some(id_a.clone());
+    h.editor.selection.also = vec![id_b.clone()];
+    h.idle_frame();
+    h.idle_frame();
+
+    let rot_field = field_pos_in_inspector(&mut h, "Rotation");
+    let undo_before = h.editor.session.undo_len();
+
+    // Drag right away from 0° without releasing.
+    let mid_pos = begin_drag_without_release(&mut h, rot_field, 25.0, 5);
+    assert!(h.editor.ui.drag_preview.is_active());
+    assert!(drawn_item(&h, &id_a).rotation > 1.0);
+    assert!(drawn_item(&h, &id_b).rotation > 1.0);
+
+    // Drag back to 0° without releasing.
+    let mut cur_x = mid_pos.x;
+    for _ in 0..80 {
+        if h.editor.ui.properties.rotation.abs() < 1e-3 {
+            break;
+        }
+        cur_x -= 1.0;
+        h.frame(vec![Event::PointerMoved(pos2(cur_x, rot_field.y))]);
+    }
+    h.idle_frame();
+
+    assert!(
+        h.editor.ui.properties.rotation.abs() < 1e-3,
+        "expected rotation back at 0.0, got {}",
+        h.editor.ui.properties.rotation
+    );
+    assert!(
+        !h.editor.ui.drag_preview.is_active(),
+        "dragging back to original must clear live preview"
+    );
+    assert!(drawn_item(&h, &id_a).rotation.abs() < 1e-3);
+    assert!(drawn_item(&h, &id_b).rotation.abs() < 1e-3);
+
+    release_drag(&mut h, pos2(cur_x, rot_field.y));
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before,
+        "releasing after dragging back to original must not push a no-op undo step"
+    );
+}
