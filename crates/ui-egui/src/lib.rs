@@ -3653,21 +3653,12 @@ impl Editor {
             return;
         }
         let slide = self.selection.slide.clone();
-        let steps: Vec<(String, Json)> = ids
-            .iter()
-            .map(|id| {
-                (
-                    "object.delete".to_owned(),
-                    serde_json::json!({ "slide": slide, "object": id }),
-                )
-            })
-            .collect();
-        let result = if steps.len() == 1 {
-            self.run("object.delete", steps[0].1.clone())
-                .map(|v| vec![v])
-        } else {
-            self.run_batch(&steps)
-        };
+        // One command, so the whole selection is validated once (an interactive group's
+        // members cannot be deleted one at a time).
+        let result = self.run(
+            "object.delete",
+            serde_json::json!({ "slide": slide, "objects": ids }),
+        );
         if result.is_some() {
             self.selection.clear_objects();
             self.ui.group_focus = None;
