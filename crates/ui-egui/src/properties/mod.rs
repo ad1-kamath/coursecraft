@@ -5402,7 +5402,9 @@ fn show_object_properties(
                 },
             );
 
-            let has_fill = eff_fill.0 != "#00000000";
+            // As for shapes (BH-A14): a `fill_style` counts as a fill even when the
+            // solid fallback colour is transparent.
+            let has_fill = eff_fill.0 != "#00000000" || props.fill_style.is_some();
             let fill_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
             inspector_row_state(
                 ui,

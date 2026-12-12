@@ -604,7 +604,6 @@ fn cut_and_paste_interactive_group_to_layer_loses_group_record_and_triggers() {
 }
 
 #[test]
-#[ignore = "BH-A14: shape with #00000000 solid fill and gradient fill_style hides gradient controls in Format inspector"]
 fn shape_with_transparent_solid_fill_and_gradient_hides_gradient_controls() {
     let course = Course::from_json(
         &json!({
