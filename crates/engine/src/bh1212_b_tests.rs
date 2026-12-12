@@ -33,7 +33,6 @@ fn add_rect(s: &mut Session, id: &str, x: f32, y: f32) {
 }
 
 #[test]
-#[ignore = "BH-B10: text.style_range has no upper bound on font size for Text and Shape"]
 fn text_style_range_rejects_absurd_font_size() {
     let mut s = Session::blank("Font Size Cap");
     add_text(&mut s, "t1", "Hello world");
@@ -54,7 +53,6 @@ fn text_style_range_rejects_absurd_font_size() {
 }
 
 #[test]
-#[ignore = "BH-B11: text.set_paragraph accepts negative and 1e30 insets on Text and Shape"]
 fn text_set_paragraph_rejects_negative_and_huge_insets() {
     let mut s = Session::blank("Insets Bounds");
     add_text(&mut s, "t1", "Hello");
@@ -169,7 +167,6 @@ fn paste_single_member_of_group_does_not_create_singleton_group() {
 }
 
 #[test]
-#[ignore = "BH-B12: object.set_frame accepts 0x0 and 1e30 frames that object.paste later rejects"]
 fn object_set_frame_rejects_zero_size_and_huge_coords_that_break_paste() {
     let mut s = Session::blank("Zero And Huge Frame");
     add_rect(&mut s, "r1", 20.0, 20.0);
@@ -201,7 +198,6 @@ fn object_set_frame_rejects_zero_size_and_huge_coords_that_break_paste() {
 }
 
 #[test]
-#[ignore = "BH-B13: object.update accepts 100k-char shape text unlike text.set"]
 fn shape_update_rejects_100k_text_like_text_set() {
     let mut s = Session::blank("Shape Huge Text");
     add_rect(&mut s, "r1", 20.0, 20.0);
@@ -226,7 +222,6 @@ fn shape_update_rejects_100k_text_like_text_set() {
 }
 
 #[test]
-#[ignore = "BH-B14: variable.add accepts 100k-char text variable values"]
 fn variable_add_and_set_value_reject_100k_string() {
     let mut s = Session::blank("Variable Huge Text");
     let huge = "V".repeat(100_000);

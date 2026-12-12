@@ -181,7 +181,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     if cx.should_stop() {
         return;
     }
-    check_slide_cues(cx, &slide.cue_points);
+    check_slide_cues(cx, &slide.cue_points, slide.duration_ms);
     if cx.should_stop() {
         return;
     }
@@ -190,6 +190,10 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         return;
     }
     check_question(course, cx, slide);
+    if cx.should_stop() {
+        return;
+    }
+    check_button_set_names(cx, slide);
     if cx.skip_warnings || cx.should_stop() {
         return;
     }
@@ -271,8 +275,8 @@ fn check_video_new_window(cx: &mut Ctx<'_>, slide: &Slide) {
     }
 }
 
-/// Checks button set names and warns when two members of one set start `selected`.
-fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
+/// Checks button set name lengths (errors; must run even when warnings are skipped).
+fn check_button_set_names(cx: &mut Ctx<'_>, slide: &Slide) {
     for object in slide
         .objects
         .iter()
@@ -286,8 +290,15 @@ fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
                 object.id,
                 crate::BUTTON_SET_MAX_NAME
             ));
+            if cx.should_stop() {
+                return;
+            }
         }
     }
+}
+
+/// Warns when two members of one button set start `selected`.
+fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
     let mut starting: Vec<(String, Option<String>, String)> = Vec::new();
     for (unit, name, owner) in slide.button_set_units() {
         let start = slide.group(&unit).map_or_else(
@@ -378,6 +389,9 @@ fn check_slide_layers<'a>(
     cx.with_field("layers", |cx| {
         for (li, layer) in slide.layers.iter().enumerate() {
             cx.with_index(li, |cx| {
+                if layer.name.trim().is_empty() {
+                    cx.err_at("name", "layer name is empty");
+                }
                 if layer.duration_ms > crate::MAX_TIMELINE_DURATION_MS {
                     cx.err_at(
                         "duration_ms",
@@ -437,7 +451,7 @@ fn check_slide_layers<'a>(
                     });
                 }
                 if !cx.should_stop() {
-                    check_slide_cues(cx, &layer.cue_points);
+                    check_slide_cues(cx, &layer.cue_points, layer.duration_ms);
                 }
             });
             if cx.should_stop() {
@@ -447,7 +461,7 @@ fn check_slide_layers<'a>(
     });
 }
 
-fn check_slide_cues(cx: &mut Ctx<'_>, cues: &[crate::SlideCue]) {
+fn check_slide_cues(cx: &mut Ctx<'_>, cues: &[crate::SlideCue], timeline_ms: u32) {
     if cues.is_empty() {
         return;
     }
@@ -474,6 +488,23 @@ fn check_slide_cues(cx: &mut Ctx<'_>, cues: &[crate::SlideCue]) {
                 }
                 if cue.name.trim().is_empty() {
                     cx.err_at("name", "cue name is empty");
+                }
+                if cue.at_ms > crate::MAX_TIMELINE_DURATION_MS {
+                    cx.err_at(
+                        "at_ms",
+                        format!(
+                            "cue at_ms must be at most {}",
+                            crate::MAX_TIMELINE_DURATION_MS
+                        ),
+                    );
+                } else if !cx.skip_warnings && cue.at_ms > timeline_ms {
+                    cx.warn_at(
+                        "at_ms",
+                        format!(
+                            "cue {:?} ({} ms) is past the timeline end ({timeline_ms} ms)",
+                            cue.name, cue.at_ms
+                        ),
+                    );
                 }
             });
             if cx.should_stop() {

@@ -47,7 +47,6 @@ fn basic_session() -> Session {
 }
 
 #[test]
-#[ignore = "BH-A20: layer.add accepts empty and whitespace-only layer names"]
 fn layer_add_accepts_empty_and_whitespace_names() {
     let mut s = basic_session();
     let res_empty = s.execute("layer.add", &json!({ "slide": "s1", "name": "" }));
@@ -133,7 +132,6 @@ fn gradient_angle_360_rejected_by_fill_style_and_state_and_background_commands()
 }
 
 #[test]
-#[ignore = "BH-A19: state commands accept case-variant built-in names 'Normal' and 'Hidden'"]
 fn state_commands_accept_case_variant_builtin_names_normal_and_hidden() {
     let mut s = basic_session();
     let r_normal = s.execute(
@@ -196,7 +194,6 @@ fn object_set_fill_style_rejects_closed_path() {
 }
 
 #[test]
-#[ignore = "BH-A21: object.patch_state with rotation -1e-20 fails validation after normalize_rotation rounds to 360.0"]
 fn patch_state_tiny_negative_rotation_fails_validation() {
     let mut s = basic_session();
     s.execute(

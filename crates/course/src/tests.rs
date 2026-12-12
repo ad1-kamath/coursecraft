@@ -10622,11 +10622,10 @@ fn m66_button_validation_rejects_bad_color_size_and_nonfinite_insets() {
         warnings.iter().any(|w| w.path.contains("kind/style/font")),
         "{warnings:?}"
     );
+    // BH-B11: negative insets are now rejected as errors rather than warnings.
     assert!(
-        warnings
-            .iter()
-            .any(|w| w.path.contains("kind/style/insets/left")),
-        "{warnings:?}"
+        errs.iter().any(|e| e.contains("kind/style/insets/left")),
+        "{errs:?}"
     );
 
     if let crate::ObjectKind::Button {

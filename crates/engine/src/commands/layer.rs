@@ -35,6 +35,9 @@ pub(super) fn layer_add(s: &mut Session, p: &Json) -> Result<Json> {
         name.unwrap_or_else(|| format!("Layer {}", slide.layers.len() + 1)),
         "name",
     )?;
+    if name.trim().is_empty() {
+        return Err(bad(C, "name is empty"));
+    }
     slide.layers.push(Layer {
         id: id.clone(),
         name,

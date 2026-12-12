@@ -1019,12 +1019,15 @@ pub fn normalize_rotation(degrees: f32) -> f32 {
         return 0.0;
     }
     let normalised = degrees % 360.0;
-    if normalised < 0.0 {
+    let wrapped = if normalised < 0.0 {
         normalised + 360.0
-    } else if normalised == 360.0 {
-        0.0
     } else {
         normalised
+    };
+    if wrapped >= 360.0 || wrapped == 0.0 {
+        0.0
+    } else {
+        wrapped
     }
 }
 
