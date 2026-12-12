@@ -773,6 +773,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             if editor.ui.drag_preview.is_active() {
                 crate::drag_preview::cancel_active_drag(ui.ctx());
                 editor.ui.drag_preview.clear();
+                ui.ctx().request_repaint();
             }
             editor.ui.placement_tool = None;
             editor.ui.placement_drag = None;
