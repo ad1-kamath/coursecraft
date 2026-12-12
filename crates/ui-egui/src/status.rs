@@ -250,7 +250,7 @@ pub(crate) fn painter_hint(kind: crate::format_painter::PainterKind, sticky: boo
     }
 }
 
-pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui) {
+pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crate::EditorRequest>) {
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
         // Placement mode prompt
@@ -455,7 +455,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui) {
         // theme name, and slide n of m, each guarded by available_width so
         // narrow windows degrade cleanly without clipping left-side items.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            show_status_right_strip(editor, ui, &p);
+            show_status_right_strip(editor, ui, &p, requests);
         });
     });
 
@@ -744,25 +744,53 @@ fn draw_status_pill(
     min_guard_w: f32,
     p: &coursecraft_render::Palette,
 ) -> bool {
+    draw_status_pill_enabled(ui, text, a11y_label, hover_text, "", true, min_guard_w, p)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_status_pill_enabled(
+    ui: &mut Ui,
+    text: &str,
+    a11y_label: &str,
+    hover_text: &str,
+    disabled_hover_text: &str,
+    enabled: bool,
+    min_guard_w: f32,
+    p: &coursecraft_render::Palette,
+) -> bool {
     let font = egui::TextStyle::Small.resolve(ui.style());
+    let text_color = if enabled {
+        p.text_secondary
+    } else {
+        p.text_disabled
+    };
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), font, p.text_secondary);
+        .layout_no_wrap(text.to_owned(), font, text_color);
     let pill_w = (10.0 + galley.size().x + 10.0).max(24.0);
     if ui.available_width() < pill_w.max(min_guard_w) {
         return false;
     }
     let pill_h = 24.0;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, pill_h), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.to_owned()));
-    let bg = if resp.is_pointer_button_down_on() {
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, pill_h), sense);
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, a11y_label.to_owned())
+    });
+    let bg = if !enabled {
+        p.input
+    } else if resp.is_pointer_button_down_on() {
         p.pressed
     } else if resp.hovered() {
         p.hover
     } else {
         p.input
     };
-    let pill_border = if resp.hovered() {
+    let pill_border = if enabled && resp.hovered() {
         p.border_strong
     } else {
         p.border
@@ -774,11 +802,23 @@ fn draw_status_pill(
         egui::Stroke::new(1.0, pill_border),
         egui::StrokeKind::Inside,
     );
-    crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
-    let resp = crate::widgets::with_pointer(resp, true);
+    if enabled {
+        crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
+    }
+    let resp = crate::widgets::with_pointer(resp, enabled);
     let text_pos = egui::pos2(rect.min.x + 10.0, rect.center().y - galley.size().y / 2.0);
-    ui.painter().galley(text_pos, galley, p.text_secondary);
-    resp.on_hover_text(hover_text).clicked()
+    ui.painter().galley(text_pos, galley, text_color);
+    let tip = if enabled {
+        hover_text
+    } else {
+        disabled_hover_text
+    };
+    let resp = if tip.is_empty() {
+        resp
+    } else {
+        resp.on_hover_text(tip)
+    };
+    enabled && resp.clicked()
 }
 
 fn slide_position_label(editor: &Editor) -> Option<String> {
@@ -882,8 +922,78 @@ fn show_status_zoom_controls(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_r
     }
 }
 
-fn show_status_right_strip(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_render::Palette) {
+fn show_status_right_strip(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    p: &coursecraft_render::Palette,
+    requests: &mut Vec<crate::EditorRequest>,
+) {
     show_status_zoom_controls(editor, ui, p);
+
+    let master_view = editor.ui.master_view;
+    let slide_empty = editor.selection.slide.is_empty();
+    let on_bank_slide = !slide_empty
+        && editor
+            .session
+            .course
+            .bank_slide(&editor.selection.slide)
+            .is_some();
+
+    let course_label = tl!("Preview course");
+    let course_sc = crate::menu::shortcut_label(
+        ui.ctx(),
+        crate::shortcuts::shortcut_for_action(crate::shortcuts::ShortcutAction::PreviewWholeCourse),
+    );
+    let course_hover = craft_i18n::fmt(
+        tl!("Preview course ({shortcut})"),
+        &[("shortcut", &course_sc)],
+    );
+    if draw_status_pill_enabled(
+        ui,
+        course_label,
+        course_label,
+        &course_hover,
+        tl!("Not available in slide masters"),
+        !master_view,
+        88.0,
+        p,
+    ) {
+        editor.flush_pending_edits();
+        editor.open_preview_at(None);
+        requests.push(crate::EditorRequest::Preview {
+            slide: String::new(),
+        });
+    }
+
+    let slide_label = tl!("Preview slide");
+    let can_preview_slide = !master_view && !on_bank_slide && !slide_empty;
+    let slide_sc = crate::menu::shortcut_label(
+        ui.ctx(),
+        crate::shortcuts::shortcut_for_action(crate::shortcuts::ShortcutAction::PreviewThisSlide),
+    );
+    let slide_hover = craft_i18n::fmt(
+        tl!("Preview slide ({shortcut})"),
+        &[("shortcut", &slide_sc)],
+    );
+    let slide_disabled = if master_view {
+        tl!("Not available in slide masters")
+    } else if on_bank_slide {
+        tl!("Question bank slides can't be previewed directly")
+    } else {
+        tl!("Select a slide first")
+    };
+    if draw_status_pill_enabled(
+        ui,
+        slide_label,
+        slide_label,
+        &slide_hover,
+        slide_disabled,
+        can_preview_slide,
+        80.0,
+        p,
+    ) {
+        crate::toolbar::preview_slide(editor, requests);
+    }
 
     let slide_size = editor.session.course.slide_size;
     let size_text = format!("{} × {} px", slide_size.w, slide_size.h);

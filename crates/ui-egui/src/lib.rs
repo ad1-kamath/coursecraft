@@ -101,6 +101,8 @@ pub mod interaction_insert;
 pub mod layers;
 #[cfg(test)]
 mod m83b_bullet_ui_tests;
+#[cfg(test)]
+mod m90c_status_dialog_tests;
 pub mod media_library;
 mod media_store;
 pub use media_store::MediaStore;
@@ -4834,7 +4836,7 @@ impl Editor {
             .frame(egui::Frame::NONE.fill(p.panel).inner_margin(edge_margin))
             .show_separator_line(true)
             .show(ui, |ui| {
-                status::show_status_bar(self, ui);
+                status::show_status_bar(self, ui, &mut requests);
             });
         ui.ctx().data_mut(|d| {
             d.insert_temp(

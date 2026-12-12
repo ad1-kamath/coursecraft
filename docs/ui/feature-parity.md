@@ -302,7 +302,7 @@ Counted from the tables below; recount when a row changes.
 | Timeline, States, Notes tabs | `timeline.rs`, `states.rs`; docked, Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, tabbed together by default (`dock.rs`); with the Notes panel open the Slide inspector leaves the notes to it | ✅ | — |
 | Canvas zoom and fit | | ✅ | — |
 | Tooltips with name, shortcut and help | `ribbon/mod.rs`, `ribbon/help.rs` | ✅ | M90 |
-| Status bar: slide n of m, size, theme, zoom | `status.rs` | ✅ | M90 |
+| Status bar: slide n of m, size, theme, zoom | `status.rs` (includes **Preview slide** and **Preview course** buttons next to the slide size pill) | ✅ | M90 |
 | Scene combo: mouse wheel switches scenes | the wheel over the combo steps to the previous or next scene, one step per notch, stopping at the ends | ✅ | M88 |
 | Right-click menus complete (canvas, timeline, scenes) | `menu.rs`, `timeline_menu.rs`, `slides.rs`, `course_map.rs`, `media_library.rs` | ✅ | M90 |
 | Collapse panels | `dock.rs`, `slides.rs`, `properties/mod.rs`, `timeline.rs`: bottom panel collapses to a one-line bar with tab chips; left (Scenes) and right (Inspector) panels collapse to slim rails in both docked and fixed modes, persisted in preferences | ✅ | M90 |
