@@ -181,7 +181,7 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     if cx.should_stop() {
         return;
     }
-    check_slide_cues(cx, &slide.cue_points);
+    check_slide_cues(cx, &slide.cue_points, slide.duration_ms);
     if cx.should_stop() {
         return;
     }
@@ -451,7 +451,7 @@ fn check_slide_layers<'a>(
                     });
                 }
                 if !cx.should_stop() {
-                    check_slide_cues(cx, &layer.cue_points);
+                    check_slide_cues(cx, &layer.cue_points, layer.duration_ms);
                 }
             });
             if cx.should_stop() {
@@ -461,7 +461,7 @@ fn check_slide_layers<'a>(
     });
 }
 
-fn check_slide_cues(cx: &mut Ctx<'_>, cues: &[crate::SlideCue]) {
+fn check_slide_cues(cx: &mut Ctx<'_>, cues: &[crate::SlideCue], timeline_ms: u32) {
     if cues.is_empty() {
         return;
     }
@@ -488,6 +488,23 @@ fn check_slide_cues(cx: &mut Ctx<'_>, cues: &[crate::SlideCue]) {
                 }
                 if cue.name.trim().is_empty() {
                     cx.err_at("name", "cue name is empty");
+                }
+                if cue.at_ms > crate::MAX_TIMELINE_DURATION_MS {
+                    cx.err_at(
+                        "at_ms",
+                        format!(
+                            "cue at_ms must be at most {}",
+                            crate::MAX_TIMELINE_DURATION_MS
+                        ),
+                    );
+                } else if !cx.skip_warnings && cue.at_ms > timeline_ms {
+                    cx.warn_at(
+                        "at_ms",
+                        format!(
+                            "cue {:?} ({} ms) is past the timeline end ({timeline_ms} ms)",
+                            cue.name, cue.at_ms
+                        ),
+                    );
                 }
             });
             if cx.should_stop() {

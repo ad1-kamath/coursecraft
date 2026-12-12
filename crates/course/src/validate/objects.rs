@@ -1559,10 +1559,27 @@ pub(super) fn check_object(
         );
     }
     check_object_effects(cx, o);
-    if let Some(end) = o.timing.end_ms
-        && end <= o.timing.start_ms
-    {
-        cx.err_at("timing", "end_ms must be after start_ms");
+    if o.timing.start_ms > crate::MAX_TIMELINE_DURATION_MS {
+        cx.err_at(
+            "timing/start_ms",
+            format!(
+                "object start_ms must be at most {}",
+                crate::MAX_TIMELINE_DURATION_MS
+            ),
+        );
+    }
+    if let Some(end) = o.timing.end_ms {
+        if end > crate::MAX_TIMELINE_DURATION_MS {
+            cx.err_at(
+                "timing/end_ms",
+                format!(
+                    "object end_ms must be at most {}",
+                    crate::MAX_TIMELINE_DURATION_MS
+                ),
+            );
+        } else if end <= o.timing.start_ms {
+            cx.err_at("timing", "end_ms must be after start_ms");
+        }
     }
     if !cx.skip_warnings && o.timing.start_ms > timeline_ms {
         cx.warn_at(
@@ -1642,59 +1659,65 @@ fn check_spotlight_kind(cx: &mut Ctx<'_>, kind: &ObjectKind) {
     }
 }
 
+fn check_text_kind(course: &Course, cx: &mut Ctx<'_>, kind: &ObjectKind) {
+    let ObjectKind::Text {
+        text,
+        style,
+        runs,
+        paragraphs,
+        text_style,
+        outline,
+        ..
+    } = kind
+    else {
+        return;
+    };
+    if text.len() > super::MAX_VALIDATION_TEXT_BYTES {
+        cx.err_at(
+            "kind/text",
+            format!(
+                "text must be at most {} bytes",
+                super::MAX_VALIDATION_TEXT_BYTES
+            ),
+        );
+    }
+    if let Some(outline) = outline {
+        cx.with_field("kind", |cx| {
+            cx.with_field("outline", |cx| check_outline(cx, outline));
+        });
+    }
+    cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
+    if !cx.skip_warnings
+        && let Some(id) = text_style
+        && !course.text_styles.iter().any(|named| &named.id == id)
+        && !crate::is_builtin_text_style(id)
+    {
+        cx.warn_at(
+            "kind/text_style",
+            format!("text style {id:?} does not exist; the box keeps its own look"),
+        );
+    }
+    if !style.color.is_valid() {
+        cx.err_at(
+            "kind/style/color",
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
+        );
+    }
+    check_font_size(cx, "kind/style/size", style.size);
+    check_font_name(course, cx, &style.font, "kind/style/font");
+    if !cx.should_stop() && (!runs.is_empty() || !paragraphs.is_empty()) {
+        cx.with_field("kind", |cx| {
+            check_text_runs(course, cx, Some(text), runs);
+            if !cx.should_stop() {
+                check_paragraphs(cx, paragraphs);
+            }
+        });
+    }
+}
+
 fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms: u32) {
     match &o.kind {
-        ObjectKind::Text {
-            text,
-            style,
-            runs,
-            paragraphs,
-            text_style,
-            outline,
-            ..
-        } => {
-            if text.len() > super::MAX_VALIDATION_TEXT_BYTES {
-                cx.err_at(
-                    "kind/text",
-                    format!(
-                        "text must be at most {} bytes",
-                        super::MAX_VALIDATION_TEXT_BYTES
-                    ),
-                );
-            }
-            if let Some(outline) = outline {
-                cx.with_field("kind", |cx| {
-                    cx.with_field("outline", |cx| check_outline(cx, outline));
-                });
-            }
-            cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
-            if !cx.skip_warnings
-                && let Some(id) = text_style
-                && !course.text_styles.iter().any(|named| &named.id == id)
-                && !crate::is_builtin_text_style(id)
-            {
-                cx.warn_at(
-                    "kind/text_style",
-                    format!("text style {id:?} does not exist; the box keeps its own look"),
-                );
-            }
-            if !style.color.is_valid() {
-                cx.err_at(
-                    "kind/style/color",
-                    format!("color {:?} is not #RRGGBB or #RRGGBBAA", style.color.0),
-                );
-            }
-            check_font_size(cx, "kind/style/size", style.size);
-            check_font_name(course, cx, &style.font, "kind/style/font");
-            if !cx.should_stop() && (!runs.is_empty() || !paragraphs.is_empty()) {
-                cx.with_field("kind", |cx| {
-                    check_text_runs(course, cx, Some(text), runs);
-                    if !cx.should_stop() {
-                        check_paragraphs(cx, paragraphs);
-                    }
-                });
-            }
-        }
+        ObjectKind::Text { .. } => check_text_kind(course, cx, &o.kind),
         ObjectKind::Shape {
             shape,
             fill,

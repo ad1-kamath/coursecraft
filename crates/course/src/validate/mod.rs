@@ -780,6 +780,9 @@ impl Course {
                         if scene.title.trim().is_empty() {
                             cx.warn_at("title", "scene title is empty");
                         }
+                        if scene.slides.is_empty() {
+                            cx.warn_at("slides", format!("scene {:?} is empty", scene.id));
+                        }
                     }
                     if let Some(start) = &scene.start_slide
                         && !scene.slides.iter().any(|slide| slide.id == *start)
