@@ -1573,7 +1573,8 @@ pub(super) fn master_set_title_placeholder(s: &mut Session, p: &Json) -> Result<
 /// the placeholder's id and frame (and, for text, its formatting), in one undo
 /// step. `kind` is the filled object kind the caller picked (a picture or video
 /// with its `src`); without it, text, title and content placeholders fill with a
-/// text box. Filling a title placeholder prefills the slide's title. Refuses
+/// text box. Filling a title placeholder without `kind` prefills the slide's title; a
+/// supplied text `kind` keeps its own text, even when empty. Refuses
 /// cleanly when the slide already has an object with that id.
 pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "slide.fill_placeholder";
@@ -1690,22 +1691,11 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             PlaceholderKind::Text | PlaceholderKind::Title | PlaceholderKind::Content
         ) =>
         {
-            if ph_kind == PlaceholderKind::Title {
-                text_fill(
-                    slide_title.clone(),
-                    Vec::new(),
-                    Vec::new(),
-                    style,
-                    autofit,
-                    outline,
-                    text_style,
-                    point_text,
-                )
-            } else {
-                text_fill(
-                    text, runs, paragraphs, style, autofit, outline, text_style, point_text,
-                )
-            }
+            // The supplied text wins, an empty one included: the editor fills a placeholder
+            // empty when you click it, so you type the title yourself (GitHub #34).
+            text_fill(
+                text, runs, paragraphs, style, autofit, outline, text_style, point_text,
+            )
         }
         Some(k @ ObjectKind::Image { .. })
             if matches!(ph_kind, PlaceholderKind::Picture | PlaceholderKind::Content) =>

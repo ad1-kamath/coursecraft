@@ -668,6 +668,10 @@ pub struct CourseUiState {
     pub pending_delete_unused_masters: bool,
     /// Content placeholder choice (text or picture) open on the canvas.
     pub placeholder_choice: Option<PlaceholderChoice>,
+    /// A text placeholder a click just filled (slide, object id, undo depth after the
+    /// fill): left empty when its text editing ends, the fill is undone without a trace,
+    /// so the prompt comes back (GitHub #34).
+    pub fresh_placeholder: Option<(String, String, usize)>,
     /// Shared library template waiting for a delete confirmation.
     pub confirm_delete_library_template: Option<String>,
     /// In-place rename of a master in the navigator.
@@ -840,6 +844,7 @@ impl Default for CourseUiState {
             pending_delete_master: None,
             pending_delete_unused_masters: false,
             placeholder_choice: None,
+            fresh_placeholder: None,
             confirm_delete_library_template: None,
             master_rename: None,
             bank_rename: None,

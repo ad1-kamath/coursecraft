@@ -980,6 +980,18 @@ impl Session {
         Ok(())
     }
 
+    /// Undo the last step and forget it: no redo entry is kept. For a step the editor
+    /// took on its own and then found unneeded (a placeholder filled by a click and left
+    /// empty), so it leaves no trace in undo or redo.
+    ///
+    /// # Errors
+    /// [`EngineError::NothingTo`] when there is nothing to undo, or the delta's own error.
+    pub fn undo_discard(&mut self) -> Result<()> {
+        self.undo()?;
+        let _ = self.redo.pop_back();
+        Ok(())
+    }
+
     pub fn redo(&mut self) -> Result<()> {
         let (mut delta, name) = self.redo.pop_back().ok_or(EngineError::NothingTo("redo"))?;
         if let Err(err) = delta.apply(&mut self.course) {

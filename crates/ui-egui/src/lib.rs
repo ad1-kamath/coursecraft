@@ -266,6 +266,8 @@ mod font_picker_tests;
 #[cfg(test)]
 mod github_32_33_tests;
 #[cfg(test)]
+mod github_34_tests;
+#[cfg(test)]
 mod guard_counters;
 #[cfg(test)]
 mod guard_tests;
@@ -4580,6 +4582,8 @@ impl Editor {
         // Pick mode owns the pointer and Escape before anything else sees them.
         eyedropper::process_frame_with_revision(ui.ctx(), self.session.revision);
         self.check_revision();
+        // A click-filled placeholder left empty goes back to its prompt (GitHub #34).
+        canvas::settle_fresh_placeholder(self);
         self.maybe_run_deferred_audit(ui.ctx());
         font_picker::publish_theme_fonts(ui.ctx(), &self.session.course.theme);
         if self.ui.last_published_theme_rev != Some(self.session.revision) {

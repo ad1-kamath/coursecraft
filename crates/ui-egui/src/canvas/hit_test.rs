@@ -827,15 +827,7 @@ pub(super) fn start_placeholder_fill(
 ) {
     match kind {
         PlaceholderKind::Text | PlaceholderKind::Title => {
-            if editor
-                .run(
-                    "slide.fill_placeholder",
-                    serde_json::json!({ "slide": slide_id, "placeholder": placeholder }),
-                )
-                .is_some()
-            {
-                editor.selection.set_many([placeholder.to_owned()]);
-            }
+            fill_text_placeholder_and_edit(editor, slide_id, placeholder);
         }
         PlaceholderKind::Picture => {
             editor.pending_image_pick = Some(PendingImagePick::PlaceholderFill {
@@ -881,17 +873,62 @@ pub(super) fn start_placeholder_fill_choice(
             });
             editor.pending_requests.push(EditorRequest::PickImage);
         }
-        _ => {
-            if editor
-                .run(
-                    "slide.fill_placeholder",
-                    serde_json::json!({ "slide": slide_id, "placeholder": placeholder }),
-                )
-                .is_some()
-            {
-                editor.selection.set_many([placeholder.to_owned()]);
-            }
-        }
+        _ => fill_text_placeholder_and_edit(editor, slide_id, placeholder),
+    }
+}
+
+/// Fill a text placeholder with an empty text box and start typing in it, the way a
+/// placeholder prompt works: the prompt's text is never put in the box, and leaving the
+/// box empty puts the prompt back ([`settle_fresh_placeholder`], GitHub #34).
+fn fill_text_placeholder_and_edit(editor: &mut Editor, slide_id: &str, placeholder: &str) {
+    if editor
+        .run(
+            "slide.fill_placeholder",
+            serde_json::json!({
+                "slide": slide_id,
+                "placeholder": placeholder,
+                "kind": { "type": "text", "text": "" },
+            }),
+        )
+        .is_none()
+    {
+        return;
+    }
+    editor.selection.set_many([placeholder.to_owned()]);
+    editor.ui.fresh_placeholder = Some((
+        slide_id.to_owned(),
+        placeholder.to_owned(),
+        editor.session.undo_len(),
+    ));
+    super::inline_edit::start_inline_edit(editor, placeholder);
+}
+
+/// Once typing in a click-filled placeholder ends: if it is still empty and nothing was
+/// done since, undo the fill and forget it, so the slide is as it was and the prompt shows.
+pub(crate) fn settle_fresh_placeholder(editor: &mut Editor) {
+    let Some((slide_id, object_id, undo_len)) = editor.ui.fresh_placeholder.clone() else {
+        return;
+    };
+    if editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .is_some_and(|edit| edit.object == object_id)
+    {
+        return;
+    }
+    editor.ui.fresh_placeholder = None;
+    let still_empty = editor
+        .session
+        .course
+        .slide(&slide_id)
+        .and_then(|slide| slide.object(&object_id))
+        .is_some_and(|(object, _)| {
+            matches!(&object.kind, ObjectKind::Text { text, runs, .. } if text.is_empty() && runs.iter().all(|r| r.text.is_empty()))
+        });
+    if still_empty && editor.session.undo_len() == undo_len && editor.session.undo_discard().is_ok()
+    {
+        editor.selection.clear_objects();
     }
 }
 
