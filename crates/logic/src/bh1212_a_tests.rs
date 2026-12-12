@@ -18,7 +18,6 @@ fn load_player(raw: serde_json::Value) -> (Course, Vec<Effect>) {
 }
 
 #[test]
-#[ignore = "BH-A8: disabled objects still fire HoverStart and HoverEnd triggers"]
 fn disabled_object_still_fires_hover_start_and_hover_end_triggers() {
     let (course, _) = load_player(json!({
         "schema_version": 1,
@@ -67,7 +66,6 @@ fn disabled_object_still_fires_hover_start_and_hover_end_triggers() {
 }
 
 #[test]
-#[ignore = "BH-A9: visible prevent_base_clicks modal layer still fires base HoverStart triggers"]
 fn prevent_base_clicks_modal_layer_still_allows_base_hover_triggers() {
     let (course, _) = load_player(json!({
         "schema_version": 1,

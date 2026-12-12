@@ -154,7 +154,6 @@ fn linear_gradient_hard_step_at_one_bleeds_right_stop_into_shape() {
 }
 
 #[test]
-#[ignore = "BH-A9: player view PointerState emits HoverStart on base objects under a prevent_base_clicks modal layer"]
 fn player_view_hover_hits_base_object_under_prevent_base_clicks_modal_layer() {
     let course = Course::from_json(
         &json!({
