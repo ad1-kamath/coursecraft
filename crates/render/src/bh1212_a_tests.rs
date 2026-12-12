@@ -52,7 +52,6 @@ fn pixel_rgba(img: &crate::offscreen::RgbaImage, x: u32, y: u32) -> [u8; 4] {
 }
 
 #[test]
-#[ignore = "BH-A22: hard-step linear gradient at position 0.0 bleeds left stop colour into interior edge triangles"]
 fn linear_gradient_hard_step_at_zero_bleeds_left_stop_into_shape() {
     // Hard step at position 0.0: (0.0, Red) -> (0.0, Blue) -> (1.0, Blue).
     // Every interior pixel (t > 0) should be pure Blue (#0000FF), with no Red bleed.
@@ -103,7 +102,6 @@ fn linear_gradient_hard_step_at_zero_bleeds_left_stop_into_shape() {
 }
 
 #[test]
-#[ignore = "BH-A22: hard-step linear gradient at position 1.0 bleeds right stop colour into interior edge triangles"]
 fn linear_gradient_hard_step_at_one_bleeds_right_stop_into_shape() {
     // Hard step at position 1.0: (0.0, Blue) -> (1.0, Blue) -> (1.0, Red).
     // Every interior pixel (t < 1) should be pure Blue (#0000FF), with no Red bleed.
@@ -154,7 +152,6 @@ fn linear_gradient_hard_step_at_one_bleeds_right_stop_into_shape() {
 }
 
 #[test]
-#[ignore = "BH-A9: player view PointerState emits HoverStart on base objects under a prevent_base_clicks modal layer"]
 fn player_view_hover_hits_base_object_under_prevent_base_clicks_modal_layer() {
     let course = Course::from_json(
         &json!({
