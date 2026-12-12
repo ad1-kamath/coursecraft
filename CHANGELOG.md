@@ -2,7 +2,15 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.12.1
+
+A fix release: three issues reported on GitHub, and 41 bugs found by a bug hunt on states, layers, gradients, text, groups, quizzes and course files.
+
+**Downloads**
+- macOS: `-macos-arm64.dmg` for Apple silicon Macs, `-macos-x86_64.dmg` for Intel Macs.
+- Windows: `-windows-x64-setup.exe` to install, or `-windows-x64-portable.zip` to run without installing. On a Windows PC with an Arm processor, use `-windows-arm64-setup.exe` or `-windows-arm64-portable.zip` instead: they run natively.
+- Linux: `-linux-x86_64.AppImage` to run straight away, or `-linux-x86_64.tar.gz`.
+- `SHA256SUMS.txt` to check your download.
 
 **Editor**
 - Fixes: text in a shape set to Middle or Bottom stays where it belongs while you type in it, instead of jumping to the top of the shape until you finish (#32). With a custom state showing in the States panel, double-clicking the object edits that state's text and leaves Normal as it was (#33). Typing a state's text in the States panel keeps its font, size and style (#33). Thanks to nexariusol.
