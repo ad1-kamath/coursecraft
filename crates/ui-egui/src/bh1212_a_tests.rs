@@ -411,7 +411,6 @@ fn typing_into_gradient_stop_hex_field_is_immediately_erased_next_frame() {
 }
 
 #[test]
-#[ignore = "BH-A13: Edit-State Mode text.set_paragraphs routing drops line_height, bullet, bullet_color, margin_left, and indent"]
 fn state_text_route_drops_line_height_and_bullet_fields_in_edit_state_mode() {
     let style = coursecraft_course::TextStyle::default();
     let view = crate::state_text_route::StateTextView {
