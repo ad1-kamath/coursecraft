@@ -853,22 +853,24 @@ pub fn show_slide_size_dialog(
             };
 
             dialog.footer(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let apply_resp = if can_apply {
-                        crate::primary_button(ui, "Apply")
-                    } else {
-                        let btn = egui::Button::new("Apply")
-                            .corner_radius(coursecraft_render::RADIUS_MD as u8)
-                            .min_size(egui::vec2(0.0, coursecraft_render::CONTROL_PRIMARY));
-                        ui.add_enabled(false, btn)
-                            .on_disabled_hover_text(disabled_reason)
-                    };
-                    if apply_resp.clicked() {
-                        apply = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let apply_resp = if can_apply {
+                            crate::primary_button(ui, "Apply")
+                        } else {
+                            let btn = egui::Button::new("Apply")
+                                .corner_radius(coursecraft_render::RADIUS_MD as u8)
+                                .min_size(egui::vec2(0.0, coursecraft_render::CONTROL_PRIMARY));
+                            ui.add_enabled(false, btn)
+                                .on_disabled_hover_text(disabled_reason)
+                        };
+                        if apply_resp.clicked() {
+                            apply = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
                 });
             });
 

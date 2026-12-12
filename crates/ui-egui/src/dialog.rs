@@ -210,10 +210,16 @@ impl<'a> Dialog<'a> {
             window.show(ctx, move |ui| {
                 // Dialogs sit on `raised`: use the raised button rest and hover fills.
                 coursecraft_render::raised_widget_visuals(ui.visuals_mut());
-                let footer_h = ui
+                let raw_footer_h = ui
                     .ctx()
                     .data(|d| d.get_temp::<f32>(footer_id(window_id)))
                     .unwrap_or(0.0);
+                let max_footer_h = (area.height() * 0.4).max(80.0);
+                let footer_h = if raw_footer_h.is_finite() {
+                    raw_footer_h.clamp(0.0, max_footer_h)
+                } else {
+                    0.0
+                };
                 let start_y = ui.cursor().min.y;
                 let mut dialog = DialogUi {
                     ui,

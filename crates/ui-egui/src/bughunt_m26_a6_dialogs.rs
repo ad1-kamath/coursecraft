@@ -224,9 +224,10 @@ fn a6_4_sweep_other_dialogs_reopen_full_size() {
 
 #[test]
 fn a6_9_fixed_footer_dialogs_on_short_screen_reopen_unclipped() {
-    let cases: [(&str, &str, &str); 2] = [
+    let cases: [(&str, &str, &str); 3] = [
         ("Project", "Theme…", "Theme"),
         ("Project", "Course settings…", "Course settings"),
+        ("File", "Slide size…", "Slide size"),
     ];
     for (menu, item, title) in cases {
         let mut h = TestHarness::new_with_size(hello(), (1024.0, 620.0));
