@@ -190,6 +190,10 @@ pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         return;
     }
     check_question(course, cx, slide);
+    if cx.should_stop() {
+        return;
+    }
+    check_button_set_names(cx, slide);
     if cx.skip_warnings || cx.should_stop() {
         return;
     }
@@ -271,8 +275,8 @@ fn check_video_new_window(cx: &mut Ctx<'_>, slide: &Slide) {
     }
 }
 
-/// Checks button set names and warns when two members of one set start `selected`.
-fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
+/// Checks button set name lengths (errors; must run even when warnings are skipped).
+fn check_button_set_names(cx: &mut Ctx<'_>, slide: &Slide) {
     for object in slide
         .objects
         .iter()
@@ -286,8 +290,15 @@ fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
                 object.id,
                 crate::BUTTON_SET_MAX_NAME
             ));
+            if cx.should_stop() {
+                return;
+            }
         }
     }
+}
+
+/// Warns when two members of one button set start `selected`.
+fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
     let mut starting: Vec<(String, Option<String>, String)> = Vec::new();
     for (unit, name, owner) in slide.button_set_units() {
         let start = slide.group(&unit).map_or_else(
