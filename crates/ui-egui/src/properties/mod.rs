@@ -2725,7 +2725,10 @@ fn collect_shape_pending_edits(
             );
         }
         if text_changed {
-            push(state_text_patch(edit_state, &obj.kind, &props.text_body), actions);
+            push(
+                state_text_patch(edit_state, &obj.kind, &props.text_body),
+                actions,
+            );
         }
     } else {
         if fill_changed || outline_changed {
