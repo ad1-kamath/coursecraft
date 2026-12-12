@@ -63,7 +63,6 @@ fn gradient_shape_course() -> Course {
 }
 
 #[test]
-#[ignore = "BH-A5: adding a state in States panel copies Normal's solid fill, destroying gradients and breaking fill inheritance"]
 fn adding_state_to_gradient_shape_destroys_gradient_and_breaks_normal_inheritance() {
     let mut h = TestHarness::new_with_size(gradient_shape_course(), SIZE);
     h.editor.selection.set_many(["shp1".to_owned()]);

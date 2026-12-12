@@ -165,17 +165,15 @@ fn push_add_state(
     actions: &mut Vec<(&'static str, Json)>,
     slide_id: &str,
     obj_id: &str,
-    obj_kind: &ObjectKind,
+    _obj_kind: &ObjectKind,
     name: &str,
 ) {
-    let default_fill = match obj_kind {
-        ObjectKind::Button { fill, .. } | ObjectKind::Shape { fill, .. } => Some(fill.clone()),
-        ObjectKind::Path { path } if path.closed => path.fill.clone(),
-        _ => None,
-    };
+    // A new state starts untouched (`fill: None`) so it inherits Normal's solid,
+    // gradient, picture, or pattern fill — copying Normal's solid fill would shadow
+    // a gradient `fill_style` and freeze the fill against later Normal edits (BH-A5).
     let state_def = StateDef {
         name: name.to_owned(),
-        fill: default_fill,
+        fill: None,
         text: None,
         src: None,
         ..Default::default()
