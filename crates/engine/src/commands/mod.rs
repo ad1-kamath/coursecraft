@@ -31,7 +31,7 @@ use question::{
     move_to, question_insert,
 };
 mod slide;
-pub(crate) use slide::{blank_master, build_standard_layouts};
+pub(crate) use slide::{blank_master, build_standard_layouts, propagate_master_placeholder_edits};
 mod spotlight;
 use slide::{
     bank_create, clamp_frame, fresh_id_in, kind_prefix, new_bank_slide_with_id, next_fresh_id,

@@ -500,3 +500,98 @@ fn m90b_4_apply_layout_menu_hides_add_standard_layouts_when_master_has_layouts()
         "Add standard layouts must not appear when every master already has layouts"
     );
 }
+
+#[test]
+fn m90b_6_master_edits_show_after_leaving_master_view() {
+    let mut h = harness();
+    // Fill `ph_layout` on slide `s1` (which uses layout `l1` under parent `m1`) with custom text.
+    h.editor
+        .run(
+            "slide.fill_placeholder",
+            json!({ "slide": "s1", "placeholder": "ph_layout" }),
+        )
+        .expect("fill placeholder");
+    h.editor
+        .run(
+            "object.update",
+            json!({
+                "slide": "s1",
+                "object": "ph_layout",
+                "kind": {
+                    "type": "text",
+                    "text": "Keep This Title",
+                    "style": { "font": "Inter", "size": 40, "color": "#AA0000" }
+                }
+            }),
+        )
+        .expect("set slide title text");
+    h.idle_frame();
+
+    // Enter Master View, edit parent master `m1`'s background and layout `l1`'s placeholder frame.
+    h.editor.enter_master_view();
+    h.idle_frame();
+    h.editor
+        .run(
+            "slide.set_background",
+            json!({ "slide": "m1", "background": "#224466" }),
+        )
+        .expect("set master background");
+    h.editor
+        .run(
+            "object.set_frame",
+            json!({
+                "slide": "l1",
+                "object": "ph_layout",
+                "frame": { "x": 220, "y": 160, "w": 540, "h": 110 }
+            }),
+        )
+        .expect("move layout placeholder");
+    h.idle_frame();
+
+    // Leave Master View back to Normal view on `s1`.
+    h.editor.leave_master_view();
+    h.idle_frame();
+
+    // Verify `s1`'s filled placeholder moved while keeping its text.
+    let course = h.editor.session.course.clone();
+    let slide = course.slide("s1").expect("s1");
+    let obj = slide.object("ph_layout").expect("ph_layout").0;
+    assert_eq!(obj.frame.x, 220.0);
+    assert_eq!(obj.frame.y, 160.0);
+    assert_eq!(obj.frame.w, 540.0);
+    assert_eq!(obj.frame.h, 110.0);
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Text { text, .. } => {
+            assert_eq!(text, "Keep This Title");
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+
+    // Verify thumbnail cache reflects the new master background and placeholder position + text.
+    let revision = h.editor.session.revision;
+    let last = h.editor.session.last_changed_slide().map(str::to_owned);
+    let (bg, thumb_items) =
+        h.editor
+            .ui
+            .thumbnail_cache
+            .get_or_compose(revision, last.as_deref(), &course, slide);
+    assert_eq!(bg, egui::Color32::from_rgb(0x22, 0x44, 0x66));
+    assert!(
+        thumb_items
+            .iter()
+            .any(|item| (item.rect.min.x - 220.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Keep This Title")),
+        "thumbnail should show moved placeholder with kept text"
+    );
+
+    // Verify Normal view canvas compose output reflects the new background and moved placeholder.
+    let canvas_items =
+        coursecraft_render::compose_authoring_layers_opts(&course, slide, None, &[], false, true);
+    assert!(
+        canvas_items
+            .iter()
+            .any(|item| (item.rect.min.x - 220.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Keep This Title")),
+        "canvas should show moved placeholder with kept text"
+    );
+}

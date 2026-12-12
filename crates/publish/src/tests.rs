@@ -5685,3 +5685,79 @@ fn m90_t5_publish_and_export_scoped_single_slide() {
     assert_eq!(published.play_slide_count(), 1);
     assert_eq!(published.scenes[0].slides[0].id, first_id);
 }
+
+#[test]
+fn m90b_6_master_background_and_layout_placeholder_reach_publish() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m90b-6-publish",
+        "title": "Publish Master Propagation",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [
+            {
+                "id": "m1",
+                "title": "Parent",
+                "background": "#224466",
+                "objects": []
+            },
+            {
+                "id": "l1",
+                "title": "Title",
+                "master": "m1",
+                "objects": [
+                    {
+                        "id": "ph_title",
+                        "placeholder": "title",
+                        "kind": { "type": "text", "text": "", "style": { "size": 36, "color": "#FFFFFF" } },
+                        "frame": { "x": 210, "y": 150, "w": 600, "h": 90 }
+                    }
+                ]
+            }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "master": "l1",
+                "objects": [{
+                    "id": "ph_title",
+                    "kind": { "type": "text", "text": "Slide Title", "style": { "size": 36, "color": "#FFFFFF" } },
+                    "frame": { "x": 210, "y": 150, "w": 600, "h": 90 }
+                }]
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let player_files = fake_player();
+    let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
+    let json = course.to_json_compact().expect("compact");
+    let input = PackageInput {
+        course: &course,
+        course_json: &json,
+        player_files: &player_files,
+        media: &no_media,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let web_files = build_package_standard(&input, PackageStandard::Web).expect("web publish");
+    let course_json = tr_12_find_text(&web_files, "course.json");
+    let published: Course = Course::from_json(course_json).expect("published course.json");
+
+    let parent = published.master("m1").expect("m1");
+    assert_eq!(
+        parent.background.as_ref().map(|c| c.0.as_str()),
+        Some("#224466")
+    );
+    let slide = published.slide("s1").expect("s1");
+    let obj = slide.object("ph_title").expect("ph_title").0;
+    assert_eq!(obj.frame.x, 210.0);
+    assert_eq!(obj.frame.y, 150.0);
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Text { text, .. } => assert_eq!(text, "Slide Title"),
+        other => panic!("expected text, got {other:?}"),
+    }
+}

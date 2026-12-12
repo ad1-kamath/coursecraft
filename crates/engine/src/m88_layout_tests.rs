@@ -699,3 +699,268 @@ fn m90b_4_existing_course_json_without_masters_unchanged_on_open() {
     assert!(reopened.masters.is_empty());
     assert!(reopened.scenes[0].slides[0].master.is_none());
 }
+
+#[test]
+fn m90b_6_editing_layout_placeholder_updates_existing_slides_keeping_text_and_undoes() {
+    let (mut s, parent, layout) = setup();
+    // Parent also has a placeholder `ph_title` and `ph_parent_only`.
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": parent,
+            "id": "ph_title",
+            "placeholder": "title",
+            "kind": { "type": "text", "text": "Parent title", "style": { "size": 28, "color": "#111111" } },
+            "frame": { "x": 40, "y": 40, "w": 800, "h": 80 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": parent,
+            "id": "ph_parent_only",
+            "placeholder": "text",
+            "kind": { "type": "text", "text": "Parent body", "style": { "size": 18, "color": "#222222" } },
+            "frame": { "x": 40, "y": 140, "w": 800, "h": 200 }
+        }),
+    );
+    // Layout overrides `ph_title` with its own placeholder.
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": layout,
+            "id": "ph_title",
+            "placeholder": "title",
+            "kind": { "type": "text", "text": "Layout title", "style": { "size": 32, "color": "#333333" } },
+            "frame": { "x": 60, "y": 50, "w": 900, "h": 90 }
+        }),
+    );
+
+    let scene = s.course.scenes[0].id.clone();
+    // Slide 1 uses `layout`, fills `ph_title` with custom text.
+    let s1 = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "scene": scene, "layout": layout, "title": "Slide 1" }),
+    ));
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": s1,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "My Slide", "style": { "size": 32, "color": "#333333" } }
+        }),
+    );
+
+    // Slide 2 uses `layout`, fills `ph_title`, and explicitly overrides `x` to 120.
+    let s2 = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "scene": scene, "layout": layout, "title": "Slide 2" }),
+    ));
+    ok(
+        &mut s,
+        "object.set_frame",
+        json!({
+            "slide": s2,
+            "object": "ph_title",
+            "frame": { "x": 120, "y": 50, "w": 900, "h": 90 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": s2,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "Overridden Slide", "style": { "size": 32, "color": "#333333" } }
+        }),
+    );
+
+    // Editing parent's `ph_title` must NOT overwrite slides using `layout` (which overrides `ph_title`).
+    ok(
+        &mut s,
+        "object.set_frame",
+        json!({
+            "slide": parent,
+            "object": "ph_title",
+            "frame": { "x": 10, "y": 10, "w": 500, "h": 50 }
+        }),
+    );
+    let s1_obj = s
+        .course
+        .play_slide(&s1)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    assert_eq!(s1_obj.frame.x, 60.0);
+
+    // Now move and restyle `layout`'s `ph_title` via `execute`.
+    let before_frame_edit = s.course.clone();
+    ok(
+        &mut s,
+        "object.set_frame",
+        json!({
+            "slide": layout,
+            "object": "ph_title",
+            "frame": { "x": 100, "y": 80, "w": 850, "h": 100 }
+        }),
+    );
+    let before_style_edit = s.course.clone();
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": layout,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "Layout title", "style": { "size": 40, "color": "#FF0000" } }
+        }),
+    );
+
+    let s1_obj = s
+        .course
+        .play_slide(&s1)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    assert_eq!(s1_obj.frame.x, 100.0);
+    assert_eq!(s1_obj.frame.y, 80.0);
+    assert_eq!(s1_obj.frame.w, 850.0);
+    assert_eq!(s1_obj.frame.h, 100.0);
+    match &s1_obj.kind {
+        coursecraft_course::ObjectKind::Text { text, style, .. } => {
+            assert_eq!(text, "My Slide");
+            assert_eq!(style.size, 40.0);
+            assert_eq!(style.color.0, "#FF0000");
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+
+    // Slide 2 kept its explicit `x = 120`, while `y`, `w`, `h`, and style updated!
+    let s2_obj = s
+        .course
+        .play_slide(&s2)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    assert_eq!(s2_obj.frame.x, 120.0);
+    assert_eq!(s2_obj.frame.y, 80.0);
+    match &s2_obj.kind {
+        coursecraft_course::ObjectKind::Text { text, style, .. } => {
+            assert_eq!(text, "Overridden Slide");
+            assert_eq!(style.size, 40.0);
+            assert_eq!(style.color.0, "#FF0000");
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+
+    // One undo restores both the layout and the slides for the style edit, then another for frame.
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_style_edit);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_frame_edit);
+
+    // Also test via `execute_batch` (e.g. canvas drag/resize in Master View).
+    s.execute_batch(&[(
+        "object.set_frame".to_owned(),
+        json!({
+            "slide": layout,
+            "object": "ph_title",
+            "frame": { "x": 150, "y": 95, "w": 820, "h": 110 }
+        }),
+    )])
+    .expect("batch update");
+    let s1_obj = s
+        .course
+        .play_slide(&s1)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    assert_eq!(s1_obj.frame.x, 150.0);
+    assert_eq!(s1_obj.frame.y, 95.0);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_frame_edit);
+}
+
+#[test]
+fn m90b_6_reapplying_layout_refreshes_filled_placeholders_keeping_text() {
+    let (mut s, _parent, layout) = setup();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": layout,
+            "id": "ph_title",
+            "placeholder": "title",
+            "kind": { "type": "text", "text": "Title", "style": { "size": 36, "color": "#112233" } },
+            "frame": { "x": 50, "y": 40, "w": 900, "h": 80 }
+        }),
+    );
+
+    let scene = s.course.scenes[0].id.clone();
+    let s1 = id_of(&ok(
+        &mut s,
+        "slide.add_with_layout",
+        json!({ "scene": scene, "layout": layout, "title": "My Custom Title" }),
+    ));
+
+    // Manually move and restyle the filled placeholder on the slide.
+    ok(
+        &mut s,
+        "object.set_frame",
+        json!({
+            "slide": s1,
+            "object": "ph_title",
+            "frame": { "x": 200, "y": 200, "w": 400, "h": 60 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.update",
+        json!({
+            "slide": s1,
+            "object": "ph_title",
+            "kind": { "type": "text", "text": "My Custom Title", "style": { "size": 14, "color": "#ABCDEF" } }
+        }),
+    );
+
+    let before_reapply = s.course.clone();
+    // Re-apply the same layout via `slide.set_master`.
+    ok(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": [s1], "master": layout }),
+    );
+
+    let obj = s
+        .course
+        .play_slide(&s1)
+        .unwrap()
+        .object("ph_title")
+        .unwrap()
+        .0;
+    assert_eq!(obj.frame.x, 50.0);
+    assert_eq!(obj.frame.y, 40.0);
+    assert_eq!(obj.frame.w, 900.0);
+    assert_eq!(obj.frame.h, 80.0);
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Text { text, style, .. } => {
+            assert_eq!(text, "My Custom Title");
+            assert_eq!(style.size, 36.0);
+            assert_eq!(style.color.0, "#112233");
+        }
+        other => panic!("expected text, got {other:?}"),
+    }
+
+    // One undo restores the manual slide edits.
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_reapply);
+}

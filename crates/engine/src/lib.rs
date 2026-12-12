@@ -152,7 +152,7 @@ fn same_slide_batch_loc(course: &Course, steps: &[(String, Json)]) -> Option<Sli
         }
     }
     let sid = target_slide?;
-    SlideLoc::find_editable(course, sid)
+    SlideLoc::find_editable(course, sid).filter(|loc| !matches!(loc, SlideLoc::Master(_)))
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -551,6 +551,7 @@ impl Session {
                     .get("slide")
                     .and_then(Json::as_str)
                     .and_then(|sid| SlideLoc::find_editable(&self.course, sid))
+                    .filter(|loc| !matches!(loc, SlideLoc::Master(_)))
                 {
                     return self.execute_single_slide(cmd, params, loc);
                 }
@@ -677,6 +678,7 @@ impl Session {
         match outcome {
             Ok(v) if unchanged => Ok(v),
             Ok(v) => {
+                commands::propagate_master_placeholder_edits(&snapshot, &mut self.course);
                 reroute_connectors(&mut self.course);
                 self.course.assign_new_slide_uids(&identities);
                 if let Some(delta) = CourseDelta::diff(snapshot, &self.course) {
@@ -810,6 +812,7 @@ impl Session {
         }
 
         if any_changed && self.course != snapshot {
+            commands::propagate_master_placeholder_edits(&snapshot, &mut self.course);
             reroute_connectors(&mut self.course);
             let label = name
                 .map(str::to_owned)

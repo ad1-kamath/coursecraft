@@ -1838,6 +1838,25 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
             )));
         }
     }
+    let effective_placeholders: Vec<Object> = master
+        .as_deref()
+        .map(|master_id| {
+            let mut out: Vec<Object> = Vec::new();
+            for m in s.course.slide_masters_with(Some(master_id), false) {
+                for object in m.objects.iter().filter(|o| o.is_placeholder()) {
+                    match out.iter().position(|o| o.id == object.id) {
+                        Some(i) => {
+                            if let Some(slot) = out.get_mut(i) {
+                                *slot = object.clone();
+                            }
+                        }
+                        None => out.push(object.clone()),
+                    }
+                }
+            }
+            out
+        })
+        .unwrap_or_default();
     let banks = s
         .course
         .banks
@@ -1855,10 +1874,358 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
                 slide.hide_master_graphics = false;
             }
             slide.master = master.clone();
+            if master.is_some() && !slide.hide_master_graphics {
+                for obj in &mut slide.objects {
+                    if let Some(ph) = effective_placeholders.iter().find(|ph| {
+                        ph.id == obj.id
+                            && ph.placeholder.is_some_and(|pk| pk.matches_kind(&obj.kind))
+                    }) {
+                        reset_object_to_master(obj, ph);
+                    }
+                }
+            }
         }
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+/// Propagate master/layout placeholder edits (geometry and formatting) to existing
+/// play slides whose filled placeholder still matches the previous master value,
+/// preserving each slide's own content and explicit per-field overrides.
+pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Course) {
+    if before.masters == after.masters {
+        return;
+    }
+    let mut changed: Vec<(String, Object, Object)> = Vec::new();
+    for after_m in &after.masters {
+        let Some(before_m) = before.masters.iter().find(|m| m.id == after_m.id) else {
+            continue;
+        };
+        if before_m.objects == after_m.objects {
+            continue;
+        }
+        for after_ph in after_m.objects.iter().filter(|o| o.is_placeholder()) {
+            let Some(before_ph) = before_m
+                .objects
+                .iter()
+                .find(|o| o.is_placeholder() && o.id == after_ph.id)
+            else {
+                continue;
+            };
+            if before_ph != after_ph {
+                changed.push((after_m.id.clone(), before_ph.clone(), after_ph.clone()));
+            }
+        }
+    }
+    if changed.is_empty() {
+        return;
+    }
+
+    let slide_updates: std::collections::HashMap<String, Vec<usize>> = after
+        .scenes
+        .iter()
+        .flat_map(|scene| scene.slides.iter())
+        .chain(after.banks.iter().flat_map(|bank| bank.slides.iter()))
+        .filter_map(|slide| {
+            let masters = after.slide_masters(slide);
+            if masters.is_empty() {
+                return None;
+            }
+            let indices: Vec<usize> = changed
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, (master_id, _, after_ph))| {
+                    let active_master_id = masters
+                        .iter()
+                        .rev()
+                        .find(|m| {
+                            m.objects
+                                .iter()
+                                .any(|o| o.is_placeholder() && o.id == after_ph.id)
+                        })
+                        .map(|m| m.id.as_str());
+                    (active_master_id == Some(master_id.as_str())).then_some(idx)
+                })
+                .collect();
+            (!indices.is_empty()).then(|| (slide.id.clone(), indices))
+        })
+        .collect();
+
+    if slide_updates.is_empty() {
+        return;
+    }
+
+    let banks = after
+        .banks
+        .iter_mut()
+        .flat_map(|bank| bank.slides.iter_mut());
+    for slide in after
+        .scenes
+        .iter_mut()
+        .flat_map(|scene| scene.slides.iter_mut())
+        .chain(banks)
+    {
+        let Some(indices) = slide_updates.get(&slide.id) else {
+            continue;
+        };
+        for &idx in indices {
+            let Some((_, before_ph, after_ph)) = changed.get(idx) else {
+                continue;
+            };
+            if let Some(obj) = slide.objects.iter_mut().find(|obj| {
+                obj.id == after_ph.id
+                    && after_ph
+                        .placeholder
+                        .is_some_and(|pk| pk.matches_kind(&obj.kind))
+            }) {
+                sync_filled_placeholder_from_master(obj, before_ph, after_ph);
+            }
+        }
+    }
+}
+
+fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after: &Object) {
+    sync_shared_from_master(obj, before, after);
+    match (&mut obj.kind, &before.kind, &after.kind) {
+        (
+            ObjectKind::Text {
+                style,
+                runs,
+                autofit,
+                outline,
+                text_style,
+                point_text,
+                ..
+            },
+            ObjectKind::Text {
+                style: b_style,
+                autofit: b_autofit,
+                outline: b_outline,
+                text_style: b_text_style,
+                point_text: b_point_text,
+                ..
+            },
+            ObjectKind::Text {
+                style: a_style,
+                autofit: a_autofit,
+                outline: a_outline,
+                text_style: a_text_style,
+                point_text: a_point_text,
+                ..
+            },
+        ) => {
+            sync_text_style_from_master(style, b_style, a_style);
+            if *autofit == *b_autofit {
+                *autofit = *a_autofit;
+            }
+            if *outline == *b_outline {
+                outline.clone_from(a_outline);
+            }
+            if *text_style == *b_text_style {
+                text_style.clone_from(a_text_style);
+            }
+            if *point_text == *b_point_text {
+                *point_text = *a_point_text;
+            }
+            sync_text_runs_from_master(runs, b_style, a_style);
+        }
+        (
+            ObjectKind::Image {
+                crop,
+                outline,
+                shape,
+                adjust,
+                reflection,
+                soft_edge,
+                effect_3d,
+                zoomable,
+                frame,
+                ..
+            },
+            ObjectKind::Image {
+                crop: b_crop,
+                outline: b_outline,
+                shape: b_shape,
+                adjust: b_adjust,
+                reflection: b_reflection,
+                soft_edge: b_soft_edge,
+                effect_3d: b_effect_3d,
+                zoomable: b_zoomable,
+                frame: b_frame,
+                ..
+            },
+            ObjectKind::Image {
+                crop: a_crop,
+                outline: a_outline,
+                shape: a_shape,
+                adjust: a_adjust,
+                reflection: a_reflection,
+                soft_edge: a_soft_edge,
+                effect_3d: a_effect_3d,
+                zoomable: a_zoomable,
+                frame: a_frame,
+                ..
+            },
+        ) => {
+            if *crop == *b_crop {
+                crop.clone_from(a_crop);
+            }
+            if *outline == *b_outline {
+                outline.clone_from(a_outline);
+            }
+            if *shape == *b_shape {
+                shape.clone_from(a_shape);
+            }
+            if *adjust == *b_adjust {
+                adjust.clone_from(a_adjust);
+            }
+            if *reflection == *b_reflection {
+                reflection.clone_from(a_reflection);
+            }
+            if *soft_edge == *b_soft_edge {
+                soft_edge.clone_from(a_soft_edge);
+            }
+            if *effect_3d == *b_effect_3d {
+                effect_3d.clone_from(a_effect_3d);
+            }
+            if *zoomable == *b_zoomable {
+                *zoomable = *a_zoomable;
+            }
+            if *frame == *b_frame {
+                frame.clone_from(a_frame);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn sync_shared_from_master(obj: &mut Object, before: &Object, after: &Object) {
+    if obj.frame.x == before.frame.x {
+        obj.frame.x = after.frame.x;
+    }
+    if obj.frame.y == before.frame.y {
+        obj.frame.y = after.frame.y;
+    }
+    if obj.frame.w == before.frame.w {
+        obj.frame.w = after.frame.w;
+    }
+    if obj.frame.h == before.frame.h {
+        obj.frame.h = after.frame.h;
+    }
+    if obj.rotation == before.rotation {
+        obj.rotation = after.rotation;
+    }
+    if obj.flip_h == before.flip_h {
+        obj.flip_h = after.flip_h;
+    }
+    if obj.flip_v == before.flip_v {
+        obj.flip_v = after.flip_v;
+    }
+    if obj.opacity == before.opacity {
+        obj.opacity = after.opacity;
+    }
+    if obj.shadow == before.shadow {
+        obj.shadow.clone_from(&after.shadow);
+    }
+    if obj.glow == before.glow {
+        obj.glow.clone_from(&after.glow);
+    }
+}
+
+fn sync_text_style_from_master(
+    style: &mut coursecraft_course::TextStyle,
+    b_style: &coursecraft_course::TextStyle,
+    a_style: &coursecraft_course::TextStyle,
+) {
+    if style.font == b_style.font {
+        style.font.clone_from(&a_style.font);
+    }
+    if style.size == b_style.size {
+        style.size = a_style.size;
+    }
+    if style.color == b_style.color {
+        style.color.clone_from(&a_style.color);
+    }
+    if style.bold == b_style.bold {
+        style.bold = a_style.bold;
+    }
+    if style.weight == b_style.weight {
+        style.weight = a_style.weight;
+    }
+    if style.italic == b_style.italic {
+        style.italic = a_style.italic;
+    }
+    if style.underline == b_style.underline {
+        style.underline = a_style.underline;
+    }
+    if style.strikethrough == b_style.strikethrough {
+        style.strikethrough = a_style.strikethrough;
+    }
+    if style.baseline == b_style.baseline {
+        style.baseline = a_style.baseline;
+    }
+    if style.letter_spacing == b_style.letter_spacing {
+        style.letter_spacing = a_style.letter_spacing;
+    }
+    if style.align == b_style.align {
+        style.align = a_style.align;
+    }
+    if style.valign == b_style.valign {
+        style.valign = a_style.valign;
+    }
+    if style.wrap == b_style.wrap {
+        style.wrap = a_style.wrap;
+    }
+    if style.insets == b_style.insets {
+        style.insets = a_style.insets;
+    }
+    if style.direction == b_style.direction {
+        style.direction = a_style.direction;
+    }
+}
+
+fn sync_text_runs_from_master(
+    runs: &mut [coursecraft_course::TextRun],
+    b_style: &coursecraft_course::TextStyle,
+    a_style: &coursecraft_course::TextStyle,
+) {
+    for run in runs.iter_mut() {
+        if a_style.font != b_style.font && run.font.as_deref() == Some(b_style.font.as_str()) {
+            run.font = Some(a_style.font.clone());
+        }
+        if a_style.size != b_style.size && run.size == Some(b_style.size) {
+            run.size = Some(a_style.size);
+        }
+        if a_style.color != b_style.color && run.color.as_ref() == Some(&b_style.color) {
+            run.color = Some(a_style.color.clone());
+        }
+        if a_style.bold != b_style.bold && run.bold == Some(b_style.bold) {
+            run.bold = Some(a_style.bold);
+        }
+        if a_style.weight != b_style.weight && run.weight == b_style.weight {
+            run.weight = a_style.weight;
+        }
+        if a_style.italic != b_style.italic && run.italic == Some(b_style.italic) {
+            run.italic = Some(a_style.italic);
+        }
+        if a_style.underline != b_style.underline && run.underline == Some(b_style.underline) {
+            run.underline = Some(a_style.underline);
+        }
+        if a_style.strikethrough != b_style.strikethrough
+            && run.strikethrough == Some(b_style.strikethrough)
+        {
+            run.strikethrough = Some(a_style.strikethrough);
+        }
+        if a_style.baseline != b_style.baseline && run.baseline == Some(b_style.baseline) {
+            run.baseline = Some(a_style.baseline);
+        }
+        if a_style.letter_spacing != b_style.letter_spacing
+            && run.letter_spacing == Some(b_style.letter_spacing)
+        {
+            run.letter_spacing = Some(a_style.letter_spacing);
+        }
+    }
 }
 
 /// Restore one base-layer slide object from the master object sharing its id.

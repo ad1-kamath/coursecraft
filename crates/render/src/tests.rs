@@ -12866,3 +12866,69 @@ fn m90_t2_lottie_mesh_cache_reuses_unchanged_frame() {
     assert_eq!(cache.lottie_cache_hits(), 3);
     assert_translated(&masked_first, &masked_moved, offset, true);
 }
+
+#[test]
+fn m90b_6_master_background_and_layout_placeholder_reach_render() {
+    let course: coursecraft_course::Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m90b-6-render",
+        "title": "Render Master Propagation",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [
+            {
+                "id": "m1",
+                "title": "Parent",
+                "background": "#224466",
+                "objects": []
+            },
+            {
+                "id": "l1",
+                "title": "Title",
+                "master": "m1",
+                "objects": [
+                    {
+                        "id": "ph_title",
+                        "placeholder": "title",
+                        "kind": { "type": "text", "text": "", "style": { "size": 36, "color": "#FFFFFF" } },
+                        "frame": { "x": 210, "y": 150, "w": 600, "h": 90 }
+                    }
+                ]
+            }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "master": "l1",
+                "objects": [{
+                    "id": "ph_title",
+                    "kind": { "type": "text", "text": "Slide Title", "style": { "size": 36, "color": "#FFFFFF" } },
+                    "frame": { "x": 210, "y": 150, "w": 600, "h": 90 }
+                }]
+            }]
+        }]
+    }))
+    .expect("valid course");
+
+    let slide = course.slide("s1").expect("s1");
+    let authoring = compose_authoring(&course, slide, None);
+    assert!(
+        authoring
+            .iter()
+            .any(|item| (item.rect.min.x - 210.0).abs() < 1.0
+                && (item.rect.min.y - 150.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Slide Title"))
+    );
+
+    let player = coursecraft_logic::Player::new(&course).expect("player");
+    let played = compose(&player);
+    assert!(
+        played
+            .iter()
+            .any(|item| (item.rect.min.x - 210.0).abs() < 1.0
+                && (item.rect.min.y - 150.0).abs() < 1.0
+                && format!("{:?}", item.visual).contains("Slide Title"))
+    );
+}
