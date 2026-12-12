@@ -1773,7 +1773,7 @@ impl EditorApp {
             && let Some(found) = index.find_family(family)
         {
             restricted = found.embedding_restricted;
-            for face in &found.faces {
+            for face in found.faces_by_priority() {
                 let file_name = face
                     .path
                     .file_name()

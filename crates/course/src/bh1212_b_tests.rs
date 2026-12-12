@@ -405,3 +405,25 @@ fn loading_a_course_gives_zero_size_visual_objects_one_pixel() {
     assert!((object.frame.w - 100.0).abs() < f32::EPSILON);
     assert!(errors(&course).is_empty(), "{:?}", errors(&course));
 }
+
+/// GitHub #35: text in "Open Sans" counts as a used font (embedded at publish) once the
+/// course holds Open Sans faces; without them it stays the old default, drawn with Inter.
+#[test]
+fn open_sans_counts_as_used_only_with_faces_of_its_own() {
+    let make = |fonts: serde_json::Value| {
+        course_from(json!({
+            "schema_version": 1, "id": "os", "title": "OS", "fonts": fonts,
+            "scenes": [{ "id": "sc1", "title": "S", "slides": [{ "id": "s1", "title": "S1",
+                "objects": [{ "id": "t1", "frame": { "x": 10, "y": 10, "w": 200, "h": 40 },
+                    "kind": { "type": "text", "text": "Hi", "style": { "font": "Open Sans" } } }] }] }]
+        }))
+    };
+    let used = |c: &Course| {
+        crate::used_font_weights(c)
+            .into_iter()
+            .any(|(f, _, _)| f == "Open Sans")
+    };
+    assert!(!used(&make(json!([]))));
+    let with = make(json!([{ "family": "Open Sans", "style": "regular", "src": "fonts/os.ttf" }]));
+    assert!(used(&with));
+}

@@ -8,7 +8,15 @@ use crate::{Course, Object, ObjectKind, StateExtraKind, TextRun, TextStyle};
 /// are not published).
 #[must_use]
 pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
-    let mut out = Vec::new();
+    // "Open Sans" is the old default drawn with Inter, unless the course holds Open Sans
+    // faces of its own: then it is the real font and gets embedded like any other.
+    let mut out = Used {
+        faces: Vec::new(),
+        real_open_sans: course
+            .fonts
+            .iter()
+            .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans")),
+    };
     push_used_face(&mut out, &course.theme.font, 400, false);
     if let Some(heading) = &course.theme.heading_font {
         push_used_face(&mut out, heading, 400, false);
@@ -51,29 +59,36 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
             }
         }
     }
-    out
+    out.faces
 }
 
-fn is_bundled_font(name: &str) -> bool {
+/// The faces found so far, and whether "Open Sans" names the real font in this course.
+struct Used {
+    faces: Vec<UsedFace>,
+    real_open_sans: bool,
+}
+
+fn is_bundled_font(name: &str, real_open_sans: bool) -> bool {
     let trimmed = name.trim();
     trimmed.is_empty()
         || trimmed.eq_ignore_ascii_case("Inter")
-        || trimmed.eq_ignore_ascii_case("Open Sans")
+        || (!real_open_sans && trimmed.eq_ignore_ascii_case("Open Sans"))
 }
 
 /// A face text uses: family, weight `100..=900`, italic.
 type UsedFace = (String, u16, bool);
 
-fn push_used_face(out: &mut Vec<UsedFace>, family: &str, weight: u16, italic: bool) {
+fn push_used_face(out: &mut Used, family: &str, weight: u16, italic: bool) {
     let trimmed = family.trim();
-    if is_bundled_font(trimmed) {
+    if is_bundled_font(trimmed, out.real_open_sans) {
         return;
     }
     if !out
+        .faces
         .iter()
         .any(|(f, w, i)| f.eq_ignore_ascii_case(trimmed) && *w == weight && *i == italic)
     {
-        out.push((trimmed.to_owned(), weight, italic));
+        out.faces.push((trimmed.to_owned(), weight, italic));
     }
 }
 
@@ -81,7 +96,7 @@ fn style_weight(style: &TextStyle) -> u16 {
     crate::effective_weight(style.bold, style.weight)
 }
 
-fn collect_runs_faces(out: &mut Vec<UsedFace>, style: &TextStyle, runs: &[TextRun]) {
+fn collect_runs_faces(out: &mut Used, style: &TextStyle, runs: &[TextRun]) {
     push_used_face(out, &style.font, style_weight(style), style.italic);
     for run in runs {
         let fam = run.font.as_deref().unwrap_or(&style.font);
@@ -92,7 +107,7 @@ fn collect_runs_faces(out: &mut Vec<UsedFace>, style: &TextStyle, runs: &[TextRu
     }
 }
 
-fn collect_object_faces(out: &mut Vec<UsedFace>, obj: &Object) {
+fn collect_object_faces(out: &mut Used, obj: &Object) {
     match &obj.kind {
         ObjectKind::Text { style, runs, .. } => collect_runs_faces(out, style, runs),
         ObjectKind::Shape {

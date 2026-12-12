@@ -38,6 +38,27 @@ pub struct SystemFontFamily {
     pub embedding_restricted: bool,
 }
 
+impl SystemFontFamily {
+    /// The faces with the ones text needs most first: Regular, Bold, Italic, Bold Italic,
+    /// then the other weights nearest to Regular. Copying in this order means a family too
+    /// big to fit the course's font list still brings its regular face (GitHub #35).
+    #[must_use]
+    pub fn faces_by_priority(&self) -> Vec<&SystemFontFace> {
+        let mut faces: Vec<&SystemFontFace> = self.faces.iter().collect();
+        faces.sort_by_key(|face| {
+            let core = match (face.italic, face.weight) {
+                (false, 400) => 0u8,
+                (false, 700) => 1,
+                (true, 400) => 2,
+                (true, 700) => 3,
+                _ => 4,
+            };
+            (core, face.weight.abs_diff(400), face.italic)
+        });
+        faces
+    }
+}
+
 /// Cached index of installed system fonts with lazy byte loading.
 #[derive(Debug, Default)]
 pub struct SystemFontIndex {
@@ -351,5 +372,53 @@ impl SystemFontIndex {
             cache.insert(face.path.clone(), Arc::clone(&bytes));
         }
         Some(bytes)
+    }
+}
+
+#[cfg(test)]
+mod priority_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn face(weight: u16, italic: bool) -> SystemFontFace {
+        SystemFontFace {
+            style: FontFileStyle::Regular,
+            weight,
+            italic,
+            path: PathBuf::from(format!("f{weight}{italic}.ttf")),
+            face_index: 0,
+            embedding_restricted: false,
+        }
+    }
+
+    #[test]
+    fn core_faces_come_first_then_weights_nearest_regular() {
+        let family = SystemFontFamily {
+            name: "Open Sans".into(),
+            aliases: Vec::new(),
+            faces: vec![
+                face(300, false),
+                face(300, true),
+                face(800, true),
+                face(700, true),
+                face(600, false),
+                face(400, true),
+                face(700, false),
+                face(400, false),
+                face(500, false),
+            ],
+            embedding_restricted: false,
+        };
+        let order: Vec<(u16, bool)> = family
+            .faces_by_priority()
+            .iter()
+            .map(|f| (f.weight, f.italic))
+            .collect();
+        assert_eq!(
+            &order[..4],
+            &[(400, false), (700, false), (400, true), (700, true)]
+        );
+        assert_eq!(order[4], (300, false));
+        assert_eq!(order.len(), 9);
     }
 }

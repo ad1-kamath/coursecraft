@@ -280,7 +280,7 @@ fn attach_skips_installed_inter_open_sans_and_course_families() {
 
 #[cfg(feature = "bundled")]
 #[test]
-fn attach_stops_at_forty_faces() {
+fn attach_stops_when_the_course_is_full() {
     let names = [
         "Calibri",
         "Arial",
@@ -295,17 +295,26 @@ fn attach_stops_at_forty_faces() {
         "Segoe UI",
     ];
     let mut course = course_using(&names);
+    // Leave room for exactly 40 faces, whatever the course-wide limit is.
+    let filler = coursecraft_course::MAX_FONT_FACES - 40;
+    for i in 0..filler {
+        course.fonts.push(coursecraft_course::FontFace {
+            family: format!("Filler {i}"),
+            style: coursecraft_course::FontStyle::Regular,
+            weight: None,
+            src: format!("fonts/filler/{i}.ttf"),
+        });
+    }
     let mut media = Vec::new();
     let added = attach(&mut course, &mut media, &nothing_installed);
     assert_eq!(course.fonts.len(), coursecraft_course::MAX_FONT_FACES);
     assert_eq!(added.stand_ins.len(), 10);
     assert_eq!(added.no_room, vec!["Segoe UI".to_string()]);
     assert_eq!(media.len(), 50);
-    assert!(
-        added
-            .summary_text()
-            .contains("No room for more fonts (40 faces): Segoe UI.")
-    );
+    assert!(added.summary_text().contains(&format!(
+        "No room for more fonts ({} faces): Segoe UI.",
+        coursecraft_course::MAX_FONT_FACES
+    )));
     let errors: Vec<_> = course
         .validate()
         .into_iter()

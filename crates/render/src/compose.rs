@@ -921,7 +921,7 @@ pub fn resolve_text_runs(
     // Text written before custom fonts defaulted to "Open Sans", which has
     // always been drawn with Inter. Let the course theme name the face for
     // that legacy default while keeping an explicit course family.
-    let base_font = if style.font.trim().eq_ignore_ascii_case("Open Sans") {
+    let base_font = if crate::font::is_legacy_default_font(&style.font) {
         theme_font.unwrap_or(&style.font).to_owned()
     } else {
         style.font.clone()
@@ -1784,7 +1784,7 @@ fn resolve_button_text_style(
     theme: Option<&coursecraft_course::Theme>,
     default_txt_color: egui::Color32,
 ) -> ResolvedButtonTextStyle {
-    let font = if st.font.trim().eq_ignore_ascii_case("Open Sans") {
+    let font = if crate::font::is_legacy_default_font(&st.font) {
         theme
             .map(|t| t.font.as_str())
             .unwrap_or(&st.font)

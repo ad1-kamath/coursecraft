@@ -3270,7 +3270,13 @@ impl Editor {
             }
             families.push(family.to_owned());
         }
-        families.retain(|family| installed(family) && !self.font_family_in_use(family));
+        // "Inter" and "Open Sans" are also the default font's names: never removed here.
+        families.retain(|family| {
+            installed(family)
+                && !family.eq_ignore_ascii_case("Inter")
+                && !family.eq_ignore_ascii_case("Open Sans")
+                && !self.font_family_in_use(family)
+        });
         if families.is_empty() {
             return 0;
         }
@@ -3325,6 +3331,14 @@ impl Editor {
             .font
             .as_deref()
             .is_some_and(matches)
+        {
+            return true;
+        }
+        // Named text styles, question banks, states, extras, tables and markers too
+        // (the same scan publish uses to embed fonts).
+        if coursecraft_course::used_font_weights(&self.session.course)
+            .iter()
+            .any(|(name, _, _)| matches(name))
         {
             return true;
         }

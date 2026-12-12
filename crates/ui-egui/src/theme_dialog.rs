@@ -37,7 +37,9 @@ pub fn builtin_font_pairs(course_fonts: &[&str]) -> Vec<(String, String)> {
     let mut pairs = vec![("Inter".to_owned(), "Inter".to_owned())];
     for font in course_fonts
         .iter()
-        .filter(|f| !f.eq_ignore_ascii_case("Inter") && !f.eq_ignore_ascii_case("Open Sans"))
+        .filter(|f| {
+            !f.eq_ignore_ascii_case("Inter") && !coursecraft_render::is_legacy_default_font(f)
+        })
         .take(MAX_PAIR_FONTS)
     {
         for pair in [

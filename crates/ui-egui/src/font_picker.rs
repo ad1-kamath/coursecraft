@@ -68,10 +68,10 @@ pub enum FontPickerAction {
 
 /// The font name the UI shows for a stored font family. The legacy default
 /// "Open Sans" renders in Inter, so the ribbon, the inspector and every font
-/// list show "Inter" for it.
+/// list show "Inter" for it, unless the course holds real Open Sans faces (#35).
 #[must_use]
 pub fn displayed_font(stored: &str) -> String {
-    if stored.eq_ignore_ascii_case("Open Sans") {
+    if coursecraft_render::is_legacy_default_font(stored) {
         "Inter".to_owned()
     } else {
         stored.to_owned()
@@ -225,7 +225,7 @@ fn build_rows(
     course_names.push("Inter".to_owned());
     for fam in font_families {
         if !fam.eq_ignore_ascii_case("Inter")
-            && !fam.eq_ignore_ascii_case("Open Sans")
+            && !coursecraft_render::is_legacy_default_font(fam)
             && !course_names.iter().any(|n| n.eq_ignore_ascii_case(fam))
         {
             course_names.push(fam.clone());

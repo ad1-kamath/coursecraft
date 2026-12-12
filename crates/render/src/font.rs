@@ -600,12 +600,37 @@ fn course_font_key(course: &Course, media: &dyn MediaSource) -> (usize, u64) {
     (course.fonts.len(), hash)
 }
 
+thread_local! {
+    /// Whether the course whose fonts this thread installed last holds faces named
+    /// "Open Sans" ([`install_course_fonts`] sets it before any slide is composed).
+    static REAL_OPEN_SANS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether `course` holds font faces of its own named "Open Sans".
+#[must_use]
+pub fn course_has_open_sans_faces(course: &Course) -> bool {
+    course
+        .fonts
+        .iter()
+        .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans"))
+}
+
+/// Whether `name` is the old default font name "Open Sans", drawn with Inter (or the
+/// theme font). It names the real Open Sans instead once the course whose fonts were
+/// installed last on this thread holds Open Sans faces of its own, as it does after
+/// you pick the installed Open Sans (GitHub #35).
+#[must_use]
+pub fn is_legacy_default_font(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("Open Sans") && !REAL_OPEN_SANS.with(std::cell::Cell::get)
+}
+
 /// Register every course font face and one egui family per (family, style),
 /// with Inter after it as the glyph fallback.
 ///
 /// Safe to call every frame: the font atlas is only reset when the set of
 /// faces, their sources or their loaded sizes change.
 pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn MediaSource) {
+    REAL_OPEN_SANS.with(|flag| flag.set(course_has_open_sans_faces(course)));
     if course.fonts.is_empty() {
         if installed_course_font_key(ctx) != Some((0, 0)) {
             install_base(ctx);
@@ -817,7 +842,7 @@ pub fn slide_font_styled(
 
     if let Some(name) = name
         && !name.eq_ignore_ascii_case("Inter")
-        && !name.eq_ignore_ascii_case("Open Sans")
+        && !is_legacy_default_font(name)
     {
         if let Some(found) = heavy_fallback(ctx, name, weight, italic, size) {
             return found;
@@ -954,10 +979,7 @@ fn named_face(
 #[must_use]
 pub fn font_weights(ctx: &egui::Context, family: &str, italic: bool) -> Vec<u16> {
     let name = family.trim();
-    if name.is_empty()
-        || name.eq_ignore_ascii_case("Inter")
-        || name.eq_ignore_ascii_case("Open Sans")
-    {
+    if name.is_empty() || name.eq_ignore_ascii_case("Inter") || is_legacy_default_font(name) {
         return if italic {
             vec![400, 700]
         } else {
@@ -1151,6 +1173,45 @@ mod tests {
                 _ => MediaFetch::Missing,
             }
         }
+    }
+
+    fn open_sans_course(with_faces: bool) -> Course {
+        let fonts = if with_faces {
+            r#"[{"family":"Open Sans","style":"regular","weight":400,"src":"fonts/light.ttf"}]"#
+        } else {
+            "[]"
+        };
+        Course::from_json(&format!(
+            r#"{{"schema_version":1,"id":"o","title":"O","slide_size":{{"w":1280,"h":720}},
+              "fonts":{fonts},
+              "scenes":[{{"id":"sc0","title":"S","slides":[{{"id":"s0","title":"S","objects":[]}}]}}]}}"#
+        ))
+        .expect("course parses")
+    }
+
+    /// GitHub #35: a course holding real Open Sans faces draws "Open Sans" with them.
+    #[test]
+    fn real_open_sans_faces_draw_open_sans() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        install_course_fonts(&ctx, &open_sans_course(true), &WeightedMedia);
+        ctx.run_ui(egui::RawInput::default(), |_ui| {})
+            .drop_without_applying_deltas();
+        assert!(!is_legacy_default_font("Open Sans"));
+        let family = slide_font_named(&ctx, Some("Open Sans"), false, false, 18.0).family;
+        assert_eq!(family, course_weight_family("Open Sans", 400, false));
+        assert_eq!(font_weights(&ctx, "Open Sans", false), [400]);
+    }
+
+    /// Without Open Sans faces, "Open Sans" stays the old default and draws with Inter.
+    #[test]
+    fn legacy_open_sans_still_draws_inter() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        install_course_fonts(&ctx, &open_sans_course(false), &WeightedMedia);
+        assert!(is_legacy_default_font("Open Sans"));
+        let family = slide_font_named(&ctx, Some("Open Sans"), false, false, 18.0).family;
+        assert_eq!(family, inter_font(&ctx, 400, false, 18.0).family);
     }
 
     /// Course faces of one style at different weights: text takes the closest one.

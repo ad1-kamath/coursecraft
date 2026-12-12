@@ -124,7 +124,7 @@ Fonts lines to `summary_text`:
 - `Open-licence fonts added: Lato.` (an open family under its own name)
 - `No open font stands in for: Brush Script MT (shown as Inter).`
 - `The browser build has no open fonts: … are shown as Inter. Import in the desktop app or the command line to add them.`
-- `No room for more fonts (40 faces): ….`
+- `No room for more fonts (100 faces): ….`
 
 ## What is left out (and reported)
 

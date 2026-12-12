@@ -79,3 +79,32 @@ fn gh35_the_font_being_picked_is_never_removed() {
     assert_eq!(removed, 0);
     assert_eq!(families(&h), ["Alpha"]);
 }
+
+#[test]
+fn gh35_fonts_used_only_by_the_heading_or_a_named_style_are_kept() {
+    let course = coursecraft_engine::Session::new_course("Fonts").course;
+    let mut h = TestHarness::new(course);
+    add_family(&mut h, "a.ttf", INTER_REGULAR, "Heading Face");
+    add_family(&mut h, "b.ttf", INTER_BOLD, "Style Face");
+    h.editor.session.course.theme.heading_font = Some("Heading Face".into());
+    let style: coursecraft_course::NamedTextStyle = serde_json::from_value(serde_json::json!({
+        "id": "callout", "name": "Callout", "style": { "font": "Style Face" }
+    }))
+    .expect("named style");
+    h.editor.session.course.text_styles.push(style);
+    assert!(h.editor.font_family_in_use("Heading Face"));
+    assert!(h.editor.font_family_in_use("Style Face"));
+    let removed = h.editor.free_unused_installed_fonts("Other", &|_| true);
+    assert_eq!(removed, 0);
+    assert_eq!(families(&h), ["Heading Face", "Style Face"]);
+}
+
+#[test]
+fn gh35_open_sans_and_inter_are_never_removed_by_the_cleanup() {
+    let course = coursecraft_engine::Session::new_course("Fonts").course;
+    let mut h = TestHarness::new(course);
+    add_family(&mut h, "a.ttf", INTER_REGULAR, "Open Sans");
+    let removed = h.editor.free_unused_installed_fonts("Other", &|_| true);
+    assert_eq!(removed, 0);
+    assert_eq!(families(&h), ["Open Sans"]);
+}

@@ -911,7 +911,7 @@ pub struct FontFace {
 }
 
 /// Maximum number of font faces a course may register.
-pub const MAX_FONT_FACES: usize = 40;
+pub const MAX_FONT_FACES: usize = 100;
 /// Maximum length of a font family name, in characters.
 pub const MAX_FONT_FAMILY_CHARS: usize = 64;
 
