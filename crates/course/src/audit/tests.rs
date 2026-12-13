@@ -2235,3 +2235,231 @@ fn m91_t3_contrast_check_pass_fail_large_text_and_unknown_backdrop() {
     let on_img = check_selection_contrast(&course, s_ref, "t_on_img");
     assert!(matches!(on_img.status, ContrastStatus::Unknown { .. }));
 }
+
+#[test]
+fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
+    let mut course = empty_course();
+    let s = slide(&mut course);
+    s.background = Some(Color("#FFFFFF".to_owned()));
+
+    let mut bg_img = image("bg_img", "Photo");
+    bg_img.frame = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 400.0,
+        h: 300.0,
+    };
+
+    // (a) Dark1 styled table with header_row: true and default TextStyle header text
+    // uses the table style's white text colour over the dark header fill -> Pass.
+    let dark_table = object(
+        "tbl_dark",
+        ObjectKind::Table {
+            columns: vec![1.0],
+            rows: vec![crate::TableRow {
+                height: 1.0,
+                cells: vec![crate::TableCell {
+                    text: "Header".to_owned(),
+                    style: TextStyle::default(),
+                    ..crate::TableCell::default()
+                }],
+            }],
+            borders: crate::TableBorders::default(),
+            header_row: true,
+            banded_rows: false,
+            style: Some(crate::TableStyle {
+                preset: crate::TablePreset::Dark1,
+                color: Color("#2F6FEB".to_owned()),
+            }),
+        },
+        (500.0, 20.0, 200.0, 80.0),
+    );
+
+    // (b) Table over an image whose only populated cell has an opaque solid fill:
+    // empty transparent cells must not trigger premature Unknown.
+    let partial_table = object(
+        "tbl_partial",
+        ObjectKind::Table {
+            columns: vec![1.0, 1.0],
+            rows: vec![crate::TableRow {
+                height: 1.0,
+                cells: vec![
+                    crate::TableCell::default(),
+                    crate::TableCell {
+                        text: "Visible".to_owned(),
+                        style: TextStyle {
+                            size: 16.0,
+                            color: Color("#000000".to_owned()),
+                            ..TextStyle::default()
+                        },
+                        fill: Some(Color("#FFFFFF".to_owned())),
+                        ..crate::TableCell::default()
+                    },
+                ],
+            }],
+            borders: crate::TableBorders::default(),
+            header_row: false,
+            banded_rows: false,
+            style: None,
+        },
+        (20.0, 20.0, 200.0, 80.0),
+    );
+
+    // (c) Empty table over an image reports "Table has no text to check."
+    let empty_table = object(
+        "tbl_empty",
+        ObjectKind::Table {
+            columns: vec![1.0],
+            rows: vec![crate::TableRow {
+                height: 1.0,
+                cells: vec![crate::TableCell::default()],
+            }],
+            borders: crate::TableBorders::default(),
+            header_row: false,
+            banded_rows: false,
+            style: None,
+        },
+        (20.0, 120.0, 200.0, 80.0),
+    );
+
+    // (d) Translucent table reports Unknown.
+    let mut translucent_table = dark_table.clone();
+    translucent_table.id = "tbl_translucent".to_owned();
+    translucent_table.opacity = 0.5;
+
+    s.objects = vec![
+        bg_img,
+        dark_table,
+        partial_table,
+        empty_table,
+        translucent_table,
+    ];
+    let s_ref = &course.scenes[0].slides[0];
+
+    let dark = check_selection_contrast(&course, s_ref, "tbl_dark");
+    assert_eq!(dark.status, ContrastStatus::Pass);
+    assert_eq!(dark.foreground, Some(WHITE));
+
+    let partial = check_selection_contrast(&course, s_ref, "tbl_partial");
+    assert_eq!(partial.status, ContrastStatus::Pass);
+    assert_eq!(partial.background, Some(WHITE));
+
+    let empty = check_selection_contrast(&course, s_ref, "tbl_empty");
+    assert_eq!(
+        empty.status,
+        ContrastStatus::Unknown {
+            reason: "Table has no text to check.".to_owned()
+        }
+    );
+
+    let translucent = check_selection_contrast(&course, s_ref, "tbl_translucent");
+    assert_eq!(
+        translucent.status,
+        ContrastStatus::Unknown {
+            reason: "Table is translucent.".to_owned()
+        }
+    );
+}
+
+#[test]
+fn m91_t3_contrast_check_button_fill_style_hide_base_layer_and_marker_runs() {
+    let mut course = empty_course();
+    let s = slide(&mut course);
+    s.background = Some(Color("#FFFFFF".to_owned()));
+
+    // Button with gradient fill_style returns Unknown.
+    let mut grad_btn = button("btn_grad", "Continue", "#1D4ED8");
+    if let ObjectKind::Button { fill_style, .. } = &mut grad_btn.kind {
+        *fill_style = Some(crate::FillStyle::Linear {
+            angle: 90.0,
+            stops: vec![
+                crate::GradientStop {
+                    position: 0.0,
+                    color: Color("#1D4ED8".to_owned()),
+                },
+                crate::GradientStop {
+                    position: 1.0,
+                    color: Color("#9333EA".to_owned()),
+                },
+            ],
+        });
+    }
+
+    // Translucent button returns Unknown.
+    let mut translucent_btn = button("btn_trans", "Continue", "#1D4ED8");
+    translucent_btn.opacity = 0.7;
+
+    // Base-layer image covering (0, 0, 400, 100).
+    let mut bg_img = image("base_img", "Photo");
+    bg_img.frame = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 400.0,
+        h: 100.0,
+    };
+
+    // Marker whose text lives only in `runs` (empty title and body) with hostile run.size.
+    let runs_marker = object(
+        "m_runs",
+        ObjectKind::Marker {
+            title: String::new(),
+            body: String::new(),
+            runs: vec![TextRun {
+                text: "Run-only note".to_owned(),
+                bold: Some(false),
+                weight: None,
+                italic: None,
+                underline: None,
+                strikethrough: None,
+                baseline: None,
+                letter_spacing: None,
+                size: Some(f32::NAN),
+                color: Some(Color("#000000".to_owned())),
+                link: None,
+                font: None,
+                highlight: None,
+                shadow: None,
+            }],
+            paragraphs: Vec::new(),
+            icon: crate::MarkerIcon::Info,
+            color: None,
+        },
+        (500.0, 20.0, 32.0, 32.0),
+    );
+
+    s.objects = vec![grad_btn, translucent_btn, bg_img, runs_marker];
+
+    // Layer with hide_base_objects: true holding black text positioned over base_img.
+    s.layers.push(crate::Layer {
+        id: "layer_hide".to_owned(),
+        name: "Modal".to_owned(),
+        duration_ms: 5000,
+        objects: vec![text("layer_txt", "Layer text", 16.0, "#000000")],
+        triggers: Vec::new(),
+        hide_other_layers: true,
+        pause_base_timeline: false,
+        prevent_base_clicks: false,
+        hide_base_objects: true,
+        hide_when_timeline_ends: false,
+        allow_seek: crate::SeekMode::Auto,
+        revisit: crate::RevisitMode::Auto,
+        cue_points: Vec::new(),
+        groups: Vec::new(),
+    });
+
+    let s_ref = &course.scenes[0].slides[0];
+
+    let grad = check_selection_contrast(&course, s_ref, "btn_grad");
+    assert!(matches!(grad.status, ContrastStatus::Unknown { .. }));
+
+    let trans = check_selection_contrast(&course, s_ref, "btn_trans");
+    assert!(matches!(trans.status, ContrastStatus::Unknown { .. }));
+
+    let layer_txt = check_selection_contrast(&course, s_ref, "layer_txt");
+    assert_eq!(layer_txt.status, ContrastStatus::Pass);
+    assert_eq!(layer_txt.background, Some(WHITE));
+
+    let marker = check_selection_contrast(&course, s_ref, "m_runs");
+    assert_eq!(marker.status, ContrastStatus::Pass);
+    assert!(marker.ratio.is_some_and(|r| r > 20.0));
+}

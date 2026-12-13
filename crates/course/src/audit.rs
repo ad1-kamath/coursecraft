@@ -1589,11 +1589,15 @@ fn find_object_with_below<'a>(
     }
     for layer in &slide.layers {
         if let Some(idx) = layer.objects.iter().position(|o| o.id == object_id) {
-            let below = slide
-                .objects
-                .iter()
-                .chain(layer.objects[..idx].iter())
-                .collect();
+            let below = if layer.hide_base_objects {
+                layer.objects[..idx].iter().collect()
+            } else {
+                slide
+                    .objects
+                    .iter()
+                    .chain(layer.objects[..idx].iter())
+                    .collect()
+            };
             return Some((&layer.objects[idx], below));
         }
     }
@@ -1692,6 +1696,9 @@ fn check_table_contrast(
     else {
         return unknown_contrast("Object has no text to check.");
     };
+    if !object.opacity.is_finite() || object.opacity < 1.0 {
+        return unknown_contrast("Table is translucent.");
+    }
     let mut samples = Vec::new();
     let backdrop = measure_selection_backdrop(course, slide, frame, below);
     for (r_idx, row) in rows.iter().enumerate() {
@@ -1703,6 +1710,17 @@ fn check_table_contrast(
             )
         });
         for cell in &row.cells {
+            let has_text = if cell.runs.is_empty() {
+                !cell.text.trim().is_empty()
+            } else {
+                cell.runs
+                    .iter()
+                    .take(1000)
+                    .any(|r| !r.text.trim().is_empty())
+            };
+            if !has_text {
+                continue;
+            }
             let cell_fill = cell.fill.as_ref().and_then(parse_color).or_else(|| {
                 look.as_ref()
                     .and_then(|l| l.fill.as_ref())
@@ -1724,12 +1742,11 @@ fn check_table_contrast(
                     "Table sits over a picture, video, gradient, or partly covering shape.",
                 );
             };
-            let base_fg = parse_color(&cell.style.color)
-                .or_else(|| {
-                    look.as_ref()
-                        .and_then(|l| l.text.as_ref())
-                        .and_then(parse_color)
-                })
+            let base_fg = look
+                .as_ref()
+                .and_then(|l| l.text.as_ref())
+                .and_then(parse_color)
+                .or_else(|| parse_color(&cell.style.color))
                 .unwrap_or_else(|| resolve_theme_text(&course.theme));
             let base_size = if cell.style.size.is_finite() && cell.style.size > 0.0 {
                 cell.style.size
@@ -1809,7 +1826,7 @@ pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str)
             if !runs.iter().any(|r| !r.text.trim().is_empty()) {
                 return unknown_contrast("Shape has no text to check.");
             }
-            if fill_style.is_some() || object.opacity < 1.0 {
+            if fill_style.is_some() || !object.opacity.is_finite() || object.opacity < 1.0 {
                 return unknown_contrast("Shape fill is a gradient, picture, or translucent.");
             }
             let bg = match parse_color(fill) {
@@ -1831,10 +1848,17 @@ pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str)
             }
         }
         ObjectKind::Button {
-            label, fill, style, ..
+            label,
+            fill,
+            fill_style,
+            style,
+            ..
         } => {
             if label.trim().is_empty() {
                 return unknown_contrast("Button has no label text to check.");
+            }
+            if fill_style.is_some() || !object.opacity.is_finite() || object.opacity < 1.0 {
+                return unknown_contrast("Button fill is a gradient, picture, or translucent.");
             }
             let fill = parse_color(fill)
                 .or_else(|| parse_color(&course.theme.accent))
@@ -1876,7 +1900,8 @@ pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str)
         ObjectKind::Marker {
             title, body, runs, ..
         } => {
-            if title.trim().is_empty() && body.trim().is_empty() {
+            let has_run_text = runs.iter().take(1000).any(|r| !r.text.trim().is_empty());
+            if title.trim().is_empty() && body.trim().is_empty() && !has_run_text {
                 return unknown_contrast("Marker has no text to check.");
             }
             let theme_fg = resolve_theme_text(&course.theme);
@@ -1903,10 +1928,16 @@ pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str)
                     if run.text.trim().is_empty() {
                         continue;
                     }
+                    let size = run.size.unwrap_or(14.0);
+                    let size = if size.is_finite() && size > 0.0 {
+                        size
+                    } else {
+                        14.0
+                    };
                     samples.push(ContrastSample {
                         foreground: run.color.as_ref().and_then(parse_color).unwrap_or(theme_fg),
                         background: WHITE,
-                        size: run.size.unwrap_or(14.0),
+                        size,
                         bold: run.bold.unwrap_or(false),
                     });
                 }

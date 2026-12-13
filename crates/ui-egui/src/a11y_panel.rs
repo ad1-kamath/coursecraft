@@ -81,33 +81,43 @@ fn show_object_section(
         return;
     };
 
+    let editing_this_state = editor
+        .ui
+        .editing_state
+        .as_ref()
+        .is_some_and(|s| s.slide_id == slide_id && s.object_id == obj_id);
+
     match &kind {
         ObjectKind::Image { alt, .. } => {
             let mut suggest_clicked = false;
             let props = &mut editor.ui.properties;
-            inspector_row(ui, "Alt text", |ui| {
-                let rem_w = (ui.available_width() - 76.0).max(30.0);
-                let r = ui.add_sized(
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.image_alt).id_salt("a11y_image_alt"),
-                );
-                if ui.button(tl!("Suggest")).clicked() {
-                    suggest_clicked = true;
-                }
-                if is_committed(&r, ui) && props.image_alt != *alt {
-                    let patched = patch_object_kind(&kind, |map| {
-                        map.insert("alt".into(), json!(props.image_alt.trim()));
-                    });
-                    actions_to_run.push((
-                        "object.update",
-                        json!({
-                            "slide": slide_id,
-                            "object": obj_id,
-                            "kind": patched,
-                        }),
-                    ));
-                }
-            });
+            ui.add_enabled_ui(!editing_this_state, |ui| {
+                inspector_row(ui, "Alt text", |ui| {
+                    let rem_w = (ui.available_width() - 76.0).max(30.0);
+                    let r = ui.add_sized(
+                        [rem_w, coursecraft_render::CONTROL_COMPACT],
+                        TextEdit::singleline(&mut props.image_alt).id_salt("a11y_image_alt"),
+                    );
+                    if ui.button(tl!("Suggest")).clicked() {
+                        suggest_clicked = true;
+                    }
+                    if is_committed(&r, ui) && props.image_alt != *alt {
+                        let patched = patch_object_kind(&kind, |map| {
+                            map.insert("alt".into(), json!(props.image_alt.trim()));
+                        });
+                        actions_to_run.push((
+                            "object.update",
+                            json!({
+                                "slide": slide_id,
+                                "object": obj_id,
+                                "kind": patched,
+                            }),
+                        ));
+                    }
+                });
+            })
+            .response
+            .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
             if suggest_clicked {
                 props.alt_suggest_request = Some((slide_id.clone(), obj_id.clone()));
             }
@@ -119,23 +129,28 @@ fn show_object_section(
         }
         ObjectKind::Hotspot { label, .. } => {
             let props = &mut editor.ui.properties;
-            inspector_row(ui, "Accessible name", |ui| {
-                let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.hotspot_label).id_salt("a11y_hotspot_label"),
-                );
-                if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
-                    actions_to_run.push((
-                        "object.set_hotspot",
-                        json!({
-                            "slide": slide_id,
-                            "object": obj_id,
-                            "label": props.hotspot_label,
-                        }),
-                    ));
-                }
-            });
+            ui.add_enabled_ui(!editing_this_state, |ui| {
+                inspector_row(ui, "Accessible name", |ui| {
+                    let rem_w = ui.available_width().max(30.0);
+                    let r = ui.add_sized(
+                        [rem_w, coursecraft_render::CONTROL_COMPACT],
+                        TextEdit::singleline(&mut props.hotspot_label)
+                            .id_salt("a11y_hotspot_label"),
+                    );
+                    if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
+                        actions_to_run.push((
+                            "object.set_hotspot",
+                            json!({
+                                "slide": slide_id,
+                                "object": obj_id,
+                                "label": props.hotspot_label,
+                            }),
+                        ));
+                    }
+                });
+            })
+            .response
+            .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
         }
         _ => {}
     }
@@ -231,8 +246,19 @@ fn show_focus_order_section(editor: &mut Editor, ui: &mut Ui) {
         let steps = editor.ui.a11y_focus_order.steps();
         editor.ui.a11y_focus_order.dirty = false;
         editor.ui.a11y_focus_order.cleared = false;
-        if !steps.is_empty() && editor.run_batch(&steps).is_some() {
-            editor.ui.a11y_focus_order.revision = editor.session.revision;
+        if !steps.is_empty() {
+            if editor.run_batch(&steps).is_some() {
+                editor.ui.a11y_focus_order.revision = editor.session.revision;
+            } else {
+                editor.ui.a11y_focus_order.items =
+                    crate::focus_order::grouped_items(&slide, focus_order_candidates(&slide));
+                editor.ui.a11y_focus_order.selected = editor
+                    .ui
+                    .a11y_focus_order
+                    .selected
+                    .filter(|&i| i < editor.ui.a11y_focus_order.items.len());
+                editor.ui.a11y_focus_order.revision = u64::MAX;
+            }
         }
     }
 }
@@ -268,13 +294,14 @@ fn show_contrast_section(editor: &Editor, ui: &mut Ui) {
     });
 
     if let (Some(fg), Some(bg)) = (check.foreground, check.background) {
-        inspector_row(ui, "Colours", |ui| {
+        inspector_row(ui, "Foreground", |ui| {
             draw_swatch(ui, fg, p.border_strong);
             ui.label(
                 RichText::new(format!("#{:02X}{:02X}{:02X}", fg.r, fg.g, fg.b))
                     .size(coursecraft_render::SIZE_SMALL),
             );
-            ui.label(RichText::new(tl!("on")).color(p.text_secondary));
+        });
+        inspector_row(ui, "Background", |ui| {
             draw_swatch(ui, bg, p.border_strong);
             ui.label(
                 RichText::new(format!("#{:02X}{:02X}{:02X}", bg.r, bg.g, bg.b))
@@ -439,6 +466,19 @@ mod tests {
         )
     }
 
+    fn make_hotspot(id: &str, label: &str, y: f32) -> Object {
+        make_obj(
+            id,
+            "Hotspot 1",
+            ObjectKind::Hotspot {
+                shape: coursecraft_course::HotspotObjectShape::Rect,
+                points: Vec::new(),
+                label: label.to_owned(),
+            },
+            y,
+        )
+    }
+
     #[test]
     fn m91_t3_a11y_panel_edits_alt_text_decorative_and_focus_order() {
         let mut course = base_course();
@@ -488,6 +528,38 @@ mod tests {
             panic!("expected image");
         }
 
+        // Edit accessible Description field and undo cleanly.
+        let desc_label = h
+            .find_text_in("Description", panel)
+            .expect("Description label in panel");
+        let desc_x = panel.left()
+            + coursecraft_render::PANEL_MARGIN
+            + crate::properties::LABEL_COL_WIDTH
+            + 24.0;
+        h.type_field_then_enter(egui::pos2(desc_x, desc_label.y), "Detailed chart");
+        h.idle_frame();
+        let (img, _) = h
+            .editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .object("img1")
+            .expect("img1");
+        assert_eq!(img.description.as_deref(), Some("Detailed chart"));
+
+        assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+        h.idle_frame();
+        let (img, _) = h
+            .editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .object("img1")
+            .expect("img1");
+        assert_eq!(img.description, None);
+
         // Toggle Decorative checkbox.
         let dec_label = h
             .find_text_in("Decorative", panel)
@@ -535,9 +607,231 @@ mod tests {
         assert_eq!(s.object("btn1").expect("btn1").0.focus_order, Some(2));
 
         assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+        h.idle_frame();
         let s = h.editor.session.course.slide(&slide_id).expect("slide");
         assert_eq!(s.object("btn2").expect("btn2").0.focus_order, None);
         assert_eq!(s.object("btn1").expect("btn1").0.focus_order, None);
+
+        // Move the first button down in Focus & tab order and undo cleanly.
+        let row1 = h
+            .find_text_containing("1.  First")
+            .expect("first focus row");
+        h.click_at(row1);
+        h.idle_frame();
+        let move_down = h
+            .find_text_in("Move Down", panel)
+            .expect("Move Down button");
+        h.click_at(move_down);
+        h.idle_frame();
+
+        let s = h.editor.session.course.slide(&slide_id).expect("slide");
+        assert_eq!(s.object("btn2").expect("btn2").0.focus_order, Some(1));
+        assert_eq!(s.object("btn1").expect("btn1").0.focus_order, Some(2));
+
+        assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+        let s = h.editor.session.course.slide(&slide_id).expect("slide");
+        assert_eq!(s.object("btn2").expect("btn2").0.focus_order, None);
+        assert_eq!(s.object("btn1").expect("btn1").0.focus_order, None);
+    }
+
+    #[test]
+    fn m91_t3_a11y_panel_hotspot_name_state_lock_and_launchers() {
+        let mut course = base_course();
+        let slide_id = course.scenes[0].slides[0].id.clone();
+        let mut img = make_image("img1", "Original alt", 40.0);
+        img.states.push(coursecraft_course::StateDef {
+            name: "hover".to_owned(),
+            ..Default::default()
+        });
+        let mut hs = make_hotspot("hs1", "Old area", 140.0);
+        hs.states.push(coursecraft_course::StateDef {
+            name: "hover".to_owned(),
+            ..Default::default()
+        });
+        course.scenes[0].slides[0].objects = vec![img, hs];
+
+        let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+        h.editor.ui.dock.enabled = true;
+        h.editor.ui.ribbon.visible = true;
+        h.editor.selection.slide = slide_id.clone();
+        h.editor.selection.object = Some("hs1".to_owned());
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+
+        // 1. Open Accessibility panel from Format inspector's Accessibility ↘ launcher.
+        assert!(!panels::is_shown(&h.editor, Panel::Accessibility));
+        let format_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Format)
+            .expect("Format panel visible");
+        // Scroll Format inspector to the bottom so the Accessibility section header is visible.
+        h.frame(vec![egui::Event::PointerMoved(format_rect.center())]);
+        for _ in 0..8 {
+            h.frame(vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -300.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        h.idle_frame();
+        let launcher_pos = h
+            .last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::Button
+                    && w.label.as_deref() == Some("Accessibility")
+                    && format_rect.contains(w.bounds.center())
+            })
+            .expect("Format Accessibility ↘ launcher")
+            .bounds
+            .center();
+        h.click_at(launcher_pos);
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        assert!(panels::is_shown(&h.editor, Panel::Accessibility));
+
+        // 2. Edit Hotspot Accessible name and undo cleanly.
+        let panel = h.editor.ui.dock.rect(Panel::Accessibility).expect("panel");
+        let hs_field = h
+            .find_text_in("Old area", panel)
+            .expect("Hotspot Accessible name field");
+        h.type_field_then_enter(hs_field, "Door trigger");
+        h.idle_frame();
+        let (hs_obj, _) = h
+            .editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .object("hs1")
+            .expect("hs1");
+        if let ObjectKind::Hotspot { label, .. } = &hs_obj.kind {
+            assert_eq!(label, "Door trigger");
+        } else {
+            panic!("expected hotspot");
+        }
+
+        // 3. Edit-state mode locks Hotspot Accessible name and Image Alt text / Suggest.
+        h.editor.enter_edit_state(&slide_id, "hs1", "hover");
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        let acc_label = h
+            .find_text_in("Accessible name", panel)
+            .expect("Accessible name label");
+        let hs_input = h
+            .last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::TextInput
+                    && panel.contains(w.bounds.center())
+                    && (w.bounds.center().y - acc_label.y).abs() < 16.0
+            })
+            .expect("Hotspot text input widget");
+        assert!(
+            hs_input.disabled,
+            "Hotspot Accessible name must be disabled during state editing"
+        );
+        let hs_input_pos = hs_input.bounds.center();
+        h.type_field_then_enter(hs_input_pos, "Should not apply");
+        h.idle_frame();
+        let (hs_obj, _) = h
+            .editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .object("hs1")
+            .expect("hs1");
+        if let ObjectKind::Hotspot { label, .. } = &hs_obj.kind {
+            assert_eq!(label, "Door trigger");
+        } else {
+            panic!("expected hotspot");
+        }
+
+        h.editor.exit_edit_state();
+        assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+        h.idle_frame();
+        let (hs_obj, _) = h
+            .editor
+            .session
+            .course
+            .slide(&slide_id)
+            .expect("slide")
+            .object("hs1")
+            .expect("hs1");
+        if let ObjectKind::Hotspot { label, .. } = &hs_obj.kind {
+            assert_eq!(label, "Old area");
+        } else {
+            panic!("expected hotspot");
+        }
+
+        h.editor.selection.object = Some("img1".to_owned());
+        h.editor.enter_edit_state(&slide_id, "img1", "hover");
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        let alt_label = h.find_text_in("Alt text", panel).expect("Alt text label");
+        let suggest_btn = h
+            .last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::Button
+                    && w.label.as_deref() == Some("Suggest")
+                    && panel.contains(w.bounds.center())
+            })
+            .expect("Suggest button widget");
+        assert!(
+            suggest_btn.disabled,
+            "Image Suggest button must be disabled during state editing"
+        );
+        let alt_input = h
+            .last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::TextInput
+                    && panel.contains(w.bounds.center())
+                    && (w.bounds.center().y - alt_label.y).abs() < 16.0
+            })
+            .expect("Alt text input widget");
+        assert!(
+            alt_input.disabled,
+            "Image Alt text input must be disabled during state editing"
+        );
+        h.editor.exit_edit_state();
+
+        // 4. Close Accessibility panel and reopen it from menu::show_object_row_menu ("Accessibility…").
+        panels::close(&mut h.editor, Panel::Accessibility);
+        for _ in 0..2 {
+            h.idle_frame();
+        }
+        assert!(!panels::is_shown(&h.editor, Panel::Accessibility));
+
+        let timeline_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Timeline)
+            .expect("Timeline panel visible");
+        let row_pos = h
+            .find_text_in("Picture", timeline_rect)
+            .expect("Picture row in timeline");
+        h.right_click_at(row_pos);
+        h.idle_frame();
+        let a11y_item = h
+            .find_text_last("Accessibility…")
+            .expect("Accessibility… context menu item");
+        h.click_at(a11y_item);
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        assert!(panels::is_shown(&h.editor, Panel::Accessibility));
     }
 
     #[test]
@@ -582,7 +876,12 @@ mod tests {
         for (width, height) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
             let mut course = base_course();
             let slide_id = course.scenes[0].slides[0].id.clone();
-            course.scenes[0].slides[0].objects = vec![make_image("img1", "Diagram", 40.0)];
+            course.scenes[0].slides[0].objects = vec![
+                make_image("img1", "Diagram", 40.0),
+                make_button("btn1", "First", 120.0),
+                make_button("btn2", "Second", 200.0),
+                make_text("txt1", "Sample text", "#000000", 280.0),
+            ];
 
             let mut h = TestHarness::new_with_size(course, (width, height));
             h.editor.ui.dock.enabled = true;
@@ -592,22 +891,79 @@ mod tests {
             for _ in 0..3 {
                 h.idle_frame();
             }
+
+            // 1. Alt text & name section (Image selected).
             panels::open_at(
                 &mut h.editor,
                 Panel::Accessibility,
                 Some(Section::A11yObject),
             );
-            for _ in 0..4 {
+            for _ in 0..6 {
                 h.idle_frame();
             }
-
             let panel = h
                 .editor
                 .ui
                 .dock
                 .rect(Panel::Accessibility)
                 .expect("Accessibility panel shown");
-            for label in ["Alt text & name", "Bulk alt text…"] {
+            for label in ["Alt text & name", "Suggest", "Bulk alt text…"] {
+                let (pos, clip) = h
+                    .find_text_clipped(label)
+                    .unwrap_or_else(|| panic!("{label} drawn at {width}x{height}"));
+                assert!(
+                    panel.contains(pos) && clip.contains(pos),
+                    "{label} at {pos:?} outside panel {panel:?} / clip {clip:?} at {width}x{height}"
+                );
+            }
+
+            // 2. Focus & tab order section.
+            panels::open_at(
+                &mut h.editor,
+                Panel::Accessibility,
+                Some(Section::A11yFocusOrder),
+            );
+            for _ in 0..6 {
+                h.idle_frame();
+            }
+            let panel = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::Accessibility)
+                .expect("Accessibility panel shown");
+            for label in [
+                "Focus & tab order",
+                "Move Up",
+                "Move Down",
+                "Reset to default order",
+            ] {
+                let (pos, clip) = h
+                    .find_text_clipped(label)
+                    .unwrap_or_else(|| panic!("{label} drawn at {width}x{height}"));
+                assert!(
+                    panel.contains(pos) && clip.contains(pos),
+                    "{label} at {pos:?} outside panel {panel:?} / clip {clip:?} at {width}x{height}"
+                );
+            }
+
+            // 3. Contrast check section (Text selected).
+            h.editor.selection.object = Some("txt1".to_owned());
+            panels::open_at(
+                &mut h.editor,
+                Panel::Accessibility,
+                Some(Section::A11yContrast),
+            );
+            for _ in 0..6 {
+                h.idle_frame();
+            }
+            let panel = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::Accessibility)
+                .expect("Accessibility panel shown");
+            for label in ["Contrast check", "Pass", "21.0 : 1", "#000000", "#FFFFFF"] {
                 let (pos, clip) = h
                     .find_text_clipped(label)
                     .unwrap_or_else(|| panic!("{label} drawn at {width}x{height}"));
