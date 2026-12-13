@@ -5395,7 +5395,7 @@ fn test_png_bytes() -> Vec<u8> {
 }
 
 #[test]
-fn image_import_validates_and_stores_and_arms_tool() {
+fn image_import_validates_stores_and_places() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
     harness.idle_frame();
@@ -5406,13 +5406,25 @@ fn image_import_validates_and_stores_and_arms_tool() {
     assert_eq!(harness.editor.media().len(), 1);
     assert_eq!(harness.editor.media()[0].0, "my-picture.png");
 
-    match &harness.editor.ui.placement_tool {
-        Some(PlacementTool::Image { src, natural_size }) => {
-            assert_eq!(src, "my-picture.png");
-            assert_eq!(*natural_size, (2.0, 2.0));
-        }
-        other => panic!("expected PlacementTool::Image, got {:?}", other),
-    }
+    // The picture goes straight onto the slide: no armed tool, a 2x2 picture
+    // at the smallest placed size.
+    assert!(harness.editor.ui.placement_tool.is_none());
+    let slide = harness
+        .editor
+        .session
+        .course
+        .slide(&harness.editor.selection.slide)
+        .expect("slide");
+    let placed = slide
+        .objects
+        .iter()
+        .find(|o| matches!(&o.kind, ObjectKind::Image { src, .. } if src == "my-picture.png"))
+        .expect("placed image");
+    assert_eq!(placed.frame.w, crate::MIN_PLACED_PICTURE_SIDE);
+    assert_eq!(
+        harness.editor.selected_object_ids(),
+        vec![placed.id.clone()]
+    );
 
     // Corrupt bytes rejected
     let bad_src = harness.editor.import_image("corrupt.png", b"not a png");
@@ -5430,13 +5442,19 @@ fn svg_import_uses_its_natural_size() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32" viewBox="0 0 64 32"><rect width="64" height="32" fill="#00aa00"/></svg>"##;
     let src = harness.editor.import_image("vector logo.svg", svg);
     assert_eq!(src, Some("vector-logo.svg".into()));
-    match &harness.editor.ui.placement_tool {
-        Some(PlacementTool::Image { src, natural_size }) => {
-            assert_eq!(src, "vector-logo.svg");
-            assert_eq!(*natural_size, (64.0, 32.0));
-        }
-        other => panic!("expected PlacementTool::Image, got {other:?}"),
-    }
+    assert!(harness.editor.ui.placement_tool.is_none());
+    let slide = harness
+        .editor
+        .session
+        .course
+        .slide(&harness.editor.selection.slide)
+        .expect("slide");
+    let placed = slide
+        .objects
+        .iter()
+        .find(|o| matches!(&o.kind, ObjectKind::Image { src, .. } if src == "vector-logo.svg"))
+        .expect("placed svg");
+    assert_eq!((placed.frame.w, placed.frame.h), (64.0, 32.0));
     assert_eq!(harness.editor.media().len(), 1);
 }
 
@@ -5448,9 +5466,7 @@ fn image_placement_on_canvas_and_undo() {
 
     let png = test_png_bytes();
     harness.editor.import_image("logo.png", &png);
-
-    let canvas_rect = harness.central_panel_rect();
-    harness.click_at(canvas_rect.center());
+    assert!(harness.editor.ui.placement_tool.is_none());
 
     let slide = harness
         .editor
@@ -5599,11 +5615,11 @@ fn save_writes_only_referenced_media() {
     harness.idle_frame();
 
     let png = test_png_bytes();
+    // The first picture goes straight onto the slide; the second is only stored.
     let src1 = harness.editor.import_image("used.png", &png).unwrap();
-    let canvas_rect = harness.central_panel_rect();
-    harness.click_at(canvas_rect.center());
-
+    harness.editor.ui.place_imported_media = false;
     let _src2 = harness.editor.import_image("unused.png", &png).unwrap();
+    harness.editor.ui.place_imported_media = true;
     assert_eq!(harness.editor.media().len(), 2);
 
     let used = harness.editor.used_media();
@@ -5710,8 +5726,6 @@ fn undo_after_delete_and_save_keeps_image_bytes() {
 
     let png = test_png_bytes();
     let src = harness.editor.import_image("logo.png", &png).unwrap();
-    let canvas_rect = harness.central_panel_rect();
-    harness.click_at(canvas_rect.center());
     assert_eq!(harness.editor.used_media().len(), 1);
 
     // Delete the placed image, then "save": the written set no longer has it.
@@ -5820,16 +5834,8 @@ fn audio_and_video_import_and_placement_on_canvas() {
     assert_eq!(harness.editor.media().len(), 1);
     assert_eq!(harness.editor.media()[0].0, "narrator-voice.wav");
 
-    match &harness.editor.ui.placement_tool {
-        Some(PlacementTool::Audio { src }) => {
-            assert_eq!(src, "narrator-voice.wav");
-        }
-        other => panic!("expected PlacementTool::Audio, got {:?}", other),
-    }
-
-    // Place audio on canvas: creates an audio object of size 48x48
-    let canvas_rect = harness.central_panel_rect();
-    harness.click_at(canvas_rect.center());
+    // Audio goes straight onto the slide as a 48x48 icon.
+    assert!(harness.editor.ui.placement_tool.is_none());
 
     let slide = harness
         .editor
@@ -5851,15 +5857,8 @@ fn audio_and_video_import_and_placement_on_canvas() {
     assert_eq!(v_src, Some("intro.mp4".into()));
     assert_eq!(harness.editor.media().len(), 2);
 
-    match &harness.editor.ui.placement_tool {
-        Some(PlacementTool::Video { src }) => {
-            assert_eq!(src, "intro.mp4");
-        }
-        other => panic!("expected PlacementTool::Video, got {:?}", other),
-    }
-
-    // Place video on canvas: creates a video object of size 640x360
-    harness.click_at(canvas_rect.center());
+    // Video goes straight onto the slide at its default 640x360.
+    assert!(harness.editor.ui.placement_tool.is_none());
     let slide2 = harness
         .editor
         .session
@@ -5907,16 +5906,7 @@ fn lottie_import_and_placement_on_canvas() {
     let src = harness.editor.import_lottie("motion.json", json.as_bytes());
     assert_eq!(src, Some("motion.json".into()));
     assert_eq!(harness.editor.media().len(), 1);
-    match &harness.editor.ui.placement_tool {
-        Some(PlacementTool::Lottie { src, natural_size }) => {
-            assert_eq!(src, "motion.json");
-            assert_eq!(*natural_size, (100.0, 100.0));
-        }
-        other => panic!("expected PlacementTool::Lottie, got {other:?}"),
-    }
-
-    let canvas_rect = harness.central_panel_rect();
-    harness.click_at(canvas_rect.center());
+    assert!(harness.editor.ui.placement_tool.is_none());
     let slide = harness
         .editor
         .session

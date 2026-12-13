@@ -2,7 +2,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::PlacementTool;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use craft_metafile::write::{self, Op};
@@ -34,7 +33,7 @@ fn clip_art(wmf: bool) -> Vec<u8> {
 }
 
 #[test]
-fn inserting_emf_and_wmf_stores_svg_and_arms_the_image_tool() {
+fn inserting_emf_and_wmf_stores_svg_and_places_it() {
     for (name, wmf) in [("logo.emf", false), ("Logo.WMF", true)] {
         let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
         let src = harness
@@ -44,18 +43,21 @@ fn inserting_emf_and_wmf_stores_svg_and_arms_the_image_tool() {
         assert!(src.ends_with(".svg"), "{src}");
         let bytes = harness.editor.media.get(&src).expect("stored").clone();
         assert!(bytes.starts_with(b"<svg"));
-        match &harness.editor.ui.placement_tool {
-            Some(PlacementTool::Image {
-                src: tool_src,
-                natural_size,
-            }) => {
-                assert_eq!(tool_src, &src);
-                // 150 pt is 200 CSS px.
-                assert!((natural_size.0 - 200.0).abs() < 1.0, "{natural_size:?}");
-                assert!((natural_size.1 - 100.0).abs() < 1.0, "{natural_size:?}");
-            }
-            other => panic!("expected the Image tool, got {other:?}"),
-        }
+        assert!(harness.editor.ui.placement_tool.is_none());
+        let slide = harness
+            .editor
+            .session
+            .course
+            .slide(&harness.editor.selection.slide)
+            .expect("slide");
+        let placed = slide
+            .objects
+            .iter()
+            .find(|o| matches!(&o.kind, coursecraft_course::ObjectKind::Image { src: s, .. } if *s == src))
+            .expect("placed clip art");
+        // 150 pt is 200 CSS px.
+        assert!((placed.frame.w - 200.0).abs() < 1.0, "{:?}", placed.frame);
+        assert!((placed.frame.h - 100.0).abs() < 1.0, "{:?}", placed.frame);
     }
 }
 

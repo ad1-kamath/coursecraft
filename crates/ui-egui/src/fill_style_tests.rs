@@ -214,9 +214,18 @@ fn a_stale_picture_fill_request_does_not_capture_a_later_image() {
     harness.editor.selection.clear_objects();
     harness.idle_frame();
     harness.editor.import_image("photo.png", &png());
+    assert!(harness.editor.ui.placement_tool.is_none());
     assert!(
-        harness.editor.ui.placement_tool.is_some(),
-        "the picture is placed as usual"
+        harness
+            .editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("slide")
+            .objects
+            .iter()
+            .any(|o| matches!(&o.kind, ObjectKind::Image { src, .. } if src == "photo.png")),
+        "the picture is placed on the slide as usual"
     );
     assert!(
         !matches!(

@@ -604,7 +604,8 @@ fn a_pick_for_one_kind_is_not_consumed_by_another_kind() {
         }),
         "neither wrong-kind file landed on the feedback layer"
     );
-    assert_eq!(after.objects.len(), before.objects.len());
+    // Both went onto the question slide itself, as an insert does.
+    assert_eq!(after.objects.len(), before.objects.len() + 2);
     // The audio pick still works when the clip arrives.
     assert!(
         h.editor

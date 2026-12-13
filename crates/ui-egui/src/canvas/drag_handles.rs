@@ -648,6 +648,21 @@ fn default_placement_frame(editor: &Editor, slide_pos: Pos2, w: f32, h: f32) -> 
     Rect::from_min_size(pos2(x, y), vec2(w, h))
 }
 
+/// Put a picture, audio, video or animation on the slide without a click:
+/// the size a click would give it, centred on `at` (slide space) or on the
+/// slide, kept inside the slide, selected afterwards, one undo step. Returns
+/// the frame it asked for.
+pub(crate) fn place_media_now(editor: &mut Editor, tool: PlacementTool, at: Option<Pos2>) -> Rect {
+    let slide = slide_space_rect(editor);
+    let (_, (w, h)) = placement_kind_and_size(editor, &tool);
+    let centre = at
+        .filter(|p| p.x.is_finite() && p.y.is_finite() && slide.contains(*p))
+        .unwrap_or_else(|| slide.center());
+    let frame = default_placement_frame(editor, centre, w, h);
+    place_object(editor, &tool, frame, true);
+    frame
+}
+
 /// A fresh default name for a new shape, `Right arrow 1` style.
 fn next_shape_name(editor: &Editor, kind: ShapeKind) -> String {
     crate::toolbar::next_object_name(editor, shape_label(kind))

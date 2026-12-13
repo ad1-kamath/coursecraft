@@ -199,12 +199,12 @@ Shown when the Course Map view tab is active.
 | | Illustrations | L | — | 🚫 | |
 | | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
 | | Videos | L | — | 🚫 | |
-| Media | Picture | LS | `object.add` `{image}` | ✅ | ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
+| Media | Picture | LS | `object.add` `{image}` | ✅ | ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
 | | 360° Image | LS | — | 🚫 | Not planned: 360° images |
 | | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
 | | Caption | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
-| | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅, From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; drawn disabled on the web), Media Library… ✅ |
-| | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅, Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Settings, `course.set_background_audio`), Options… ⛔ |
+| | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅ (placed on the slide at once, centred, or where you drop the file), From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; drawn disabled on the web), Media Library… ✅ |
+| | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Settings, `course.set_background_audio`), Options… ⛔ |
 | | Web Object | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
 | | Animation (Lottie) | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |
 | Text | Text Box | LS | `object.add` `{text}` | ✅ | |

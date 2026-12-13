@@ -1162,6 +1162,8 @@ fn d4_3_bug_d3_media_library_filter_insert_status_and_go_to_exits_story_view() {
     let png = make_png_bytes(16, 16, [255, 0, 0, 255]);
     let wav = make_wav_bytes(1000);
     let lottie = make_lottie_bytes();
+    // Stock the library only, so the double-click below is the one insert.
+    h.editor.ui.place_imported_media = false;
     let img_src = h.editor.import_image("hero.png", &png).unwrap();
     let _aud_src = h.editor.import_audio("sound.wav", &wav).unwrap();
     let _lot_src = h.editor.import_lottie("anim.json", &lottie).unwrap();
@@ -1170,6 +1172,7 @@ fn d4_3_bug_d3_media_library_filter_insert_status_and_go_to_exits_story_view() {
         .import_captions("subs.vtt", b"WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n")
         .unwrap();
     h.editor.ui.placement_tool = None;
+    h.editor.ui.place_imported_media = true;
 
     // Open Media Library, filter by name and kind, double-click image to insert on slide.
     h.editor.ui.show_media_library = true;
@@ -1235,9 +1238,11 @@ fn d4_3_bug_d3_media_library_filter_insert_status_and_go_to_exits_story_view() {
 fn d4_4_media_library_delete_unused_and_undo_resurrected_missing_media() {
     let mut h = TestHarness::new(make_timeline_course());
     let png = make_png_bytes(8, 8, [0, 255, 0, 255]);
+    h.editor.ui.place_imported_media = false;
     let used_src = h.editor.import_image("used.png", &png).unwrap();
     let unused_src = h.editor.import_image("unused.png", &png).unwrap();
     h.editor.ui.placement_tool = None;
+    h.editor.ui.place_imported_media = true;
 
     let obj_id = h
         .editor

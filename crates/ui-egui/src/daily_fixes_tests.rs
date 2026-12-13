@@ -101,8 +101,11 @@ fn double_click_inserts_media_on_current_slide() {
         let pixels = vec![180u8; 4 * 4 * 4];
         coursecraft_media::encode_png_rgba(4, 4, &pixels).expect("png")
     };
+    // Stock the library only; Insert on slide is what this test double-clicks.
+    harness.editor.ui.place_imported_media = false;
     harness.editor.import_image("badge.png", &png);
     harness.editor.ui.placement_tool = None;
+    harness.editor.ui.place_imported_media = true;
     harness.editor.ui.show_media_library = true;
     harness.idle_frame();
     harness.idle_frame();

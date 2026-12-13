@@ -9,7 +9,7 @@ pub(crate) mod question_items;
 
 pub use drag_handles::{CanvasDrag, DragOp, PlacementDrag, ResizeHandle};
 #[allow(unused_imports)]
-pub(crate) use drag_handles::{CropDrag, CropXform, apply_rotate_preview};
+pub(crate) use drag_handles::{CropDrag, CropXform, apply_rotate_preview, place_media_now};
 #[cfg(test)]
 pub(crate) use drag_handles::{rotated_resize_for_test, shift_resize_for_test};
 #[allow(unused_imports)]

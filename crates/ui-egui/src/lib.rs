@@ -272,6 +272,8 @@ mod github_35_tests;
 #[cfg(test)]
 mod github_37_tests;
 #[cfg(test)]
+mod github_39_tests;
+#[cfg(test)]
 mod guard_counters;
 #[cfg(test)]
 mod guard_tests;
@@ -1490,6 +1492,7 @@ impl Editor {
         // object). The library wants the bytes only, so keep both untouched.
         let previous_tool = self.ui.placement_tool.take();
         let previous_pick = self.pending_image_pick.take();
+        let previous_place = std::mem::replace(&mut self.ui.place_imported_media, false);
         let src = if is_image
             || lower.ends_with(".svg")
             || lower.ends_with(".svgz")
@@ -1535,6 +1538,7 @@ impl Editor {
             }
         };
         self.ui.placement_tool = previous_tool;
+        self.ui.place_imported_media = previous_place;
         self.pending_image_pick = previous_pick;
         let src = src?;
         self.mark_media_changed();
@@ -2165,7 +2169,10 @@ impl Editor {
         // picture, so a pending "replace" intent must not consume the import.
         let pending_pick = self.pending_image_pick.take();
         self.ui.placement_tool = None;
-        let Some(src) = self.import_image("pasted-image.png", png_bytes) else {
+        let previous_place = std::mem::replace(&mut self.ui.place_imported_media, false);
+        let imported = self.import_image("pasted-image.png", png_bytes);
+        self.ui.place_imported_media = previous_place;
+        let Some(src) = imported else {
             self.pending_image_pick = pending_pick;
             return false;
         };
@@ -2597,7 +2604,7 @@ impl Editor {
                 }
             }
             _ => {
-                self.ui.placement_tool = Some(PlacementTool::Image {
+                self.place_imported_media(PlacementTool::Image {
                     src: src.clone(),
                     natural_size: (natural_width, natural_height),
                 });
@@ -3068,7 +3075,7 @@ impl Editor {
                 }),
             );
         } else {
-            self.ui.placement_tool = Some(match kind {
+            self.place_imported_media(match kind {
                 MediaKind::Audio => PlacementTool::Audio { src: src.clone() },
                 MediaKind::Video => PlacementTool::Video { src: src.clone() },
             });
@@ -3077,7 +3084,64 @@ impl Editor {
         Some(src)
     }
 
-    /// Import a `.json` or `.lottie` animation and arm Lottie placement.
+    /// Put a freshly imported picture, sound, video or animation on the current
+    /// slide at once, selected, like Insert in other slide tools.
+    ///
+    /// It goes where the file was dropped (`ui.media_drop_point`, slide space)
+    /// or in the middle of the slide. Each file of one drop lands 20 px down and
+    /// right of the one before. Paste and the Media Library add only store the
+    /// file, so they turn `place_imported_media` off and get the armed tool
+    /// instead. With no slide to put it on, the tool is armed as a fallback.
+    fn place_imported_media(&mut self, tool: PlacementTool) {
+        let has_target = self.session.course.slide(&self.selection.slide).is_some()
+            || self.session.course.master(&self.selection.slide).is_some();
+        if !self.ui.place_imported_media || !has_target {
+            self.ui.placement_tool = Some(tool);
+            return;
+        }
+        self.ui.placement_tool = None;
+        let at = self.ui.media_drop_point;
+        let frame = canvas::place_media_now(self, tool, at);
+        if at.is_some() {
+            self.ui.media_drop_point = Some(frame.center() + egui::vec2(20.0, 20.0));
+        }
+    }
+
+    /// Start placing files dropped on the window at screen point `pointer`.
+    ///
+    /// A drop on the slide lands where it was dropped; a drop elsewhere, or
+    /// one with no usable pointer, lands in the middle of the slide. Call
+    /// [`Editor::end_media_drop`] when the dropped files are done.
+    pub fn begin_media_drop(&mut self, pointer: Option<egui::Pos2>) {
+        let size = self.session.course.slide_size;
+        let (slide_w, slide_h) = (size.w.max(1) as f32, size.h.max(1) as f32);
+        let on_slide = self
+            .ui
+            .last_slide_rect
+            .zip(pointer)
+            .filter(|(rect, p)| {
+                rect.width() > 0.0
+                    && rect.height() > 0.0
+                    && p.x.is_finite()
+                    && p.y.is_finite()
+                    && rect.contains(*p)
+            })
+            .map(|(rect, p)| {
+                egui::pos2(
+                    (p.x - rect.min.x) / rect.width() * slide_w,
+                    (p.y - rect.min.y) / rect.height() * slide_h,
+                )
+            });
+        self.ui.media_drop_point =
+            Some(on_slide.unwrap_or_else(|| egui::pos2(slide_w / 2.0, slide_h / 2.0)));
+    }
+
+    /// Finish a drop started with [`Editor::begin_media_drop`].
+    pub fn end_media_drop(&mut self) {
+        self.ui.media_drop_point = None;
+    }
+
+    /// Import a `.json` or `.lottie` animation and place it on the slide.
     ///
     /// The file is validated under the shared Lottie limits before its bytes are
     /// stored, so a bad file reports an error instead of becoming an object.
@@ -3094,7 +3158,7 @@ impl Editor {
         let src = sanitize_media_src(file_name, &self.media);
         let arc_bytes: std::sync::Arc<[u8]> = bytes.into();
         self.media.push(src.clone(), arc_bytes);
-        self.ui.placement_tool = Some(PlacementTool::Lottie {
+        self.place_imported_media(PlacementTool::Lottie {
             src: src.clone(),
             natural_size: (info.width as f32, info.height as f32),
         });

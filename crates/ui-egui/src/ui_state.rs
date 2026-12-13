@@ -531,6 +531,13 @@ pub struct CourseUiState {
     /// File ▸ Export ▸ PDF/Word for review… is open.
     pub show_export_review: bool,
     pub placement_tool: Option<PlacementTool>,
+    /// Imported pictures, audio, video and animations go straight onto the
+    /// slide (the default). Off, the import arms the placement tool instead.
+    pub place_imported_media: bool,
+    /// Where the next imported file lands, in slide coordinates: set while
+    /// files are dropped on the window, `None` for the middle of the slide.
+    /// Each placement moves it 20 px down and right for the next file.
+    pub media_drop_point: Option<egui::Pos2>,
     /// Armed format painter, if any.
     pub format_painter: Option<format_painter::FormatPainter>,
     pub placement_drag: Option<canvas::PlacementDrag>,
@@ -769,6 +776,8 @@ impl Default for CourseUiState {
             export_status: None,
             show_export_review: false,
             placement_tool: None,
+            place_imported_media: true,
+            media_drop_point: None,
             format_painter: None,
             placement_drag: None,
             draw: None,

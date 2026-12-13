@@ -1818,6 +1818,12 @@ impl EditorApp {
 
     pub(crate) fn handle_dropped_files(&mut self, ctx: &egui::Context) {
         let dropped_files = ctx.input(|i| i.raw.dropped_files.clone());
+        if dropped_files.is_empty() {
+            return;
+        }
+        // egui's dropped files carry no position: use where the pointer is.
+        let pointer = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()));
+        self.editor.begin_media_drop(pointer);
         for file in dropped_files {
             let path = file.path();
             if coursecraft_format::is_project_folder(path) {
@@ -1932,6 +1938,7 @@ impl EditorApp {
                 self.editor.import_image(&name, &bytes);
             }
         }
+        self.editor.end_media_drop();
     }
 
     fn export_translation(&mut self, target_language: &str) {
