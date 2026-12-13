@@ -68,10 +68,12 @@ pub enum Panel {
     Table,
     /// The dockable AI chat panel (AI › Agents › AI Panel).
     Ai,
+    /// The Accessibility settings panel (context menu Accessibility…, Format › Accessibility ↘).
+    Accessibility,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 22] = [
+    pub const ALL: [Panel; 23] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -94,6 +96,7 @@ impl Panel {
         Panel::Media,
         Panel::Table,
         Panel::Ai,
+        Panel::Accessibility,
     ];
 
     /// The bottom panels, in their tab order.
@@ -138,7 +141,8 @@ impl Panel {
             | Panel::Transition
             | Panel::Media
             | Panel::Table
-            | Panel::Ai => None,
+            | Panel::Ai
+            | Panel::Accessibility => None,
         }
     }
 
@@ -167,7 +171,8 @@ impl Panel {
             | Panel::Transition
             | Panel::Media
             | Panel::Table
-            | Panel::Ai => None,
+            | Panel::Ai
+            | Panel::Accessibility => None,
         }
     }
 
@@ -220,6 +225,7 @@ impl Panel {
             Panel::Media => "Media",
             Panel::Table => "Table",
             Panel::Ai => "AI",
+            Panel::Accessibility => "Accessibility",
         }
     }
 
@@ -252,7 +258,8 @@ impl Panel {
             | Panel::Transition
             | Panel::Media
             | Panel::Table
-            | Panel::Ai => Permissions::default(),
+            | Panel::Ai
+            | Panel::Accessibility => Permissions::default(),
         }
     }
 
@@ -279,7 +286,8 @@ impl Panel {
             | Panel::Transition
             | Panel::Media
             | Panel::Table
-            | Panel::Ai => vec2(260.0, 200.0),
+            | Panel::Ai
+            | Panel::Accessibility => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -922,7 +930,8 @@ impl DockContent<Panel> for Content<'_> {
             | Panel::Transition
             | Panel::Media
             | Panel::Table
-            | Panel::Ai => {
+            | Panel::Ai
+            | Panel::Accessibility => {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {

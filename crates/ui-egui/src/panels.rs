@@ -59,6 +59,9 @@ pub enum Section {
     TableLayout,
     TableBorders,
     AiChat,
+    A11yObject,
+    A11yFocusOrder,
+    A11yContrast,
 }
 
 impl Section {
@@ -86,6 +89,9 @@ impl Section {
             Section::TableLayout => "Layout",
             Section::TableBorders => "Borders",
             Section::AiChat => "AI Chat",
+            Section::A11yObject => "Alt text & name",
+            Section::A11yFocusOrder => "Focus & tab order",
+            Section::A11yContrast => "Contrast check",
         }
     }
 
@@ -102,6 +108,9 @@ impl Section {
             Section::MediaPicture | Section::MediaVideo | Section::MediaAudio => Panel::Media,
             Section::TableStyle | Section::TableLayout | Section::TableBorders => Panel::Table,
             Section::AiChat => Panel::Ai,
+            Section::A11yObject | Section::A11yFocusOrder | Section::A11yContrast => {
+                Panel::Accessibility
+            }
         }
     }
 }
@@ -130,7 +139,8 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Transition
         | Panel::Media
         | Panel::Table
-        | Panel::Ai => Family::Settings,
+        | Panel::Ai
+        | Panel::Accessibility => Family::Settings,
     }
 }
 
@@ -155,6 +165,11 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::TableBorders,
         ],
         Panel::Ai => &[Section::AiChat],
+        Panel::Accessibility => &[
+            Section::A11yObject,
+            Section::A11yFocusOrder,
+            Section::A11yContrast,
+        ],
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -216,6 +231,7 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::Media
             | Panel::Table
             | Panel::Ai
+            | Panel::Accessibility
     )
 }
 
@@ -279,6 +295,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::Media => crate::media_panel::show(editor, ui),
         Panel::Table => crate::table_panel::show(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
+        Panel::Accessibility => crate::a11y_panel::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline

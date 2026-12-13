@@ -117,7 +117,7 @@ the text's formatting.
 | Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
 | Rename "<name>" | `ui:rename` | ✅ |
 | Size and Position… | `UiAction::PanelAt(SizePosition)` | ✅ (a settings panel, [panels.md](panels.md) step 3) |
-| Accessibility… | `ui:altText` | ✅ (`alt_text.rs`) |
+| Accessibility… | `UiAction::PanelAt(Accessibility, A11yObject)` | ✅ (`a11y_panel.rs`) |
 | Edit States… | `ui:states` | ✅ (M29) |
 | Format Shape / Picture… | `ui:inspector.format` | ✅ |
 

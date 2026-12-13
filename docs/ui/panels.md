@@ -81,7 +81,7 @@ panel holds that nothing holds today.
 | **States** | Drawing Tools › States | Timeline › States tab | — (moves out) | M41 |
 | **Variables** | Triggers › Variables | Timeline › Variables tab | — (moves out) | M41 |
 | **Question** | Slides › Questions, Question Tools | Timeline › Question tab, Format › Question | feedback, scoring and attempts in one place | M41 |
-| **Accessibility** | context menu Accessibility…, Home › Drawing | `alt_text.rs` window, Format › Accessibility | focus order, tab order, contrast check | M39 |
+| **Accessibility** ✅ | context menu Accessibility…, Format › Accessibility ↘ | `alt_text.rs` window, `focus_order.rs` window, Format › Accessibility | alt text and accessible name, hidden from screen readers, focus and tab order, WCAG AA contrast check | M39 |
 | **Grid and Guides** ✅ | View › Show | View toggles | grid spacing (`view.set` `{grid_spacing}`, saved with the course), show and snap for grid and guides, the guide list (move by number, remove, add at the slide's centre), show rulers; ruler units drawn disabled | M38 |
 | **AI** ✅ | AI › Agents › AI Panel | `ai_panel.rs` | read-only chat with the connected AI source (session-capped history, slide/selection context toggle, Copy and Insert as Text Box) | M43 |
 
@@ -160,7 +160,7 @@ The panels are the base for the customization testers ask for. In order:
 | 4 🟡 | **Triggers**, **States**, **Variables**, **Question** as dock panels of their own (✅: tabbed with Timeline by default; a saved layout gains them beside Timeline; `ui.bottom_tab` brings its panel forward; in Master View Triggers and States edit the master's own, Question says why it is empty, and Variables lists course and built-in variables). **Slide Layers** (✅, right of the Timeline's group) and **Notes** (✅, a tab of that group; the Slide inspector leaves the notes to it while it is open) out of the Timeline panel; a saved layout gains both. Still to do: Triggers, Variables and Question as settings panels with ↘ launchers | shell step 6 (M41) |
 | 5 ✅ | **Animation** and **Transition** (`Panel::Animation`, `Panel::Transition`; ↘ on Animations › Entrance, Exit, Emphasis, Motion, Advanced and Transitions › Timing; not opened by the work in hand: no narrow trigger exists, the launchers open them) | M42 |
 | 6 🟡 | **Grid and Guides** (✅, `grid_panel.rs`, View › Show ↘), **Slide Properties**, **Theme**, **Course and Player** | M41 |
-| 7 🟡 | **Media** (✅, `media_panel.rs`), **Table** (✅, `table_panel.rs`), **Accessibility** | M40 |
+| 7 ✅ | **Media** (✅, `media_panel.rs`), **Table** (✅, `table_panel.rs`), **Accessibility** (✅, `a11y_panel.rs`) | M40 |
 | 8 ✅ | **AI** panel with agent chat (`ai_panel.rs`, `Panel::Ai`, `AI › Agents › AI Panel`) | M43 |
 | 9 | Customization 1–3 | after M43 |
 

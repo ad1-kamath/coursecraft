@@ -650,6 +650,7 @@ pub struct CourseUiState {
     pub paste_special: clipboard::PasteSpecialState,
     /// The Focus Order window.
     pub focus_order: focus_order::FocusOrderState,
+    pub a11y_focus_order: focus_order::FocusOrderState,
     /// Text waiting to be sent to `Context::copy_text`.
     pub pending_copy_text: Option<String>,
     /// Neutral status message (skipped triggers, paste results).
@@ -842,6 +843,7 @@ impl Default for CourseUiState {
             pending_paste_frame: 0,
             paste_special: clipboard::PasteSpecialState::default(),
             focus_order: focus_order::FocusOrderState::default(),
+            a11y_focus_order: focus_order::FocusOrderState::default(),
             pending_copy_text: None,
             status_message: None,
             copied_triggers: Vec::new(),

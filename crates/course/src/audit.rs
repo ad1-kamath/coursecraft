@@ -1497,5 +1497,427 @@ fn snippet(text: &str) -> String {
     short
 }
 
+/// Result of checking a single object's text contrast against its backdrop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContrastStatus {
+    Pass,
+    Fail,
+    Unknown { reason: String },
+}
+
+/// Measured contrast details for the selected object.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContrastCheck {
+    pub foreground: Option<Rgba>,
+    pub background: Option<Rgba>,
+    pub ratio: Option<f64>,
+    pub large_text: bool,
+    pub required_ratio: f64,
+    pub status: ContrastStatus,
+}
+
+fn unknown_contrast(reason: impl Into<String>) -> ContrastCheck {
+    ContrastCheck {
+        foreground: None,
+        background: None,
+        ratio: None,
+        large_text: false,
+        required_ratio: NORMAL_CONTRAST,
+        status: ContrastStatus::Unknown {
+            reason: reason.into(),
+        },
+    }
+}
+
+struct ContrastSample {
+    foreground: Rgba,
+    background: Rgba,
+    size: f32,
+    bold: bool,
+}
+
+fn evaluate_contrast_samples(samples: &[ContrastSample]) -> Option<ContrastCheck> {
+    let mut worst: Option<(ContrastCheck, bool)> = None;
+    for sample in samples {
+        let large = is_large_text(sample.size, sample.bold);
+        let required = if large {
+            LARGE_CONTRAST
+        } else {
+            NORMAL_CONTRAST
+        };
+        let fg = sample.foreground.over(sample.background);
+        let ratio = contrast_ratio(fg, sample.background);
+        let passes = contrast_passes(ratio, large);
+        let check = ContrastCheck {
+            foreground: Some(fg),
+            background: Some(sample.background),
+            ratio: Some(ratio),
+            large_text: large,
+            required_ratio: required,
+            status: if passes {
+                ContrastStatus::Pass
+            } else {
+                ContrastStatus::Fail
+            },
+        };
+        let replace = match &worst {
+            None => true,
+            Some((prev, prev_pass)) => {
+                if *prev_pass && !passes {
+                    true
+                } else if *prev_pass == passes {
+                    ratio < prev.ratio.unwrap_or(f64::MAX)
+                } else {
+                    false
+                }
+            }
+        };
+        if replace {
+            worst = Some((check, passes));
+        }
+    }
+    worst.map(|(check, _)| check)
+}
+
+fn find_object_with_below<'a>(
+    slide: &'a Slide,
+    object_id: &str,
+) -> Option<(&'a Object, Vec<&'a Object>)> {
+    if let Some(idx) = slide.objects.iter().position(|o| o.id == object_id) {
+        let below = slide.objects[..idx].iter().collect();
+        return Some((&slide.objects[idx], below));
+    }
+    for layer in &slide.layers {
+        if let Some(idx) = layer.objects.iter().position(|o| o.id == object_id) {
+            let below = slide
+                .objects
+                .iter()
+                .chain(layer.objects[..idx].iter())
+                .collect();
+            return Some((&layer.objects[idx], below));
+        }
+    }
+    None
+}
+
+fn measure_selection_backdrop(
+    course: &Course,
+    slide: &Slide,
+    frame: Frame,
+    below: &[&Object],
+) -> Background {
+    let mut bg = if course.slide_background_fill(slide).is_some() {
+        Background::Unknown
+    } else {
+        Background::Known(
+            parse_color(course.slide_background(slide))
+                .unwrap_or(WHITE)
+                .over(WHITE),
+        )
+    };
+    for object in below {
+        if object.start_state() == "hidden" || object.opacity <= 0.0 {
+            continue;
+        }
+        let Some(candidate) = Frame::from_rect(&object.frame) else {
+            continue;
+        };
+        if !candidate.overlaps(frame) {
+            continue;
+        }
+        match &object.kind {
+            ObjectKind::Image { .. } | ObjectKind::Video { .. } => return Background::Unknown,
+            ObjectKind::Shape {
+                fill, fill_style, ..
+            } => {
+                if fill_style.is_some() {
+                    return Background::Unknown;
+                }
+                let Some(fill) = parse_color(fill) else {
+                    continue;
+                };
+                if fill.a == 0 {
+                    continue;
+                }
+                if object.opacity < 1.0 || !candidate.contains(frame) {
+                    return Background::Unknown;
+                }
+                bg = if fill.a == 255 {
+                    Background::Known(fill)
+                } else {
+                    match bg {
+                        Background::Known(prev) => Background::Known(fill.over(prev)),
+                        Background::Unknown => Background::Unknown,
+                    }
+                };
+            }
+            _ => {}
+        }
+    }
+    bg
+}
+
+fn check_runs_against_background(
+    runs: &[ResolvedRun<'_>],
+    background: Rgba,
+    empty_reason: &str,
+) -> ContrastCheck {
+    let samples: Vec<ContrastSample> = runs
+        .iter()
+        .filter(|run| !run.text.trim().is_empty())
+        .map(|run| ContrastSample {
+            foreground: run.color,
+            background,
+            size: run.size,
+            bold: run.bold,
+        })
+        .collect();
+    evaluate_contrast_samples(&samples).unwrap_or_else(|| unknown_contrast(empty_reason))
+}
+
+fn check_table_contrast(
+    course: &Course,
+    slide: &Slide,
+    object: &Object,
+    frame: Frame,
+    below: &[&Object],
+) -> ContrastCheck {
+    let ObjectKind::Table {
+        rows,
+        header_row,
+        banded_rows,
+        style,
+        ..
+    } = &object.kind
+    else {
+        return unknown_contrast("Object has no text to check.");
+    };
+    let mut samples = Vec::new();
+    let backdrop = measure_selection_backdrop(course, slide, frame, below);
+    for (r_idx, row) in rows.iter().enumerate() {
+        let look = style.as_ref().map(|s| {
+            crate::table_style::cell_look(
+                s,
+                crate::table_style::CellPlace::of(r_idx, *header_row, *banded_rows),
+                &course.theme.text,
+            )
+        });
+        for cell in &row.cells {
+            let cell_fill = cell.fill.as_ref().and_then(parse_color).or_else(|| {
+                look.as_ref()
+                    .and_then(|l| l.fill.as_ref())
+                    .and_then(parse_color)
+            });
+            let cell_bg = match cell_fill {
+                Some(f) if f.a == 255 => Some(f),
+                Some(f) if f.a > 0 => match backdrop {
+                    Background::Known(b) => Some(f.over(b)),
+                    Background::Unknown => None,
+                },
+                _ => match backdrop {
+                    Background::Known(b) => Some(b),
+                    Background::Unknown => None,
+                },
+            };
+            let Some(bg) = cell_bg else {
+                return unknown_contrast(
+                    "Table sits over a picture, video, gradient, or partly covering shape.",
+                );
+            };
+            let base_fg = parse_color(&cell.style.color)
+                .or_else(|| {
+                    look.as_ref()
+                        .and_then(|l| l.text.as_ref())
+                        .and_then(parse_color)
+                })
+                .unwrap_or_else(|| resolve_theme_text(&course.theme));
+            let base_size = if cell.style.size.is_finite() && cell.style.size > 0.0 {
+                cell.style.size
+            } else {
+                20.0
+            };
+            let base_bold = cell.style.bold || look.as_ref().is_some_and(|l| l.bold);
+            if cell.runs.is_empty() {
+                if !cell.text.trim().is_empty() {
+                    samples.push(ContrastSample {
+                        foreground: base_fg,
+                        background: bg,
+                        size: base_size,
+                        bold: base_bold,
+                    });
+                }
+            } else {
+                for run in cell.runs.iter().take(1000) {
+                    if run.text.trim().is_empty() {
+                        continue;
+                    }
+                    let size = run.size.unwrap_or(base_size);
+                    let size = if size.is_finite() && size > 0.0 {
+                        size
+                    } else {
+                        20.0
+                    };
+                    let fg = run.color.as_ref().and_then(parse_color).unwrap_or(base_fg);
+                    samples.push(ContrastSample {
+                        foreground: fg,
+                        background: bg,
+                        size,
+                        bold: run.bold.unwrap_or(base_bold),
+                    });
+                }
+            }
+        }
+    }
+    evaluate_contrast_samples(&samples)
+        .unwrap_or_else(|| unknown_contrast("Table has no text to check."))
+}
+
+/// Check WCAG AA text contrast for a single object on `slide`.
+#[must_use]
+pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str) -> ContrastCheck {
+    let Some((object, below)) = find_object_with_below(slide, object_id) else {
+        return unknown_contrast("Object not found on slide.");
+    };
+    let Some(frame) = Frame::from_rect(&object.frame) else {
+        return unknown_contrast("Object has an invalid frame.");
+    };
+    if frame.w <= 0.0 || frame.h <= 0.0 {
+        return unknown_contrast("Object has an empty frame.");
+    }
+    match &object.kind {
+        ObjectKind::Text { .. } => {
+            let runs = resolved_runs(object, &course.theme);
+            if !runs.iter().any(|r| !r.text.trim().is_empty()) {
+                return unknown_contrast("Object has no text to check.");
+            }
+            match measure_selection_backdrop(course, slide, frame, &below) {
+                Background::Unknown => unknown_contrast(
+                    "Background is a picture, video, gradient, or partly covering shape.",
+                ),
+                Background::Known(bg) => {
+                    check_runs_against_background(&runs, bg, "Object has no text to check.")
+                }
+            }
+        }
+        ObjectKind::Shape {
+            fill,
+            fill_style,
+            text: Some(_),
+            ..
+        } => {
+            let runs = resolved_runs(object, &course.theme);
+            if !runs.iter().any(|r| !r.text.trim().is_empty()) {
+                return unknown_contrast("Shape has no text to check.");
+            }
+            if fill_style.is_some() || object.opacity < 1.0 {
+                return unknown_contrast("Shape fill is a gradient, picture, or translucent.");
+            }
+            let bg = match parse_color(fill) {
+                None => measure_selection_backdrop(course, slide, frame, &below),
+                Some(f) if f.a == 0 => measure_selection_backdrop(course, slide, frame, &below),
+                Some(f) if f.a == 255 => Background::Known(f),
+                Some(f) => match measure_selection_backdrop(course, slide, frame, &below) {
+                    Background::Known(b) => Background::Known(f.over(b)),
+                    Background::Unknown => Background::Unknown,
+                },
+            };
+            match bg {
+                Background::Unknown => unknown_contrast(
+                    "Background is a picture, video, gradient, or partly covering shape.",
+                ),
+                Background::Known(b) => {
+                    check_runs_against_background(&runs, b, "Shape has no text to check.")
+                }
+            }
+        }
+        ObjectKind::Button {
+            label, fill, style, ..
+        } => {
+            if label.trim().is_empty() {
+                return unknown_contrast("Button has no label text to check.");
+            }
+            let fill = parse_color(fill)
+                .or_else(|| parse_color(&course.theme.accent))
+                .unwrap_or(DEFAULT_BUTTON);
+            let bg = if fill.a == 255 {
+                Background::Known(fill)
+            } else {
+                match measure_selection_backdrop(course, slide, frame, &below) {
+                    Background::Known(b) => Background::Known(fill.over(b)),
+                    Background::Unknown => Background::Unknown,
+                }
+            };
+            let Background::Known(bg) = bg else {
+                return unknown_contrast(
+                    "Button sits over a picture, video, gradient, or partly covering shape.",
+                );
+            };
+            let (fg, size, bold) = match style {
+                None => (button_label_color(bg, None), 20.0, false),
+                Some(st) => {
+                    let fg = parse_color(&st.color).unwrap_or_else(|| button_label_color(bg, None));
+                    let size = if st.size.is_finite() && st.size > 0.0 {
+                        st.size
+                    } else {
+                        20.0
+                    };
+                    let bold = crate::effective_weight(st.bold, st.weight) >= 600;
+                    (fg, size, bold)
+                }
+            };
+            evaluate_contrast_samples(&[ContrastSample {
+                foreground: fg,
+                background: bg,
+                size,
+                bold,
+            }])
+            .unwrap_or_else(|| unknown_contrast("Button has no label text to check."))
+        }
+        ObjectKind::Marker {
+            title, body, runs, ..
+        } => {
+            if title.trim().is_empty() && body.trim().is_empty() {
+                return unknown_contrast("Marker has no text to check.");
+            }
+            let theme_fg = resolve_theme_text(&course.theme);
+            let mut samples = Vec::new();
+            if !title.trim().is_empty() {
+                samples.push(ContrastSample {
+                    foreground: theme_fg,
+                    background: WHITE,
+                    size: 16.0,
+                    bold: true,
+                });
+            }
+            if runs.is_empty() {
+                if !body.trim().is_empty() {
+                    samples.push(ContrastSample {
+                        foreground: theme_fg,
+                        background: WHITE,
+                        size: 14.0,
+                        bold: false,
+                    });
+                }
+            } else {
+                for run in runs.iter().take(1000) {
+                    if run.text.trim().is_empty() {
+                        continue;
+                    }
+                    samples.push(ContrastSample {
+                        foreground: run.color.as_ref().and_then(parse_color).unwrap_or(theme_fg),
+                        background: WHITE,
+                        size: run.size.unwrap_or(14.0),
+                        bold: run.bold.unwrap_or(false),
+                    });
+                }
+            }
+            evaluate_contrast_samples(&samples)
+                .unwrap_or_else(|| unknown_contrast("Marker has no text to check."))
+        }
+        ObjectKind::Table { .. } => check_table_contrast(course, slide, object, frame, &below),
+        _ => unknown_contrast("Object has no text to check."),
+    }
+}
+
 #[cfg(test)]
 mod tests;

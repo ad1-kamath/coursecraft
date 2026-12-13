@@ -1769,6 +1769,14 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.close();
     }
     render_media_object_menu_items(editor, ui);
+    if menu_button(ui, tl!("Accessibility…"), None, true, None).clicked() {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Accessibility,
+            Some(crate::panels::Section::A11yObject),
+        );
+        ui.close();
+    }
 
     ui.separator();
     let state_edit_locked = editor.ui.editing_state.is_some();

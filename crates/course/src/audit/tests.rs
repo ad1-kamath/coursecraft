@@ -2128,3 +2128,110 @@ fn master_placeholders_are_not_audited() {
         "no finding may reference a placeholder: {found:?}"
     );
 }
+
+#[test]
+fn m91_t3_contrast_check_pass_fail_large_text_and_unknown_backdrop() {
+    let mut course = empty_course();
+    let s = slide(&mut course);
+    s.background = Some(Color("#FFFFFF".to_owned()));
+
+    // Black on white passes normal 4.5:1 threshold.
+    let black_text = text("t_pass", "Hello", 16.0, "#000000");
+    // Light grey on white fails 4.5:1 threshold.
+    let low_text = text("t_fail", "Faint", 16.0, "#BBBBBB");
+    // 24px bold grey (~3.95:1) passes large-text 3.0:1 threshold.
+    let mut large_text = text("t_large", "Large", 24.0, "#808080");
+    if let ObjectKind::Text { style, .. } = &mut large_text.kind {
+        style.bold = true;
+    }
+
+    // Text over an opaque dark shape uses the shape fill as backdrop.
+    let dark_shape = object(
+        "bg_shape",
+        ObjectKind::Shape {
+            shape: ShapeKind::Rectangle,
+            fill: Color("#111111".to_owned()),
+            fill_style: None,
+            outline: None,
+            text: None,
+            adjust: Vec::new(),
+            reflection: None,
+            soft_edge: None,
+            effect_3d: None,
+        },
+        (0.0, 0.0, 400.0, 100.0),
+    );
+    let white_on_dark = text("t_on_dark", "On dark", 16.0, "#FFFFFF");
+
+    // Text over an image returns Unknown.
+    let mut bg_img = object(
+        "bg_img",
+        ObjectKind::Image {
+            src: "pic.png".to_owned(),
+            alt: "Photo".to_owned(),
+            crop: None,
+            shape: None,
+            adjust: None,
+            reflection: None,
+            soft_edge: None,
+            effect_3d: None,
+            outline: None,
+            zoomable: false,
+            frame: None,
+        },
+        (500.0, 0.0, 300.0, 100.0),
+    );
+    bg_img.frame = Rect {
+        x: 500.0,
+        y: 0.0,
+        w: 300.0,
+        h: 100.0,
+    };
+    let mut text_on_img = text("t_on_img", "Over photo", 16.0, "#000000");
+    text_on_img.frame = Rect {
+        x: 520.0,
+        y: 10.0,
+        w: 200.0,
+        h: 40.0,
+    };
+
+    s.objects = vec![
+        black_text,
+        low_text,
+        large_text,
+        dark_shape,
+        white_on_dark,
+        bg_img,
+        text_on_img,
+    ];
+
+    let s_ref = &course.scenes[0].slides[0];
+    let pass = check_selection_contrast(&course, s_ref, "t_pass");
+    assert_eq!(pass.status, ContrastStatus::Pass);
+    assert!(pass.ratio.is_some_and(|r| r > 20.0));
+    assert!(!pass.large_text);
+
+    let fail = check_selection_contrast(&course, s_ref, "t_fail");
+    assert_eq!(fail.status, ContrastStatus::Fail);
+    assert!(fail.ratio.is_some_and(|r| r < 2.5));
+
+    let large = check_selection_contrast(&course, s_ref, "t_large");
+    assert!(large.large_text);
+    assert_eq!(large.required_ratio, LARGE_CONTRAST);
+    assert_eq!(large.status, ContrastStatus::Pass);
+
+    let on_dark = check_selection_contrast(&course, s_ref, "t_on_dark");
+    assert_eq!(on_dark.status, ContrastStatus::Pass);
+    assert_eq!(
+        on_dark.background,
+        Some(Rgba {
+            r: 17,
+            g: 17,
+            b: 17,
+            a: 255
+        })
+    );
+
+    let on_img = check_selection_contrast(&course, s_ref, "t_on_img");
+    assert!(matches!(on_img.status, ContrastStatus::Unknown { .. }));
+}

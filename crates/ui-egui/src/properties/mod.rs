@@ -1861,7 +1861,7 @@ pub fn inspector_section_header_with_launcher(
     ui.horizontal(|ui| {
         ui.label(coursecraft_render::caption(tl!(title)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let rect = ui.allocate_space(egui::vec2(18.0, 18.0)).1;
+            let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
             let resp = crate::ribbon::widgets::launcher(ui, rect, title, true)
                 .on_hover_text(tl!(launcher_tip));
             if resp.clicked() {
@@ -3496,7 +3496,7 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
 /// panel has (space before and after a paragraph). A setting not built yet is
 /// drawn disabled with its reason.
 /// Run what the inspector or a settings panel asked for this frame.
-pub(super) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str, Json)>) {
+pub(crate) fn finish(editor: &mut Editor, mut actions_to_run: Vec<(&'static str, Json)>) {
     let spell_add = std::mem::take(&mut editor.ui.properties.spell_add);
     for word in spell_add {
         editor.add_spell_word(&word);
@@ -4910,8 +4910,8 @@ fn show_multi_properties(
     }
 }
 
-/// Object accessibility fields: text alternative, decorative flag and focus order.
-fn show_accessibility_section(
+/// Object accessibility controls: description, decorative flag and focus order.
+pub(crate) fn show_accessibility_controls(
     editor: &mut Editor,
     ui: &mut Ui,
     actions_to_run: &mut Vec<(&'static str, Json)>,
@@ -4928,84 +4928,98 @@ fn show_accessibility_section(
     let props = &mut editor.ui.properties;
     let mut action_to_run: Option<(&'static str, Json)> = None;
 
-    egui::CollapsingHeader::new(tl!("Accessibility"))
-        .default_open(true)
-        .id_salt("prop_accessibility")
-        .show(ui, |ui| {
-            inspector_row(ui, "Description", |ui| {
-                let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.description).id_salt("prop_description"),
-                );
-                let current = obj.description.as_deref().unwrap_or("");
-                if is_committed(&r, ui) && props.description.trim() != current {
-                    let value = if props.description.trim().is_empty() {
-                        Json::Null
-                    } else {
-                        Json::String(props.description.trim().to_owned())
-                    };
-                    action_to_run = Some((
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "description": value,
-                        }),
-                    ));
-                }
-            });
+    inspector_row(ui, "Description", |ui| {
+        let rem_w = ui.available_width().max(30.0);
+        let r = ui.add_sized(
+            [rem_w, coursecraft_render::CONTROL_COMPACT],
+            TextEdit::singleline(&mut props.description).id_salt("prop_description"),
+        );
+        let current = obj.description.as_deref().unwrap_or("");
+        if is_committed(&r, ui) && props.description.trim() != current {
+            let value = if props.description.trim().is_empty() {
+                Json::Null
+            } else {
+                Json::String(props.description.trim().to_owned())
+            };
+            action_to_run = Some((
+                "object.update",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "description": value,
+                }),
+            ));
+        }
+    });
 
-            inspector_row(ui, "Decorative", |ui| {
-                if ui.checkbox(&mut props.decorative, "").changed() {
-                    action_to_run = Some((
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "decorative": props.decorative,
-                        }),
-                    ));
-                }
-            });
+    inspector_row(ui, "Decorative", |ui| {
+        if ui.checkbox(&mut props.decorative, "").changed() {
+            action_to_run = Some((
+                "object.update",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "decorative": props.decorative,
+                }),
+            ));
+        }
+    });
 
-            inspector_row(ui, "Focus order", |ui| {
-                let id = ui.make_persistent_id(("prop_focus_order", obj.id.as_str()));
-                let current = props.focus_order.unwrap_or(0);
-                let (_, committed) =
-                    crate::grid_panel::committed_drag(ui, id, current, |d| d.speed(1.0));
-                if let Some(order) = committed {
-                    props.focus_order = Some(order);
-                    action_to_run = Some((
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "focus_order": order,
-                        }),
-                    ));
-                }
-                if ui
-                    .add_enabled(props.focus_order.is_some(), egui::Button::new(tl!("Clear")))
-                    .on_disabled_hover_text(tl!("No focus order set"))
-                    .clicked()
-                {
-                    props.focus_order = None;
-                    action_to_run = Some((
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "focus_order": Json::Null,
-                        }),
-                    ));
-                }
-            });
-        });
+    inspector_row(ui, "Focus order", |ui| {
+        let id = ui.make_persistent_id(("prop_focus_order", obj.id.as_str()));
+        let current = props.focus_order.unwrap_or(0);
+        let (_, committed) = crate::grid_panel::committed_drag(ui, id, current, |d| d.speed(1.0));
+        if let Some(order) = committed {
+            props.focus_order = Some(order);
+            action_to_run = Some((
+                "object.update",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "focus_order": order,
+                }),
+            ));
+        }
+        if ui
+            .add_enabled(props.focus_order.is_some(), egui::Button::new(tl!("Clear")))
+            .on_disabled_hover_text(tl!("No focus order set"))
+            .clicked()
+        {
+            props.focus_order = None;
+            action_to_run = Some((
+                "object.update",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "focus_order": Json::Null,
+                }),
+            ));
+        }
+    });
 
     if let Some(act) = action_to_run {
         actions_to_run.push(act);
     }
+}
+
+/// Object accessibility fields: text alternative, decorative flag and focus order.
+fn show_accessibility_section(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    if inspector_section_header_with_launcher(
+        ui,
+        "Accessibility",
+        "Open Accessibility settings panel",
+    ) {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Accessibility,
+            Some(crate::panels::Section::A11yObject),
+        );
+    }
+    show_accessibility_controls(editor, ui, actions_to_run);
 }
 
 #[allow(clippy::cognitive_complexity)]

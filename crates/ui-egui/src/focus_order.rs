@@ -58,7 +58,7 @@ fn item_of(slide: &Slide, candidate: FocusCandidate) -> FocusOrderItem {
 
 /// The candidates grouped by layer: the base layer, then each layer in slide order. Within a
 /// group the order is the player's Tab order.
-fn grouped_items(slide: &Slide, candidates: Vec<FocusCandidate>) -> Vec<FocusOrderItem> {
+pub(crate) fn grouped_items(slide: &Slide, candidates: Vec<FocusCandidate>) -> Vec<FocusOrderItem> {
     let section = |layer: &Option<String>| match layer {
         None => 0,
         Some(id) => slide
@@ -323,7 +323,7 @@ fn section_title(slide: &Slide, layer: &Option<String>) -> String {
     }
 }
 
-fn draw_rows(ui: &mut egui::Ui, state: &mut FocusOrderState, slide: &Slide) {
+pub(crate) fn draw_rows(ui: &mut egui::Ui, state: &mut FocusOrderState, slide: &Slide) {
     let mut dropped: Option<(usize, f32)> = None;
     let mut rects: Vec<(usize, egui::Rect)> = Vec::new();
     for index in 0..state.items.len() {
