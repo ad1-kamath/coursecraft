@@ -750,9 +750,10 @@ fn key_is_for_control(slide: &Slide, id: &str, key: &str) -> bool {
         ObjectKind::Slider { .. } | ObjectKind::Dial { .. } | ObjectKind::RadioGroup { .. } => {
             arrow
         }
-        ObjectKind::Checkbox { .. } | ObjectKind::Marker { .. } | ObjectKind::Button { .. } => {
-            activate
-        }
+        ObjectKind::Checkbox { .. }
+        | ObjectKind::Marker { .. }
+        | ObjectKind::Button { .. }
+        | ObjectKind::Hotspot { .. } => activate,
         ObjectKind::ScrollPanel { .. } => arrow || lower == "space",
         _ => object.drag.is_some() && activate,
     }

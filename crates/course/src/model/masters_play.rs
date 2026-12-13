@@ -22,6 +22,7 @@ fn plays_by_itself(o: &Object) -> bool {
                 | ObjectKind::Video { .. }
                 | ObjectKind::Lottie { .. }
                 | ObjectKind::Button { .. }
+                | ObjectKind::Hotspot { .. }
                 | ObjectKind::Marker { .. }
         )
         || o.kind.input_kind().is_some()

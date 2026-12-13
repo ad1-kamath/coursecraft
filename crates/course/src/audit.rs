@@ -1370,6 +1370,7 @@ fn is_interactive(slide: &Slide, object: &Object) -> bool {
     matches!(
         object.kind,
         ObjectKind::Button { .. }
+            | ObjectKind::Hotspot { .. }
             | ObjectKind::Marker { .. }
             | ObjectKind::ScrollPanel { .. }
             | ObjectKind::TextEntry { .. }
@@ -1466,9 +1467,9 @@ fn has_description(object: &Object) -> bool {
 
 fn has_label(object: &Object) -> bool {
     match &object.kind {
-        ObjectKind::Button { label, .. } | ObjectKind::Checkbox { label, .. } => {
-            !label.trim().is_empty()
-        }
+        ObjectKind::Button { label, .. }
+        | ObjectKind::Checkbox { label, .. }
+        | ObjectKind::Hotspot { label, .. } => !label.trim().is_empty(),
         ObjectKind::ScrollPanel { .. } => !object.name.trim().is_empty(),
         ObjectKind::TextEntry { placeholder, .. } => !placeholder.trim().is_empty(),
         ObjectKind::Marker { title, body, .. } => {

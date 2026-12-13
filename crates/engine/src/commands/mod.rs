@@ -1462,6 +1462,17 @@ static REGISTRY: &[Command] = &[
         run: object::object_set_path,
     },
     Command {
+        id: "object.set_hotspot",
+        label: "Edit hotspot",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object": id, "shape"?: "rect"|"oval"|"freeform", "points"?: PathPoint[], "label"?: string}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::object_set_hotspot,
+    },
+    Command {
         id: "object.set_crop",
         label: "Crop image",
         menu: "",

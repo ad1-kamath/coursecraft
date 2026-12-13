@@ -924,6 +924,8 @@ Every action available to the pointer is available by keyboard, and the keyboard
 
 `decorative` objects are never in the list, so a decorative object that a click, hover or key trigger targets cannot be reached by keyboard (`validate()` warns, see below). A locked question contributes no question controls. When the outline drawer is open, only its slide rows and close button are listed — with the notice's dismiss button first while a notice is showing — so focus is trapped there.
 
+A standalone `hotspot` object (`kind.type == "hotspot"`) takes clicks, hover, and `Enter`/`Space` activation with the same event order and built-in state transitions (`selected`, `visited`, `button_set`, `disabled`, `prevent_base_clicks`) as a `button`. Hit-testing uses its real shape (`rect`, `oval` ellipse equation, or `freeform` polygon), not its bounding box. In the player it is invisible except for its keyboard focus ring, and joins the keyboard focus order (with its `label` as accessible name) unless marked `decorative`.
+
 **Keys.**
 
 | Target | Enter or Space | Arrows / other keys |

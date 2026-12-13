@@ -1048,6 +1048,8 @@ impl PropertiesState {
                 ObjectKind::Icon { .. } => {}
                 // The spotlight inspector section arrives with its editor UI.
                 ObjectKind::Spotlight { .. } => {}
+                // The hotspot inspector section arrives in s3.
+                ObjectKind::Hotspot { .. } => {}
                 ObjectKind::Image { src, alt, .. } => {
                     self.image_src = edit_state
                         .and_then(|s| s.src.clone())
@@ -6591,6 +6593,8 @@ fn show_object_properties(
         }
         // The spotlight inspector section arrives with its editor UI.
         ObjectKind::Spotlight { .. } => {}
+        // The hotspot inspector section arrives in s3.
+        ObjectKind::Hotspot { .. } => {}
         ObjectKind::Icon { .. } => {
             if let Some(action) = crate::icon_ui::inspector_section(ui, &slide.id, obj) {
                 action_to_run = Some(action);

@@ -2778,6 +2778,31 @@ pub enum ObjectKind {
         )]
         padding: f32,
     },
+    /// A clickable area invisible to the learner (except its keyboard focus ring).
+    Hotspot {
+        #[serde(default, skip_serializing_if = "is_default_hotspot_shape")]
+        shape: HotspotObjectShape,
+        /// Normalized `0..=1` polygon vertices when `shape == HotspotObjectShape::Freeform`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        points: Vec<PathPoint>,
+        /// Accessible name for the hotspot. Omitted when empty.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+    },
+}
+
+/// Shape of a standalone [`ObjectKind::Hotspot`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HotspotObjectShape {
+    #[default]
+    Rect,
+    Oval,
+    Freeform,
+}
+
+fn is_default_hotspot_shape(shape: &HotspotObjectShape) -> bool {
+    matches!(shape, HotspotObjectShape::Rect)
 }
 
 /// The outline of a spotlight's holes.

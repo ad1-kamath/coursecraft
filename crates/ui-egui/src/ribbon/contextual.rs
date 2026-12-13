@@ -63,6 +63,7 @@ fn context_of(object: &Object) -> Option<Context> {
         ObjectKind::Table { .. } => Context::Table,
         ObjectKind::Icon { .. } => Context::Icon,
         ObjectKind::Spotlight { .. } => Context::Spotlight,
+        ObjectKind::Hotspot { .. } => return None,
         _ => return None,
     })
 }

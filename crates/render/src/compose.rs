@@ -2717,6 +2717,8 @@ fn compose_object_opts(
         // A spotlight's veil follows the player's clock: `spotlight_item`
         // draws it at play time.
         ObjectKind::Spotlight { .. } => return None,
+        // Hotspot drawing (editor hatch vs. invisible player) arrives in s2.
+        ObjectKind::Hotspot { .. } => return None,
     };
 
     let visible = !matches!(visual, Visual::Audio { .. });

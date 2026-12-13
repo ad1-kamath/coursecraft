@@ -357,6 +357,11 @@ fn walk_object<S: StringSink>(
             || format!("{object_place} ▸ Button label"),
             label,
         ),
+        ObjectKind::Hotspot { label, .. } => out.emit(
+            at("label".to_owned()),
+            || format!("{object_place} ▸ Hotspot label"),
+            label,
+        ),
         ObjectKind::Image { alt, .. } => out.emit(
             at("alt".to_owned()),
             || format!("{object_place} ▸ Alt text"),
@@ -777,9 +782,9 @@ fn object_target<'a>(object: &'a mut Object, field: &str) -> Option<StringTarget
             _ => None,
         },
         "label" => match &mut object.kind {
-            ObjectKind::Button { label, .. } | ObjectKind::Checkbox { label, .. } => {
-                Some(StringTarget::Plain(label))
-            }
+            ObjectKind::Button { label, .. }
+            | ObjectKind::Checkbox { label, .. }
+            | ObjectKind::Hotspot { label, .. } => Some(StringTarget::Plain(label)),
             _ => None,
         },
         "placeholder" => match &mut object.kind {

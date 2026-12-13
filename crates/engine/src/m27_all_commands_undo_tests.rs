@@ -804,6 +804,20 @@ fn fixture_session() -> Session {
         },
     );
     obj_spot.decorative = true;
+    let obj_hotspot = base_object(
+        "obj_hotspot",
+        ObjectKind::Hotspot {
+            shape: coursecraft_course::HotspotObjectShape::Rect,
+            points: Vec::new(),
+            label: "Hotspot".into(),
+        },
+        Rect {
+            x: 470.0,
+            y: 40.0,
+            w: 100.0,
+            h: 60.0,
+        },
+    );
 
     // The master's copy of slide1's text object, at another size and place,
     // so slide.reset_to_master has something to restore on slide1.
@@ -853,6 +867,7 @@ fn fixture_session() -> Session {
         obj_path,
         obj_table,
         obj_spot,
+        obj_hotspot,
         obj_ig1,
         obj_ig2,
         obj_icon,
@@ -1611,6 +1626,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "object.set_path",
             json!({ "slide": "slide1", "object": "obj_path", "points": [{ "x": 0.0, "y": 0.0 }, { "x": 0.5, "y": 1.0 }] }),
+        ),
+        (
+            "object.set_hotspot",
+            json!({ "slide": "slide1", "object": "obj_hotspot", "shape": "freeform", "label": "Target" }),
         ),
         (
             "object.set_crop",

@@ -1083,7 +1083,7 @@ impl<'c> Player<'c> {
             ObjectKind::RadioGroup { .. } => arrow,
             ObjectKind::Marker { .. } => activate,
             ObjectKind::ScrollPanel { .. } => arrow || lower == "space",
-            ObjectKind::Button { .. } => activate,
+            ObjectKind::Button { .. } | ObjectKind::Hotspot { .. } => activate,
             _ => object.drag.is_some() && activate,
         }
     }
@@ -2961,6 +2961,7 @@ impl<'c> Player<'c> {
             obj.kind.input_kind().is_some()
                 || (!obj.decorative && matches!(obj.kind, ObjectKind::Image { zoomable: true, .. }))
                 || (!obj.decorative && matches!(obj.kind, ObjectKind::Video { .. }))
+                || (!obj.decorative && matches!(obj.kind, ObjectKind::Hotspot { .. }))
                 || obj.drag.is_some()
                 || matches!(
                     obj.kind,

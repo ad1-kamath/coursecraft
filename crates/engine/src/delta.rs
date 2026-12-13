@@ -3006,6 +3006,10 @@ fn estimate_object_kind_heap(kind: &ObjectKind) -> usize {
             })
             .saturating_add(estimate_vec_plain(adjust))
             .saturating_add(veil.0.capacity()),
+        ObjectKind::Hotspot { points, label, .. } => points
+            .capacity()
+            .saturating_mul(size_of::<coursecraft_course::PathPoint>())
+            .saturating_add(label.capacity()),
         ObjectKind::Web { .. } | ObjectKind::ScrollPanel { .. } | ObjectKind::Timer { .. } => 0,
     }
 }

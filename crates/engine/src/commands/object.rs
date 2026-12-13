@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Effect3d, Event, FillStyle, Glow, Glue, Group,
-    MediaCompression, MediaEdit, Object, ObjectKind, Outline, PictureAdjust, PictureFrame,
-    PlaceholderKind, RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide, TextRun, TextStyle,
-    Timing, Trigger, Trim, WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
+    HotspotObjectShape, MediaCompression, MediaEdit, Object, ObjectKind, Outline, PATH_MAX_POINTS,
+    PathPoint, PictureAdjust, PictureFrame, PlaceholderKind, RadioOption, Rect, Reflection, Shadow,
+    ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, WebSource, is_safe_media_path,
+    shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -3600,6 +3601,71 @@ pub(super) fn object_set_path(s: &mut Session, p: &Json) -> Result<Json> {
     super::spotlight::sync_frames(slide_mut(s, &sid)?);
     keep_valid(s, was_valid)?;
     Ok(json!({ "frame": frame }))
+}
+
+pub(super) fn object_set_hotspot(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.set_hotspot";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let next_shape: Option<HotspotObjectShape> = opt(C, p, "shape")?;
+    let next_points: Option<Vec<PathPoint>> = opt(C, p, "points")?;
+    let next_label: Option<String> = opt(C, p, "label")?;
+
+    let object = find_object_mut(slide_mut(s, &sid)?, &oid)?;
+    let ObjectKind::Hotspot {
+        shape,
+        points,
+        label,
+    } = &mut object.kind
+    else {
+        return Err(bad(C, format!("object {oid:?} is not a hotspot")));
+    };
+
+    let target_shape = next_shape.unwrap_or(*shape);
+    if let Some(pts) = &next_points {
+        match target_shape {
+            HotspotObjectShape::Freeform => {
+                if pts.len() < 3 || pts.len() > PATH_MAX_POINTS {
+                    return Err(bad(
+                        C,
+                        format!("`points` must have 3..={PATH_MAX_POINTS} entries"),
+                    ));
+                }
+                if pts.iter().any(|pt| !pt.is_valid()) {
+                    return Err(bad(C, "`points` must be finite fractions within 0..=1"));
+                }
+            }
+            HotspotObjectShape::Rect | HotspotObjectShape::Oval => {
+                if !pts.is_empty() {
+                    return Err(bad(C, "only freeform hotspots may have `points`"));
+                }
+            }
+        }
+    }
+
+    *shape = target_shape;
+    match target_shape {
+        HotspotObjectShape::Rect | HotspotObjectShape::Oval => points.clear(),
+        HotspotObjectShape::Freeform => {
+            if let Some(pts) = next_points {
+                *points = pts;
+            } else if points.is_empty() {
+                *points = vec![
+                    PathPoint { x: 0.0, y: 0.0 },
+                    PathPoint { x: 1.0, y: 0.0 },
+                    PathPoint { x: 1.0, y: 1.0 },
+                    PathPoint { x: 0.0, y: 1.0 },
+                ];
+            }
+        }
+    }
+    if let Some(l) = next_label {
+        *label = l;
+    }
+
+    keep_valid(s, was_valid)?;
+    Ok(json!({ "changed": true }))
 }
 
 pub(super) fn object_set_crop(s: &mut Session, p: &Json) -> Result<Json> {

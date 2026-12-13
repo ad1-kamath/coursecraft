@@ -803,7 +803,8 @@ pub(super) fn slide_has_unsupported_script(slide: &Slide) -> bool {
             | ObjectKind::ProgressMeter { .. }
             | ObjectKind::Path { .. }
             | ObjectKind::Icon { .. }
-            | ObjectKind::Spotlight { .. } => false,
+            | ObjectKind::Spotlight { .. }
+            | ObjectKind::Hotspot { .. } => false,
         }) || o.states.iter().any(|state| {
             state.text.as_deref().is_some_and(bad)
                 || state

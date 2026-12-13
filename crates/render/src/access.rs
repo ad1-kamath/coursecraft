@@ -1666,6 +1666,8 @@ fn content_node(
         }
         // A spotlight is a visual veil with no reading-order node.
         ObjectKind::Spotlight { .. } => return None,
+        // Hotspot accessibility node arrives in s2.
+        ObjectKind::Hotspot { .. } => return None,
         ObjectKind::Image { .. } | ObjectKind::Lottie { .. } | ObjectKind::Web { .. } => {
             let label = object
                 .description
@@ -3654,7 +3656,7 @@ fn member_text_or_alt(player: &Player<'_>, member: &Object, state_name: &str) ->
                     .filter(|s| !s.trim().is_empty())
                     .map(str::to_owned)
             }),
-        ObjectKind::Button { label, .. } => state_override_text
+        ObjectKind::Button { label, .. } | ObjectKind::Hotspot { label, .. } => state_override_text
             .or_else(|| (!label.trim().is_empty()).then(|| label.clone()))
             .or_else(|| {
                 member
@@ -3743,7 +3745,9 @@ fn object_label(player: &Player<'_>, slide: &Slide, id: &str) -> Option<String> 
             };
             (!joined.is_empty()).then(|| player.display_text(&joined))
         }
-        ObjectKind::Button { label, .. } => (!label.is_empty()).then(|| player.display_text(label)),
+        ObjectKind::Button { label, .. } | ObjectKind::Hotspot { label, .. } => {
+            (!label.is_empty()).then(|| player.display_text(label))
+        }
         ObjectKind::Image { alt, .. } => (!alt.is_empty()).then(|| player.display_text(alt)),
         ObjectKind::Path { .. } | ObjectKind::Icon { .. } => object
             .description
@@ -3810,7 +3814,7 @@ fn object_role_word<'a>(course: &'a Course, kind: &ObjectKind) -> &'a str {
         ObjectKind::Audio { .. } => "audio",
         ObjectKind::Image { .. } => "image",
         ObjectKind::Shape { .. } | ObjectKind::Path { .. } | ObjectKind::Icon { .. } => "shape",
-        ObjectKind::Button { .. } => "button",
+        ObjectKind::Button { .. } | ObjectKind::Hotspot { .. } => "button",
         ObjectKind::Table { .. } => "table",
         ObjectKind::TextEntry { .. } => "textField",
         ObjectKind::Slider { .. } | ObjectKind::Dial { .. } => "slider",

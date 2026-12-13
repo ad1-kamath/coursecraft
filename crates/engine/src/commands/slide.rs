@@ -3609,6 +3609,7 @@ pub(super) fn kind_prefix(kind: &ObjectKind) -> &'static str {
         ObjectKind::Icon { .. } => "icon",
         ObjectKind::Table { .. } => "table",
         ObjectKind::Spotlight { .. } => "spotlight",
+        ObjectKind::Hotspot { .. } => "hotspot",
     }
 }
 

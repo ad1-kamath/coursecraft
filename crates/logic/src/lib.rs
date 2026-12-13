@@ -3328,6 +3328,8 @@ mod m88_layout_tests;
 #[cfg(test)]
 mod m89_t3_tests;
 #[cfg(test)]
+mod m91_hotspot_tests;
+#[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]
 mod s6_tests;

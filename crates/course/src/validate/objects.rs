@@ -1887,6 +1887,34 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             }
         }
         ObjectKind::Spotlight { .. } => check_spotlight_kind(cx, &o.kind),
+        ObjectKind::Hotspot { shape, points, .. } => {
+            cx.with_field("kind", |cx| match shape {
+                crate::HotspotObjectShape::Freeform => {
+                    if points.len() < 3 || points.len() > crate::PATH_MAX_POINTS {
+                        cx.err_at(
+                            "points",
+                            format!(
+                                "a freeform hotspot needs 3..={} points",
+                                crate::PATH_MAX_POINTS
+                            ),
+                        );
+                    } else if let Some((i, _)) =
+                        points.iter().enumerate().find(|(_, p)| !p.is_valid())
+                    {
+                        cx.with_field("points", |cx| {
+                            cx.with_index(i, |cx| {
+                                cx.err("hotspot points must be finite fractions within 0..=1");
+                            });
+                        });
+                    }
+                }
+                crate::HotspotObjectShape::Rect | crate::HotspotObjectShape::Oval => {
+                    if !points.is_empty() {
+                        cx.err_at("points", "only freeform hotspots may have points");
+                    }
+                }
+            });
+        }
         ObjectKind::Button {
             label,
             fill,

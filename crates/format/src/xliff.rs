@@ -737,7 +737,7 @@ fn collect_object_units<'a>(
                 });
             }
         }
-        ObjectKind::Button { label, .. } => {
+        ObjectKind::Button { label, .. } | ObjectKind::Hotspot { label, .. } => {
             if !label.is_empty() {
                 units.push(ExportUnit {
                     id: format!("{prefix}/label"),
