@@ -13,7 +13,7 @@ use crate::panels::{Section, section_header};
 use crate::properties::{inspector_row, inspector_separator};
 
 /// Largest width, height or position offset the panel offers, in slide pixels.
-pub(crate) const MAX_SPAN: f32 = 20_000.0;
+const MAX_SPAN: f32 = 20_000.0;
 
 /// Draw the panel's body.
 pub fn show(editor: &mut Editor, ui: &mut Ui) {
@@ -68,7 +68,7 @@ struct StateOverrides {
 }
 
 /// Why a locked object gives no Size & Position controls (BH-B7).
-const LOCKED_TOOLTIP: &str =
+pub(crate) const LOCKED_TOOLTIP: &str =
     "Locked objects cannot be moved or resized. Unlock the object to change it.";
 
 /// Runs `add` in a disabled area with the Edit-State Mode tooltip when `locked`, else plainly.

@@ -16,7 +16,8 @@ use crate::properties::media::{
 };
 use crate::properties::{inspector_row, inspector_separator, prepare};
 use crate::size_panel::{
-    SCALE_RANGE, original_size, reset_frame, scale_base, scale_percent, scaled_frame,
+    LOCKED_TOOLTIP, SCALE_RANGE, original_size, reset_frame, scale_base, scale_percent,
+    scaled_frame,
 };
 
 struct MediaCallbacks {
@@ -194,6 +195,16 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     crate::properties::finish(editor, actions);
 }
 
+fn gated_locked(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
+    if locked {
+        ui.add_enabled_ui(false, add)
+            .response
+            .on_disabled_hover_text(tl!(LOCKED_TOOLTIP));
+    } else {
+        add(ui);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn show_picture_section(
     ui: &mut Ui,
@@ -214,9 +225,9 @@ fn show_picture_section(
         );
         return;
     };
-    let ObjectKind::Image { crop, .. } = &obj.kind else {
+    if !matches!(obj.kind, ObjectKind::Image { .. }) {
         return;
-    };
+    }
     let frame = obj.frame;
     let base_id = egui::Id::unique("media_panel_scale_base");
     let stored = ui.data(|d| d.get_temp::<(String, f32, f32, f32, f32)>(base_id));
@@ -239,72 +250,82 @@ fn show_picture_section(
         });
     };
 
-    inspector_row(ui, "Scale width", |ui| {
-        if let Some(cmd) = crate::drag_preview::live_committed_number(
-            ui,
-            egui::Id::unique("media_panel_scale_w"),
-            scale_percent(frame.w, base.0),
-            SCALE_RANGE,
-            "%",
-            slide_id,
-            |pct| set_frame(scaled_frame(frame, base, pct, true, false)),
-        ) {
-            if let Some(f) = cmd
-                .1
-                .get("frame")
-                .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
-            {
-                keep_base(ui, f);
+    gated_locked(ui, obj.locked, |ui| {
+        inspector_row(ui, "Scale width", |ui| {
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                egui::Id::unique("media_panel_scale_w"),
+                scale_percent(frame.w, base.0),
+                SCALE_RANGE,
+                "%",
+                slide_id,
+                |pct| set_frame(scaled_frame(frame, base, pct, true, false)),
+            ) {
+                if let Some(f) = cmd
+                    .1
+                    .get("frame")
+                    .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                {
+                    keep_base(ui, f);
+                }
+                actions.push(cmd);
             }
-            actions.push(cmd);
-        }
-    });
-    inspector_row(ui, "Scale height", |ui| {
-        if let Some(cmd) = crate::drag_preview::live_committed_number(
-            ui,
-            egui::Id::unique("media_panel_scale_h"),
-            scale_percent(frame.h, base.1),
-            SCALE_RANGE,
-            "%",
-            slide_id,
-            |pct| set_frame(scaled_frame(frame, base, pct, false, false)),
-        ) {
-            if let Some(f) = cmd
-                .1
-                .get("frame")
-                .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
-            {
-                keep_base(ui, f);
+        });
+        inspector_row(ui, "Scale height", |ui| {
+            if let Some(cmd) = crate::drag_preview::live_committed_number(
+                ui,
+                egui::Id::unique("media_panel_scale_h"),
+                scale_percent(frame.h, base.1),
+                SCALE_RANGE,
+                "%",
+                slide_id,
+                |pct| set_frame(scaled_frame(frame, base, pct, false, false)),
+            ) {
+                if let Some(f) = cmd
+                    .1
+                    .get("frame")
+                    .and_then(|v| serde_json::from_value::<Rect>(v.clone()).ok())
+                {
+                    keep_base(ui, f);
+                }
+                actions.push(cmd);
             }
-            actions.push(cmd);
-        }
-    });
-    inspector_row(ui, "", |ui| {
-        let reason = tl!("The picture's original size is not known until the picture has loaded.");
-        let mut button = ui.add_enabled(
-            original.is_some(),
-            egui::Button::new(tl!("Reset to original size")),
-        );
-        if original.is_none() {
-            button = button.on_disabled_hover_text(reason);
-        }
-        if button.clicked()
-            && let Some(o) = original
-        {
-            #[allow(clippy::cast_precision_loss)]
-            let slide = (slide_size.w as f32, slide_size.h as f32);
-            actions.push(set_frame(reset_frame(frame, o, slide)));
-        }
-    });
+        });
+        inspector_row(ui, "", |ui| {
+            let reason =
+                tl!("The picture's original size is not known until the picture has loaded.");
+            let mut button = ui.add_enabled(
+                original.is_some(),
+                egui::Button::new(tl!("Reset to original size")),
+            );
+            if original.is_none() && !obj.locked {
+                button = button.on_disabled_hover_text(reason);
+            }
+            if button.clicked()
+                && let Some(o) = original
+            {
+                #[allow(clippy::cast_precision_loss)]
+                let slide = (slide_size.w as f32, slide_size.h as f32);
+                actions.push(set_frame(reset_frame(frame, o, slide)));
+            }
+        });
 
-    show_picture_numeric_crop_rows(ui, obj, slide_id, actions);
+        show_picture_numeric_crop_rows(ui, obj, slide_id, actions);
+    });
 
     inspector_row(ui, "", |ui| {
         if ui.button(tl!("Replace image…")).clicked() {
             callbacks.replace_image = true;
         }
     });
-    callbacks.crop_action = show_crop_row(ui, crop.is_some(), cropping, src_loaded, None, actions);
+    // `show_picture_numeric_crop_rows` already renders `Reset crop`, so pass
+    // `has_crop = false` here and keep this row for canvas Crop / Apply / Cancel.
+    gated_locked(ui, obj.locked, |ui| {
+        let action = show_crop_row(ui, false, cropping, src_loaded, None, actions);
+        if !obj.locked {
+            callbacks.crop_action = action;
+        }
+    });
 
     inspector_row(ui, "Compression", |ui| {
         ui.add_enabled_ui(false, |ui| {

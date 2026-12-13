@@ -1291,6 +1291,7 @@ fn media_harness() -> TestHarness {
         "id": "panels-media",
         "title": "Media panels",
         "slide_size": { "w": 1000, "h": 600 },
+        "variables": [{ "name": "aud_ended", "value": false }],
         "scenes": [{
             "id": "sc1",
             "title": "Scene 1",
@@ -1316,7 +1317,16 @@ fn media_harness() -> TestHarness {
                         "frame": { "x": 320.0, "y": 80.0, "w": 240.0, "h": 135.0 },
                         "timing": { "start_ms": 0, "end_ms": 6000 }
                     }
-                ]
+                ],
+                "triggers": [{
+                    "when": { "event": "media_ends", "object": "aud1" },
+                    "action": {
+                        "action": "set_variable",
+                        "variable": "aud_ended",
+                        "op": "assign",
+                        "value": true
+                    }
+                }]
             }]
         }]
     });
@@ -1327,6 +1337,49 @@ fn media_harness() -> TestHarness {
     h.editor.selection = crate::Selection::new("sl1");
     frames(&mut h, 3);
     h
+}
+
+fn find_any_text_clipped_in(
+    h: &mut TestHarness,
+    in_rect: egui::Rect,
+) -> Option<(String, egui::Pos2, egui::Rect)> {
+    fn walk(shape: &egui::epaint::Shape, in_rect: egui::Rect) -> Option<(String, egui::Pos2)> {
+        match shape {
+            egui::epaint::Shape::Text(t) => {
+                let center = crate::test_harness::text_center(t);
+                in_rect
+                    .contains(center)
+                    .then(|| (t.galley.text().to_owned(), center))
+            }
+            egui::epaint::Shape::Vec(v) => v.iter().find_map(|s| walk(s, in_rect)),
+            _ => None,
+        }
+    }
+    let shapes = h.frame_shapes(Vec::new());
+    shapes
+        .iter()
+        .find_map(|cs| walk(&cs.shape, in_rect).map(|(text, p)| (text, p, cs.clip_rect)))
+}
+
+fn find_text_clipped_in(
+    h: &mut TestHarness,
+    label: &str,
+    in_rect: egui::Rect,
+) -> Option<(egui::Pos2, egui::Rect)> {
+    fn walk(shape: &egui::epaint::Shape, label: &str, in_rect: egui::Rect) -> Option<egui::Pos2> {
+        match shape {
+            egui::epaint::Shape::Text(t) if t.galley.text() == label => {
+                let center = crate::test_harness::text_center(t);
+                in_rect.contains(center).then_some(center)
+            }
+            egui::epaint::Shape::Vec(v) => v.iter().find_map(|s| walk(s, label, in_rect)),
+            _ => None,
+        }
+    }
+    let shapes = h.frame_shapes(Vec::new());
+    shapes
+        .iter()
+        .find_map(|cs| walk(&cs.shape, label, in_rect).map(|p| (p, cs.clip_rect)))
 }
 
 #[test]
@@ -1438,6 +1491,9 @@ fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
         fn position_ms(&self, _object: &str) -> Option<u64> {
             self.0.borrow().position
         }
+        fn duration_ms(&self, _object: &str) -> Option<u64> {
+            Some(5000)
+        }
         fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
     }
 
@@ -1451,6 +1507,7 @@ fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
     assert_eq!(state.borrow().fade_gains.first().copied(), Some(0.0));
 
     // At 1000 ms (half of 2000 ms fade_in_ms), fade gain is 0.5.
+    state.borrow_mut().fade_gains.clear();
     state.borrow_mut().position = Some(1000);
     for input in driver.media_time_inputs(&player, 1000) {
         let effects = player.handle(&input);
@@ -1462,11 +1519,28 @@ fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
             .fade_gains
             .iter()
             .any(|g| (*g - 0.5).abs() < 0.05),
-        "expected fade gain ~0.5 at 1000 ms, got: {:?}",
+        "expected fade-in gain ~0.5 at 1000 ms, got: {:?}",
         state.borrow().fade_gains
     );
 
-    // When backend reports ended, looping audio restarts at 0 without emitting media ends.
+    // At 4250 ms (half of 1500 ms fade_out_ms on a 5000 ms clip), fade gain ramps down to ~0.5.
+    state.borrow_mut().fade_gains.clear();
+    state.borrow_mut().position = Some(4250);
+    for input in driver.media_time_inputs(&player, 3250) {
+        let effects = player.handle(&input);
+        let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
+    }
+    assert!(
+        state
+            .borrow()
+            .fade_gains
+            .iter()
+            .any(|g| (*g - 0.5).abs() < 0.05),
+        "expected fade-out gain ~0.5 at 4250 ms, got: {:?}",
+        state.borrow().fade_gains
+    );
+
+    // When backend reports ended, looping audio restarts at 0 without firing OnMediaEnds.
     state.borrow_mut().ended.push("aud1".into());
     for input in driver.poll(Some(&DummyMediaSource)) {
         let effects = player.handle(&input);
@@ -1478,6 +1552,244 @@ fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
         state.borrow().seeks,
         state.borrow().plays
     );
+    assert_eq!(
+        player.variable("aud_ended"),
+        Some(&coursecraft_course::Value::Bool(false)),
+        "looping audio must not fire OnMediaEnds triggers"
+    );
+}
+
+#[test]
+fn m91_t2_media_fade_and_crop_drag_commit_single_undo_and_type_then_enter() {
+    let mut h = media_harness();
+
+    // 1. Dragging Fade in over 5 frames commits once (one undo step) and
+    //    multi-frame typing into Fade out commits cleanly on Enter.
+    h.editor.selection.object = Some("aud1".into());
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaAudio),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+
+    let fade_in_label = h.find_text_in("Fade in", rect).expect("Fade in label");
+    h.drag_value_by(egui::pos2(rect.min.x + 145.0, fade_in_label.y), 25.0, 5);
+    frames(&mut h, 2);
+
+    let read_audio_fades = |h: &TestHarness| {
+        let slide = h.editor.session.course.slide("sl1").expect("slide");
+        match &slide.object("aud1").expect("aud1").0.kind {
+            coursecraft_course::ObjectKind::Audio {
+                fade_in_ms,
+                fade_out_ms,
+                ..
+            } => (*fade_in_ms, *fade_out_ms),
+            other => panic!("expected audio, got {other:?}"),
+        }
+    };
+    let (fade_in_after_drag, _) = read_audio_fades(&h);
+    assert!(
+        fade_in_after_drag > 0,
+        "dragging Fade in should update fade_in_ms, got {fade_in_after_drag}"
+    );
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(
+        read_audio_fades(&h).0,
+        0,
+        "one undo must restore fade_in_ms after a multi-frame drag"
+    );
+
+    let fade_out_label = h.find_text_in("Fade out", rect).expect("Fade out label");
+    h.type_field_then_enter(egui::pos2(rect.min.x + 145.0, fade_out_label.y), "1.5");
+    frames(&mut h, 2);
+    assert_eq!(
+        read_audio_fades(&h).1,
+        1500,
+        "multi-frame typing then Enter must commit Fade out"
+    );
+
+    // 2. Dragging Crop left over 5 frames commits once (one undo step) and
+    //    multi-frame typing into Crop top commits cleanly on Enter.
+    h.editor.selection = crate::Selection::new("sl1");
+    h.editor.selection.object = Some("img1".into());
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaPicture),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+
+    let crop_left_label = h.find_text_in("Crop left", rect).expect("Crop left label");
+    h.drag_value_by(egui::pos2(rect.min.x + 145.0, crop_left_label.y), 30.0, 5);
+    frames(&mut h, 2);
+
+    let read_crop = |h: &TestHarness| {
+        let slide = h.editor.session.course.slide("sl1").expect("slide");
+        match &slide.object("img1").expect("img1").0.kind {
+            coursecraft_course::ObjectKind::Image { crop, .. } => *crop,
+            other => panic!("expected image, got {other:?}"),
+        }
+    };
+    let after_drag = read_crop(&h).expect("crop set by drag");
+    assert!(
+        after_drag.x > 0.0,
+        "expected positive crop.x, got {after_drag:?}"
+    );
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert!(
+        read_crop(&h).is_none(),
+        "one undo must restore crop after a multi-frame drag"
+    );
+
+    let crop_top_label = h.find_text_in("Crop top", rect).expect("Crop top label");
+    h.type_field_then_enter(egui::pos2(rect.min.x + 145.0, crop_top_label.y), "15");
+    frames(&mut h, 2);
+    let after_type = read_crop(&h).expect("crop set by typing");
+    assert!(
+        (after_type.y - 0.15).abs() < 1e-3,
+        "expected crop.y ~ 0.15 after type_field_then_enter, got {after_type:?}"
+    );
+}
+
+#[test]
+fn m91_t3_media_panel_picture_single_reset_crop_and_locked_guard() {
+    let mut h = media_harness();
+    h.editor.selection.object = Some("img1".into());
+    assert!(
+        h.editor
+            .run(
+                "object.set_crop",
+                serde_json::json!({
+                    "slide": "sl1",
+                    "object": "img1",
+                    "crop": { "x": 0.1, "y": 0.0, "w": 0.9, "h": 1.0 },
+                    "frame": { "x": 120.0, "y": 80.0, "w": 180.0, "h": 120.0 }
+                }),
+            )
+            .is_some()
+    );
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaPicture),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+
+    // Only one reset button is shown ("Reset crop"); no duplicate "Reset" button.
+    let reset_crop_positions: Vec<_> = h
+        .find_texts("Reset crop")
+        .into_iter()
+        .filter(|p| rect.contains(*p))
+        .collect();
+    assert_eq!(
+        reset_crop_positions.len(),
+        1,
+        "expected exactly one Reset crop button, got {reset_crop_positions:?}"
+    );
+    assert!(
+        h.find_text_in("Reset", rect).is_none(),
+        "duplicate Reset button must not appear below Reset crop"
+    );
+
+    // Clicking Reset crop clears the crop and restores the original frame.
+    h.click_at(reset_crop_positions[0]);
+    frames(&mut h, 2);
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    let img = slide.object("img1").expect("img1").0;
+    match &img.kind {
+        coursecraft_course::ObjectKind::Image { crop, .. } => {
+            assert!(crop.is_none(), "Reset crop must clear crop");
+        }
+        other => panic!("expected image, got {other:?}"),
+    }
+    assert!(
+        (img.frame.x - 100.0).abs() < 0.5,
+        "frame.x = {}",
+        img.frame.x
+    );
+    assert!(
+        (img.frame.w - 200.0).abs() < 0.5,
+        "frame.w = {}",
+        img.frame.w
+    );
+
+    // Locking the picture disables Scale width/height and numeric crop so edits cannot mutate frame/crop.
+    assert!(
+        h.editor
+            .run(
+                "object.lock",
+                serde_json::json!({ "slide": "sl1", "object": "img1", "locked": true }),
+            )
+            .is_some()
+    );
+    assert!(
+        h.editor
+            .session
+            .course
+            .slide("sl1")
+            .expect("slide")
+            .object("img1")
+            .expect("img1")
+            .0
+            .locked
+    );
+    frames(&mut h, 2);
+    let scale_w_label = h
+        .find_text_in("Scale width", rect)
+        .expect("Scale width label");
+    let crop_left_label = h.find_text_in("Crop left", rect).expect("Crop left label");
+    let scale_w_pos = egui::pos2(rect.min.x + 145.0, scale_w_label.y);
+    let crop_left_pos = egui::pos2(rect.min.x + 145.0, crop_left_label.y);
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.bounds.contains(scale_w_pos) && w.disabled),
+        "Scale width control must be disabled when picture is locked"
+    );
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.bounds.contains(crop_left_pos) && w.disabled),
+        "Crop left control must be disabled when picture is locked"
+    );
+    h.set_field(scale_w_pos, "200");
+    h.set_field(crop_left_pos, "20");
+    frames(&mut h, 2);
+
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    let img = slide.object("img1").expect("img1").0;
+    assert!(
+        (img.frame.w - 200.0).abs() < 0.5,
+        "locked picture frame changed"
+    );
+    match &img.kind {
+        coursecraft_course::ObjectKind::Image { crop, .. } => {
+            assert!(crop.is_none(), "locked picture crop changed");
+        }
+        other => panic!("expected image, got {other:?}"),
+    }
 }
 
 #[test]
@@ -1548,32 +1860,79 @@ fn m91_t3_media_panel_picture_numeric_crop_and_video_fades() {
 
 #[test]
 fn m91_t3_media_panel_reachable_on_laptop_sizes() {
-    let course = shape_harness().editor.session.course;
+    let course = media_harness().editor.session.course;
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
+        h.editor.selection = crate::Selection::new("sl1");
         frames(&mut h, 2);
-        panels::open_at(
-            &mut h.editor,
-            Panel::Media,
-            Some(panels::Section::MediaPicture),
-        );
-        frames(&mut h, 4);
-        let panel_rect = h
-            .editor
-            .ui
-            .dock
-            .rect(Panel::Media)
-            .expect("Media panel drawn");
-        for label in ["Picture", "Video", "Audio"] {
-            let (pos, clip) = h
-                .find_text_clipped(label)
-                .unwrap_or_else(|| panic!("{label} missing at {w}x{h_px}"));
-            assert!(
-                panel_rect.contains(pos) && clip.contains(pos),
-                "{label} at {pos:?} outside panel {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
-            );
+
+        let checks: [(&str, panels::Section, &[&str]); 3] = [
+            (
+                "img1",
+                panels::Section::MediaPicture,
+                &["Scale width", "Crop left"],
+            ),
+            (
+                "vid1",
+                panels::Section::MediaVideo,
+                &["Volume", "Fade in", "Fade out"],
+            ),
+            (
+                "aud1",
+                panels::Section::MediaAudio,
+                &["Volume", "Fade in", "Loop"],
+            ),
+        ];
+
+        for (obj_id, section, labels) in checks {
+            h.editor.selection.object = Some(obj_id.into());
+            frames(&mut h, 1);
+            panels::open_at(&mut h.editor, Panel::Media, Some(section));
+            frames(&mut h, 4);
+            let panel_rect = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::Media)
+                .expect("Media panel drawn");
+            for label in labels {
+                let (pos, clip) = find_text_clipped_in(&mut h, label, panel_rect)
+                    .unwrap_or_else(|| panic!("{label} missing for {obj_id} at {w}x{h_px}"));
+                assert!(
+                    panel_rect.contains(pos) && clip.contains(pos),
+                    "{label} at {pos:?} outside panel {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
+                );
+                if *label == "Crop left" {
+                    let control_pos = egui::pos2(panel_rect.min.x + 145.0, pos.y);
+                    let widget = h
+                        .last_widgets
+                        .iter()
+                        .find(|node| node.bounds.contains(control_pos))
+                        .unwrap_or_else(|| {
+                            panic!("Crop left control widget missing at {w}x{h_px}")
+                        });
+                    let widget_bounds = widget.bounds;
+                    let (text, ctrl_pos, ctrl_clip) = find_any_text_clipped_in(
+                        &mut h,
+                        widget_bounds,
+                    )
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "Crop left value text missing inside {widget_bounds:?} at {w}x{h_px}"
+                        )
+                    });
+                    assert!(
+                        text.starts_with('0'),
+                        "expected Crop left value starting with '0', got {text:?} at {w}x{h_px}"
+                    );
+                    assert!(
+                        panel_rect.contains_rect(widget_bounds) && ctrl_clip.contains(ctrl_pos),
+                        "Crop left control {widget_bounds:?} overflows panel {panel_rect:?} or clip {ctrl_clip:?} at {w}x{h_px}"
+                    );
+                }
+            }
         }
     }
 }

@@ -116,7 +116,7 @@ Mirrors Audio Tools plus video specifics.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
-| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ launcher opens the Media panel at Video |
+| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Media panel or Format inspector (↘ launcher opens the Media panel at Video ✅) |
 | | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
@@ -133,7 +133,7 @@ Mirrors Audio Tools plus video specifics.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
-| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ launcher opens the Media panel at Audio |
+| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ⛔ drawn disabled: use the Media panel or Format inspector (↘ launcher opens the Media panel at Audio ✅) |
 | | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |

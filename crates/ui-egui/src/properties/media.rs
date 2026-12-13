@@ -667,23 +667,28 @@ pub(crate) fn show_media_fade_rows(
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     #[allow(clippy::cast_precision_loss)]
-    let mut fade_in_s = fade_in_ms as f64 / 1000.0;
+    let fade_in_s = fade_in_ms as f64 / 1000.0;
     inspector_row(ui, "Fade in", |ui| {
-        let resp = super::add_drag_left(
-            ui,
-            [
-                ui.available_width().max(30.0),
-                coursecraft_render::CONTROL_COMPACT,
-            ],
-            egui::DragValue::new(&mut fade_in_s)
-                .speed(0.1)
-                .range(0.0..=30.0)
-                .suffix(" s")
-                .max_decimals(1),
-        );
-        if resp.changed() {
+        let id = ui.scope_id().with(("media_fade_in", slide_id, object_id));
+        let (_, committed) = ui
+            .allocate_ui_with_layout(
+                egui::vec2(
+                    ui.available_width().max(30.0),
+                    coursecraft_render::CONTROL_COMPACT,
+                ),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    crate::grid_panel::committed_drag(ui, id, fade_in_s, |d| {
+                        d.speed(0.1).range(0.0..=30.0).suffix(" s").max_decimals(1)
+                    })
+                },
+            )
+            .inner;
+        if let Some(new_s) = committed
+            && new_s.is_finite()
+        {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let new_ms = (fade_in_s.clamp(0.0, 30.0) * 1000.0).round() as u64;
+            let new_ms = (new_s.clamp(0.0, 30.0) * 1000.0).round() as u64;
             if new_ms != fade_in_ms {
                 actions.push((
                     "object.set_media",
@@ -698,23 +703,28 @@ pub(crate) fn show_media_fade_rows(
     });
 
     #[allow(clippy::cast_precision_loss)]
-    let mut fade_out_s = fade_out_ms as f64 / 1000.0;
+    let fade_out_s = fade_out_ms as f64 / 1000.0;
     inspector_row(ui, "Fade out", |ui| {
-        let resp = super::add_drag_left(
-            ui,
-            [
-                ui.available_width().max(30.0),
-                coursecraft_render::CONTROL_COMPACT,
-            ],
-            egui::DragValue::new(&mut fade_out_s)
-                .speed(0.1)
-                .range(0.0..=30.0)
-                .suffix(" s")
-                .max_decimals(1),
-        );
-        if resp.changed() {
+        let id = ui.scope_id().with(("media_fade_out", slide_id, object_id));
+        let (_, committed) = ui
+            .allocate_ui_with_layout(
+                egui::vec2(
+                    ui.available_width().max(30.0),
+                    coursecraft_render::CONTROL_COMPACT,
+                ),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    crate::grid_panel::committed_drag(ui, id, fade_out_s, |d| {
+                        d.speed(0.1).range(0.0..=30.0).suffix(" s").max_decimals(1)
+                    })
+                },
+            )
+            .inner;
+        if let Some(new_s) = committed
+            && new_s.is_finite()
+        {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let new_ms = (fade_out_s.clamp(0.0, 30.0) * 1000.0).round() as u64;
+            let new_ms = (new_s.clamp(0.0, 30.0) * 1000.0).round() as u64;
             if new_ms != fade_out_ms {
                 actions.push((
                     "object.set_media",
@@ -770,33 +780,49 @@ pub(crate) fn show_picture_numeric_crop_rows(
         w: 1.0,
         h: 1.0,
     });
-    let mut left_pct = (current.x * 100.0).clamp(0.0, 95.0);
-    let mut top_pct = (current.y * 100.0).clamp(0.0, 95.0);
-    let mut right_pct = ((1.0 - current.x - current.w) * 100.0).clamp(0.0, 95.0);
-    let mut bottom_pct = ((1.0 - current.y - current.h) * 100.0).clamp(0.0, 95.0);
+    let safe_pct = |v: f32| {
+        if v.is_finite() {
+            v.clamp(0.0, 95.0)
+        } else {
+            0.0
+        }
+    };
+    let mut left_pct = safe_pct(current.x * 100.0);
+    let mut top_pct = safe_pct(current.y * 100.0);
+    let mut right_pct = safe_pct((1.0 - current.x - current.w) * 100.0);
+    let mut bottom_pct = safe_pct((1.0 - current.y - current.h) * 100.0);
 
     let mut changed = false;
-    let drag_w = ui.available_width().max(30.0);
-    let mut crop_field = |label: &'static str, val: &mut f32| {
+    let obj_id = obj.id.as_str();
+    let mut crop_field = |label: &'static str, key: &'static str, val: &mut f32| {
         inspector_row(ui, label, |ui| {
-            let resp = super::add_drag_left(
-                ui,
-                [drag_w, coursecraft_render::CONTROL_COMPACT],
-                egui::DragValue::new(val)
-                    .speed(0.5)
-                    .range(0.0..=95.0)
-                    .suffix("%")
-                    .max_decimals(1),
-            );
-            if resp.changed() {
+            let id = ui.scope_id().with(("picture_crop", slide_id, obj_id, key));
+            let (_, committed) = ui
+                .allocate_ui_with_layout(
+                    egui::vec2(
+                        ui.available_width().max(30.0),
+                        coursecraft_render::CONTROL_COMPACT,
+                    ),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        crate::grid_panel::committed_drag(ui, id, *val, |d| {
+                            d.speed(0.5).range(0.0..=95.0).suffix("%").max_decimals(1)
+                        })
+                    },
+                )
+                .inner;
+            if let Some(new_val) = committed
+                && new_val.is_finite()
+            {
+                *val = new_val.clamp(0.0, 95.0);
                 changed = true;
             }
         });
     };
-    crop_field("Crop left", &mut left_pct);
-    crop_field("Crop top", &mut top_pct);
-    crop_field("Crop right", &mut right_pct);
-    crop_field("Crop bottom", &mut bottom_pct);
+    crop_field("Crop left", "left", &mut left_pct);
+    crop_field("Crop top", "top", &mut top_pct);
+    crop_field("Crop right", "right", &mut right_pct);
+    crop_field("Crop bottom", "bottom", &mut bottom_pct);
 
     let frame_rect = egui::Rect::from_min_size(
         egui::pos2(obj.frame.x, obj.frame.y),
@@ -808,14 +834,19 @@ pub(crate) fn show_picture_numeric_crop_rows(
         (1.0, 1.0),
     );
 
-    if changed {
+    if changed
+        && left_pct.is_finite()
+        && top_pct.is_finite()
+        && right_pct.is_finite()
+        && bottom_pct.is_finite()
+    {
         // Keep at least 5% kept width/height so the crop stays valid.
         let x = (left_pct / 100.0_f32).clamp(0.0, 0.95);
         let y = (top_pct / 100.0_f32).clamp(0.0, 0.95);
         let right = (right_pct / 100.0_f32).clamp(0.0, (0.95 - x).max(0.0));
         let bottom = (bottom_pct / 100.0_f32).clamp(0.0, (0.95 - y).max(0.0));
-        let w = (1.0_f32 - x - right).clamp(0.05, 1.0 - x);
-        let h = (1.0_f32 - y - bottom).clamp(0.05, 1.0 - y);
+        let w = (1.0_f32 - x - right).clamp(0.05, (1.0 - x).max(0.05));
+        let h = (1.0_f32 - y - bottom).clamp(0.05, (1.0 - y).max(0.05));
         let new_crop = CropRect { x, y, w, h };
         if crate::crop::valid_crop(crate::crop::CropEdit::model_rect(new_crop)) {
             let new_frame = session.as_ref().map(|s| {
