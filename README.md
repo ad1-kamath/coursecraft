@@ -6,6 +6,13 @@ An open-source, clean-room alternative to Articulate Storyline 360, written in p
 
 > **Status: early.** You can build a course in the visual editor, from text, shapes, images, audio, video, triggers, variables, layers, states and quizzes, and publish it for SCORM 1.2, SCORM 2004, cmi5, xAPI or LTI 1.3, or export it as an MP4 video. It's tested against local mock servers. It has not yet been certified against commercial LMSs, so try a package in yours before relying on it.
 
+> **Opening on a Mac the first time.** CourseCraft isn't notarized by Apple (that needs a paid developer account), so macOS blocks it the first time. Download CourseCraft only from this repository's [Releases page](https://github.com/ad1-kamath/coursecraft/releases).
+> 1. Drag CourseCraft to Applications and open it once. macOS says it can't check the app: click Done.
+> 2. Open System Settings → Privacy & Security, scroll down to the CourseCraft message and click **Open Anyway**, then confirm.
+>
+> If macOS says the app "is damaged and can't be opened", run this in Terminal, then open it again:
+> `xattr -cr /Applications/CourseCraft.app`
+
 ## Screenshots
 
 <p align="center"><img src="docs/screenshots/tour.gif" alt="A tour of CourseCraft: the editor, themes, interactions, triggers, quizzes, the learner player and publishing" width="900"></p>
@@ -35,7 +42,7 @@ The sample course "Healthy Habits at Work" was built entirely with `coursecraft-
 Download the latest version from the **Releases** page of this repository: a `.dmg` for macOS (Apple Silicon and Intel), a Windows installer (`-setup.exe`) or portable `-portable.zip` (no install, good for trying it out), or an `.AppImage` or `.tar.gz` for Linux (x86-64; built automatically but less tested, so reports are welcome). It's free, with no account and no subscription.
 
 The first time you open it:
-- **macOS** says it can't check the app, because it isn't signed with a paid Apple developer account. Right-click the app and choose Open, or go to System Settings → Privacy & Security → Open Anyway.
+- **macOS** says it can't check the app, because it isn't notarized with a paid Apple developer account. Follow the steps at the top of this page: Open Anyway in System Settings → Privacy & Security first, and the `xattr -cr` command only if macOS says the app is damaged.
 - **Windows** SmartScreen may warn about an unknown publisher. Choose More info → Run anyway.
 - **Linux:** make the `.AppImage` executable (`chmod +x coursecraft-*.AppImage`) and run it, or unpack the `.tar.gz` archive and run `bin/coursecraft` in its folder. Both need GTK 3, which most desktops already have.
 

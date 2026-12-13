@@ -62,7 +62,7 @@ The app checks GitHub Releases for updates at start (optional in Preferences) an
 
 ## What people will see on first launch
 
-- **macOS:** the app is signed ad hoc, not by an Apple developer account, so macOS says it can't check the app. People right-click → Open the first time, or go to System Settings → Privacy & Security → Open Anyway. An Apple Developer account ($99 a year) would let the release workflow sign and notarise it.
+- **macOS:** the app is signed ad hoc, not by an Apple developer account, so macOS says it can't check the app. People open it once, then go to System Settings → Privacy & Security → Open Anyway (right-click → Open no longer gets past the block on macOS 15 and later); `xattr -cr /Applications/CourseCraft.app` is the fallback when macOS calls it damaged. The README's top note and every release's notes (`scripts/release-notes.sh` appends them) give these steps. An Apple Developer account ($99 a year) would let the release workflow sign and notarise it.
 - **Windows:** SmartScreen warns about an unknown publisher. A code-signing certificate removes the warning; until then people choose More info → Run anyway.
 
 Say this in the release notes so people aren't alarmed.

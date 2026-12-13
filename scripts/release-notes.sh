@@ -14,3 +14,13 @@ if [ -z "$notes" ]; then
   exit 1
 fi
 printf '%s\n' "$notes"
+cat <<'MACOS'
+
+**Opening on a Mac the first time**
+
+CourseCraft isn't notarized by Apple, so macOS blocks it the first time. Download it only from this Releases page.
+1. Drag CourseCraft to Applications and open it once. macOS says it can't check the app: click Done.
+2. Open System Settings → Privacy & Security, scroll down to the CourseCraft message and click **Open Anyway**, then confirm.
+
+If macOS says the app "is damaged and can't be opened", run `xattr -cr /Applications/CourseCraft.app` in Terminal, then open it again.
+MACOS
