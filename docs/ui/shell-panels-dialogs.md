@@ -140,7 +140,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 |---|---|---|---|
 | Slide Size | Design › Slide Size | `slide_size_dialog.rs` | ✅ Lock aspect ratio, Current Default Size (Use as default for new courses), and Scale existing content (Scale to fit, Fill, Keep) are built; the preview shows layer objects |
 | Create New Theme Colours | Design › Colours ▾ | `theme_dialog.rs` | 🟡 match the slot list: Light 1, Dark 1, Light 2, Dark 2, Accent 1–6, Hyperlink, Control, Quiz Correct, Quiz Incorrect, Custom 1–2 |
-| Theme | Design › Colours or Fonts | `theme_dialog.rs` | ✅ shared picker for the course theme font: course, recent and installed fonts, plus Add font…; **Reset** asks first |
+| Theme | Design › Themes ↘, Design › Theme Options ↘, status bar pill | `theme_dialog.rs` (`Panel::Theme`) | ✅ dockable Theme panel with colours, player chrome presets, palette, shared font picker (course, recent, installed, Add font…), Theme fonts…, and **Reset** (asks first) |
 | Version History | File › Version History… | `version_history.rs` | ✅ Open as copy; **Delete** asks first, because a deleted version cannot be restored |
 | Saving… | File › Save, Save As, Save as folder | `crates/ui-egui/src/saving_modal.rs`, `apps/coursecraft/src/save_job.rs` | ✅ blocking box with a spinner while the save runs on a worker thread; keys, clicks and drops are ignored; a window close waits for the save; autosave never shows it |
 | Restore autosave | opening a project with a newer autosave | `apps/coursecraft` | ✅ Restore or Discard; Escape or a click outside opens the saved file and keeps the autosave |

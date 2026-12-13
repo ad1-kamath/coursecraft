@@ -62,6 +62,15 @@ pub enum Section {
     A11yObject,
     A11yFocusOrder,
     A11yContrast,
+    SlideBackground,
+    SlideOptions,
+    SlidePlayer,
+    ThemeColors,
+    ThemeFonts,
+    CourseGeneral,
+    CoursePlayer,
+    CourseLabels,
+    CourseQuiz,
 }
 
 impl Section {
@@ -92,6 +101,15 @@ impl Section {
             Section::A11yObject => "Alt text & name",
             Section::A11yFocusOrder => "Focus & tab order",
             Section::A11yContrast => "Contrast check",
+            Section::SlideBackground => "Background",
+            Section::SlideOptions => "Slide options",
+            Section::SlidePlayer => "Player overrides",
+            Section::ThemeColors => "Colours",
+            Section::ThemeFonts => "Fonts",
+            Section::CourseGeneral => "General",
+            Section::CoursePlayer => "Player",
+            Section::CourseLabels => "Text labels",
+            Section::CourseQuiz => "Quiz & tracking",
         }
     }
 
@@ -111,6 +129,14 @@ impl Section {
             Section::A11yObject | Section::A11yFocusOrder | Section::A11yContrast => {
                 Panel::Accessibility
             }
+            Section::SlideBackground | Section::SlideOptions | Section::SlidePlayer => {
+                Panel::SlideProperties
+            }
+            Section::ThemeColors | Section::ThemeFonts => Panel::Theme,
+            Section::CourseGeneral
+            | Section::CoursePlayer
+            | Section::CourseLabels
+            | Section::CourseQuiz => Panel::CoursePlayer,
         }
     }
 }
@@ -140,7 +166,10 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Media
         | Panel::Table
         | Panel::Ai
-        | Panel::Accessibility => Family::Settings,
+        | Panel::Accessibility
+        | Panel::SlideProperties
+        | Panel::Theme
+        | Panel::CoursePlayer => Family::Settings,
     }
 }
 
@@ -169,6 +198,18 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::A11yObject,
             Section::A11yFocusOrder,
             Section::A11yContrast,
+        ],
+        Panel::SlideProperties => &[
+            Section::SlideBackground,
+            Section::SlideOptions,
+            Section::SlidePlayer,
+        ],
+        Panel::Theme => &[Section::ThemeColors, Section::ThemeFonts],
+        Panel::CoursePlayer => &[
+            Section::CourseGeneral,
+            Section::CoursePlayer,
+            Section::CourseLabels,
+            Section::CourseQuiz,
         ],
         Panel::Slides
         | Panel::Canvas
@@ -232,6 +273,9 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::Table
             | Panel::Ai
             | Panel::Accessibility
+            | Panel::SlideProperties
+            | Panel::Theme
+            | Panel::CoursePlayer
     )
 }
 
@@ -296,6 +340,9 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::Table => crate::table_panel::show(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Accessibility => crate::a11y_panel::show(editor, ui),
+        Panel::SlideProperties => crate::properties::show_slide_properties_panel(editor, ui),
+        Panel::Theme => crate::theme_dialog::show_theme_panel(editor, ui),
+        Panel::CoursePlayer => crate::course_settings::show_course_player_panel(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline
@@ -315,11 +362,15 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
 /// With docking off, the settings panels as floating windows with a ×.
 pub fn show_floating(editor: &mut Editor, ctx: &egui::Context) {
     let shown = editor.ui.panels.floating.clone();
+    let screen = ctx.content_rect();
+    let constrain =
+        egui::Rect::from_min_max(egui::pos2(screen.min.x, screen.min.y + 28.0), screen.max);
     for panel in shown {
         let mut open = true;
         egui::Window::new(tl!(panel.label()))
             .id(egui::Id::unique(("settings_panel", panel.label())))
             .open(&mut open)
+            .constrain_to(constrain)
             .default_width(crate::PROPERTIES_PANEL_WIDTH)
             .default_height(480.0)
             .min_width(240.0)

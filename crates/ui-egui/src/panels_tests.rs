@@ -2482,3 +2482,184 @@ fn m91_t3_table_panel_pen_and_style_color_normalize_short_and_padded_hex() {
         other => panic!("expected table, got {other:?}"),
     }
 }
+
+#[test]
+fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    frames(&mut h, 2);
+
+    // 1. Slide Properties: edit Background colour and undo cleanly.
+    let orig_bg = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("slide")
+        .background
+        .clone();
+    panels::open_at(
+        &mut h.editor,
+        Panel::SlideProperties,
+        Some(Section::SlideBackground),
+    );
+    frames(&mut h, 4);
+    let slide_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::SlideProperties)
+        .expect("SlideProperties panel drawn");
+    let bg_header = h
+        .find_text_in("Background", slide_rect)
+        .expect("Background section header");
+    let below_header = egui::Rect::from_min_max(
+        egui::pos2(slide_rect.min.x, bg_header.y + 12.0),
+        slide_rect.max,
+    );
+    let bg_label = h
+        .find_text_in("Background", below_header)
+        .expect("Background row label");
+    h.set_field(egui::pos2(slide_rect.min.x + 170.0, bg_label.y), "#112233");
+    frames(&mut h, 2);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("slide")
+            .background
+            .as_ref()
+            .map(|c| c.0.as_str()),
+        Some("#112233"),
+    );
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    frames(&mut h, 2);
+    assert_eq!(
+        h.editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("slide")
+            .background,
+        orig_bg,
+    );
+
+    // 2. Theme: switch Player chrome preset to Light and undo cleanly.
+    let orig_mode = h.editor.session.course.theme.player.mode;
+    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeColors));
+    frames(&mut h, 4);
+    let theme_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Theme)
+        .expect("Theme panel drawn");
+    let light_pos = h.find_text_in("Light", theme_rect).expect("Light preset");
+    h.click_at(light_pos);
+    frames(&mut h, 2);
+    assert_eq!(
+        h.editor.session.course.theme.player.mode,
+        coursecraft_course::ChromeMode::Light,
+    );
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    frames(&mut h, 2);
+    assert_eq!(h.editor.session.course.theme.player.mode, orig_mode);
+
+    // 3. Course and Player: edit Course title and undo cleanly.
+    let orig_title = h.editor.session.course.title.clone();
+    panels::open_at(
+        &mut h.editor,
+        Panel::CoursePlayer,
+        Some(Section::CourseGeneral),
+    );
+    frames(&mut h, 4);
+    let course_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::CoursePlayer)
+        .expect("CoursePlayer panel drawn");
+    let title_label = h
+        .find_text_in("Course title", course_rect)
+        .expect("Course title label");
+    h.set_field(
+        egui::pos2(course_rect.max.x - 40.0, title_label.y),
+        "Updated Title",
+    );
+    frames(&mut h, 2);
+    assert_eq!(h.editor.session.course.title, "Updated Title");
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    frames(&mut h, 2);
+    assert_eq!(h.editor.session.course.title, orig_title);
+}
+
+#[test]
+fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
+    let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
+        h.editor.ui.dock.enabled = true;
+        h.editor.ui.ribbon.visible = true;
+        h.editor.selection = crate::Selection::new("s-intro");
+        frames(&mut h, 2);
+
+        let checks: [(Panel, Section, &[&str]); 10] = [
+            (
+                Panel::SlideProperties,
+                Section::SlideBackground,
+                &["Background"],
+            ),
+            (
+                Panel::SlideProperties,
+                Section::SlideOptions,
+                &["Slide title", "Duration"],
+            ),
+            (
+                Panel::SlideProperties,
+                Section::SlidePlayer,
+                &["Next unlocks", "Player bar"],
+            ),
+            (Panel::Theme, Section::ThemeColors, &["Accent", "Light"]),
+            (Panel::Theme, Section::ThemeFonts, &["Theme fonts…"]),
+            (
+                Panel::CoursePlayer,
+                Section::CourseGeneral,
+                &["Course title", "Slide size"],
+            ),
+            (Panel::CoursePlayer, Section::CoursePlayer, &["Player bar"]),
+            (Panel::CoursePlayer, Section::CourseLabels, &["Reset All"]),
+            (
+                Panel::CoursePlayer,
+                Section::CourseQuiz,
+                &["Quiz & tracking"],
+            ),
+            (
+                Panel::SlideProperties,
+                Section::SlideBackground,
+                &["Hide background graphics"],
+            ),
+        ];
+
+        for (panel, section, labels) in checks {
+            panels::open_at(&mut h.editor, panel, Some(section));
+            frames(&mut h, 8);
+            let panel_rect = h
+                .editor
+                .ui
+                .dock
+                .rect(panel)
+                .unwrap_or_else(|| panic!("{panel:?} panel drawn at {w}x{h_px}"));
+            for label in labels {
+                let (pos, clip) =
+                    find_text_clipped_in(&mut h, label, panel_rect).unwrap_or_else(|| {
+                        panic!("{label} missing in {panel:?} ({section:?}) at {w}x{h_px}")
+                    });
+                assert!(
+                    panel_rect.contains(pos) && clip.contains(pos),
+                    "{label} at {pos:?} outside {panel:?} {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
+                );
+            }
+        }
+    }
+}

@@ -2166,7 +2166,11 @@ fn render_open_window_menu_item(
             "course.find" => crate::find::open(editor),
             "course.import_outline" => editor.open_outline_dialog(),
             "edit.history" => editor.ui.show_history = true,
-            _ => editor.ui.show_theme_window = true,
+            _ => crate::panels::open_at(
+                editor,
+                crate::dock::Panel::Theme,
+                Some(crate::panels::Section::ThemeColors),
+            ),
         }
         ui.close();
     }
@@ -2515,7 +2519,11 @@ fn render_extra_category_items(
     if category == "Project" {
         ui.separator();
         if ui.button("Theme…").clicked() {
-            editor.ui.show_theme_window = true;
+            crate::panels::open_at(
+                editor,
+                crate::dock::Panel::Theme,
+                Some(crate::panels::Section::ThemeColors),
+            );
             ui.close();
         }
         if ui.button("AI settings…").clicked() {

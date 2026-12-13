@@ -230,7 +230,7 @@ Shown when the Course Map view tab is active.
 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
-| Slide | New Slide | LS | `slide.add` | ✅ (built in `spec.rs`, as is the rest of this tab) |
+| Slide ↘ | New Slide | LS | `slide.add` | ✅ (built in `spec.rs`, as is the rest of this tab; ↘ opens Slide Properties at Slide options) |
 | | Import | LS | `ui:file.import.*` | ✅ ▾ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Slides from Outline… |
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
@@ -246,11 +246,11 @@ Shown when the Course Map view tab is active.
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Setup | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`. In the code: Colours and Fonts open the theme window; Background Styles waits for ribbon wiring (↘ on Timing opens the Transition panel) |
-| Themes | theme gallery | G | `course.set_theme` | ✅ | `ribbon/gallery.rs`: eight built-in themes of our own (accent, background, text), ▾ shows them all, the current one is marked, and hovering a tile previews it live on the slide; Colours and Fonts open the theme window (`theme_dialog.rs`), whose Player chrome section has Dark and Light presets (`player_mode` with a matching bar) |
-| Theme options | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`) |
+| Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Course and Player at General |
+| Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | `ribbon/gallery.rs`: eight built-in themes of our own (accent, background, text), ▾ shows them all, the current one is marked, and hovering a tile previews it live on the slide; ↘ opens the Theme panel |
+| Theme options ↘ | Colours | SS | `theme.set_palette` | ✅ | ▾ palettes, Create New Theme Colours… (`theme.set_palette_color`), main button and ↘ open the Theme panel |
 | | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font}` | ✅ | the main button opens the Create New Theme Fonts window (heading and body fonts) directly; ▾ lists font pairs (heading / body, with live hover preview on the slide) and Create New Theme Fonts… |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`) |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Slide Properties at Background |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in the Slide inspector) |
 | Publish | Preview | LS | | ✅ | |
 

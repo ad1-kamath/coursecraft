@@ -70,10 +70,18 @@ pub enum Panel {
     Ai,
     /// The Accessibility settings panel (context menu Accessibility…, Format › Accessibility ↘).
     Accessibility,
+    /// The Slide Properties settings panel (Design › Background ↘, Slides › Slide ↘).
+    #[serde(rename = "slide_properties")]
+    SlideProperties,
+    /// The Theme settings panel (Design › Themes ↘, Design › Theme Options ↘).
+    Theme,
+    /// The Course and Player settings panel (Design › Setup ↘, Course › Course settings…).
+    #[serde(rename = "course_player")]
+    CoursePlayer,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 23] = [
+    pub const ALL: [Panel; 26] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -97,6 +105,9 @@ impl Panel {
         Panel::Table,
         Panel::Ai,
         Panel::Accessibility,
+        Panel::SlideProperties,
+        Panel::Theme,
+        Panel::CoursePlayer,
     ];
 
     /// The bottom panels, in their tab order.
@@ -142,7 +153,10 @@ impl Panel {
             | Panel::Media
             | Panel::Table
             | Panel::Ai
-            | Panel::Accessibility => None,
+            | Panel::Accessibility
+            | Panel::SlideProperties
+            | Panel::Theme
+            | Panel::CoursePlayer => None,
         }
     }
 
@@ -172,7 +186,10 @@ impl Panel {
             | Panel::Media
             | Panel::Table
             | Panel::Ai
-            | Panel::Accessibility => None,
+            | Panel::Accessibility
+            | Panel::SlideProperties
+            | Panel::Theme
+            | Panel::CoursePlayer => None,
         }
     }
 
@@ -226,6 +243,9 @@ impl Panel {
             Panel::Table => "Table",
             Panel::Ai => "AI",
             Panel::Accessibility => "Accessibility",
+            Panel::SlideProperties => "Slide Properties",
+            Panel::Theme => "Theme",
+            Panel::CoursePlayer => "Course and Player",
         }
     }
 
@@ -259,7 +279,10 @@ impl Panel {
             | Panel::Media
             | Panel::Table
             | Panel::Ai
-            | Panel::Accessibility => Permissions::default(),
+            | Panel::Accessibility
+            | Panel::SlideProperties
+            | Panel::Theme
+            | Panel::CoursePlayer => Permissions::default(),
         }
     }
 
@@ -287,7 +310,10 @@ impl Panel {
             | Panel::Media
             | Panel::Table
             | Panel::Ai
-            | Panel::Accessibility => vec2(260.0, 200.0),
+            | Panel::Accessibility
+            | Panel::SlideProperties
+            | Panel::Theme
+            | Panel::CoursePlayer => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -931,7 +957,10 @@ impl DockContent<Panel> for Content<'_> {
             | Panel::Media
             | Panel::Table
             | Panel::Ai
-            | Panel::Accessibility => {
+            | Panel::Accessibility
+            | Panel::SlideProperties
+            | Panel::Theme
+            | Panel::CoursePlayer => {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {

@@ -202,7 +202,11 @@ fn a6_4_sweep_other_dialogs_reopen_full_size() {
             "{title} 1st open too small: {r1:?}"
         );
 
-        h.press(Key::Escape, Modifiers::NONE);
+        if title == "Theme" {
+            crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
+        } else {
+            h.press(Key::Escape, Modifiers::NONE);
+        }
         h.idle_frame();
 
         let m2 = h.find_text(menu).unwrap();
@@ -249,7 +253,11 @@ fn a6_9_fixed_footer_dialogs_on_short_screen_reopen_unclipped() {
             rep1.findings
         );
 
-        h.press(Key::Escape, Modifiers::NONE);
+        if title == "Theme" {
+            crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
+        } else {
+            h.press(Key::Escape, Modifiers::NONE);
+        }
         h.idle_frame();
 
         let m2 = h.find_text(menu).unwrap_or_else(|| panic!("menu2 {menu}"));
@@ -378,7 +386,7 @@ fn a6_8_alternating_between_two_dialogs_no_bleed() {
     h.idle_frame();
     h.idle_frame();
     assert!(dialog_rect(&mut h, "Theme").height() >= 100.0);
-    h.press(Key::Escape, Modifiers::NONE);
+    crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
     h.idle_frame();
 
     open_insert_interaction(&mut h);

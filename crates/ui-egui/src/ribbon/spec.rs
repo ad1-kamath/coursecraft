@@ -1864,7 +1864,10 @@ const SLIDES: &[Group] = &[
     Group {
         id: "slides.slide",
         label: "Slide",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::SlideProperties,
+            Some(crate::panels::Section::SlideOptions),
+        ))),
         items: &[
             Item {
                 id: "slides.new_slide",
@@ -2214,7 +2217,10 @@ const DESIGN: &[Group] = &[
     Group {
         id: "design.setup",
         label: "Setup",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::CoursePlayer,
+            Some(crate::panels::Section::CourseGeneral),
+        ))),
         items: &[helped(
             item(
                 "design.slide_size",
@@ -2229,7 +2235,10 @@ const DESIGN: &[Group] = &[
     Group {
         id: "design.themes",
         label: "Themes",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Theme,
+            Some(crate::panels::Section::ThemeColors),
+        ))),
         items: &[helped(
             item(
                 "design.themes",
@@ -2244,7 +2253,10 @@ const DESIGN: &[Group] = &[
     Group {
         id: "design.options",
         label: "Theme Options",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Theme,
+            Some(crate::panels::Section::ThemeColors),
+        ))),
         items: &[
             item(
                 "design.colors",
@@ -2267,8 +2279,8 @@ const DESIGN: &[Group] = &[
         id: "design.background",
         label: "Background",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideInspector,
-            None,
+            crate::dock::Panel::SlideProperties,
+            Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[
             item(
@@ -4284,8 +4296,8 @@ const SLIDE_MASTER: &[Group] = &[
         id: "master.background",
         label: "Background",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideInspector,
-            None,
+            crate::dock::Panel::SlideProperties,
+            Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[
             item(

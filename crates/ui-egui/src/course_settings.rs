@@ -874,6 +874,781 @@ fn caption_hex(text: &str) -> Option<String> {
     Some(colour.to_owned())
 }
 
+#[derive(Default)]
+struct CourseSettingsOutcome {
+    update_course: bool,
+    update_player: bool,
+    caption_patch: Option<serde_json::Value>,
+    update_swipe: bool,
+    update_quiz: bool,
+    add_finish: bool,
+    pick_background_audio: bool,
+    remove_background_audio: bool,
+    update_background_volume: bool,
+    update_background_loop: bool,
+    resource_actions: crate::resources_ui::ResourceActions,
+    logo_choice: Option<ImageChoice>,
+    cover_choice: Option<ImageChoice>,
+    update_layout: bool,
+    new_output: Option<coursecraft_codecs::OutputQuality>,
+    reset_all_strings: bool,
+    pending_string_updates: Vec<(String, serde_json::Value)>,
+    export_player: bool,
+    import_player: bool,
+    clear_override: Option<PlayerOverrideField>,
+}
+
+fn course_settings_form(ui: &egui::Ui) -> Form {
+    Form::new(
+        ui,
+        &[
+            crate::tl!("Course title"),
+            crate::tl!("Course ID"),
+            crate::tl!("Language"),
+            crate::tl!("Slide size"),
+            crate::tl!("Course image"),
+            crate::tl!("Logo"),
+            crate::tl!("Menu access"),
+            crate::tl!("Seekbar"),
+            crate::tl!("Next unlocks"),
+            crate::tl!("Caption font"),
+            crate::tl!("Caption size"),
+            crate::tl!("Text colour"),
+            crate::tl!("Box colour"),
+            crate::tl!("Box opacity"),
+            crate::tl!("Position"),
+            crate::tl!("Passing score"),
+            crate::tl!("Volume"),
+            crate::tl!(crate::tl!("Preset")),
+            crate::tl!(crate::tl!("Pictures")),
+            crate::tl!(crate::tl!("Video")),
+            crate::tl!(crate::tl!("Audio")),
+        ],
+    )
+}
+
+/// Render the dockable Course and Player settings panel (`Panel::CoursePlayer`).
+pub(crate) fn show_course_player_panel(editor: &mut crate::Editor, ui: &mut egui::Ui) {
+    editor
+        .ui
+        .course_settings
+        .sync(&editor.session.course, editor.session.revision);
+
+    let mut outcome = CourseSettingsOutcome::default();
+    let needs_result = !editor.session.course.reports_result();
+    let bool_names = bool_variable_names(&editor.session.course);
+
+    let avail_w = ui.available_width();
+    let inner_w = (avail_w - 2.0 * coursecraft_render::PANEL_MARGIN).max(40.0);
+    egui::ScrollArea::vertical()
+        .id_salt("course_player_panel_scroll")
+        .max_width(avail_w)
+        .max_height(ui.available_height())
+        .animated(false)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_space(coursecraft_render::PANEL_MARGIN);
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(
+                    coursecraft_render::PANEL_MARGIN as i8,
+                    0,
+                ))
+                .show(ui, |ui| {
+                    ui.set_max_width(inner_w);
+                    ui.spacing_mut().text_edit_width = ui
+                        .spacing()
+                        .text_edit_width
+                        .min((inner_w - crate::properties::LABEL_COL_WIDTH - 16.0).max(40.0));
+                    let form = course_settings_form(ui);
+
+                    let mut state = std::mem::take(&mut editor.ui.panels);
+                    crate::panels::section_header(
+                        &mut state,
+                        ui,
+                        crate::panels::Section::CourseGeneral,
+                    );
+                    editor.ui.panels = state;
+                    show_general_tab(editor, ui, &form, &mut outcome);
+
+                    ui.add_space(8.0);
+                    ui.separator();
+                    let mut state = std::mem::take(&mut editor.ui.panels);
+                    crate::panels::section_header(
+                        &mut state,
+                        ui,
+                        crate::panels::Section::CoursePlayer,
+                    );
+                    editor.ui.panels = state;
+                    show_layout_tab(editor, ui, &mut outcome);
+                    ui.add_space(8.0);
+                    ui.separator();
+                    show_player_tab(editor, ui, &form, &bool_names, &mut outcome);
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.heading(crate::tl!("Resources"));
+                    show_resources_tab(editor, ui, &mut outcome);
+
+                    ui.add_space(8.0);
+                    ui.separator();
+                    let mut state = std::mem::take(&mut editor.ui.panels);
+                    crate::panels::section_header(
+                        &mut state,
+                        ui,
+                        crate::panels::Section::CourseLabels,
+                    );
+                    editor.ui.panels = state;
+                    let (reset_all, updates) = show_labels_tab(
+                        ui,
+                        &editor.session.course,
+                        &mut editor.ui.course_settings,
+                        0.0,
+                    );
+                    if reset_all {
+                        outcome.reset_all_strings = true;
+                    }
+                    outcome.pending_string_updates.extend(updates);
+
+                    ui.add_space(8.0);
+                    ui.separator();
+                    let mut state = std::mem::take(&mut editor.ui.panels);
+                    crate::panels::section_header(
+                        &mut state,
+                        ui,
+                        crate::panels::Section::CourseQuiz,
+                    );
+                    editor.ui.panels = state;
+                    show_quiz_tab(editor, ui, &form, &mut outcome);
+                    ui.add_space(8.0);
+                    ui.separator();
+                    show_tracking_tab(editor, ui, needs_result, &mut outcome);
+                });
+            ui.add_space(coursecraft_render::PANEL_MARGIN);
+        });
+
+    apply_course_settings_outcome(editor, outcome);
+}
+
+fn show_general_tab(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    form: &Form,
+    outcome: &mut CourseSettingsOutcome,
+) {
+    form.row(ui, crate::tl!("Course title"), |ui, width| {
+        let tr =
+            ui.add(TextEdit::singleline(&mut editor.ui.course_settings.title).desired_width(width));
+        let enter = tr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (tr.lost_focus() || enter)
+            && editor.ui.course_settings.title != editor.session.course.title
+        {
+            outcome.update_course = true;
+        }
+    });
+
+    form.row(ui, crate::tl!("Course ID"), |ui, width| {
+        let ir =
+            ui.add(TextEdit::singleline(&mut editor.ui.course_settings.id).desired_width(width));
+        let enter = ir.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (ir.lost_focus() || enter) && editor.ui.course_settings.id != editor.session.course.id {
+            outcome.update_course = true;
+        }
+    });
+
+    let mut language_valid = true;
+    form.row(ui, crate::tl!("Language"), |ui, width| {
+        let lr = ui.add(
+            TextEdit::singleline(&mut editor.ui.course_settings.language).desired_width(width),
+        );
+        let enter = lr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let tag = editor.ui.course_settings.language.trim();
+        language_valid = tag.is_empty() || coursecraft_course::is_language_tag_valid(tag);
+        if (lr.lost_focus() || enter)
+            && language_valid
+            && Some(tag) != editor.session.course.language.as_deref()
+        {
+            outcome.update_course = true;
+        }
+    });
+    // The note, or the error that replaces it, lines up with the fields.
+    ui.horizontal(|ui| {
+        ui.add_space(form.label_width() + Form::LABEL_GAP);
+        let p = coursecraft_render::palette(ui.ctx());
+        if language_valid {
+            ui.label(
+                egui::RichText::new(crate::tl!(
+                    "Used by screen readers. For example en, fr or pt-BR."
+                ))
+                .color(p.text_secondary)
+                .size(coursecraft_render::SIZE_SMALL),
+            );
+        } else {
+            ui.colored_label(p.danger, "Use a tag such as en, fr or pt-BR.");
+        }
+    });
+
+    form.row(ui, crate::tl!("Slide size"), |ui, _width| {
+        let size = editor.session.course.slide_size;
+        let ratio = crate::slide_size_dialog::format_aspect_ratio(size.w, size.h);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("{} × {} px ({ratio})", size.w, size.h));
+            if ui.button(crate::tl!("Change…")).clicked() {
+                editor.open_slide_size_dialog();
+            }
+        });
+    });
+
+    if let Some(choice) = image_picker(
+        ui,
+        form,
+        crate::tl!("Course image"),
+        "course_player_cover",
+        editor.ui.course_settings.cover.as_deref(),
+        &editor.media,
+    ) {
+        outcome.cover_choice = Some(choice);
+    }
+    hint(
+        ui,
+        form,
+        crate::tl!("Shown behind the Play button before the published course starts."),
+    );
+
+    ui.add_space(8.0);
+    ui.separator();
+    ui.heading(crate::tl!("Background audio"));
+    if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(src);
+            if crate::quiet_button(ui, "Replace…", crate::QuietTone::Secondary, true).clicked() {
+                outcome.pick_background_audio = true;
+            }
+            if crate::quiet_button(ui, "Remove", crate::QuietTone::Danger, true).clicked() {
+                outcome.remove_background_audio = true;
+            }
+        });
+        form.row(ui, crate::tl!("Volume"), |ui, rem_w| {
+            let response = ui.add_sized(
+                [rem_w, coursecraft_render::CONTROL_COMPACT],
+                egui::Slider::new(
+                    &mut editor.ui.course_settings.background_volume,
+                    0.0..=100.0,
+                )
+                .suffix("%")
+                .max_decimals(0),
+            );
+            editor.ui.course_settings.background_volume_rect = Some(response.rect);
+            let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if response.drag_stopped() || response.lost_focus() || enter {
+                let new_volume =
+                    (editor.ui.course_settings.background_volume / 100.0).clamp(0.0, 1.0);
+                if editor
+                    .session
+                    .course
+                    .background_audio
+                    .as_ref()
+                    .is_some_and(|audio| (audio.volume - new_volume).abs() > 0.001)
+                {
+                    outcome.update_background_volume = true;
+                }
+            }
+        });
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.background_loop,
+                crate::tl!("Loop"),
+            )
+            .changed()
+        {
+            outcome.update_background_loop = true;
+        }
+    } else {
+        if crate::quiet_primary_button(ui, "Choose…").clicked() {
+            outcome.pick_background_audio = true;
+        }
+        ui.label(
+            egui::RichText::new(crate::tl!("Plays under every slide."))
+                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
+                .size(coursecraft_render::SIZE_SMALL),
+        );
+    }
+
+    ui.add_space(8.0);
+    ui.separator();
+    outcome.new_output = output::output_quality_section(ui, form, editor);
+}
+
+fn show_layout_tab(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    outcome: &mut CourseSettingsOutcome,
+) {
+    if let Some(layout) = layout_picker(ui, editor.ui.course_settings.layout) {
+        editor.ui.course_settings.layout = layout;
+        outcome.update_layout = true;
+    }
+    if editor.ui.course_settings.layout == PlayerLayout::Sidebar
+        && (!editor.ui.course_settings.show_bar || !editor.ui.course_settings.show_menu)
+    {
+        ui.add_space(coursecraft_render::SPACE_SM);
+        ui.colored_label(
+            coursecraft_render::palette(ui.ctx()).warning,
+            crate::tl!(
+                "The menu column needs the player bar and the slide menu: turn them on in Player settings."
+            ),
+        );
+    }
+}
+
+fn show_player_tab(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    form: &Form,
+    bool_names: &[String],
+    outcome: &mut CourseSettingsOutcome,
+) {
+    if ui
+        .checkbox(
+            &mut editor.ui.course_settings.show_bar,
+            crate::tl!("Player bar"),
+        )
+        .changed()
+    {
+        outcome.update_player = true;
+    }
+    outcome.clear_override = outcome.clear_override.or(slide_override_note(
+        ui,
+        &editor.session.course,
+        PlayerOverrideField::ShowBar,
+        None,
+    ));
+    const BAR_OFF_TOOLTIP: &str = "Turn the player bar on to use this";
+    ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.show_nav,
+                "Show navigation (Previous / Next buttons)",
+            )
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        outcome.clear_override = outcome.clear_override.or(slide_override_note(
+            ui,
+            &editor.session.course,
+            PlayerOverrideField::ShowNav,
+            None,
+        ));
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.swipe_to_navigate,
+                crate::tl!("Swipe to navigate"),
+            )
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .on_hover_text(crate::tl!(
+                "Learners can swipe left for Next and right for Previous. A swipe still needs the navigation buttons and the Next rule, and slides can turn one direction off."
+            ))
+            .changed()
+        {
+            outcome.update_player = true;
+            outcome.update_swipe = true;
+        }
+        outcome.clear_override = outcome.clear_override.or(slide_override_note(
+            ui,
+            &editor.session.course,
+            PlayerOverrideField::SwipePrev,
+            Some("Swipe Previous"),
+        ));
+        outcome.clear_override = outcome.clear_override.or(slide_override_note(
+            ui,
+            &editor.session.course,
+            PlayerOverrideField::SwipeNext,
+            Some("Swipe Next"),
+        ));
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.show_menu,
+                "Show slide menu (outline)",
+            )
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        outcome.clear_override = outcome.clear_override.or(slide_override_note(
+            ui,
+            &editor.session.course,
+            PlayerOverrideField::ShowMenu,
+            None,
+        ));
+        if ui
+            .checkbox(&mut editor.ui.course_settings.show_seekbar, "Show seekbar")
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        outcome.clear_override = outcome.clear_override.or(slide_override_note(
+            ui,
+            &editor.session.course,
+            PlayerOverrideField::ShowSeekbar,
+            None,
+        ));
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.show_speed,
+                "Show playback speed",
+            )
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.show_fullscreen,
+                "Show full screen",
+            )
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        if ui
+            .checkbox(
+                &mut editor.ui.course_settings.show_transcript,
+                "Show notes as transcript",
+            )
+            .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+            .changed()
+        {
+            outcome.update_player = true;
+        }
+        ui.horizontal_wrapped(|ui| {
+            let cs = &mut editor.ui.course.course_settings;
+            for (flag, label) in [
+                (&mut cs.show_title, "Title"),
+                (&mut cs.show_volume, "Volume"),
+                (&mut cs.show_captions, "Captions"),
+            ] {
+                if ui
+                    .checkbox(flag, label)
+                    .on_disabled_hover_text(BAR_OFF_TOOLTIP)
+                    .changed()
+                {
+                    outcome.update_player = true;
+                }
+            }
+        });
+        if let Some(choice) = image_picker(
+            ui,
+            form,
+            crate::tl!("Logo"),
+            "course_player_logo",
+            editor.ui.course_settings.logo.as_deref(),
+            &editor.media,
+        ) {
+            outcome.logo_choice = Some(choice);
+        }
+    });
+    form.row(ui, crate::tl!("Menu access"), |ui, _| {
+        let mut mode = editor.ui.course_settings.navigation;
+        crate::widgets::styled_combo(
+            ui,
+            "course_navigation_mode",
+            crate::widgets::COMBO_MIN_WIDTH,
+        )
+        .selected_text(nav_mode_label(mode))
+        .show_ui(ui, |ui| {
+            for choice in [NavMode::Free, NavMode::Restricted, NavMode::Locked] {
+                ui.selectable_value(&mut mode, choice, nav_mode_label(choice));
+            }
+        })
+        .response
+        .on_hover_text(crate::tl!(
+            "Which slides the learner can open from the slide menu. Next is set by \"Next unlocks\"."
+        ));
+        if mode != editor.ui.course_settings.navigation {
+            editor.ui.course_settings.navigation = mode;
+            outcome.update_player = true;
+        }
+    });
+    form.row(ui, crate::tl!("Seekbar"), |ui, _| {
+        let mut mode = editor.ui.course_settings.seekbar;
+        let seekbar_enabled =
+            editor.ui.course_settings.show_bar && editor.ui.course_settings.show_seekbar;
+        let disabled_tip = if !editor.ui.course_settings.show_bar {
+            BAR_OFF_TOOLTIP
+        } else {
+            "Turn \"Show seekbar\" on to use this"
+        };
+        ui.add_enabled_ui(seekbar_enabled, |ui| {
+            crate::widgets::styled_combo(
+                ui,
+                "course_seekbar_behaviour",
+                crate::widgets::COMBO_MIN_WIDTH,
+            )
+            .selected_text(seekbar_label(mode))
+            .show_ui(ui, |ui| {
+                for choice in [
+                    SeekbarBehaviour::Free,
+                    SeekbarBehaviour::Locked,
+                    SeekbarBehaviour::UntilTimelineEnds,
+                ] {
+                    ui.selectable_value(&mut mode, choice, seekbar_label(choice))
+                        .on_hover_text(seekbar_hint(choice));
+                }
+            })
+            .response
+            .on_hover_text(seekbar_hint(mode))
+            .on_disabled_hover_text(disabled_tip);
+        });
+        if mode != editor.ui.course_settings.seekbar {
+            editor.ui.course_settings.seekbar = mode;
+            outcome.update_player = true;
+        }
+    });
+    form.row(ui, crate::tl!("Next unlocks"), |ui, _| {
+        let current = editor.ui.course_settings.next_requires.clone();
+        if let Some(Some(rule)) = next_rule_editor(
+            ui,
+            "course_next_requires",
+            Some(&current),
+            false,
+            false,
+            bool_names,
+        ) {
+            editor.ui.course_settings.next_requires = rule;
+            outcome.update_player = true;
+        }
+    });
+    outcome.clear_override = outcome.clear_override.or(slide_override_note(
+        ui,
+        &editor.session.course,
+        PlayerOverrideField::NextRequires,
+        None,
+    ));
+    ui.add_space(8.0);
+    ui.separator();
+    ui.heading(crate::tl!("Captions"));
+    ui.label(crate::tl!(
+        "How captions look by default. Learners can still make them larger from the Aa button in the player."
+    ));
+    outcome.caption_patch = show_caption_style_rows(ui, form, editor);
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(crate::tl!("Save Player…")).clicked() {
+            outcome.export_player = true;
+        }
+        if ui.button(crate::tl!("Import Player…")).clicked() {
+            outcome.import_player = true;
+        }
+    });
+}
+
+fn show_quiz_tab(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    form: &Form,
+    outcome: &mut CourseSettingsOutcome,
+) {
+    if ui
+        .checkbox(
+            &mut editor.ui.course_settings.quiz_enabled,
+            "Enable quiz grading and passing percentage",
+        )
+        .changed()
+    {
+        outcome.update_quiz = true;
+    }
+
+    if editor.ui.course_settings.quiz_enabled {
+        form.row(ui, crate::tl!("Passing score"), |ui, _| {
+            let pr = ui.add(
+                DragValue::new(&mut editor.ui.course_settings.passing_percent)
+                    .speed(1.0)
+                    .range(0..=100)
+                    .suffix("%"),
+            );
+            let enter = pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (pr.drag_stopped() || pr.lost_focus() || enter)
+                && Some(editor.ui.course_settings.passing_percent)
+                    != editor.session.course.quiz.map(|q| q.passing_percent)
+            {
+                outcome.update_quiz = true;
+            }
+        });
+    }
+}
+
+fn show_tracking_tab(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    needs_result: bool,
+    outcome: &mut CourseSettingsOutcome,
+) {
+    if needs_result {
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(
+                coursecraft_render::palette(ui.ctx()).warning,
+                crate::tl!(
+                    "This course never reports a result to the LMS: add a Finish button on the last slide"
+                ),
+            );
+            if crate::quiet_primary_button(ui, "Add Finish button").clicked() {
+                outcome.add_finish = true;
+            }
+        });
+        ui.add_space(8.0);
+    }
+    crate::tracking_ui::show_tracking_controls(editor, ui, true, "course_settings_tracking");
+}
+
+fn show_resources_tab(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    outcome: &mut CourseSettingsOutcome,
+) {
+    let open_resources = std::mem::take(&mut editor.ui.course_settings.open_resources);
+    outcome.resource_actions = editor.ui.course_settings.resources.show(ui, open_resources);
+}
+
+fn apply_course_settings_outcome(editor: &mut crate::Editor, outcome: CourseSettingsOutcome) {
+    if outcome.update_course {
+        let tag = editor.ui.course_settings.language.trim().to_owned();
+        let language = if tag.is_empty() {
+            serde_json::Value::Null
+        } else if coursecraft_course::is_language_tag_valid(&tag) {
+            serde_json::Value::String(tag)
+        } else {
+            // Leave an invalid draft alone; the field shows the error.
+            editor
+                .session
+                .course
+                .language
+                .clone()
+                .map_or(serde_json::Value::Null, serde_json::Value::String)
+        };
+        editor.run(
+            "course.update",
+            serde_json::json!({
+                "title": editor.ui.course_settings.title.trim(),
+                "id": editor.ui.course_settings.id.trim(),
+                "language": language,
+            }),
+        );
+    }
+    if outcome.update_player {
+        editor.run(
+            "course.set_player",
+            course_player_params(&editor.ui.course_settings, outcome.update_swipe),
+        );
+    }
+    run_caption_patch(editor, outcome.caption_patch);
+    if outcome.update_quiz {
+        if editor.ui.course_settings.quiz_enabled {
+            editor.run(
+                "course.set_quiz",
+                serde_json::json!({
+                    "passing_percent": editor.ui.course_settings.passing_percent,
+                }),
+            );
+        } else {
+            editor.run(
+                "course.set_quiz",
+                serde_json::json!({
+                    "passing_percent": serde_json::Value::Null,
+                }),
+            );
+        }
+    }
+
+    if outcome.pick_background_audio {
+        editor.request(crate::EditorRequest::PickBackgroundAudio);
+    }
+    if outcome.remove_background_audio {
+        editor.run(
+            "course.set_background_audio",
+            serde_json::json!({ "src": null }),
+        );
+    }
+    if outcome.update_background_volume {
+        let volume = (editor.ui.course_settings.background_volume / 100.0).clamp(0.0, 1.0);
+        editor.run(
+            "course.set_background_audio",
+            serde_json::json!({ "volume": volume }),
+        );
+    }
+    if outcome.update_background_loop {
+        editor.run(
+            "course.set_background_audio",
+            serde_json::json!({ "loop": editor.ui.course_settings.background_loop }),
+        );
+    }
+
+    if let Some(field) = outcome.clear_override {
+        editor.run(
+            "course.clear_slide_player_overrides",
+            serde_json::json!({ "field": field.key() }),
+        );
+    }
+    for (target, choice) in [
+        (crate::PlayerImage::Logo, outcome.logo_choice),
+        (crate::PlayerImage::Cover, outcome.cover_choice),
+    ] {
+        let key = target.key();
+        match choice {
+            Some(ImageChoice::Set(src)) => {
+                editor.run("course.set_player", serde_json::json!({ key: src }));
+            }
+            Some(ImageChoice::Clear) => {
+                editor.run("course.set_player", serde_json::json!({ key: null }));
+            }
+            Some(ImageChoice::Add) => {
+                editor.request(crate::EditorRequest::PickPlayerImage { target });
+            }
+            None => {}
+        }
+    }
+    if outcome.update_layout {
+        editor.run(
+            "course.set_player",
+            serde_json::json!({ "layout": editor.ui.course_settings.layout }),
+        );
+    }
+    if let Some(q) = outcome.new_output {
+        let current = editor.session.course.editor.last_publish.as_ref();
+        let same = current.is_some_and(|p| p.output == Some(q));
+        if !same && let Ok(value) = serde_json::to_value(q) {
+            editor.run(
+                "course.set_publish_settings",
+                serde_json::json!({ "output": value }),
+            );
+        }
+    }
+    for (id, params) in outcome.resource_actions.runs {
+        editor.run(id, params);
+    }
+    if let Some(resource) = outcome.resource_actions.pick_file {
+        editor.request(crate::EditorRequest::PickResourceFile { resource });
+    }
+
+    if outcome.add_finish {
+        editor.run("course.add_finish_button", serde_json::json!({}));
+    }
+    if outcome.export_player {
+        export_player_preset(editor);
+    }
+    if outcome.import_player {
+        editor.request(crate::EditorRequest::ImportPlayerSettings);
+    }
+    apply_string_updates(
+        editor,
+        outcome.reset_all_strings,
+        outcome.pending_string_updates,
+    );
+}
+
 /// Render the Course Settings modal window dialog.
 pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.show_course_settings_window {
@@ -887,29 +1662,10 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
 
     let mut open = true;
     let mut close = false;
-    let mut update_course = false;
-    let mut update_player = false;
-    let mut caption_patch: Option<serde_json::Value> = None;
-    let mut update_swipe = false;
-    let mut update_quiz = false;
-    let mut add_finish = false;
-    let mut pick_background_audio = false;
-    let mut remove_background_audio = false;
-    let mut update_background_volume = false;
-    let mut update_background_loop = false;
-    let mut resource_actions = crate::resources_ui::ResourceActions::default();
-    let mut logo_choice: Option<ImageChoice> = None;
-    let mut cover_choice: Option<ImageChoice> = None;
-    let mut update_layout = false;
-    let mut new_output: Option<coursecraft_codecs::OutputQuality> = None;
-    let mut reset_all_strings = false;
-    let mut pending_string_updates: Vec<(String, serde_json::Value)> = Vec::new();
-    let mut export_player = false;
-    let mut import_player = false;
+    let mut outcome = CourseSettingsOutcome::default();
     if editor.ui.course_settings.open_resources {
         editor.ui.course_settings.tab = CourseSettingsTab::Resources;
     }
-    let mut clear_override: Option<PlayerOverrideField> = None;
 
     let needs_result = !editor.session.course.reports_result();
     let bool_names = bool_variable_names(&editor.session.course);
@@ -936,525 +1692,35 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         72.0,
                     );
                     if reset_all {
-                        reset_all_strings = true;
+                        outcome.reset_all_strings = true;
                     }
-                    pending_string_updates.extend(updates);
+                    outcome.pending_string_updates.extend(updates);
                 });
             } else {
                 dialog.body(|ui| {
-                // One label column for the whole dialog, so every field starts at the same x.
-                let form = Form::new(
-                    ui,
-                    &[
-                        crate::tl!("Course title"),
-                        crate::tl!("Course ID"),
-                        crate::tl!("Language"),
-                        crate::tl!("Slide size"),
-                        crate::tl!("Course image"),
-                        crate::tl!("Logo"),
-                        crate::tl!("Menu access"),
-                        crate::tl!("Seekbar"),
-                        crate::tl!("Next unlocks"),
-                        crate::tl!("Caption font"),
-                        crate::tl!("Caption size"),
-                        crate::tl!("Text colour"),
-                        crate::tl!("Box colour"),
-                        crate::tl!("Box opacity"),
-                        crate::tl!("Position"),
-                        crate::tl!("Passing score"),
-                        crate::tl!("Volume"),
-                        crate::tl!(crate::tl!("Preset")),
-                        crate::tl!(crate::tl!("Pictures")),
-                        crate::tl!(crate::tl!("Video")),
-                        crate::tl!(crate::tl!("Audio")),
-                    ],
-                );
-                match editor.ui.course_settings.tab {
-                    CourseSettingsTab::General => {
-                        form.row(ui, crate::tl!("Course title"), |ui, width| {
-                            let tr = ui.add(
-                                TextEdit::singleline(&mut editor.ui.course_settings.title)
-                                    .desired_width(width),
-                            );
-                            let enter =
-                                tr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if (tr.lost_focus() || enter)
-                                && editor.ui.course_settings.title != editor.session.course.title
-                            {
-                                update_course = true;
-                            }
-                        });
-
-                        form.row(ui, crate::tl!("Course ID"), |ui, width| {
-                            let ir = ui.add(
-                                TextEdit::singleline(&mut editor.ui.course_settings.id)
-                                    .desired_width(width),
-                            );
-                            let enter =
-                                ir.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if (ir.lost_focus() || enter)
-                                && editor.ui.course_settings.id != editor.session.course.id
-                            {
-                                update_course = true;
-                            }
-                        });
-
-                        let mut language_valid = true;
-                        form.row(ui, crate::tl!("Language"), |ui, width| {
-                            let lr = ui.add(
-                                TextEdit::singleline(&mut editor.ui.course_settings.language)
-                                    .desired_width(width),
-                            );
-                            let enter =
-                                lr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            let tag = editor.ui.course_settings.language.trim();
-                            language_valid =
-                                tag.is_empty() || coursecraft_course::is_language_tag_valid(tag);
-                            if (lr.lost_focus() || enter)
-                                && language_valid
-                                && Some(tag) != editor.session.course.language.as_deref()
-                            {
-                                update_course = true;
-                            }
-                        });
-                        // The note, or the error that replaces it, lines up with the fields.
-                        ui.horizontal(|ui| {
-                            ui.add_space(form.label_width() + Form::LABEL_GAP);
-                            let p = coursecraft_render::palette(ui.ctx());
-                            if language_valid {
-                                ui.label(
-                                    egui::RichText::new(
-                                        crate::tl!("Used by screen readers. For example en, fr or pt-BR."),
-                                    )
-                                    .color(p.text_secondary)
-                                    .size(coursecraft_render::SIZE_SMALL),
-                                );
-                            } else {
-                                ui.colored_label(p.danger, "Use a tag such as en, fr or pt-BR.");
-                            }
-                        });
-
-                        form.row(ui, crate::tl!("Slide size"), |ui, _width| {
-                            let size = editor.session.course.slide_size;
-                            let ratio =
-                                crate::slide_size_dialog::format_aspect_ratio(size.w, size.h);
-                            ui.horizontal(|ui| {
-                                ui.label(format!("{} × {} px ({ratio})", size.w, size.h));
-                                if ui.button(crate::tl!("Change…")).clicked() {
-                                    editor.open_slide_size_dialog();
-                                }
-                            });
-                        });
-
-                        if let Some(choice) = image_picker(
-                            ui,
-                            &form,
-                            crate::tl!("Course image"),
-                            "course_player_cover",
-                            editor.ui.course_settings.cover.as_deref(),
-                            &editor.media,
-                        ) {
-                            cover_choice = Some(choice);
+                    // One label column for the whole dialog, so every field starts at the same x.
+                    let form = course_settings_form(ui);
+                    match editor.ui.course_settings.tab {
+                        CourseSettingsTab::General => {
+                            show_general_tab(editor, ui, &form, &mut outcome);
                         }
-                        hint(
-                            ui,
-                            &form,
-                            crate::tl!(
-                                "Shown behind the Play button before the published course starts."
-                            ),
-                        );
-
-                        ui.add_space(8.0);
-                        ui.separator();
-                        ui.heading(crate::tl!("Background audio"));
-                        if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
-                            ui.horizontal(|ui| {
-                                ui.label(src);
-                                if crate::quiet_button(
-                                    ui,
-                                    "Replace…",
-                                    crate::QuietTone::Secondary,
-                                    true,
-                                )
-                                .clicked()
-                                {
-                                    pick_background_audio = true;
-                                }
-                                if crate::quiet_button(ui, "Remove", crate::QuietTone::Danger, true)
-                                    .clicked()
-                                {
-                                    remove_background_audio = true;
-                                }
-                            });
-                            form.row(ui, crate::tl!("Volume"), |ui, rem_w| {
-                                let response = ui.add_sized(
-                                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                                    egui::Slider::new(
-                                        &mut editor.ui.course_settings.background_volume,
-                                        0.0..=100.0,
-                                    )
-                                    .suffix("%")
-                                    .max_decimals(0),
-                                );
-                                editor.ui.course_settings.background_volume_rect =
-                                    Some(response.rect);
-                                let enter = response.has_focus()
-                                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                if response.drag_stopped() || response.lost_focus() || enter {
-                                    let new_volume =
-                                        (editor.ui.course_settings.background_volume / 100.0)
-                                            .clamp(0.0, 1.0);
-                                    if editor.session.course.background_audio.as_ref().is_some_and(
-                                        |audio| (audio.volume - new_volume).abs() > 0.001,
-                                    ) {
-                                        update_background_volume = true;
-                                    }
-                                }
-                            });
-                            if ui
-                                .checkbox(&mut editor.ui.course_settings.background_loop, crate::tl!("Loop"))
-                                .changed()
-                            {
-                                update_background_loop = true;
-                            }
-                        } else {
-                            if crate::quiet_primary_button(ui, "Choose…").clicked() {
-                                pick_background_audio = true;
-                            }
-                            ui.label(
-                                egui::RichText::new(crate::tl!("Plays under every slide."))
-                                    .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                                    .size(coursecraft_render::SIZE_SMALL),
-                            );
+                        CourseSettingsTab::Layout => {
+                            show_layout_tab(editor, ui, &mut outcome);
                         }
-
-                        ui.add_space(8.0);
-                        ui.separator();
-                        new_output = output::output_quality_section(ui, &form, editor);
-                    }
-                    CourseSettingsTab::Layout => {
-                        if let Some(layout) = layout_picker(ui, editor.ui.course_settings.layout) {
-                            editor.ui.course_settings.layout = layout;
-                            update_layout = true;
+                        CourseSettingsTab::Player => {
+                            show_player_tab(editor, ui, &form, &bool_names, &mut outcome);
                         }
-                        if editor.ui.course_settings.layout == PlayerLayout::Sidebar
-                            && (!editor.ui.course_settings.show_bar
-                                || !editor.ui.course_settings.show_menu)
-                        {
-                            ui.add_space(coursecraft_render::SPACE_SM);
-                            ui.colored_label(
-                                coursecraft_render::palette(ui.ctx()).warning,
-                                crate::tl!(
-                                    "The menu column needs the player bar and the slide menu: turn them on in Player settings."
-                                ),
-                            );
+                        CourseSettingsTab::Labels => {}
+                        CourseSettingsTab::Quiz => {
+                            show_quiz_tab(editor, ui, &form, &mut outcome);
+                        }
+                        CourseSettingsTab::Tracking => {
+                            show_tracking_tab(editor, ui, needs_result, &mut outcome);
+                        }
+                        CourseSettingsTab::Resources => {
+                            show_resources_tab(editor, ui, &mut outcome);
                         }
                     }
-                    CourseSettingsTab::Player => {
-                        if ui
-                            .checkbox(&mut editor.ui.course_settings.show_bar, crate::tl!("Player bar"))
-                            .changed()
-                        {
-                            update_player = true;
-                        }
-                        clear_override = clear_override.or(slide_override_note(
-                            ui,
-                            &editor.session.course,
-                            PlayerOverrideField::ShowBar,
-                            None,
-                        ));
-                        const BAR_OFF_TOOLTIP: &str = "Turn the player bar on to use this";
-                        ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.show_nav,
-                                    "Show navigation (Previous / Next buttons)",
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .changed()
-                            {
-                                update_player = true;
-                            }
-                            clear_override = clear_override.or(slide_override_note(
-                                ui,
-                                &editor.session.course,
-                                PlayerOverrideField::ShowNav,
-                                None,
-                            ));
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.swipe_to_navigate,
-                                    crate::tl!("Swipe to navigate"),
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .on_hover_text(crate::tl!(
-                                    "Learners can swipe left for Next and right for Previous. A swipe still needs the navigation buttons and the Next rule, and slides can turn one direction off."
-                                ))
-                                .changed()
-                            {
-                                update_player = true;
-                                update_swipe = true;
-                            }
-                            clear_override = clear_override.or(slide_override_note(
-                                ui,
-                                &editor.session.course,
-                                PlayerOverrideField::SwipePrev,
-                                Some("Swipe Previous"),
-                            ));
-                            clear_override = clear_override.or(slide_override_note(
-                                ui,
-                                &editor.session.course,
-                                PlayerOverrideField::SwipeNext,
-                                Some("Swipe Next"),
-                            ));
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.show_menu,
-                                    "Show slide menu (outline)",
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .changed()
-                            {
-                                update_player = true;
-                            }
-                            clear_override = clear_override.or(slide_override_note(
-                                ui,
-                                &editor.session.course,
-                                PlayerOverrideField::ShowMenu,
-                                None,
-                            ));
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.show_seekbar,
-                                    "Show seekbar",
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .changed()
-                            {
-                                update_player = true;
-                            }
-                            clear_override = clear_override.or(slide_override_note(
-                                ui,
-                                &editor.session.course,
-                                PlayerOverrideField::ShowSeekbar,
-                                None,
-                            ));
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.show_speed,
-                                    "Show playback speed",
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .changed()
-                            {
-                                update_player = true;
-                            }
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.show_fullscreen,
-                                    "Show full screen",
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .changed()
-                            {
-                                update_player = true;
-                            }
-                            if ui
-                                .checkbox(
-                                    &mut editor.ui.course_settings.show_transcript,
-                                    "Show notes as transcript",
-                                )
-                                .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                .changed()
-                            {
-                                update_player = true;
-                            }
-                            ui.horizontal(|ui| {
-                                let cs = &mut editor.ui.course.course_settings;
-                                for (flag, label) in [
-                                    (&mut cs.show_title, "Title"),
-                                    (&mut cs.show_volume, "Volume"),
-                                    (&mut cs.show_captions, "Captions"),
-                                ] {
-                                    if ui
-                                        .checkbox(flag, label)
-                                        .on_disabled_hover_text(BAR_OFF_TOOLTIP)
-                                        .changed()
-                                    {
-                                        update_player = true;
-                                    }
-                                }
-                            });
-                            if let Some(choice) = image_picker(
-                                ui,
-                                &form,
-                                crate::tl!("Logo"),
-                                "course_player_logo",
-                                editor.ui.course_settings.logo.as_deref(),
-                                &editor.media,
-                            ) {
-                                logo_choice = Some(choice);
-                            }
-                        });
-                        form.row(ui, crate::tl!("Menu access"), |ui, _| {
-                            let mut mode = editor.ui.course_settings.navigation;
-                            crate::widgets::styled_combo(
-                                ui,
-                                "course_navigation_mode",
-                                crate::widgets::COMBO_MIN_WIDTH,
-                            )
-                            .selected_text(nav_mode_label(mode))
-                            .show_ui(ui, |ui| {
-                                for choice in [NavMode::Free, NavMode::Restricted, NavMode::Locked]
-                                {
-                                    ui.selectable_value(&mut mode, choice, nav_mode_label(choice));
-                                }
-                            })
-                            .response
-                            .on_hover_text(crate::tl!(
-                                "Which slides the learner can open from the slide menu. Next is set by \"Next unlocks\"."
-                            ));
-                            if mode != editor.ui.course_settings.navigation {
-                                editor.ui.course_settings.navigation = mode;
-                                update_player = true;
-                            }
-                        });
-                        form.row(ui, crate::tl!("Seekbar"), |ui, _| {
-                            let mut mode = editor.ui.course_settings.seekbar;
-                            let seekbar_enabled = editor.ui.course_settings.show_bar
-                                && editor.ui.course_settings.show_seekbar;
-                            let disabled_tip = if !editor.ui.course_settings.show_bar {
-                                BAR_OFF_TOOLTIP
-                            } else {
-                                "Turn \"Show seekbar\" on to use this"
-                            };
-                            ui.add_enabled_ui(seekbar_enabled, |ui| {
-                                crate::widgets::styled_combo(
-                                    ui,
-                                    "course_seekbar_behaviour",
-                                    crate::widgets::COMBO_MIN_WIDTH,
-                                )
-                                .selected_text(seekbar_label(mode))
-                                .show_ui(ui, |ui| {
-                                    for choice in [
-                                        SeekbarBehaviour::Free,
-                                        SeekbarBehaviour::Locked,
-                                        SeekbarBehaviour::UntilTimelineEnds,
-                                    ] {
-                                        ui.selectable_value(
-                                            &mut mode,
-                                            choice,
-                                            seekbar_label(choice),
-                                        )
-                                        .on_hover_text(seekbar_hint(choice));
-                                    }
-                                })
-                                .response
-                                .on_hover_text(seekbar_hint(mode))
-                                .on_disabled_hover_text(disabled_tip);
-                            });
-                            if mode != editor.ui.course_settings.seekbar {
-                                editor.ui.course_settings.seekbar = mode;
-                                update_player = true;
-                            }
-                        });
-                        form.row(ui, crate::tl!("Next unlocks"), |ui, _| {
-                            let current = editor.ui.course_settings.next_requires.clone();
-                            if let Some(Some(rule)) = next_rule_editor(
-                                ui,
-                                "course_next_requires",
-                                Some(&current),
-                                false,
-                                false,
-                                &bool_names,
-                            ) {
-                                editor.ui.course_settings.next_requires = rule;
-                                update_player = true;
-                            }
-                        });
-                        clear_override = clear_override.or(slide_override_note(
-                            ui,
-                            &editor.session.course,
-                            PlayerOverrideField::NextRequires,
-                            None,
-                        ));
-                        ui.add_space(8.0);
-                        ui.separator();
-                        ui.heading(crate::tl!("Captions"));
-                        ui.label(crate::tl!(
-                            "How captions look by default. Learners can still make them larger from the Aa button in the player."
-                        ));
-                        caption_patch = show_caption_style_rows(ui, &form, editor);
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button(crate::tl!("Save Player…")).clicked() {
-                                export_player = true;
-                            }
-                            if ui.button(crate::tl!("Import Player…")).clicked() {
-                                import_player = true;
-                            }
-                        });
-                    }
-                    CourseSettingsTab::Labels => {}
-                    CourseSettingsTab::Quiz => {
-                        if ui
-                            .checkbox(
-                                &mut editor.ui.course_settings.quiz_enabled,
-                                "Enable quiz grading and passing percentage",
-                            )
-                            .changed()
-                        {
-                            update_quiz = true;
-                        }
-
-                        if editor.ui.course_settings.quiz_enabled {
-                            form.row(ui, crate::tl!("Passing score"), |ui, _| {
-                                let pr = ui.add(
-                                    DragValue::new(&mut editor.ui.course_settings.passing_percent)
-                                        .speed(1.0)
-                                        .range(0..=100)
-                                        .suffix("%"),
-                                );
-                                let enter =
-                                    pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                if (pr.drag_stopped() || pr.lost_focus() || enter)
-                                    && Some(editor.ui.course_settings.passing_percent)
-                                        != editor.session.course.quiz.map(|q| q.passing_percent)
-                                {
-                                    update_quiz = true;
-                                }
-                            });
-                        }
-                    }
-                    CourseSettingsTab::Tracking => {
-                        if needs_result {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.colored_label(
-                                    coursecraft_render::palette(ui.ctx()).warning,
-                                    crate::tl!(
-                                        "This course never reports a result to the LMS: add a Finish button on the last slide"
-                                    ),
-                                );
-                                if crate::quiet_primary_button(ui, "Add Finish button").clicked() {
-                                    add_finish = true;
-                                }
-                            });
-                            ui.add_space(8.0);
-                        }
-                        crate::tracking_ui::show_tracking_controls(
-                            editor,
-                            ui,
-                            true,
-                            "course_settings_tracking",
-                        );
-                    }
-                    CourseSettingsTab::Resources => {
-                        let open_resources =
-                            std::mem::take(&mut editor.ui.course_settings.open_resources);
-                        resource_actions =
-                            editor.ui.course_settings.resources.show(ui, open_resources);
-                    }
-                }
                 });
             }
             dialog.footer(|ui| {
@@ -1467,135 +1733,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
             });
         });
 
-    if update_course {
-        let tag = editor.ui.course_settings.language.trim().to_owned();
-        let language = if tag.is_empty() {
-            serde_json::Value::Null
-        } else if coursecraft_course::is_language_tag_valid(&tag) {
-            serde_json::Value::String(tag)
-        } else {
-            // Leave an invalid draft alone; the field shows the error.
-            editor
-                .session
-                .course
-                .language
-                .clone()
-                .map_or(serde_json::Value::Null, serde_json::Value::String)
-        };
-        editor.run(
-            "course.update",
-            serde_json::json!({
-                "title": editor.ui.course_settings.title.trim(),
-                "id": editor.ui.course_settings.id.trim(),
-                "language": language,
-            }),
-        );
-    }
-    if update_player {
-        editor.run(
-            "course.set_player",
-            course_player_params(&editor.ui.course_settings, update_swipe),
-        );
-    }
-    run_caption_patch(editor, caption_patch);
-    if update_quiz {
-        if editor.ui.course_settings.quiz_enabled {
-            editor.run(
-                "course.set_quiz",
-                serde_json::json!({
-                    "passing_percent": editor.ui.course_settings.passing_percent,
-                }),
-            );
-        } else {
-            editor.run(
-                "course.set_quiz",
-                serde_json::json!({
-                    "passing_percent": serde_json::Value::Null,
-                }),
-            );
-        }
-    }
-
-    if pick_background_audio {
-        editor.request(crate::EditorRequest::PickBackgroundAudio);
-    }
-    if remove_background_audio {
-        editor.run(
-            "course.set_background_audio",
-            serde_json::json!({ "src": null }),
-        );
-    }
-    if update_background_volume {
-        let volume = (editor.ui.course_settings.background_volume / 100.0).clamp(0.0, 1.0);
-        editor.run(
-            "course.set_background_audio",
-            serde_json::json!({ "volume": volume }),
-        );
-    }
-    if update_background_loop {
-        editor.run(
-            "course.set_background_audio",
-            serde_json::json!({ "loop": editor.ui.course_settings.background_loop }),
-        );
-    }
-
-    if let Some(field) = clear_override {
-        editor.run(
-            "course.clear_slide_player_overrides",
-            serde_json::json!({ "field": field.key() }),
-        );
-    }
-    for (target, choice) in [
-        (crate::PlayerImage::Logo, logo_choice),
-        (crate::PlayerImage::Cover, cover_choice),
-    ] {
-        let key = target.key();
-        match choice {
-            Some(ImageChoice::Set(src)) => {
-                editor.run("course.set_player", serde_json::json!({ key: src }));
-            }
-            Some(ImageChoice::Clear) => {
-                editor.run("course.set_player", serde_json::json!({ key: null }));
-            }
-            Some(ImageChoice::Add) => {
-                editor.request(crate::EditorRequest::PickPlayerImage { target });
-            }
-            None => {}
-        }
-    }
-    if update_layout {
-        editor.run(
-            "course.set_player",
-            serde_json::json!({ "layout": editor.ui.course_settings.layout }),
-        );
-    }
-    if let Some(q) = new_output {
-        let current = editor.session.course.editor.last_publish.as_ref();
-        let same = current.is_some_and(|p| p.output == Some(q));
-        if !same && let Ok(value) = serde_json::to_value(q) {
-            editor.run(
-                "course.set_publish_settings",
-                serde_json::json!({ "output": value }),
-            );
-        }
-    }
-    for (id, params) in resource_actions.runs {
-        editor.run(id, params);
-    }
-    if let Some(resource) = resource_actions.pick_file {
-        editor.request(crate::EditorRequest::PickResourceFile { resource });
-    }
-
-    if add_finish {
-        editor.run("course.add_finish_button", serde_json::json!({}));
-    }
-    if export_player {
-        export_player_preset(editor);
-    }
-    if import_player {
-        editor.request(crate::EditorRequest::ImportPlayerSettings);
-    }
-    apply_string_updates(editor, reset_all_strings, pending_string_updates);
+    apply_course_settings_outcome(editor, outcome);
 
     if close || !open {
         editor.ui.show_course_settings_window = false;
@@ -1778,8 +1916,8 @@ pub(crate) fn show_labels_tab(
     let mut updates: Vec<(String, serde_json::Value)> = Vec::new();
     let p = coursecraft_render::palette(ui.ctx());
 
-    let search_w = (ui.available_width() - 110.0).clamp(120.0, 240.0);
-    ui.horizontal(|ui| {
+    let search_w = (ui.available_width() - 110.0).clamp(80.0, 240.0);
+    ui.horizontal_wrapped(|ui| {
         ui.add(
             TextEdit::singleline(&mut state.label_search)
                 .hint_text(crate::tl!("Search labels…"))
@@ -1814,7 +1952,11 @@ pub(crate) fn show_labels_tab(
     ui.separator();
 
     let query = state.label_search.trim().to_ascii_lowercase();
-    let table_height = (ui.available_height() - footer_reserve).max(120.0);
+    let table_height = if footer_reserve <= 0.0 {
+        220.0
+    } else {
+        (ui.available_height() - footer_reserve).max(120.0)
+    };
     ui.spacing_mut().scroll.floating = false;
     egui::ScrollArea::vertical()
         .id_salt("course_settings_labels_scroll")
@@ -1823,9 +1965,9 @@ pub(crate) fn show_labels_tab(
         .show(ui, |ui| {
             #[cfg(test)]
             crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
-            let cols_w = (ui.available_width() - 92.0).max(200.0);
-            let label_col_w = (cols_w * 0.45).clamp(110.0, 210.0);
-            let input_col_w = (cols_w - label_col_w).clamp(110.0, 240.0);
+            let cols_w = (ui.available_width() - 92.0).max(120.0);
+            let label_col_w = (cols_w * 0.45).clamp(70.0, 210.0);
+            let input_col_w = (cols_w - label_col_w).clamp(70.0, 240.0);
             egui::Grid::new("course_settings_labels_grid")
                 .num_columns(3)
                 .spacing([8.0, 6.0])

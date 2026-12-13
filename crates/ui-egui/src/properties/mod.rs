@@ -22,6 +22,7 @@ use self::shape_text::{
     show_line_end_combo, show_paragraph_controls, show_state_extra_properties,
     show_state_extras_list, show_text_controls, sync_dash_fields,
 };
+pub(crate) use self::slide::show_slide_properties_panel;
 use self::slide::{show_animate_tab, show_course_tab, show_slide_tab};
 use self::table_chart::show_table_controls;
 pub(crate) use inputs::input_patch;
@@ -3412,6 +3413,24 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
                                 true,
                             );
                         }
+                        if tab == InspectorTab::Slide {
+                            let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
+                            if crate::ribbon::widgets::launcher(
+                                ui,
+                                rect,
+                                "slide_inspector_launcher",
+                                true,
+                            )
+                            .on_hover_text(tl!("Open Slide Properties panel"))
+                            .clicked()
+                            {
+                                crate::panels::open_at(
+                                    editor,
+                                    crate::dock::Panel::SlideProperties,
+                                    Some(crate::panels::Section::SlideBackground),
+                                );
+                            }
+                        }
                     });
                 });
                 return;
@@ -3447,6 +3466,24 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
                             crate::dock::CollapseEdge::Right,
                             true,
                         );
+                    }
+                    if editor.ui.inspector_tab == InspectorTab::Slide {
+                        let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
+                        if crate::ribbon::widgets::launcher(
+                            ui,
+                            rect,
+                            "slide_inspector_undocked_launcher",
+                            true,
+                        )
+                        .on_hover_text(tl!("Open Slide Properties panel"))
+                        .clicked()
+                        {
+                            crate::panels::open_at(
+                                editor,
+                                crate::dock::Panel::SlideProperties,
+                                Some(crate::panels::Section::SlideBackground),
+                            );
+                        }
                     }
                 });
             });

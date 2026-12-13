@@ -1021,7 +1021,11 @@ fn show_status_right_strip(
         56.0,
         p,
     ) {
-        editor.ui.show_theme_window = true;
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Theme,
+            Some(crate::panels::Section::ThemeColors),
+        );
     }
 
     if let Some(pos_label) = slide_position_label(editor) {

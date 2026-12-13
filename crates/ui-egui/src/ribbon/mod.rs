@@ -1092,7 +1092,11 @@ fn run_ui(
         UiAction::ThemeDark => set_theme(editor, ThemePref::Dark, requests),
         UiAction::ThemeSystem => set_theme(editor, ThemePref::System, requests),
         UiAction::SlideSize => editor.open_slide_size_dialog(),
-        UiAction::Themes => editor.ui.show_theme_window = true,
+        UiAction::Themes => crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Theme,
+            Some(crate::panels::Section::ThemeColors),
+        ),
         UiAction::ThemeFonts => crate::theme_dialog::open_theme_fonts_dialog(editor),
         UiAction::SlideInspector => crate::dock::request_inspector_tab(editor, InspectorTab::Slide),
         UiAction::AnimateInspector => {

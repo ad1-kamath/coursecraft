@@ -401,6 +401,236 @@ fn show_animate_cards(
     .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
 }
 
+/// The Slide Properties settings panel (`docs/ui/panels.md`): Background, Slide options
+/// and Player overrides for the selected slide, sharing controls with the Slide inspector.
+pub(crate) fn show_slide_properties_panel(editor: &mut Editor, ui: &mut Ui) {
+    super::prepare(editor, ui);
+    let mut actions_to_run: Vec<(&'static str, Json)> = Vec::new();
+    let avail_w = ui.available_width();
+    let inner_w = (avail_w - 2.0 * coursecraft_render::PANEL_MARGIN).max(40.0);
+    egui::ScrollArea::vertical()
+        .id_salt("slide_properties_panel_scroll")
+        .max_width(avail_w)
+        .max_height(ui.available_height())
+        .animated(false)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_space(coursecraft_render::PANEL_MARGIN);
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(
+                    coursecraft_render::PANEL_MARGIN as i8,
+                    0,
+                ))
+                .show(ui, |ui| {
+                    ui.set_max_width(inner_w);
+                    ui.spacing_mut().text_edit_width = ui
+                        .spacing()
+                        .text_edit_width
+                        .min((inner_w - super::LABEL_COL_WIDTH - 16.0).max(40.0));
+                    show_slide_properties_panel_inner(editor, ui, &mut actions_to_run);
+                });
+            ui.add_space(coursecraft_render::PANEL_MARGIN);
+        });
+    super::finish(editor, actions_to_run);
+}
+
+fn show_slide_properties_panel_inner(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let slide_id = editor.selection.slide.clone();
+    if editor.ui.feedback_layouts_view || editor.session.course.is_feedback_layouts(&slide_id) {
+        let p = coursecraft_render::palette(ui.ctx());
+        ui.label(
+            RichText::new(crate::tl!(
+                "Feedback layouts have no slide settings. Edit the selected layout layer instead."
+            ))
+            .color(p.text_secondary),
+        );
+        return;
+    }
+    let Some(is_master) = editor
+        .session
+        .course
+        .slide(&slide_id)
+        .map(|slide| editor.session.course.master(&slide.id).is_some())
+    else {
+        let p = coursecraft_render::palette(ui.ctx());
+        let msg = if editor.ui.story_view {
+            crate::tl!("Select a slide to edit its properties.")
+        } else {
+            crate::tl!("No slide selected")
+        };
+        ui.label(RichText::new(msg).color(p.text_secondary));
+        return;
+    };
+
+    let bool_names = crate::course_settings::bool_variable_names(&editor.session.course);
+    let show_notes = !crate::panels::is_shown(editor, crate::dock::Panel::Notes);
+
+    // 1. Background
+    let mut state = std::mem::take(&mut editor.ui.panels);
+    crate::panels::section_header(&mut state, ui, crate::panels::Section::SlideBackground);
+    editor.ui.panels = state;
+    if let Some(slide) = editor.session.course.slide(&slide_id) {
+        let has_master = slide
+            .master
+            .as_deref()
+            .is_some_and(|id| editor.session.course.master(id).is_some());
+        if let Some(act) = show_slide_background_controls(
+            &mut editor.ui.properties,
+            slide,
+            ui,
+            is_master,
+            has_master,
+        ) {
+            actions_to_run.push(act);
+        }
+    }
+
+    // 2. Slide options
+    inspector_separator(ui);
+    let mut state = std::mem::take(&mut editor.ui.panels);
+    crate::panels::section_header(&mut state, ui, crate::panels::Section::SlideOptions);
+    editor.ui.panels = state;
+    if !is_master {
+        show_master_picker_row(editor, ui, &slide_id, actions_to_run);
+    }
+    let mut mouse_requested = false;
+    let mut narrate_requested = false;
+    if let Some(slide) = editor.session.course.slide(&slide_id) {
+        if let Some(act) =
+            show_slide_options_controls(&mut editor.ui.properties, slide, ui, is_master)
+        {
+            actions_to_run.push(act);
+        }
+        if !is_master {
+            show_slide_cursor_row(slide, ui, &mut mouse_requested);
+        }
+        if !is_master
+            && show_notes
+            && let Some(act) = notes_editor(
+                ui,
+                &mut editor.ui.properties,
+                slide,
+                &mut narrate_requested,
+                52.0,
+            )
+        {
+            actions_to_run.push(act);
+        }
+    }
+
+    // 3. Player overrides
+    inspector_separator(ui);
+    let mut state = std::mem::take(&mut editor.ui.panels);
+    crate::panels::section_header(&mut state, ui, crate::panels::Section::SlidePlayer);
+    editor.ui.panels = state;
+    if let Some(slide) = editor.session.course.slide(&slide_id) {
+        if is_master {
+            let p = coursecraft_render::palette(ui.ctx());
+            ui.label(
+                RichText::new(crate::tl!(
+                    "Slide masters do not have per-slide player overrides."
+                ))
+                .color(p.text_secondary),
+            );
+        } else {
+            show_slide_player_controls(slide, ui, &bool_names, actions_to_run);
+        }
+    }
+
+    if narrate_requested {
+        editor.open_narration_from_notes(&slide_id);
+    }
+    if mouse_requested {
+        crate::cursor_dialog::open_cursor_dialog(editor);
+    }
+}
+
+fn show_master_picker_row(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    slide_id: &str,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let masters = editor.session.course.masters.clone();
+    if masters.is_empty() {
+        inspector_row(ui, "Master", |ui| {
+            if crate::quiet_button(ui, "Create a master", crate::QuietTone::Accent, true).clicked()
+            {
+                editor.enter_master_view();
+            }
+        });
+        return;
+    }
+    let current = editor
+        .session
+        .course
+        .slide(slide_id)
+        .and_then(|slide| slide.master.clone());
+    let selected_label = current
+        .as_deref()
+        .map(|id| crate::slides::master_display_name(&editor.session.course, id))
+        .unwrap_or_else(|| "None".to_owned());
+    let mut set_to: Option<Option<String>> = None;
+    let mut hovered_master: Option<Option<String>> = None;
+    inspector_row(ui, "Master", |ui| {
+        let rem_w = ui.available_width().max(30.0);
+        crate::widgets::styled_combo(ui, "prop_master", rem_w)
+            .selected_text(selected_label)
+            .show_ui(ui, |ui| {
+                let none_resp = ui.selectable_label(current.is_none(), "None");
+                if none_resp.hovered() {
+                    hovered_master = Some(None);
+                }
+                if none_resp.clicked() {
+                    set_to = Some(None);
+                    ui.close();
+                }
+                for (master_idx, is_layout) in
+                    crate::slides::master_panel_rows(&editor.session.course)
+                {
+                    let Some(master) = masters.get(master_idx) else {
+                        continue;
+                    };
+                    // A layout reads indented under its master.
+                    let label = if is_layout {
+                        format!("    {}", master.title)
+                    } else {
+                        master.title.clone()
+                    };
+                    let resp =
+                        ui.selectable_label(current.as_deref() == Some(master.id.as_str()), label);
+                    if resp.hovered() {
+                        hovered_master = Some(Some(master.id.clone()));
+                    }
+                    if resp.clicked() {
+                        set_to = Some(Some(master.id.clone()));
+                        ui.close();
+                    }
+                }
+            });
+    });
+    if let Some(master) = set_to {
+        editor.ui.hover_preview.clear();
+        actions_to_run.push((
+            "slide.set_master",
+            serde_json::json!({ "slides": [slide_id], "master": master }),
+        ));
+    } else if let Some(master_id) = hovered_master {
+        let rev = editor.session.revision;
+        let slide_key = editor.selection.slide.clone();
+        editor.ui.hover_preview.hover(
+            ui.ctx(),
+            crate::hover_preview::HoverTarget::SlideLayout(master_id),
+            rev,
+            &slide_key,
+        );
+    }
+}
+
 pub(super) fn show_slide_tab(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -446,83 +676,7 @@ pub(super) fn show_slide_tab(
     }
 
     if !is_master {
-        let masters = editor.session.course.masters.clone();
-        if masters.is_empty() {
-            inspector_row(ui, "Master", |ui| {
-                if crate::quiet_button(ui, "Create a master", crate::QuietTone::Accent, true)
-                    .clicked()
-                {
-                    editor.enter_master_view();
-                }
-            });
-        } else {
-            let current = editor
-                .session
-                .course
-                .slide(&slide_id)
-                .and_then(|slide| slide.master.clone());
-            let selected_label = current
-                .as_deref()
-                .map(|id| crate::slides::master_display_name(&editor.session.course, id))
-                .unwrap_or_else(|| "None".to_owned());
-            let mut set_to: Option<Option<String>> = None;
-            let mut hovered_master: Option<Option<String>> = None;
-            inspector_row(ui, "Master", |ui| {
-                let rem_w = ui.available_width().max(30.0);
-                crate::widgets::styled_combo(ui, "prop_master", rem_w)
-                    .selected_text(selected_label)
-                    .show_ui(ui, |ui| {
-                        let none_resp = ui.selectable_label(current.is_none(), "None");
-                        if none_resp.hovered() {
-                            hovered_master = Some(None);
-                        }
-                        if none_resp.clicked() {
-                            set_to = Some(None);
-                            ui.close();
-                        }
-                        for (master_idx, is_layout) in
-                            crate::slides::master_panel_rows(&editor.session.course)
-                        {
-                            let Some(master) = masters.get(master_idx) else {
-                                continue;
-                            };
-                            // A layout reads indented under its master.
-                            let label = if is_layout {
-                                format!("    {}", master.title)
-                            } else {
-                                master.title.clone()
-                            };
-                            let resp = ui.selectable_label(
-                                current.as_deref() == Some(master.id.as_str()),
-                                label,
-                            );
-                            if resp.hovered() {
-                                hovered_master = Some(Some(master.id.clone()));
-                            }
-                            if resp.clicked() {
-                                set_to = Some(Some(master.id.clone()));
-                                ui.close();
-                            }
-                        }
-                    });
-            });
-            if let Some(master) = set_to {
-                editor.ui.hover_preview.clear();
-                actions_to_run.push((
-                    "slide.set_master",
-                    serde_json::json!({ "slides": [slide_id], "master": master }),
-                ));
-            } else if let Some(master_id) = hovered_master {
-                let rev = editor.session.revision;
-                let slide_key = editor.selection.slide.clone();
-                editor.ui.hover_preview.hover(
-                    ui.ctx(),
-                    crate::hover_preview::HoverTarget::SlideLayout(master_id),
-                    rev,
-                    &slide_key,
-                );
-            }
-        }
+        show_master_picker_row(editor, ui, &slide_id, actions_to_run);
         inspector_separator(ui);
     }
 
@@ -685,25 +839,27 @@ pub(super) fn show_course_tab(
         if ui.button("Course settings…").clicked() {
             editor.ui.course_settings.open_resources = false;
             editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::General;
-            editor.ui.show_course_settings_window = true;
+            crate::panels::open_at(
+                editor,
+                crate::dock::Panel::CoursePlayer,
+                Some(crate::panels::Section::CourseGeneral),
+            );
         }
         if ui.button("Theme…").clicked() {
-            editor.ui.show_theme_window = true;
+            crate::panels::open_at(
+                editor,
+                crate::dock::Panel::Theme,
+                Some(crate::panels::Section::ThemeColors),
+            );
         }
     });
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn show_slide_properties(
+fn show_slide_options_controls(
     props: &mut PropertiesState,
     slide: &coursecraft_course::Slide,
     ui: &mut Ui,
     is_master: bool,
-    has_master: bool,
-    narrate_requested: &mut bool,
-    mouse_requested: &mut bool,
-    bool_names: &[String],
-    show_notes: bool,
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
 
@@ -807,7 +963,37 @@ pub(super) fn show_slide_properties(
                 ));
             }
         });
+    }
 
+    action_to_run
+}
+
+fn show_slide_cursor_row(
+    slide: &coursecraft_course::Slide,
+    ui: &mut Ui,
+    mouse_requested: &mut bool,
+) {
+    inspector_row(ui, "Mouse cursor", |ui| {
+        let summary = crate::cursor_dialog::cursor_summary(slide.cursor.as_ref());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(crate::tl!("Change…")).clicked() {
+                *mouse_requested = true;
+            }
+            ui.add(egui::Label::new(summary.as_str()).truncate())
+                .on_hover_text(summary);
+        });
+    });
+}
+
+fn show_slide_background_controls(
+    props: &mut PropertiesState,
+    slide: &coursecraft_course::Slide,
+    ui: &mut Ui,
+    is_master: bool,
+    has_master: bool,
+) -> Option<(&'static str, Json)> {
+    let mut action_to_run = None;
+    if !is_master {
         inspector_row(ui, "", |ui| {
             let mut hide = has_master && slide.hide_master_graphics;
             let resp = ui.add_enabled(
@@ -868,102 +1054,152 @@ pub(super) fn show_slide_properties(
             }
         });
     }
+    action_to_run
+}
 
+fn show_slide_player_controls(
+    slide: &coursecraft_course::Slide,
+    ui: &mut Ui,
+    bool_names: &[String],
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    show_slide_player_chrome_controls(slide, ui, bool_names, actions_to_run);
+    show_slide_swipe_controls(slide, ui, actions_to_run);
+}
+
+fn show_slide_player_chrome_controls(
+    slide: &coursecraft_course::Slide,
+    ui: &mut Ui,
+    bool_names: &[String],
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let mut action_to_run = None;
+    inspector_row(ui, "Next unlocks", |ui| {
+        let current = slide
+            .player
+            .as_ref()
+            .and_then(|overrides| overrides.next_requires.as_ref());
+        if let Some(choice) = crate::course_settings::next_rule_editor(
+            ui,
+            "prop_slide_next",
+            current,
+            true,
+            true,
+            bool_names,
+        ) {
+            action_to_run = Some((
+                "slide.set_player_overrides",
+                serde_json::json!({ "slide": slide.id, "next_requires": choice }),
+            ));
+        }
+    });
+    let overrides = slide.player.clone().unwrap_or_default();
+    ui.label(RichText::new("Player on this slide").strong());
+    for (key, label, value, on_label, off_label) in [
+        ("show_bar", "Player bar", overrides.show_bar, "On", "Off"),
+        (
+            "show_nav",
+            "Navigation buttons",
+            overrides.show_nav,
+            "Show",
+            "Hide",
+        ),
+        (
+            "show_seekbar",
+            "Seekbar",
+            overrides.show_seekbar,
+            "Show",
+            "Hide",
+        ),
+        (
+            "show_menu",
+            "Slide menu",
+            overrides.show_menu,
+            "Show",
+            "Hide",
+        ),
+    ] {
+        player_override_row(
+            ui,
+            &slide.id,
+            key,
+            label,
+            value,
+            on_label,
+            off_label,
+            &mut action_to_run,
+        );
+    }
+    if let Some(act) = action_to_run {
+        actions_to_run.push(act);
+    }
+}
+
+fn show_slide_swipe_controls(
+    slide: &coursecraft_course::Slide,
+    ui: &mut Ui,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let mut action_to_run = None;
+    let overrides = slide.player.clone().unwrap_or_default();
+    for (key, label, value) in [
+        ("swipe_prev", "Swipe Previous", overrides.swipe_prev),
+        ("swipe_next", "Swipe Next", overrides.swipe_next),
+    ] {
+        player_override_row(
+            ui,
+            &slide.id,
+            key,
+            label,
+            value,
+            "On",
+            "Off",
+            &mut action_to_run,
+        );
+    }
+    if let Some(act) = action_to_run {
+        actions_to_run.push(act);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn show_slide_properties(
+    props: &mut PropertiesState,
+    slide: &coursecraft_course::Slide,
+    ui: &mut Ui,
+    is_master: bool,
+    has_master: bool,
+    narrate_requested: &mut bool,
+    mouse_requested: &mut bool,
+    bool_names: &[String],
+    show_notes: bool,
+) -> Option<(&'static str, Json)> {
+    let mut action_to_run = None;
+    if let Some(act) = show_slide_options_controls(props, slide, ui, is_master) {
+        action_to_run = Some(act);
+    }
+    if let Some(act) = show_slide_background_controls(props, slide, ui, is_master, has_master) {
+        action_to_run = Some(act);
+    }
     if !is_master {
-        inspector_row(ui, "Next unlocks", |ui| {
-            let current = slide
-                .player
-                .as_ref()
-                .and_then(|overrides| overrides.next_requires.as_ref());
-            if let Some(choice) = crate::course_settings::next_rule_editor(
-                ui,
-                "prop_slide_next",
-                current,
-                true,
-                true,
-                bool_names,
-            ) {
-                action_to_run = Some((
-                    "slide.set_player_overrides",
-                    serde_json::json!({ "slide": slide.id, "next_requires": choice }),
-                ));
-            }
-        });
-        let overrides = slide.player.clone().unwrap_or_default();
-        ui.label(RichText::new("Player on this slide").strong());
-        for (key, label, value, on_label, off_label) in [
-            ("show_bar", "Player bar", overrides.show_bar, "On", "Off"),
-            (
-                "show_nav",
-                "Navigation buttons",
-                overrides.show_nav,
-                "Show",
-                "Hide",
-            ),
-            (
-                "show_seekbar",
-                "Seekbar",
-                overrides.show_seekbar,
-                "Show",
-                "Hide",
-            ),
-            (
-                "show_menu",
-                "Slide menu",
-                overrides.show_menu,
-                "Show",
-                "Hide",
-            ),
-        ] {
-            player_override_row(
-                ui,
-                &slide.id,
-                key,
-                label,
-                value,
-                on_label,
-                off_label,
-                &mut action_to_run,
-            );
+        let mut player_actions = Vec::new();
+        show_slide_player_chrome_controls(slide, ui, bool_names, &mut player_actions);
+        if let Some(act) = player_actions.into_iter().next() {
+            action_to_run = Some(act);
         }
         // With the Notes panel open the notes live there instead of duplicating them here.
         if show_notes && let Some(act) = notes_editor(ui, props, slide, narrate_requested, 52.0) {
             action_to_run = Some(act);
         }
-        // The swipe switches sit below the notes so the notes (and its
-        // Narrate button) stay in the first screenful of the inspector.
-        for (key, label, value) in [
-            ("swipe_prev", "Swipe Previous", overrides.swipe_prev),
-            ("swipe_next", "Swipe Next", overrides.swipe_next),
-        ] {
-            player_override_row(
-                ui,
-                &slide.id,
-                key,
-                label,
-                value,
-                "On",
-                "Off",
-                &mut action_to_run,
-            );
+        // The swipe switches and Mouse cursor sit below the notes so the notes
+        // (and its Narrate button) stay in the first screenful of the inspector.
+        let mut swipe_actions = Vec::new();
+        show_slide_swipe_controls(slide, ui, &mut swipe_actions);
+        if let Some(act) = swipe_actions.into_iter().next() {
+            action_to_run = Some(act);
         }
-        // Below the swipe switches for the same reason: the notes stay in
-        // the first screenful.
-        inspector_row(ui, "Mouse cursor", |ui| {
-            // The button stays pinned to the right edge; a long picture
-            // name truncates (full text on hover) instead of pushing it
-            // out of the clipped control column.
-            let summary = crate::cursor_dialog::cursor_summary(slide.cursor.as_ref());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(crate::tl!("Change…")).clicked() {
-                    *mouse_requested = true;
-                }
-                ui.add(egui::Label::new(summary.as_str()).truncate())
-                    .on_hover_text(summary);
-            });
-        });
+        show_slide_cursor_row(slide, ui, mouse_requested);
     }
-
     action_to_run
 }
 

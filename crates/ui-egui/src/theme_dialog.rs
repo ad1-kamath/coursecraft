@@ -262,6 +262,253 @@ impl ThemeDialogState {
     }
 }
 
+/// Render the dockable Theme settings panel (`Panel::Theme`).
+pub(crate) fn show_theme_panel(editor: &mut crate::Editor, ui: &mut egui::Ui) {
+    editor
+        .ui
+        .theme_dialog
+        .sync(&editor.session.course, editor.session.revision);
+    editor.ui.properties_lists.ensure(
+        editor.session.revision,
+        &editor.session.course,
+        &editor.media,
+    );
+
+    let mut update_theme: Option<serde_json::Value> = None;
+    let mut palette_actions = Vec::new();
+    let mut open_fonts = false;
+
+    let avail_w = ui.available_width();
+    let inner_w = (avail_w - 2.0 * coursecraft_render::PANEL_MARGIN).max(40.0);
+    egui::ScrollArea::vertical()
+        .id_salt("theme_panel_scroll")
+        .max_width(avail_w)
+        .max_height(ui.available_height())
+        .animated(false)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_space(coursecraft_render::PANEL_MARGIN);
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(
+                    coursecraft_render::PANEL_MARGIN as i8,
+                    0,
+                ))
+                .show(ui, |ui| {
+                    ui.set_max_width(inner_w);
+                    ui.spacing_mut().text_edit_width = ui
+                        .spacing()
+                        .text_edit_width
+                        .min((inner_w - crate::properties::LABEL_COL_WIDTH - 16.0).max(40.0));
+                    show_theme_body(
+                        editor,
+                        ui,
+                        true,
+                        &mut update_theme,
+                        &mut palette_actions,
+                        &mut open_fonts,
+                    );
+                    ui.add_space(8.0);
+                    ui.separator();
+                    if ui.button(tl!("Reset to defaults")).clicked() {
+                        editor.ui.theme_dialog.confirm_reset = true;
+                    }
+                });
+            ui.add_space(coursecraft_render::PANEL_MARGIN);
+        });
+
+    if editor.ui.theme_dialog.confirm_reset
+        && show_reset_confirm(&mut editor.ui.theme_dialog, ui.ctx())
+    {
+        update_theme = Some(reset_theme_to_defaults(&mut editor.ui.theme_dialog));
+    }
+    if open_fonts {
+        open_theme_fonts_dialog(editor);
+    }
+    if let Some(params) = update_theme {
+        editor.run("course.set_theme", params);
+    }
+    for (id, params) in palette_actions {
+        editor.run(id, params);
+    }
+}
+
+fn show_theme_body(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    as_panel: bool,
+    update_theme: &mut Option<serde_json::Value>,
+    palette_actions: &mut Vec<(&'static str, serde_json::Value)>,
+    open_fonts: &mut bool,
+) {
+    if as_panel {
+        let mut state = std::mem::take(&mut editor.ui.panels);
+        crate::panels::section_header(&mut state, ui, crate::panels::Section::ThemeColors);
+        editor.ui.panels = state;
+    } else {
+        ui.heading(tl!("Colours"));
+    }
+
+    let (cr_acc, valid_acc) = show_color_field(
+        ui,
+        "Accent",
+        &mut editor.ui.theme_dialog.accent,
+        "theme_accent",
+    );
+    if is_committed(&cr_acc, ui)
+        && valid_acc
+        && editor.ui.theme_dialog.accent.trim() != editor.session.course.theme.accent.0
+    {
+        *update_theme = Some(serde_json::json!({
+            "accent": editor.ui.theme_dialog.accent.trim(),
+        }));
+    }
+
+    let (cr_bg, valid_bg) = show_color_field(
+        ui,
+        "Slide background",
+        &mut editor.ui.theme_dialog.background,
+        "theme_bg",
+    );
+    if is_committed(&cr_bg, ui)
+        && valid_bg
+        && editor.ui.theme_dialog.background.trim() != editor.session.course.theme.background.0
+    {
+        *update_theme = Some(serde_json::json!({
+            "background": editor.ui.theme_dialog.background.trim(),
+        }));
+    }
+
+    let (cr_txt, valid_txt) = show_color_field(
+        ui,
+        "Text colour",
+        &mut editor.ui.theme_dialog.text,
+        "theme_text",
+    );
+    if is_committed(&cr_txt, ui)
+        && valid_txt
+        && editor.ui.theme_dialog.text.trim() != editor.session.course.theme.text.0
+    {
+        *update_theme = Some(serde_json::json!({
+            "text": editor.ui.theme_dialog.text.trim(),
+        }));
+    }
+
+    ui.add_space(8.0);
+    ui.separator();
+    ui.heading(tl!("Player chrome"));
+
+    // Presets set the mode (ground, menu, end card) and a matching
+    // bar; the bar colours stay free to change afterwards.
+    let mode = editor.session.course.theme.player.mode;
+    crate::properties::inspector_row(ui, "Preset", |ui| {
+        ui.horizontal(|ui| {
+            for (preset, label, bar, bar_text) in [
+                (
+                    ChromeMode::Dark,
+                    tl!("Dark"),
+                    coursecraft_course::default_bar_color().0,
+                    coursecraft_course::default_bar_text_color().0,
+                ),
+                (
+                    ChromeMode::Light,
+                    tl!("Light"),
+                    LIGHT_BAR_COLOR.to_owned(),
+                    LIGHT_BAR_TEXT_COLOR.to_owned(),
+                ),
+            ] {
+                if ui.selectable_label(mode == preset, label).clicked() {
+                    editor.ui.theme_dialog.bar = bar.clone();
+                    editor.ui.theme_dialog.bar_text = bar_text.clone();
+                    *update_theme = Some(serde_json::json!({
+                        "player_mode": preset,
+                        "bar": bar,
+                        "bar_text": bar_text,
+                    }));
+                }
+            }
+        });
+    });
+
+    let (cr_bar, valid_bar) =
+        show_color_field(ui, "Bar fill", &mut editor.ui.theme_dialog.bar, "theme_bar");
+    if is_committed(&cr_bar, ui)
+        && valid_bar
+        && editor.ui.theme_dialog.bar.trim() != editor.session.course.theme.player.bar.0
+    {
+        *update_theme = Some(serde_json::json!({
+            "bar": editor.ui.theme_dialog.bar.trim(),
+        }));
+    }
+
+    let (cr_bar_txt, valid_bar_txt) = show_color_field(
+        ui,
+        "Bar text",
+        &mut editor.ui.theme_dialog.bar_text,
+        "theme_bar_text",
+    );
+    if is_committed(&cr_bar_txt, ui)
+        && valid_bar_txt
+        && editor.ui.theme_dialog.bar_text.trim() != editor.session.course.theme.player.bar_text.0
+    {
+        *update_theme = Some(serde_json::json!({
+            "bar_text": editor.ui.theme_dialog.bar_text.trim(),
+        }));
+    }
+
+    ui.add_space(8.0);
+    ui.separator();
+    *palette_actions = crate::text_styles_ui::show_palette_section(ui, &editor.session.course);
+
+    ui.add_space(8.0);
+    ui.separator();
+    if as_panel {
+        let mut state = std::mem::take(&mut editor.ui.panels);
+        crate::panels::section_header(&mut state, ui, crate::panels::Section::ThemeFonts);
+        editor.ui.panels = state;
+    } else {
+        ui.heading(tl!("Typography"));
+    }
+
+    let state = &mut editor.ui;
+    let picked = crate::properties::inspector_row(ui, tl!("Font name"), |ui| {
+        show_font_picker(
+            ui,
+            "theme_font",
+            &state.course.theme_dialog.font,
+            &state.properties_lists.font_families,
+            &mut state.properties.recent_fonts,
+            state.system_fonts.as_deref(),
+            &mut state.properties.system_fonts_list_requested,
+            &mut state.properties.system_font_search,
+            &mut editor.pending_requests,
+        )
+    });
+    if ui.button(tl!("Theme fonts…")).clicked() {
+        *open_fonts = true;
+    }
+    match picked {
+        Some(FontPickerAction::PickCourseOrRecent(name)) if state.theme_dialog.font != name => {
+            state.theme_dialog.font = name;
+            *update_theme = Some(serde_json::json!({ "font": state.theme_dialog.font }));
+        }
+        Some(FontPickerAction::PickSystem(name)) => {
+            // The host applies the command only after embedding succeeds.
+            // The dialog then picks up the new font on revision sync.
+            editor.pending_requests.push(EditorRequest::AddSystemFont {
+                family: name.clone(),
+                apply: Some((
+                    "course.set_theme".to_owned(),
+                    serde_json::json!({ "font": name }),
+                )),
+            });
+        }
+        Some(FontPickerAction::AddFont) => {
+            editor.pending_requests.push(EditorRequest::PickFonts);
+        }
+        Some(FontPickerAction::PickCourseOrRecent(_)) | None => {}
+    }
+}
+
 /// Render the Theme modal window dialog.
 pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if editor.ui.theme_dialog.fonts_from_theme_window && !editor.ui.show_theme_window {
@@ -299,166 +546,14 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
         .width(420.0)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
-                ui.heading(tl!("Colours"));
-
-                let (cr_acc, valid_acc) = show_color_field(
+                show_theme_body(
+                    editor,
                     ui,
-                    "Accent",
-                    &mut editor.ui.theme_dialog.accent,
-                    "theme_accent",
+                    false,
+                    &mut update_theme,
+                    &mut palette_actions,
+                    &mut open_fonts,
                 );
-                if is_committed(&cr_acc, ui)
-                    && valid_acc
-                    && editor.ui.theme_dialog.accent.trim() != editor.session.course.theme.accent.0
-                {
-                    update_theme = Some(serde_json::json!({
-                        "accent": editor.ui.theme_dialog.accent.trim(),
-                    }));
-                }
-
-                let (cr_bg, valid_bg) = show_color_field(
-                    ui,
-                    "Slide background",
-                    &mut editor.ui.theme_dialog.background,
-                    "theme_bg",
-                );
-                if is_committed(&cr_bg, ui)
-                    && valid_bg
-                    && editor.ui.theme_dialog.background.trim()
-                        != editor.session.course.theme.background.0
-                {
-                    update_theme = Some(serde_json::json!({
-                        "background": editor.ui.theme_dialog.background.trim(),
-                    }));
-                }
-
-                let (cr_txt, valid_txt) = show_color_field(
-                    ui,
-                    "Text colour",
-                    &mut editor.ui.theme_dialog.text,
-                    "theme_text",
-                );
-                if is_committed(&cr_txt, ui)
-                    && valid_txt
-                    && editor.ui.theme_dialog.text.trim() != editor.session.course.theme.text.0
-                {
-                    update_theme = Some(serde_json::json!({
-                        "text": editor.ui.theme_dialog.text.trim(),
-                    }));
-                }
-
-                ui.add_space(8.0);
-                ui.separator();
-                ui.heading(tl!("Player chrome"));
-
-                // Presets set the mode (ground, menu, end card) and a matching
-                // bar; the bar colours stay free to change afterwards.
-                let mode = editor.session.course.theme.player.mode;
-                crate::properties::inspector_row(ui, "Preset", |ui| {
-                    ui.horizontal(|ui| {
-                        for (preset, label, bar, bar_text) in [
-                            (
-                                ChromeMode::Dark,
-                                tl!("Dark"),
-                                coursecraft_course::default_bar_color().0,
-                                coursecraft_course::default_bar_text_color().0,
-                            ),
-                            (
-                                ChromeMode::Light,
-                                tl!("Light"),
-                                LIGHT_BAR_COLOR.to_owned(),
-                                LIGHT_BAR_TEXT_COLOR.to_owned(),
-                            ),
-                        ] {
-                            if ui.selectable_label(mode == preset, label).clicked() {
-                                editor.ui.theme_dialog.bar = bar.clone();
-                                editor.ui.theme_dialog.bar_text = bar_text.clone();
-                                update_theme = Some(serde_json::json!({
-                                    "player_mode": preset,
-                                    "bar": bar,
-                                    "bar_text": bar_text,
-                                }));
-                            }
-                        }
-                    });
-                });
-
-                let (cr_bar, valid_bar) =
-                    show_color_field(ui, "Bar fill", &mut editor.ui.theme_dialog.bar, "theme_bar");
-                if is_committed(&cr_bar, ui)
-                    && valid_bar
-                    && editor.ui.theme_dialog.bar.trim() != editor.session.course.theme.player.bar.0
-                {
-                    update_theme = Some(serde_json::json!({
-                        "bar": editor.ui.theme_dialog.bar.trim(),
-                    }));
-                }
-
-                let (cr_bar_txt, valid_bar_txt) = show_color_field(
-                    ui,
-                    "Bar text",
-                    &mut editor.ui.theme_dialog.bar_text,
-                    "theme_bar_text",
-                );
-                if is_committed(&cr_bar_txt, ui)
-                    && valid_bar_txt
-                    && editor.ui.theme_dialog.bar_text.trim()
-                        != editor.session.course.theme.player.bar_text.0
-                {
-                    update_theme = Some(serde_json::json!({
-                        "bar_text": editor.ui.theme_dialog.bar_text.trim(),
-                    }));
-                }
-
-                ui.add_space(8.0);
-                ui.separator();
-                palette_actions =
-                    crate::text_styles_ui::show_palette_section(ui, &editor.session.course);
-
-                ui.add_space(8.0);
-                ui.separator();
-                ui.heading(tl!("Typography"));
-
-                let state = &mut editor.ui;
-                let picked = crate::properties::inspector_row(ui, tl!("Font name"), |ui| {
-                    show_font_picker(
-                        ui,
-                        "theme_font",
-                        &state.course.theme_dialog.font,
-                        &state.properties_lists.font_families,
-                        &mut state.properties.recent_fonts,
-                        state.system_fonts.as_deref(),
-                        &mut state.properties.system_fonts_list_requested,
-                        &mut state.properties.system_font_search,
-                        &mut editor.pending_requests,
-                    )
-                });
-                if ui.button(tl!("Theme fonts…")).clicked() {
-                    open_fonts = true;
-                }
-                match picked {
-                    Some(FontPickerAction::PickCourseOrRecent(name))
-                        if state.theme_dialog.font != name =>
-                    {
-                        state.theme_dialog.font = name;
-                        update_theme = Some(serde_json::json!({ "font": state.theme_dialog.font }));
-                    }
-                    Some(FontPickerAction::PickSystem(name)) => {
-                        // The host applies the command only after embedding succeeds.
-                        // The dialog then picks up the new font on revision sync.
-                        editor.pending_requests.push(EditorRequest::AddSystemFont {
-                            family: name.clone(),
-                            apply: Some((
-                                "course.set_theme".to_owned(),
-                                serde_json::json!({ "font": name }),
-                            )),
-                        });
-                    }
-                    Some(FontPickerAction::AddFont) => {
-                        editor.pending_requests.push(EditorRequest::PickFonts);
-                    }
-                    Some(FontPickerAction::PickCourseOrRecent(_)) | None => {}
-                }
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
