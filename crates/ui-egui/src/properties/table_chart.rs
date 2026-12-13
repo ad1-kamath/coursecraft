@@ -56,10 +56,6 @@ pub(super) fn show_table_controls(
         }
     });
 
-    let has_cell = selected_cell.is_some();
-    if has_cell {
-        // Keep `has_cell` used cleanly; the extracted helper computes it too.
-    }
     show_table_rows_columns_controls(
         ui,
         slide_id,

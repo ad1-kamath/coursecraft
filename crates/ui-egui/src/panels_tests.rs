@@ -2064,8 +2064,8 @@ fn m91_t3_table_panel_banded_rows_margins_borders_and_merge_split() {
         .rect(Panel::Table)
         .expect("Table panel drawn");
     let all_borders_pos = h
-        .find_text_in("All Borders", panel_rect)
-        .expect("All Borders button");
+        .find_text_in("All borders", panel_rect)
+        .expect("All borders button");
     h.click_at(all_borders_pos);
     frames(&mut h, 2);
     match get_table(&h) {
@@ -2145,7 +2145,7 @@ fn m91_t3_table_panel_reachable_on_laptop_sizes() {
             ),
             (
                 panels::Section::TableBorders,
-                &["Pen colour", "All Borders", "Outer"],
+                &["Pen colour", "All borders", "Outer"],
             ),
         ];
 
@@ -2167,5 +2167,318 @@ fn m91_t3_table_panel_reachable_on_laptop_sizes() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn m91_t3_table_panel_switching_cells_does_not_overwrite_new_cell_margins() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+
+    assert!(
+        h.editor
+            .run(
+                "table.format_cells",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "object": table_id,
+                    "row": 0,
+                    "column": 0,
+                    "rows": 1,
+                    "columns": 1,
+                    "margins": { "left": 6.0, "top": 14.0, "right": 6.0, "bottom": 6.0 },
+                }),
+            )
+            .is_some()
+    );
+    h.editor.ui.table_cell = Some((0, 0));
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let margin_label = h
+        .find_text_in("Margin top", panel_rect)
+        .expect("Margin top label");
+    let margin_pos = egui::pos2(panel_rect.min.x + 145.0, margin_label.y);
+
+    // Focus Margin top on (0, 0) (which holds 14.0), then switch to (0, 1) and blur.
+    h.click_at(margin_pos);
+    h.idle_frame();
+    h.editor.ui.table_cell = Some((0, 1));
+    h.click_at(margin_label);
+    frames(&mut h, 3);
+
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object(&table_id).expect("table").0.kind {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert!(
+                rows[0].cells[1].margins.is_none(),
+                "switching cells must not overwrite (0, 1) margins, got {:?}",
+                rows[0].cells[1].margins
+            );
+            let m0 = rows[0].cells[0].margins.expect("(0, 0) keeps its margin");
+            assert!((m0.top - 14.0).abs() < 0.01);
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+}
+
+#[test]
+fn m91_t3_table_panel_disabled_in_edit_state_mode() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+    h.editor.ui.table_cell = Some((0, 0));
+    assert!(
+        h.editor
+            .run(
+                "object.add_state",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "object": table_id,
+                    "state": { "name": "Hover" },
+                }),
+            )
+            .is_some()
+    );
+    h.editor.ui.editing_state = Some(crate::StateEditSession {
+        slide_id: "s-intro".into(),
+        object_id: table_id.clone(),
+        state_name: "Hover".into(),
+        selected_extra: None,
+    });
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    assert!(
+        h.find_text_in(crate::STATE_LOCK_TOOLTIP, panel_rect)
+            .is_some(),
+        "Edit-State Mode note must be shown in Table panel"
+    );
+    let banded_label = h
+        .find_text_in("Banded rows", panel_rect)
+        .expect("Banded rows label");
+    h.click_at(egui::pos2(panel_rect.min.x + 145.0, banded_label.y));
+    frames(&mut h, 2);
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    h.scroll_over(panel_rect.center(), -200.0);
+    frames(&mut h, 2);
+    let merge_pos = h
+        .find_text_in("Merge right", panel_rect)
+        .expect("Merge right button");
+    h.click_at(merge_pos);
+    frames(&mut h, 2);
+
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object(&table_id).expect("table").0.kind {
+        coursecraft_course::ObjectKind::Table {
+            banded_rows, rows, ..
+        } => {
+            assert!(
+                *banded_rows,
+                "Banded rows must stay unchanged in state mode"
+            );
+            assert_eq!(
+                rows[0].cells[0].col_span, 1,
+                "Merge right must stay unchanged in state mode"
+            );
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+}
+
+#[test]
+fn m91_t3_table_panel_covered_cell_targets_merge_owner() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+
+    assert!(
+        h.editor
+            .run(
+                "table.merge",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "object": table_id,
+                    "row": 0,
+                    "column": 0,
+                    "rows": 1,
+                    "columns": 2,
+                }),
+            )
+            .is_some()
+    );
+    // Point selection at the covered cell (0, 1) inside the merged (0, 0)..=(0, 1) span.
+    h.editor.ui.table_cell = Some((0, 1));
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let margin_label = h
+        .find_text_in("Margin top", panel_rect)
+        .expect("Margin top label");
+    h.set_field(egui::pos2(panel_rect.min.x + 145.0, margin_label.y), "12");
+    frames(&mut h, 2);
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableBorders));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let all_borders_pos = h
+        .find_text_in("All borders", panel_rect)
+        .expect("All borders button");
+    h.click_at(all_borders_pos);
+    frames(&mut h, 2);
+
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object(&table_id).expect("table").0.kind {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            let m = rows[0].cells[0]
+                .margins
+                .expect("owner (0, 0) receives margin update");
+            assert!((m.top - 12.0).abs() < 0.01);
+            assert!(
+                rows[0].cells[0].borders.top.is_some(),
+                "owner (0, 0) receives border preset"
+            );
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+}
+
+#[test]
+fn m91_t3_table_panel_pen_and_style_color_normalize_short_and_padded_hex() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+    h.editor.ui.table_cell = Some((0, 0));
+
+    // 1. Pen colour accepts trimmed 3-digit hex and dispatches canonical #RRGGBB.
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableBorders));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let pen_label = h
+        .find_text_in("Pen colour", panel_rect)
+        .expect("Pen colour label");
+    h.set_field(egui::pos2(panel_rect.min.x + 170.0, pen_label.y), " #f00 ");
+    frames(&mut h, 2);
+    assert_eq!(h.editor.ui.table_pen.color, "#FF0000");
+
+    let all_borders_pos = h
+        .find_text_in("All borders", panel_rect)
+        .expect("All borders button");
+    h.click_at(all_borders_pos);
+    frames(&mut h, 2);
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object(&table_id).expect("table").0.kind {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            let border = rows[0].cells[0]
+                .borders
+                .top
+                .as_ref()
+                .expect("border applied");
+            assert_eq!(border.color.0, "#FF0000");
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+
+    // 2. Style colour also normalizes 3-digit padded hex for table.set_style.
+    assert!(
+        h.editor
+            .run(
+                "table.set_style",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "object": table_id,
+                    "style": { "preset": "grid", "color": "#112233" },
+                }),
+            )
+            .is_some()
+    );
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let style_color_label = h
+        .find_text_in("Style colour", panel_rect)
+        .expect("Style colour label");
+    h.set_field(
+        egui::pos2(panel_rect.min.x + 170.0, style_color_label.y),
+        " #0f0 ",
+    );
+    frames(&mut h, 2);
+    let slide = h.editor.session.course.slide("s-intro").expect("slide");
+    match &slide.object(&table_id).expect("table").0.kind {
+        coursecraft_course::ObjectKind::Table { style, .. } => {
+            let style = style.as_ref().expect("table style set");
+            assert_eq!(style.color.0, "#00FF00");
+        }
+        other => panic!("expected table, got {other:?}"),
     }
 }

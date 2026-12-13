@@ -4,7 +4,7 @@
 //! rows and columns / outer-inner border helpers.
 
 use coursecraft_course::{
-    ObjectKind, Rect, TABLE_CELL_MARGIN, TABLE_PRESETS, TableBorders, TablePreset, TableRow,
+    Color, ObjectKind, Rect, TABLE_CELL_MARGIN, TABLE_PRESETS, TableBorders, TablePreset, TableRow,
     TableStyle, TextInsets, VAlign, table_cell_owners,
 };
 use egui::{DragValue, RichText, Ui};
@@ -18,10 +18,23 @@ use crate::properties::table_chart::{
 use crate::properties::{
     PropertiesState, inspector_row, inspector_separator, is_committed, prepare, show_color_field,
 };
-use crate::ribbon::contextual::{BORDER_SETS, resized};
+use crate::ribbon::contextual::{TablePen, resized};
 
 const NOT_SUPPORTED_REASON: &str = "Not supported by the table model yet.";
 const SELECT_TABLE_REASON: &str = "Select a table to edit table settings.";
+
+/// Sentence-case border presets shown in the Table settings panel.
+const PANEL_BORDER_PRESETS: [(&str, &str); 9] = [
+    ("All borders", "all"),
+    ("Outside", "outside"),
+    ("Inside", "inside"),
+    ("Top", "top"),
+    ("Bottom", "bottom"),
+    ("Left", "left"),
+    ("Right", "right"),
+    ("Inside horizontal", "inside_horizontal"),
+    ("Inside vertical", "inside_vertical"),
+];
 
 struct SelectedTable {
     slide_id: String,
@@ -44,15 +57,48 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     let theme_accent = editor.session.course.theme.accent.0.clone();
     let selected = selected_table(editor, &slide_id);
     let selected_cell = selected.as_ref().and_then(|t| {
-        let raw = editor
+        let (r, c) = editor
             .ui
             .inline_edit
             .as_ref()
             .and_then(|e| (e.slide == t.slide_id && e.object == t.object_id).then_some(e.cell))
             .flatten()
-            .or(editor.ui.table_cell);
-        raw.filter(|&(r, c)| r < t.rows.len() && c < t.columns.len())
+            .or(editor.ui.table_cell)
+            .filter(|&(r, c)| r < t.rows.len() && c < t.columns.len())?;
+        let owners = table_cell_owners(&t.rows, t.columns.len());
+        owners
+            .get(r)
+            .and_then(|row| row.get(c))
+            .copied()
+            .flatten()
+            .or(Some((r, c)))
     });
+
+    let disabled_reason = if selected.is_none() {
+        Some(SELECT_TABLE_REASON)
+    } else if editor.ui.editing_state.is_some() {
+        Some(crate::STATE_LOCK_TOOLTIP)
+    } else {
+        None
+    };
+
+    if let Some(reason) = disabled_reason {
+        let margin = coursecraft_render::PANEL_MARGIN as i8;
+        egui::Frame::NONE
+            .inner_margin(egui::Margin {
+                left: margin,
+                right: margin,
+                top: margin,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(crate::tl!(reason))
+                        .color(coursecraft_render::palette(ui.ctx()).text_secondary)
+                        .size(coursecraft_render::SIZE_SMALL),
+                );
+            });
+    }
 
     egui::ScrollArea::vertical()
         .id_salt("table_panel_scroll")
@@ -64,16 +110,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                 .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
                 .show(ui, |ui| {
                     let mut panels_state = std::mem::take(&mut editor.ui.panels);
-                    if selected.is_none() {
-                        ui.label(
-                            RichText::new(crate::tl!(SELECT_TABLE_REASON))
-                                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        );
-                        ui.add_space(6.0);
-                    }
-
-                    let enabled = selected.is_some();
+                    let enabled = disabled_reason.is_none();
                     ui.add_enabled_ui(enabled, |ui| {
                         section_header(&mut panels_state, ui, Section::TableStyle);
                         show_style_section(ui, selected.as_ref(), &theme_accent, &mut actions);
@@ -93,7 +130,9 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                         );
                     })
                     .response
-                    .on_disabled_hover_text(crate::tl!(SELECT_TABLE_REASON));
+                    .on_disabled_hover_text(crate::tl!(
+                        disabled_reason.unwrap_or(SELECT_TABLE_REASON)
+                    ));
 
                     editor.ui.panels = panels_state;
                 });
@@ -171,7 +210,7 @@ fn show_style_section(
     }
 
     let current_style = table.and_then(|t| t.style.as_ref());
-    let current_preset_label = current_style.map_or("No Style", |s| s.preset.label());
+    let current_preset_label = current_style.map_or("No style", |s| s.preset.label());
     let active_color = current_style.map_or(theme_accent, |s| s.color.0.as_str());
 
     inspector_row(ui, "Table style", |ui| {
@@ -180,7 +219,7 @@ fn show_style_section(
             .show_ui(ui, |ui| {
                 let is_none = current_style.is_none();
                 if ui
-                    .selectable_label(is_none, crate::tl!("No Style"))
+                    .selectable_label(is_none, crate::tl!("No style"))
                     .clicked()
                     && !is_none
                     && let Some(t) = table
@@ -216,6 +255,55 @@ fn show_style_section(
     }
 }
 
+fn normalize_hex(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if let Some(rgb) = trimmed.strip_prefix('#')
+        && let [r, g, b] = rgb.as_bytes()
+        && [r, g, b].into_iter().all(u8::is_ascii_hexdigit)
+    {
+        let expanded = format!(
+            "#{0}{0}{1}{1}{2}{2}",
+            char::from(*r),
+            char::from(*g),
+            char::from(*b),
+        );
+        return coursecraft_render::parse_color(&Color(expanded))
+            .map(crate::properties::color_to_hex);
+    }
+    coursecraft_render::parse_color(&Color(trimmed.to_owned())).map(crate::properties::color_to_hex)
+}
+
+fn pen_line(pen: &TablePen) -> Json {
+    let color = normalize_hex(&pen.color).unwrap_or_else(|| "#000000".to_owned());
+    json!({ "color": color, "width": pen.width })
+}
+
+fn scoped_committed_value<K>(
+    ui: &mut Ui,
+    salt: &'static str,
+    scope: K,
+    current: f32,
+    range: std::ops::RangeInclusive<f32>,
+) -> Option<f32>
+where
+    K: std::hash::Hash + std::fmt::Debug + Clone + PartialEq + Send + Sync + 'static,
+{
+    let tracker_id = egui::Id::unique((salt, "scope"));
+    ui.data_mut(|d| {
+        if let Some(prev) = d.get_temp::<K>(tracker_id)
+            && prev != scope
+        {
+            d.remove::<f32>(egui::Id::unique((salt, prev)));
+        }
+        d.insert_temp(tracker_id, scope.clone());
+    });
+    let id = egui::Id::unique((salt, &scope));
+    ui.push_id((salt, &scope), |ui| {
+        crate::grid_panel::committed_value(ui, id, current, range)
+    })
+    .inner
+}
+
 fn show_style_color_row(
     ui: &mut Ui,
     table: Option<&SelectedTable>,
@@ -223,34 +311,40 @@ fn show_style_color_row(
     model_hex: &str,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    let scope = table.map(|t| (t.slide_id.clone(), t.object_id.clone()));
     let state_id = egui::Id::unique("table_panel_style_color_state");
     let mut hex = ui.data_mut(|d| {
-        let entry = d
-            .get_temp_mut_or_insert_with(state_id, || (model_hex.to_owned(), model_hex.to_owned()));
-        if entry.0 != model_hex {
-            entry.0 = model_hex.to_owned();
+        let entry = d.get_temp_mut_or_insert_with(state_id, || {
+            (scope.clone(), model_hex.to_owned(), model_hex.to_owned())
+        });
+        if entry.0 != scope || entry.1 != model_hex {
+            entry.0.clone_from(&scope);
             entry.1 = model_hex.to_owned();
+            entry.2 = model_hex.to_owned();
         }
-        entry.1.clone()
+        entry.2.clone()
     });
     inspector_row(ui, "Style colour", |ui| {
-        let (response, valid) = show_color_field(ui, "", &mut hex, "table_panel_style_color");
-        ui.data_mut(|d| {
-            d.insert_temp(state_id, (model_hex.to_owned(), hex.clone()));
+        ui.push_id(&scope, |ui| {
+            let (response, _) = show_color_field(ui, "", &mut hex, "table_panel_style_color");
+            if is_committed(&response, ui)
+                && let Some(t) = table
+                && let Some(canonical) = normalize_hex(&hex)
+            {
+                hex.clone_from(&canonical);
+                actions.push((
+                    "table.set_style",
+                    json!({
+                        "slide": t.slide_id,
+                        "object": t.object_id,
+                        "style": { "preset": preset, "color": canonical },
+                    }),
+                ));
+            }
+            ui.data_mut(|d| {
+                d.insert_temp(state_id, (scope.clone(), model_hex.to_owned(), hex));
+            });
         });
-        if is_committed(&response, ui)
-            && valid
-            && let Some(t) = table
-        {
-            actions.push((
-                "table.set_style",
-                json!({
-                    "slide": t.slide_id,
-                    "object": t.object_id,
-                    "style": { "preset": preset, "color": hex.trim() },
-                }),
-            ));
-        }
     });
 }
 
@@ -296,10 +390,17 @@ fn show_size_controls(
     let row_h = table.zip(selected_cell).map_or(0.0, |(t, (r, _))| {
         row_fracs.get(r).copied().unwrap_or(0.0) * t.frame.h
     });
+    let row_scope = table.map(|t| {
+        (
+            t.slide_id.clone(),
+            t.object_id.clone(),
+            selected_cell.map(|(r, _)| r),
+        )
+    });
     inspector_row(ui, "Row height", |ui| {
         ui.add_enabled_ui(can_row_h, |ui| {
-            let id = egui::Id::unique("table_panel_row_h");
-            if let Some(val) = crate::grid_panel::committed_value(ui, id, row_h, 1.0..=10_000.0)
+            if let Some(val) =
+                scoped_committed_value(ui, "table_panel_row_h", row_scope, row_h, 1.0..=10_000.0)
                 && let (Some(t), Some((r, _))) = (table, selected_cell)
                 && let Some(next) = resized(&row_fracs, r, val, t.frame.h)
             {
@@ -319,10 +420,17 @@ fn show_size_controls(
     let col_w = table.zip(selected_cell).map_or(0.0, |(t, (_, c))| {
         col_fracs.get(c).copied().unwrap_or(0.0) * t.frame.w
     });
+    let col_scope = table.map(|t| {
+        (
+            t.slide_id.clone(),
+            t.object_id.clone(),
+            selected_cell.map(|(_, c)| c),
+        )
+    });
     inspector_row(ui, "Column width", |ui| {
         ui.add_enabled_ui(can_col_w, |ui| {
-            let id = egui::Id::unique("table_panel_col_w");
-            if let Some(val) = crate::grid_panel::committed_value(ui, id, col_w, 1.0..=10_000.0)
+            if let Some(val) =
+                scoped_committed_value(ui, "table_panel_col_w", col_scope, col_w, 1.0..=10_000.0)
                 && let (Some(t), Some((_, c))) = (table, selected_cell)
                 && let Some(next) = resized(&col_fracs, c, val, t.frame.w)
             {
@@ -444,38 +552,52 @@ fn show_alignment_and_margins(
     let mut next_margins = current_margins;
     let mut changed = false;
 
+    let margin_scope = table.map(|t| (t.slide_id.clone(), t.object_id.clone(), selected_cell));
+
     inspector_row(ui, "Margin top", |ui| {
-        let id = egui::Id::unique("table_panel_margin_top");
-        if let Some(v) =
-            crate::grid_panel::committed_value(ui, id, current_margins.top, 0.0..=200.0)
-        {
+        if let Some(v) = scoped_committed_value(
+            ui,
+            "table_panel_margin_top",
+            margin_scope.clone(),
+            current_margins.top,
+            0.0..=200.0,
+        ) {
             next_margins.top = v.clamp(0.0, 200.0);
             changed = true;
         }
     });
     inspector_row(ui, "Margin right", |ui| {
-        let id = egui::Id::unique("table_panel_margin_right");
-        if let Some(v) =
-            crate::grid_panel::committed_value(ui, id, current_margins.right, 0.0..=200.0)
-        {
+        if let Some(v) = scoped_committed_value(
+            ui,
+            "table_panel_margin_right",
+            margin_scope.clone(),
+            current_margins.right,
+            0.0..=200.0,
+        ) {
             next_margins.right = v.clamp(0.0, 200.0);
             changed = true;
         }
     });
     inspector_row(ui, "Margin bottom", |ui| {
-        let id = egui::Id::unique("table_panel_margin_bottom");
-        if let Some(v) =
-            crate::grid_panel::committed_value(ui, id, current_margins.bottom, 0.0..=200.0)
-        {
+        if let Some(v) = scoped_committed_value(
+            ui,
+            "table_panel_margin_bottom",
+            margin_scope.clone(),
+            current_margins.bottom,
+            0.0..=200.0,
+        ) {
             next_margins.bottom = v.clamp(0.0, 200.0);
             changed = true;
         }
     });
     inspector_row(ui, "Margin left", |ui| {
-        let id = egui::Id::unique("table_panel_margin_left");
-        if let Some(v) =
-            crate::grid_panel::committed_value(ui, id, current_margins.left, 0.0..=200.0)
-        {
+        if let Some(v) = scoped_committed_value(
+            ui,
+            "table_panel_margin_left",
+            margin_scope,
+            current_margins.left,
+            0.0..=200.0,
+        ) {
             next_margins.left = v.clamp(0.0, 200.0);
             changed = true;
         }
@@ -642,14 +764,15 @@ fn show_borders_section(
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     inspector_row(ui, "Pen colour", |ui| {
-        let (response, valid) = show_color_field(
+        let (response, _) = show_color_field(
             ui,
             "",
             &mut editor.ui.table_pen.color,
             "table_panel_pen_color",
         );
-        if is_committed(&response, ui) && !valid {
-            editor.ui.table_pen.color = "#000000".to_owned();
+        if is_committed(&response, ui) {
+            editor.ui.table_pen.color =
+                normalize_hex(&editor.ui.table_pen.color).unwrap_or_else(|| "#000000".to_owned());
         }
     });
     inspector_row(ui, "Pen width", |ui| {
@@ -663,12 +786,12 @@ fn show_borders_section(
 
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        for (label, set) in BORDER_SETS {
+        for (label, set) in PANEL_BORDER_PRESETS {
             if ui.button(crate::tl!(label)).clicked()
                 && let Some(t) = table
             {
                 let (row, column, rows, columns) = target_range(t, selected_cell);
-                let line = editor.ui.table_pen.line();
+                let line = pen_line(&editor.ui.table_pen);
                 actions.push((
                     "table.format_cells",
                     json!({
@@ -684,7 +807,7 @@ fn show_borders_section(
                 ));
             }
         }
-        if ui.button(crate::tl!("No Border")).clicked()
+        if ui.button(crate::tl!("No border")).clicked()
             && let Some(t) = table
         {
             let (row, column, rows, columns) = target_range(t, selected_cell);
