@@ -1546,6 +1546,41 @@ mod tests {
         c
     }
 
+    /// Visual review 2026-12-13: on a 1366x768 screen the dialog ran past the window's
+    /// bottom edge and its Insert / Cancel footer could not be reached.
+    #[test]
+    fn footer_stays_on_screen_on_laptop_sizes() {
+        for size in [(1366.0_f32, 768.0_f32), (1536.0, 864.0), (1280.0, 720.0)] {
+            let mut h = TestHarness::new_with_size(blank_no_questions_course(), size);
+            for _ in 0..3 {
+                h.idle_frame();
+            }
+            // The first visible frame after opening (a still snapshot can stop
+            // there), and settled.
+            h.editor.ui.insert_slide_dialog.open = true;
+            let mut first = None;
+            for _ in 0..8 {
+                if let Some(found) = h.find_text_clipped("Cancel") {
+                    first = Some(found);
+                    break;
+                }
+            }
+            let (cancel, clip) = first.expect("Cancel drawn");
+            assert!(
+                cancel.y < size.1 - 4.0 && clip.contains(cancel),
+                "first frame: Cancel at {cancel:?} (clip {clip:?}) is off a {size:?} screen"
+            );
+            for _ in 0..5 {
+                h.idle_frame();
+            }
+            let (cancel, clip) = h.find_text_clipped("Cancel").expect("Cancel drawn");
+            assert!(
+                cancel.y < size.1 - 4.0 && clip.contains(cancel),
+                "Cancel at {cancel:?} (clip {clip:?}) is off a {size:?} screen"
+            );
+        }
+    }
+
     #[test]
     fn m90_t4_insert_slide_dialog_filters_search_sort_and_in_use() {
         let mut h = TestHarness::new(blank_no_questions_course());

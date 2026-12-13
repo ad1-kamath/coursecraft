@@ -457,7 +457,9 @@ fn render_ui_at(
             textures.remove(id);
         }
 
-        let is_stable = frame > 0 && output.textures_delta.set.is_empty();
+        // Windows size themselves over a few passes (a dialog measures its footer
+        // first), so a still waits for at least three before it counts as settled.
+        let is_stable = frame > 2 && output.textures_delta.set.is_empty();
         let mut handled_output = output;
         handled_output.textures_delta.clear();
         last_output = Some(handled_output);
