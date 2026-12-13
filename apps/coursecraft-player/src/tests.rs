@@ -3685,3 +3685,168 @@ fn m90b_2_caption_menu_dom_layout_sits_above_video_and_tracks_selection() {
     assert!(w.is_finite() && w >= 1.0);
     assert!(h.is_finite() && h >= 1.0);
 }
+
+#[test]
+fn m91_t1_player_hotspot_click_and_keyboard_parity() {
+    use coursecraft_course::{Course, Value};
+    use coursecraft_logic::{Input, Player};
+    use coursecraft_render::{AccessRole, FocusTarget, Hit, build_access_tree, compose, hit_test};
+    use egui::{Event, Key, Modifiers, RawInput, pos2, vec2};
+
+    let json = r##"{
+      "schema_version": 1,
+      "id": "m91-t1-player-hotspot",
+      "title": "Player Hotspot Parity",
+      "slide_size": { "w": 960, "h": 540 },
+      "variables": [
+        { "name": "rect_hits", "value": 0 },
+        { "name": "oval_hits", "value": 0 },
+        { "name": "free_hits", "value": 0 }
+      ],
+      "scenes": [{
+        "id": "sc1",
+        "title": "Scene 1",
+        "slides": [{
+          "id": "s1",
+          "title": "Slide 1",
+          "objects": [
+            {
+              "id": "hs-rect",
+              "name": "Rect Hotspot",
+              "frame": { "x": 40, "y": 40, "w": 120, "h": 80 },
+              "kind": { "type": "hotspot", "shape": "rect", "label": "Rect Area" }
+            },
+            {
+              "id": "hs-oval",
+              "name": "Oval Hotspot",
+              "frame": { "x": 220, "y": 40, "w": 160, "h": 100 },
+              "kind": { "type": "hotspot", "shape": "oval", "label": "Oval Area" }
+            },
+            {
+              "id": "hs-free",
+              "name": "Freeform Hotspot",
+              "frame": { "x": 440, "y": 40, "w": 120, "h": 120 },
+              "kind": {
+                "type": "hotspot",
+                "shape": "freeform",
+                "points": [
+                  { "x": 0.0, "y": 0.0 },
+                  { "x": 0.4, "y": 0.0 },
+                  { "x": 0.4, "y": 0.6 },
+                  { "x": 1.0, "y": 0.6 },
+                  { "x": 1.0, "y": 1.0 },
+                  { "x": 0.0, "y": 1.0 }
+                ],
+                "label": "Freeform Area"
+              }
+            }
+          ],
+          "triggers": [
+            {
+              "when": { "event": "click", "object": "hs-rect" },
+              "action": { "action": "set_variable", "variable": "rect_hits", "op": "add", "value": 1 }
+            },
+            {
+              "when": { "event": "click", "object": "hs-oval" },
+              "action": { "action": "set_variable", "variable": "oval_hits", "op": "add", "value": 1 }
+            },
+            {
+              "when": { "event": "click", "object": "hs-free" },
+              "action": { "action": "set_variable", "variable": "free_hits", "op": "add", "value": 1 }
+            }
+          ]
+        }]
+      }]
+    }"##;
+    let course: Course = serde_json::from_str(json).expect("valid course");
+    let mut player = Player::new(&course).expect("player");
+    let _ = player.handle(&Input::Start);
+
+    let items = compose(&player);
+    assert_eq!(items.len(), 3);
+
+    // Click inside oval bounding-box corner (outside ellipse) misses.
+    assert_eq!(hit_test(&items, pos2(224.0, 44.0)), None);
+    // Click inside oval centre hits.
+    assert_eq!(
+        hit_test(&items, pos2(300.0, 90.0)),
+        Some(Hit::Object("hs-oval".to_owned()))
+    );
+    // Click inside freeform concave notch misses.
+    assert_eq!(hit_test(&items, pos2(540.0, 60.0)), None);
+    // Click inside freeform lower limb hits.
+    assert_eq!(
+        hit_test(&items, pos2(540.0, 140.0)),
+        Some(Hit::Object("hs-free".to_owned()))
+    );
+
+    let _ = player.handle(&Input::Click {
+        object: "hs-oval".to_owned(),
+    });
+    assert_eq!(player.variable("oval_hits"), Some(&Value::Number(1.0)));
+
+    // Keyboard focus + Enter activates hs-rect, and access tree exposes Button roles.
+    let ctx = egui::Context::default();
+    let mut frame = coursecraft_render::PlayerFrame::new();
+    let mut drawer_open = false;
+    let tab = RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            pos2(0.0, 0.0),
+            vec2(960.0, 540.0),
+        )),
+        events: vec![Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let mut tab_out = ctx.run_ui(tab, |ui| {
+        let _ = frame
+            .focus_mut()
+            .update(ui, &player, false, false, &mut drawer_open, None);
+    });
+    tab_out.textures_delta.clear();
+    assert_eq!(
+        frame.focus().focused(),
+        Some(&FocusTarget::Object("hs-rect".to_owned()))
+    );
+
+    let enter = RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            pos2(0.0, 0.0),
+            vec2(960.0, 540.0),
+        )),
+        events: vec![Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let mut emitted = Vec::new();
+    let mut enter_out = ctx.run_ui(enter, |ui| {
+        emitted = frame
+            .focus_mut()
+            .update(ui, &player, false, false, &mut drawer_open, None);
+    });
+    enter_out.textures_delta.clear();
+    for input in emitted {
+        let _ = player.handle(&input);
+    }
+    assert_eq!(player.variable("rect_hits"), Some(&Value::Number(1.0)));
+
+    let tree = build_access_tree(&player, &frame, &items, false, false);
+    let labels: Vec<(&str, AccessRole)> = tree
+        .nodes
+        .iter()
+        .filter_map(|n| n.target.as_ref().map(|_| (n.label.as_str(), n.role)))
+        .collect();
+    assert!(labels.contains(&("Rect Area", AccessRole::Button)));
+    assert!(labels.contains(&("Oval Area", AccessRole::Button)));
+    assert!(labels.contains(&("Freeform Area", AccessRole::Button)));
+}

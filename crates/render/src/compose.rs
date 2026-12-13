@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Autofit, ConnectorStyle, Course, DashStyle, FillStyle, LineEnd, Link, MarkerIcon, MeterStyle,
-    Object, ObjectKind, Orientation, Paragraph, PathPoint, PathStyle, PictureFillMode, Question,
-    QuestionKind, ScrollBar, ShapeKind, Slide, TextStyle, TimerFormat, Timing, Value,
-    clamp_panel_offset, format_timer_text, is_valid_link_url, shape_allows_text,
+    Autofit, ConnectorStyle, Course, DashStyle, FillStyle, HotspotObjectShape, LineEnd, Link,
+    MarkerIcon, MeterStyle, Object, ObjectKind, Orientation, Paragraph, PathPoint, PathStyle,
+    PictureFillMode, Question, QuestionKind, ScrollBar, ShapeKind, Slide, TextStyle, TimerFormat,
+    Timing, Value, clamp_panel_offset, format_timer_text, is_valid_link_url, shape_allows_text,
 };
 use coursecraft_logic::{MediaPlaybackState, Player};
 
@@ -684,6 +684,13 @@ pub enum Visual {
         /// The spotlight's object id, so the editor can tell whose veil this is. It is
         /// not a hit: the item's `hit` stays [`Hit::None`].
         object: String,
+    },
+    /// An interactive hotspot area. Invisible in player/preview; hatched in authoring.
+    Hotspot {
+        shape: HotspotObjectShape,
+        points: Vec<PathPoint>,
+        label: String,
+        authoring: bool,
     },
 }
 
@@ -1608,6 +1615,9 @@ pub fn item_hit_test_scaled(item: &DrawItem, point: egui::Pos2, scale: f32) -> b
         return false;
     }
     let point = item_local_point(item, point);
+    if let Visual::Hotspot { shape, points, .. } = &item.visual {
+        return hotspot_hit_test(item.rect, *shape, points, point);
+    }
     let Visual::Path(path) = &item.visual else {
         return item_content_rect(item).contains(point);
     };
@@ -1648,6 +1658,44 @@ pub fn item_hit_test_scaled(item: &DrawItem, point: egui::Pos2, scale: f32) -> b
     // A path with a colour fill or a gradient or picture fill style has a fill.
     let has_fill = path.fill.is_some() || path.fill_style.is_some();
     has_fill && crossings % 2 == 1
+}
+
+/// Exact-shape hit test for a [`Visual::Hotspot`] in unrotated local coordinates.
+fn hotspot_hit_test(
+    rect: egui::Rect,
+    shape: HotspotObjectShape,
+    points: &[PathPoint],
+    point: egui::Pos2,
+) -> bool {
+    match shape {
+        HotspotObjectShape::Rect => rect.contains(point),
+        HotspotObjectShape::Oval => {
+            let rx = rect.width() * 0.5;
+            let ry = rect.height() * 0.5;
+            if !rx.is_finite() || !ry.is_finite() || rx <= 0.0 || ry <= 0.0 {
+                return false;
+            }
+            let center = rect.center();
+            let dx = (point.x - center.x) / rx;
+            let dy = (point.y - center.y) / ry;
+            dx * dx + dy * dy <= 1.0
+        }
+        HotspotObjectShape::Freeform => {
+            if points.len() < 3 {
+                return false;
+            }
+            let verts: Vec<crate::path_geometry::Pt> = points
+                .iter()
+                .map(|p| {
+                    (
+                        rect.min.x + p.x * rect.width(),
+                        rect.min.y + p.y * rect.height(),
+                    )
+                })
+                .collect();
+            crate::path_geometry::path_contains(&verts, (point.x, point.y))
+        }
+    }
 }
 
 ///
@@ -2717,8 +2765,16 @@ fn compose_object_opts(
         // A spotlight's veil follows the player's clock: `spotlight_item`
         // draws it at play time.
         ObjectKind::Spotlight { .. } => return None,
-        // Hotspot drawing (editor hatch vs. invisible player) arrives in s2.
-        ObjectKind::Hotspot { .. } => return None,
+        ObjectKind::Hotspot {
+            shape,
+            points,
+            label,
+        } => Visual::Hotspot {
+            shape: *shape,
+            points: points.clone(),
+            label: label.clone(),
+            authoring: opts.authoring,
+        },
     };
 
     let visible = !matches!(visual, Visual::Audio { .. });

@@ -1801,3 +1801,188 @@ pub(super) fn paint_path_silhouette(
         painter.add(egui::Shape::mesh(mesh));
     }
 }
+
+/// Paint an authoring-only hotspot: translucent teal fill, dashed outline,
+/// clipped diagonal hatch lines, and a compact label pill.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_hotspot(
+    painter: &Painter,
+    screen_rect: Rect,
+    scale: f32,
+    shape: coursecraft_course::HotspotObjectShape,
+    points: &[coursecraft_course::PathPoint],
+    label: &str,
+    dimmed: bool,
+    opacity: f32,
+) {
+    if !screen_rect.is_positive()
+        || !scale.is_finite()
+        || scale <= 0.0
+        || ![
+            screen_rect.min.x,
+            screen_rect.min.y,
+            screen_rect.max.x,
+            screen_rect.max.y,
+        ]
+        .iter()
+        .all(|v| v.is_finite())
+    {
+        return;
+    }
+
+    let fill_color = apply_dim(
+        Color32::from_rgba_unmultiplied(0x14, 0xB8, 0xA6, 46),
+        dimmed,
+        opacity,
+    );
+    let outline_color = apply_dim(Color32::from_rgb(0x0D, 0x94, 0x88), dimmed, opacity);
+    let hatch_color = apply_dim(
+        Color32::from_rgba_unmultiplied(0x0D, 0x94, 0x88, 96),
+        dimmed,
+        opacity,
+    );
+    let outline_width = (1.5 * scale).max(1.0);
+
+    let poly: Vec<crate::path_geometry::Pt> = match shape {
+        coursecraft_course::HotspotObjectShape::Rect => vec![
+            (screen_rect.left(), screen_rect.top()),
+            (screen_rect.right(), screen_rect.top()),
+            (screen_rect.right(), screen_rect.bottom()),
+            (screen_rect.left(), screen_rect.bottom()),
+        ],
+        coursecraft_course::HotspotObjectShape::Oval => {
+            let center = screen_rect.center();
+            let rx = screen_rect.width() * 0.5;
+            let ry = screen_rect.height() * 0.5;
+            let steps = 32usize;
+            (0..steps)
+                .map(|i| {
+                    let angle = (i as f32 / steps as f32) * std::f32::consts::TAU;
+                    (center.x + rx * angle.cos(), center.y + ry * angle.sin())
+                })
+                .collect()
+        }
+        coursecraft_course::HotspotObjectShape::Freeform if points.len() >= 3 => points
+            .iter()
+            .map(|p| {
+                (
+                    screen_rect.min.x + p.x * screen_rect.width(),
+                    screen_rect.min.y + p.y * screen_rect.height(),
+                )
+            })
+            .collect(),
+        coursecraft_course::HotspotObjectShape::Freeform => vec![
+            (screen_rect.left(), screen_rect.top()),
+            (screen_rect.right(), screen_rect.top()),
+            (screen_rect.right(), screen_rect.bottom()),
+            (screen_rect.left(), screen_rect.bottom()),
+        ],
+    };
+
+    match shape {
+        coursecraft_course::HotspotObjectShape::Rect => {
+            painter.rect_filled(screen_rect, CornerRadius::ZERO, fill_color);
+        }
+        coursecraft_course::HotspotObjectShape::Oval => {
+            painter.add(egui::Shape::ellipse_filled(
+                screen_rect.center(),
+                screen_rect.size() * 0.5,
+                fill_color,
+            ));
+        }
+        coursecraft_course::HotspotObjectShape::Freeform => {}
+    }
+
+    let freeform_fill = matches!(
+        shape,
+        coursecraft_course::HotspotObjectShape::Freeform if points.len() >= 3
+    )
+    .then_some(fill_color);
+
+    let mesh = path_mesh(
+        &poly,
+        coursecraft_course::PathStyle::Straight,
+        true,
+        None,
+        coursecraft_course::LineEnd::None,
+        coursecraft_course::LineEnd::None,
+        &PathMeshSpec {
+            color: outline_color,
+            width: outline_width,
+            dash: DashStyle::Dash,
+            dash_pattern: None,
+            join: StrokeJoin::default(),
+            fill: freeform_fill,
+            pixels_per_point: painter.pixels_per_point(),
+        },
+    );
+    if !mesh.is_empty() {
+        painter.add(egui::Shape::mesh(mesh));
+    }
+
+    // Diagonal hatch lines (x - y = d) clipped inside the shape polygon.
+    let step = (10.0 * scale).max(6.0);
+    let (mut min_d, mut max_d) = (f32::INFINITY, f32::NEG_INFINITY);
+    for &(x, y) in &poly {
+        let d = x - y;
+        min_d = min_d.min(d);
+        max_d = max_d.max(d);
+    }
+    if min_d.is_finite() && max_d.is_finite() && max_d > min_d {
+        let hatch_stroke = Stroke::new((1.0 * scale).max(0.75), hatch_color);
+        let first_k = (min_d / step).floor() as i32 + 1;
+        let last_k = (max_d / step).ceil() as i32 - 1;
+        let mut xs = Vec::new();
+        for k in first_k..=last_k {
+            let d = k as f32 * step;
+            xs.clear();
+            for i in 0..poly.len() {
+                let a = poly[i];
+                let b = poly[(i + 1) % poly.len()];
+                let da = a.0 - a.1 - d;
+                let db = b.0 - b.1 - d;
+                if (da <= 0.0 && db > 0.0) || (db <= 0.0 && da > 0.0) {
+                    let t = da / (da - db);
+                    let x = a.0 + t * (b.0 - a.0);
+                    xs.push(x);
+                }
+            }
+            xs.sort_by(f32::total_cmp);
+            for pair in xs.as_chunks::<2>().0 {
+                let a = pos2(pair[0], pair[0] - d);
+                let b = pos2(pair[1], pair[1] - d);
+                painter.line_segment([a, b], hatch_stroke);
+            }
+        }
+    }
+
+    // Compact readable label pill so authors can identify hotspots on the canvas.
+    if screen_rect.width() >= 20.0 * scale && screen_rect.height() >= 14.0 * scale {
+        let text = if label.trim().is_empty() {
+            "Hotspot"
+        } else {
+            label.trim()
+        };
+        let font_size = (11.0 * scale).clamp(8.0, 14.0);
+        let font_id = crate::font::slide_font(painter.ctx(), true, false, font_size);
+        let text_color = apply_dim(Color32::WHITE, dimmed, opacity);
+        let max_text_w = (screen_rect.width() - 12.0 * scale).max(8.0);
+        let galley = painter.layout(text.to_owned(), font_id, text_color, max_text_w);
+        let pad = vec2(5.0 * scale, 2.0 * scale);
+        let pill_pos = screen_rect.min + vec2(4.0 * scale, 4.0 * scale);
+        let pill_rect = Rect::from_min_size(pill_pos, galley.size() + pad * 2.0);
+        if screen_rect.contains_rect(pill_rect) || screen_rect.width() >= pill_rect.width() {
+            let pill_bg = apply_dim(
+                Color32::from_rgba_unmultiplied(0x0F, 0x76, 0x6E, 220),
+                dimmed,
+                opacity,
+            );
+            painter.rect_filled(
+                pill_rect,
+                CornerRadius::same((4.0 * scale).round().clamp(1.0, 255.0) as u8),
+                pill_bg,
+            );
+            painter.galley(pill_pos + pad, galley, text_color);
+        }
+    }
+}

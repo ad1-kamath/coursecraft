@@ -2555,6 +2555,25 @@ fn paint_single_item(
                 item_painter.add(egui::Shape::mesh(mesh));
             }
         }
+        Visual::Hotspot {
+            shape,
+            points,
+            label,
+            authoring,
+        } => {
+            if *authoring {
+                shapes::paint_hotspot(
+                    &item_painter,
+                    screen_rect,
+                    scale,
+                    *shape,
+                    points,
+                    label,
+                    item.dimmed,
+                    op,
+                );
+            }
+        }
     }
 
     if let Some(mark) = item.mark {

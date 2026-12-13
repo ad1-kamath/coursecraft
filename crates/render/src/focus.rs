@@ -333,6 +333,7 @@ pub fn focus_order_candidates(slide: &Slide) -> Vec<FocusCandidate> {
             || matches!(
                 object.kind,
                 ObjectKind::Button { .. }
+                    | ObjectKind::Hotspot { .. }
                     | ObjectKind::Marker { .. }
                     | ObjectKind::ScrollPanel { .. }
                     | ObjectKind::Video { .. }

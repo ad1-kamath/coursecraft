@@ -110,6 +110,8 @@ mod m88_shape_effects_render_tests;
 #[cfg(test)]
 mod m89_media_failure_tests;
 #[cfg(test)]
+mod m91_hotspot_tests;
+#[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
 mod outline_tests;

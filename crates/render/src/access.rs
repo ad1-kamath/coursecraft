@@ -2280,6 +2280,13 @@ fn target_node(
             let mut label = item
                 .and_then(item_text)
                 .filter(|s| !s.is_empty())
+                .map(|s| {
+                    if matches!(object.kind, ObjectKind::Hotspot { .. }) {
+                        player.display_text(&s)
+                    } else {
+                        s
+                    }
+                })
                 .or_else(|| {
                     item.and_then(item_alt)
                         .filter(|s| !s.is_empty())
@@ -2697,6 +2704,13 @@ fn target_node(
             let mut label = item
                 .and_then(item_text)
                 .filter(|s| !s.is_empty())
+                .map(|s| {
+                    if matches!(object.kind, ObjectKind::Hotspot { .. }) {
+                        player.display_text(&s)
+                    } else {
+                        s
+                    }
+                })
                 .or_else(|| {
                     object
                         .description
@@ -3284,6 +3298,7 @@ fn item_text(item: &DrawItem) -> Option<String> {
         }
         Visual::ProgressMeter { percent, .. } => Some(format!("{percent}%")),
         Visual::Marker { title, .. } => (!title.is_empty()).then(|| title.clone()),
+        Visual::Hotspot { label, .. } => (!label.is_empty()).then(|| label.clone()),
         Visual::DrawCard { text } => (!text.is_empty()).then(|| text.clone()),
         Visual::Image { .. }
         | Visual::ImagePlaceholder { .. }

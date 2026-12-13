@@ -2243,6 +2243,7 @@ fn is_object_clickable(player: &Player<'_>, id: &str) -> bool {
     if matches!(
         obj.kind,
         coursecraft_course::ObjectKind::Button { .. }
+            | coursecraft_course::ObjectKind::Hotspot { .. }
             | coursecraft_course::ObjectKind::Marker { .. }
             | coursecraft_course::ObjectKind::Video { .. }
     ) || obj.kind.input_kind().is_some()
