@@ -465,7 +465,18 @@ fn commit_draw(
         .filter(|point| point.x.is_finite() && point.y.is_finite())
         .collect();
     points = cap_points(&points, coursecraft_course::PATH_MAX_POINTS);
-    if points.len() < coursecraft_course::PATH_MIN_POINTS {
+    let is_hotspot_freeform = matches!(
+        editor.ui.placement_tool,
+        Some(PlacementTool::Hotspot(
+            coursecraft_course::HotspotObjectShape::Freeform
+        ))
+    );
+    let min_points = if is_hotspot_freeform {
+        3
+    } else {
+        coursecraft_course::PATH_MIN_POINTS
+    };
+    if points.len() < min_points {
         return;
     }
     let slide_points: Vec<Point> = points
@@ -478,12 +489,7 @@ fn commit_draw(
     let Some((frame, fractions)) = coursecraft_course::path_frame_and_points(&slide_points) else {
         return;
     };
-    if matches!(
-        editor.ui.placement_tool,
-        Some(PlacementTool::Hotspot(
-            coursecraft_course::HotspotObjectShape::Freeform
-        ))
-    ) {
+    if is_hotspot_freeform {
         commit_hotspot_freeform(editor, frame, fractions);
         return;
     }
@@ -669,6 +675,9 @@ fn commit_hotspot_freeform(
     frame: coursecraft_course::Rect,
     points: Vec<coursecraft_course::PathPoint>,
 ) {
+    if points.len() < 3 {
+        return;
+    }
     let kind = ObjectKind::Hotspot {
         shape: coursecraft_course::HotspotObjectShape::Freeform,
         points,
@@ -932,7 +941,12 @@ pub(super) fn process_draw_tool(
                 session.press = Some(point);
                 session.dragging = true;
                 session.moved = false;
+                let near_first = session
+                    .points
+                    .first()
+                    .is_some_and(|first| (*first - point).length() <= close_radius);
                 if tool == DrawTool::Freeform
+                    && !(is_hotspot_freeform && near_first)
                     && session
                         .points
                         .last()
@@ -961,8 +975,16 @@ pub(super) fn process_draw_tool(
 
     if let (Some(session), Some(current)) = (editor.ui.draw.as_mut(), slide_pos)
         && session.dragging
+        && primary_down
+        && !primary_pressed
+        && !primary_released
         && tool == DrawTool::Freeform
         && finite_pos(current)
+        && !(is_hotspot_freeform
+            && session
+                .points
+                .first()
+                .is_some_and(|first| (*first - current).length() <= close_radius))
         && session
             .points
             .last()
@@ -973,35 +995,38 @@ pub(super) fn process_draw_tool(
         session.moved = true;
     }
 
-    if primary_released || !primary_down {
+    if (primary_released || !primary_down)
+        && editor
+            .ui
+            .draw
+            .as_ref()
+            .is_some_and(|session| session.dragging)
+    {
         let Some(mut session) = editor.ui.draw.take() else {
             return;
         };
-        if double {
+        if double && session.points.len() >= min_points {
             // Finish without adding the double-click's second point.
-            if session.points.len() >= min_points {
-                commit_draw(editor, tool, &session.points, false, None, None);
-            } else if is_hotspot_freeform {
-                session.dragging = false;
-                editor.ui.draw = Some(session);
-            }
+            commit_draw(editor, tool, &session.points, false, None, None);
             return;
         }
         let Some(current) = slide_pos.filter(|pos| finite_pos(*pos)) else {
+            session.dragging = false;
             editor.ui.draw = Some(session);
             return;
         };
-        let closing = session.points.len() >= 3
-            && session
-                .points
-                .first()
-                .is_some_and(|first| (*first - current).length() <= close_radius);
+        let near_first = session
+            .points
+            .first()
+            .is_some_and(|first| (*first - current).length() <= close_radius);
+        let closing = session.points.len() >= 3 && near_first;
         session.dragging = false;
         if closing {
             commit_draw(editor, tool, &session.points, true, None, None);
             return;
         }
         if !session.moved
+            && !(is_hotspot_freeform && near_first)
             && session
                 .points
                 .last()

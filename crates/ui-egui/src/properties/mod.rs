@@ -2879,18 +2879,6 @@ fn collect_media_kind_edits(
                 }),
             ));
         }
-        ObjectKind::Hotspot { label, .. }
-            if state_name.is_none() && props.hotspot_label != label.as_str() =>
-        {
-            actions.push((
-                "object.set_hotspot",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": obj.id,
-                    "label": props.hotspot_label,
-                }),
-            ));
-        }
         _ => {}
     }
 }

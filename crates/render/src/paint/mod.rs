@@ -17,7 +17,7 @@ pub use controls::{
 pub(crate) use shapes::shape_mesh_cache_limit;
 pub use shapes::{
     DEFAULT_SHAPE_MESH_CACHE_MAX, clear_shape_mesh_cache, ellipse_segment_count, image_dest_rect,
-    paint_outline, paint_shape, picture_uv_window, set_shape_mesh_cache_limit,
+    paint_hotspot_shape, paint_outline, paint_shape, picture_uv_window, set_shape_mesh_cache_limit,
 };
 
 use coursecraft_course::{Align, Color, ShapeKind, Theme, VAlign};

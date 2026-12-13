@@ -1881,7 +1881,7 @@ fn paint_hotspot_hatch(
 
 /// Paint an authoring-only hotspot's translucent teal fill, dashed outline, and
 /// clipped diagonal hatch lines.
-pub(super) fn paint_hotspot_shape(
+pub fn paint_hotspot_shape(
     painter: &Painter,
     screen_rect: Rect,
     scale: f32,
