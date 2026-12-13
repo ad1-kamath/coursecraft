@@ -47,7 +47,7 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 | Animations › Size and Position | Size and Position panel at Size ✅ (the button too) |
 | Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animation panel ✅ |
 | Transitions › Timing | Transition panel ✅ |
-| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); most open the matching panel or the Format inspector (`PanelAt`), Background opens the Slide inspector |
+| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Picture Adjust, Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); Picture Adjust ↘, Video Options ↘ and Audio Options ↘ open the Media panel ✅, most others open the matching panel or the Format inspector (`PanelAt`), Background opens the Slide inspector |
 
 Every other group has no ↘.
 
@@ -70,7 +70,7 @@ panel holds that nothing holds today.
 | **Text** (sections Font, Paragraph, Text Box) | Home › Font, Home › Paragraph, Drawing Tools text groups | Format › Text | character spacing, caps, super/subscript, highlight, underline style; indents, spacing before and after, exact line spacing, tab stops; autofit, margins, columns, direction, vertical alignment | M39 (caps, underline styles, tab stops, columns: later) |
 | **Shape Style** (Fill, Outline, Effects) | Home › Drawing, Shape Styles, Button Styles, Picture Styles | Format › Shape, Effects | gradient stop editor, dash, caps and joins, every shadow, glow, reflection, soft edge and bevel parameter, save as style | M39, M40 |
 | **Size and Position** | Size and Position (Drawing, Button, Picture tools), Animations › Size and Position | Format › Position & Size, Rotate, Frame | lock aspect ratio, scale %, reset to original size, numeric crop, anchor point, zoom picture | M39, M40 |
-| **Media** (Picture, Video, Audio) | Video Options, Audio Options | Format › Image, Frame; Timeline › media timing | volume, fade in and out, trim, playback and controls, captions, compression | M40 |
+| **Media** ✅ (Picture, Video, Audio) | Picture Tools › Adjust, Video Options, Audio Options | Format › Image, Frame; Timeline › media timing | Picture (scale %, reset to original size, numeric crop, replace/crop, compression note), Video (volume, fade in/out, trim, autoplay, new window, captions, compression, controls note), Audio (volume, fade in/out, loop, autoplay, trim, captions, compression) | M40, M91 |
 | **Table** | Table Tools groups | Format › Rows, Columns, Cell, Borders | cell margins, merge and split, banded rows, border presets | M40 |
 | **Animation** ✅ | Animations › Entrance, Exit, Emphasis, Motion, Advanced | Animate › Animations, Motion Paths | the same cards as the Animate inspector (effect, options, duration, easing, sequence, motion paths with orientation, relative, reverse and play back); a section Animations | M42 |
 | **Transition** ✅ | Transitions › Timing | Animate › Transition | the slide's transition: effect, options, duration, Apply to All, through the inspector's own builder; a section Transition. Per-layer transitions are left out (they need a runtime change) | M42 |

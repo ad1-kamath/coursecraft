@@ -13,7 +13,7 @@ use crate::panels::{Section, section_header};
 use crate::properties::{inspector_row, inspector_separator};
 
 /// Largest width, height or position offset the panel offers, in slide pixels.
-const MAX_SPAN: f32 = 20_000.0;
+pub(crate) const MAX_SPAN: f32 = 20_000.0;
 
 /// Draw the panel's body.
 pub fn show(editor: &mut Editor, ui: &mut Ui) {
@@ -175,7 +175,7 @@ pub(crate) fn scale_base(stored: Option<&ScaleBase>, id: &str, frame: (f32, f32)
 }
 
 /// The least and most a Scale field accepts, in percent.
-const SCALE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=10_000.0;
+pub(crate) const SCALE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=10_000.0;
 
 /// `frame` as a percentage of `base`; 100 when `base` is not positive.
 pub(crate) fn scale_percent(frame: f32, base: f32) -> f32 {

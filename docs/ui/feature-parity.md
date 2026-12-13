@@ -17,7 +17,7 @@
 | Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
-| Media | 16 | 1 | 1 | 1 |
+| Media | 17 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 25 | 2 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **232** | **10** | **4** | **12** |
+| **Total** | **233** | **9** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -157,7 +157,7 @@ Counted from the tables below; recount when a row changes.
 | Audio / video editor | Audio Editor (`audio_editor.rs`) and desktop Video Editor (`video_editor.rs`, disabled on web) | ✅ | M40 |
 | Closed captions (add, import WebVTT or SRT, export, delete) | `object.set_captions`, `captions_editor.rs` | ✅ | M40 |
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
-| Audio options dialog | — | 🟡 | M40 |
+| Audio options dialog | Media panel › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
 | Compression setting | Per-clip `compression` on audio and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40 |
 | Show video in a new window | `object.set_media` `{new_window}` (Video Tools › Show Video, Format inspector); poster + play badge on the slide, modal overlay window in player and preview with focus trap and dialog announcement | ✅ | M40 |

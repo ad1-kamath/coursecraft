@@ -1,7 +1,7 @@
 //! Properties side panel: segmented inspector (Format, Animate, Slide, Course).
 
 mod inputs;
-mod media;
+pub(crate) mod media;
 mod shape_text;
 mod slide;
 pub(crate) use slide::path_start_at;
@@ -13,8 +13,8 @@ use self::inputs::{
 };
 use self::media::{
     CropAction, ImagePropTarget, commit_web_folder, handle_image_actions, is_loaded_image,
-    show_captions_row, show_image_properties, show_media_compression_row, show_media_trim_row,
-    show_media_volume_row,
+    show_audio_loop_row, show_captions_row, show_image_properties, show_media_compression_row,
+    show_media_fade_rows, show_media_trim_row, show_media_volume_row,
 };
 use self::shape_text::{
     TextControlsOptions, effects_hidden_reason, fill_style_json, outline_json, shape_fill_rows,
@@ -3240,7 +3240,7 @@ pub(crate) fn apply_pending_edits(editor: &mut Editor, pending: PendingEdits) {
 /// Render the segmented inspector panel (Format · Animate · Slide · Course).
 /// Bring the shared inspector state up to date for this frame: the selection,
 /// the canvas text selection, spelling. Returns whether the selection changed.
-pub(super) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
+pub(crate) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
     editor.ui.properties.text_unit = editor.ui.prefs.text_unit;
     let active_state_name = editor
         .ui
@@ -6225,6 +6225,9 @@ fn show_object_properties(
             autoplay: _,
             captions,
             volume,
+            fade_in_ms,
+            fade_out_ms,
+            loop_playback,
             trim,
             compression,
             ..
@@ -6292,6 +6295,16 @@ fn show_object_properties(
                 );
             });
 
+            show_media_fade_rows(
+                ui,
+                *fade_in_ms,
+                *fade_out_ms,
+                &slide.id,
+                &obj.id,
+                actions_to_run,
+            );
+            show_audio_loop_row(ui, *loop_playback, &slide.id, &obj.id, actions_to_run);
+
             inspector_row(ui, "", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(tl!("Replace audio…")).clicked() {
@@ -6316,6 +6329,8 @@ fn show_object_properties(
             captions,
             cues,
             volume,
+            fade_in_ms,
+            fade_out_ms,
             trim,
             compression,
             new_window,
@@ -6503,6 +6518,15 @@ fn show_object_properties(
                 action_to_run = Some(action);
             }
             ui.add_space(6.0);
+
+            show_media_fade_rows(
+                ui,
+                *fade_in_ms,
+                *fade_out_ms,
+                &slide.id,
+                &obj.id,
+                actions_to_run,
+            );
 
             inspector_row(ui, "", |ui| {
                 ui.horizontal_wrapped(|ui| {

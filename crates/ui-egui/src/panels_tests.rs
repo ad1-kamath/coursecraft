@@ -1284,3 +1284,296 @@ fn m66_text_panel_commits_dirty_inline_button_edit_in_one_undo_step() {
     assert_eq!(label, "Click me");
     assert!(style.is_none());
 }
+
+fn media_harness() -> TestHarness {
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "panels-media",
+        "title": "Media panels",
+        "slide_size": { "w": 1000, "h": 600 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "sl1",
+                "title": "Slide 1",
+                "duration_ms": 6000,
+                "objects": [
+                    {
+                        "id": "aud1",
+                        "kind": { "type": "audio", "src": "media/clip.mp3", "autoplay": true },
+                        "frame": { "x": 40.0, "y": 40.0, "w": 64.0, "h": 64.0 },
+                        "timing": { "start_ms": 0, "end_ms": 5000 }
+                    },
+                    {
+                        "id": "img1",
+                        "kind": { "type": "image", "src": "media/pic.png" },
+                        "frame": { "x": 100.0, "y": 80.0, "w": 200.0, "h": 120.0 }
+                    },
+                    {
+                        "id": "vid1",
+                        "kind": { "type": "video", "src": "media/clip.mp4" },
+                        "frame": { "x": 320.0, "y": 80.0, "w": 240.0, "h": 135.0 },
+                        "timing": { "start_ms": 0, "end_ms": 6000 }
+                    }
+                ]
+            }]
+        }]
+    });
+    let course = Course::from_json(&json.to_string()).expect("valid course");
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("sl1");
+    frames(&mut h, 3);
+    h
+}
+
+#[test]
+fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
+    let mut h = media_harness();
+    h.editor.selection.object = Some("aud1".into());
+    frames(&mut h, 1);
+
+    let audio_tab = crate::ribbon::spec::CONTEXT_TABS
+        .iter()
+        .find(|t| t.context == crate::ribbon::spec::Context::Audio)
+        .expect("audio context tab");
+    let audio_opts = audio_tab
+        .tab
+        .groups
+        .iter()
+        .find(|g| g.id == "audio_options")
+        .expect("audio_options group");
+    assert_eq!(
+        audio_opts.launcher,
+        Some(crate::ribbon::spec::Action::Ui(
+            crate::ribbon::spec::UiAction::PanelAt(Panel::Media, Some(panels::Section::MediaAudio))
+        ))
+    );
+
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaAudio),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+
+    // Edit Fade in and Fade out in the Audio section.
+    let fade_in_label = h.find_text_in("Fade in", rect).expect("Fade in label");
+    h.set_field(egui::pos2(rect.min.x + 145.0, fade_in_label.y), "2.0");
+    frames(&mut h, 2);
+
+    let fade_out_label = h.find_text_in("Fade out", rect).expect("Fade out label");
+    h.set_field(egui::pos2(rect.min.x + 145.0, fade_out_label.y), "1.5");
+    frames(&mut h, 2);
+
+    // Toggle Loop checkbox to the right of the Loop label.
+    let loop_label = h.find_text_in("Loop", rect).expect("Loop label");
+    h.click_at(egui::pos2(rect.min.x + 138.0, loop_label.y));
+    frames(&mut h, 2);
+
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    let (fade_in_ms, fade_out_ms, loop_playback) = match &slide.object("aud1").expect("aud1").0.kind
+    {
+        coursecraft_course::ObjectKind::Audio {
+            fade_in_ms,
+            fade_out_ms,
+            loop_playback,
+            ..
+        } => (*fade_in_ms, *fade_out_ms, *loop_playback),
+        other => panic!("expected audio, got {other:?}"),
+    };
+    assert_eq!(fade_in_ms, 2000);
+    assert_eq!(fade_out_ms, 1500);
+    assert!(loop_playback);
+
+    // Editor preview (Player + MediaDriver) applies the same fade & loop rule.
+    struct DummyMediaSource;
+    impl coursecraft_render::MediaSource for DummyMediaSource {
+        fn get(&self, _src: &str) -> coursecraft_render::MediaFetch {
+            coursecraft_render::MediaFetch::Ready(std::sync::Arc::from(b"dummy".as_slice()))
+        }
+    }
+    #[derive(Default)]
+    struct PreviewMockState {
+        fade_gains: Vec<f32>,
+        seeks: Vec<u64>,
+        plays: usize,
+        position: Option<u64>,
+        ended: Vec<String>,
+    }
+    struct PreviewMockBackend(std::rc::Rc<std::cell::RefCell<PreviewMockState>>);
+    impl coursecraft_playback::MediaBackend for PreviewMockBackend {
+        fn play(
+            &mut self,
+            _object: &str,
+            _src: &str,
+            _kind: coursecraft_playback::MediaKind,
+            _bytes: std::sync::Arc<[u8]>,
+        ) {
+            self.0.borrow_mut().plays += 1;
+        }
+        fn pause(&mut self, _object: &str) {}
+        fn stop(&mut self, _object: &str) {}
+        fn stop_all(&mut self) {}
+        fn seek(&mut self, _object: &str, ms: u64) {
+            let mut s = self.0.borrow_mut();
+            s.seeks.push(ms);
+            s.position = Some(ms);
+        }
+        fn set_volume(&mut self, _volume: f32) {}
+        fn set_object_fade_gain(&mut self, _object: &str, gain: f32) {
+            self.0.borrow_mut().fade_gains.push(gain);
+        }
+        fn take_ended(&mut self) -> Vec<String> {
+            std::mem::take(&mut self.0.borrow_mut().ended)
+        }
+        fn position_ms(&self, _object: &str) -> Option<u64> {
+            self.0.borrow().position
+        }
+        fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
+    }
+
+    let state = std::rc::Rc::new(std::cell::RefCell::new(PreviewMockState::default()));
+    let mut driver = coursecraft_render::MediaDriver::new()
+        .with_backend(Box::new(PreviewMockBackend(std::rc::Rc::clone(&state))));
+    let mut player = coursecraft_logic::Player::new(&h.editor.session.course).expect("player");
+    let step1 = player.handle(&coursecraft_logic::Input::Start);
+    let _ = driver.apply(&player, &step1, Some(&DummyMediaSource));
+    assert_eq!(state.borrow().plays, 1);
+    assert_eq!(state.borrow().fade_gains.first().copied(), Some(0.0));
+
+    // At 1000 ms (half of 2000 ms fade_in_ms), fade gain is 0.5.
+    state.borrow_mut().position = Some(1000);
+    for input in driver.media_time_inputs(&player, 1000) {
+        let effects = player.handle(&input);
+        let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
+    }
+    assert!(
+        state
+            .borrow()
+            .fade_gains
+            .iter()
+            .any(|g| (*g - 0.5).abs() < 0.05),
+        "expected fade gain ~0.5 at 1000 ms, got: {:?}",
+        state.borrow().fade_gains
+    );
+
+    // When backend reports ended, looping audio restarts at 0 without emitting media ends.
+    state.borrow_mut().ended.push("aud1".into());
+    for input in driver.poll(Some(&DummyMediaSource)) {
+        let effects = player.handle(&input);
+        let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
+    }
+    assert!(
+        !state.borrow().seeks.is_empty() || state.borrow().plays >= 2,
+        "expected loop restart (seek or replay), got seeks={:?} plays={}",
+        state.borrow().seeks,
+        state.borrow().plays
+    );
+}
+
+#[test]
+fn m91_t3_media_panel_picture_numeric_crop_and_video_fades() {
+    let mut h = media_harness();
+
+    // 1. Picture numeric crop dispatches object.set_crop.
+    h.editor.selection = crate::Selection::new("sl1");
+    h.editor.selection.object = Some("img1".into());
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaPicture),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+    let crop_left_label = h.find_text_in("Crop left", rect).expect("Crop left label");
+    h.set_field(egui::pos2(rect.min.x + 145.0, crop_left_label.y), "10");
+    frames(&mut h, 2);
+
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    let img = slide.object("img1").expect("img1").0;
+    let crop = match &img.kind {
+        coursecraft_course::ObjectKind::Image { crop, .. } => crop.expect("crop set"),
+        other => panic!("expected image, got {other:?}"),
+    };
+    assert!((crop.x - 0.1).abs() < 1e-3, "crop.x = {}", crop.x);
+    assert!((crop.w - 0.9).abs() < 1e-3, "crop.w = {}", crop.w);
+    assert!(
+        (img.frame.x - 120.0).abs() < 0.5,
+        "frame.x = {}",
+        img.frame.x
+    );
+
+    // 2. Video fades dispatch object.set_media.
+    h.editor.selection = crate::Selection::new("sl1");
+    h.editor.selection.object = Some("vid1".into());
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaVideo),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+    let fade_in_label = h.find_text_in("Fade in", rect).expect("Fade in label");
+    h.set_field(egui::pos2(rect.min.x + 145.0, fade_in_label.y), "1.0");
+    frames(&mut h, 2);
+
+    let slide = h.editor.session.course.slide("sl1").expect("slide");
+    let fade_in_ms = match &slide.object("vid1").expect("vid1").0.kind {
+        coursecraft_course::ObjectKind::Video { fade_in_ms, .. } => *fade_in_ms,
+        other => panic!("expected video, got {other:?}"),
+    };
+    assert_eq!(fade_in_ms, 1000);
+}
+
+#[test]
+fn m91_t3_media_panel_reachable_on_laptop_sizes() {
+    let course = shape_harness().editor.session.course;
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
+        h.editor.ui.dock.enabled = true;
+        h.editor.ui.ribbon.visible = true;
+        frames(&mut h, 2);
+        panels::open_at(
+            &mut h.editor,
+            Panel::Media,
+            Some(panels::Section::MediaPicture),
+        );
+        frames(&mut h, 4);
+        let panel_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Media)
+            .expect("Media panel drawn");
+        for label in ["Picture", "Video", "Audio"] {
+            let (pos, clip) = h
+                .find_text_clipped(label)
+                .unwrap_or_else(|| panic!("{label} missing at {w}x{h_px}"));
+            assert!(
+                panel_rect.contains(pos) && clip.contains(pos),
+                "{label} at {pos:?} outside panel {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
+            );
+        }
+    }
+}

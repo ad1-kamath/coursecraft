@@ -65,6 +65,7 @@ pub mod dock;
 pub(crate) mod effect_3d_ui;
 pub mod file_page;
 pub mod grid_panel;
+pub mod media_panel;
 pub mod panels;
 pub mod picture_gallery;
 pub mod picture_style;

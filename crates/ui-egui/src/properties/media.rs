@@ -3,7 +3,7 @@ use super::{
     is_committed, patch_object_kind, patch_state_action,
 };
 use crate::Editor;
-use coursecraft_course::{MediaCompression, ShapeKind, Trim};
+use coursecraft_course::{CropRect, MediaCompression, Object, ObjectKind, Rect, ShapeKind, Trim};
 use egui::{RichText, TextEdit, Ui};
 use serde_json::Value as Json;
 
@@ -304,7 +304,7 @@ pub(super) fn show_image_properties(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn show_captions_row(
+pub(crate) fn show_captions_row(
     ui: &mut Ui,
     props: &PropertiesState,
     slide_id: &str,
@@ -346,7 +346,7 @@ pub(super) fn show_captions_row(
     });
 }
 
-pub(super) fn handle_image_actions(
+pub(crate) fn handle_image_actions(
     editor: &mut Editor,
     replace_image_requested: bool,
     replace_audio_requested: bool,
@@ -496,7 +496,7 @@ pub(crate) fn format_clip_time(ms: u64) -> String {
 }
 
 /// The inspector's Volume row for an audio or video object.
-pub(super) fn show_media_volume_row(
+pub(crate) fn show_media_volume_row(
     ui: &mut Ui,
     props: &mut PropertiesState,
     slide_id: &str,
@@ -531,7 +531,7 @@ pub(super) fn show_media_volume_row(
 }
 
 /// The inspector's Trim rows: "Trim start" and "Trim end" plus a Reset button.
-pub(super) fn show_media_trim_row(
+pub(crate) fn show_media_trim_row(
     ui: &mut Ui,
     props: &mut PropertiesState,
     slide_id: &str,
@@ -617,7 +617,7 @@ pub(crate) fn media_compression_param(compression: Option<MediaCompression>) -> 
 }
 
 /// The inspector's Compression row for audio and video clips.
-pub(super) fn show_media_compression_row(
+pub(crate) fn show_media_compression_row(
     ui: &mut Ui,
     slide_id: &str,
     object_id: &str,
@@ -657,9 +657,219 @@ pub(super) fn show_media_compression_row(
     });
 }
 
+/// Reusable Fade in / Fade out rows (0.0 to 30.0 s) for Audio and Video.
+pub(crate) fn show_media_fade_rows(
+    ui: &mut Ui,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+    slide_id: &str,
+    object_id: &str,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    #[allow(clippy::cast_precision_loss)]
+    let mut fade_in_s = fade_in_ms as f64 / 1000.0;
+    inspector_row(ui, "Fade in", |ui| {
+        let resp = super::add_drag_left(
+            ui,
+            [
+                ui.available_width().max(30.0),
+                coursecraft_render::CONTROL_COMPACT,
+            ],
+            egui::DragValue::new(&mut fade_in_s)
+                .speed(0.1)
+                .range(0.0..=30.0)
+                .suffix(" s")
+                .max_decimals(1),
+        );
+        if resp.changed() {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let new_ms = (fade_in_s.clamp(0.0, 30.0) * 1000.0).round() as u64;
+            if new_ms != fade_in_ms {
+                actions.push((
+                    "object.set_media",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "fade_in_ms": new_ms,
+                    }),
+                ));
+            }
+        }
+    });
+
+    #[allow(clippy::cast_precision_loss)]
+    let mut fade_out_s = fade_out_ms as f64 / 1000.0;
+    inspector_row(ui, "Fade out", |ui| {
+        let resp = super::add_drag_left(
+            ui,
+            [
+                ui.available_width().max(30.0),
+                coursecraft_render::CONTROL_COMPACT,
+            ],
+            egui::DragValue::new(&mut fade_out_s)
+                .speed(0.1)
+                .range(0.0..=30.0)
+                .suffix(" s")
+                .max_decimals(1),
+        );
+        if resp.changed() {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let new_ms = (fade_out_s.clamp(0.0, 30.0) * 1000.0).round() as u64;
+            if new_ms != fade_out_ms {
+                actions.push((
+                    "object.set_media",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "fade_out_ms": new_ms,
+                    }),
+                ));
+            }
+        }
+    });
+}
+
+/// Reusable Loop checkbox row for Audio objects.
+pub(crate) fn show_audio_loop_row(
+    ui: &mut Ui,
+    loop_playback: bool,
+    slide_id: &str,
+    object_id: &str,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    inspector_row(ui, "Loop", |ui| {
+        let mut value = loop_playback;
+        if ui.checkbox(&mut value, "").changed() {
+            actions.push((
+                "object.set_media",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "loop": value,
+                }),
+            ));
+        }
+    });
+}
+
+/// Reusable Left / Top / Right / Bottom numeric crop percentages (0–95%) and
+/// Reset crop button for Picture objects.
+pub(crate) fn show_picture_numeric_crop_rows(
+    ui: &mut Ui,
+    obj: &Object,
+    slide_id: &str,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let crop = match &obj.kind {
+        ObjectKind::Image { crop, .. } => *crop,
+        _ => return,
+    };
+    let current = crop.unwrap_or(CropRect {
+        x: 0.0,
+        y: 0.0,
+        w: 1.0,
+        h: 1.0,
+    });
+    let mut left_pct = (current.x * 100.0).clamp(0.0, 95.0);
+    let mut top_pct = (current.y * 100.0).clamp(0.0, 95.0);
+    let mut right_pct = ((1.0 - current.x - current.w) * 100.0).clamp(0.0, 95.0);
+    let mut bottom_pct = ((1.0 - current.y - current.h) * 100.0).clamp(0.0, 95.0);
+
+    let mut changed = false;
+    let drag_w = ui.available_width().max(30.0);
+    let mut crop_field = |label: &'static str, val: &mut f32| {
+        inspector_row(ui, label, |ui| {
+            let resp = super::add_drag_left(
+                ui,
+                [drag_w, coursecraft_render::CONTROL_COMPACT],
+                egui::DragValue::new(val)
+                    .speed(0.5)
+                    .range(0.0..=95.0)
+                    .suffix("%")
+                    .max_decimals(1),
+            );
+            if resp.changed() {
+                changed = true;
+            }
+        });
+    };
+    crop_field("Crop left", &mut left_pct);
+    crop_field("Crop top", &mut top_pct);
+    crop_field("Crop right", &mut right_pct);
+    crop_field("Crop bottom", &mut bottom_pct);
+
+    let frame_rect = egui::Rect::from_min_size(
+        egui::pos2(obj.frame.x, obj.frame.y),
+        egui::vec2(obj.frame.w, obj.frame.h),
+    );
+    let session = crate::crop::CropEdit::new(
+        crop.map(crate::crop::CropEdit::model_rect),
+        frame_rect,
+        (1.0, 1.0),
+    );
+
+    if changed {
+        // Keep at least 5% kept width/height so the crop stays valid.
+        let x = (left_pct / 100.0_f32).clamp(0.0, 0.95);
+        let y = (top_pct / 100.0_f32).clamp(0.0, 0.95);
+        let right = (right_pct / 100.0_f32).clamp(0.0, (0.95 - x).max(0.0));
+        let bottom = (bottom_pct / 100.0_f32).clamp(0.0, (0.95 - y).max(0.0));
+        let w = (1.0_f32 - x - right).clamp(0.05, 1.0 - x);
+        let h = (1.0_f32 - y - bottom).clamp(0.05, 1.0 - y);
+        let new_crop = CropRect { x, y, w, h };
+        if crate::crop::valid_crop(crate::crop::CropEdit::model_rect(new_crop)) {
+            let new_frame = session.as_ref().map(|s| {
+                let full = s.full_rect();
+                Rect {
+                    x: full.min.x + x * full.width(),
+                    y: full.min.y + y * full.height(),
+                    w: w * full.width(),
+                    h: h * full.height(),
+                }
+            });
+            let mut params = serde_json::json!({
+                "slide": slide_id,
+                "object": obj.id,
+                "crop": new_crop,
+            });
+            if let Some(frame) = new_frame
+                && let Some(map) = params.as_object_mut()
+            {
+                map.insert("frame".into(), serde_json::json!(frame));
+            }
+            actions.push(("object.set_crop", params));
+        }
+    }
+
+    if crop.is_some() {
+        inspector_row(ui, "", |ui| {
+            if ui.button(tl!("Reset crop")).clicked() {
+                let mut params = serde_json::json!({
+                    "slide": slide_id,
+                    "object": obj.id,
+                    "crop": Json::Null,
+                });
+                if let Some(s) = &session {
+                    let full = s.full_rect();
+                    let frame = Rect {
+                        x: full.min.x,
+                        y: full.min.y,
+                        w: full.width(),
+                        h: full.height(),
+                    };
+                    if let Some(map) = params.as_object_mut() {
+                        map.insert("frame".into(), serde_json::json!(frame));
+                    }
+                }
+                actions.push(("object.set_crop", params));
+            }
+        });
+    }
+}
+
 /// What the inspector's Crop row can ask the editor to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CropAction {
+pub(crate) enum CropAction {
     None,
     Start,
     Reset,
@@ -669,7 +879,7 @@ pub(super) enum CropAction {
 
 /// The inspector's Crop row: opens crop mode, clears the crop, and shows
 /// Apply/Cancel while the canvas is cropping.
-pub(super) fn show_crop_row(
+pub(crate) fn show_crop_row(
     ui: &mut Ui,
     has_crop: bool,
     cropping: bool,
@@ -718,6 +928,6 @@ pub(super) fn show_crop_row(
 }
 
 /// Whether the media cache holds a decoded texture for `src`.
-pub(super) fn is_loaded_image(cache: &coursecraft_render::MediaCache, src: &str) -> bool {
+pub(crate) fn is_loaded_image(cache: &coursecraft_render::MediaCache, src: &str) -> bool {
     cache.is_loaded_image(src)
 }

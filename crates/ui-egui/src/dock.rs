@@ -62,12 +62,14 @@ pub enum Panel {
     Animation,
     /// The Transition settings panel (Transitions › Timing ↘).
     Transition,
+    /// The Media settings panel (Picture / Video / Audio Options ↘).
+    Media,
     /// The dockable AI chat panel (AI › Agents › AI Panel).
     Ai,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 20] = [
+    pub const ALL: [Panel; 21] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -87,6 +89,7 @@ impl Panel {
         Panel::GridGuides,
         Panel::Animation,
         Panel::Transition,
+        Panel::Media,
         Panel::Ai,
     ];
 
@@ -130,6 +133,7 @@ impl Panel {
             | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
+            | Panel::Media
             | Panel::Ai => None,
         }
     }
@@ -157,6 +161,7 @@ impl Panel {
             | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
+            | Panel::Media
             | Panel::Ai => None,
         }
     }
@@ -207,6 +212,7 @@ impl Panel {
             Panel::ShapeStyle => "Shape Style",
             Panel::Animation => "Animation",
             Panel::Transition => "Transition",
+            Panel::Media => "Media",
             Panel::Ai => "AI",
         }
     }
@@ -238,6 +244,7 @@ impl Panel {
             | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
+            | Panel::Media
             | Panel::Ai => Permissions::default(),
         }
     }
@@ -263,6 +270,7 @@ impl Panel {
             | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
+            | Panel::Media
             | Panel::Ai => vec2(260.0, 200.0),
         };
         PanelLimits {
@@ -904,6 +912,7 @@ impl DockContent<Panel> for Content<'_> {
             | Panel::ShapeStyle
             | Panel::Animation
             | Panel::Transition
+            | Panel::Media
             | Panel::Ai => {
                 crate::panels::body(self.editor, ui, *panel);
             }

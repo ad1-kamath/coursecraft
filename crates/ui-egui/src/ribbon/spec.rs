@@ -3344,7 +3344,10 @@ const PICTURE_FORMAT: &[Group] = &[
     Group {
         id: "picture_adjust",
         label: "Adjust",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Media,
+            Some(crate::panels::Section::MediaPicture),
+        ))),
         items: &[
             helped(
                 split(
@@ -3513,7 +3516,10 @@ const VIDEO_OPTIONS: &[Group] = &[
     Group {
         id: "video_options",
         label: "Video Options",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Media,
+            Some(crate::panels::Section::MediaVideo),
+        ))),
         items: &[
             item(
                 "video_opt.volume",
@@ -3657,7 +3663,10 @@ const AUDIO_OPTIONS: &[Group] = &[
     Group {
         id: "audio_options",
         label: "Audio Options",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Media,
+            Some(crate::panels::Section::MediaAudio),
+        ))),
         items: &[
             item(
                 "audio_opt.volume",
