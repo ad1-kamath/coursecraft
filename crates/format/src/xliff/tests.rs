@@ -1546,3 +1546,58 @@ fn unit_id_for_issue_path_maps_validation_paths_to_units() {
         None
     );
 }
+
+#[test]
+fn m91_t1_hotspot_xliff_round_trip() {
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "hotspot-xliff",
+        "title": "Hotspot",
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide",
+                "objects": [{
+                    "id": "hs1",
+                    "kind": {
+                        "type": "hotspot",
+                        "shape": "oval",
+                        "label": "Open floor plan"
+                    },
+                    "frame": { "x": 10.0, "y": 20.0, "w": 120.0, "h": 80.0 }
+                }]
+            }]
+        }]
+    });
+    let course = Course::from_json(&json.to_string()).expect("valid hotspot course");
+    let mut doc = export_doc(&course, "fr");
+    let unit = doc
+        .units
+        .iter_mut()
+        .find(|u| u.id == "slide/s1/object/hs1/label")
+        .expect("exported hotspot label unit");
+    assert_eq!(unit.source.text(), "Open floor plan");
+    unit.target = Some(ParsedText {
+        segments: vec![TextSegment {
+            text: "Ouvrir le plan".to_owned(),
+            run: None,
+        }],
+    });
+
+    let (translated, report) = apply_xliff(&course, &doc);
+    assert!(
+        report.unknown_ids.is_empty(),
+        "unexpected unknown_ids: {:?}",
+        report.unknown_ids
+    );
+    assert!(
+        report.applied >= 1,
+        "expected hotspot label to be applied: {report:?}"
+    );
+    let ObjectKind::Hotspot { label, .. } = &translated.scenes[0].slides[0].objects[0].kind else {
+        panic!("expected Hotspot object");
+    };
+    assert_eq!(label, "Ouvrir le plan");
+}

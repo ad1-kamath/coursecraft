@@ -3610,7 +3610,9 @@ pub(super) fn object_set_hotspot(s: &mut Session, p: &Json) -> Result<Json> {
     let oid: String = req(C, p, "object")?;
     let next_shape: Option<HotspotObjectShape> = opt(C, p, "shape")?;
     let next_points: Option<Vec<PathPoint>> = opt(C, p, "points")?;
-    let next_label: Option<String> = opt(C, p, "label")?;
+    let next_label = opt::<String>(C, p, "label")?
+        .map(|l| text(C, l, "label"))
+        .transpose()?;
 
     let object = find_object_mut(slide_mut(s, &sid)?, &oid)?;
     let ObjectKind::Hotspot {

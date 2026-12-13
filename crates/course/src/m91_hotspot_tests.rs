@@ -192,11 +192,27 @@ fn m91_t1_hotspot_strings_and_audit() {
     }));
     let (hits, truncated) = crate::strings::find_in_course(&course, "map detail", false, false);
     assert!(!truncated);
-    assert!(
-        hits.iter()
-            .any(|h| h.object.as_deref() == Some("hs1") && h.field == "label"),
-        "expected hotspot label in find_in_course hits: {hits:?}"
-    );
+    let hit = hits
+        .iter()
+        .find(|h| h.object.as_deref() == Some("hs1") && h.field == "label")
+        .expect("expected hotspot label in find_in_course hits");
+    let location = crate::strings::Location {
+        slide: hit.slide.clone(),
+        object: hit.object.clone(),
+        layer: hit.layer.clone(),
+        field: hit.field.clone(),
+    };
+    let target = crate::strings::string_mut(&mut course, &location)
+        .expect("expected mutable target for hotspot label");
+    let outcome =
+        crate::strings::replace_in_target(target, "map detail", "floor plan", false, false, 4096);
+    assert_eq!(outcome.replaced, 1);
+    let ObjectKind::Hotspot { label, .. } =
+        &course.scenes[0].slides[0].objects.last().unwrap().kind
+    else {
+        panic!("expected Hotspot");
+    };
+    assert_eq!(label, "Open floor plan");
 
     // Labeled hotspot has no control-name finding.
     let labeled_findings = course.audit().findings;

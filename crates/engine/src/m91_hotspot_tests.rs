@@ -139,3 +139,47 @@ fn m91_t1_hotspot_commands_undo_duplicate_group_find() {
         "expected course.find hit for hotspot label: {found}"
     );
 }
+
+#[test]
+fn m91_t1_hotspot_set_hotspot_rejects_oversized_label() {
+    let mut s = Session::blank("Hotspot");
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "id": "hs1",
+            "kind": { "type": "hotspot", "shape": "rect", "label": "Keep me" },
+            "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 60.0 }
+        }),
+    );
+
+    let err = s.execute(
+        "object.set_hotspot",
+        &json!({
+            "slide": "slide1",
+            "object": "hs1",
+            "shape": "freeform",
+            "points": [
+                { "x": 0.0, "y": 0.0 },
+                { "x": 1.0, "y": 0.0 },
+                { "x": 0.5, "y": 1.0 }
+            ],
+            "label": "a".repeat(4097)
+        }),
+    );
+    assert!(err.is_err(), "expected oversized label to be rejected");
+
+    let (obj, _) = s.course.slide("slide1").unwrap().object("hs1").unwrap();
+    let ObjectKind::Hotspot {
+        shape,
+        points,
+        label,
+    } = &obj.kind
+    else {
+        panic!("expected Hotspot");
+    };
+    assert_eq!(*shape, HotspotObjectShape::Rect);
+    assert!(points.is_empty());
+    assert_eq!(label, "Keep me");
+}

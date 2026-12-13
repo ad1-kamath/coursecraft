@@ -1662,9 +1662,9 @@ fn object_text(object: &Object, field: &str) -> Option<String> {
     }
     if field == "label" {
         return match &object.kind {
-            ObjectKind::Button { label, .. } | ObjectKind::Checkbox { label, .. } => {
-                Some(label.clone())
-            }
+            ObjectKind::Button { label, .. }
+            | ObjectKind::Checkbox { label, .. }
+            | ObjectKind::Hotspot { label, .. } => Some(label.clone()),
             _ => None,
         };
     }
@@ -2015,8 +2015,9 @@ fn set_object_text(object: &mut Object, field: &str, target: &ParsedText) -> boo
         return true;
     }
     if field == "label" {
-        if let ObjectKind::Button { label, .. } | ObjectKind::Checkbox { label, .. } =
-            &mut object.kind
+        if let ObjectKind::Button { label, .. }
+        | ObjectKind::Checkbox { label, .. }
+        | ObjectKind::Hotspot { label, .. } = &mut object.kind
         {
             *label = target.text();
             return true;
