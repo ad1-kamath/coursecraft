@@ -476,6 +476,8 @@ pub(crate) fn process_picture(
                     poster: poster_src,
                     compression: None,
                     new_window: false,
+                    fade_in_ms: 0,
+                    fade_out_ms: 0,
                 },
                 frame,
                 timing: Timing::default(),

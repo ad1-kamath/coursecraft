@@ -1378,6 +1378,8 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
     }
 }

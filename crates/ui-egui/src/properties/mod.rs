@@ -6227,6 +6227,7 @@ fn show_object_properties(
             volume,
             trim,
             compression,
+            ..
         } => {
             let p = coursecraft_render::palette(ui.ctx());
             inspector_row(ui, "Src", |ui| {

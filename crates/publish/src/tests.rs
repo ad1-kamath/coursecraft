@@ -1152,6 +1152,9 @@ fn skips_remote_http_and_https_sources() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         frame: Rect {
             x: 0.0,
@@ -1197,6 +1200,8 @@ fn skips_remote_http_and_https_sources() {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
         frame: Rect {
             x: 0.0,
@@ -1455,6 +1460,9 @@ fn course_with_audio_and_video_packaged_under_media() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         frame: Rect {
             x: 0.0,
@@ -1500,6 +1508,8 @@ fn course_with_audio_and_video_packaged_under_media() {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
         frame: Rect {
             x: 10.0,
@@ -1768,6 +1778,9 @@ fn lti_package_has_the_marker_no_manifest_and_the_same_media_as_scorm12() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
     ));
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -1829,6 +1842,9 @@ fn web_package_has_marker_index_and_no_manifest() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
     ));
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -1981,6 +1997,9 @@ fn missing_caption_file_fails_publish_for_audio_and_video() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         ObjectKind::Video {
             src: "clip.mp4".into(),
@@ -1992,6 +2011,8 @@ fn missing_caption_file_fails_publish_for_audio_and_video() {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
     ] {
         let mut course = minimal_course("Missing captions");
@@ -2033,6 +2054,9 @@ fn caption_files_are_packaged_under_media_for_audio_and_video() {
                 volume: 1.0,
                 trim: None,
                 compression: None,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+                loop_playback: false,
             },
             "sound.vtt",
         ),
@@ -2047,6 +2071,8 @@ fn caption_files_are_packaged_under_media_for_audio_and_video() {
                 poster: None,
                 compression: None,
                 new_window: false,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
             },
             "clip.vtt",
         ),
@@ -3947,6 +3973,9 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 volume: 1.0,
                 trim: None,
                 compression: None,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+                loop_playback: false,
             },
         ));
         run_expect_unsafe(&c, "aud-empty");
@@ -3962,6 +3991,9 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 volume: 1.0,
                 trim: None,
                 compression: None,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+                loop_playback: false,
             },
         ));
         run_expect_unsafe(&c, "aud-cap-empty");
@@ -3980,6 +4012,8 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 poster: None,
                 compression: None,
                 new_window: false,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
             },
         ));
         run_expect_unsafe(&c, "vid-empty");
@@ -3998,6 +4032,8 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 poster: None,
                 compression: None,
                 new_window: false,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
             },
         ));
         run_expect_unsafe(&c, "vid-cap-empty");

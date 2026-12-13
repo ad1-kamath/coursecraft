@@ -1386,9 +1386,27 @@ fn check_captions(cx: &mut Ctx<'_>, captions: Option<&str>, object_id: &str) {
     }
 }
 
-fn check_media_options(cx: &mut Ctx<'_>, volume: f32, trim: Option<&crate::Trim>) {
+fn check_media_options(
+    cx: &mut Ctx<'_>,
+    volume: f32,
+    trim: Option<&crate::Trim>,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+) {
     if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
         cx.err_at("kind/volume", "volume must be finite and within 0.0..=1.0");
+    }
+    if fade_in_ms > crate::MAX_TRIM_MS {
+        cx.err_at(
+            "kind/fade_in_ms",
+            format!("fade_in_ms must be at most {} ms", crate::MAX_TRIM_MS),
+        );
+    }
+    if fade_out_ms > crate::MAX_TRIM_MS {
+        cx.err_at(
+            "kind/fade_out_ms",
+            format!("fade_out_ms must be at most {} ms", crate::MAX_TRIM_MS),
+        );
     }
     let Some(trim) = trim else {
         return;
@@ -1794,6 +1812,8 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             captions,
             volume,
             trim,
+            fade_in_ms,
+            fade_out_ms,
             ..
         } => {
             // A media placeholder's empty src is the point: the slide that
@@ -1817,7 +1837,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                 check_captions(cx, captions.as_deref(), &o.id);
             }
             if !cx.should_stop() {
-                check_media_options(cx, *volume, trim.as_ref());
+                check_media_options(cx, *volume, trim.as_ref(), *fade_in_ms, *fade_out_ms);
             }
         }
         ObjectKind::Lottie { src, speed, .. } => {
@@ -1937,6 +1957,8 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             captions,
             volume,
             trim,
+            fade_in_ms,
+            fade_out_ms,
             ..
         } => {
             if src.trim().is_empty() && o.placeholder.is_none() {
@@ -1947,7 +1969,7 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                 check_captions(cx, captions.as_deref(), &o.id);
             }
             if !cx.should_stop() {
-                check_media_options(cx, *volume, trim.as_ref());
+                check_media_options(cx, *volume, trim.as_ref(), *fade_in_ms, *fade_out_ms);
             }
         }
     }

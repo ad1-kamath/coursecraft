@@ -475,6 +475,9 @@ fn object_apply_style_fails_on_line_shape_target() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         ShapeKind::Rectangle,
     );

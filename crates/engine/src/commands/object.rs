@@ -4114,6 +4114,79 @@ pub(super) fn object_set_captions(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+fn parse_fade_ms(cmd: &str, p: &Json, field: &str) -> Result<Option<u64>> {
+    let val: Option<u64> = opt(cmd, p, field)?;
+    if let Some(ms) = val
+        && ms > coursecraft_course::MAX_TRIM_MS
+    {
+        return Err(bad(
+            cmd,
+            format!(
+                "`{field}` must be at most {}",
+                coursecraft_course::MAX_TRIM_MS
+            ),
+        ));
+    }
+    Ok(val)
+}
+
+fn parse_trim_opt(cmd: &str, p: &Json) -> Result<Option<Option<Trim>>> {
+    match obj(cmd, p)?.get("trim") {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(value) => {
+            let trim: Trim = serde_json::from_value(value.clone())
+                .map_err(|e| bad(cmd, format!("`trim`: {e}")))?;
+            if trim.start_ms > coursecraft_course::MAX_TRIM_MS {
+                return Err(bad(
+                    cmd,
+                    format!(
+                        "`trim.start_ms` must be at most {}",
+                        coursecraft_course::MAX_TRIM_MS
+                    ),
+                ));
+            }
+            if let Some(end_ms) = trim.end_ms {
+                if end_ms > coursecraft_course::MAX_TRIM_MS {
+                    return Err(bad(
+                        cmd,
+                        format!(
+                            "`trim.end_ms` must be at most {}",
+                            coursecraft_course::MAX_TRIM_MS
+                        ),
+                    ));
+                }
+                if end_ms <= trim.start_ms {
+                    return Err(bad(cmd, "`trim.end_ms` must be after `trim.start_ms`"));
+                }
+            }
+            Ok(Some(Some(trim)))
+        }
+    }
+}
+
+fn parse_compression_opt(cmd: &str, p: &Json) -> Result<Option<Option<MediaCompression>>> {
+    match obj(cmd, p)?.get("compression") {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(Json::String(val)) => match val.as_str() {
+            "course" => Ok(Some(None)),
+            "original" => Ok(Some(Some(MediaCompression::Original))),
+            "high" => Ok(Some(Some(MediaCompression::High))),
+            "standard" => Ok(Some(Some(MediaCompression::Standard))),
+            "light" => Ok(Some(Some(MediaCompression::Light))),
+            _ => Err(bad(
+                cmd,
+                "`compression` must be \"course\", \"original\", \"high\", \"standard\", \"light\", or null",
+            )),
+        },
+        Some(_) => Err(bad(
+            cmd,
+            "`compression` must be \"course\", \"original\", \"high\", \"standard\", \"light\", or null",
+        )),
+    }
+}
+
 pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.set_media";
     let was_valid = s.is_playable();
@@ -4125,93 +4198,84 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     {
         return Err(bad(C, "`volume` must be finite and within 0..=1"));
     }
-    let trim = match obj(C, p)?.get("trim") {
-        None => None,
-        Some(Json::Null) => Some(None),
-        Some(value) => {
-            let trim: Trim = serde_json::from_value(value.clone())
-                .map_err(|e| bad(C, format!("`trim`: {e}")))?;
-            if trim.start_ms > coursecraft_course::MAX_TRIM_MS {
-                return Err(bad(
-                    C,
-                    format!(
-                        "`trim.start_ms` must be at most {}",
-                        coursecraft_course::MAX_TRIM_MS
-                    ),
-                ));
-            }
-            if let Some(end_ms) = trim.end_ms {
-                if end_ms > coursecraft_course::MAX_TRIM_MS {
-                    return Err(bad(
-                        C,
-                        format!(
-                            "`trim.end_ms` must be at most {}",
-                            coursecraft_course::MAX_TRIM_MS
-                        ),
-                    ));
-                }
-                if end_ms <= trim.start_ms {
-                    return Err(bad(C, "`trim.end_ms` must be after `trim.start_ms`"));
-                }
-            }
-            Some(Some(trim))
-        }
-    };
-    let compression = match obj(C, p)?.get("compression") {
-        None => None,
-        Some(Json::Null) => Some(None),
-        Some(Json::String(val)) => match val.as_str() {
-            "course" => Some(None),
-            "original" => Some(Some(MediaCompression::Original)),
-            "high" => Some(Some(MediaCompression::High)),
-            "standard" => Some(Some(MediaCompression::Standard)),
-            "light" => Some(Some(MediaCompression::Light)),
-            _ => {
-                return Err(bad(
-                    C,
-                    "`compression` must be \"course\", \"original\", \"high\", \"standard\", \"light\", or null",
-                ));
-            }
-        },
-        Some(_) => {
-            return Err(bad(
-                C,
-                "`compression` must be \"course\", \"original\", \"high\", \"standard\", \"light\", or null",
-            ));
-        }
-    };
+    let trim = parse_trim_opt(C, p)?;
+    let compression = parse_compression_opt(C, p)?;
     let new_window: Option<bool> = opt(C, p, "new_window")?;
     let has_new_window = obj(C, p)?.contains_key("new_window");
+    let fade_in_ms = parse_fade_ms(C, p, "fade_in_ms")?;
+    let fade_out_ms = parse_fade_ms(C, p, "fade_out_ms")?;
+    let loop_playback: Option<bool> = opt(C, p, "loop")?;
+    let has_loop = obj(C, p)?.contains_key("loop");
+    let autoplay: Option<bool> = opt(C, p, "autoplay")?;
+
     let mut changed = 0;
     {
         let slide = slide_mut(s, &sid)?;
         let object = find_object_mut(slide, &oid)?;
-        let (current_volume, current_trim, current_compression, current_new_window) =
-            match &mut object.kind {
-                ObjectKind::Audio {
+        let (
+            current_volume,
+            current_trim,
+            current_compression,
+            current_new_window,
+            current_fade_in,
+            current_fade_out,
+            current_loop,
+            current_autoplay,
+        ) = match &mut object.kind {
+            ObjectKind::Audio {
+                volume,
+                trim,
+                compression,
+                fade_in_ms,
+                fade_out_ms,
+                loop_playback,
+                autoplay,
+                ..
+            } => {
+                if has_new_window {
+                    return Err(bad(C, "`new_window` is only supported on video objects"));
+                }
+                (
                     volume,
                     trim,
                     compression,
-                    ..
-                } => {
-                    if has_new_window {
-                        return Err(bad(C, "`new_window` is only supported on video objects"));
-                    }
-                    (volume, trim, compression, None)
+                    None,
+                    fade_in_ms,
+                    fade_out_ms,
+                    Some(loop_playback),
+                    autoplay,
+                )
+            }
+            ObjectKind::Video {
+                volume,
+                trim,
+                compression,
+                new_window,
+                fade_in_ms,
+                fade_out_ms,
+                autoplay,
+                ..
+            } => {
+                if has_loop {
+                    return Err(bad(C, "`loop` is only supported on audio objects"));
                 }
-                ObjectKind::Video {
+                (
                     volume,
                     trim,
                     compression,
-                    new_window,
-                    ..
-                } => (volume, trim, compression, Some(new_window)),
-                _ => {
-                    return Err(EngineError::Invalid(format!(
-                        "object {oid:?} is not audio or video"
-                    )));
-                }
-            };
+                    Some(new_window),
+                    fade_in_ms,
+                    fade_out_ms,
+                    None,
+                    autoplay,
+                )
+            }
+            _ => {
+                return Err(EngineError::Invalid(format!(
+                    "object {oid:?} is not audio or video"
+                )));
+            }
+        };
         if let Some(volume) = volume
             && (*current_volume - volume).abs() > f32::EPSILON
         {
@@ -4236,6 +4300,31 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                 *current_new_window = next;
                 changed += 1;
             }
+        }
+        if let Some(next) = fade_in_ms
+            && *current_fade_in != next
+        {
+            *current_fade_in = next;
+            changed += 1;
+        }
+        if let Some(next) = fade_out_ms
+            && *current_fade_out != next
+        {
+            *current_fade_out = next;
+            changed += 1;
+        }
+        if has_loop && let Some(current_loop) = current_loop {
+            let next = loop_playback.unwrap_or(false);
+            if *current_loop != next {
+                *current_loop = next;
+                changed += 1;
+            }
+        }
+        if let Some(next) = autoplay
+            && *current_autoplay != next
+        {
+            *current_autoplay = next;
+            changed += 1;
         }
     }
     if changed == 0 {

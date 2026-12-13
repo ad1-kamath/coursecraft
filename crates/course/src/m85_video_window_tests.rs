@@ -17,6 +17,8 @@ fn video_object(id: &str, new_window: bool, decorative: bool, group: Option<&str
             poster: None,
             compression: None,
             new_window,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
         frame: Rect {
             x: 20.0,

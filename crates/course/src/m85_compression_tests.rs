@@ -24,6 +24,9 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         frame: crate::Rect {
             x: 0.0,
@@ -69,6 +72,8 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
         frame: crate::Rect {
             x: 60.0,

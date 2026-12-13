@@ -181,6 +181,8 @@ fn video(id: &str, autoplay: bool, captions: Option<&str>) -> Object {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
         (0.0, 0.0, 400.0, 300.0),
     )
@@ -196,6 +198,9 @@ fn audio(id: &str, autoplay: bool, captions: Option<&str>) -> Object {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         (0.0, 0.0, 400.0, 40.0),
     )

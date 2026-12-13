@@ -2200,6 +2200,8 @@ fn reserved_strip_never_overlaps_slide_across_aspects_and_sizes() {
             cues: Vec::new(),
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         };
         course.scenes[0].slides[0].objects.push(video_obj);
         let boxed: &'static Course = Box::leak(Box::new(course));

@@ -1225,6 +1225,18 @@ pub(super) fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
 
+pub(crate) fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
+}
+
+pub(crate) fn deserialize_fade_ms<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = u64::deserialize(deserializer)?;
+    Ok(value.min(super::objects::MAX_TRIM_MS))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QuizSettings {

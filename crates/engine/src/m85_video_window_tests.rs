@@ -103,3 +103,104 @@ fn m85_s7_set_media_new_window_video_ok_audio_err_and_undo() {
         "unexpected error: {err}"
     );
 }
+
+#[test]
+fn m91_t2_set_media_fades_loop_and_undo() {
+    let mut s = Session::blank("M91 T2");
+    let aud = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "audio", "src": "voice.wav", "autoplay": false },
+            "frame": { "x": 10, "y": 10, "w": 48, "h": 48 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("aud id")
+        .to_owned();
+    let vid = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "video", "src": "clip.mp4", "autoplay": false },
+            "frame": { "x": 80, "y": 10, "w": 320, "h": 180 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("vid id")
+        .to_owned();
+
+    // Set fade_in_ms, fade_out_ms, loop, and autoplay on Audio in one step.
+    let res = ok(
+        &mut s,
+        "object.set_media",
+        json!({
+            "slide": "slide1",
+            "object": aud,
+            "fade_in_ms": 500,
+            "fade_out_ms": 800,
+            "loop": true,
+            "autoplay": true
+        }),
+    );
+    assert_eq!(res["changed"], 4);
+    let slide = s.course.slide("slide1").expect("slide1");
+    let ObjectKind::Audio {
+        fade_in_ms,
+        fade_out_ms,
+        loop_playback,
+        autoplay,
+        ..
+    } = &slide.object(&aud).expect("aud").0.kind
+    else {
+        panic!("expected audio");
+    };
+    assert_eq!(
+        (*fade_in_ms, *fade_out_ms, *loop_playback, *autoplay),
+        (500, 800, true, true)
+    );
+
+    // Undo restores all four fields in one step.
+    ok(&mut s, "edit.undo", json!({}));
+    let slide = s.course.slide("slide1").expect("slide1");
+    let ObjectKind::Audio {
+        fade_in_ms,
+        fade_out_ms,
+        loop_playback,
+        autoplay,
+        ..
+    } = &slide.object(&aud).expect("aud").0.kind
+    else {
+        panic!("expected audio");
+    };
+    assert_eq!(
+        (*fade_in_ms, *fade_out_ms, *loop_playback, *autoplay),
+        (0, 0, false, false)
+    );
+
+    // Video accepts fade_in_ms, fade_out_ms, autoplay, and rejects loop.
+    let res = ok(
+        &mut s,
+        "object.set_media",
+        json!({
+            "slide": "slide1",
+            "object": vid,
+            "fade_in_ms": 300,
+            "fade_out_ms": 400,
+            "autoplay": true
+        }),
+    );
+    assert_eq!(res["changed"], 3);
+    let err = s
+        .execute(
+            "object.set_media",
+            &json!({ "slide": "slide1", "object": vid, "loop": true }),
+        )
+        .expect_err("video must refuse loop");
+    assert!(
+        matches!(err, EngineError::BadParams { ref message, .. } if message.contains("loop") && message.contains("audio")),
+        "unexpected error: {err}"
+    );
+}

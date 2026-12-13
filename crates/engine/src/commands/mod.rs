@@ -1532,7 +1532,7 @@ static REGISTRY: &[Command] = &[
         label: "Set media options",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool}"#,
+        params: r#"{"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool, "fade_in_ms"?: u64, "fade_out_ms"?: u64, "loop"?: bool, "autoplay"?: bool}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

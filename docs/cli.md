@@ -381,7 +381,7 @@ object.set_effects   -                        -          {"slide": id, "object"?
 button.set_outline    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "outline": Outline|null}
 object.set_button_set -                       -          {"slide": id, "object"?: id, "objects"?: id[], "button_set": string|null}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
-object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool}
+object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool, "fade_in_ms"?: u64, "fade_out_ms"?: u64, "loop"?: bool, "autoplay"?: bool}
 media.apply_edits    -                        -          {"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number}
 video.add_cue        -                        -          {"slide": id, "object": id, "at_ms"?: number, "name"?: string, "pause"?: bool, "id"?: id}
 video.set_cue        -                        -          {"slide": id, "object": id, "cue": id, "patch": {"at_ms"?: number, "name"?: string, "pause"?: bool}}

@@ -94,6 +94,56 @@ pub fn plays_in_parts(obj: &coursecraft_course::Object) -> Option<coursecraft_co
         .find(|s| !s.is_as_one())
 }
 
+/// Linear fade-in / fade-out gain multiplier in `0.0..=1.0` at file position `pos_ms`
+/// for a kept clip `[trim_start_ms, clip_end_ms)`.
+///
+/// When `clip_end_ms` is `Some(end)` and `fade_in_ms + fade_out_ms` exceeds the kept clip
+/// length, both fade durations are scaled proportionally so they fit without clipping.
+/// When `clip_end_ms` is `None` (duration not yet known), only fade-in is applied.
+#[must_use]
+pub fn media_fade_gain(
+    pos_ms: u64,
+    trim_start_ms: u64,
+    clip_end_ms: Option<u64>,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+) -> f32 {
+    if fade_in_ms == 0 && fade_out_ms == 0 {
+        return 1.0;
+    }
+    let t = pos_ms.saturating_sub(trim_start_ms);
+    let Some(end) = clip_end_ms else {
+        if fade_in_ms > 0 && t < fade_in_ms {
+            return (t as f64 / fade_in_ms as f64).clamp(0.0, 1.0) as f32;
+        }
+        return 1.0;
+    };
+    let kept = end.saturating_sub(trim_start_ms);
+    if kept == 0 {
+        return 0.0;
+    }
+    let fi = fade_in_ms.min(kept);
+    let fo = fade_out_ms.min(kept);
+    let (fi_f, fo_f) = if fi.saturating_add(fo) > kept {
+        let scale = kept as f64 / (fi as f64 + fo as f64);
+        (fi as f64 * scale, fo as f64 * scale)
+    } else {
+        (fi as f64, fo as f64)
+    };
+    let in_gain = if fi_f > 0.0 && (t as f64) < fi_f {
+        (t as f64 / fi_f).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let rem = (kept as f64 - t as f64).max(0.0);
+    let out_gain = if fo_f > 0.0 && rem < fo_f {
+        (rem / fo_f).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    (in_gain.min(out_gain) as f32).clamp(0.0, 1.0)
+}
+
 /// [`sample_timed_animation`] for each of `parts` parts of the object's text (paragraphs or
 /// letters, counted by the renderer): an entrance or exit with a `sequence` gives each part its
 /// own window inside the animation's duration. Emphasis applies to every part alike. `None`
@@ -3329,6 +3379,8 @@ mod m88_layout_tests;
 mod m89_t3_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
+#[cfg(test)]
+mod m91_t2_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use super::theme::{
     Baseline, Color, TextInsets, TextStyle, deserialize_run_letter_spacing, deserialize_weight,
 };
-use super::types::{Course, CropRect, Rect, Slide, is_false, is_true, is_zero_u32, yes};
+use super::types::{
+    Course, CropRect, Rect, Slide, deserialize_fade_ms, is_false, is_true, is_zero_u32,
+    is_zero_u64, yes,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2490,6 +2493,23 @@ pub enum ObjectKind {
         /// Per-object publish compression override. Omitted when unset (uses course setting).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         compression: Option<MediaCompression>,
+        /// Linear fade-in duration in ms (0 = none), clamped to `0..=MAX_TRIM_MS`. Omitted when 0.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_fade_ms",
+            skip_serializing_if = "is_zero_u64"
+        )]
+        fade_in_ms: u64,
+        /// Linear fade-out duration in ms (0 = none), clamped to `0..=MAX_TRIM_MS`. Omitted when 0.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_fade_ms",
+            skip_serializing_if = "is_zero_u64"
+        )]
+        fade_out_ms: u64,
+        /// Restart at trim start when playback ends. Omitted when false.
+        #[serde(rename = "loop", default, skip_serializing_if = "is_false")]
+        loop_playback: bool,
     },
     Video {
         src: String,
@@ -2519,6 +2539,20 @@ pub enum ObjectKind {
         /// Play this video in a modal overlay window instead of inline on the slide. Omitted when false.
         #[serde(default, skip_serializing_if = "is_false")]
         new_window: bool,
+        /// Linear fade-in duration in ms (0 = none), clamped to `0..=MAX_TRIM_MS`. Omitted when 0.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_fade_ms",
+            skip_serializing_if = "is_zero_u64"
+        )]
+        fade_in_ms: u64,
+        /// Linear fade-out duration in ms (0 = none), clamped to `0..=MAX_TRIM_MS`. Omitted when 0.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_fade_ms",
+            skip_serializing_if = "is_zero_u64"
+        )]
+        fade_out_ms: u64,
     },
     /// A web page shown as an iframe in the published course.
     Web {

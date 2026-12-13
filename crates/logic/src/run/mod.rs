@@ -369,6 +369,17 @@ fn media_trim(obj: &coursecraft_course::Object) -> Option<coursecraft_course::Tr
     }
 }
 
+/// Whether an object is a looping audio clip.
+fn audio_loops(obj: &coursecraft_course::Object) -> bool {
+    matches!(
+        obj.kind,
+        ObjectKind::Audio {
+            loop_playback: true,
+            ..
+        }
+    )
+}
+
 impl<'c> Player<'c> {
     fn current_slide_id(&self) -> &str {
         self.slide().map_or("", |s| s.id.as_str())
@@ -623,6 +634,22 @@ impl<'c> Player<'c> {
             Input::MediaEnded { object } => {
                 if self.st.media_playback.get(object) != Some(&MediaPlaybackState::Playing) {
                     warn(out, format!("media {object:?} is not playing"));
+                    return;
+                }
+                if let Some((obj, _)) = self.slide().and_then(|s| s.object(object))
+                    && audio_loops(obj)
+                {
+                    let trim_start = media_trim(obj).map_or(0, |t| t.start_ms);
+                    out.push(Effect::Media {
+                        object: object.clone(),
+                        op: MediaOp::Play,
+                    });
+                    if trim_start > 0 {
+                        out.push(Effect::MediaSeek {
+                            object: object.clone(),
+                            ms: trim_start,
+                        });
+                    }
                     return;
                 }
                 self.finish_media(object, &mut q);
@@ -1683,7 +1710,7 @@ impl<'c> Player<'c> {
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) -> bool {
-        let (cues, trim_end): (&'c [Cue], Option<u64>) = {
+        let (cues, trim_start, trim_end, loops): (&'c [Cue], u64, Option<u64>, bool) = {
             let Some(slide) = self.slide() else {
                 return false;
             };
@@ -1692,10 +1719,22 @@ impl<'c> Player<'c> {
                 return false;
             };
             match &obj.kind {
-                ObjectKind::Video { cues, trim, .. } => {
-                    (cues.as_slice(), trim.as_ref().and_then(|trim| trim.end_ms))
-                }
-                ObjectKind::Audio { trim, .. } => (&[], trim.as_ref().and_then(|trim| trim.end_ms)),
+                ObjectKind::Video { cues, trim, .. } => (
+                    cues.as_slice(),
+                    trim.as_ref().map_or(0, |trim| trim.start_ms),
+                    trim.as_ref().and_then(|trim| trim.end_ms),
+                    false,
+                ),
+                ObjectKind::Audio {
+                    trim,
+                    loop_playback,
+                    ..
+                } => (
+                    &[],
+                    trim.as_ref().map_or(0, |trim| trim.start_ms),
+                    trim.as_ref().and_then(|trim| trim.end_ms),
+                    *loop_playback,
+                ),
                 _ => {
                     warn(out, format!("object {object:?} is not audio or video"));
                     return false;
@@ -1725,6 +1764,13 @@ impl<'c> Player<'c> {
             self.scan_cues(object, cues, scan_at, q, out)
         };
         if ended && !held {
+            if loops {
+                out.push(Effect::MediaSeek {
+                    object: object.to_owned(),
+                    ms: trim_start,
+                });
+                return true;
+            }
             out.push(Effect::Media {
                 object: object.to_owned(),
                 op: MediaOp::Stop,

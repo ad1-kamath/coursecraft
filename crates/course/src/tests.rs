@@ -1103,6 +1103,9 @@ fn animation_and_transition_serialization_and_validation() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         frame: crate::Rect {
             x: 0.0,
@@ -2327,6 +2330,9 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         crate::ObjectKind::Video {
             src: "clip.mp4".into(),
@@ -2338,6 +2344,8 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
     ] {
         let course = course_with_media(kind);
@@ -2574,6 +2582,9 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             volume: 1.0,
             trim: None,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         },
         crate::ObjectKind::Video {
             src: "clip.mp4".into(),
@@ -2585,6 +2596,8 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             poster: None,
             compression: None,
             new_window: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         },
     ] {
         let course = course_with_media(kind);
@@ -2608,6 +2621,8 @@ fn caption_field_is_omitted_when_unset_and_round_trips_when_set() {
         poster: None,
         compression: None,
         new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
     });
     let json = course.to_json().unwrap();
     assert!(!json.contains("captions"));
@@ -2633,6 +2648,9 @@ fn default_media_volume_and_trim_serialize_exactly_as_before() {
         volume: 1.0,
         trim: None,
         compression: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        loop_playback: false,
     });
     let object = course.scenes[0].slides[0].objects.last().unwrap();
     assert_eq!(
@@ -2668,6 +2686,8 @@ fn media_volume_and_trim_round_trip() {
         poster: None,
         compression: None,
         new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
     });
     if let crate::ObjectKind::Video { volume, trim, .. } =
         &mut course.scenes[0].slides[0].objects.last_mut().unwrap().kind
@@ -2696,6 +2716,9 @@ fn media_volume_and_trim_validation_rejects_hostile_values() {
             volume,
             trim,
             compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
         })
     };
 
@@ -3172,6 +3195,9 @@ fn master_with_triggers_states_media_and_interactive_group_is_valid() {
         volume: 1.0,
         trim: None,
         compression: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        loop_playback: false,
     };
     let mut stateful = master_button("m-state");
     stateful.states = vec![crate::StateDef {
@@ -5389,6 +5415,8 @@ fn video_cue_validation_rejects_duplicates_empty_names_bad_times_and_too_many() 
         poster: None,
         compression: None,
         new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
     });
     let e = errors(&course);
     assert!(e.iter().any(|m| m.contains("duplicate cue id")), "{e:?}");
@@ -5434,6 +5462,8 @@ fn cue_reached_requires_a_video_with_that_cue() {
         poster: None,
         compression: None,
         new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
     });
     course.scenes[0].slides[0].triggers.push(Trigger {
         action: crate::Action::PauseMedia {
@@ -6774,6 +6804,9 @@ fn off_slide_object_warnings_cover_base_layer_master_and_exclusions() {
         volume: 1.0,
         trim: None,
         compression: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        loop_playback: false,
     };
     course.scenes[0].slides[0].objects.push(audio);
     // 6: ScrollPanel on slide + 7: ScrollPanel child completely outside (0 warnings)
@@ -8531,6 +8564,9 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 volume: 1.0,
                 trim: None,
                 compression: None,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+                loop_playback: false,
             },
         ),
         (
@@ -8545,6 +8581,8 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 poster: None,
                 compression: None,
                 new_window: false,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
             },
         ),
         (
@@ -10384,6 +10422,8 @@ fn m54_i03_validate_cue_past_timeline_names_slide_or_layer_timeline() {
         poster: None,
         compression: None,
         new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
     });
     course.scenes[0].slides[0].duration_ms = 5_000;
     let e = errors(&course);
@@ -11678,4 +11718,98 @@ fn per_answer_worth_nothing_and_misordered_points_warn() {
         q.choices.iter_mut().for_each(|c| c.points = 0);
     });
     assert!(!w.iter().any(|m| m.contains("worth 0")), "{w:?}");
+}
+
+#[test]
+fn m91_t2_audio_video_fade_and_loop_round_trip_and_defaults() {
+    let mut course = course_with_media(crate::ObjectKind::Audio {
+        src: "sound.wav".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: None,
+        compression: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        loop_playback: false,
+    });
+    let default_json = course.to_json().unwrap();
+    assert!(!default_json.contains("fade_in_ms"));
+    assert!(!default_json.contains("fade_out_ms"));
+    assert!(!default_json.contains("\"loop\""));
+
+    if let crate::ObjectKind::Audio {
+        fade_in_ms,
+        fade_out_ms,
+        loop_playback,
+        ..
+    } = &mut course.scenes[0].slides[0].objects.last_mut().unwrap().kind
+    {
+        *fade_in_ms = 750;
+        *fade_out_ms = 1200;
+        *loop_playback = true;
+    }
+    let json = course.to_json().unwrap();
+    assert!(json.contains("\"fade_in_ms\": 750"));
+    assert!(json.contains("\"fade_out_ms\": 1200"));
+    assert!(json.contains("\"loop\": true"));
+    let restored = Course::from_json(&json).unwrap();
+    assert_eq!(restored, course);
+
+    // Hostile fade > MAX_TRIM_MS clamps on load.
+    let hostile = json
+        .replace("\"fade_in_ms\": 750", "\"fade_in_ms\": 999999999")
+        .replace("\"fade_out_ms\": 1200", "\"fade_out_ms\": 999999999");
+    let clamped = Course::from_json(&hostile).unwrap();
+    let crate::ObjectKind::Audio {
+        fade_in_ms,
+        fade_out_ms,
+        ..
+    } = &clamped.scenes[0].slides[0].objects.last().unwrap().kind
+    else {
+        panic!("expected audio");
+    };
+    assert_eq!(*fade_in_ms, crate::MAX_TRIM_MS);
+    assert_eq!(*fade_out_ms, crate::MAX_TRIM_MS);
+
+    // Video round-trips fades and rejects `loop`.
+    let mut vid_course = course_with_media(crate::ObjectKind::Video {
+        src: "clip.mp4".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: None,
+        cues: Vec::new(),
+        poster: None,
+        compression: None,
+        new_window: false,
+        fade_in_ms: 400,
+        fade_out_ms: 600,
+    });
+    let vjson = vid_course.to_json().unwrap();
+    assert!(vjson.contains("\"fade_in_ms\": 400"));
+    assert!(vjson.contains("\"fade_out_ms\": 600"));
+    assert!(!vjson.contains("\"loop\""));
+    assert_eq!(Course::from_json(&vjson).unwrap(), vid_course);
+
+    let bad_vid = vjson.replace("\"fade_in_ms\": 400", "\"fade_in_ms\": 400, \"loop\": true");
+    assert!(Course::from_json(&bad_vid).is_err());
+
+    // Default video omits fade fields.
+    if let crate::ObjectKind::Video {
+        fade_in_ms,
+        fade_out_ms,
+        ..
+    } = &mut vid_course.scenes[0].slides[0]
+        .objects
+        .last_mut()
+        .unwrap()
+        .kind
+    {
+        *fade_in_ms = 0;
+        *fade_out_ms = 0;
+    }
+    let vdefault = vid_course.to_json().unwrap();
+    assert!(!vdefault.contains("fade_in_ms"));
+    assert!(!vdefault.contains("fade_out_ms"));
 }
