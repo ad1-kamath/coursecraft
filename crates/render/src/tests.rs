@@ -13263,6 +13263,11 @@ fn m91_t2_media_driver_looping_audio_restarts_and_fades_each_cycle() {
     let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
     assert_eq!(state.borrow().plays, 1);
 
+    // Advance to mid-clip so fade gain reaches 1.0 before the natural end.
+    state.borrow_mut().position = Some(1000);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 1.0).abs() < 1e-4);
+
     state.borrow_mut().ended.push("aud1".into());
     for input in driver.poll(Some(&ReadyBytes)) {
         let fx = player.handle(&input);
@@ -13273,5 +13278,135 @@ fn m91_t2_media_driver_looping_audio_restarts_and_fades_each_cycle() {
     assert_eq!(
         player.variable("ended_count"),
         Some(&coursecraft_course::Value::Number(0.0))
+    );
+}
+
+#[test]
+fn m91_t2_media_driver_resume_preserves_fade_gain_at_paused_position() {
+    use crate::media::{MediaFetch, MediaSource};
+    use crate::media_driver::MediaDriver;
+    use coursecraft_playback::{MediaBackend, MediaKind};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    #[derive(Default)]
+    struct PauseMockState {
+        fade_gains: std::collections::HashMap<String, f32>,
+        position: Option<u64>,
+        duration: Option<u64>,
+    }
+
+    struct PauseMockBackend(Rc<RefCell<PauseMockState>>);
+    impl MediaBackend for PauseMockBackend {
+        fn play(&mut self, _object: &str, _src: &str, _kind: MediaKind, _bytes: Arc<[u8]>) {}
+        fn pause(&mut self, _object: &str) {}
+        fn stop(&mut self, _object: &str) {}
+        fn stop_all(&mut self) {}
+        fn seek(&mut self, _object: &str, ms: u64) {
+            self.0.borrow_mut().position = Some(ms);
+        }
+        fn set_volume(&mut self, _volume: f32) {}
+        fn set_object_fade_gain(&mut self, object: &str, gain: f32) {
+            self.0
+                .borrow_mut()
+                .fade_gains
+                .insert(object.to_owned(), gain);
+        }
+        fn take_ended(&mut self) -> Vec<String> {
+            Vec::new()
+        }
+        fn position_ms(&self, _object: &str) -> Option<u64> {
+            self.0.borrow().position
+        }
+        fn duration_ms(&self, _object: &str) -> Option<u64> {
+            self.0.borrow().duration
+        }
+        fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
+    }
+
+    struct ReadyBytes;
+    impl MediaSource for ReadyBytes {
+        fn get(&self, _src: &str) -> MediaFetch {
+            MediaFetch::Ready(Arc::from(vec![1u8; 8]))
+        }
+    }
+
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "m91t2-pause-resume",
+            "title": "Pause Resume Fade",
+            "slide_size": { "w": 800, "h": 600 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "aud1",
+                        "name": "Audio",
+                        "kind": {
+                            "type": "audio",
+                            "src": "a.wav",
+                            "autoplay": true,
+                            "fade_in_ms": 1000,
+                            "fade_out_ms": 1000
+                        },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
+                    }],
+                    "triggers": []
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let state = Rc::new(RefCell::new(PauseMockState {
+        fade_gains: std::collections::HashMap::new(),
+        position: Some(0),
+        duration: Some(4000),
+    }));
+    let mut driver = MediaDriver::new().with_backend(Box::new(PauseMockBackend(Rc::clone(&state))));
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+
+    // Start silently at 0 ms.
+    let fx = player.handle(&coursecraft_logic::Input::Start);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    assert!((state.borrow().fade_gains["aud1"] - 0.0).abs() < 1e-4);
+
+    // Advance to mid-clip (2000 ms, gain 1.0).
+    state.borrow_mut().position = Some(2000);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 1.0).abs() < 1e-4);
+
+    // Pause, then resume via PlayerResume (emits Effect::Media { Play } without MediaSeek).
+    let fx = player.handle(&coursecraft_logic::Input::PlayerPause);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    let fx = player.handle(&coursecraft_logic::Input::PlayerResume);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+
+    // Resuming at 2000 ms must keep fade gain at 1.0 rather than dropping to 0.0.
+    assert!(
+        (state.borrow().fade_gains["aud1"] - 1.0).abs() < 1e-4,
+        "resume at mid-clip dropped fade gain to {}",
+        state.borrow().fade_gains["aud1"]
+    );
+
+    // Pause during fade-out (3500 ms -> gain 0.5 using backend.duration_ms = 4000) and resume.
+    state.borrow_mut().position = Some(3500);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 0.5).abs() < 1e-4);
+    let fx = player.handle(&coursecraft_logic::Input::PlayerPause);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    let fx = player.handle(&coursecraft_logic::Input::PlayerResume);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    assert!(
+        (state.borrow().fade_gains["aud1"] - 0.5).abs() < 1e-4,
+        "resume during fade-out changed fade gain to {}",
+        state.borrow().fade_gains["aud1"]
     );
 }

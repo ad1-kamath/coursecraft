@@ -637,11 +637,20 @@ impl MediaDriver {
             .pending_seeks
             .get(object)
             .copied()
+            .or_else(|| {
+                self.live
+                    .contains(object)
+                    .then(|| self.backend.position_ms(object))
+                    .flatten()
+            })
             .unwrap_or(options.trim_start_ms);
+        let clip_end = options
+            .trim_end_ms
+            .or_else(|| self.backend.duration_ms(object));
         let initial_gain = coursecraft_logic::media_fade_gain(
             initial_pos,
             options.trim_start_ms,
-            options.trim_end_ms,
+            clip_end,
             options.fade_in_ms,
             options.fade_out_ms,
         );

@@ -1706,30 +1706,11 @@ impl<'c> Player<'c> {
             if !visible {
                 continue;
             }
-            match &obj.kind {
-                ObjectKind::Lottie { .. } => {
-                    if !opts.lottie_handles_own_wake {
-                        return Some(0);
-                    }
-                    record_wall(150);
+            if let Some(ms) = Self::media_object_wake_ms(&obj.kind, opts) {
+                if ms == 0 {
+                    return Some(0);
                 }
-                ObjectKind::Video { .. } => {
-                    if opts.video_painted_on_canvas {
-                        return Some(0);
-                    }
-                    record_wall(150);
-                }
-                ObjectKind::Audio { captions, .. } => {
-                    if captions.is_some() {
-                        if !opts.captions_on {
-                            return Some(0);
-                        }
-                        record_wall(150);
-                    } else {
-                        record_wall(50);
-                    }
-                }
-                _ => {}
+                record_wall(ms);
             }
         }
         if self.st.background.playing {
@@ -1799,6 +1780,47 @@ impl<'c> Player<'c> {
         }
 
         best
+    }
+
+    fn media_object_wake_ms(kind: &ObjectKind, opts: WakeOptions) -> Option<u32> {
+        match kind {
+            ObjectKind::Lottie { .. } => Some(if opts.lottie_handles_own_wake { 150 } else { 0 }),
+            ObjectKind::Video {
+                fade_in_ms,
+                fade_out_ms,
+                ..
+            } => {
+                if opts.video_painted_on_canvas {
+                    Some(0)
+                } else if *fade_in_ms > 0 || *fade_out_ms > 0 {
+                    Some(16)
+                } else {
+                    Some(150)
+                }
+            }
+            ObjectKind::Audio {
+                captions,
+                fade_in_ms,
+                fade_out_ms,
+                ..
+            } => {
+                let has_fade = *fade_in_ms > 0 || *fade_out_ms > 0;
+                if captions.is_some() {
+                    if !opts.captions_on {
+                        Some(0)
+                    } else if has_fade {
+                        Some(16)
+                    } else {
+                        Some(150)
+                    }
+                } else if has_fade {
+                    Some(16)
+                } else {
+                    Some(50)
+                }
+            }
+            _ => None,
+        }
     }
 
     fn timers_next_wake(

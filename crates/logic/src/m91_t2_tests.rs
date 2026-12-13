@@ -5,7 +5,7 @@
 use coursecraft_course::{Course, Value};
 use serde_json::json;
 
-use crate::{Effect, Input, MediaOp, Player, media_fade_gain};
+use crate::{Effect, Input, MediaOp, Player, WakeOptions, media_fade_gain};
 
 fn approx_eq(a: f32, b: f32) {
     assert!((a - b).abs() < 1e-4, "expected {b}, got {a}");
@@ -228,4 +228,100 @@ fn m91_t2_looping_audio_restarts_at_trim_start_without_media_ends() {
         untrimmed_player.variable("ended_count"),
         Some(&Value::Number(0.0))
     );
+}
+
+#[test]
+fn m91_t2_next_wake_wakes_smoothly_for_fading_web_video_and_captioned_audio() {
+    let raw = json!({
+        "schema_version": 1,
+        "id": "m91t2-wake-fade",
+        "title": "Wake Fade",
+        "slide_size": { "w": 960, "h": 540 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 10000,
+                "objects": [
+                    {
+                        "id": "vid-plain",
+                        "kind": { "type": "video", "src": "plain.mp4", "autoplay": false },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 60.0 }
+                    },
+                    {
+                        "id": "vid-fade",
+                        "kind": { "type": "video", "src": "fade.mp4", "autoplay": false, "fade_in_ms": 500 },
+                        "frame": { "x": 120.0, "y": 10.0, "w": 100.0, "h": 60.0 }
+                    },
+                    {
+                        "id": "aud-plain",
+                        "kind": { "type": "audio", "src": "plain.mp3", "autoplay": false, "captions": "plain.vtt" },
+                        "frame": { "x": 230.0, "y": 10.0, "w": 48.0, "h": 48.0 }
+                    },
+                    {
+                        "id": "aud-fade",
+                        "kind": { "type": "audio", "src": "fade.mp3", "autoplay": false, "captions": "fade.vtt", "fade_out_ms": 800 },
+                        "frame": { "x": 290.0, "y": 10.0, "w": 48.0, "h": 48.0 }
+                    }
+                ],
+                "triggers": [
+                    { "when": { "event": "click", "object": "vid-plain" }, "action": { "action": "play_media", "object": "vid-plain" } },
+                    { "when": { "event": "click", "object": "vid-fade" }, "action": { "action": "play_media", "object": "vid-fade" } },
+                    { "when": { "event": "click", "object": "aud-plain" }, "action": { "action": "play_media", "object": "aud-plain" } },
+                    { "when": { "event": "click", "object": "aud-fade" }, "action": { "action": "play_media", "object": "aud-fade" } }
+                ]
+            }]
+        }]
+    });
+    let mut course = Course::from_json(&raw.to_string()).expect("valid course");
+    course.player.show_seekbar = false;
+
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::Tick { ms: 10_000 });
+
+    let web_opts = WakeOptions {
+        video_painted_on_canvas: false,
+        captions_on: true,
+        lottie_handles_own_wake: true,
+    };
+    let click = |id: &str| Input::Click {
+        object: id.to_owned(),
+    };
+
+    // Non-fading web video and captioned audio keep their 150 ms cadence.
+    player.handle(&click("vid-plain"));
+    assert_eq!(player.next_wake_ms_with(web_opts), Some(150));
+    player.handle(&Input::MediaEnded {
+        object: "vid-plain".into(),
+    });
+
+    player.handle(&click("aud-plain"));
+    assert_eq!(player.next_wake_ms_with(web_opts), Some(150));
+    player.handle(&Input::MediaEnded {
+        object: "aud-plain".into(),
+    });
+
+    // Fading web video wakes smoothly (<= 20 ms) to feed the 15 ms Web Audio ramp.
+    player.handle(&click("vid-fade"));
+    let vid_wake = player
+        .next_wake_ms_with(web_opts)
+        .expect("fading web video wake");
+    assert!(vid_wake <= 20, "expected <= 20 ms, got {vid_wake}");
+    player.handle(&Input::MediaEnded {
+        object: "vid-fade".into(),
+    });
+
+    // Fading captioned audio also wakes smoothly (<= 20 ms).
+    player.handle(&click("aud-fade"));
+    let aud_wake = player
+        .next_wake_ms_with(web_opts)
+        .expect("fading captioned audio wake");
+    assert!(aud_wake <= 20, "expected <= 20 ms, got {aud_wake}");
+    player.handle(&Input::MediaEnded {
+        object: "aud-fade".into(),
+    });
+    assert_eq!(player.next_wake_ms_with(web_opts), None);
 }

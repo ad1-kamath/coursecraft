@@ -1552,3 +1552,42 @@ fn m91_t2_pcm_source_fade_envelope_ramps_and_clamps() {
     );
     assert!(clamped[999] < 0.01, "clamped 999ms: {}", clamped[999]);
 }
+
+#[test]
+fn m91_t2_web_gain_ramp_continues_smoothly_when_retargeted_mid_ramp() {
+    use crate::GainRamp;
+
+    // Start silent, ramp 0.0 -> 0.15 over 0.000..0.015 (15 ms window).
+    let ramp0 = GainRamp::constant(0.0);
+    let (anchor0, ramp1) = ramp0.retarget(0.0, 0.15, true);
+    assert!((anchor0 - 0.0).abs() < 1e-6);
+    assert!((ramp1.end_time - 0.015).abs() < 1e-9);
+
+    // At 120 Hz, the next frame arrives at t = 0.008 s (mid-ramp).
+    // The new ramp must anchor from the interpolated ~0.08, never snapping back to 0.0.
+    let (anchor1, ramp2) = ramp1.retarget(0.008, 0.30, true);
+    let expected_mid = 0.15 * (0.008 / 0.015);
+    assert!(
+        (f64::from(anchor1) - expected_mid).abs() < 1e-4,
+        "expected anchor near {expected_mid}, got {anchor1}"
+    );
+    assert!((ramp2.start_val - anchor1).abs() < 1e-6);
+    assert!((ramp2.end_val - 0.30).abs() < 1e-6);
+    assert!((ramp2.end_time - 0.023).abs() < 1e-9);
+
+    // Past the end of the ramp clamps cleanly to end_val; before start clamps to start_val.
+    assert!((ramp2.value_at(0.004) - anchor1).abs() < 1e-6);
+    assert!((ramp2.value_at(0.050) - 0.30).abs() < 1e-6);
+
+    // Non-ramped retarget (e.g. mute/volume slider) snaps immediately to target.
+    let (snapped, ramp3) = ramp2.retarget(0.012, 0.0, false);
+    assert_eq!(snapped, 0.0);
+    assert_eq!(ramp3.value_at(0.012), 0.0);
+
+    // Non-finite timestamps or hostile values never produce NaN or out-of-range gain.
+    assert!((ramp2.value_at(f64::NAN) - 0.30).abs() < 1e-6);
+    assert!((ramp2.value_at(f64::INFINITY) - 0.30).abs() < 1e-6);
+    let (hostile_anchor, hostile_ramp) = ramp2.retarget(f64::NAN, f32::NAN, true);
+    assert_eq!(hostile_anchor, 0.0);
+    assert_eq!(hostile_ramp.value_at(0.0), 0.0);
+}

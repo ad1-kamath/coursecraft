@@ -2431,6 +2431,9 @@ struct WebTrack {
     media_source: Option<web_sys::MediaElementAudioSourceNode>,
     /// Web Audio gain node driving volume and fades cleanly in browsers (e.g. iOS Safari).
     gain_node: Option<web_sys::GainNode>,
+    /// Active Web Audio gain ramp, tracked so mid-ramp retargeting starts from
+    /// the interpolated value rather than snapping after `cancelScheduledValues`.
+    gain_ramp: std::cell::Cell<GainRamp>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2610,14 +2613,17 @@ impl WebBackend {
         if let (Some(ctx), Some(gain_node)) = (&self.audio_ctx, &track.gain_node) {
             let param = gain_node.gain();
             let now = ctx.current_time();
+            let (current, next_ramp) = track.gain_ramp.get().retarget(now, vol, ramp);
             let _ = param.cancel_scheduled_values(now);
-            if ramp {
-                let _ = param.set_value_at_time(param.value(), now);
-                let _ = param.linear_ramp_to_value_at_time(vol, now + 0.015);
+            if ramp && now.is_finite() {
+                let _ = param.set_value_at_time(current, now);
+                let _ = param.linear_ramp_to_value_at_time(vol, next_ramp.end_time);
             } else {
                 let _ = param.set_value_at_time(vol, now);
             }
+            track.gain_ramp.set(next_ramp);
         } else {
+            track.gain_ramp.set(GainRamp::constant(vol));
             track.element.set_volume(f64::from(vol));
         }
     }
@@ -2888,6 +2894,7 @@ impl WebBackend {
             reject_closure: Some(reject_closure),
             media_source,
             gain_node,
+            gain_ramp: std::cell::Cell::new(GainRamp::constant(initial_vol)),
         })
     }
 
@@ -2927,6 +2934,9 @@ impl WebBackend {
         let Some(track) = self.new_track(object, src, kind, source, generation) else {
             return;
         };
+        if let Some(ctx) = &self.audio_ctx {
+            let _ = ctx.resume();
+        }
         if Self::start_track_element(&track, object, label).is_ok() {
             if let Ok(mut live) = self.live.lock() {
                 live.insert(object.to_string(), generation);
@@ -3303,6 +3313,75 @@ pub(crate) fn reuse_track_for_state(
     load_failed: bool,
 ) -> bool {
     !load_failed && reuse_track(track_src, new_src, ended)
+}
+
+/// Active linear ramp on a Web Audio `GainNode`, tracked in Rust so cancelling
+/// and retargeting a ramp mid-flight (e.g. at 120 Hz where frames arrive faster
+/// than the 15 ms ramp) starts from the interpolated value instead of snapping
+/// back to the previous `setValueAtTime` anchor.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GainRamp {
+    pub(crate) start_time: f64,
+    pub(crate) end_time: f64,
+    pub(crate) start_val: f32,
+    pub(crate) end_val: f32,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl GainRamp {
+    pub(crate) const WEB_RAMP_SECS: f64 = 0.015;
+
+    pub(crate) fn constant(val: f32) -> Self {
+        let v = sanitize_volume(val);
+        Self {
+            start_time: 0.0,
+            end_time: 0.0,
+            start_val: v,
+            end_val: v,
+        }
+    }
+
+    pub(crate) fn value_at(self, now: f64) -> f32 {
+        let start = sanitize_volume(self.start_val);
+        let end = sanitize_volume(self.end_val);
+        if !now.is_finite()
+            || !self.start_time.is_finite()
+            || !self.end_time.is_finite()
+            || self.end_time <= self.start_time
+        {
+            return end;
+        }
+        if now <= self.start_time {
+            return start;
+        }
+        if now >= self.end_time {
+            return end;
+        }
+        let span = self.end_time - self.start_time;
+        if span <= 0.0 || !span.is_finite() {
+            return end;
+        }
+        let frac = ((now - self.start_time) / span).clamp(0.0, 1.0);
+        let val = f64::from(start) + (f64::from(end) - f64::from(start)) * frac;
+        #[allow(clippy::cast_possible_truncation)]
+        sanitize_volume(val as f32)
+    }
+
+    pub(crate) fn retarget(self, now: f64, target: f32, ramp: bool) -> (f32, Self) {
+        let target = sanitize_volume(target);
+        if !ramp || !now.is_finite() {
+            return (target, Self::constant(target));
+        }
+        let current = self.value_at(now);
+        let next = Self {
+            start_time: now,
+            end_time: now + Self::WEB_RAMP_SECS,
+            start_val: current,
+            end_val: target,
+        };
+        (current, next)
+    }
 }
 
 #[cfg(test)]
