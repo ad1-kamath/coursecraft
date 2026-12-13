@@ -1666,8 +1666,6 @@ fn content_node(
         }
         // A spotlight is a visual veil with no reading-order node.
         ObjectKind::Spotlight { .. } => return None,
-        // Hotspot accessibility node arrives in s2.
-        ObjectKind::Hotspot { .. } => return None,
         ObjectKind::Image { .. } | ObjectKind::Lottie { .. } | ObjectKind::Web { .. } => {
             let label = object
                 .description
@@ -1765,7 +1763,11 @@ fn content_node(
                 player.course().chrome_string("progressMeter"),
             ),
         ),
-        ObjectKind::Marker { .. } | ObjectKind::ScrollPanel { .. } | ObjectKind::Audio { .. } => {
+        // Non-interactive or disabled hotspots emit no reading-order node.
+        ObjectKind::Hotspot { .. }
+        | ObjectKind::Marker { .. }
+        | ObjectKind::ScrollPanel { .. }
+        | ObjectKind::Audio { .. } => {
             return None;
         }
         ObjectKind::Video { .. } => {
@@ -2280,13 +2282,6 @@ fn target_node(
             let mut label = item
                 .and_then(item_text)
                 .filter(|s| !s.is_empty())
-                .map(|s| {
-                    if matches!(object.kind, ObjectKind::Hotspot { .. }) {
-                        player.display_text(&s)
-                    } else {
-                        s
-                    }
-                })
                 .or_else(|| {
                     item.and_then(item_alt)
                         .filter(|s| !s.is_empty())
@@ -2704,13 +2699,6 @@ fn target_node(
             let mut label = item
                 .and_then(item_text)
                 .filter(|s| !s.is_empty())
-                .map(|s| {
-                    if matches!(object.kind, ObjectKind::Hotspot { .. }) {
-                        player.display_text(&s)
-                    } else {
-                        s
-                    }
-                })
                 .or_else(|| {
                     object
                         .description
@@ -3760,9 +3748,9 @@ fn object_label(player: &Player<'_>, slide: &Slide, id: &str) -> Option<String> 
             };
             (!joined.is_empty()).then(|| player.display_text(&joined))
         }
-        ObjectKind::Button { label, .. } | ObjectKind::Hotspot { label, .. } => {
-            (!label.is_empty()).then(|| player.display_text(label))
-        }
+        ObjectKind::Button { label, .. } | ObjectKind::Hotspot { label, .. } => (!label.is_empty())
+            .then(|| player.display_text(label))
+            .filter(|s| !s.is_empty()),
         ObjectKind::Image { alt, .. } => (!alt.is_empty()).then(|| player.display_text(alt)),
         ObjectKind::Path { .. } | ObjectKind::Icon { .. } => object
             .description

@@ -1,6 +1,6 @@
-use coursecraft_course::{Course, Object, Value};
+use coursecraft_course::{Course, Object, ObjectKind, PathPoint, Value};
 use coursecraft_logic::{Input, Player};
-use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, vec2};
+use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Shape, vec2};
 
 use crate::PlayerFrame;
 use crate::access::{AccessRole, build_access_tree};
@@ -122,7 +122,11 @@ fn m91_t1_hotspot_player_draws_nothing_until_focused_authoring_draws_hatch() {
     )
     .expect("slide transform");
 
-    // Play mode without focus: zero shapes emitted for the hotspot.
+    // Play mode without focus (including rotated + flipped): zero shapes emitted.
+    let mut rotated_flipped = play_items[0].clone();
+    rotated_flipped.rotation = 45.0;
+    rotated_flipped.flip_h = true;
+    let play_with_transformed = vec![play_items[0].clone(), rotated_flipped];
     let raw = RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0))),
         ..Default::default()
@@ -131,7 +135,7 @@ fn m91_t1_hotspot_player_draws_nothing_until_focused_authoring_draws_hatch() {
         paint_items(
             ui.painter(),
             &t,
-            &play_items,
+            &play_with_transformed,
             Highlight::default(),
             None,
             None,
@@ -140,7 +144,11 @@ fn m91_t1_hotspot_player_draws_nothing_until_focused_authoring_draws_hatch() {
         );
     });
     out.textures_delta.clear();
-    assert!(out.shapes.is_empty(), "play-mode hotspot must draw nothing");
+    assert!(
+        out.shapes.is_empty(),
+        "play-mode hotspot (including rotated/flipped) must draw nothing, got {}",
+        out.shapes.len()
+    );
 
     // Authoring mode: draws translucent fill, dashed outline, hatch lines, and label pill.
     let authoring_items = compose_authoring_layers(&course, slide, None, &[], false);
@@ -286,5 +294,250 @@ fn m91_t1_hotspot_focus_order_keyboard_activate_and_access_tree() {
     assert_eq!(
         node.rect,
         Rect::from_min_size(Pos2::new(120.0, 80.0), vec2(200.0, 120.0))
+    );
+}
+
+#[test]
+fn m91_t1_hotspot_hostile_coords_do_not_panic_or_hang() {
+    let mut huge_course = hotspot_course(
+        serde_json::json!([
+            {
+                "id": "hs-huge",
+                "name": "Huge",
+                "frame": { "x": 1.0e12, "y": 0.0, "w": 1.0e6, "h": 1.0e6 },
+                "kind": { "type": "hotspot", "shape": "rect", "label": "Huge" }
+            },
+            {
+                "id": "hs-free-hostile",
+                "name": "Hostile Freeform",
+                "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 200.0 },
+                "kind": {
+                    "type": "hotspot",
+                    "shape": "freeform",
+                    "points": [
+                        { "x": 0.0, "y": 0.0 },
+                        { "x": 1.0, "y": 0.0 },
+                        { "x": 1.0, "y": 1.0 },
+                        { "x": 0.0, "y": 1.0 }
+                    ],
+                    "label": "Hostile"
+                }
+            }
+        ]),
+        serde_json::json!([]),
+    );
+    if let ObjectKind::Hotspot { points, .. } = &mut huge_course.scenes[0].slides[0].objects[1].kind
+    {
+        *points = vec![
+            PathPoint {
+                x: f32::NAN,
+                y: 0.5,
+            },
+            PathPoint { x: 1.0e12, y: 0.0 },
+            PathPoint { x: 0.0, y: 0.0 },
+            PathPoint { x: 1.0, y: 1.0 },
+            PathPoint { x: 0.0, y: 1.0 },
+        ];
+    }
+
+    let slide = &huge_course.scenes[0].slides[0];
+    let authoring_items = compose_authoring_layers(&huge_course, slide, None, &[], false);
+    assert_eq!(authoring_items.len(), 2);
+
+    let ctx = egui::Context::default();
+    let t = SlideTransform::fit(
+        Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0)),
+        huge_course.slide_size,
+    )
+    .expect("slide transform");
+    let raw = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0))),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw, |ui| {
+        paint_items(
+            ui.painter(),
+            &t,
+            &authoring_items,
+            Highlight::default(),
+            None,
+            None,
+            None,
+            (0.0, 0.0),
+        );
+    });
+    out.textures_delta.clear();
+    assert!(
+        out.shapes.len() < 1024,
+        "hostile hotspot hatch count must stay bounded, got {}",
+        out.shapes.len()
+    );
+
+    // Hit-testing a freeform hotspot with NaN or Inf vertices must return false.
+    let mut nan_obj: Object = serde_json::from_value(serde_json::json!({
+        "id": "hs-nan",
+        "name": "NaN",
+        "frame": { "x": 100, "y": 100, "w": 100, "h": 100 },
+        "kind": {
+            "type": "hotspot",
+            "shape": "freeform",
+            "points": [
+                { "x": 0.0, "y": 0.0 },
+                { "x": 1.0, "y": 0.0 },
+                { "x": 1.0, "y": 1.0 },
+                { "x": 0.0, "y": 1.0 }
+            ]
+        }
+    }))
+    .expect("valid freeform hotspot");
+    if let ObjectKind::Hotspot { points, .. } = &mut nan_obj.kind {
+        points.push(PathPoint {
+            x: f32::NAN,
+            y: 0.5,
+        });
+    }
+    let nan_item = compose_object(&nan_obj, "normal").expect("composes");
+    assert!(!item_hit_test(&nan_item, Pos2::new(150.0, 150.0)));
+
+    if let ObjectKind::Hotspot { points, .. } = &mut nan_obj.kind {
+        points[4] = PathPoint {
+            x: f32::INFINITY,
+            y: 0.5,
+        };
+    }
+    let inf_item = compose_object(&nan_obj, "normal").expect("composes");
+    assert!(!item_hit_test(&inf_item, Pos2::new(150.0, 150.0)));
+}
+
+#[test]
+fn m91_t1_hotspot_access_label_expands_variables_and_falls_back_when_empty() {
+    let raw = serde_json::json!({
+        "schema_version": 1,
+        "id": "m91-t1-vars",
+        "title": "Hotspot Variables",
+        "slide_size": { "w": 960, "h": 540 },
+        "variables": [
+            { "name": "topic", "value": "Safety" },
+            { "name": "empty", "value": "" }
+        ],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "objects": [
+                    {
+                        "id": "hs-var",
+                        "name": "Var Hotspot",
+                        "frame": { "x": 20, "y": 20, "w": 120, "h": 60 },
+                        "kind": {
+                            "type": "hotspot",
+                            "shape": "rect",
+                            "label": "Open %topic%"
+                        }
+                    },
+                    {
+                        "id": "hs-empty-desc",
+                        "name": "Named Hotspot",
+                        "description": "Fallback description",
+                        "frame": { "x": 160, "y": 20, "w": 120, "h": 60 },
+                        "kind": {
+                            "type": "hotspot",
+                            "shape": "rect",
+                            "label": "%empty%"
+                        }
+                    },
+                    {
+                        "id": "hs-empty-name",
+                        "name": "Name Fallback",
+                        "frame": { "x": 300, "y": 20, "w": 120, "h": 60 },
+                        "kind": {
+                            "type": "hotspot",
+                            "shape": "rect",
+                            "label": "%empty%"
+                        }
+                    }
+                ],
+                "triggers": []
+            }]
+        }]
+    });
+    let course: Course = serde_json::from_value(raw).expect("valid course");
+    let mut player = Player::new(&course).expect("player");
+    let _ = player.handle(&Input::Start);
+    let items = compose(&player);
+    let frame = PlayerFrame::new();
+
+    let tree = build_access_tree(&player, &frame, &items, false, false);
+    let find_label = |id: &str| {
+        tree.nodes
+            .iter()
+            .find(|n| n.target == Some(FocusTarget::Object(id.to_owned())))
+            .map(|n| n.label.clone())
+    };
+    assert_eq!(find_label("hs-var").as_deref(), Some("Open Safety"));
+    assert_eq!(
+        find_label("hs-empty-desc").as_deref(),
+        Some("Fallback description")
+    );
+    assert_eq!(
+        find_label("hs-empty-name").as_deref(),
+        Some("Name Fallback")
+    );
+}
+
+#[test]
+fn m91_t1_flipped_authoring_hotspot_keeps_label_unmirrored() {
+    let course = hotspot_course(
+        serde_json::json!([{
+            "id": "hs-flip",
+            "name": "Flipped Hotspot",
+            "frame": { "x": 100, "y": 100, "w": 180, "h": 90 },
+            "flip_h": true,
+            "kind": {
+                "type": "hotspot",
+                "shape": "rect",
+                "label": "Target Zone"
+            }
+        }]),
+        serde_json::json!([]),
+    );
+    let slide = &course.scenes[0].slides[0];
+    let authoring_items = compose_authoring_layers(&course, slide, None, &[], false);
+
+    let ctx = egui::Context::default();
+    let t = SlideTransform::fit(
+        Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0)),
+        course.slide_size,
+    )
+    .expect("slide transform");
+    let raw = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0))),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw, |ui| {
+        paint_items(
+            ui.painter(),
+            &t,
+            &authoring_items,
+            Highlight::default(),
+            None,
+            None,
+            None,
+            (0.0, 0.0),
+        );
+    });
+    out.textures_delta.clear();
+
+    let has_unmirrored_text = out.shapes.iter().any(|cs| {
+        matches!(
+            &cs.shape,
+            Shape::Text(text) if text.galley.text() == "Target Zone"
+        )
+    });
+    assert!(
+        has_unmirrored_text,
+        "flipped authoring hotspot label pill must remain an unmirrored Shape::Text"
     );
 }

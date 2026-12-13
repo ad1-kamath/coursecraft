@@ -1802,23 +1802,13 @@ pub(super) fn paint_path_silhouette(
     }
 }
 
-/// Paint an authoring-only hotspot: translucent teal fill, dashed outline,
-/// clipped diagonal hatch lines, and a compact label pill.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn paint_hotspot(
-    painter: &Painter,
-    screen_rect: Rect,
-    scale: f32,
-    shape: coursecraft_course::HotspotObjectShape,
-    points: &[coursecraft_course::PathPoint],
-    label: &str,
-    dimmed: bool,
-    opacity: f32,
-) {
-    if !screen_rect.is_positive()
-        || !scale.is_finite()
-        || scale <= 0.0
-        || ![
+fn is_valid_hotspot_rect(screen_rect: Rect, scale: f32) -> bool {
+    screen_rect.is_positive()
+        && scale.is_finite()
+        && scale > 0.0
+        && screen_rect.width().is_finite()
+        && screen_rect.height().is_finite()
+        && [
             screen_rect.min.x,
             screen_rect.min.y,
             screen_rect.max.x,
@@ -1826,7 +1816,81 @@ pub(super) fn paint_hotspot(
         ]
         .iter()
         .all(|v| v.is_finite())
-    {
+}
+
+fn paint_hotspot_hatch(
+    painter: &Painter,
+    poly: &[crate::path_geometry::Pt],
+    scale: f32,
+    hatch_color: Color32,
+) {
+    const MAX_HATCH_LINES: usize = 512;
+    if poly.len() < 3 {
+        return;
+    }
+    let (mut min_d, mut max_d) = (f32::INFINITY, f32::NEG_INFINITY);
+    for &(x, y) in poly {
+        let d = x - y;
+        if d.is_finite() {
+            min_d = min_d.min(d);
+            max_d = max_d.max(d);
+        }
+    }
+    let span = max_d - min_d;
+    if !min_d.is_finite() || !max_d.is_finite() || !span.is_finite() || span <= 0.0 {
+        return;
+    }
+    let step = (10.0 * scale).max(6.0).max(span / MAX_HATCH_LINES as f32);
+    if !step.is_finite() || step <= 0.0 {
+        return;
+    }
+    let hatch_stroke = Stroke::new((1.0 * scale).max(0.75), hatch_color);
+    let first_k = ((min_d / step).floor() as i64).saturating_add(1);
+    let last_k = ((max_d / step).ceil() as i64).saturating_sub(1);
+    let mut xs = Vec::new();
+    for k in (first_k..=last_k).take(MAX_HATCH_LINES) {
+        let d = k as f32 * step;
+        if !d.is_finite() {
+            continue;
+        }
+        xs.clear();
+        for i in 0..poly.len() {
+            let a = poly[i];
+            let b = poly[(i + 1) % poly.len()];
+            let da = a.0 - a.1 - d;
+            let db = b.0 - b.1 - d;
+            if (da <= 0.0 && db > 0.0) || (db <= 0.0 && da > 0.0) {
+                let denom = da - db;
+                if denom != 0.0 && denom.is_finite() {
+                    let t = da / denom;
+                    let x = a.0 + t * (b.0 - a.0);
+                    if x.is_finite() && (x - d).is_finite() {
+                        xs.push(x);
+                    }
+                }
+            }
+        }
+        xs.sort_by(f32::total_cmp);
+        for pair in xs.as_chunks::<2>().0 {
+            let a = pos2(pair[0], pair[0] - d);
+            let b = pos2(pair[1], pair[1] - d);
+            painter.line_segment([a, b], hatch_stroke);
+        }
+    }
+}
+
+/// Paint an authoring-only hotspot's translucent teal fill, dashed outline, and
+/// clipped diagonal hatch lines.
+pub(super) fn paint_hotspot_shape(
+    painter: &Painter,
+    screen_rect: Rect,
+    scale: f32,
+    shape: coursecraft_course::HotspotObjectShape,
+    points: &[coursecraft_course::PathPoint],
+    dimmed: bool,
+    opacity: f32,
+) {
+    if !is_valid_hotspot_rect(screen_rect, scale) {
         return;
     }
 
@@ -1842,41 +1906,46 @@ pub(super) fn paint_hotspot(
         opacity,
     );
     let outline_width = (1.5 * scale).max(1.0);
-
-    let poly: Vec<crate::path_geometry::Pt> = match shape {
-        coursecraft_course::HotspotObjectShape::Rect => vec![
+    let rect_poly = || {
+        vec![
             (screen_rect.left(), screen_rect.top()),
             (screen_rect.right(), screen_rect.top()),
             (screen_rect.right(), screen_rect.bottom()),
             (screen_rect.left(), screen_rect.bottom()),
-        ],
+        ]
+    };
+
+    let (poly, is_freeform_poly): (Vec<crate::path_geometry::Pt>, bool) = match shape {
+        coursecraft_course::HotspotObjectShape::Rect => (rect_poly(), false),
         coursecraft_course::HotspotObjectShape::Oval => {
             let center = screen_rect.center();
             let rx = screen_rect.width() * 0.5;
             let ry = screen_rect.height() * 0.5;
             let steps = 32usize;
-            (0..steps)
+            let pts = (0..steps)
                 .map(|i| {
                     let angle = (i as f32 / steps as f32) * std::f32::consts::TAU;
                     (center.x + rx * angle.cos(), center.y + ry * angle.sin())
                 })
-                .collect()
+                .collect();
+            (pts, false)
         }
-        coursecraft_course::HotspotObjectShape::Freeform if points.len() >= 3 => points
-            .iter()
-            .map(|p| {
-                (
-                    screen_rect.min.x + p.x * screen_rect.width(),
-                    screen_rect.min.y + p.y * screen_rect.height(),
-                )
-            })
-            .collect(),
-        coursecraft_course::HotspotObjectShape::Freeform => vec![
-            (screen_rect.left(), screen_rect.top()),
-            (screen_rect.right(), screen_rect.top()),
-            (screen_rect.right(), screen_rect.bottom()),
-            (screen_rect.left(), screen_rect.bottom()),
-        ],
+        coursecraft_course::HotspotObjectShape::Freeform => {
+            let pts: Vec<crate::path_geometry::Pt> = points
+                .iter()
+                .filter(|p| p.x.is_finite() && p.y.is_finite())
+                .filter_map(|p| {
+                    let x = screen_rect.min.x + p.x * screen_rect.width();
+                    let y = screen_rect.min.y + p.y * screen_rect.height();
+                    (x.is_finite() && y.is_finite()).then_some((x, y))
+                })
+                .collect();
+            if pts.len() >= 3 {
+                (pts, true)
+            } else {
+                (rect_poly(), false)
+            }
+        }
     };
 
     match shape {
@@ -1893,11 +1962,7 @@ pub(super) fn paint_hotspot(
         coursecraft_course::HotspotObjectShape::Freeform => {}
     }
 
-    let freeform_fill = matches!(
-        shape,
-        coursecraft_course::HotspotObjectShape::Freeform if points.len() >= 3
-    )
-    .then_some(fill_color);
+    let freeform_fill = is_freeform_poly.then_some(fill_color);
 
     let mesh = path_mesh(
         &poly,
@@ -1920,43 +1985,21 @@ pub(super) fn paint_hotspot(
         painter.add(egui::Shape::mesh(mesh));
     }
 
-    // Diagonal hatch lines (x - y = d) clipped inside the shape polygon.
-    let step = (10.0 * scale).max(6.0);
-    let (mut min_d, mut max_d) = (f32::INFINITY, f32::NEG_INFINITY);
-    for &(x, y) in &poly {
-        let d = x - y;
-        min_d = min_d.min(d);
-        max_d = max_d.max(d);
-    }
-    if min_d.is_finite() && max_d.is_finite() && max_d > min_d {
-        let hatch_stroke = Stroke::new((1.0 * scale).max(0.75), hatch_color);
-        let first_k = (min_d / step).floor() as i32 + 1;
-        let last_k = (max_d / step).ceil() as i32 - 1;
-        let mut xs = Vec::new();
-        for k in first_k..=last_k {
-            let d = k as f32 * step;
-            xs.clear();
-            for i in 0..poly.len() {
-                let a = poly[i];
-                let b = poly[(i + 1) % poly.len()];
-                let da = a.0 - a.1 - d;
-                let db = b.0 - b.1 - d;
-                if (da <= 0.0 && db > 0.0) || (db <= 0.0 && da > 0.0) {
-                    let t = da / (da - db);
-                    let x = a.0 + t * (b.0 - a.0);
-                    xs.push(x);
-                }
-            }
-            xs.sort_by(f32::total_cmp);
-            for pair in xs.as_chunks::<2>().0 {
-                let a = pos2(pair[0], pair[0] - d);
-                let b = pos2(pair[1], pair[1] - d);
-                painter.line_segment([a, b], hatch_stroke);
-            }
-        }
-    }
+    paint_hotspot_hatch(painter, &poly, scale, hatch_color);
+}
 
-    // Compact readable label pill so authors can identify hotspots on the canvas.
+/// Paint an authoring-only hotspot's compact label pill.
+pub(super) fn paint_hotspot_label(
+    painter: &Painter,
+    screen_rect: Rect,
+    scale: f32,
+    label: &str,
+    dimmed: bool,
+    opacity: f32,
+) {
+    if !is_valid_hotspot_rect(screen_rect, scale) {
+        return;
+    }
     if screen_rect.width() >= 20.0 * scale && screen_rect.height() >= 14.0 * scale {
         let text = if label.trim().is_empty() {
             "Hotspot"

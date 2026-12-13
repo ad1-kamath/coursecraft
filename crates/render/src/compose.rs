@@ -1667,6 +1667,9 @@ fn hotspot_hit_test(
     points: &[PathPoint],
     point: egui::Pos2,
 ) -> bool {
+    if !point.x.is_finite() || !point.y.is_finite() {
+        return false;
+    }
     match shape {
         HotspotObjectShape::Rect => rect.contains(point),
         HotspotObjectShape::Oval => {
@@ -1684,15 +1687,18 @@ fn hotspot_hit_test(
             if points.len() < 3 {
                 return false;
             }
-            let verts: Vec<crate::path_geometry::Pt> = points
-                .iter()
-                .map(|p| {
-                    (
-                        rect.min.x + p.x * rect.width(),
-                        rect.min.y + p.y * rect.height(),
-                    )
-                })
-                .collect();
+            let mut verts = Vec::with_capacity(points.len());
+            for p in points {
+                if !p.x.is_finite() || !p.y.is_finite() {
+                    return false;
+                }
+                let x = rect.min.x + p.x * rect.width();
+                let y = rect.min.y + p.y * rect.height();
+                if !x.is_finite() || !y.is_finite() {
+                    return false;
+                }
+                verts.push((x, y));
+            }
             crate::path_geometry::path_contains(&verts, (point.x, point.y))
         }
     }
@@ -5027,6 +5033,7 @@ fn fill_item_variables(player: &Player<'_>, item: &mut DrawItem) {
                 run.text = player.display_text(&run.text);
             }
         }
+        Visual::Hotspot { label, .. } => *label = player.display_text(label),
         Visual::MatchRow { left, value, .. } => {
             *left = player.display_text(left);
             *value = player.display_text(value);

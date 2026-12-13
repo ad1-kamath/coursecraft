@@ -1032,6 +1032,15 @@ fn paint_single_item(
     if item.opacity <= 0.0 {
         return;
     }
+    if matches!(
+        item.visual,
+        Visual::Hotspot {
+            authoring: false,
+            ..
+        }
+    ) {
+        return;
+    }
     let is_pressed = item.hit != Hit::None && highlight.pressed.as_ref() == Some(&item.hit);
     let is_hovered = item.hit != Hit::None && highlight.hovered.as_ref() == Some(&item.hit);
 
@@ -2562,16 +2571,33 @@ fn paint_single_item(
             authoring,
         } => {
             if *authoring {
-                shapes::paint_hotspot(
+                shapes::paint_hotspot_shape(
                     &item_painter,
                     screen_rect,
                     scale,
                     *shape,
                     points,
+                    item.dimmed,
+                    op,
+                );
+                if (item.flip_h || item.flip_v)
+                    && let Some(shape_marker) = marker.take()
+                {
+                    transform_painted_shapes(&item_painter, shape_marker, &post);
+                }
+                let text_marker = ((item.flip_h || item.flip_v) && (rotation != 0.0 || animated))
+                    .then(|| item_painter.add(egui::Shape::Noop));
+                shapes::paint_hotspot_label(
+                    &item_painter,
+                    screen_rect,
+                    scale,
                     label,
                     item.dimmed,
                     op,
                 );
+                if let Some(tm) = text_marker {
+                    transform_painted_shapes(&item_painter, tm, &post.unmirrored_text());
+                }
             }
         }
     }
