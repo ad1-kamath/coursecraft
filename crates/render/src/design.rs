@@ -722,7 +722,13 @@ pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
         button_padding: vec2(10.0, 5.0),
         interact_size: vec2(40.0, CONTROL_COMPACT),
         indent: 16.0,
-        scroll: egui::style::ScrollStyle::floating(),
+        // Floating bars, but the handle stays faintly visible while idle: content
+        // below the fold (a dialog's last rows, an inspector's last section) must
+        // show that it scrolls (visual review 2026-12-13).
+        scroll: egui::style::ScrollStyle {
+            dormant_handle_opacity: 0.45,
+            ..egui::style::ScrollStyle::floating()
+        },
         window_margin: Margin::same(PANEL_MARGIN as i8),
         menu_margin: Margin::same(6),
         ..egui::Spacing::default()

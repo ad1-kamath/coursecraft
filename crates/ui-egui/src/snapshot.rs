@@ -51,6 +51,8 @@ impl SnapshotSelect {
         }
         if let Some(tab) = self.inspector_tab {
             editor.ui.inspector_tab = tab;
+            // Each inspector is its own dock panel: bring the asked-for one forward.
+            crate::panels::open_at(editor, crate::dock::Panel::for_inspector(tab), None);
         }
         if let Some(tab) = self.bottom_tab {
             editor.ui.bottom_tab = tab;
