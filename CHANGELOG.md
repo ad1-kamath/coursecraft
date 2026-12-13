@@ -2,7 +2,9 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.12.2
+
+A fix release: user feedback on captions and a hidden AI panel button, a check of every dialog and panel on laptop-size screens (1280×720, 1366×768, 1536×864), and GitHub issues #37–#39.
 
 **Editor**
 - Pictures, audio, video and animations you insert or drop go straight onto the slide, selected, instead of waiting for a click to place them: in the middle of the slide, or where you drop the file (#39). Thanks to apomultimedia70.
