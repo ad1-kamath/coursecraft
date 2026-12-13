@@ -1880,6 +1880,10 @@ fn layout_at(
         let mut spans: Vec<(usize, usize, Link, String, usize)> = Vec::new();
         let mut underlines: Vec<(usize, usize, Stroke)> = Vec::new();
         let mut highlights: Vec<(usize, usize, Color32)> = Vec::new();
+        // Where Windows apps put this paragraph's baseline below egui's (GitHub #38):
+        // the smallest shift of its runs' fonts, so a run in a font without one never
+        // moves into the next line.
+        let mut paragraph_shift: Option<f32> = None;
         let mut shadow_job: Option<LayoutJob> =
             paragraph_runs.iter().any(|r| r.shadow).then(|| LayoutJob {
                 halign: job.halign,
@@ -1919,6 +1923,8 @@ fn layout_at(
                 run.italic,
                 size,
             );
+            let run_shift = crate::font::baseline_shift(ctx, &font_id);
+            paragraph_shift = Some(paragraph_shift.map_or(run_shift, |s| s.min(run_shift)));
             let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
             let line_height = paragraph_line_height(&style, row_height, size, scale * shrink);
             let underline = if run.underline || run.link.is_some() {
@@ -2006,7 +2012,7 @@ fn layout_at(
         let indent_width = text_indent + galley.size().x;
         max_width = max_width.max(indent_width);
 
-        let top = y + space_before;
+        let top = y + space_before + paragraph_shift.unwrap_or(0.0);
         let paragraph_pos = pos2(x, rect.top() + top);
         let paragraph_galley = galley.clone();
         let marker = marker.and_then(|text| {

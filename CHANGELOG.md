@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor**
 - Fixes: a text placeholder's "Click to add title" or "Click to add text" prompt sits where the text you type will go, following the placeholder's alignment and padding, instead of always in the middle of the box (#37). Thanks to nexariusol.
+- Fixes: text in some fonts, such as the "Lato Web" build of Lato, no longer sits high in its box or spills over the top of a shape. These fonts carry a second set of line measurements with a large line gap; text now sits where PowerPoint on Windows puts it (#38). Thanks to nexariusol.
 - Fixes: slide pictures made without the editor window (the command line's `render`, thumbnails in exports) draw "Open Sans" with the course's own Open Sans faces, as the editor does since 0.12.1.
 
 ## 0.12.1

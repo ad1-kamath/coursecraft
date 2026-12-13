@@ -84,6 +84,37 @@ pub fn font_info_at(bytes: &[u8], face_index: u32) -> Result<FontInfo, MediaErro
     extract_font_info(&font)
 }
 
+/// How far below egui's baseline Windows apps such as PowerPoint put a face's first
+/// baseline, as a fraction of the font size. egui lays a line out from the face's
+/// ascent (`typoAscender` when the font sets USE_TYPO_METRICS) and puts its line gap
+/// below the glyphs; PowerPoint on Windows uses `usWinAscent` and no gap. Web builds
+/// such as "Lato Web" have a small typo ascender and a large gap, so in egui they
+/// sat high in their line (GitHub #38). The shift is never more than the line gap,
+/// so text stays inside its line; `0.0` for most fonts and for any that do not parse.
+#[must_use]
+pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
+    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+        return 0.0;
+    }
+    let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
+        return 0.0;
+    };
+    let metrics = font.metrics(
+        skrifa::instance::Size::unscaled(),
+        skrifa::instance::LocationRef::default(),
+    );
+    let upem = f32::from(metrics.units_per_em);
+    let Ok(os2) = font.os2() else {
+        return 0.0;
+    };
+    let win_ascent = f32::from(os2.us_win_ascent());
+    if upem <= 0.0 || !metrics.ascent.is_finite() || !metrics.leading.is_finite() {
+        return 0.0;
+    }
+    let gap = metrics.leading.max(0.0);
+    ((win_ascent - metrics.ascent).clamp(0.0, gap) / upem).clamp(0.0, 0.5)
+}
+
 /// Inspect a TrueType or OpenType font (face index 0).
 ///
 /// Reads nameID 16/17 when present, falling back to 1/2. The input must be at

@@ -54,6 +54,8 @@ mod bh1212_b_tests;
 #[cfg(test)]
 mod bughunt_m26_render;
 #[cfg(test)]
+mod github_38_tests;
+#[cfg(test)]
 mod icon_render_tests;
 #[cfg(test)]
 mod justify_tests;
@@ -176,7 +178,7 @@ pub use focus::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use font::IndexFontProvider;
 pub use font::{
-    SystemFontData, SystemFontProvider, UndrawableChar, course_face_family,
+    SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift, course_face_family,
     course_has_open_sans_faces, course_weight_family, font_epoch, font_weights,
     install_course_fonts, install_fonts, is_legacy_default_font, set_system_font_provider,
     slide_font, slide_font_named, slide_font_styled, slide_font_weighted, system_face_family,

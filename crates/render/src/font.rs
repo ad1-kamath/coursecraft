@@ -129,6 +129,56 @@ const TRIED_WEIGHTED_FACES_ID: &str = "coursecraft-tried-weighted-faces";
 /// `ctx.data` key holding the installed course faces' `(weight, italic)` per
 /// lower-cased family.
 const COURSE_WEIGHTS_ID: &str = "coursecraft-course-face-weights";
+const BASELINE_SHIFTS_ID: &str = "coursecraft-face-baseline-shifts";
+
+/// egui family name → [`coursecraft_media::baseline_shift_fraction`] of its face, for
+/// faces whose shift is not zero.
+type BaselineShifts = std::collections::HashMap<String, f32>;
+
+fn family_key(family: &FontFamily) -> Option<&str> {
+    match family {
+        FontFamily::Name(name) => Some(name),
+        _ => None,
+    }
+}
+
+/// How far to move text in `font` down so its first baseline sits where Windows apps
+/// put it, in points (GitHub #38). Zero for Inter and most fonts.
+#[must_use]
+pub fn baseline_shift(ctx: &egui::Context, font: &FontId) -> f32 {
+    let Some(key) = family_key(&font.family) else {
+        return 0.0;
+    };
+    let fraction = ctx
+        .data(|data| data.get_temp::<Arc<BaselineShifts>>(egui::Id::unique(BASELINE_SHIFTS_ID)))
+        .and_then(|shifts| shifts.get(key).copied())
+        .unwrap_or(0.0);
+    let shift = fraction * font.size;
+    if shift.is_finite() {
+        shift.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn record_baseline_shift(ctx: &egui::Context, family: &FontFamily, fraction: f32) {
+    let Some(key) = family_key(family) else {
+        return;
+    };
+    ctx.data_mut(|data| {
+        let id = egui::Id::unique(BASELINE_SHIFTS_ID);
+        let mut shifts: BaselineShifts = data
+            .get_temp::<Arc<BaselineShifts>>(id)
+            .map(|s| (*s).clone())
+            .unwrap_or_default();
+        if fraction > 0.0 {
+            shifts.insert(key.to_owned(), fraction);
+        } else if shifts.remove(key).is_none() {
+            return;
+        }
+        data.insert_temp(id, Arc::new(shifts));
+    });
+}
 /// `ctx.data` key holding the egui family names installed for an italic request
 /// from an upright face: text drawn with them is slanted by the layout instead.
 const SLANTED_FAMILIES_ID: &str = "coursecraft-slanted-font-families";
@@ -426,6 +476,7 @@ fn install_base(ctx: &egui::Context) {
     set_fonts_and_track(ctx, base_definitions(), "inter_regular");
     ctx.data_mut(|data| {
         data.remove::<Arc<CourseWeights>>(egui::Id::unique(COURSE_WEIGHTS_ID));
+        data.remove::<Arc<BaselineShifts>>(egui::Id::unique(BASELINE_SHIFTS_ID));
     });
     clear_tried_system_faces(ctx);
     store_course_font_key(ctx, (0, 0));
@@ -659,6 +710,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         .unwrap_or_else(|| vec!["inter_regular".to_owned()]);
 
     let mut weights: CourseWeights = std::collections::HashMap::new();
+    let mut shifts: BaselineShifts = std::collections::HashMap::new();
     for (index, face) in course.fonts.iter().enumerate() {
         let MediaFetch::Ready(bytes) = media.get(&face.src) else {
             continue;
@@ -684,6 +736,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
             })
             .map_or(0, |(idx, _, _)| *idx);
         let data_key = format!("course-font-{index}");
+        let shift = coursecraft_media::baseline_shift_fraction(&bytes, face_index);
         let mut font_data = FontData::from_owned(bytes.to_vec());
         font_data.index = face_index;
         fonts
@@ -702,19 +755,30 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         if !slot.contains(&(weight, italic)) {
             slot.push((weight, italic));
         }
-        fonts.families.insert(
-            course_weight_family(&face.family, weight, italic),
-            list.clone(),
-        );
+        let weight_family = course_weight_family(&face.family, weight, italic);
+        if shift > 0.0
+            && let Some(key) = family_key(&weight_family)
+        {
+            shifts.insert(key.to_owned(), shift);
+        }
+        fonts.families.insert(weight_family, list.clone());
         // The first face of each (family, style) keeps the style key.
-        fonts
-            .families
-            .entry(course_face_family(&face.family, face.style))
-            .or_insert(list);
+        let style_family = course_face_family(&face.family, face.style);
+        if let std::collections::btree_map::Entry::Vacant(slot) =
+            fonts.families.entry(style_family.clone())
+        {
+            if shift > 0.0
+                && let Some(key) = family_key(&style_family)
+            {
+                shifts.insert(key.to_owned(), shift);
+            }
+            slot.insert(list);
+        }
     }
 
     ctx.data_mut(|data| {
         data.insert_temp(egui::Id::unique(COURSE_WEIGHTS_ID), Arc::new(weights));
+        data.insert_temp(egui::Id::unique(BASELINE_SHIFTS_ID), Arc::new(shifts));
     });
     set_fonts_and_track(ctx, fonts, "inter_regular");
     clear_tried_system_faces(ctx);
@@ -780,6 +844,11 @@ fn install_system_data(
             ctx.fonts(|f| f.definitions().clone())
         }
     };
+    record_baseline_shift(
+        ctx,
+        &target,
+        coursecraft_media::baseline_shift_fraction(&data.bytes, data.face_index),
+    );
     let mut font_data = FontData::from_owned(data.bytes.to_vec());
     font_data.index = data.face_index;
     defs.font_data.insert(data_key.clone(), Arc::new(font_data));
