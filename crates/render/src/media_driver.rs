@@ -20,6 +20,15 @@ use crate::compose::{Hit, Visual};
 use crate::media::{MediaFetch, MediaSource};
 use crate::view::SlideView;
 
+/// Fade and trim options for a media object.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct MediaOptions {
+    trim_start_ms: u64,
+    trim_end_ms: Option<u64>,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+}
+
 /// A play request waiting for its bytes to be fetched.
 #[derive(Debug, Clone, PartialEq)]
 struct PendingPlay {
@@ -27,6 +36,7 @@ struct PendingPlay {
     src: String,
     kind: MediaKind,
     volume: f32,
+    options: MediaOptions,
 }
 
 /// The caption shown for the current frame.
@@ -132,6 +142,36 @@ pub fn find_media_target(player: &Player<'_>, object_id: &str) -> Option<(String
         ObjectKind::Audio { src, volume, .. } => Some((src.clone(), MediaKind::Audio, *volume)),
         ObjectKind::Video { src, volume, .. } => Some((src.clone(), MediaKind::Video, *volume)),
         _ => None,
+    }
+}
+
+/// Trim and fade options of the audio or video object `object_id`.
+fn find_media_options(player: &Player<'_>, object_id: &str) -> MediaOptions {
+    if object_id == BACKGROUND_AUDIO_ID {
+        return MediaOptions::default();
+    }
+    let Some((obj, _)) = player.current_slide().and_then(|s| s.object(object_id)) else {
+        return MediaOptions::default();
+    };
+    match &obj.kind {
+        ObjectKind::Audio {
+            trim,
+            fade_in_ms,
+            fade_out_ms,
+            ..
+        }
+        | ObjectKind::Video {
+            trim,
+            fade_in_ms,
+            fade_out_ms,
+            ..
+        } => MediaOptions {
+            trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
+            trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
+            fade_in_ms: *fade_in_ms,
+            fade_out_ms: *fade_out_ms,
+        },
+        _ => MediaOptions::default(),
     }
 }
 
@@ -437,6 +477,20 @@ impl MediaDriver {
                     }
                     if self.live.contains(object) {
                         self.backend.seek(object, *ms);
+                        let opts = find_media_options(player, object);
+                        if opts.fade_in_ms > 0 || opts.fade_out_ms > 0 {
+                            let clip_end = opts
+                                .trim_end_ms
+                                .or_else(|| self.backend.duration_ms(object));
+                            let gain = coursecraft_logic::media_fade_gain(
+                                *ms,
+                                opts.trim_start_ms,
+                                clip_end,
+                                opts.fade_in_ms,
+                                opts.fade_out_ms,
+                            );
+                            self.backend.set_object_fade_gain(object, gain);
+                        }
                     } else {
                         // The bytes may still be fetching, or the media is paused
                         // by the player before it ever started.
@@ -473,6 +527,7 @@ impl MediaDriver {
             });
             return;
         };
+        let options = find_media_options(player, object);
         if load_failed && let Some(source) = source {
             source.retry(&src);
         }
@@ -489,12 +544,15 @@ impl MediaDriver {
             // Start the real backend in parallel; the fallback clock drives
             // cues only until decoding reports a worker.
             match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
-                MediaFetch::Ready(bytes) => self.start(object, &src, kind, volume, bytes),
+                MediaFetch::Ready(bytes) => {
+                    self.start(object, &src, kind, volume, options, bytes);
+                }
                 MediaFetch::Pending => self.pending.push(PendingPlay {
                     object: object.to_owned(),
                     src,
                     kind,
                     volume,
+                    options,
                 }),
                 MediaFetch::Missing => {
                     log::warn!("Media missing for object {object}: {src}");
@@ -509,6 +567,7 @@ impl MediaDriver {
         self.pending.retain(|p| p.object != object);
         if let Some(url) = source.and_then(|s| s.stream_url(&src)) {
             self.backend.set_object_volume(object, volume);
+            self.configure_fade_before_start(object, options);
             self.backend.set_rate(self.rate);
             if self.backend.play_url(object, &src, kind, &url) {
                 self.finish_start(object);
@@ -516,12 +575,13 @@ impl MediaDriver {
             }
         }
         match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
-            MediaFetch::Ready(bytes) => self.start(object, &src, kind, volume, bytes),
+            MediaFetch::Ready(bytes) => self.start(object, &src, kind, volume, options, bytes),
             MediaFetch::Pending => self.pending.push(PendingPlay {
                 object: object.to_owned(),
                 src,
                 kind,
                 volume,
+                options,
             }),
             MediaFetch::Missing => {
                 log::warn!("Media missing for object {object}: {src}");
@@ -549,11 +609,43 @@ impl MediaDriver {
 
     /// Start one play, remembering it as live and applying a seek that arrived
     /// while it was still being fetched.
-    fn start(&mut self, object: &str, src: &str, kind: MediaKind, volume: f32, bytes: Arc<[u8]>) {
+    fn start(
+        &mut self,
+        object: &str,
+        src: &str,
+        kind: MediaKind,
+        volume: f32,
+        options: MediaOptions,
+        bytes: Arc<[u8]>,
+    ) {
         self.backend.set_object_volume(object, volume);
+        self.configure_fade_before_start(object, options);
         self.backend.set_rate(self.rate);
         self.backend.play(object, src, kind, bytes);
         self.finish_start(object);
+    }
+
+    fn configure_fade_before_start(&mut self, object: &str, options: MediaOptions) {
+        self.backend.configure_object_fade(
+            object,
+            options.trim_start_ms,
+            options.trim_end_ms,
+            options.fade_in_ms,
+            options.fade_out_ms,
+        );
+        let initial_pos = self
+            .pending_seeks
+            .get(object)
+            .copied()
+            .unwrap_or(options.trim_start_ms);
+        let initial_gain = coursecraft_logic::media_fade_gain(
+            initial_pos,
+            options.trim_start_ms,
+            options.trim_end_ms,
+            options.fade_in_ms,
+            options.fade_out_ms,
+        );
+        self.backend.set_object_fade_gain(object, initial_gain);
     }
 
     fn finish_start(&mut self, object: &str) {
@@ -593,7 +685,9 @@ impl MediaDriver {
 
         for p in std::mem::take(&mut self.pending) {
             match source.map_or(MediaFetch::Pending, |s| s.get(&p.src)) {
-                MediaFetch::Ready(bytes) => self.start(&p.object, &p.src, p.kind, p.volume, bytes),
+                MediaFetch::Ready(bytes) => {
+                    self.start(&p.object, &p.src, p.kind, p.volume, p.options, bytes);
+                }
                 MediaFetch::Pending => self.pending.push(p),
                 MediaFetch::Missing => {
                     log::warn!("Pending media missing for object {}: {}", p.object, p.src);
@@ -621,23 +715,60 @@ impl MediaDriver {
         let Some(slide) = player.current_slide() else {
             return Vec::new();
         };
-        let tracked: Vec<String> = slide
+        let tracked: Vec<(String, MediaOptions, bool)> = slide
             .objects
             .iter()
             .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
-            .filter(|object| match &object.kind {
-                ObjectKind::Video { cues, trim, .. } => {
-                    !cues.is_empty() || trim.as_ref().is_some_and(|trim| trim.end_ms.is_some())
+            .filter_map(|object| match &object.kind {
+                ObjectKind::Video {
+                    cues,
+                    trim,
+                    fade_in_ms,
+                    fade_out_ms,
+                    ..
+                } => {
+                    let needs_time =
+                        !cues.is_empty() || trim.as_ref().is_some_and(|t| t.end_ms.is_some());
+                    let has_fade = *fade_in_ms > 0 || *fade_out_ms > 0;
+                    (needs_time || has_fade).then(|| {
+                        (
+                            object.id.clone(),
+                            MediaOptions {
+                                trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
+                                trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
+                                fade_in_ms: *fade_in_ms,
+                                fade_out_ms: *fade_out_ms,
+                            },
+                            needs_time,
+                        )
+                    })
                 }
-                ObjectKind::Audio { trim, .. } => {
-                    trim.as_ref().is_some_and(|trim| trim.end_ms.is_some())
+                ObjectKind::Audio {
+                    trim,
+                    fade_in_ms,
+                    fade_out_ms,
+                    ..
+                } => {
+                    let needs_time = trim.as_ref().is_some_and(|t| t.end_ms.is_some());
+                    let has_fade = *fade_in_ms > 0 || *fade_out_ms > 0;
+                    (needs_time || has_fade).then(|| {
+                        (
+                            object.id.clone(),
+                            MediaOptions {
+                                trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
+                                trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
+                                fade_in_ms: *fade_in_ms,
+                                fade_out_ms: *fade_out_ms,
+                            },
+                            needs_time,
+                        )
+                    })
                 }
-                _ => false,
+                _ => None,
             })
-            .map(|object| object.id.clone())
             .collect();
         let mut inputs = Vec::new();
-        for object in tracked {
+        for (object, opts, needs_time) in tracked {
             if !player.is_media_playing(&object) {
                 continue;
             }
@@ -653,10 +784,25 @@ impl MediaDriver {
             #[cfg(target_arch = "wasm32")]
             let position = self.backend.position_ms(&object);
             if let Some(position) = position {
-                inputs.push(Input::MediaTime {
-                    object,
-                    at_ms: position as f64,
-                });
+                if opts.fade_in_ms > 0 || opts.fade_out_ms > 0 {
+                    let clip_end = opts
+                        .trim_end_ms
+                        .or_else(|| self.backend.duration_ms(&object));
+                    let gain = coursecraft_logic::media_fade_gain(
+                        position,
+                        opts.trim_start_ms,
+                        clip_end,
+                        opts.fade_in_ms,
+                        opts.fade_out_ms,
+                    );
+                    self.backend.set_object_fade_gain(&object, gain);
+                }
+                if needs_time {
+                    inputs.push(Input::MediaTime {
+                        object,
+                        at_ms: position as f64,
+                    });
+                }
             }
         }
         inputs

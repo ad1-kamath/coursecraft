@@ -12948,3 +12948,330 @@ fn m90b_6_master_background_and_layout_placeholder_reach_render() {
                 && format!("{:?}", item.visual).contains("Slide Title"))
     );
 }
+
+#[test]
+fn m91_t2_media_driver_applies_fade_gain_and_composes_with_volume_and_mute() {
+    use crate::media::{MediaFetch, MediaSource};
+    use crate::media_driver::MediaDriver;
+    use coursecraft_playback::{MediaBackend, MediaKind};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    #[derive(Default)]
+    struct MockState {
+        player_volume: f32,
+        object_volumes: std::collections::HashMap<String, f32>,
+        fade_gains: std::collections::HashMap<String, f32>,
+        positions: std::collections::HashMap<String, u64>,
+        durations: std::collections::HashMap<String, u64>,
+        configured_fades: Vec<(String, u64, Option<u64>, u64, u64)>,
+    }
+
+    struct MockBackend(Rc<RefCell<MockState>>);
+    impl MediaBackend for MockBackend {
+        fn play(&mut self, _object: &str, _src: &str, _kind: MediaKind, _bytes: Arc<[u8]>) {}
+        fn pause(&mut self, _object: &str) {}
+        fn stop(&mut self, _object: &str) {}
+        fn stop_all(&mut self) {}
+        fn seek(&mut self, object: &str, ms: u64) {
+            self.0.borrow_mut().positions.insert(object.to_owned(), ms);
+        }
+        fn set_volume(&mut self, volume: f32) {
+            self.0.borrow_mut().player_volume = volume;
+        }
+        fn set_object_volume(&mut self, object: &str, volume: f32) {
+            self.0
+                .borrow_mut()
+                .object_volumes
+                .insert(object.to_owned(), volume);
+        }
+        fn set_object_fade_gain(&mut self, object: &str, gain: f32) {
+            self.0
+                .borrow_mut()
+                .fade_gains
+                .insert(object.to_owned(), gain);
+        }
+        fn configure_object_fade(
+            &mut self,
+            object: &str,
+            trim_start_ms: u64,
+            trim_end_ms: Option<u64>,
+            fade_in_ms: u64,
+            fade_out_ms: u64,
+        ) {
+            self.0.borrow_mut().configured_fades.push((
+                object.to_owned(),
+                trim_start_ms,
+                trim_end_ms,
+                fade_in_ms,
+                fade_out_ms,
+            ));
+        }
+        fn take_ended(&mut self) -> Vec<String> {
+            Vec::new()
+        }
+        fn position_ms(&self, object: &str) -> Option<u64> {
+            self.0.borrow().positions.get(object).copied()
+        }
+        fn duration_ms(&self, object: &str) -> Option<u64> {
+            self.0.borrow().durations.get(object).copied()
+        }
+        fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
+    }
+
+    struct ReadyBytes;
+    impl MediaSource for ReadyBytes {
+        fn get(&self, _src: &str) -> MediaFetch {
+            MediaFetch::Ready(Arc::from(vec![1u8; 8]))
+        }
+    }
+
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "m91t2-render",
+            "title": "Fade",
+            "slide_size": { "w": 800, "h": 600 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "aud1",
+                        "name": "Audio",
+                        "kind": {
+                            "type": "audio",
+                            "src": "a.wav",
+                            "autoplay": true,
+                            "volume": 0.5,
+                            "fade_in_ms": 1000,
+                            "fade_out_ms": 1000
+                        },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let state = Rc::new(RefCell::new(MockState {
+        player_volume: 1.0,
+        ..Default::default()
+    }));
+    state.borrow_mut().durations.insert("aud1".into(), 4000);
+
+    let mut driver = MediaDriver::new().with_backend(Box::new(MockBackend(Rc::clone(&state))));
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+    let fx = player.handle(&coursecraft_logic::Input::Start);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+
+    assert_eq!(
+        state.borrow().configured_fades,
+        vec![("aud1".into(), 0, None, 1000, 1000)]
+    );
+    assert_eq!(state.borrow().object_volumes.get("aud1"), Some(&0.5));
+    assert!((state.borrow().fade_gains["aud1"] - 0.0).abs() < 1e-4);
+
+    // Halfway through fade-in (500 ms).
+    state.borrow_mut().positions.insert("aud1".into(), 500);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 0.5).abs() < 1e-4);
+
+    // Full fade-in (1000 ms).
+    state.borrow_mut().positions.insert("aud1".into(), 1000);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 1.0).abs() < 1e-4);
+
+    // Halfway through fade-out (3500 ms of 4000 ms).
+    state.borrow_mut().positions.insert("aud1".into(), 3500);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 0.5).abs() < 1e-4);
+
+    // Learner mute forwards volume 0.0 while preserving object volume and fade gain.
+    driver.set_volume(0.0);
+    assert_eq!(state.borrow().player_volume, 0.0);
+    assert_eq!(state.borrow().object_volumes.get("aud1"), Some(&0.5));
+    assert!((state.borrow().fade_gains["aud1"] - 0.5).abs() < 1e-4);
+}
+
+#[test]
+fn m91_t2_media_driver_looping_audio_restarts_and_fades_each_cycle() {
+    use crate::media::{MediaFetch, MediaSource};
+    use crate::media_driver::MediaDriver;
+    use coursecraft_playback::{MediaBackend, MediaKind};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    #[derive(Default)]
+    struct LoopMockState {
+        seeks: Vec<(String, u64)>,
+        plays: usize,
+        fade_gains: std::collections::HashMap<String, f32>,
+        position: Option<u64>,
+        ended: Vec<String>,
+    }
+
+    struct LoopMockBackend(Rc<RefCell<LoopMockState>>);
+    impl MediaBackend for LoopMockBackend {
+        fn play(&mut self, _object: &str, _src: &str, _kind: MediaKind, _bytes: Arc<[u8]>) {
+            self.0.borrow_mut().plays += 1;
+        }
+        fn pause(&mut self, _object: &str) {}
+        fn stop(&mut self, _object: &str) {}
+        fn stop_all(&mut self) {}
+        fn seek(&mut self, object: &str, ms: u64) {
+            let mut s = self.0.borrow_mut();
+            s.seeks.push((object.to_owned(), ms));
+            s.position = Some(ms);
+        }
+        fn set_volume(&mut self, _volume: f32) {}
+        fn set_object_fade_gain(&mut self, object: &str, gain: f32) {
+            self.0
+                .borrow_mut()
+                .fade_gains
+                .insert(object.to_owned(), gain);
+        }
+        fn take_ended(&mut self) -> Vec<String> {
+            std::mem::take(&mut self.0.borrow_mut().ended)
+        }
+        fn position_ms(&self, _object: &str) -> Option<u64> {
+            self.0.borrow().position
+        }
+        fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
+    }
+
+    struct ReadyBytes;
+    impl MediaSource for ReadyBytes {
+        fn get(&self, _src: &str) -> MediaFetch {
+            MediaFetch::Ready(Arc::from(vec![1u8; 8]))
+        }
+    }
+
+    // 1. Trimmed looping audio restarts at trim.start_ms and resets fade gain to 0.0.
+    let trimmed_course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "m91t2-loop-trim",
+            "title": "Loop Trim",
+            "slide_size": { "w": 800, "h": 600 },
+            "variables": [{ "name": "ended_count", "value": 0.0 }],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "aud1",
+                        "name": "Audio",
+                        "kind": {
+                            "type": "audio",
+                            "src": "a.wav",
+                            "autoplay": true,
+                            "loop": true,
+                            "trim": { "start_ms": 1000, "end_ms": 3000 },
+                            "fade_in_ms": 500,
+                            "fade_out_ms": 500
+                        },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
+                    }],
+                    "triggers": [{
+                        "when": { "event": "media_ends", "object": "aud1" },
+                        "action": { "action": "set_variable", "variable": "ended_count", "op": "add", "value": 1 }
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let state = Rc::new(RefCell::new(LoopMockState::default()));
+    let mut driver = MediaDriver::new().with_backend(Box::new(LoopMockBackend(Rc::clone(&state))));
+    let mut player = coursecraft_logic::Player::new(&trimmed_course).expect("player");
+    let fx = player.handle(&coursecraft_logic::Input::Start);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+
+    // Mid-clip reaches gain 1.0.
+    state.borrow_mut().position = Some(2000);
+    let _ = driver.media_time_inputs(&player, 16);
+    assert!((state.borrow().fade_gains["aud1"] - 1.0).abs() < 1e-4);
+
+    // Reaching trim.end_ms (3000) restarts at trim.start_ms (1000) and resets fade gain to 0.0.
+    state.borrow_mut().position = Some(3000);
+    for input in driver.media_time_inputs(&player, 16) {
+        let fx = player.handle(&input);
+        let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    }
+    assert_eq!(state.borrow().seeks.last(), Some(&("aud1".into(), 1000)));
+    assert!((state.borrow().fade_gains["aud1"] - 0.0).abs() < 1e-4);
+    assert_eq!(
+        player.variable("ended_count"),
+        Some(&coursecraft_course::Value::Number(0.0))
+    );
+
+    // 2. Untrimmed looping audio restarts on natural MediaEnded without firing MediaEnds.
+    let untrimmed_course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1,
+            "id": "m91t2-loop-untrimmed",
+            "title": "Loop Untrimmed",
+            "slide_size": { "w": 800, "h": 600 },
+            "variables": [{ "name": "ended_count", "value": 0.0 }],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide",
+                    "duration_ms": 5000,
+                    "objects": [{
+                        "id": "aud1",
+                        "name": "Audio",
+                        "kind": {
+                            "type": "audio",
+                            "src": "a.wav",
+                            "autoplay": true,
+                            "loop": true,
+                            "fade_in_ms": 500
+                        },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
+                    }],
+                    "triggers": [{
+                        "when": { "event": "media_ends", "object": "aud1" },
+                        "action": { "action": "set_variable", "variable": "ended_count", "op": "add", "value": 1 }
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("valid course");
+
+    let state = Rc::new(RefCell::new(LoopMockState::default()));
+    let mut driver = MediaDriver::new().with_backend(Box::new(LoopMockBackend(Rc::clone(&state))));
+    let mut player = coursecraft_logic::Player::new(&untrimmed_course).expect("player");
+    let fx = player.handle(&coursecraft_logic::Input::Start);
+    let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    assert_eq!(state.borrow().plays, 1);
+
+    state.borrow_mut().ended.push("aud1".into());
+    for input in driver.poll(Some(&ReadyBytes)) {
+        let fx = player.handle(&input);
+        let _ = driver.apply(&player, &fx, Some(&ReadyBytes));
+    }
+    assert_eq!(state.borrow().plays, 2);
+    assert!((state.borrow().fade_gains["aud1"] - 0.0).abs() < 1e-4);
+    assert_eq!(
+        player.variable("ended_count"),
+        Some(&coursecraft_course::Value::Number(0.0))
+    );
+}

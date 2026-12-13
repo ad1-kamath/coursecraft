@@ -73,17 +73,84 @@ pub(crate) fn pcm_offset_for_ms(sample_rate: u32, channels: u16, len: usize, ms:
     usize::try_from(offset).unwrap_or(usize::MAX).min(end)
 }
 
+/// Fade envelope parameters for a [`PcmSource`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct FadeConfig {
+    pub(crate) trim_start_ms: u64,
+    pub(crate) trim_end_ms: Option<u64>,
+    pub(crate) fade_in_ms: u64,
+    pub(crate) fade_out_ms: u64,
+}
+
+/// Linear fade-in / fade-out gain multiplier in `0.0..=1.0` at `frame_ms`.
+pub(crate) fn fade_gain_at_frame_ms(
+    frame_ms: f64,
+    trim_start_ms: u64,
+    clip_end_ms: Option<u64>,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+) -> f32 {
+    if fade_in_ms == 0 && fade_out_ms == 0 {
+        return 1.0;
+    }
+    let t = (frame_ms - trim_start_ms as f64).max(0.0);
+    let Some(end) = clip_end_ms else {
+        if fade_in_ms > 0 && t < fade_in_ms as f64 {
+            return (t / fade_in_ms as f64).clamp(0.0, 1.0) as f32;
+        }
+        return 1.0;
+    };
+    let kept = end.saturating_sub(trim_start_ms);
+    if kept == 0 {
+        return 0.0;
+    }
+    let fi = fade_in_ms.min(kept);
+    let fo = fade_out_ms.min(kept);
+    let (fi_f, fo_f) = if u128::from(fi) + u128::from(fo) > u128::from(kept) {
+        let scale = kept as f64 / (fi as f64 + fo as f64);
+        (fi as f64 * scale, fo as f64 * scale)
+    } else {
+        (fi as f64, fo as f64)
+    };
+    let in_gain = if fi_f > 0.0 && t < fi_f {
+        (t / fi_f).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let rem = (kept as f64 - t).max(0.0);
+    let out_gain = if fo_f > 0.0 && rem < fo_f {
+        (rem / fo_f).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    (in_gain.min(out_gain) as f32).clamp(0.0, 1.0)
+}
+
 /// A rodio source reading shared PCM from a sample offset.
 pub(crate) struct PcmSource {
     pcm: SoundPcm,
     pos: usize,
+    fade: FadeConfig,
+    clip_end_ms: Option<u64>,
 }
 
 impl PcmSource {
     /// A source that starts `ms` into `pcm`.
+    #[cfg(test)]
     pub(crate) fn starting_at(pcm: SoundPcm, ms: u64) -> Self {
+        Self::starting_at_with_fade(pcm, ms, FadeConfig::default())
+    }
+
+    /// A source that starts `ms` into `pcm` with a linear fade envelope.
+    pub(crate) fn starting_at_with_fade(pcm: SoundPcm, ms: u64, fade: FadeConfig) -> Self {
         let pos = pcm_offset_for_ms(pcm.sample_rate, pcm.channels, pcm.samples.len(), ms);
-        Self { pcm, pos }
+        let clip_end_ms = fade.trim_end_ms.or_else(|| crate::pcm_duration_ms(&pcm));
+        Self {
+            pcm,
+            pos,
+            fade,
+            clip_end_ms,
+        }
     }
 
     /// The interleaved sample index the next call to `next` returns.
@@ -98,8 +165,23 @@ impl Iterator for PcmSource {
 
     fn next(&mut self) -> Option<f32> {
         let sample = self.pcm.samples.get(self.pos).copied()?;
+        let gain = if self.fade.fade_in_ms > 0 || self.fade.fade_out_ms > 0 {
+            let channels = usize::from(self.pcm.channels.max(1));
+            let frame_idx = self.pos / channels;
+            let frame_ms = frame_idx as f64 * 1000.0 / f64::from(self.pcm.sample_rate.max(1));
+            fade_gain_at_frame_ms(
+                frame_ms,
+                self.fade.trim_start_ms,
+                self.clip_end_ms,
+                self.fade.fade_in_ms,
+                self.fade.fade_out_ms,
+            )
+        } else {
+            1.0
+        };
         self.pos += 1;
-        Some(if sample.is_finite() { sample } else { 0.0 })
+        let clean = if sample.is_finite() { sample } else { 0.0 };
+        Some(clean * gain)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {

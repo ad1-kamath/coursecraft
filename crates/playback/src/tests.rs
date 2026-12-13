@@ -1471,3 +1471,84 @@ fn m90b_1_caption_css_survives_hostile_numbers_and_font_injection() {
             .all(|(_, v)| !v.contains("NaN") && !v.contains("inf"))
     );
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m91_t2_pcm_source_fade_envelope_ramps_and_clamps() {
+    use crate::sound::{FadeConfig, PcmSource};
+
+    let pcm = Arc::new(coursecraft_codecs::Pcm {
+        sample_rate: 1000,
+        channels: 1,
+        samples: vec![1.0; 2000],
+    });
+    let samples: Vec<f32> = PcmSource::starting_at_with_fade(
+        Arc::clone(&pcm),
+        0,
+        FadeConfig {
+            trim_start_ms: 0,
+            trim_end_ms: Some(2000),
+            fade_in_ms: 500,
+            fade_out_ms: 500,
+        },
+    )
+    .collect();
+    assert_eq!(samples.len(), 2000);
+    assert!((samples[0] - 0.0).abs() < 0.01, "at 0ms: {}", samples[0]);
+    assert!(
+        (samples[250] - 0.5).abs() < 0.01,
+        "at 250ms: {}",
+        samples[250]
+    );
+    assert!(
+        (samples[500] - 1.0).abs() < 0.01,
+        "at 500ms: {}",
+        samples[500]
+    );
+    assert!(
+        (samples[1000] - 1.0).abs() < 0.01,
+        "at 1000ms: {}",
+        samples[1000]
+    );
+    assert!(
+        (samples[1750] - 0.5).abs() < 0.01,
+        "at 1750ms: {}",
+        samples[1750]
+    );
+    assert!(samples[1999] < 0.01, "at 1999ms: {}", samples[1999]);
+
+    // Fades longer than the kept clip scale proportionally after clamping each to `kept`:
+    // min(1500, 1000) = 1000 in + 500 out over 1000 ms -> 666.67 ms in, 333.33 ms out.
+    let clamped: Vec<f32> = PcmSource::starting_at_with_fade(
+        pcm,
+        0,
+        FadeConfig {
+            trim_start_ms: 0,
+            trim_end_ms: Some(1000),
+            fade_in_ms: 1500,
+            fade_out_ms: 500,
+        },
+    )
+    .collect();
+    assert!(
+        (clamped[0] - 0.0).abs() < 0.01,
+        "clamped 0ms: {}",
+        clamped[0]
+    );
+    assert!(
+        (clamped[333] - 0.5).abs() < 0.01,
+        "clamped 333ms: {}",
+        clamped[333]
+    );
+    assert!(
+        (clamped[667] - 1.0).abs() < 0.01,
+        "clamped 667ms: {}",
+        clamped[667]
+    );
+    assert!(
+        (clamped[833] - 0.5).abs() < 0.01,
+        "clamped 833ms: {}",
+        clamped[833]
+    );
+    assert!(clamped[999] < 0.01, "clamped 999ms: {}", clamped[999]);
+}

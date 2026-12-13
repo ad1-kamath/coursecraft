@@ -189,6 +189,8 @@ pub struct WorkerState {
     /// exists and is playing (or when there is no audio), in which case
     /// the worker paces itself with its own monotonic clock.
     pub audio_position_ms: Option<u64>,
+    /// Total video duration in milliseconds once opened, when known.
+    pub duration_ms: Option<u64>,
 }
 
 struct WorkerHandle {
@@ -1183,6 +1185,26 @@ pub trait MediaBackend {
     /// `Some(ms)` while playing or paused, and `None` when stopped, ended, or
     /// unstarted.
     fn position_ms(&self, object: &str) -> Option<u64>;
+    /// Total duration of the loaded media for `object` in milliseconds, when known.
+    /// Default is `None`.
+    fn duration_ms(&self, _object: &str) -> Option<u64> {
+        None
+    }
+    /// Set the fade gain multiplier (`0.0`–`1.0`) for `object`.
+    /// Composes multiplicatively with player volume and object volume. Default is a no-op.
+    fn set_object_fade_gain(&mut self, _object: &str, _gain: f32) {}
+    /// Configure fade envelope parameters for `object` so backends that render
+    /// sample-accurate envelopes (e.g. desktop PCM audio) can apply them directly.
+    /// Default is a no-op.
+    fn configure_object_fade(
+        &mut self,
+        _object: &str,
+        _trim_start_ms: u64,
+        _trim_end_ms: Option<u64>,
+        _fade_in_ms: u64,
+        _fade_out_ms: u64,
+    ) {
+    }
     /// Wasm video only: position/size/visibility of each video's element in CSS px; desktop no-op.
     fn layout_video(&mut self, object: &str, rect: Option<[f32; 4]>);
     /// Wasm video only: show or clear the caption text drawn over one video.
@@ -1595,6 +1617,11 @@ pub struct RodioBackend {
     rate: f32,
     /// Per-object volume, applied on top of the player volume. Missing is 1.0.
     object_volumes: std::collections::HashMap<String, f32>,
+    /// Per-object fade gain multiplier, applied when the track does not use
+    /// sample-level `PcmSource` envelopes (e.g. video audio). Missing is 1.0.
+    fade_gains: std::collections::HashMap<String, f32>,
+    /// Per-object fade envelope config for `PcmSource`.
+    fade_configs: std::collections::HashMap<String, sound::FadeConfig>,
     /// Decoded sounds, so a replay or a seek does not decode again.
     sounds: SoundCache,
     /// Sound decodes running on their own threads, by file.
@@ -1628,6 +1655,8 @@ impl RodioBackend {
             volume: 1.0,
             rate: 1.0,
             object_volumes: std::collections::HashMap::new(),
+            fade_gains: std::collections::HashMap::new(),
+            fade_configs: std::collections::HashMap::new(),
             sounds: SoundCache::default(),
             decoding: std::collections::HashMap::new(),
             pending: std::collections::HashMap::new(),
@@ -1650,6 +1679,8 @@ impl RodioBackend {
             volume: 1.0,
             rate: 1.0,
             object_volumes: std::collections::HashMap::new(),
+            fade_gains: std::collections::HashMap::new(),
+            fade_configs: std::collections::HashMap::new(),
             sounds: SoundCache::default(),
             decoding: std::collections::HashMap::new(),
             pending: std::collections::HashMap::new(),
@@ -1657,10 +1688,20 @@ impl RodioBackend {
     }
 
     /// The level applied to `object`'s sink: the player volume times the
-    /// object's own volume, both clamped, so a NaN anywhere means silence.
+    /// object's own volume (and fade gain for non-`PcmSource` tracks), all
+    /// clamped, so a NaN anywhere means silence.
     fn effective_volume(&self, object: &str) -> f32 {
         let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
-        sanitize_volume(self.volume) * sanitize_volume(object_volume)
+        let uses_pcm_fade = self
+            .tracks
+            .get(object)
+            .is_some_and(|track| track.pcm.is_some());
+        let fade_gain = if uses_pcm_fade {
+            1.0
+        } else {
+            self.fade_gains.get(object).copied().unwrap_or(1.0)
+        };
+        sanitize_volume(self.volume) * sanitize_volume(object_volume) * sanitize_volume(fade_gain)
     }
 
     fn start_video(&mut self, object: &str, src: &str, bytes: Arc<[u8]>) -> bool {
@@ -1702,6 +1743,12 @@ impl RodioBackend {
                 }
                 return;
             };
+            let dur = file.duration_ms();
+            if dur > 0
+                && let Ok(mut state) = shared_thread.lock()
+            {
+                state.duration_ms = Some(dur);
+            }
             if file.has_audio() {
                 // The audio track is decoded to PCM on its own dedicated thread
                 // (never the UI thread, and never the video worker).
@@ -1856,8 +1903,10 @@ impl RodioBackend {
     /// stopping) any sink the object had. A seek rebuilds the sink here at
     /// the new sample offset instead of seeking the old one.
     fn start_sound(&mut self, object: &str, src: &str, pcm: SoundPcm, start_ms: u64, paused: bool) {
-        let volume = self.effective_volume(object);
+        let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
+        let volume = sanitize_volume(self.volume) * sanitize_volume(object_volume);
         let rate = self.rate;
+        let fade = self.fade_configs.get(object).copied().unwrap_or_default();
         let Some(stream) = self.ensure_stream() else {
             self.tracks.remove(object);
             self.ended.push(object.to_string());
@@ -1869,7 +1918,11 @@ impl RodioBackend {
         if paused {
             sink.pause();
         }
-        sink.append(PcmSource::starting_at(Arc::clone(&pcm), start_ms));
+        sink.append(PcmSource::starting_at_with_fade(
+            Arc::clone(&pcm),
+            start_ms,
+            fade,
+        ));
         let clock = MediaClock::new(std::time::Instant::now(), start_ms, rate, !paused);
         self.tracks.insert(
             object.to_string(),
@@ -2101,6 +2154,35 @@ impl MediaBackend for RodioBackend {
         }
     }
 
+    fn set_object_fade_gain(&mut self, object: &str, gain: f32) {
+        self.fade_gains
+            .insert(object.to_owned(), sanitize_volume(gain));
+        if let Some(track) = self.tracks.get(object)
+            && track.pcm.is_none()
+        {
+            track.sink.set_volume(self.effective_volume(object));
+        }
+    }
+
+    fn configure_object_fade(
+        &mut self,
+        object: &str,
+        trim_start_ms: u64,
+        trim_end_ms: Option<u64>,
+        fade_in_ms: u64,
+        fade_out_ms: u64,
+    ) {
+        self.fade_configs.insert(
+            object.to_owned(),
+            sound::FadeConfig {
+                trim_start_ms,
+                trim_end_ms,
+                fade_in_ms,
+                fade_out_ms,
+            },
+        );
+    }
+
     fn set_rate(&mut self, rate: f32) {
         self.rate = if rate.is_finite() {
             rate.clamp(0.5, 2.0)
@@ -2245,6 +2327,19 @@ impl MediaBackend for RodioBackend {
         Some(track.clock.position_ms(now))
     }
 
+    fn duration_ms(&self, object: &str) -> Option<u64> {
+        if let Some(worker) = self.videos.get(object)
+            && let Ok(state) = worker.shared.lock()
+            && state.duration_ms.is_some()
+        {
+            return state.duration_ms;
+        }
+        self.tracks
+            .get(object)
+            .and_then(|track| track.pcm.as_deref())
+            .and_then(pcm_duration_ms)
+    }
+
     fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
 
     fn video_frame(&self, object: &str) -> Option<Arc<VideoFrame>> {
@@ -2332,6 +2427,10 @@ struct WebTrack {
     resolve_closure: Option<PlayClosure>,
     /// Shared rejection handler reused across `play()` calls on this track.
     reject_closure: Option<PlayClosure>,
+    /// Web Audio source node when routed through a [`web_sys::GainNode`].
+    media_source: Option<web_sys::MediaElementAudioSourceNode>,
+    /// Web Audio gain node driving volume and fades cleanly in browsers (e.g. iOS Safari).
+    gain_node: Option<web_sys::GainNode>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2372,6 +2471,12 @@ impl Drop for WebTrack {
         // handler after this drop. Dropping a closure that JS can still call
         // throws, so leak only if a play() promise is still unsettled; when
         // settled (0), drop both closures normally with zero leak.
+        if let Some(source) = &self.media_source {
+            let _ = source.disconnect();
+        }
+        if let Some(gain) = &self.gain_node {
+            let _ = gain.disconnect();
+        }
         if self.pending_plays.get() > 0 {
             if let Some(closure) = self.resolve_closure.take() {
                 closure.forget();
@@ -2394,6 +2499,10 @@ pub struct WebBackend {
     volume: f32,
     /// Per-object volume, applied on top of the player volume. Missing is 1.0.
     object_volumes: std::collections::HashMap<String, f32>,
+    /// Per-object fade gain multiplier, applied on top of object and player volume. Missing is 1.0.
+    fade_gains: std::collections::HashMap<String, f32>,
+    /// Lazily created Web Audio context for `GainNode` fades.
+    audio_ctx: Option<web_sys::AudioContext>,
     /// Playback rate applied to every element.
     rate: f64,
     /// The resolved caption look applied on every layout pass.
@@ -2422,6 +2531,8 @@ impl WebBackend {
             next_generation: 1,
             volume: 1.0,
             object_volumes: std::collections::HashMap::new(),
+            fade_gains: std::collections::HashMap::new(),
+            audio_ctx: None,
             rate: 1.0,
             caption_look: CaptionLook::default(),
             repaint_cb: None,
@@ -2458,11 +2569,57 @@ impl WebBackend {
         }
     }
 
-    /// The level applied to `object`'s element: the player volume times the
-    /// object's own volume, both clamped, so a NaN anywhere means silence.
+    /// The level applied to `object`'s element or gain node: the player volume
+    /// times the object's own volume times its fade gain, all clamped, so a
+    /// NaN anywhere means silence.
     fn effective_volume(&self, object: &str) -> f32 {
         let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
-        sanitize_volume(self.volume) * sanitize_volume(object_volume)
+        let fade_gain = self.fade_gains.get(object).copied().unwrap_or(1.0);
+        sanitize_volume(self.volume) * sanitize_volume(object_volume) * sanitize_volume(fade_gain)
+    }
+
+    fn ensure_audio_context(&mut self) -> Option<&web_sys::AudioContext> {
+        if self.audio_ctx.is_none() {
+            self.audio_ctx = web_sys::AudioContext::new().ok();
+        }
+        self.audio_ctx.as_ref()
+    }
+
+    fn attach_gain_node(
+        &mut self,
+        element: &web_sys::HtmlMediaElement,
+        initial_vol: f32,
+    ) -> Option<(web_sys::MediaElementAudioSourceNode, web_sys::GainNode)> {
+        let ctx = self.ensure_audio_context()?;
+        let source = ctx.create_media_element_source(element).ok()?;
+        let gain = ctx.create_gain().ok()?;
+        gain.gain().set_value(initial_vol);
+        if source.connect_with_audio_node(&gain).is_err()
+            || gain.connect_with_audio_node(&ctx.destination()).is_err()
+        {
+            let _ = source.disconnect();
+            let _ = gain.disconnect();
+            return None;
+        }
+        element.set_volume(1.0);
+        Some((source, gain))
+    }
+
+    fn apply_track_volume(&self, object: &str, track: &WebTrack, ramp: bool) {
+        let vol = self.effective_volume(object);
+        if let (Some(ctx), Some(gain_node)) = (&self.audio_ctx, &track.gain_node) {
+            let param = gain_node.gain();
+            let now = ctx.current_time();
+            let _ = param.cancel_scheduled_values(now);
+            if ramp {
+                let _ = param.set_value_at_time(param.value(), now);
+                let _ = param.linear_ramp_to_value_at_time(vol, now + 0.015);
+            } else {
+                let _ = param.set_value_at_time(vol, now);
+            }
+        } else {
+            track.element.set_volume(f64::from(vol));
+        }
     }
 
     fn make_blob_url(bytes: &[u8], src: &str) -> Result<String, wasm_bindgen::JsValue> {
@@ -2523,7 +2680,7 @@ impl WebBackend {
 
     /// Create the element, event listeners and track for a first play.
     fn new_track(
-        &self,
+        &mut self,
         object: &str,
         src: &str,
         kind: MediaKind,
@@ -2591,7 +2748,14 @@ impl WebBackend {
             }
         };
 
-        element.set_volume(f64::from(self.effective_volume(object)));
+        let initial_vol = self.effective_volume(object);
+        let (media_source, gain_node) = match self.attach_gain_node(&element, initial_vol) {
+            Some((src_node, gain)) => (Some(src_node), Some(gain)),
+            None => {
+                element.set_volume(f64::from(initial_vol));
+                (None, None)
+            }
+        };
         element.set_playback_rate(self.rate);
 
         let queue = Arc::clone(&self.ended_queue);
@@ -2722,6 +2886,8 @@ impl WebBackend {
             pending_plays,
             resolve_closure: Some(resolve_closure),
             reject_closure: Some(reject_closure),
+            media_source,
+            gain_node,
         })
     }
 
@@ -2740,11 +2906,12 @@ impl WebBackend {
                 track.load_failed.get(),
             )
         });
+        if let Some(ctx) = &self.audio_ctx {
+            let _ = ctx.resume();
+        }
         if reusable && let Some(track) = self.tracks.get(object) {
             let generation = track.generation;
-            track
-                .element
-                .set_volume(f64::from(self.effective_volume(object)));
+            self.apply_track_volume(object, track, false);
             if Self::start_track_element(track, object, label).is_err() {
                 track.load_failed.set(true);
                 self.push_failure(object, generation, MediaFailure::LoadFailed);
@@ -2888,9 +3055,7 @@ impl MediaBackend for WebBackend {
     fn set_volume(&mut self, volume: f32) {
         self.volume = sanitize_volume(volume);
         for (object, track) in &self.tracks {
-            track
-                .element
-                .set_volume(f64::from(self.effective_volume(object)));
+            self.apply_track_volume(object, track, false);
         }
     }
 
@@ -2913,9 +3078,18 @@ impl MediaBackend for WebBackend {
         self.object_volumes
             .insert(object.to_owned(), sanitize_volume(volume));
         if let Some(track) = self.tracks.get(object) {
-            track
-                .element
-                .set_volume(f64::from(self.effective_volume(object)));
+            self.apply_track_volume(object, track, false);
+        }
+    }
+
+    fn set_object_fade_gain(&mut self, object: &str, gain: f32) {
+        let sanitized = sanitize_volume(gain);
+        let prev = self.fade_gains.insert(object.to_owned(), sanitized);
+        if prev.is_some_and(|p| (p - sanitized).abs() < 1e-4) {
+            return;
+        }
+        if let Some(track) = self.tracks.get(object) {
+            self.apply_track_volume(object, track, true);
         }
     }
 
@@ -2969,6 +3143,16 @@ impl MediaBackend for WebBackend {
             None
         } else {
             Some(millis as u64)
+        }
+    }
+
+    fn duration_ms(&self, object: &str) -> Option<u64> {
+        let track = self.tracks.get(object)?;
+        let dur = track.element.duration();
+        if dur.is_finite() && dur > 0.0 {
+            Some((dur * 1000.0).round() as u64)
+        } else {
+            None
         }
     }
 
