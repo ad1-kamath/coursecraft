@@ -897,7 +897,13 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             && !was_editing
             && !pan_active
         {
-            if matches!(editor.ui.placement_tool, Some(PlacementTool::Draw(_))) {
+            if matches!(
+                editor.ui.placement_tool,
+                Some(
+                    PlacementTool::Draw(_)
+                        | PlacementTool::Hotspot(coursecraft_course::HotspotObjectShape::Freeform)
+                )
+            ) {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
                 process_draw_tool(editor, &t, ui, &response);
             } else if editor.ui.placement_tool.is_some() {

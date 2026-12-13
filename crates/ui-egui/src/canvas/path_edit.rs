@@ -478,6 +478,15 @@ fn commit_draw(
     let Some((frame, fractions)) = coursecraft_course::path_frame_and_points(&slide_points) else {
         return;
     };
+    if matches!(
+        editor.ui.placement_tool,
+        Some(PlacementTool::Hotspot(
+            coursecraft_course::HotspotObjectShape::Freeform
+        ))
+    ) {
+        commit_hotspot_freeform(editor, frame, fractions);
+        return;
+    }
     let theme = &editor.session.course.theme;
     let style = if tool == DrawTool::Curve {
         PathStyle::Curved
@@ -654,12 +663,65 @@ fn commit_draw(
     }
 }
 
+/// Commit a freeform hotspot polygon via `object.add`.
+fn commit_hotspot_freeform(
+    editor: &mut Editor,
+    frame: coursecraft_course::Rect,
+    points: Vec<coursecraft_course::PathPoint>,
+) {
+    let kind = ObjectKind::Hotspot {
+        shape: coursecraft_course::HotspotObjectShape::Freeform,
+        points,
+        label: String::new(),
+    };
+    let Ok(kind_json) = serde_json::to_value(&kind) else {
+        editor.ui.placement_tool = None;
+        editor.ui.draw = None;
+        return;
+    };
+    let name = crate::toolbar::next_object_name(editor, "Hotspot");
+    let mut params = serde_json::json!({
+        "slide": editor.selection.slide,
+        "kind": kind_json,
+        "frame": {
+            "x": frame.x,
+            "y": frame.y,
+            "w": frame.w,
+            "h": frame.h,
+        },
+        "name": name,
+    });
+    if let Some(ref lid) = editor.selection.layer {
+        params["layer"] = serde_json::json!(lid);
+    }
+    let result = editor.run("object.add", params);
+    editor.ui.placement_tool = None;
+    editor.ui.draw = None;
+    if let Some(id) = result
+        .as_ref()
+        .and_then(|value| value.get("id"))
+        .and_then(serde_json::Value::as_str)
+    {
+        editor.select_object_group(id);
+    }
+}
+
 /// Finish a curve, freeform or scribble session.
 pub(super) fn finish_draw_session(editor: &mut Editor, closed: bool) {
     let Some(session) = editor.ui.draw.clone() else {
         return;
     };
-    if session.points.len() < coursecraft_course::PATH_MIN_POINTS {
+    let min_points = if matches!(
+        editor.ui.placement_tool,
+        Some(PlacementTool::Hotspot(
+            coursecraft_course::HotspotObjectShape::Freeform
+        ))
+    ) {
+        3
+    } else {
+        coursecraft_course::PATH_MIN_POINTS
+    };
+    if session.points.len() < min_points {
         editor.ui.draw = None;
         return;
     }
@@ -674,8 +736,23 @@ pub(super) fn process_draw_tool(
     ui: &Ui,
     response: &egui::Response,
 ) {
-    let Some(PlacementTool::Draw(tool)) = editor.ui.placement_tool.clone() else {
-        return;
+    let is_hotspot_freeform = matches!(
+        editor.ui.placement_tool,
+        Some(PlacementTool::Hotspot(
+            coursecraft_course::HotspotObjectShape::Freeform
+        ))
+    );
+    let tool = match editor.ui.placement_tool.clone() {
+        Some(PlacementTool::Draw(tool)) => tool,
+        Some(PlacementTool::Hotspot(coursecraft_course::HotspotObjectShape::Freeform)) => {
+            DrawTool::Freeform
+        }
+        _ => return,
+    };
+    let min_points = if is_hotspot_freeform {
+        3
+    } else {
+        coursecraft_course::PATH_MIN_POINTS
     };
     let pointer = ui.input(|i| i.pointer.interact_pos());
     let slide_pos = pointer.map(|pos| t.to_slide_pos(pos));
@@ -902,8 +979,11 @@ pub(super) fn process_draw_tool(
         };
         if double {
             // Finish without adding the double-click's second point.
-            if session.points.len() >= coursecraft_course::PATH_MIN_POINTS {
+            if session.points.len() >= min_points {
                 commit_draw(editor, tool, &session.points, false, None, None);
+            } else if is_hotspot_freeform {
+                session.dragging = false;
+                editor.ui.draw = Some(session);
             }
             return;
         }

@@ -364,6 +364,7 @@ pub fn bar_preview_text(kind: &ObjectKind) -> Option<String> {
         ObjectKind::Text { text, .. } => text.as_str(),
         ObjectKind::Shape { text, .. } => text.as_ref().map_or("", |t| t.text.as_str()),
         ObjectKind::Button { label, .. } => label.as_str(),
+        ObjectKind::Hotspot { label, .. } => label.as_str(),
         ObjectKind::Image { src, .. }
         | ObjectKind::Audio { src, .. }
         | ObjectKind::Video { src, .. } => src.rsplit(['/', '\\']).next().unwrap_or(src),

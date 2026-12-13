@@ -462,6 +462,25 @@ pub(super) fn draw_placement_preview(
             miter_limit: None,
         };
         coursecraft_render::paint_outline(painter, screen_rect, kind, &[], &outline, 1.0);
+    } else if let Some(PlacementTool::Hotspot(shape)) = editor.ui.placement_tool {
+        let kind = match shape {
+            coursecraft_course::HotspotObjectShape::Oval => coursecraft_course::ShapeKind::Ellipse,
+            coursecraft_course::HotspotObjectShape::Rect
+            | coursecraft_course::HotspotObjectShape::Freeform => {
+                coursecraft_course::ShapeKind::Rectangle
+            }
+        };
+        let hotspot_fill = Color32::from_rgba_unmultiplied(0x14, 0xB8, 0xA6, 46);
+        let hotspot_outline = coursecraft_render::ResolvedOutline {
+            color: Color32::from_rgb(0x0D, 0x94, 0x88),
+            width: 1.5,
+            dash: coursecraft_course::DashStyle::Solid,
+            dash_pattern: None,
+            join: coursecraft_course::LineJoin::Miter,
+            miter_limit: None,
+        };
+        coursecraft_render::paint_shape(painter, screen_rect, kind, &[], hotspot_fill);
+        coursecraft_render::paint_outline(painter, screen_rect, kind, &[], &hotspot_outline, 1.0);
     } else {
         painter.rect_filled(screen_rect, CornerRadius::ZERO, fill);
         painter.rect_stroke(

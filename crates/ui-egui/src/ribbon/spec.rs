@@ -289,6 +289,9 @@ pub enum UiAction {
     InsertReference,
     Table,
     Button,
+    HotspotRect,
+    HotspotOval,
+    HotspotFreeform,
     Slider,
     Dial,
     InputText,
@@ -1421,6 +1424,39 @@ const AUDIO_MENU: &[Item] = &[
     ),
 ];
 
+const HOTSPOT_MENU: &[Item] = &[
+    helped(
+        item(
+            "hotspot.rect",
+            "Rectangle",
+            Icon::Square,
+            Small,
+            Ui(UiAction::HotspotRect),
+        ),
+        "Draw a rectangular invisible clickable hotspot.",
+    ),
+    helped(
+        item(
+            "hotspot.oval",
+            "Oval",
+            Icon::Circle,
+            Small,
+            Ui(UiAction::HotspotOval),
+        ),
+        "Draw an oval invisible clickable hotspot.",
+    ),
+    helped(
+        item(
+            "hotspot.freeform",
+            "Freeform",
+            Icon::Path,
+            Small,
+            Ui(UiAction::HotspotFreeform),
+        ),
+        "Draw a custom polygon invisible clickable hotspot.",
+    ),
+];
+
 const INPUT_MENU: &[Item] = &[
     item(
         "input.text",
@@ -1704,12 +1740,16 @@ const INSERT: &[Group] = &[
                 Large,
                 Ui(UiAction::Dial),
             ),
-            item(
-                "insert.hotspot",
-                "Hotspot",
-                Icon::Target,
-                Large,
-                NotYet("hotspot objects (a hotspot question has its own)"),
+            helped(
+                split(
+                    "insert.hotspot",
+                    "Hotspot",
+                    Icon::Target,
+                    LargeSplit,
+                    Ui(UiAction::HotspotRect),
+                    Menu::Items(HOTSPOT_MENU),
+                ),
+                "Draw an invisible clickable area on the slide.",
             ),
             split(
                 "insert.input",

@@ -303,6 +303,8 @@ pub struct PropertiesState {
     // Image buffers
     pub image_src: String,
     pub image_alt: String,
+    /// Hotspot accessible name buffer.
+    pub hotspot_label: String,
     /// A `Suggest` click waiting to be sent after the panel finishes drawing.
     pub alt_suggest_request: Option<(String, String)>,
 
@@ -586,6 +588,7 @@ impl Default for PropertiesState {
             path_connector: None,
             image_src: String::new(),
             image_alt: String::new(),
+            hotspot_label: String::new(),
             alt_suggest_request: None,
             media_src: String::new(),
             web_is_url: true,
@@ -1049,7 +1052,9 @@ impl PropertiesState {
                 // The spotlight inspector section arrives with its editor UI.
                 ObjectKind::Spotlight { .. } => {}
                 // The hotspot inspector section arrives in s3.
-                ObjectKind::Hotspot { .. } => {}
+                ObjectKind::Hotspot { label, .. } => {
+                    self.hotspot_label = label.clone();
+                }
                 ObjectKind::Image { src, alt, .. } => {
                     self.image_src = edit_state
                         .and_then(|s| s.src.clone())
@@ -2454,7 +2459,8 @@ fn collect_object_pending_edits(
         | ObjectKind::Button { .. }
         | ObjectKind::Shape { .. }
         | ObjectKind::Path { .. }
-        | ObjectKind::Image { .. } => {
+        | ObjectKind::Image { .. }
+        | ObjectKind::Hotspot { .. } => {
             collect_visual_kind_edits(props, slide, obj, edit_state, state_name, actions);
         }
         ObjectKind::Audio { .. } | ObjectKind::Video { .. } | ObjectKind::Lottie { .. } => {
@@ -2651,6 +2657,18 @@ fn collect_visual_kind_edits(
                     "slide": slide.id,
                     "object": obj.id,
                     "kind": kind,
+                }),
+            ));
+        }
+        ObjectKind::Hotspot { label, .. }
+            if state_name.is_none() && props.hotspot_label != label.as_str() =>
+        {
+            actions.push((
+                "object.set_hotspot",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "label": props.hotspot_label,
                 }),
             ));
         }
@@ -2858,6 +2876,18 @@ fn collect_media_kind_edits(
                     "slide": slide.id,
                     "object": obj.id,
                     "kind": kind,
+                }),
+            ));
+        }
+        ObjectKind::Hotspot { label, .. }
+            if state_name.is_none() && props.hotspot_label != label.as_str() =>
+        {
+            actions.push((
+                "object.set_hotspot",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "label": props.hotspot_label,
                 }),
             ));
         }
@@ -6593,8 +6623,62 @@ fn show_object_properties(
         }
         // The spotlight inspector section arrives with its editor UI.
         ObjectKind::Spotlight { .. } => {}
-        // The hotspot inspector section arrives in s3.
-        ObjectKind::Hotspot { .. } => {}
+        ObjectKind::Hotspot { shape, label, .. } => {
+            inspector_row(ui, "Shape", |ui| {
+                let shape_label = |s: coursecraft_course::HotspotObjectShape| match s {
+                    coursecraft_course::HotspotObjectShape::Rect => tl!("Rectangle"),
+                    coursecraft_course::HotspotObjectShape::Oval => tl!("Oval"),
+                    coursecraft_course::HotspotObjectShape::Freeform => tl!("Freeform"),
+                };
+                let mut next_shape = *shape;
+                egui::ComboBox::from_id_salt("prop_hotspot_shape")
+                    .selected_text(shape_label(*shape))
+                    .show_ui(ui, |ui| {
+                        for option in [
+                            coursecraft_course::HotspotObjectShape::Rect,
+                            coursecraft_course::HotspotObjectShape::Oval,
+                            coursecraft_course::HotspotObjectShape::Freeform,
+                        ] {
+                            ui.selectable_value(&mut next_shape, option, shape_label(option));
+                        }
+                    });
+                if next_shape != *shape {
+                    action_to_run = Some((
+                        "object.set_hotspot",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "shape": next_shape,
+                        }),
+                    ));
+                }
+            });
+            inspector_row(ui, "Accessible name", |ui| {
+                let rem_w = ui.available_width().max(30.0);
+                let r = ui.add_sized(
+                    [rem_w, coursecraft_render::CONTROL_COMPACT],
+                    TextEdit::singleline(&mut props.hotspot_label).id_salt("prop_hotspot_label"),
+                );
+                if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
+                    action_to_run = Some((
+                        "object.set_hotspot",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "label": props.hotspot_label,
+                        }),
+                    ));
+                }
+            });
+            let p = coursecraft_render::palette(ui.ctx());
+            ui.label(
+                RichText::new(tl!(
+                    "Invisible to learners; shows a focus ring for keyboard users."
+                ))
+                .small()
+                .color(p.text_secondary),
+            );
+        }
         ObjectKind::Icon { .. } => {
             if let Some(action) = crate::icon_ui::inspector_section(ui, &slide.id, obj) {
                 action_to_run = Some(action);

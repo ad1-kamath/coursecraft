@@ -158,6 +158,8 @@ pub enum PlacementTool {
     Shape(ShapeKind),
     /// Insert › Spotlight with nothing selected: a standalone spotlight with this hole shape.
     Spotlight(ShapeKind),
+    /// Insert › Interactive › Hotspot: standalone invisible clickable area.
+    Hotspot(coursecraft_course::HotspotObjectShape),
     Draw(DrawTool),
     Image {
         src: String,
@@ -183,6 +185,7 @@ impl PlacementTool {
             Self::Button => "Button".to_owned(),
             Self::Shape(kind) => shape_label(*kind).to_owned(),
             Self::Spotlight(_) => "Spotlight".to_owned(),
+            Self::Hotspot(_) => "Hotspot".to_owned(),
             Self::Draw(tool) => tool.label().to_owned(),
             Self::Image { .. } => "Image".to_owned(),
             Self::Audio { .. } => "Audio".to_owned(),

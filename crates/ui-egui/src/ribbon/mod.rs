@@ -666,6 +666,9 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         UiAction::Table
         | UiAction::Button
+        | UiAction::HotspotRect
+        | UiAction::HotspotOval
+        | UiAction::HotspotFreeform
         | UiAction::Audio
         | UiAction::Video
         | UiAction::Lottie
@@ -982,6 +985,27 @@ fn run_ui(
         UiAction::InsertReference => crate::insert_text::open_reference_picker(editor),
         UiAction::Table => crate::toolbar::insert_table(editor),
         UiAction::Button => crate::toolbar::insert_button(editor),
+        UiAction::HotspotRect => {
+            editor.ui.placement_tool = Some(crate::PlacementTool::Hotspot(
+                coursecraft_course::HotspotObjectShape::Rect,
+            ));
+            editor.ui.placement_drag = None;
+            editor.ui.draw = None;
+        }
+        UiAction::HotspotOval => {
+            editor.ui.placement_tool = Some(crate::PlacementTool::Hotspot(
+                coursecraft_course::HotspotObjectShape::Oval,
+            ));
+            editor.ui.placement_drag = None;
+            editor.ui.draw = None;
+        }
+        UiAction::HotspotFreeform => {
+            editor.ui.placement_tool = Some(crate::PlacementTool::Hotspot(
+                coursecraft_course::HotspotObjectShape::Freeform,
+            ));
+            editor.ui.placement_drag = None;
+            editor.ui.draw = None;
+        }
         UiAction::Slider => drop(crate::input_insert::insert_slider(editor)),
         UiAction::Dial => drop(crate::input_insert::insert_dial(editor)),
         UiAction::InputText => drop(crate::input_insert::insert_text_entry(editor)),
@@ -1213,6 +1237,24 @@ fn ui_selected(editor: &Editor, action: UiAction) -> bool {
         UiAction::AnimationPainter => editor.animation_painter_armed(),
         UiAction::TextBox => editor.ui.placement_tool == Some(crate::PlacementTool::TextBox),
         UiAction::Button => editor.ui.placement_tool == Some(crate::PlacementTool::Button),
+        UiAction::HotspotRect => {
+            editor.ui.placement_tool
+                == Some(crate::PlacementTool::Hotspot(
+                    coursecraft_course::HotspotObjectShape::Rect,
+                ))
+        }
+        UiAction::HotspotOval => {
+            editor.ui.placement_tool
+                == Some(crate::PlacementTool::Hotspot(
+                    coursecraft_course::HotspotObjectShape::Oval,
+                ))
+        }
+        UiAction::HotspotFreeform => {
+            editor.ui.placement_tool
+                == Some(crate::PlacementTool::Hotspot(
+                    coursecraft_course::HotspotObjectShape::Freeform,
+                ))
+        }
         UiAction::Spotlight => matches!(
             editor.ui.placement_tool,
             Some(crate::PlacementTool::Spotlight(_))

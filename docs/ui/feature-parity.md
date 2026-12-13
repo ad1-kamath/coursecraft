@@ -18,14 +18,14 @@
 | Text | 22 | 3 | 0 | 0 |
 | Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
 | Media | 16 | 1 | 1 | 1 |
-| Interactivity | 21 | 1 | 0 | 0 |
+| Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
 | Editor shell and panels | 25 | 2 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **231** | **11** | **4** | **12** |
+| **Total** | **232** | **10** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -173,7 +173,7 @@ Counted from the tables below; recount when a row changes.
 | Variables panel: Course and Built-in views, search, add, rename everywhere (triggers, conditions, inputs, `%Name%` text), change type, initial value, duplicate, delete (refused with the reason while used), use counts, copy `%Name%`; slide masters list course and built-in variables too | `variable.*`, `variables.rs` | ✅ | — |
 | Built-in variables: course, scene, slide, menu, question, quiz, learner and player values (41, one registry `coursecraft_course::BUILTINS`), "variable changes" triggers on built-ins, time spent per course, scene and slide; imported from `.story` | `Builtin` | ✅ | — |
 | Set variable to a random whole number between two values | `ValueSource::Random`; trigger editor › Set variable › Source › A random number (number variables); imported from `.story` (`useRandom`) | ✅ | M57 |
-| Buttons, hotspots, markers | `object.add`, `object.set_marker`; no hotspot object yet (hotspot questions and the Hotspot reveal interaction only) | 🟡 | M38 |
+| Buttons, hotspots, markers | `object.add`, `object.set_marker`, `object.set_hotspot`; standalone `Hotspot` objects (rectangle, oval, freeform) with real-shape hit-testing, focus ring and accessible name | ✅ | M91 |
 | Sliders, dials | `Slider`, `Dial` | ✅ | — |
 | Text entry, checkbox, radio buttons | `object.set_input` | ✅ | — |
 | Drag and drop | `object.set_drag` | ✅ | — |

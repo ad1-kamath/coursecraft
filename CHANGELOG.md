@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+**Editor**
+- Hotspot objects: draw invisible clickable Rectangle, Oval, or Freeform areas from Insert › Interactive › Hotspot, with real-shape hit-testing, keyboard focus ring, and accessible name.
+
 ## 0.12.2
 
 A fix release: user feedback on captions and a hidden AI panel button, a check of every dialog and panel on laptop-size screens (1280×720, 1366×768, 1536×864), and GitHub issues #37–#39.

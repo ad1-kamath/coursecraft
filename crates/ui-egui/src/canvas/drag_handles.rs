@@ -425,6 +425,13 @@ fn placement_kind_and_size(editor: &Editor, tool: &PlacementTool) -> (Json, (f32
             }),
             shape_size(*kind),
         ),
+        PlacementTool::Hotspot(shape) => (
+            serde_json::json!({
+                "type": "hotspot",
+                "shape": shape,
+            }),
+            (160.0, 100.0),
+        ),
         PlacementTool::Draw(_) => (
             serde_json::json!({
                 "type": "path",
@@ -509,6 +516,7 @@ fn placement_aspect(tool: &PlacementTool, shift: bool) -> Option<f32> {
             let (w, h) = shape_size(*kind);
             ratio(w, h)
         }
+        PlacementTool::Hotspot(_) if shift => Some(1.0),
         PlacementTool::Audio { .. } if shift => Some(1.0),
         PlacementTool::TextBox if shift => ratio(300.0, 60.0),
         PlacementTool::Button if shift => ratio(200.0, 56.0),
@@ -842,6 +850,9 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         PlacementTool::Spotlight(_) => {
             params["name"] =
                 serde_json::json!(crate::toolbar::next_object_name(editor, "Spotlight"));
+        }
+        PlacementTool::Hotspot(_) => {
+            params["name"] = serde_json::json!(crate::toolbar::next_object_name(editor, "Hotspot"));
         }
         _ => {}
     }
