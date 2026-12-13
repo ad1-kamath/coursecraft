@@ -61,6 +61,20 @@ fn m91_t2_fade_gain_clamps_when_longer_than_kept_clip() {
 
     // Zero-length kept clip returns 0.0 without panicking.
     approx_eq(media_fade_gain(500, 500, Some(500), 1_000, 1_000), 0.0);
+
+    // Hostile u64::MAX fades still trigger proportional scaling instead of saturating.
+    approx_eq(
+        media_fade_gain(0, 0, Some(u64::MAX), u64::MAX, u64::MAX),
+        0.0,
+    );
+    approx_eq(
+        media_fade_gain(u64::MAX / 2, 0, Some(u64::MAX), u64::MAX, u64::MAX),
+        1.0,
+    );
+    approx_eq(
+        media_fade_gain(u64::MAX, 0, Some(u64::MAX), u64::MAX, u64::MAX),
+        0.0,
+    );
 }
 
 fn looping_audio_course(trim: Option<serde_json::Value>) -> Course {
@@ -155,7 +169,7 @@ fn m91_t2_looping_audio_restarts_at_trim_start_without_media_ends() {
     assert!(player.is_media_playing("aud1"));
     assert_eq!(player.variable("ended_count"), Some(&Value::Number(0.0)));
 
-    // 3. Pause / resume keeps working.
+    // 3. Pause / resume and seek keep working.
     let fx = player.handle(&Input::PlayerPause);
     assert!(fx.contains(&Effect::Media {
         object: "aud1".into(),
@@ -169,6 +183,14 @@ fn m91_t2_looping_audio_restarts_at_trim_start_without_media_ends() {
     }));
     assert!(player.is_media_playing("aud1"));
 
+    let fx = player.handle(&Input::PlayerSeek { ms: 1000 });
+    assert!(fx.contains(&Effect::MediaSeek {
+        object: "aud1".into(),
+        ms: 2200,
+    }));
+    assert!(player.is_media_playing("aud1"));
+    assert_eq!(player.variable("ended_count"), Some(&Value::Number(0.0)));
+
     // 4. Slide exit stops looping audio, and revisit restarts it.
     let fx = player.handle(&Input::Next);
     assert!(fx.contains(&Effect::Media {
@@ -181,4 +203,29 @@ fn m91_t2_looping_audio_restarts_at_trim_start_without_media_ends() {
         op: MediaOp::Play,
     }));
     assert!(player.is_media_playing("aud1"));
+
+    // 5. Untrimmed looping audio restarts on MediaEnded without MediaSeek or MediaEnds.
+    let untrimmed_course = looping_audio_course(None);
+    let mut untrimmed_player = Player::new(&untrimmed_course).expect("player");
+    let start_fx = untrimmed_player.handle(&Input::Start);
+    assert!(start_fx.contains(&Effect::Media {
+        object: "aud1".into(),
+        op: MediaOp::Play,
+    }));
+    let fx = untrimmed_player.handle(&Input::MediaEnded {
+        object: "aud1".into(),
+    });
+    assert!(fx.contains(&Effect::Media {
+        object: "aud1".into(),
+        op: MediaOp::Play,
+    }));
+    assert!(!fx.iter().any(|e| matches!(
+        e,
+        Effect::MediaSeek { object, .. } if object == "aud1"
+    )));
+    assert!(untrimmed_player.is_media_playing("aud1"));
+    assert_eq!(
+        untrimmed_player.variable("ended_count"),
+        Some(&Value::Number(0.0))
+    );
 }

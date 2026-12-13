@@ -124,7 +124,7 @@ pub fn media_fade_gain(
     }
     let fi = fade_in_ms.min(kept);
     let fo = fade_out_ms.min(kept);
-    let (fi_f, fo_f) = if fi.saturating_add(fo) > kept {
+    let (fi_f, fo_f) = if u128::from(fi) + u128::from(fo) > u128::from(kept) {
         let scale = kept as f64 / (fi as f64 + fo as f64);
         (fi as f64 * scale, fo as f64 * scale)
     } else {
