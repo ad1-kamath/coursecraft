@@ -8,8 +8,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Default caption size: five per cent of the displayed slide height.
-pub const DEFAULT_CAPTION_SIZE_PERMILLE: u16 = 50;
+/// Default caption size: 3.8 per cent of the displayed slide height (5 per cent before
+/// 0.12.2; the old default read large, so the new one matches its Small).
+pub const DEFAULT_CAPTION_SIZE_PERMILLE: u16 = 38;
 /// Smallest accepted author size (1.5 % of the slide height).
 pub const MIN_CAPTION_SIZE_PERMILLE: u16 = 15;
 /// Largest accepted author size (15 % of the slide height).
@@ -431,8 +432,8 @@ mod tests {
         let author = CaptionStyle::default();
         let small = resolve_caption_style(&author, CaptionPrefs::default(), 400.0);
         let big = resolve_caption_style(&author, CaptionPrefs::default(), 2160.0);
-        assert!((small.font_px - 20.0).abs() < 0.01, "{}", small.font_px);
-        assert!((big.font_px - 108.0).abs() < 0.01, "{}", big.font_px);
+        assert!((small.font_px - 15.2).abs() < 0.01, "{}", small.font_px);
+        assert!((big.font_px - 82.08).abs() < 0.01, "{}", big.font_px);
     }
 
     #[test]
@@ -449,10 +450,10 @@ mod tests {
             )
             .font_px
         };
-        assert!((px(CaptionSize::Small) - 30.0).abs() < 0.01);
-        assert!((px(CaptionSize::Medium) - 40.0).abs() < 0.01);
-        assert!((px(CaptionSize::Large) - 60.0).abs() < 0.01);
-        assert!((px(CaptionSize::ExtraLarge) - 80.0).abs() < 0.01);
+        assert!((px(CaptionSize::Small) - 22.8).abs() < 0.01);
+        assert!((px(CaptionSize::Medium) - 30.4).abs() < 0.01);
+        assert!((px(CaptionSize::Large) - 45.6).abs() < 0.01);
+        assert!((px(CaptionSize::ExtraLarge) - 60.8).abs() < 0.01);
     }
 
     #[test]

@@ -6,6 +6,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor**
 - Pictures, audio, video and animations you insert or drop go straight onto the slide, selected, instead of waiting for a click to place them: in the middle of the slide, or where you drop the file (#39). Thanks to apomultimedia70.
+- Fixes: the AI panel's Send button could sit below the panel's edge in a short window, out of reach; the message box and Send now always stay at the bottom of the panel and the chat history takes the space left. Thanks to BlueRain.
+- Fixes: the canvas zoom control (Fit, zoom in and out) was drawn on top of dialogs such as Check course; it now stays under every window.
+- Fixes: in a narrow Variables panel the Actions column (copy reference, delete) sat past the edge; the table now scrolls sideways.
+- Captions are smaller by default: 3.8 % of the slide height instead of 5 %, the size the old default showed as Small. Courses that set their own caption size keep it, and learners can still pick Small, Large or Extra Large. Thanks to Yudark.
 - Fixes: a text placeholder's "Click to add title" or "Click to add text" prompt sits where the text you type will go, following the placeholder's alignment and padding, instead of always in the middle of the box (#37). Thanks to nexariusol.
 - Fixes: text in some fonts, such as the "Lato Web" build of Lato, no longer sits high in its box or spills over the top of a shape. These fonts carry a second set of line measurements with a large line gap; text now sits where PowerPoint on Windows puts it (#38). Thanks to nexariusol.
 - Fixes: slide pictures made without the editor window (the command line's `render`, thumbnails in exports) draw "Open Sans" with the course's own Open Sans faces, as the editor does since 0.12.1.

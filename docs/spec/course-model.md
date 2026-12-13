@@ -34,7 +34,7 @@ Course
 │                    next_requires={"kind":"nothing"} (nothing|timeline_ends|variable{name}),
 │                    seekbar=free (free|locked|until_timeline_ends; omitted when free),
 │                    swipe_prev, swipe_next (default true; touch swipe to previous/next, omitted when true),
-│                    caption_style? {font?, size_permille=50 (15..=150, thousandths of the displayed slide height),
+│                    caption_style? {font?, size_permille=38 (15..=150, thousandths of the displayed slide height),
 │                            text_color="#FFFFFF", background_color="#000000", background_opacity=78 (0..=100),
 │                            position=bottom (bottom|top)} (each field and the whole object omitted at its default;
 │                            hostile values clamp or fall back to the default on load)}

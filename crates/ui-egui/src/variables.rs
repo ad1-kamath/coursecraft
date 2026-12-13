@@ -344,8 +344,9 @@ fn show_course_variables(
 
     ui.separator();
 
-    // 2. Variables table
-    ScrollArea::vertical()
+    // 2. Variables table. It scrolls sideways too: in a narrow panel the
+    // Actions column (copy reference, delete) sat past the edge, out of reach.
+    ScrollArea::both()
         .id_salt("variables_table_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {

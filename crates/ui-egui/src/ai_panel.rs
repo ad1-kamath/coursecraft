@@ -261,72 +261,121 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
     let mut copy_text: Option<String> = None;
     let mut insert_text: Option<String> = None;
 
-    let composer_reserve = 136.0;
-    let history_height = (ui.available_height() - composer_reserve).max(100.0);
-
-    ScrollArea::vertical()
-        .id_salt("ai_panel_history")
-        .max_height(history_height)
-        .stick_to_bottom(true)
-        .show(ui, |ui| {
-            if editor.ui.ai_panel.history.is_empty() {
-                ui.label(
-                    RichText::new(crate::tl!("Ask a question or draft ideas for your slide."))
-                        .color(p.text_secondary),
-                );
-                return;
-            }
-
-            for (idx, turn) in editor.ui.ai_panel.history.iter().enumerate() {
-                let is_user = matches!(turn.role, Role::User);
-                let fill = if is_user { p.raised } else { p.panel };
-                let role_label = if is_user {
-                    crate::tl!("You")
-                } else {
-                    crate::tl!("Assistant")
-                };
-
-                egui::Frame::new()
-                    .fill(fill)
-                    .stroke(egui::Stroke::new(1.0, p.border))
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::same(8))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(role_label)
-                                .small()
-                                .strong()
-                                .color(p.text_secondary),
-                        );
-                        ui.add_space(2.0);
-                        ui.label(RichText::new(&turn.text).color(p.text));
-                        if !is_user {
-                            ui.add_space(SPACE_SM);
-                            ui.horizontal(|ui| {
-                                ui.push_id(idx, |ui| {
-                                    if ui.small_button(crate::tl!("Copy")).clicked() {
-                                        copy_text = Some(turn.text.clone());
-                                    }
-                                    if ui
-                                        .add_enabled(
-                                            has_slide,
-                                            Button::new(crate::tl!("Insert as Text Box")).small(),
-                                        )
-                                        .on_disabled_hover_text(crate::tl!(
-                                            "Select a slide to insert text"
-                                        ))
-                                        .clicked()
-                                    {
-                                        insert_text = Some(turn.text.clone());
-                                    }
-                                });
-                            });
-                        }
-                    });
-                ui.add_space(SPACE_SM);
+    // The composer goes in first, from the bottom of the panel up, and the history
+    // takes what is left: a short panel or large text never pushes Send out of
+    // sight (BlueRain's report).
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        ui.horizontal(|ui| {
+            if editor.ui.ai_panel.running {
+                crate::widgets::spinner(ui);
+                if ui.button(crate::tl!("Stop")).clicked() {
+                    editor.ui.ai_panel.running = false;
+                    editor.request(EditorRequest::CancelAi(AiPurpose::AiPanel));
+                }
+            } else {
+                let can_send = editor.ai_ready() && !editor.ui.ai_panel.draft.trim().is_empty();
+                if ui
+                    .add_enabled(can_send, Button::new(crate::tl!("Send")))
+                    .on_disabled_hover_text(if !editor.ai_ready() {
+                        crate::tl!("Configure AI in Settings first")
+                    } else {
+                        crate::tl!("Type a message first")
+                    })
+                    .clicked()
+                {
+                    send_draft(editor);
+                }
             }
         });
+        ui.add_space(SPACE_SM);
+        ui.add(
+            TextEdit::multiline(&mut editor.ui.ai_panel.draft)
+                .desired_rows(3)
+                .desired_width(f32::INFINITY)
+                .hint_text(crate::tl!("Ask about your course…")),
+        );
+        ui.add_space(SPACE_SM);
+        ui.checkbox(
+            &mut editor.ui.ai_panel.include_context,
+            crate::tl!("Include current slide or selected text"),
+        );
+        ui.add_space(SPACE_SM);
+        ui.separator();
+        if let Some(err) = &editor.ui.ai_panel.error {
+            ui.add_space(SPACE_SM);
+            ui.label(RichText::new(err).small().color(p.danger));
+        }
+        ui.add_space(SPACE_SM);
+
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .id_salt("ai_panel_history")
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    if editor.ui.ai_panel.history.is_empty() {
+                        ui.label(
+                            RichText::new(crate::tl!(
+                                "Ask a question or draft ideas for your slide."
+                            ))
+                            .color(p.text_secondary),
+                        );
+                        return;
+                    }
+
+                    for (idx, turn) in editor.ui.ai_panel.history.iter().enumerate() {
+                        let is_user = matches!(turn.role, Role::User);
+                        let fill = if is_user { p.raised } else { p.panel };
+                        let role_label = if is_user {
+                            crate::tl!("You")
+                        } else {
+                            crate::tl!("Assistant")
+                        };
+
+                        egui::Frame::new()
+                            .fill(fill)
+                            .stroke(egui::Stroke::new(1.0, p.border))
+                            .corner_radius(6.0)
+                            .inner_margin(egui::Margin::same(8))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(
+                                    RichText::new(role_label)
+                                        .small()
+                                        .strong()
+                                        .color(p.text_secondary),
+                                );
+                                ui.add_space(2.0);
+                                ui.label(RichText::new(&turn.text).color(p.text));
+                                if !is_user {
+                                    ui.add_space(SPACE_SM);
+                                    ui.horizontal(|ui| {
+                                        ui.push_id(idx, |ui| {
+                                            if ui.small_button(crate::tl!("Copy")).clicked() {
+                                                copy_text = Some(turn.text.clone());
+                                            }
+                                            if ui
+                                                .add_enabled(
+                                                    has_slide,
+                                                    Button::new(crate::tl!("Insert as Text Box"))
+                                                        .small(),
+                                                )
+                                                .on_disabled_hover_text(crate::tl!(
+                                                    "Select a slide to insert text"
+                                                ))
+                                                .clicked()
+                                            {
+                                                insert_text = Some(turn.text.clone());
+                                            }
+                                        });
+                                    });
+                                }
+                            });
+                        ui.add_space(SPACE_SM);
+                    }
+                });
+        });
+    });
 
     if let Some(text) = copy_text {
         ui.ctx().copy_text(text);
@@ -337,52 +386,6 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
         editor.ui.ai_panel.error =
             Some(crate::tl!("Could not insert text on this slide.").to_owned());
     }
-
-    if let Some(err) = &editor.ui.ai_panel.error {
-        ui.add_space(SPACE_SM);
-        ui.label(RichText::new(err).small().color(p.danger));
-    }
-
-    ui.add_space(SPACE_SM);
-    ui.separator();
-    ui.add_space(SPACE_SM);
-
-    ui.checkbox(
-        &mut editor.ui.ai_panel.include_context,
-        crate::tl!("Include current slide or selected text"),
-    );
-    ui.add_space(SPACE_SM);
-
-    ui.add(
-        TextEdit::multiline(&mut editor.ui.ai_panel.draft)
-            .desired_rows(3)
-            .desired_width(f32::INFINITY)
-            .hint_text(crate::tl!("Ask about your course…")),
-    );
-    ui.add_space(SPACE_SM);
-
-    ui.horizontal(|ui| {
-        if editor.ui.ai_panel.running {
-            crate::widgets::spinner(ui);
-            if ui.button(crate::tl!("Stop")).clicked() {
-                editor.ui.ai_panel.running = false;
-                editor.request(EditorRequest::CancelAi(AiPurpose::AiPanel));
-            }
-        } else {
-            let can_send = editor.ai_ready() && !editor.ui.ai_panel.draft.trim().is_empty();
-            if ui
-                .add_enabled(can_send, Button::new(crate::tl!("Send")))
-                .on_disabled_hover_text(if !editor.ai_ready() {
-                    crate::tl!("Configure AI in Settings first")
-                } else {
-                    crate::tl!("Type a message first")
-                })
-                .clicked()
-            {
-                send_draft(editor);
-            }
-        }
-    });
 }
 
 #[cfg(test)]
@@ -405,6 +408,47 @@ mod tests {
             h.idle_frame();
         }
         h
+    }
+
+    /// BlueRain: in a short window with a long chat, Send sat below the panel's edge.
+    #[test]
+    fn send_stays_inside_a_short_panel_with_a_long_chat() {
+        for height in [560.0, 640.0, 720.0] {
+            let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+            let mut h = TestHarness::new_with_size(course, (1280.0, height));
+            h.editor.ui.dock.enabled = true;
+            h.editor.ui.ribbon.visible = true;
+            for _ in 0..3 {
+                h.idle_frame();
+            }
+            for i in 0..12 {
+                h.editor.ui.ai_panel.history.push(PanelTurn {
+                    role: if i % 2 == 0 {
+                        Role::User
+                    } else {
+                        Role::Assistant
+                    },
+                    text: "A long answer about the course that wraps over several lines \
+                           so the chat history is much taller than the panel."
+                        .to_owned(),
+                });
+            }
+            h.editor.ui.ai_panel.error = Some("Something went wrong.".to_owned());
+            panels::open_at(&mut h.editor, Panel::Ai, Some(panels::Section::AiChat));
+            for _ in 0..4 {
+                h.idle_frame();
+            }
+            let panel = h.editor.ui.dock.rect(Panel::Ai).expect("AI panel shown");
+            let (send, clip) = h.find_text_clipped("Send").expect("Send drawn");
+            assert!(
+                panel.contains(send) && clip.contains(send),
+                "Send at {send:?} outside panel {panel:?} / clip {clip:?} at height {height}"
+            );
+            assert!(
+                h.find_text("Include current slide or selected text")
+                    .is_some()
+            );
+        }
     }
 
     #[test]

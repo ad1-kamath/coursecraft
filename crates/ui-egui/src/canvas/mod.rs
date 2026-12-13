@@ -1221,7 +1221,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
 
     // Floating zoom HUD at bottom-right of viewport
     let shadow_mode = coursecraft_render::theme_mode(ui.ctx());
+    // Background order: above the canvas (painted later) but under every
+    // window and dialog, which the HUD used to cover (visual review 2026-12-13).
     Area::new(Id::unique("canvas_zoom_hud"))
+        .order(egui::Order::Background)
         .fixed_pos(zoom_hud_pos)
         .show(ui.ctx(), |ui| {
             egui::Frame::NONE
