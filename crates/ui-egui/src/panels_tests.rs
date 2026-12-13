@@ -1936,3 +1936,236 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
         }
     }
 }
+
+#[test]
+fn m91_t3_table_panel_banded_rows_margins_borders_and_merge_split() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+    h.editor.ui.table_cell = Some((0, 0));
+
+    let get_table = |h: &TestHarness| -> coursecraft_course::ObjectKind {
+        h.editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("slide")
+            .object(&table_id)
+            .expect("table")
+            .0
+            .kind
+            .clone()
+    };
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let banded_label = h
+        .find_text_in("Banded rows", panel_rect)
+        .expect("Banded rows label");
+    let banded_pos = egui::pos2(panel_rect.min.x + 145.0, banded_label.y);
+    h.click_at(banded_pos);
+    frames(&mut h, 2);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { banded_rows, .. } => {
+            assert!(!banded_rows, "clicking Banded rows toggles it off");
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+    assert!(h.editor.session.undo().is_ok());
+    frames(&mut h, 1);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { banded_rows, .. } => {
+            assert!(banded_rows, "undo restores Banded rows");
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let margin_label = h
+        .find_text_in("Margin top", panel_rect)
+        .expect("Margin top label");
+    let margin_pos = egui::pos2(panel_rect.min.x + 145.0, margin_label.y);
+    h.set_field(margin_pos, "14");
+    frames(&mut h, 2);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            let m = rows[0].cells[0].margins.expect("cell margins set");
+            assert!((m.top - 14.0).abs() < 0.01);
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+    assert!(h.editor.session.undo().is_ok());
+    frames(&mut h, 1);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert!(rows[0].cells[0].margins.is_none());
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+
+    let merge_pos = h
+        .find_text_in("Merge right", panel_rect)
+        .expect("Merge right button");
+    h.click_at(merge_pos);
+    frames(&mut h, 2);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert_eq!(rows[0].cells[0].col_span, 2);
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+
+    let split_pos = h
+        .find_text_in("Split cell", panel_rect)
+        .expect("Split cell button");
+    h.click_at(split_pos);
+    frames(&mut h, 2);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert_eq!(rows[0].cells[0].col_span, 1);
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+    assert!(h.editor.session.undo().is_ok());
+    frames(&mut h, 1);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert_eq!(rows[0].cells[0].col_span, 2);
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableBorders));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+    let all_borders_pos = h
+        .find_text_in("All Borders", panel_rect)
+        .expect("All Borders button");
+    h.click_at(all_borders_pos);
+    frames(&mut h, 2);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert!(rows[0].cells[0].borders.top.is_some());
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+    assert!(h.editor.session.undo().is_ok());
+    frames(&mut h, 1);
+    match get_table(&h) {
+        coursecraft_course::ObjectKind::Table { rows, .. } => {
+            assert!(rows[0].cells[0].borders.top.is_none());
+        }
+        other => panic!("expected table, got {other:?}"),
+    }
+}
+
+#[test]
+fn m91_t3_table_panel_opens_when_editing_table_cell() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+
+    h.editor.ui.inline_edit = Some(crate::canvas::InlineEdit {
+        slide: "s-intro".into(),
+        object: table_id,
+        buffer: String::new(),
+        original: String::new(),
+        is_button: false,
+        is_shape: false,
+        cell: Some((0, 0)),
+        just_entered: true,
+        live_runs: Vec::new(),
+        live_paragraphs: Vec::new(),
+        last_revision: 0,
+        state_name: None,
+        extra_id: None,
+    });
+    assert_eq!(
+        panels::wanted(&h.editor),
+        Some((Panel::Table, Section::TableLayout))
+    );
+    frames(&mut h, 3);
+    assert!(dock::is_open(&h.editor, Panel::Table));
+    assert!(h.editor.ui.dock.rect(Panel::Table).is_some());
+}
+
+#[test]
+fn m91_t3_table_panel_reachable_on_laptop_sizes() {
+    let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
+        h.editor.ui.dock.enabled = true;
+        h.editor.ui.ribbon.visible = true;
+        h.editor.selection = crate::Selection::new("s-intro");
+        frames(&mut h, 2);
+        crate::toolbar::insert_table(&mut h.editor);
+        frames(&mut h, 2);
+        h.editor.ui.table_cell = Some((0, 0));
+
+        let checks: [(panels::Section, &[&str]); 3] = [
+            (
+                panels::Section::TableStyle,
+                &["Header row", "Banded rows", "Total row"],
+            ),
+            (
+                panels::Section::TableLayout,
+                &["Row", "Insert above", "Column"],
+            ),
+            (
+                panels::Section::TableBorders,
+                &["Pen colour", "All Borders", "Outer"],
+            ),
+        ];
+
+        for (section, labels) in checks {
+            panels::open_at(&mut h.editor, Panel::Table, Some(section));
+            frames(&mut h, 4);
+            let panel_rect = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::Table)
+                .expect("Table panel drawn");
+            for label in labels {
+                let (pos, clip) = find_text_clipped_in(&mut h, label, panel_rect)
+                    .unwrap_or_else(|| panic!("{label} missing at {w}x{h_px}"));
+                assert!(
+                    panel_rect.contains(pos) && clip.contains(pos),
+                    "{label} at {pos:?} outside panel {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
+                );
+            }
+        }
+    }
+}

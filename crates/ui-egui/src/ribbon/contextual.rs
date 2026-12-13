@@ -1906,7 +1906,7 @@ pub fn table_size_field(
 
 /// `fracs` with entry `at` set to `value / total`, the others scaled to fill
 /// the rest. `None` when there is nothing to share it with or the size is bad.
-fn resized(fracs: &[f32], at: usize, value: f32, total: f32) -> Option<Vec<f32>> {
+pub(crate) fn resized(fracs: &[f32], at: usize, value: f32, total: f32) -> Option<Vec<f32>> {
     if fracs.len() < 2 || !value.is_finite() || !total.is_finite() || total <= 0.0 {
         return None;
     }

@@ -5,7 +5,7 @@ pub(crate) mod media;
 mod shape_text;
 mod slide;
 pub(crate) use slide::path_start_at;
-mod table_chart;
+pub(crate) mod table_chart;
 
 use self::inputs::{
     show_drag_controls, show_input_controls, show_marker_controls, show_meter_controls,
@@ -1849,6 +1849,28 @@ pub fn inspector_separator(ui: &mut Ui) {
 pub fn inspector_section_header(ui: &mut Ui, title: &str) {
     ui.label(coursecraft_render::caption(tl!(title)));
     ui.add_space(8.0);
+}
+
+/// Section header with a ↘ launcher button on the right edge.
+pub fn inspector_section_header_with_launcher(
+    ui: &mut Ui,
+    title: &str,
+    launcher_tip: &str,
+) -> bool {
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        ui.label(coursecraft_render::caption(tl!(title)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let rect = ui.allocate_space(egui::vec2(18.0, 18.0)).1;
+            let resp = crate::ribbon::widgets::launcher(ui, rect, title, true)
+                .on_hover_text(tl!(launcher_tip));
+            if resp.clicked() {
+                clicked = true;
+            }
+        });
+    });
+    ui.add_space(8.0);
+    clicked
 }
 
 /// Swatch (18×18, radius 4, 1 px border_strong) plus hex text input filling remaining width on one row.
@@ -5005,6 +5027,7 @@ fn show_object_properties(
     let mut reset_natural_size_src: Option<String> = None;
     let mut suggest_alt_requested = false;
     let mut crop_action = CropAction::None;
+    let mut open_table_panel = false;
     let mut edit_points_requested = false;
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         ui.label(tl!("No slide selected"));
@@ -6865,6 +6888,9 @@ fn show_object_properties(
             header_row,
             ..
         } => {
+            if inspector_section_header_with_launcher(ui, "Table", "Open Table settings panel") {
+                open_table_panel = true;
+            }
             show_table_controls(
                 ui,
                 props,
@@ -7431,6 +7457,13 @@ fn show_object_properties(
     }
     if edit_video_requested && let Some(object) = editor.selection.object.clone() {
         editor.open_video_editor(&editor.selection.slide.clone(), &object);
+    }
+    if open_table_panel {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableStyle),
+        );
     }
     match crop_action {
         CropAction::None => {}

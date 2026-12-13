@@ -57,144 +57,18 @@ pub(super) fn show_table_controls(
     });
 
     let has_cell = selected_cell.is_some();
-    let select_cell_tip = crate::tl!("Select a table cell first");
-
-    inspector_separator(ui);
-    inspector_section_header(ui, "Rows");
-    inspector_row(ui, "Row", |ui| {
-        if let Some((row, _)) = selected_cell {
-            ui.label(format!(
-                "{} of {}",
-                row.saturating_add(1).min(rows.len().max(1)),
-                rows.len()
-            ));
-        } else {
-            ui.label("—").on_hover_text(crate::tl!("No cell selected"));
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert above")))
-            .on_disabled_hover_text(select_cell_tip)
-            .clicked()
-            && let Some((row, _)) = selected_cell
-        {
-            actions.push((
-                "table.insert_row",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": row.min(rows.len()),
-                }),
-            ));
-        }
-        if ui
-            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert below")))
-            .on_disabled_hover_text(select_cell_tip)
-            .clicked()
-            && let Some((row, _)) = selected_cell
-        {
-            actions.push((
-                "table.insert_row",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": row.saturating_add(1).min(rows.len()),
-                }),
-            ));
-        }
-        let can_delete_row = has_cell && rows.len() > 1;
-        let delete_row_tip = if !has_cell {
-            select_cell_tip
-        } else {
-            crate::tl!("A table must have at least one row")
-        };
-        if ui
-            .add_enabled(can_delete_row, egui::Button::new(crate::tl!("Delete row")))
-            .on_disabled_hover_text(delete_row_tip)
-            .clicked()
-            && let Some((row, _)) = selected_cell
-        {
-            actions.push((
-                "table.delete_row",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": row.min(rows.len().saturating_sub(1)),
-                }),
-            ));
-        }
-    });
-
-    inspector_separator(ui);
-    inspector_section_header(ui, "Columns");
-    inspector_row(ui, "Column", |ui| {
-        if let Some((_, column)) = selected_cell {
-            ui.label(format!(
-                "{} of {}",
-                column.saturating_add(1).min(columns.len().max(1)),
-                columns.len()
-            ));
-        } else {
-            ui.label("—").on_hover_text(crate::tl!("No cell selected"));
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert left")))
-            .on_disabled_hover_text(select_cell_tip)
-            .clicked()
-            && let Some((_, column)) = selected_cell
-        {
-            actions.push((
-                "table.insert_column",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": column.min(columns.len()),
-                }),
-            ));
-        }
-        if ui
-            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert right")))
-            .on_disabled_hover_text(select_cell_tip)
-            .clicked()
-            && let Some((_, column)) = selected_cell
-        {
-            actions.push((
-                "table.insert_column",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": column.saturating_add(1).min(columns.len()),
-                }),
-            ));
-        }
-        let can_delete_col = has_cell && columns.len() > 1;
-        let delete_col_tip = if !has_cell {
-            select_cell_tip
-        } else {
-            crate::tl!("A table must have at least one column")
-        };
-        if ui
-            .add_enabled(
-                can_delete_col,
-                egui::Button::new(crate::tl!("Delete column")),
-            )
-            .on_disabled_hover_text(delete_col_tip)
-            .clicked()
-            && let Some((_, column)) = selected_cell
-        {
-            actions.push((
-                "table.delete_column",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": column.min(columns.len().saturating_sub(1)),
-                }),
-            ));
-        }
-    });
+    if has_cell {
+        // Keep `has_cell` used cleanly; the extracted helper computes it too.
+    }
+    show_table_rows_columns_controls(
+        ui,
+        slide_id,
+        object_id,
+        columns.len(),
+        rows.len(),
+        selected_cell,
+        actions,
+    );
 
     inspector_separator(ui);
     if let Some((row, column)) = selected_cell
@@ -277,6 +151,171 @@ pub(super) fn show_table_controls(
 
     inspector_separator(ui);
     inspector_section_header(ui, "Borders");
+    show_table_outer_inner_borders(ui, props, slide_id, object_id, borders, actions);
+}
+
+/// Shared Rows and Columns insert/delete controls for the Format inspector and
+/// the Table settings panel.
+pub(crate) fn show_table_rows_columns_controls(
+    ui: &mut Ui,
+    slide_id: &str,
+    object_id: &str,
+    columns_len: usize,
+    rows_len: usize,
+    selected_cell: Option<(usize, usize)>,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let has_cell = selected_cell.is_some();
+    let select_cell_tip = crate::tl!("Select a table cell first");
+
+    inspector_separator(ui);
+    inspector_section_header(ui, "Rows");
+    inspector_row(ui, "Row", |ui| {
+        if let Some((row, _)) = selected_cell {
+            ui.label(format!(
+                "{} of {}",
+                row.saturating_add(1).min(rows_len.max(1)),
+                rows_len
+            ));
+        } else {
+            ui.label("—").on_hover_text(crate::tl!("No cell selected"));
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert above")))
+            .on_disabled_hover_text(select_cell_tip)
+            .clicked()
+            && let Some((row, _)) = selected_cell
+        {
+            actions.push((
+                "table.insert_row",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": row.min(rows_len),
+                }),
+            ));
+        }
+        if ui
+            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert below")))
+            .on_disabled_hover_text(select_cell_tip)
+            .clicked()
+            && let Some((row, _)) = selected_cell
+        {
+            actions.push((
+                "table.insert_row",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": row.saturating_add(1).min(rows_len),
+                }),
+            ));
+        }
+        let can_delete_row = has_cell && rows_len > 1;
+        let delete_row_tip = if !has_cell {
+            select_cell_tip
+        } else {
+            crate::tl!("A table must have at least one row")
+        };
+        if ui
+            .add_enabled(can_delete_row, egui::Button::new(crate::tl!("Delete row")))
+            .on_disabled_hover_text(delete_row_tip)
+            .clicked()
+            && let Some((row, _)) = selected_cell
+        {
+            actions.push((
+                "table.delete_row",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": row.min(rows_len.saturating_sub(1)),
+                }),
+            ));
+        }
+    });
+
+    inspector_separator(ui);
+    inspector_section_header(ui, "Columns");
+    inspector_row(ui, "Column", |ui| {
+        if let Some((_, column)) = selected_cell {
+            ui.label(format!(
+                "{} of {}",
+                column.saturating_add(1).min(columns_len.max(1)),
+                columns_len
+            ));
+        } else {
+            ui.label("—").on_hover_text(crate::tl!("No cell selected"));
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert left")))
+            .on_disabled_hover_text(select_cell_tip)
+            .clicked()
+            && let Some((_, column)) = selected_cell
+        {
+            actions.push((
+                "table.insert_column",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": column.min(columns_len),
+                }),
+            ));
+        }
+        if ui
+            .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert right")))
+            .on_disabled_hover_text(select_cell_tip)
+            .clicked()
+            && let Some((_, column)) = selected_cell
+        {
+            actions.push((
+                "table.insert_column",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": column.saturating_add(1).min(columns_len),
+                }),
+            ));
+        }
+        let can_delete_col = has_cell && columns_len > 1;
+        let delete_col_tip = if !has_cell {
+            select_cell_tip
+        } else {
+            crate::tl!("A table must have at least one column")
+        };
+        if ui
+            .add_enabled(
+                can_delete_col,
+                egui::Button::new(crate::tl!("Delete column")),
+            )
+            .on_disabled_hover_text(delete_col_tip)
+            .clicked()
+            && let Some((_, column)) = selected_cell
+        {
+            actions.push((
+                "table.delete_column",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": column.min(columns_len.saturating_sub(1)),
+                }),
+            ));
+        }
+    });
+}
+
+/// Shared Outer and Inner table border controls for the Format inspector and
+/// the Table settings panel.
+pub(crate) fn show_table_outer_inner_borders(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide_id: &str,
+    object_id: &str,
+    borders: &coursecraft_course::TableBorders,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
     let border_json = |enabled: bool, color: &str, width: f32| -> Json {
         if enabled {
             serde_json::json!({ "color": color.trim(), "width": width })

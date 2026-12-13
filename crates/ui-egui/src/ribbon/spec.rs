@@ -3773,7 +3773,10 @@ const TABLE_DESIGN: &[Group] = &[
     Group {
         id: "table_style_options",
         label: "Table Style Options",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableStyle),
+        ))),
         items: &[
             helped(
                 item(
@@ -3800,7 +3803,10 @@ const TABLE_DESIGN: &[Group] = &[
     Group {
         id: "table_styles",
         label: "Table Styles",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableStyle),
+        ))),
         items: &[
             helped(
                 item(
@@ -3843,7 +3849,10 @@ const TABLE_LAYOUT: &[Group] = &[
     Group {
         id: "table_rows_columns",
         label: "Rows & Columns",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableLayout),
+        ))),
         items: &[
             item(
                 "table_layout.delete_row",
@@ -3892,7 +3901,10 @@ const TABLE_LAYOUT: &[Group] = &[
     Group {
         id: "table_merge",
         label: "Merge",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableLayout),
+        ))),
         items: &[
             item(
                 "table_layout.merge",
@@ -3916,7 +3928,10 @@ const TABLE_LAYOUT: &[Group] = &[
     Group {
         id: "table_cell_size",
         label: "Cell Size",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableLayout),
+        ))),
         items: &[
             item(
                 "table_layout.row_height",
@@ -3957,7 +3972,10 @@ const TABLE_LAYOUT: &[Group] = &[
     Group {
         id: "table_alignment",
         label: "Alignment",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Table,
+            Some(crate::panels::Section::TableLayout),
+        ))),
         items: &[
             item(
                 "table_layout.align_top",

@@ -64,12 +64,14 @@ pub enum Panel {
     Transition,
     /// The Media settings panel (Picture / Video / Audio Options ↘).
     Media,
+    /// The Table settings panel (Table Tools ↘).
+    Table,
     /// The dockable AI chat panel (AI › Agents › AI Panel).
     Ai,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 21] = [
+    pub const ALL: [Panel; 22] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -90,6 +92,7 @@ impl Panel {
         Panel::Animation,
         Panel::Transition,
         Panel::Media,
+        Panel::Table,
         Panel::Ai,
     ];
 
@@ -134,6 +137,7 @@ impl Panel {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
+            | Panel::Table
             | Panel::Ai => None,
         }
     }
@@ -162,6 +166,7 @@ impl Panel {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
+            | Panel::Table
             | Panel::Ai => None,
         }
     }
@@ -213,6 +218,7 @@ impl Panel {
             Panel::Animation => "Animation",
             Panel::Transition => "Transition",
             Panel::Media => "Media",
+            Panel::Table => "Table",
             Panel::Ai => "AI",
         }
     }
@@ -245,6 +251,7 @@ impl Panel {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
+            | Panel::Table
             | Panel::Ai => Permissions::default(),
         }
     }
@@ -271,6 +278,7 @@ impl Panel {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
+            | Panel::Table
             | Panel::Ai => vec2(260.0, 200.0),
         };
         PanelLimits {
@@ -913,6 +921,7 @@ impl DockContent<Panel> for Content<'_> {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
+            | Panel::Table
             | Panel::Ai => {
                 crate::panels::body(self.editor, ui, *panel);
             }

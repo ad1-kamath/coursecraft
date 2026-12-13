@@ -55,6 +55,9 @@ pub enum Section {
     MediaPicture,
     MediaVideo,
     MediaAudio,
+    TableStyle,
+    TableLayout,
+    TableBorders,
     AiChat,
 }
 
@@ -79,6 +82,9 @@ impl Section {
             Section::MediaPicture => "Picture",
             Section::MediaVideo => "Video",
             Section::MediaAudio => "Audio",
+            Section::TableStyle => "Style",
+            Section::TableLayout => "Layout",
+            Section::TableBorders => "Borders",
             Section::AiChat => "AI Chat",
         }
     }
@@ -94,6 +100,7 @@ impl Section {
             Section::Animations => Panel::Animation,
             Section::Transition => Panel::Transition,
             Section::MediaPicture | Section::MediaVideo | Section::MediaAudio => Panel::Media,
+            Section::TableStyle | Section::TableLayout | Section::TableBorders => Panel::Table,
             Section::AiChat => Panel::Ai,
         }
     }
@@ -122,6 +129,7 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Animation
         | Panel::Transition
         | Panel::Media
+        | Panel::Table
         | Panel::Ai => Family::Settings,
     }
 }
@@ -140,6 +148,11 @@ pub fn sections(panel: Panel) -> &'static [Section] {
             Section::MediaPicture,
             Section::MediaVideo,
             Section::MediaAudio,
+        ],
+        Panel::Table => &[
+            Section::TableStyle,
+            Section::TableLayout,
+            Section::TableBorders,
         ],
         Panel::Ai => &[Section::AiChat],
         Panel::Slides
@@ -201,6 +214,7 @@ fn has_floating_body(panel: Panel) -> bool {
             | Panel::Animation
             | Panel::Transition
             | Panel::Media
+            | Panel::Table
             | Panel::Ai
     )
 }
@@ -228,7 +242,10 @@ pub fn is_shown(editor: &Editor, panel: Panel) -> bool {
 /// canvas needs Text.
 #[must_use]
 pub fn wanted(editor: &Editor) -> Option<(Panel, Section)> {
-    if editor.ui.inline_edit.is_some() {
+    if let Some(edit) = &editor.ui.inline_edit {
+        if edit.cell.is_some() {
+            return Some((Panel::Table, Section::TableLayout));
+        }
         return Some((Panel::Text, Section::Font));
     }
     None
@@ -260,6 +277,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::Animation => crate::properties::show_animation_panel(editor, ui),
         Panel::Transition => crate::properties::show_transition_panel(editor, ui),
         Panel::Media => crate::media_panel::show(editor, ui),
+        Panel::Table => crate::table_panel::show(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
