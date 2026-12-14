@@ -4284,3 +4284,288 @@ fn m92_t4_player_video_controls_parity_play_seek_mute_and_dom_mirror() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn m92b_hover_drift_course() -> Course {
+    let json = r##"{
+        "schema_version": 1,
+        "id": "m92b-hover-drift",
+        "title": "M92b Hover Drift Parity",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            {
+                "id": "sc-1",
+                "title": "Main",
+                "slides": [
+                    {
+                        "id": "s-1",
+                        "title": "Slide 1",
+                        "duration_ms": 100,
+                        "objects": [
+                            {
+                                "id": "box_stay",
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+                                "frame": { "x": 100.0, "y": 100.0, "w": 120.0, "h": 80.0 },
+                                "motion_paths": [
+                                    {
+                                        "id": "p_stay",
+                                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 120.0, "y": 0.0 }],
+                                        "duration_ms": 400,
+                                        "easing": "linear",
+                                        "relative": true,
+                                        "restart": "stay"
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "box_start_over",
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#10B981" },
+                                "frame": { "x": 100.0, "y": 240.0, "w": 120.0, "h": 80.0 },
+                                "motion_paths": [
+                                    {
+                                        "id": "p_start_over",
+                                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 120.0, "y": 0.0 }],
+                                        "duration_ms": 400,
+                                        "easing": "linear",
+                                        "relative": true,
+                                        "restart": "start_over"
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "box_stay_no_return",
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#F59E0B" },
+                                "frame": { "x": 100.0, "y": 380.0, "w": 120.0, "h": 80.0 },
+                                "motion_paths": [
+                                    {
+                                        "id": "p_stay_only",
+                                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 120.0, "y": 0.0 }],
+                                        "duration_ms": 400,
+                                        "easing": "linear",
+                                        "relative": true,
+                                        "restart": "stay"
+                                    }
+                                ]
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "when": { "event": "hover_start", "object": "box_stay" },
+                                "action": { "action": "move_on_path", "object": "box_stay", "path": "p_stay" }
+                            },
+                            {
+                                "when": { "event": "hover_end", "object": "box_stay" },
+                                "action": { "action": "move_to_start", "object": "box_stay", "duration_ms": 300, "easing": "linear" }
+                            },
+                            {
+                                "when": { "event": "hover_start", "object": "box_start_over" },
+                                "action": { "action": "move_on_path", "object": "box_start_over", "path": "p_start_over" }
+                            },
+                            {
+                                "when": { "event": "hover_end", "object": "box_start_over" },
+                                "action": { "action": "move_to_start", "object": "box_start_over", "duration_ms": 0, "easing": "linear" }
+                            },
+                            {
+                                "when": { "event": "hover_start", "object": "box_stay_no_return" },
+                                "action": { "action": "move_on_path", "object": "box_stay_no_return", "path": "p_stay_only" }
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }"##;
+    Course::from_json(json).expect("valid m92b hover drift course")
+}
+
+fn assert_web_player_pose(
+    player: &coursecraft_logic::Player<'_>,
+    object_id: &str,
+    base_xy: (f32, f32),
+    expected_offset: (f32, f32),
+    expected_wake: Option<u32>,
+) {
+    let items = coursecraft_render::compose(player);
+    let item = items
+        .iter()
+        .find(|i| i.hit == coursecraft_render::Hit::Object(object_id.to_owned()))
+        .expect("composed item");
+    assert!(
+        (item.rect.min.x - (base_xy.0 + expected_offset.0)).abs() < 0.05
+            && (item.rect.min.y - (base_xy.1 + expected_offset.1)).abs() < 0.05,
+        "{object_id}: composed rect {:?} expected offset {expected_offset:?}",
+        item.rect
+    );
+    assert!(
+        item.rotation.abs() < 0.05,
+        "{object_id}: expected 0 rotation, got {}",
+        item.rotation
+    );
+    let wake = player.next_wake_ms_with(coursecraft_logic::WakeOptions::default());
+    assert_eq!(
+        wake, expected_wake,
+        "{object_id}: expected wake {expected_wake:?}, got {wake:?}"
+    );
+}
+
+#[test]
+fn m92b_t2_web_player_agrees_with_preview_on_hover_path_and_move_to_start() {
+    let course = m92b_hover_drift_course();
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+    let _ = player.handle(&Input::Start);
+    let _ = player.handle(&Input::Tick { ms: 100 });
+
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    let mut frame = coursecraft_render::PlayerFrame::new();
+    let mut view = coursecraft_render::SlideView::new();
+    let mut render_frame = |player: &coursecraft_logic::Player<'_>| {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..Default::default()
+        };
+        let full = ctx.run_ui(raw, |ui| {
+            let _ = frame.show(ui, player, &mut view, None);
+        });
+        full.drop_without_applying_deltas();
+    };
+
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (0.0, 0.0), None);
+    render_frame(&player);
+
+    // 10 rapid hover-in / tick (partial and full) / hover-out / tick cycles matching preview.
+    for cycle in 0..10 {
+        let _ = player.handle(&Input::HoverStart {
+            object: "box_stay".to_owned(),
+        });
+        if cycle % 2 == 0 {
+            let _ = player.handle(&Input::Tick { ms: 200 });
+            assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (60.0, 0.0), Some(0));
+            let _ = player.handle(&Input::HoverEnd {
+                object: "box_stay".to_owned(),
+            });
+            let _ = player.handle(&Input::Tick { ms: 150 });
+            assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (30.0, 0.0), Some(0));
+            let _ = player.handle(&Input::Tick { ms: 150 });
+            assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (0.0, 0.0), None);
+        } else {
+            let _ = player.handle(&Input::Tick { ms: 400 });
+            assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (120.0, 0.0), None);
+            let _ = player.handle(&Input::HoverEnd {
+                object: "box_stay".to_owned(),
+            });
+            let _ = player.handle(&Input::Tick { ms: 150 });
+            assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (60.0, 0.0), Some(0));
+            let _ = player.handle(&Input::Tick { ms: 150 });
+            assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (0.0, 0.0), None);
+        }
+    }
+    render_frame(&player);
+
+    // Mid-return restart checkpoint matching preview.
+    let _ = player.handle(&Input::HoverStart {
+        object: "box_stay".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 400 });
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (120.0, 0.0), None);
+    let _ = player.handle(&Input::HoverEnd {
+        object: "box_stay".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 150 });
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (60.0, 0.0), Some(0));
+    let _ = player.handle(&Input::HoverStart {
+        object: "box_stay".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 200 });
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (60.0, 0.0), Some(0));
+    let _ = player.handle(&Input::Tick { ms: 200 });
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (120.0, 0.0), None);
+    let _ = player.handle(&Input::HoverEnd {
+        object: "box_stay".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 300 });
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (0.0, 0.0), None);
+
+    // 20 fast hover cycles on box_stay: never drifts.
+    for _ in 0..20 {
+        let _ = player.handle(&Input::HoverStart {
+            object: "box_stay".to_owned(),
+        });
+        let _ = player.handle(&Input::Tick { ms: 50 });
+        let _ = player.handle(&Input::HoverEnd {
+            object: "box_stay".to_owned(),
+        });
+        let _ = player.handle(&Input::Tick { ms: 50 });
+    }
+    let _ = player.handle(&Input::Tick { ms: 400 });
+    assert_web_player_pose(&player, "box_stay", (100.0, 100.0), (0.0, 0.0), None);
+    render_frame(&player);
+
+    // start_over restarts from home mid-trip, and 0 ms move_to_start jumps immediately.
+    let _ = player.handle(&Input::HoverStart {
+        object: "box_start_over".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 200 });
+    assert_web_player_pose(
+        &player,
+        "box_start_over",
+        (100.0, 240.0),
+        (60.0, 0.0),
+        Some(0),
+    );
+    let _ = player.handle(&Input::HoverStart {
+        object: "box_start_over".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 200 });
+    assert_web_player_pose(
+        &player,
+        "box_start_over",
+        (100.0, 240.0),
+        (60.0, 0.0),
+        Some(0),
+    );
+    let _ = player.handle(&Input::Tick { ms: 200 });
+    assert_web_player_pose(
+        &player,
+        "box_start_over",
+        (100.0, 240.0),
+        (120.0, 0.0),
+        None,
+    );
+    let _ = player.handle(&Input::HoverEnd {
+        object: "box_start_over".to_owned(),
+    });
+    assert_web_player_pose(&player, "box_start_over", (100.0, 240.0), (0.0, 0.0), None);
+
+    // Stay path without move_to_start: repeated hovers after completion stay at (120, 0) with zero drift.
+    let _ = player.handle(&Input::HoverStart {
+        object: "box_stay_no_return".to_owned(),
+    });
+    let _ = player.handle(&Input::Tick { ms: 400 });
+    assert_web_player_pose(
+        &player,
+        "box_stay_no_return",
+        (100.0, 380.0),
+        (120.0, 0.0),
+        None,
+    );
+    for _ in 0..5 {
+        let _ = player.handle(&Input::HoverEnd {
+            object: "box_stay_no_return".to_owned(),
+        });
+        let _ = player.handle(&Input::HoverStart {
+            object: "box_stay_no_return".to_owned(),
+        });
+        let _ = player.handle(&Input::Tick { ms: 200 });
+        assert_web_player_pose(
+            &player,
+            "box_stay_no_return",
+            (100.0, 380.0),
+            (120.0, 0.0),
+            None,
+        );
+    }
+    render_frame(&player);
+}

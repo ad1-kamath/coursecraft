@@ -6,6 +6,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor**
 - Fixed: scrolling the slide list no longer jitters or jumps. The scroll bar kept changing size because the list's height depended on which scene header was on screen, and a trackpad scroll to the end bounced back a few slides; the masters list had the same fault.
+- Fixes: starting a Relative motion path again—mid-trip or after it ends—no longer drifts off the slide; paths now start from their starting spot on that slide visit and default to **Stay at the end**, with a **Start over** option under **When started again** in the Animate panel. Thanks to yudark.
+- New trigger action **Move back to start** (`move_to_start`): glides or jumps an object back to its starting spot before motion paths moved it and clears finished path marks so hover-in / hover-out trigger pairs work cleanly.
 - Per-video player controls: choose `None`, `On hover`, or `Always` for each video from Media › Video, the Format inspector, or Video Tools › Video Controls, with play/pause, seek bar (with elapsed/total time), and mute controls in preview, desktop player, and web player.
 - Table style options: live `Total row`, `First column`, `Last column`, and `Banded columns` options in the Table panel's Style section, rendered across all 9 table presets, included in WCAG contrast checks, and imported from PowerPoint.
 - Per-picture publish compression: override the course's output quality per picture (`Course setting`, `Original`, `High`, `Standard`, `Light`) from the Media panel's Picture section, honoured in publish and package size estimates.

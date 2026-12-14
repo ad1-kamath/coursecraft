@@ -10,7 +10,7 @@ use coursecraft_course::Course;
 use egui::{Color32, Key, Modifiers, Rect, pos2, vec2};
 
 fn test_course() -> Course {
-    let json = r#"{
+    let json = r##"{
         "schema_version": 1,
         "id": "preview-window-test",
         "title": "Preview Window Test",
@@ -40,7 +40,7 @@ fn test_course() -> Course {
                 ]
             }
         ]
-    }"#;
+    }"##;
     Course::from_json(json).expect("valid course")
 }
 
@@ -1941,4 +1941,276 @@ fn m90_t3_opening_preview_from_toolbar_button_requests_immediate_repaint() {
         harness.find_text("Score: 42").is_some(),
         "Preview slide content must paint once Preview finishes its initial Area layout pass"
     );
+}
+
+fn m92b_hover_drift_course() -> Course {
+    let json = r##"{
+        "schema_version": 1,
+        "id": "m92b-hover-drift",
+        "title": "M92b Hover Drift Parity",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [
+            {
+                "id": "sc-1",
+                "title": "Main",
+                "slides": [
+                    {
+                        "id": "s-1",
+                        "title": "Slide 1",
+                        "duration_ms": 100,
+                        "objects": [
+                            {
+                                "id": "box_stay",
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" },
+                                "frame": { "x": 100.0, "y": 100.0, "w": 120.0, "h": 80.0 },
+                                "motion_paths": [
+                                    {
+                                        "id": "p_stay",
+                                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 120.0, "y": 0.0 }],
+                                        "duration_ms": 400,
+                                        "easing": "linear",
+                                        "relative": true,
+                                        "restart": "stay"
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "box_start_over",
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#10B981" },
+                                "frame": { "x": 100.0, "y": 240.0, "w": 120.0, "h": 80.0 },
+                                "motion_paths": [
+                                    {
+                                        "id": "p_start_over",
+                                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 120.0, "y": 0.0 }],
+                                        "duration_ms": 400,
+                                        "easing": "linear",
+                                        "relative": true,
+                                        "restart": "start_over"
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "box_stay_no_return",
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#F59E0B" },
+                                "frame": { "x": 100.0, "y": 380.0, "w": 120.0, "h": 80.0 },
+                                "motion_paths": [
+                                    {
+                                        "id": "p_stay_only",
+                                        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 120.0, "y": 0.0 }],
+                                        "duration_ms": 400,
+                                        "easing": "linear",
+                                        "relative": true,
+                                        "restart": "stay"
+                                    }
+                                ]
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "when": { "event": "hover_start", "object": "box_stay" },
+                                "action": { "action": "move_on_path", "object": "box_stay", "path": "p_stay" }
+                            },
+                            {
+                                "when": { "event": "hover_end", "object": "box_stay" },
+                                "action": { "action": "move_to_start", "object": "box_stay", "duration_ms": 300, "easing": "linear" }
+                            },
+                            {
+                                "when": { "event": "hover_start", "object": "box_start_over" },
+                                "action": { "action": "move_on_path", "object": "box_start_over", "path": "p_start_over" }
+                            },
+                            {
+                                "when": { "event": "hover_end", "object": "box_start_over" },
+                                "action": { "action": "move_to_start", "object": "box_start_over", "duration_ms": 0, "easing": "linear" }
+                            },
+                            {
+                                "when": { "event": "hover_start", "object": "box_stay_no_return" },
+                                "action": { "action": "move_on_path", "object": "box_stay_no_return", "path": "p_stay_only" }
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }"##;
+    Course::from_json(json).expect("valid m92b hover drift course")
+}
+
+fn assert_preview_pose(
+    preview: &crate::preview::Preview,
+    object_id: &str,
+    base_xy: (f32, f32),
+    expected_offset: (f32, f32),
+) {
+    let state = preview.state.as_ref().expect("preview state").clone();
+    let player = coursecraft_logic::Player::resume(&preview.course, state).expect("resume player");
+    let sample = player.sample_object(object_id).expect("sample_object");
+    assert!(
+        (sample.offset.0 - expected_offset.0).abs() < 0.05
+            && (sample.offset.1 - expected_offset.1).abs() < 0.05,
+        "{object_id}: expected offset {expected_offset:?}, got {:?}",
+        sample.offset
+    );
+    assert!(
+        sample.rotation_deg.abs() < 0.05,
+        "{object_id}: expected 0 rotation, got {}",
+        sample.rotation_deg
+    );
+
+    let items = coursecraft_render::compose(&player);
+    let item = items
+        .iter()
+        .find(|i| i.hit == coursecraft_render::Hit::Object(object_id.to_owned()))
+        .expect("composed item");
+    assert!(
+        (item.rect.min.x - (base_xy.0 + sample.offset.0)).abs() < 0.05
+            && (item.rect.min.y - (base_xy.1 + sample.offset.1)).abs() < 0.05,
+        "{object_id}: composed rect {:?} disagrees with sample offset {:?}",
+        item.rect,
+        sample.offset
+    );
+    assert!(
+        (item.rotation - sample.rotation_deg).abs() < 0.05,
+        "{object_id}: composed rotation {} disagrees with sample {}",
+        item.rotation,
+        sample.rotation_deg
+    );
+}
+
+#[test]
+fn m92b_t2_preview_hover_path_and_move_to_start_never_drifts() {
+    use coursecraft_logic::Input;
+
+    let mut harness = TestHarness::new_with_size(m92b_hover_drift_course(), (1280.0, 800.0));
+    open_preview(&mut harness);
+    let preview = harness.editor.preview.as_mut().expect("preview open");
+    let _ = preview.handle(&Input::Tick { ms: 100 }, None);
+
+    // 10 rapid hover-in / tick (partial and full) / hover-out / tick cycles on stay + move_to_start.
+    for cycle in 0..10 {
+        let _ = preview.handle(
+            &Input::HoverStart {
+                object: "box_stay".to_owned(),
+            },
+            None,
+        );
+        if cycle % 2 == 0 {
+            // Partial hover-in (200/400 ms -> +60px), then hover-out mid-trip.
+            let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+            assert_preview_pose(preview, "box_stay", (100.0, 100.0), (60.0, 0.0));
+            let _ = preview.handle(
+                &Input::HoverEnd {
+                    object: "box_stay".to_owned(),
+                },
+                None,
+            );
+            // Mid-return (150/300 ms from +60px -> +30px).
+            let _ = preview.handle(&Input::Tick { ms: 150 }, None);
+            assert_preview_pose(preview, "box_stay", (100.0, 100.0), (30.0, 0.0));
+            let _ = preview.handle(&Input::Tick { ms: 150 }, None);
+            assert_preview_pose(preview, "box_stay", (100.0, 100.0), (0.0, 0.0));
+        } else {
+            // Full hover-in (400 ms -> +120px), then hover-out and full return.
+            let _ = preview.handle(&Input::Tick { ms: 400 }, None);
+            assert_preview_pose(preview, "box_stay", (100.0, 100.0), (120.0, 0.0));
+            let _ = preview.handle(
+                &Input::HoverEnd {
+                    object: "box_stay".to_owned(),
+                },
+                None,
+            );
+            let _ = preview.handle(&Input::Tick { ms: 150 }, None);
+            assert_preview_pose(preview, "box_stay", (100.0, 100.0), (60.0, 0.0));
+            let _ = preview.handle(&Input::Tick { ms: 150 }, None);
+            assert_preview_pose(preview, "box_stay", (100.0, 100.0), (0.0, 0.0));
+        }
+    }
+
+    // Re-hovering mid-return restarts from home rather than drifting.
+    let _ = preview.handle(
+        &Input::HoverStart {
+            object: "box_stay".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 400 }, None);
+    assert_preview_pose(preview, "box_stay", (100.0, 100.0), (120.0, 0.0));
+    let _ = preview.handle(
+        &Input::HoverEnd {
+            object: "box_stay".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 150 }, None);
+    assert_preview_pose(preview, "box_stay", (100.0, 100.0), (60.0, 0.0));
+    let _ = preview.handle(
+        &Input::HoverStart {
+            object: "box_stay".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+    assert_preview_pose(preview, "box_stay", (100.0, 100.0), (60.0, 0.0));
+    let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+    assert_preview_pose(preview, "box_stay", (100.0, 100.0), (120.0, 0.0));
+    let _ = preview.handle(
+        &Input::HoverEnd {
+            object: "box_stay".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 300 }, None);
+    assert_preview_pose(preview, "box_stay", (100.0, 100.0), (0.0, 0.0));
+
+    // start_over restarts from home mid-trip, and 0 ms move_to_start jumps immediately.
+    let _ = preview.handle(
+        &Input::HoverStart {
+            object: "box_start_over".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+    assert_preview_pose(preview, "box_start_over", (100.0, 240.0), (60.0, 0.0));
+    let _ = preview.handle(
+        &Input::HoverStart {
+            object: "box_start_over".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+    assert_preview_pose(preview, "box_start_over", (100.0, 240.0), (60.0, 0.0));
+    let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+    assert_preview_pose(preview, "box_start_over", (100.0, 240.0), (120.0, 0.0));
+    let _ = preview.handle(
+        &Input::HoverEnd {
+            object: "box_start_over".to_owned(),
+        },
+        None,
+    );
+    assert_preview_pose(preview, "box_start_over", (100.0, 240.0), (0.0, 0.0));
+
+    // Stay path without move_to_start: repeated hovers after completion stay at (120, 0) with zero drift.
+    let _ = preview.handle(
+        &Input::HoverStart {
+            object: "box_stay_no_return".to_owned(),
+        },
+        None,
+    );
+    let _ = preview.handle(&Input::Tick { ms: 400 }, None);
+    assert_preview_pose(preview, "box_stay_no_return", (100.0, 380.0), (120.0, 0.0));
+    for _ in 0..5 {
+        let _ = preview.handle(
+            &Input::HoverEnd {
+                object: "box_stay_no_return".to_owned(),
+            },
+            None,
+        );
+        let _ = preview.handle(
+            &Input::HoverStart {
+                object: "box_stay_no_return".to_owned(),
+            },
+            None,
+        );
+        let _ = preview.handle(&Input::Tick { ms: 200 }, None);
+        assert_preview_pose(preview, "box_stay_no_return", (100.0, 380.0), (120.0, 0.0));
+    }
 }
