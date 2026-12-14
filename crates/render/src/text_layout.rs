@@ -1660,8 +1660,16 @@ fn apply_tab_stops(
     } else {
         1.0
     };
-    let interval = default_tab_stop.unwrap_or(48.0).clamp(1.0, 2000.0) * px_scale;
+    let interval = default_tab_stop
+        .filter(|v| v.is_finite())
+        .unwrap_or(48.0)
+        .clamp(1.0, 2000.0)
+        * px_scale;
+    if !interval.is_finite() || interval <= 0.0 {
+        return;
+    }
     let g = Arc::make_mut(galley);
+    let halign = g.job.halign;
     for placed_row in &mut g.rows {
         if !placed_row.glyphs.iter().any(|gl| gl.chr == '\t') {
             continue;
@@ -1680,14 +1688,19 @@ fn apply_tab_stops(
                 continue;
             }
             let x = if i == 0 {
-                0.0
+                row.glyphs[0].pos.x.max(0.0)
             } else {
-                row.glyphs[i - 1].pos.x + row.glyphs[i - 1].advance_width
+                (row.glyphs[i - 1].pos.x + row.glyphs[i - 1].advance_width).max(0.0)
             };
+            if !x.is_finite() {
+                break;
+            }
             let (stop_pos, stop_kind) = tab_stops
                 .iter()
-                .map(|s| (s.pos * px_scale, s.kind))
-                .find(|(pos, _)| *pos > x + 0.5)
+                .filter(|s| s.pos.is_finite())
+                .map(|s| (s.pos.clamp(0.0, 10_000.0) * px_scale, s.kind))
+                .filter(|(pos, _)| pos.is_finite() && *pos > x + 0.5)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
                 .unwrap_or_else(|| {
                     let next = ((x / interval).floor() + 1.0) * interval;
                     (next, coursecraft_course::TabStopKind::Left)
@@ -1722,7 +1735,7 @@ fn apply_tab_stops(
             row.glyphs[i].advance_width = (target_x - x).max(0.0);
             if seg_start < seg_end {
                 let shift = target_x - seg_orig_start_x;
-                if shift.abs() > 1e-4 {
+                if shift.is_finite() && shift.abs() > 1e-4 {
                     for glyph in &mut row.glyphs[seg_start..seg_end] {
                         glyph.pos.x += shift;
                         if !glyph.uv_rect.is_nothing() {
@@ -1745,7 +1758,15 @@ fn apply_tab_stops(
             .iter()
             .map(|gl| gl.pos.x + gl.advance_width)
             .fold(0.0f32, f32::max);
-        row.size.x = row.size.x.max(row_w);
+        if !row.glyphs.is_empty() && row_w.is_finite() {
+            row.size.x = row_w;
+        }
+        let new_row_w = row.size.x;
+        placed_row.pos.x = match halign {
+            egui::Align::Min => 0.0,
+            egui::Align::Center => -new_row_w * 0.5,
+            egui::Align::Max => -new_row_w,
+        };
     }
     let mut rect = egui::Rect::ZERO;
     let mut mesh_bounds = egui::Rect::NOTHING;
@@ -2507,6 +2528,7 @@ struct ColumnFlowState<'a> {
 
 impl ColumnFlowState<'_> {
     fn push_paragraph(&mut self, is_first_paragraph: bool) {
+        let pre_space_y = *self.col_y;
         if (*self.col_y > 0.0 || is_first_paragraph) && self.space_before > 0.0 {
             *self.col_y += self.space_before;
         }
@@ -2536,7 +2558,12 @@ impl ColumnFlowState<'_> {
                     );
                     is_first_slice = false;
                 }
-                *self.max_col_y = self.max_col_y.max(*self.col_y);
+                let col_used_y = if row_idx == slice_start_row && row_idx == 0 {
+                    pre_space_y
+                } else {
+                    *self.col_y
+                };
+                *self.max_col_y = self.max_col_y.max(col_used_y);
                 *self.col += 1;
                 *self.col_y = 0.0;
                 slice_start_row = row_idx;
@@ -2570,7 +2597,11 @@ impl ColumnFlowState<'_> {
         let sliced_shadow = self
             .shadow
             .map(|(sg, off)| (slice_galley(sg, row_start, row_end), *off));
-        let slice_chars: usize = self.galley.rows[row_start..row_end]
+        let slice_chars: usize = self
+            .galley
+            .rows
+            .get(row_start..row_end)
+            .unwrap_or_default()
             .iter()
             .map(|r| r.glyphs.len())
             .sum();
@@ -2657,7 +2688,10 @@ impl ColumnFlowState<'_> {
 fn slice_galley(galley: &Arc<egui::Galley>, row_start: usize, row_end: usize) -> Arc<egui::Galley> {
     let mut sliced = Arc::clone(galley);
     let g = Arc::make_mut(&mut sliced);
-    g.rows = g.rows[row_start..row_end].to_vec();
+    let len = g.rows.len();
+    let start = row_start.min(len);
+    let end = row_end.clamp(start, len);
+    g.rows = g.rows[start..end].to_vec();
     let base_y = g.rows.first().map_or(0.0, |r| r.pos.y);
     let mut rect = egui::Rect::ZERO;
     let mut mesh_bounds = egui::Rect::NOTHING;
@@ -2881,6 +2915,8 @@ pub fn underline_primitives(paragraph: &LaidParagraph, origin: Pos2) -> Vec<Unde
     out
 }
 
+const MAX_UNDERLINE_STEPS: usize = 4096;
+
 fn emit_underline_primitives(
     out: &mut Vec<UnderlinePrimitive>,
     left: f32,
@@ -2888,10 +2924,15 @@ fn emit_underline_primitives(
     y: f32,
     spec: UnderlineSpec,
 ) {
-    if !left.is_finite() || !right.is_finite() || !y.is_finite() || right <= left {
+    if !left.is_finite()
+        || !right.is_finite()
+        || !y.is_finite()
+        || !spec.width.is_finite()
+        || right <= left
+    {
         return;
     }
-    let w = spec.width.max(0.5);
+    let w = spec.width.clamp(0.5, 64.0);
     match spec.style {
         coursecraft_course::UnderlineStyle::Single => {
             out.push(UnderlinePrimitive::Segment(
@@ -2936,10 +2977,16 @@ fn emit_underline_primitives(
             let mut x = left;
             let mut up = true;
             points.push(pos2(left, y));
-            while x + half < right {
-                x += half;
+            let mut steps = 0usize;
+            while steps < MAX_UNDERLINE_STEPS {
+                let next_x = x + half;
+                if !next_x.is_finite() || next_x <= x || next_x >= right {
+                    break;
+                }
+                x = next_x;
                 points.push(pos2(x, y + if up { -amp } else { amp }));
                 up = !up;
+                steps += 1;
             }
             points.push(pos2(right, y));
             if points.len() >= 2 {
@@ -2963,15 +3010,21 @@ fn emit_dashed_underline(
 ) {
     let step = (dash + gap).max(0.5);
     let mut x = left;
-    while x < right {
+    let mut steps = 0usize;
+    while x < right && steps < MAX_UNDERLINE_STEPS {
         let end = (x + dash).min(right);
-        if end > x {
+        if end.is_finite() && end > x {
             out.push(UnderlinePrimitive::Segment(
                 [pos2(x, y), pos2(end, y)],
                 stroke,
             ));
         }
-        x += step;
+        let next_x = x + step;
+        if !next_x.is_finite() || next_x <= x {
+            break;
+        }
+        x = next_x;
+        steps += 1;
     }
 }
 

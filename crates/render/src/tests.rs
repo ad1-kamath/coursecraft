@@ -13870,3 +13870,325 @@ fn m91_t4_underline_styles_and_color_emit_distinct_geometry() {
         _ => panic!("expected polyline for wavy"),
     }
 }
+
+#[test]
+fn m91_t4_underline_hostile_origin_and_non_finite_width_stay_bounded_and_finite() {
+    use coursecraft_course::{Align, Autofit, UnderlineStyle, VAlign};
+
+    let ctx = text_layout_context();
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 80.0));
+    let styles = [
+        UnderlineStyle::Dotted,
+        UnderlineStyle::Dashed,
+        UnderlineStyle::Wavy,
+    ];
+
+    let assert_bounded_finite = |prims: &[crate::text_layout::UnderlinePrimitive]| {
+        assert!(prims.len() <= 4098, "too many primitives: {}", prims.len());
+        for prim in prims {
+            match prim {
+                crate::text_layout::UnderlinePrimitive::Segment(pts, stroke) => {
+                    assert!(stroke.width.is_finite());
+                    assert!(pts.iter().all(|p| p.x.is_finite() && p.y.is_finite()));
+                }
+                crate::text_layout::UnderlinePrimitive::Polyline(pts, stroke) => {
+                    assert!(pts.len() <= 4098, "too many wave points: {}", pts.len());
+                    assert!(stroke.width.is_finite());
+                    assert!(pts.iter().all(|p| p.x.is_finite() && p.y.is_finite()));
+                }
+            }
+        }
+    };
+
+    for style in styles {
+        let mut run = m91_t4_plain_run("Hostile underline span", 20.0);
+        run.underline = true;
+        run.underline_style = Some(style);
+        let laid = crate::text_layout::layout_text(
+            &ctx,
+            rect,
+            1.0,
+            &[run],
+            &[],
+            Align::Left,
+            VAlign::Top,
+            Autofit::None,
+        );
+        // Huge origin where `x + step == x` in f32 must still terminate cleanly.
+        let huge_origin_prims =
+            crate::text_layout::underline_primitives(&laid.paragraphs[0], egui::pos2(1e9, 0.0));
+        assert_bounded_finite(&huge_origin_prims);
+
+        // Non-finite widths (NaN, INFINITY, NEG_INFINITY) must produce no non-finite geometry.
+        for bad_width in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut para = laid.paragraphs[0].clone();
+            for (_, _, spec) in &mut para.underlines {
+                spec.width = bad_width;
+            }
+            let bad_prims = crate::text_layout::underline_primitives(&para, para.pos);
+            assert_bounded_finite(&bad_prims);
+            assert!(
+                bad_prims.is_empty(),
+                "expected no primitives for non-finite width {bad_width}"
+            );
+        }
+    }
+}
+
+#[test]
+fn m91_t4_tab_stops_unsorted_hostile_and_right_aligned() {
+    use coursecraft_course::{Align, Autofit, Paragraph, TabStop, TabStopKind, VAlign};
+
+    let ctx = text_layout_context();
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(500.0, 120.0));
+
+    // Unsorted tab stops [300, 100] must hit 100 first, then 300.
+    let unsorted = Paragraph {
+        tab_stops: vec![
+            TabStop {
+                pos: 300.0,
+                kind: TabStopKind::Left,
+            },
+            TabStop {
+                pos: 100.0,
+                kind: TabStopKind::Left,
+            },
+        ],
+        ..Paragraph::default()
+    };
+    let laid_unsorted = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[m91_t4_plain_run("\tFirst\tSecond", 16.0)],
+        &[unsorted],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let row = &laid_unsorted.paragraphs[0].galley.rows[0];
+    let tabs: Vec<usize> = row
+        .glyphs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, g)| (g.chr == '\t').then_some(i))
+        .collect();
+    assert_eq!(tabs.len(), 2);
+    assert!(
+        (row.glyphs[tabs[0] + 1].pos.x - 100.0).abs() < 1.0,
+        "first tab should hit 100.0, got {}",
+        row.glyphs[tabs[0] + 1].pos.x
+    );
+    assert!(
+        (row.glyphs[tabs[1] + 1].pos.x - 300.0).abs() < 1.0,
+        "second tab should hit 300.0, got {}",
+        row.glyphs[tabs[1] + 1].pos.x
+    );
+
+    // Hostile NaN default_tab_stop and INFINITY tab stop must stay finite.
+    let hostile = Paragraph {
+        default_tab_stop: Some(f32::NAN),
+        tab_stops: vec![
+            TabStop {
+                pos: f32::INFINITY,
+                kind: TabStopKind::Left,
+            },
+            TabStop {
+                pos: f32::NAN,
+                kind: TabStopKind::Right,
+            },
+        ],
+        ..Paragraph::default()
+    };
+    let laid_hostile = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[m91_t4_plain_run("\tSafe", 16.0)],
+        &[hostile],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let hostile_galley = &laid_hostile.paragraphs[0].galley;
+    assert!(hostile_galley.rect.min.x.is_finite() && hostile_galley.rect.max.x.is_finite());
+    assert!(
+        hostile_galley.rows[0]
+            .glyphs
+            .iter()
+            .all(|g| g.pos.x.is_finite() && g.advance_width.is_finite())
+    );
+    let safe_x = hostile_galley.rows[0].glyphs[1].pos.x;
+    assert!(
+        (safe_x - 48.0).abs() < 1.0,
+        "expected fallback default stop 48.0, got {safe_x}"
+    );
+
+    // First-line indent should advance past earlier tab stops.
+    let indented = Paragraph {
+        indent: Some(30.0),
+        tab_stops: vec![
+            TabStop {
+                pos: 20.0,
+                kind: TabStopKind::Left,
+            },
+            TabStop {
+                pos: 100.0,
+                kind: TabStopKind::Left,
+            },
+        ],
+        ..Paragraph::default()
+    };
+    let laid_indented = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[m91_t4_plain_run("\tIndented", 16.0)],
+        &[indented],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let indented_x = laid_indented.paragraphs[0].galley.rows[0].glyphs[1].pos.x;
+    assert!(
+        (indented_x - 100.0).abs() < 1.0,
+        "expected tab after 30px first-line indent to jump to 100.0, got {indented_x}"
+    );
+
+    // Align::Right with a tab stop must keep the row right-aligned inside rect.right().
+    let right_para = Paragraph {
+        tab_stops: vec![TabStop {
+            pos: 150.0,
+            kind: TabStopKind::Left,
+        }],
+        ..Paragraph::default()
+    };
+    let laid_right = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[m91_t4_plain_run("A\tB", 16.0)],
+        &[right_para],
+        Align::Right,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let p_right = &laid_right.paragraphs[0];
+    let r_row = &p_right.galley.rows[0];
+    let painted_right = p_right.pos.x + r_row.pos.x + r_row.size.x;
+    assert!(
+        (painted_right - rect.right()).abs() < 1.0,
+        "expected right-aligned tabbed row at rect.right() ({}), got {painted_right}",
+        rect.right()
+    );
+}
+
+#[test]
+fn m91_t4_columns_space_before_no_false_overflow_and_wrapped_link_underline_split() {
+    use coursecraft_course::{Align, Autofit, Link, Paragraph, UnderlineStyle, VAlign};
+
+    let ctx = text_layout_context();
+
+    // Measure 2 lines to pick a box height where paragraph 1 fits cleanly in column 1,
+    // and paragraph 2 (with space_before) breaks cleanly to column 2 without overflowing.
+    let probe_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(200.0, 200.0));
+    let probe = crate::text_layout::layout_text(
+        &ctx,
+        probe_rect,
+        1.0,
+        &[m91_t4_plain_run("Para one line", 18.0)],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let single_line_h = probe.paragraphs[0].galley.size().y;
+    let box_h = single_line_h + 10.0;
+    let rect2 = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(420.0, box_h));
+    let p2_style = Paragraph {
+        space_before: 24.0,
+        ..Paragraph::default()
+    };
+    let laid_space = crate::text_layout::layout_text_with_columns(
+        &ctx,
+        rect2,
+        1.0,
+        &[m91_t4_plain_run("Para one line\nPara two line", 18.0)],
+        &[Paragraph::default(), p2_style],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+        true,
+        2,
+        20.0,
+    );
+    assert_eq!(laid_space.paragraphs.len(), 2);
+    assert!(laid_space.paragraphs[0].pos.x.abs() < 0.5);
+    assert!(
+        (laid_space.paragraphs[1].pos.x - 220.0).abs() < 0.5,
+        "expected para 2 in col 2 (x=220), got {}",
+        laid_space.paragraphs[1].pos.x
+    );
+    assert!(
+        laid_space.fits(rect2),
+        "clean break to col 2 must not falsely overflow: height={} rect_h={}",
+        laid_space.height,
+        rect2.height()
+    );
+
+    // Single wrapped paragraph carrying both an underline and a link split across 2 columns.
+    let mut linked_run = m91_t4_plain_run(
+        "Click this long underlined hyperlink sentence that wraps across several lines into both columns cleanly",
+        16.0,
+    );
+    linked_run.underline = true;
+    linked_run.underline_style = Some(UnderlineStyle::Dashed);
+    linked_run.link = Some(Link::Url {
+        url: "https://example.org".to_owned(),
+    });
+    let wrap_rect =
+        egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(420.0, single_line_h * 2.4));
+    let laid_split = crate::text_layout::layout_text_with_columns(
+        &ctx,
+        wrap_rect,
+        1.0,
+        &[linked_run],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+        true,
+        2,
+        20.0,
+    );
+    assert!(
+        laid_split.paragraphs.len() >= 2,
+        "expected wrapped paragraph split across 2 columns"
+    );
+    let mut ul_col1 = 0usize;
+    let mut ul_col2 = 0usize;
+    for para in &laid_split.paragraphs {
+        for prim in crate::text_layout::underline_primitives(para, para.pos) {
+            let x = match prim {
+                crate::text_layout::UnderlinePrimitive::Segment(pts, _) => pts[0].x,
+                crate::text_layout::UnderlinePrimitive::Polyline(pts, _) => pts[0].x,
+            };
+            if x < 200.0 {
+                ul_col1 += 1;
+            } else if x >= 219.0 {
+                ul_col2 += 1;
+            }
+        }
+    }
+    assert!(
+        ul_col1 > 0 && ul_col2 > 0,
+        "expected underlines in both columns, got col1={ul_col1}, col2={ul_col2}"
+    );
+    let link_col1 = laid_split.links.iter().any(|l| l.rect.min.x < 200.0);
+    let link_col2 = laid_split.links.iter().any(|l| l.rect.min.x >= 219.0);
+    assert!(
+        link_col1 && link_col2,
+        "expected link hit rects in both columns, links={:?}",
+        laid_split.links.iter().map(|l| l.rect).collect::<Vec<_>>()
+    );
+}

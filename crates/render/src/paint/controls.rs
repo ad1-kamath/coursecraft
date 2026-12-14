@@ -849,6 +849,7 @@ pub(super) fn paint_marker(
         .map(|run| ResolvedTextRun {
             color: apply_dim(run.color, dimmed, opacity),
             highlight: run.highlight.map(|c| apply_dim(c, dimmed, opacity)),
+            underline_color: run.underline_color.map(|c| apply_dim(c, dimmed, opacity)),
             ..run.clone()
         })
         .collect();

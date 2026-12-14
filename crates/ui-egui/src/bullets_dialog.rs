@@ -287,6 +287,9 @@ fn sample_run(text: &str, size: f32, color: egui::Color32) -> ResolvedTextRun {
         link: None,
         highlight: None,
         shadow: false,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 
