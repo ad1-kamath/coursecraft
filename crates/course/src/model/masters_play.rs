@@ -94,6 +94,7 @@ fn collect_trigger_refs<'a>(t: &'a Trigger, out: &mut BTreeSet<&'a str>) {
         | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
         | Action::Emphasize { object, .. }
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }
@@ -186,6 +187,7 @@ fn rename_trigger_refs(t: &mut Trigger, map: &BTreeMap<String, String>) {
         | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
         | Action::Emphasize { object, .. }
         | Action::StartTimer { timer: object }
         | Action::PauseTimer { timer: object }

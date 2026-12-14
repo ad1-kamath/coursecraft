@@ -389,6 +389,16 @@ fn check_action(
                 ));
             }
         }
+        Action::MoveToStart {
+            object,
+            duration_ms,
+            ..
+        } => {
+            check_object_ref(cx, slide, object);
+            if *duration_ms > 60_000 {
+                cx.err("move_to_start duration_ms must be 0..=60000");
+            }
+        }
         Action::Emphasize { object, emphasis } => check_emphasize(cx, slide, object, emphasis),
     }
 }

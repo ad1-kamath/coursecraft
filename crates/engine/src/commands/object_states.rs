@@ -998,6 +998,7 @@ impl GoneRefs {
             | Action::ToggleMedia { object }
             | Action::StopMedia { object }
             | Action::MoveOnPath { object, .. }
+            | Action::MoveToStart { object, .. }
             | Action::Emphasize { object, .. } => self.id(object),
             Action::StartTimer { timer }
             | Action::PauseTimer { timer }

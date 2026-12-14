@@ -1176,6 +1176,7 @@ fn action_references_target(action: &Action, target_id: &str) -> bool {
         | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
         | Action::Emphasize { object, .. } => object == target_id,
         Action::StartTimer { timer }
         | Action::PauseTimer { timer }

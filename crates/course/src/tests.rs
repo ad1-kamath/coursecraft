@@ -12234,3 +12234,121 @@ fn m92b_t1_motion_path_restart_defaults_omits_and_rejects_unknown() {
         "unknown restart value must be rejected"
     );
 }
+
+#[test]
+fn m92b_t2_move_to_start_defaults_and_validation() {
+    let raw = serde_json::json!({
+        "action": "move_to_start",
+        "object": "o"
+    });
+    let action: crate::Action = serde_json::from_value(raw).expect("parse move_to_start defaults");
+    assert_eq!(
+        action,
+        crate::Action::MoveToStart {
+            object: "o".into(),
+            duration_ms: 500,
+            easing: crate::Easing::EaseOut,
+        }
+    );
+
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-val",
+        "title": "M92b T2 Validation",
+        "slide_size": { "w": 1280, "h": 720 },
+        "masters": [{
+            "id": "m1",
+            "title": "Master 1",
+            "objects": [
+                { "id": "mo", "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" }, "frame": { "x": 10.0, "y": 10.0, "w": 50.0, "h": 50.0 } }
+            ],
+            "triggers": [
+                { "when": { "event": "timeline_starts" }, "action": { "action": "move_to_start", "object": "mo" } }
+            ]
+        }],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "master": "m1",
+                "objects": [
+                    { "id": "o", "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" }, "frame": { "x": 100.0, "y": 100.0, "w": 50.0, "h": 50.0 } },
+                    { "id": "mo", "kind": { "type": "shape", "shape": "rectangle", "fill": "#0000FF" }, "frame": { "x": 200.0, "y": 100.0, "w": 50.0, "h": 50.0 } }
+                ],
+                "layers": [{
+                    "id": "l1",
+                    "name": "Layer 1",
+                    "objects": [
+                        { "id": "lo", "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" }, "frame": { "x": 100.0, "y": 100.0, "w": 50.0, "h": 50.0 } }
+                    ]
+                }],
+                "triggers": [
+                    { "when": { "event": "timeline_starts" }, "action": { "action": "move_to_start", "object": "o", "duration_ms": 0 } },
+                    { "when": { "event": "timeline_starts" }, "action": { "action": "move_to_start", "object": "lo", "duration_ms": 60000 } }
+                ]
+            }]
+        }]
+    });
+    let course = crate::Course::from_json(&json.to_string()).expect("valid course");
+    assert!(
+        course
+            .validate()
+            .iter()
+            .all(|i| i.severity != crate::Severity::Error),
+        "expected no validation errors: {:?}",
+        course.validate()
+    );
+
+    // Master resolution renames the master object id inside `MoveToStart`.
+    let play = course.for_play();
+    let resolved_master_trigger = play.scenes[0].slides[0]
+        .triggers
+        .iter()
+        .find_map(|t| match &t.action {
+            crate::Action::MoveToStart { object, .. } if object != "o" && object != "lo" => {
+                Some(object.clone())
+            }
+            _ => None,
+        })
+        .expect("resolved master move_to_start trigger");
+    assert_ne!(resolved_master_trigger, "mo");
+    assert!(
+        play.scenes[0].slides[0]
+            .objects
+            .iter()
+            .any(|o| o.id == resolved_master_trigger),
+        "renamed object {resolved_master_trigger:?} should exist on resolved slide"
+    );
+
+    // `duration_ms > 60_000` is rejected.
+    let mut bad_dur = course.clone();
+    bad_dur.scenes[0].slides[0].triggers[0].action = crate::Action::MoveToStart {
+        object: "o".into(),
+        duration_ms: 60_001,
+        easing: crate::Easing::Linear,
+    };
+    assert!(
+        bad_dur
+            .validate()
+            .iter()
+            .any(|i| i.severity == crate::Severity::Error && i.message.contains("60000")),
+        "expected duration_ms > 60000 error"
+    );
+
+    // Missing object is rejected.
+    let mut bad_obj = course;
+    bad_obj.scenes[0].slides[0].triggers[0].action = crate::Action::MoveToStart {
+        object: "missing".into(),
+        duration_ms: 500,
+        easing: crate::Easing::EaseOut,
+    };
+    assert!(
+        bad_obj
+            .validate()
+            .iter()
+            .any(|i| i.severity == crate::Severity::Error && i.message.contains("missing")),
+        "expected missing object error"
+    );
+}

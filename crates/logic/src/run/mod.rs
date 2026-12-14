@@ -1510,6 +1510,11 @@ impl<'c> Player<'c> {
             Action::ToggleMedia { object } => self.toggle_media(object, out),
             Action::StopMedia { object } => self.stop_media(object, out),
             Action::MoveOnPath { object, path } => self.move_on_path(object, path, out),
+            Action::MoveToStart {
+                object,
+                duration_ms,
+                easing,
+            } => self.move_to_start(object, *duration_ms, *easing, q, out),
             Action::Emphasize { object, emphasis } => self.emphasize(object, emphasis, out),
             Action::PauseTimeline { timeline } | Action::ResumeTimeline { timeline } => {
                 let paused = matches!(a, Action::PauseTimeline { .. });
@@ -2414,6 +2419,55 @@ impl<'c> Player<'c> {
         self.start_path(obj, path, 0);
     }
 
+    fn move_to_start(
+        &mut self,
+        object_id: &str,
+        duration_ms: u32,
+        easing: coursecraft_course::Easing,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(slide) = self.slide() else { return };
+        let Some((obj, _)) = slide.object(object_id) else {
+            warn(out, format!("object {object_id:?} is not on this slide"));
+            return;
+        };
+        let obj_id = obj.id.clone();
+        // Graded drop items store their drop offset in `object_offsets`; leave them alone
+        // unless a motion path on this slide visit moved the object.
+        if self.st.drops.contains_key(&obj_id)
+            && !self.st.running_paths.contains_key(&obj_id)
+            && !self.st.running_returns.contains_key(&obj_id)
+            && !self.st.path_homes.contains_key(&obj_id)
+            && !self.st.object_rotations.contains_key(&obj_id)
+        {
+            return;
+        }
+        let current = self.motion_pose(obj);
+        self.st.finished_paths.remove(&obj_id);
+        self.st.running_paths.remove(&obj_id);
+        self.st.running_returns.remove(&obj_id);
+        let dur = duration_ms.min(60_000);
+        if dur == 0 || (current.offset == (0.0, 0.0) && current.rotation_deg == 0.0) {
+            self.st.object_offsets.remove(&obj_id);
+            self.st.object_rotations.remove(&obj_id);
+            self.st.path_homes.remove(&obj_id);
+            self.check_intersections(q);
+        } else {
+            self.st.object_rotations.remove(&obj_id);
+            self.st.running_returns.insert(
+                obj_id,
+                crate::RunningReturn {
+                    elapsed_ms: 0,
+                    duration_ms: dur,
+                    easing,
+                    from: current.offset,
+                    from_rotation: crate::animation::wrap_deg_shortest(current.rotation_deg),
+                },
+            );
+        }
+    }
+
     /// Start `path` on `obj` according to `path.restart`, `elapsed_ms` in. Returns `false`
     /// when `stay` ignores a start because the path already finished.
     fn start_path(
@@ -2433,6 +2487,7 @@ impl<'c> Player<'c> {
             return false;
         }
         let current = self.motion_pose(obj);
+        self.st.running_returns.remove(&obj.id);
         let start_pose = match path.restart {
             coursecraft_course::MotionPathRestart::Continue => current,
             coursecraft_course::MotionPathRestart::Stay
@@ -3906,6 +3961,7 @@ impl<'c> Player<'c> {
         self.note_timeline_completed();
         self.advance_timers(slide, base_before, base_after, &layer_deltas, q, out);
         self.advance_running_paths(dt, q);
+        self.advance_running_returns(dt, q);
         if self.start_timeline_paths(slide, (base_before, base_after), &layer_deltas) {
             // A path that started this tick and already ran its course completes now.
             self.advance_running_paths(0, q);
@@ -4116,6 +4172,47 @@ impl<'c> Player<'c> {
             );
         }
         self.check_intersections(q);
+    }
+
+    fn advance_running_returns(&mut self, dt: u32, q: &mut Queue) {
+        if self.st.running_returns.is_empty() {
+            return;
+        }
+        let Some(slide) = self.slide() else { return };
+        let base_paused = self.base_timeline_is_paused();
+
+        let mut any_moved = false;
+        let mut completed = Vec::new();
+        for (obj_id, ret) in &mut self.st.running_returns {
+            let Some((_, layer_id)) = slide.object(obj_id) else {
+                continue;
+            };
+            let is_paused = match layer_id {
+                None => base_paused,
+                Some(lid) => {
+                    !self.st.visible_layers.iter().any(|vl| vl == lid)
+                        || self.st.layer_clocks.get(lid).is_none_or(|c| c.paused)
+                }
+            };
+            if is_paused {
+                continue;
+            }
+            any_moved = true;
+            ret.elapsed_ms = ret.elapsed_ms.saturating_add(dt);
+            if ret.elapsed_ms >= ret.duration_ms {
+                completed.push(obj_id.clone());
+            }
+        }
+
+        for obj_id in completed {
+            self.st.running_returns.remove(&obj_id);
+            self.st.object_offsets.remove(&obj_id);
+            self.st.object_rotations.remove(&obj_id);
+            self.st.path_homes.remove(&obj_id);
+        }
+        if any_moved {
+            self.check_intersections(q);
+        }
     }
 
     fn stop_media_whose_window_ended(

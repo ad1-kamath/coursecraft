@@ -265,6 +265,7 @@ fn action_refs_only_copied(action: &Action, copied: &BTreeSet<String>) -> bool {
         | Action::PauseTimer { timer: object }
         | Action::ResetTimer { timer: object }
         | Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
         | Action::Emphasize { object, .. } => copied.contains(object),
         Action::JumpToSlide { .. }
         | Action::ShowLayer { .. }

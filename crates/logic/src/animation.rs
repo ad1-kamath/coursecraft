@@ -355,6 +355,36 @@ fn wrap_deg(deg: f32) -> f32 {
     if r > 180.0 { r - 360.0 } else { r }
 }
 
+/// `deg` folded into `(-180, 180]`, mapping non-finite values to `0.0`.
+#[must_use]
+pub(crate) fn wrap_deg_shortest(deg: f32) -> f32 {
+    if deg.is_finite() { wrap_deg(deg) } else { 0.0 }
+}
+
+/// Sample a `move_to_start` glide back to rest `(0, 0)` and rotation `0.0` at `elapsed_ms`.
+#[must_use]
+pub fn sample_return_pose(
+    from: (f32, f32),
+    from_rotation: f32,
+    elapsed_ms: u32,
+    duration_ms: u32,
+    easing: Easing,
+) -> PathPose {
+    if duration_ms == 0 || elapsed_ms >= duration_ms {
+        return PathPose {
+            offset: (0.0, 0.0),
+            rotation_deg: 0.0,
+        };
+    }
+    let fin = |v: f32| if v.is_finite() { v } else { 0.0 };
+    let t = (elapsed_ms as f32 / duration_ms as f32).clamp(0.0, 1.0);
+    let rem = 1.0 - ease(easing, t);
+    PathPose {
+        offset: (fin(from.0) * rem, fin(from.1) * rem),
+        rotation_deg: wrap_deg(fin(from_rotation)) * rem,
+    }
+}
+
 /// Where the travel stands at `elapsed_ms`, as a fraction of the path walked in the direction of
 /// travel (0 at its start, 1 at its end; overshoot and elastic run past either end).
 fn travel_fraction(path: &MotionPath, elapsed_ms: u32) -> f32 {

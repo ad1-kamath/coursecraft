@@ -534,3 +534,540 @@ fn m92b_t1_timeline_start_and_timeline_path_pose_follow_restart_rule() {
     assert!(near(offset(&player, "lo"), (100.0, 0.0), 0.01));
     assert_eq!(player.variable("done"), Some(&Value::Number(1.0)));
 }
+
+#[test]
+fn m92b_t2_hover_start_stay_and_hover_end_move_to_start_never_drifts() {
+    let p = path(
+        "p",
+        vec![pt(0.0, 0.0), pt(100.0, 40.0)],
+        MotionPathRestart::Stay,
+    );
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-hover",
+        "title": "Hover",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 60000,
+                "objects": [{
+                    "id": "o",
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                    "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 100.0 },
+                    "motion_paths": [p]
+                }],
+                "triggers": [
+                    { "when": { "event": "hover_start", "object": "o" }, "action": { "action": "move_on_path", "object": "o", "path": "p" } },
+                    { "when": { "event": "hover_end", "object": "o" }, "action": { "action": "move_to_start", "object": "o", "duration_ms": 400, "easing": "linear" } }
+                ]
+            }]
+        }]
+    });
+    let c = Course::from_json(&json.to_string()).expect("valid course");
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+
+    // Full hover cycles.
+    for _ in 0..5 {
+        player.handle(&Input::HoverStart { object: "o".into() });
+        player.handle(&Input::Tick { ms: 1000 });
+        assert!(near(offset(&player, "o"), (100.0, 40.0), 0.01));
+        player.handle(&Input::HoverEnd { object: "o".into() });
+        player.handle(&Input::Tick { ms: 400 });
+        assert!(near(offset(&player, "o"), (0.0, 0.0), 0.01));
+    }
+
+    // Fast mid-trip hovers interrupting both forward and return glides.
+    for _ in 0..10 {
+        player.handle(&Input::HoverStart { object: "o".into() });
+        player.handle(&Input::Tick { ms: 250 });
+        player.handle(&Input::HoverEnd { object: "o".into() });
+        player.handle(&Input::Tick { ms: 120 });
+    }
+    // Finish with a full hover and return: still lands at exact path end and exact (0, 0).
+    player.handle(&Input::HoverStart { object: "o".into() });
+    player.handle(&Input::Tick { ms: 1000 });
+    assert!(near(offset(&player, "o"), (100.0, 40.0), 0.01));
+    player.handle(&Input::HoverEnd { object: "o".into() });
+    player.handle(&Input::Tick { ms: 400 });
+    assert!(near(offset(&player, "o"), (0.0, 0.0), 0.01));
+}
+
+#[test]
+fn m92b_t2_move_to_start_mid_trip_glides_offset_and_orient_rotation_to_zero() {
+    let mut p = path(
+        "p",
+        vec![pt(0.0, 0.0), pt(100.0, 0.0), pt(100.0, 100.0)],
+        MotionPathRestart::Stay,
+    );
+    p.orient = true;
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-orient",
+        "title": "Orient return",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 60000,
+                "objects": [
+                    {
+                        "id": "o",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 100.0 },
+                        "motion_paths": [p]
+                    },
+                    { "id": "go", "kind": { "type": "button", "label": "Go" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 40 } },
+                    { "id": "ret", "kind": { "type": "button", "label": "Ret" }, "frame": { "x": 10, "y": 60, "w": 100, "h": 40 } }
+                ],
+                "triggers": [
+                    { "when": { "event": "click", "object": "go" }, "action": { "action": "move_on_path", "object": "o", "path": "p" } },
+                    { "when": { "event": "click", "object": "ret" }, "action": { "action": "move_to_start", "object": "o", "duration_ms": 500, "easing": "linear" } }
+                ]
+            }]
+        }]
+    });
+    let c = Course::from_json(&json.to_string()).expect("valid course");
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::Click {
+        object: "go".into(),
+    });
+    // 750ms along a 2-leg 1000ms path: halfway down second leg (100, 50), rotated +90 deg.
+    player.handle(&Input::Tick { ms: 750 });
+    let mid = player.sample_object("o").expect("sample");
+    assert!(near(mid.offset, (100.0, 50.0), 0.1));
+    assert!((mid.rotation_deg - 90.0).abs() <= 0.5);
+
+    player.handle(&Input::Click {
+        object: "ret".into(),
+    });
+    assert!(player.state().running_paths.is_empty());
+    assert!(player.state().running_returns.contains_key("o"));
+
+    player.handle(&Input::Tick { ms: 250 });
+    let half = player.sample_object("o").expect("sample half return");
+    assert!(near(half.offset, (50.0, 25.0), 0.1));
+    assert!((half.rotation_deg - 45.0).abs() <= 0.5);
+
+    player.handle(&Input::Tick { ms: 250 });
+    let end = player.sample_object("o").expect("sample end return");
+    assert!(near(end.offset, (0.0, 0.0), 0.01));
+    assert!(end.rotation_deg.abs() <= 0.01);
+    assert!(player.state().running_returns.is_empty());
+    assert!(player.state().object_offsets.is_empty());
+    assert!(player.state().object_rotations.is_empty());
+    assert!(player.state().path_homes.is_empty());
+}
+
+#[test]
+fn m92b_t2_zero_duration_jumps_immediately_and_allows_stay_rerun() {
+    let p = path(
+        "p",
+        vec![pt(0.0, 0.0), pt(80.0, 0.0)],
+        MotionPathRestart::Stay,
+    );
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-zero",
+        "title": "Zero duration",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 60000,
+                "objects": [
+                    {
+                        "id": "o",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 100.0 },
+                        "motion_paths": [p]
+                    },
+                    { "id": "go", "kind": { "type": "button", "label": "Go" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 40 } },
+                    { "id": "ret", "kind": { "type": "button", "label": "Ret" }, "frame": { "x": 10, "y": 60, "w": 100, "h": 40 } }
+                ],
+                "triggers": [
+                    { "when": { "event": "click", "object": "go" }, "action": { "action": "move_on_path", "object": "o", "path": "p" } },
+                    { "when": { "event": "click", "object": "ret" }, "action": { "action": "move_to_start", "object": "o", "duration_ms": 0 } }
+                ]
+            }]
+        }]
+    });
+    let c = Course::from_json(&json.to_string()).expect("valid course");
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+
+    player.handle(&Input::Click {
+        object: "go".into(),
+    });
+    player.handle(&Input::Tick { ms: 1000 });
+    assert!(near(offset(&player, "o"), (80.0, 0.0), 0.01));
+    assert!(player.state().finished_paths.contains_key("o"));
+
+    // Stay ignores another start before move_to_start.
+    player.handle(&Input::Click {
+        object: "go".into(),
+    });
+    assert!(player.state().running_paths.is_empty());
+
+    // Zero-duration move_to_start jumps immediately and clears finished_paths.
+    player.handle(&Input::Click {
+        object: "ret".into(),
+    });
+    assert!(near(offset(&player, "o"), (0.0, 0.0), 0.01));
+    assert!(player.state().running_returns.is_empty());
+    assert!(!player.state().finished_paths.contains_key("o"));
+
+    // Now the stay path can run again.
+    player.handle(&Input::Click {
+        object: "go".into(),
+    });
+    assert!(player.state().running_paths.contains_key("o"));
+    player.handle(&Input::Tick { ms: 1000 });
+    assert!(near(offset(&player, "o"), (80.0, 0.0), 0.01));
+}
+
+#[test]
+fn m92b_t2_fires_no_animation_completes_event() {
+    let p = path(
+        "p",
+        vec![pt(0.0, 0.0), pt(80.0, 0.0)],
+        MotionPathRestart::Stay,
+    );
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-no-event",
+        "title": "No event",
+        "slide_size": { "w": 1280, "h": 720 },
+        "variables": [{ "name": "fired", "value": 0.0 }],
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 60000,
+                "objects": [
+                    {
+                        "id": "o",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 100.0 },
+                        "motion_paths": [p]
+                    },
+                    { "id": "go", "kind": { "type": "button", "label": "Go" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 40 } },
+                    { "id": "ret", "kind": { "type": "button", "label": "Ret" }, "frame": { "x": 10, "y": 60, "w": 100, "h": 40 } }
+                ],
+                "triggers": [
+                    { "when": { "event": "click", "object": "go" }, "action": { "action": "move_on_path", "object": "o", "path": "p" } },
+                    { "when": { "event": "click", "object": "ret" }, "action": { "action": "move_to_start", "object": "o", "duration_ms": 200 } },
+                    {
+                        "when": { "event": "animation_completes", "object": "o" },
+                        "action": { "action": "set_variable", "variable": "fired", "op": "add", "value": 1.0 }
+                    }
+                ]
+            }]
+        }]
+    });
+    let c = Course::from_json(&json.to_string()).expect("valid course");
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::Click {
+        object: "go".into(),
+    });
+    player.handle(&Input::Tick { ms: 1000 });
+    assert_eq!(
+        player.variable("fired"),
+        Some(&Value::Number(0.0)),
+        "path: None only matches entrance animations, not motion paths"
+    );
+
+    player.handle(&Input::Click {
+        object: "ret".into(),
+    });
+    player.handle(&Input::Tick { ms: 200 });
+    assert!(near(offset(&player, "o"), (0.0, 0.0), 0.01));
+    assert_eq!(
+        player.variable("fired"),
+        Some(&Value::Number(0.0)),
+        "move_to_start must not fire animation_completes"
+    );
+}
+
+#[test]
+fn m92b_t2_drag_offsets_preserved_unless_moved_by_path() {
+    // 1. Freeform draggable keeps `object_positions`, only motion offset returns.
+    let p = path(
+        "p",
+        vec![pt(0.0, 0.0), pt(100.0, 0.0)],
+        MotionPathRestart::Stay,
+    );
+    let freeform_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-freeform",
+        "title": "Freeform drag",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 60000,
+                "objects": [
+                    {
+                        "id": "d",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": 100.0, "y": 100.0, "w": 100.0, "h": 100.0 },
+                        "drag": { "targets": ["t"], "snap": false, "return_on_miss": false },
+                        "motion_paths": [p.clone()]
+                    },
+                    {
+                        "id": "t",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#0000FF" },
+                        "frame": { "x": 400.0, "y": 100.0, "w": 100.0, "h": 100.0 }
+                    },
+                    { "id": "go", "kind": { "type": "button", "label": "Go" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 40 } },
+                    { "id": "ret", "kind": { "type": "button", "label": "Ret" }, "frame": { "x": 10, "y": 60, "w": 100, "h": 40 } }
+                ],
+                "triggers": [
+                    { "when": { "event": "click", "object": "go" }, "action": { "action": "move_on_path", "object": "d", "path": "p" } },
+                    { "when": { "event": "click", "object": "ret" }, "action": { "action": "move_to_start", "object": "d", "duration_ms": 0 } }
+                ]
+            }]
+        }]
+    });
+    let fc = Course::from_json(&freeform_json.to_string()).expect("valid freeform");
+    let mut fp = Player::new(&fc).expect("player");
+    fp.handle(&Input::Start);
+    fp.handle(&Input::ObjectDropped {
+        object: "d".into(),
+        x: 420.0,
+        y: 120.0,
+    });
+    let drag_pos = fp
+        .state()
+        .object_positions
+        .get("d")
+        .copied()
+        .expect("drag_pos");
+    fp.handle(&Input::Click {
+        object: "go".into(),
+    });
+    fp.handle(&Input::Tick { ms: 1000 });
+    assert!(near(
+        offset(&fp, "d"),
+        (drag_pos.0 + 100.0, drag_pos.1),
+        0.01
+    ));
+    fp.handle(&Input::Click {
+        object: "ret".into(),
+    });
+    assert!(near(offset(&fp, "d"), drag_pos, 0.01));
+    assert!(!fp.state().object_offsets.contains_key("d"));
+    assert_eq!(
+        fp.state().object_positions.get("d").copied(),
+        Some(drag_pos)
+    );
+
+    // 2. Graded drag-and-drop: drop-only item keeps its dropped `object_offsets`, whereas
+    //    a graded drop item moved by a path returns to (0, 0) while keeping `drops`.
+    let graded_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-graded",
+        "title": "Graded drag",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 60000,
+                "objects": [
+                    {
+                        "id": "card1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                        "frame": { "x": 100.0, "y": 100.0, "w": 80.0, "h": 80.0 }
+                    },
+                    {
+                        "id": "card2",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" },
+                        "frame": { "x": 100.0, "y": 220.0, "w": 80.0, "h": 80.0 },
+                        "motion_paths": [p]
+                    },
+                    {
+                        "id": "box",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#0000FF" },
+                        "frame": { "x": 500.0, "y": 100.0, "w": 120.0, "h": 120.0 }
+                    },
+                    { "id": "go2", "kind": { "type": "button", "label": "Go2" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 40 } },
+                    { "id": "ret1", "kind": { "type": "button", "label": "Ret1" }, "frame": { "x": 10, "y": 60, "w": 100, "h": 40 } },
+                    { "id": "ret2", "kind": { "type": "button", "label": "Ret2" }, "frame": { "x": 10, "y": 110, "w": 100, "h": 40 } }
+                ],
+                "question": {
+                    "kind": "drag_drop",
+                    "prompt": "Match",
+                    "choices": [],
+                    "drag_items": [
+                        { "item": "card1", "target": "box" },
+                        { "item": "card2", "target": "box" }
+                    ],
+                    "drop_targets": ["box"],
+                    "one_per_target": false
+                },
+                "triggers": [
+                    { "when": { "event": "click", "object": "go2" }, "action": { "action": "move_on_path", "object": "card2", "path": "p" } },
+                    { "when": { "event": "click", "object": "ret1" }, "action": { "action": "move_to_start", "object": "card1", "duration_ms": 0 } },
+                    { "when": { "event": "click", "object": "ret2" }, "action": { "action": "move_to_start", "object": "card2", "duration_ms": 0 } }
+                ]
+            }]
+        }]
+    });
+    let gc = Course::from_json(&graded_json.to_string()).expect("valid graded");
+    let mut gp = Player::new(&gc).expect("player");
+    gp.handle(&Input::Start);
+    gp.handle(&Input::DragDropped {
+        item: "card1".into(),
+        target: Some("box".into()),
+        x: 510.0,
+        y: 110.0,
+    });
+    gp.handle(&Input::DragDropped {
+        item: "card2".into(),
+        target: Some("box".into()),
+        x: 510.0,
+        y: 110.0,
+    });
+    let card1_drop_offset = offset(&gp, "card1");
+    assert_ne!(card1_drop_offset, (0.0, 0.0));
+
+    // card1 was never moved by a path: move_to_start leaves its dropped offset and drop intact.
+    gp.handle(&Input::Click {
+        object: "ret1".into(),
+    });
+    assert!(near(offset(&gp, "card1"), card1_drop_offset, 0.01));
+    assert_eq!(
+        gp.state().drops.get("card1").map(String::as_str),
+        Some("box")
+    );
+
+    // card2 was moved by a path: move_to_start returns its motion offset to (0, 0) while keeping drops.
+    gp.handle(&Input::Click {
+        object: "go2".into(),
+    });
+    gp.handle(&Input::Tick { ms: 1000 });
+    gp.handle(&Input::Click {
+        object: "ret2".into(),
+    });
+    assert!(near(offset(&gp, "card2"), (0.0, 0.0), 0.01));
+    assert_eq!(
+        gp.state().drops.get("card2").map(String::as_str),
+        Some("box")
+    );
+}
+
+#[test]
+fn m92b_t2_next_wake_ms_and_pause_and_lightbox_and_suspend_for_return() {
+    let p = path(
+        "p",
+        vec![pt(0.0, 0.0), pt(100.0, 0.0)],
+        MotionPathRestart::Stay,
+    );
+    let json = serde_json::json!({
+        "schema_version": 1,
+        "id": "m92b-t2-wake",
+        "title": "Wake Pause Lightbox Suspend",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "duration_ms": 60000,
+                    "objects": [
+                        {
+                            "id": "o",
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                            "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 100.0 },
+                            "motion_paths": [p]
+                        },
+                        { "id": "go", "kind": { "type": "button", "label": "Go" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 40 } },
+                        { "id": "ret", "kind": { "type": "button", "label": "Ret" }, "frame": { "x": 10, "y": 60, "w": 100, "h": 40 } },
+                        { "id": "pause", "kind": { "type": "button", "label": "Pause" }, "frame": { "x": 10, "y": 110, "w": 100, "h": 40 } },
+                        { "id": "resume", "kind": { "type": "button", "label": "Resume" }, "frame": { "x": 10, "y": 160, "w": 100, "h": 40 } },
+                        { "id": "lb", "kind": { "type": "button", "label": "Box" }, "frame": { "x": 10, "y": 210, "w": 100, "h": 40 } }
+                    ],
+                    "triggers": [
+                        { "when": { "event": "click", "object": "go" }, "action": { "action": "move_on_path", "object": "o", "path": "p" } },
+                        { "when": { "event": "click", "object": "ret" }, "action": { "action": "move_to_start", "object": "o", "duration_ms": 400, "easing": "linear" } },
+                        { "when": { "event": "click", "object": "pause" }, "action": { "action": "pause_timeline" } },
+                        { "when": { "event": "click", "object": "resume" }, "action": { "action": "resume_timeline" } },
+                        { "when": { "event": "click", "object": "lb" }, "action": { "action": "lightbox_slide", "slide": "s-box" } }
+                    ]
+                },
+                { "id": "s-box", "title": "Box" }
+            ]
+        }]
+    });
+    let c = Course::from_json(&json.to_string()).expect("valid course");
+    let mut player = Player::new(&c).expect("player");
+    player.handle(&Input::Start);
+    player.handle(&Input::Click {
+        object: "go".into(),
+    });
+    player.handle(&Input::Tick { ms: 1000 });
+    assert!(near(offset(&player, "o"), (100.0, 0.0), 0.01));
+
+    // Start return glide: next_wake_ms requests immediate frames (`Some(0)`).
+    player.handle(&Input::Click {
+        object: "ret".into(),
+    });
+    assert_eq!(player.next_wake_ms(), Some(0));
+
+    // Pause timeline: return glide holds and next_wake_ms stops requesting immediate frames.
+    player.handle(&Input::Click {
+        object: "pause".into(),
+    });
+    player.handle(&Input::Tick { ms: 200 });
+    assert!(near(offset(&player, "o"), (100.0, 0.0), 0.01));
+    assert_ne!(player.next_wake_ms(), Some(0));
+
+    // Resume and advance halfway.
+    player.handle(&Input::Click {
+        object: "resume".into(),
+    });
+    assert_eq!(player.next_wake_ms(), Some(0));
+    player.handle(&Input::Tick { ms: 200 });
+    assert!(near(offset(&player, "o"), (50.0, 0.0), 0.01));
+
+    // Suspend data never stores running_returns.
+    let encoded = encode_suspend(&c, player.state());
+    let decoded = decode_suspend(&c, &encoded).expect("decode suspend");
+    assert!(decoded.running_returns.is_empty());
+
+    // Lightbox round trip saves and restores running_returns.
+    player.handle(&Input::Click {
+        object: "lb".into(),
+    });
+    assert!(player.state().running_returns.is_empty());
+    player.handle(&Input::CloseLightbox);
+    assert!(player.state().running_returns.contains_key("o"));
+    assert!(near(offset(&player, "o"), (50.0, 0.0), 0.01));
+
+    // Finish return glide.
+    player.handle(&Input::Tick { ms: 200 });
+    assert!(near(offset(&player, "o"), (0.0, 0.0), 0.01));
+    assert!(player.state().running_returns.is_empty());
+}

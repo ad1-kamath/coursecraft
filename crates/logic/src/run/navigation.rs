@@ -179,6 +179,7 @@ impl<'c> Player<'c> {
         );
         self.st.visited.insert(slide.id.clone());
         self.st.running_paths.clear();
+        self.st.running_returns.clear();
         self.st.running_emphasis.clear();
         self.st.object_offsets.clear();
         self.st.object_rotations.clear();
@@ -357,6 +358,7 @@ impl<'c> Player<'c> {
                 base_media_clocks: self.st.media_clocks.clone(),
                 base_media_pending_seek: self.st.media_pending_seek.clone(),
                 base_running_paths: self.st.running_paths.clone(),
+                base_running_returns: self.st.running_returns.clone(),
                 base_object_offsets: self.st.object_offsets.clone(),
                 base_object_rotations: self.st.object_rotations.clone(),
                 base_path_homes: self.st.path_homes.clone(),
@@ -490,6 +492,7 @@ impl<'c> Player<'c> {
         self.st.timers.clear();
         self.seed_timers(slide);
         self.st.running_paths.clear();
+        self.st.running_returns.clear();
         self.st.running_emphasis.clear();
         self.st.object_offsets.clear();
         self.st.object_rotations.clear();
@@ -567,6 +570,7 @@ impl<'c> Player<'c> {
         self.st.media_clocks = lb.base_media_clocks;
         self.st.media_pending_seek = lb.base_media_pending_seek;
         self.st.running_paths = lb.base_running_paths;
+        self.st.running_returns = lb.base_running_returns;
         self.st.running_emphasis.clear();
         self.st.object_offsets = lb.base_object_offsets;
         self.st.object_rotations = lb.base_object_rotations;

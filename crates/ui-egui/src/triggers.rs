@@ -402,6 +402,10 @@ pub fn describe_action(action: &Action, slide: &Slide) -> String {
         Action::MoveOnPath { object, path } => {
             format!("Move {} along {path}", object_name(slide, object))
         }
+        Action::MoveToStart { object, .. } => craft_i18n::fmt(
+            tl!("Move {object} back to start"),
+            &[("object", &object_name(slide, object))],
+        ),
         Action::Emphasize { object, emphasis } => {
             let effect = coursecraft_course::emphasis_def(&emphasis.effect.id)
                 .map_or(emphasis.effect.id.as_str(), |d| d.label);
@@ -688,6 +692,7 @@ fn row_highlight(trigger: &Trigger, target: &str) -> Option<RowHighlight> {
         | Action::ToggleMedia { object }
         | Action::StopMedia { object }
         | Action::MoveOnPath { object, .. }
+        | Action::MoveToStart { object, .. }
         | Action::Emphasize { object, .. } => object == target,
         Action::StartTimer { timer }
         | Action::PauseTimer { timer }
@@ -1451,6 +1456,7 @@ impl TriggerFormState {
                 s.move_path_object = object.clone();
                 s.move_path_id = path.clone();
             }
+            Action::MoveToStart { .. } => {}
             Action::Emphasize { object, emphasis } => {
                 s.action_tag = ActionTag::Emphasize;
                 s.emph_object = object.clone();

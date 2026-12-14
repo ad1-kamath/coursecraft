@@ -155,6 +155,16 @@ pub enum Action {
         object: String,
         path: String,
     },
+    /// Glide `object` back to its resting place before any motion path on this slide
+    /// visit moved it (`duration_ms == 0` jumps immediately), stopping any running path
+    /// and clearing finished marks so `stay` paths on it can run again.
+    MoveToStart {
+        object: String,
+        #[serde(default = "super::objects::d500")]
+        duration_ms: u32,
+        #[serde(default)]
+        easing: super::objects::Easing,
+    },
     /// Play an emphasis effect on an object now, from rest, on the object's
     /// timeline clock. `emphasis.start_ms` is ignored.
     Emphasize {

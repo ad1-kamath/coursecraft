@@ -31,8 +31,8 @@ pub mod trace;
 pub use animation::{
     AnimationPhase, ClipFrac, ConvexPoly, MAX_MASK_POLYS, MAX_POLY_POINTS, Mask, ObjectSample,
     PathPose, SlideLook, Tint, TransitionSample, ease, resting_pose, sample_animation,
-    sample_motion_path, sample_motion_pose, sample_transition, timeline_path_from,
-    timeline_path_pose,
+    sample_motion_path, sample_motion_pose, sample_return_pose, sample_transition,
+    timeline_path_from, timeline_path_pose,
 };
 pub use builtins::TimeSpent;
 pub use run::parse_numeric_entry;
@@ -877,6 +877,17 @@ pub struct RunningPath {
     pub from_rotation: f32,
 }
 
+/// A `move_to_start` glide returning an object to its resting pose `(0, 0)` and rotation `0`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunningReturn {
+    pub elapsed_ms: u32,
+    pub duration_ms: u32,
+    pub easing: coursecraft_course::Easing,
+    pub from: (f32, f32),
+    #[serde(default)]
+    pub from_rotation: f32,
+}
+
 /// An emphasis started by an `emphasize` action, playing on its object's clock.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunningEmphasis {
@@ -923,6 +934,8 @@ pub struct Lightbox {
     pub base_media_pending_seek: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_running_paths: BTreeMap<String, RunningPath>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_running_returns: BTreeMap<String, RunningReturn>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_object_offsets: BTreeMap<String, (f32, f32)>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1120,6 +1133,9 @@ pub struct PlayerState {
     /// Runtime-only: active motion paths.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub running_paths: BTreeMap<String, RunningPath>,
+    /// Runtime-only: active `move_to_start` glides. Never in suspend data.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub running_returns: BTreeMap<String, RunningReturn>,
     /// Runtime-only: emphasis effects started by `emphasize` actions, by object.
     /// Cleared on slide entry and when a lightbox opens or closes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1717,6 +1733,7 @@ impl<'c> Player<'c> {
             .st
             .running_paths
             .keys()
+            .chain(self.st.running_returns.keys())
             .chain(self.st.running_emphasis.keys())
         {
             let Some((_, layer_id)) = slide.object(obj_id) else {
@@ -2673,6 +2690,15 @@ impl<'c> Player<'c> {
                 running.from,
                 running.from_rotation,
                 obj.frame,
+            );
+        }
+        if let Some(ret) = self.st.running_returns.get(&obj.id) {
+            return sample_return_pose(
+                ret.from,
+                ret.from_rotation,
+                ret.elapsed_ms,
+                ret.duration_ms,
+                ret.easing,
             );
         }
         PathPose {
