@@ -897,13 +897,9 @@ number; and the everyday editor controls left over from M38 (trigger dialog, Ins
 Question dialog, Publish and Player Properties dialogs, tooltips, status bar, right-click menus,
 collapsing panels, Quick Access customize). Media imports stay at 512 MiB per file. Released in 0.12.0 with M90b (tester feedback from Prism and yudark: masters and layouts update their slides, placeholder prompts, caption button order and box) and M90c (feedback from Aurelie: live drag values, status bar Preview buttons, Slide size dialog). Reports: `docs/testing/m90-report.md`, `m90b-report.md`, `m90c-report.md`.
 
-## M91 Common gaps (planned, 2026-12-14)
+## M91 Common gaps ✅ (done, pending release)
 
-Plan: `docs/testing/m91-plan.md`, built by the Neon kit on branch `m91`. Five tasks: a Hotspot
-object anyone can draw and give triggers to; audio fades and loop with an Audio section; the
-remaining settings panels (Media, Table, Accessibility, Slide Properties, Theme, Course and Player,
-and the Triggers, Variables and Question launchers); text caps, underline styles, tab stops and
-columns; and a Variables table that fits a narrow panel.
+Plan: `docs/testing/m91-plan.md`; report: `docs/testing/m91-report.md` (task reports `m91-t1-report.md`–`m91-t5-report.md`). Built by the Neon kit on branch `m91` (14 steps, all gates and perf green; pending owner verification and release). Five tasks: a Hotspot object anyone can draw (rectangle, oval, freeform) and give triggers to with real-shape hit-testing and keyboard/DOM-mirror access; audio and video fades plus audio loop across preview, desktop and web players; the remaining settings panels (Media, Table, Accessibility with WCAG AA contrast check, Slide Properties, Theme, Course and Player, Shape Style for buttons and pictures, and the Triggers, Variables, States and Question launchers); display-only text caps, 6 underline styles with colour, tab stops with inline Tab key, 1–3 columns and PowerPoint import; and a Variables table that fits narrow panels with a `"⋯"` overflow menu.
 
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
