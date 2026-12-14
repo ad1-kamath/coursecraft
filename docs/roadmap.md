@@ -901,6 +901,10 @@ collapsing panels, Quick Access customize). Media imports stay at 512 MiB per fi
 
 Plan: `docs/testing/m91-plan.md`; report: `docs/testing/m91-report.md` (task reports `m91-t1-report.md`–`m91-t5-report.md`). Built by the Neon kit on branch `m91` (14 steps, all gates and perf green; pending owner verification and release). Five tasks: a Hotspot object anyone can draw (rectangle, oval, freeform) and give triggers to with real-shape hit-testing and keyboard/DOM-mirror access; audio and video fades plus audio loop across preview, desktop and web players; the remaining settings panels (Media, Table, Accessibility with WCAG AA contrast check, Slide Properties, Theme, Course and Player, Shape Style for buttons and pictures, and the Triggers, Variables, States and Question launchers); display-only text caps, 6 underline styles with colour, tab stops with inline Tab key, 1–3 columns and PowerPoint import; and a Variables table that fits narrow panels with a `"⋯"` overflow menu.
 
+## M92 The controls M91 left disabled (in progress)
+
+Plan: `docs/testing/m92-plan.md`. Owner decision (2026-12-14): build the six controls M91 left disabled, then release M91 + M92 together as 0.13.0. Four tasks for the Neon kit: the ribbon Volume buttons for video and audio; per-picture compression at publish; table style options (total row, first column, last column, banded columns) with PowerPoint import; and per-video player controls (play/pause, seek, time, mute; none, on hover or always) in preview, desktop and web players.
+
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
 Seen in SCORMCraft and worth a decision by the owner before they get a milestone:
