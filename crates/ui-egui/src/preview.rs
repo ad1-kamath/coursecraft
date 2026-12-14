@@ -2865,6 +2865,7 @@ mod tests {
     fn m92_t4_preview_video_controls_agree_with_player() {
         use coursecraft_playback::NullBackend;
         use coursecraft_render::{MediaCache, MediaSource};
+        use egui::{Event, Modifiers, PointerButton, Pos2};
 
         #[derive(Default)]
         struct FixedDurSource;
@@ -2921,66 +2922,84 @@ mod tests {
 
         let ctx = egui::Context::default();
         coursecraft_render::install_fonts(&ctx);
-        let raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(
-                egui::pos2(0.0, 0.0),
-                egui::vec2(1280.0, 720.0),
-            )),
-            ..Default::default()
-        };
-        let state = preview.state.clone().expect("state");
-        let mut player =
-            resume_with_plan(&preview.course, state, preview.play_plan.as_ref()).expect("player");
         let mut cache = MediaCache::default();
         let fixed = FixedDurSource;
-        let combined = preview.media.as_media_source(&fixed);
-        let full = ctx.run_ui(raw, |ui| {
-            let _ = preview.frame.show(
-                ui,
-                &player,
-                &mut preview.view,
-                Some((&mut cache, &combined as &dyn MediaSource)),
-            );
-        });
-        full.drop_without_applying_deltas();
+        let mut open = true;
 
+        let run_preview_frame = |preview: &mut Preview,
+                                 cache: &mut MediaCache,
+                                 open: &mut bool,
+                                 click: Option<Pos2>| {
+            let mut raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::pos2(0.0, 0.0),
+                    egui::vec2(1280.0, 720.0),
+                )),
+                ..Default::default()
+            };
+            if let Some(p) = click {
+                raw.events.push(Event::PointerMoved(p));
+                raw.events.push(Event::PointerButton {
+                    pos: p,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                });
+                raw.events.push(Event::PointerButton {
+                    pos: p,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            let full = ctx.run_ui(raw, |ui| {
+                preview.show(ui.ctx(), open, Some((cache, &fixed as &dyn MediaSource)));
+            });
+            full.drop_without_applying_deltas();
+        };
+
+        // Frame 1: render Preview::show to populate the rendered video control bar layout.
+        run_preview_frame(&mut preview, &mut cache, &mut open, None);
+        assert!(open);
         let bars = preview.view.last_video_bars();
         assert_eq!(bars.len(), 1);
-        assert_eq!(bars[0].object, "vid1");
-        assert_eq!(bars[0].duration_ms, Some(10_000));
+        let bar = bars[0].clone();
+        assert_eq!(bar.object, "vid1");
+        assert_eq!(bar.duration_ms, Some(10_000));
 
-        let mut effects = Vec::new();
-        for input in [
-            Input::VideoPlayPause {
-                object: "vid1".to_owned(),
-            },
-            Input::VideoSeek {
-                object: "vid1".to_owned(),
-                ms: 7_000,
-                duration_ms: Some(20_000),
-            },
-            Input::VideoToggleMute {
-                object: "vid1".to_owned(),
-            },
-        ] {
-            effects.extend(player.handle(&input));
-        }
+        let play_pt = bar.layout.play_rect.center();
+        let seek_pt = bar.layout.seek_rect.expect("seek rect").center();
+        let mute_pt = bar.layout.mute_rect.expect("mute rect").center();
+
+        // Frame 2: click Play/Pause through Preview::show.
+        run_preview_frame(&mut preview, &mut cache, &mut open, Some(play_pt));
+        // Frame 3: click Seek track center (2000 + 50% of 10000 = 7000 ms) through Preview::show.
+        run_preview_frame(&mut preview, &mut cache, &mut open, Some(seek_pt));
+        // Frame 4: click Mute through Preview::show.
+        run_preview_frame(&mut preview, &mut cache, &mut open, Some(mute_pt));
+        // Frame 5: re-render to verify bar reflects live state.
+        run_preview_frame(&mut preview, &mut cache, &mut open, None);
+        assert!(open);
+
+        let state = preview.state.clone().expect("state");
+        let player =
+            resume_with_plan(&preview.course, state, preview.play_plan.as_ref()).expect("player");
         assert!(player.is_media_playing("vid1"));
         assert!(player.is_video_muted("vid1"));
 
-        let _ = dispatch_media_effects(
-            &mut preview.media,
-            &mut player,
-            &effects,
-            Some(&fixed),
-            &mut preview.log,
-            &mut preview.ended,
-            Some(&ctx),
-            None,
-            None,
-        );
         let calls = backend.recorded_calls();
-        assert!(calls.iter().any(|c| c.starts_with("play:vid1:")));
+        assert!(
+            calls.iter().any(|c| c.starts_with("play:vid1:")),
+            "expected play:vid1: call via Preview::show: {calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c == "seek:vid1:7000"),
+            "expected seek:vid1:7000 call via Preview::show: {calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c == "set_object_volume:vid1:0"),
+            "expected set_object_volume:vid1:0 call via Preview::show: {calls:?}"
+        );
         assert!(
             preview.media.media_time_inputs(&player, 0).iter().any(|i| {
                 matches!(
@@ -2991,6 +3010,10 @@ mod tests {
             }),
             "expected MediaTime(7000) after VideoSeek"
         );
-        assert!(calls.iter().any(|c| c == "set_object_volume:vid1:0"));
+        let after_bars = preview.view.last_video_bars();
+        assert_eq!(after_bars.len(), 1);
+        assert!(after_bars[0].playing);
+        assert!(after_bars[0].muted);
+        assert_eq!(after_bars[0].elapsed_ms, 5_000);
     }
 }

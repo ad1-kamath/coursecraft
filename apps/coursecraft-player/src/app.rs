@@ -1528,6 +1528,44 @@ impl Playing {
         }
     }
 
+    /// Drain pointer inputs and hover state from the web DOM video control bar
+    /// overlay before painting the frame.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_video_controls_dom(&mut self, ctx: &egui::Context) {
+        let hide_dom = should_hide_dom_overlays(&self.player, &self.frame, self.ended);
+        self.view.set_external_hovered_video(if hide_dom {
+            None
+        } else {
+            crate::video_controls_dom::hovered_object()
+        });
+        let inputs = crate::video_controls_dom::take_inputs();
+        if hide_dom {
+            return;
+        }
+        for input in inputs {
+            let input = match input {
+                Input::VideoSeek {
+                    object,
+                    ms,
+                    duration_ms,
+                } => {
+                    let file_dur = self
+                        .media
+                        .as_media_source(&self.media_source)
+                        .media_duration_ms(&object)
+                        .or(duration_ms);
+                    Input::VideoSeek {
+                        object,
+                        ms,
+                        duration_ms: file_dur,
+                    }
+                }
+                other => other,
+            };
+            self.handle_input(&input, Some(ctx));
+        }
+    }
+
     /// Render one frame of the active player UI inside `ui`.
     pub(crate) fn show_ui(&mut self, ui: &mut egui::Ui) {
         let playing = self;
@@ -1550,33 +1588,7 @@ impl Playing {
             playing.frame.pick_caption_menu_choice(index);
         }
         #[cfg(target_arch = "wasm32")]
-        {
-            playing
-                .view
-                .set_external_hovered_video(crate::video_controls_dom::hovered_object());
-            for input in crate::video_controls_dom::take_inputs() {
-                let input = match input {
-                    Input::VideoSeek {
-                        object,
-                        ms,
-                        duration_ms,
-                    } => {
-                        let file_dur = playing
-                            .media
-                            .as_media_source(&playing.media_source)
-                            .media_duration_ms(&object)
-                            .or(duration_ms);
-                        Input::VideoSeek {
-                            object,
-                            ms,
-                            duration_ms: file_dur,
-                        }
-                    }
-                    other => other,
-                };
-                playing.handle_input(&input, Some(ui.ctx()));
-            }
-        }
+        playing.poll_video_controls_dom(ui.ctx());
 
         // 1. Advance ticker and handle tick input if emitted. Nothing runs
         // until the learner presses Play on the start gate.

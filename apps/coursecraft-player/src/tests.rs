@@ -3933,12 +3933,181 @@ fn m92_t4_video_controls_dom_z_index_css_and_progress_clamping() {
 }
 
 #[test]
-fn m92_t4_player_video_controls_parity_play_seek_mute_and_dom_mirror() {
-    use coursecraft_playback::NullBackend;
-    use coursecraft_render::{
-        AccessRole, FocusTarget, MediaSource, VideoControlKind, build_access_tree,
+fn m92_t4_video_controls_dom_hostile_scale_and_degenerate_seek_rects() {
+    use crate::video_controls_dom::{
+        seek_fill_css, seek_metrics_px, seek_ms_from_client_x, seek_thumb_css, seek_track_css,
+        time_font_px, time_label_css,
     };
     use egui::{Rect, pos2, vec2};
+
+    let seek_rect = Rect::from_min_size(pos2(100.0, 0.0), vec2(200.0, 28.0));
+    assert_eq!(
+        seek_ms_from_client_x(-500.0, seek_rect, 2_000, 10_000),
+        2_000
+    );
+    assert_eq!(
+        seek_ms_from_client_x(f32::INFINITY, seek_rect, 2_000, 10_000),
+        2_000
+    );
+    let zero_w = Rect::from_min_size(pos2(100.0, 0.0), vec2(0.0, 28.0));
+    assert_eq!(seek_ms_from_client_x(150.0, zero_w, 2_000, 10_000), 2_000);
+    let neg_w = Rect::from_min_max(pos2(200.0, 0.0), pos2(100.0, 28.0));
+    assert_eq!(seek_ms_from_client_x(150.0, neg_w, 2_000, 10_000), 2_000);
+
+    let bar_rect = Rect::from_min_size(pos2(10.0, 209.0), vec2(400.0, 36.0));
+    let time_rect = Rect::from_min_size(pos2(280.0, 209.0), vec2(80.0, 36.0));
+    let text_rgba = [240, 241, 242, 255];
+    let accent_rgba = [10, 120, 240, 255];
+    for scale in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -5.0, 0.0, 100.0] {
+        let (track_h, thumb_d) = seek_metrics_px(scale);
+        assert!(track_h.is_finite() && (3.0..=7.0).contains(&track_h));
+        assert!(thumb_d.is_finite() && (7.0..=14.0).contains(&thumb_d));
+        let font_px = time_font_px(scale);
+        assert!(font_px.is_finite() && (9.0..=15.0).contains(&font_px));
+
+        for css_piece in [
+            seek_track_css(scale, text_rgba),
+            seek_fill_css(scale, accent_rgba),
+            seek_thumb_css(scale, scale, accent_rgba),
+            time_label_css(bar_rect, time_rect, scale, text_rgba),
+        ] {
+            let lower = css_piece.to_ascii_lowercase();
+            assert!(
+                !lower.contains("nan"),
+                "CSS contained NaN for scale {scale}: {css_piece}"
+            );
+            assert!(
+                !lower.contains("inf"),
+                "CSS contained inf for scale {scale}: {css_piece}"
+            );
+        }
+    }
+}
+
+fn find_video_control_node<'a>(
+    tree: &'a coursecraft_render::AccessTree,
+    object: &str,
+    control: coursecraft_render::VideoControlKind,
+) -> &'a coursecraft_render::AccessNode {
+    tree.nodes
+        .iter()
+        .find(|n| {
+            matches!(
+                n.target.as_ref(),
+                Some(coursecraft_render::FocusTarget::VideoControl { object: id, control: kind })
+                if id == object && *kind == control
+            )
+        })
+        .expect("video control access node")
+}
+
+fn run_playing_video_frame(
+    ctx: &egui::Context,
+    playing: &mut Playing,
+    cache: &mut coursecraft_render::MediaCache,
+    source: &dyn coursecraft_render::MediaSource,
+    click_pos: Option<egui::Pos2>,
+) -> coursecraft_render::FrameOutput {
+    use egui::{Event, Modifiers, PointerButton, Rect, pos2, vec2};
+
+    let mut raw = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))),
+        ..Default::default()
+    };
+    if let Some(p) = click_pos {
+        raw.events.push(Event::PointerMoved(p));
+        raw.events.push(Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        });
+        raw.events.push(Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    let mut frame_out = coursecraft_render::FrameOutput::default();
+    let combined = playing.media.as_media_source(source);
+    let full = ctx.run_ui(raw, |ui| {
+        frame_out = playing.frame.show(
+            ui,
+            &playing.player,
+            &mut playing.view,
+            Some((cache, &combined as &dyn coursecraft_render::MediaSource)),
+        );
+    });
+    full.drop_without_applying_deltas();
+    frame_out
+}
+
+fn assert_seek_slider_dom_keys(seek_node: &coursecraft_render::AccessNode) {
+    use coursecraft_render::{DomKeyAction, dom_key_action};
+    use egui::Key;
+
+    let seek_target = seek_node.target.as_ref().expect("seek target");
+    for key in [Key::ArrowLeft, Key::ArrowRight, Key::Home, Key::End] {
+        assert_eq!(
+            dom_key_action(
+                seek_node.role,
+                &seek_node.key,
+                seek_target,
+                key,
+                false,
+                false
+            ),
+            DomKeyAction::Forward,
+            "expected DomKeyAction::Forward for {key:?} on seek slider"
+        );
+    }
+    assert_eq!(
+        dom_key_action(
+            seek_node.role,
+            &seek_node.key,
+            seek_target,
+            Key::ArrowRight,
+            false,
+            true
+        ),
+        DomKeyAction::Ignore
+    );
+}
+
+fn assert_post_interaction_access_tree(playing: &Playing) {
+    use coursecraft_render::{VideoControlKind, build_access_tree};
+
+    let tree_after = build_access_tree(
+        &playing.player,
+        &playing.frame,
+        playing.view.last_items(),
+        false,
+        false,
+    );
+    let play_after = find_video_control_node(&tree_after, "vid1", VideoControlKind::PlayPause);
+    assert_eq!(play_after.label, "Hold Video");
+
+    let mute_after = find_video_control_node(&tree_after, "vid1", VideoControlKind::Mute);
+    assert_eq!(mute_after.label, "Restore Sound");
+    assert_eq!(mute_after.pressed, Some(true));
+
+    let seek_after = find_video_control_node(&tree_after, "vid1", VideoControlKind::Seek);
+    assert_eq!(seek_after.value.as_deref(), Some("0:05 / 0:10"));
+    assert!(
+        seek_after
+            .options
+            .iter()
+            .any(|(k, v)| k == "now" && v == "5000"),
+        "expected seek aria-valuenow 5000 after seeking to 7000 ms (trim_start 2000): {:?}",
+        seek_after.options
+    );
+}
+
+#[test]
+fn m92_t4_player_video_controls_parity_play_seek_mute_and_dom_mirror() {
+    use coursecraft_playback::NullBackend;
+    use coursecraft_render::{AccessRole, MediaSource, VideoControlKind, build_access_tree};
 
     #[derive(Default)]
     struct FixedDurSource;
@@ -4010,27 +4179,21 @@ fn m92_t4_player_video_controls_parity_play_seek_mute_and_dom_mirror() {
     coursecraft_render::install_fonts(&ctx);
     let mut cache = coursecraft_render::MediaCache::default();
     let fixed = FixedDurSource;
-    let combined = playing.media.as_media_source(&fixed);
-    let raw = egui::RawInput {
-        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))),
-        ..Default::default()
-    };
-    let full = ctx.run_ui(raw, |ui| {
-        let _ = playing.frame.show(
-            ui,
-            &playing.player,
-            &mut playing.view,
-            Some((&mut cache, &combined as &dyn MediaSource)),
-        );
-    });
-    full.drop_without_applying_deltas();
+
+    let _ = run_playing_video_frame(&ctx, &mut playing, &mut cache, &fixed, None);
 
     let bars = playing.view.last_video_bars();
     assert_eq!(bars.len(), 1);
-    assert_eq!(bars[0].object, "vid1");
-    assert_eq!(bars[0].trim_start_ms, 2_000);
-    assert_eq!(bars[0].clip_end_ms, Some(12_000));
-    assert_eq!(bars[0].duration_ms, Some(10_000));
+    let bar = bars[0].clone();
+    assert_eq!(
+        (
+            bar.object.as_str(),
+            bar.trim_start_ms,
+            bar.clip_end_ms,
+            bar.duration_ms
+        ),
+        ("vid1", 2_000, Some(12_000), Some(10_000))
+    );
 
     let tree = build_access_tree(
         &playing.player,
@@ -4039,89 +4202,85 @@ fn m92_t4_player_video_controls_parity_play_seek_mute_and_dom_mirror() {
         false,
         false,
     );
-    let play_node = tree
-        .nodes
-        .iter()
-        .find(|n| {
-            matches!(
-                n.target.as_ref(),
-                Some(FocusTarget::VideoControl { object, control: VideoControlKind::PlayPause })
-                if object == "vid1"
-            )
-        })
-        .expect("play/pause access node");
-    assert_eq!(play_node.role, AccessRole::Button);
-    assert_eq!(play_node.label, "Start Video");
-
-    let seek_node = tree
-        .nodes
-        .iter()
-        .find(|n| {
-            matches!(
-                n.target.as_ref(),
-                Some(FocusTarget::VideoControl { object, control: VideoControlKind::Seek })
-                if object == "vid1"
-            )
-        })
-        .expect("seek access node");
-    assert_eq!(seek_node.role, AccessRole::Slider);
-    assert_eq!(seek_node.label, "Scrub Timeline");
-
-    let mute_node = tree
-        .nodes
-        .iter()
-        .find(|n| {
-            matches!(
-                n.target.as_ref(),
-                Some(FocusTarget::VideoControl { object, control: VideoControlKind::Mute })
-                if object == "vid1"
-            )
-        })
-        .expect("mute access node");
-    assert_eq!(mute_node.role, AccessRole::Button);
-    assert_eq!(mute_node.label, "Silence Video");
-    assert_eq!(mute_node.pressed, Some(false));
-
-    // Dispatch play, seek, and mute through Playing::handle_input and verify
-    // both Player state and MediaDriver backend calls.
-    playing.handle_input(
-        &Input::VideoPlayPause {
-            object: "vid1".to_owned(),
-        },
-        None,
+    let play_node = find_video_control_node(&tree, "vid1", VideoControlKind::PlayPause);
+    assert_eq!(
+        (play_node.role, play_node.label.as_str()),
+        (AccessRole::Button, "Start Video")
     );
+    let seek_node = find_video_control_node(&tree, "vid1", VideoControlKind::Seek);
+    assert_eq!(
+        (seek_node.role, seek_node.label.as_str()),
+        (AccessRole::Slider, "Scrub Timeline")
+    );
+    assert_seek_slider_dom_keys(seek_node);
+    let mute_node = find_video_control_node(&tree, "vid1", VideoControlKind::Mute);
+    assert_eq!(
+        (mute_node.role, mute_node.label.as_str(), mute_node.pressed),
+        (AccessRole::Button, "Silence Video", Some(false))
+    );
+
+    // Drive play, seek, and mute via real pointer clicks routed through frame.show.
+    let play_pt = bar.layout.play_rect.center();
+    let seek_pt = bar.layout.seek_rect.expect("seek rect").center();
+    let mute_pt = bar.layout.mute_rect.expect("mute rect").center();
+
+    let play_out = run_playing_video_frame(&ctx, &mut playing, &mut cache, &fixed, Some(play_pt));
+    assert!(
+        play_out
+            .inputs
+            .iter()
+            .any(|i| matches!(i, Input::VideoPlayPause { object } if object == "vid1")),
+        "expected pointer click on play_rect to emit VideoPlayPause: {:?}",
+        play_out.inputs
+    );
+    for input in &play_out.inputs {
+        playing.handle_input(input, None);
+    }
     assert!(playing.player.is_media_playing("vid1"));
-    playing.handle_input(
-        &Input::VideoSeek {
-            object: "vid1".to_owned(),
-            ms: 7_000,
-            duration_ms: Some(20_000),
-        },
-        None,
+
+    let seek_out = run_playing_video_frame(&ctx, &mut playing, &mut cache, &fixed, Some(seek_pt));
+    assert!(
+        seek_out.inputs.iter().any(
+            |i| matches!(i, Input::VideoSeek { object, ms, .. } if object == "vid1" && *ms == 7_000)
+        ),
+        "expected pointer click on seek_rect center to emit VideoSeek(7000): {:?}",
+        seek_out.inputs
     );
-    playing.handle_input(
-        &Input::VideoToggleMute {
-            object: "vid1".to_owned(),
-        },
-        None,
+    for input in &seek_out.inputs {
+        playing.handle_input(input, None);
+    }
+
+    let mute_out = run_playing_video_frame(&ctx, &mut playing, &mut cache, &fixed, Some(mute_pt));
+    assert!(
+        mute_out
+            .inputs
+            .iter()
+            .any(|i| matches!(i, Input::VideoToggleMute { object } if object == "vid1")),
+        "expected pointer click on mute_rect to emit VideoToggleMute: {:?}",
+        mute_out.inputs
     );
+    for input in &mute_out.inputs {
+        playing.handle_input(input, None);
+    }
     assert!(playing.player.is_video_muted("vid1"));
+
     let calls = backend.recorded_calls();
     assert!(calls.iter().any(|c| c.starts_with("play:vid1:")));
-    assert!(
-        playing
-            .media
-            .media_time_inputs(&playing.player, 0)
-            .iter()
-            .any(|i| {
-                matches!(
-                    i,
-                    Input::MediaTime { object, at_ms }
-                        if object == "vid1" && (*at_ms - 7_000.0).abs() < 1.0
-                )
-            }),
-        "expected MediaTime(7000) after VideoSeek"
-    );
     assert!(calls.iter().any(|c| c == "set_object_volume:vid1:0"));
+    let seeked_ms = playing
+        .media
+        .media_time_inputs(&playing.player, 0)
+        .into_iter()
+        .find_map(|i| match i {
+            Input::MediaTime { object, at_ms } if object == "vid1" => Some(at_ms.round() as u64),
+            _ => None,
+        })
+        .expect("expected MediaTime(7000) after VideoSeek");
+    assert_eq!(seeked_ms, 7_000);
+
+    backend.set_position_ms("vid1", seeked_ms);
+    let _ = run_playing_video_frame(&ctx, &mut playing, &mut cache, &fixed, None);
+    assert_post_interaction_access_tree(&playing);
+
     let _ = std::fs::remove_dir_all(&dir);
 }
