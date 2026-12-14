@@ -16,6 +16,7 @@ use egui::Rect;
 use crate::compose::{DrawItem, Hit, ReviewMark, Visual, validate_frame};
 use crate::focus::{ChromeButton, FocusTarget, build_list_with_notice};
 use crate::player_frame::{PlayerFrame, review_banner_text};
+use crate::video_controls::VideoControlKind;
 
 /// What the live region says when the learner submits an unanswered question.
 ///
@@ -655,6 +656,7 @@ pub fn build_access_tree(
             rect: Rect::NOTHING,
             screen: false,
         });
+        push_video_control_nodes(player, frame, items, slide, &list, vid, &mut nodes);
         push_chrome_nodes(player, frame, items, slide, &list, &mut nodes);
         return AccessTree {
             title,
@@ -713,6 +715,7 @@ pub fn build_access_tree(
                 &format!("object:{}:{}", slide.id, id),
                 &mut nodes,
             );
+            push_video_control_nodes(player, frame, items, slide, &list, id, &mut nodes);
         } else if let Some((group, _)) = slide.interactive_group(id) {
             if group.focus_order.is_none() {
                 continue;
@@ -1090,6 +1093,7 @@ fn push_layer_nodes(
                     &format!("layer:{}:{}:{}", slide.id, layer_id, object.id),
                     nodes,
                 );
+                push_video_control_nodes(player, frame, items, slide, list, &object.id, nodes);
             } else if content_object(slide, list, object) {
                 let key = format!("layer:{}:{}:{}", slide.id, layer_id, object.id);
                 if matches!(object.kind, ObjectKind::Table { .. }) {
@@ -1174,6 +1178,26 @@ fn push_base_nodes(
             &format!("object:{}:{}", slide.id, object.id),
             nodes,
         );
+        push_video_control_nodes(player, frame, items, slide, list, &object.id, nodes);
+    }
+}
+
+fn push_video_control_nodes(
+    player: &Player<'_>,
+    frame: &PlayerFrame,
+    items: &[DrawItem],
+    slide: &Slide,
+    list: &[FocusTarget],
+    object_id: &str,
+    nodes: &mut Vec<AccessNode>,
+) {
+    for target in list {
+        if let FocusTarget::VideoControl { object, .. } = target
+            && object == object_id
+            && let Some(node) = target_node(player, frame, items, slide, target)
+        {
+            nodes.push(node);
+        }
     }
 }
 
@@ -2613,6 +2637,92 @@ fn target_node(
                 rect: item.map_or(Rect::NOTHING, |i| i.rect),
                 screen: false,
             })
+        }
+        FocusTarget::VideoControl { object, control } => {
+            let course = player.course();
+            let bar = frame.video_bars().iter().find(|b| b.object == *object);
+            let rect = bar
+                .and_then(|b| b.control_rect(*control))
+                .unwrap_or(Rect::NOTHING);
+            match control {
+                VideoControlKind::PlayPause => {
+                    let playing =
+                        bar.map_or_else(|| player.is_media_playing(object), |b| b.playing);
+                    Some(AccessNode {
+                        key: format!("vidctrl:{object}:play"),
+                        role: AccessRole::Button,
+                        label: course
+                            .chrome_string(if playing { "videoPause" } else { "videoPlay" })
+                            .to_owned(),
+                        value: None,
+                        options: Vec::new(),
+                        checked: None,
+                        pressed: None,
+                        expanded: None,
+                        hint: None,
+                        parent: None,
+                        labelled_by: None,
+                        radio_group: None,
+                        disabled: false,
+                        current: false,
+                        target: Some(target.clone()),
+                        rect,
+                        screen: true,
+                    })
+                }
+                VideoControlKind::Seek => {
+                    let elapsed = bar.map_or(0, |b| b.elapsed_ms);
+                    let dur = bar.and_then(|b| b.duration_ms).unwrap_or(0);
+                    let time_text = bar.map_or_else(|| "0:00".to_owned(), |b| b.time_text.clone());
+                    Some(AccessNode {
+                        key: format!("vidctrl:{object}:seek"),
+                        role: AccessRole::Slider,
+                        label: course.chrome_string("videoPosition").to_owned(),
+                        value: Some(time_text),
+                        options: vec![
+                            ("min".to_owned(), "0".to_owned()),
+                            ("max".to_owned(), dur.to_string()),
+                            ("now".to_owned(), elapsed.to_string()),
+                        ],
+                        checked: None,
+                        pressed: None,
+                        expanded: None,
+                        hint: None,
+                        parent: None,
+                        labelled_by: None,
+                        radio_group: None,
+                        disabled: false,
+                        current: false,
+                        target: Some(target.clone()),
+                        rect,
+                        screen: true,
+                    })
+                }
+                VideoControlKind::Mute => {
+                    let muted = bar.map_or_else(|| player.is_video_muted(object), |b| b.muted);
+                    Some(AccessNode {
+                        key: format!("vidctrl:{object}:mute"),
+                        role: AccessRole::Button,
+                        label: course
+                            .chrome_string(if muted { "videoUnmute" } else { "videoMute" })
+                            .to_owned(),
+                        value: None,
+                        options: Vec::new(),
+                        checked: None,
+                        pressed: Some(muted),
+                        expanded: None,
+                        hint: None,
+                        parent: None,
+                        labelled_by: None,
+                        radio_group: None,
+                        disabled: false,
+                        current: false,
+                        target: Some(target.clone()),
+                        rect,
+                        screen: true,
+                    })
+                }
+            }
         }
         FocusTarget::Hotspot => {
             let question = slide.question.as_ref()?;

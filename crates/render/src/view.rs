@@ -1341,6 +1341,14 @@ pub struct SlideView {
     /// The cursor resolved for the pointer in the most recent frame, when
     /// it is over the slide. The web player reads it to set its CSS cursor.
     last_resolved_cursor: Option<crate::cursor::ResolvedCursor>,
+    /// Per-video control bars visible in the most recent frame.
+    last_video_bars: Vec<crate::video_controls::VideoBarView>,
+    /// External hover state for a video (e.g. web DOM overlay bar).
+    external_hovered_video: Option<String>,
+    /// Currently focused per-video control bar button/slider, if any.
+    focused_video_control: Option<(String, crate::video_controls::VideoControlKind)>,
+    /// Object whose seek bar is currently being dragged by the pointer.
+    video_seek_drag: Option<String>,
 }
 
 impl SlideView {
@@ -1434,6 +1442,25 @@ impl SlideView {
     #[must_use]
     pub fn last_items(&self) -> &[DrawItem] {
         &self.last_items
+    }
+
+    /// Per-video control bars visible in the most recent frame.
+    #[must_use]
+    pub fn last_video_bars(&self) -> &[crate::video_controls::VideoBarView] {
+        &self.last_video_bars
+    }
+
+    /// Tell the view which video is hovered externally (e.g. by the web DOM overlay).
+    pub fn set_external_hovered_video(&mut self, id: Option<String>) {
+        self.external_hovered_video = id;
+    }
+
+    /// Tell the view which per-video control bar element currently holds keyboard focus.
+    pub fn set_focused_video_control(
+        &mut self,
+        focused: Option<(String, crate::video_controls::VideoControlKind)>,
+    ) {
+        self.focused_video_control = focused;
     }
 
     /// Whether a slide transition is still running.
@@ -1555,6 +1582,7 @@ impl SlideView {
 
         let Some(t) = SlideTransform::fit(rect, slide_size) else {
             self.last_items.clear();
+            self.last_video_bars.clear();
             return Vec::new();
         };
         self.last_transform = Some(t);
@@ -1650,12 +1678,74 @@ impl SlideView {
             .video_window_object()
             .map(str::to_owned)
             .zip(video_window_layout(player, t.slide_rect()));
+
+        let hover_pos = ui.input(|i| i.pointer.hover_pos());
+        let bar_colors = crate::video_controls::VideoBarColors::from_player(player);
+        let mut video_bars = Vec::new();
+        if let Some((vid_id, layout)) = &video_window {
+            if let Some(bar) = build_video_bar_view(
+                player,
+                vid_id,
+                layout.video,
+                t.scale(),
+                bar_colors,
+                hover_pos,
+                &covered,
+                self.external_hovered_video.as_deref(),
+                self.focused_video_control.as_ref(),
+                media.as_ref().map(|(_, s)| *s),
+            ) {
+                video_bars.push(bar);
+            }
+        } else if zoom.is_none() {
+            for item in &items {
+                if let (
+                    Hit::Object(id),
+                    Visual::Video {
+                        new_window: false,
+                        controls,
+                        ..
+                    },
+                ) = (&item.hit, &item.visual)
+                    && *controls != coursecraft_course::VideoControls::None
+                {
+                    let video_rect = active_t.to_screen_rect(item.rect);
+                    if let Some(bar) = build_video_bar_view(
+                        player,
+                        id,
+                        video_rect,
+                        active_t.scale(),
+                        bar_colors,
+                        hover_pos,
+                        &covered,
+                        self.external_hovered_video.as_deref(),
+                        self.focused_video_control.as_ref(),
+                        media.as_ref().map(|(_, s)| *s),
+                    ) {
+                        video_bars.push(bar);
+                    }
+                }
+            }
+        }
+        let bar_rects: Vec<Rect> = video_bars.iter().map(|b| b.layout.bar_rect).collect();
+        let covered_with_bars =
+            |pos: Pos2| covered(pos) || bar_rects.iter().any(|r| r.contains(pos));
+        let bar_inputs = handle_video_bar_pointer(
+            &mut self.video_seek_drag,
+            ui,
+            player,
+            &video_bars,
+            media.as_ref().map(|(_, s)| *s),
+        );
+        self.last_video_bars = video_bars;
+
         let mut inputs = if zoom.is_some() || video_window.is_some() {
             Vec::new()
         } else {
             self.pointer
-                .handle_events(&events, &active_t, &items, &covered)
+                .handle_events(&events, &active_t, &items, &covered_with_bars)
         };
+        inputs.extend(bar_inputs);
         if let Some((_, layout)) = &zoom
             && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
             && ui.input(|i| i.pointer.primary_clicked())
@@ -1766,7 +1856,7 @@ impl SlideView {
             && video_window.is_none()
             && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
             && active_t.slide_rect().contains(pos)
-            && !covered(pos)
+            && !covered_with_bars(pos)
         {
             let slide_pos = active_t.to_slide_pos(pos);
             let hover_icon =
@@ -2103,6 +2193,12 @@ impl SlideView {
                 Stroke::new(1.0, border),
                 StrokeKind::Inside,
             );
+        }
+
+        if zoom.is_none() {
+            for bar in &self.last_video_bars {
+                crate::video_controls::paint_video_bar(&painter, bar);
+            }
         }
 
         if let Some(rect) = drop_outline {
@@ -2445,6 +2541,145 @@ impl SlideView {
         }
         inputs
     }
+}
+
+fn handle_video_bar_pointer(
+    video_seek_drag: &mut Option<String>,
+    ui: &egui::Ui,
+    _player: &Player<'_>,
+    video_bars: &[crate::video_controls::VideoBarView],
+    source: Option<&dyn MediaSource>,
+) -> Vec<Input> {
+    let (clicked, pressed, down, interact_pos, latest_pos) = ui.input(|i| {
+        (
+            i.pointer.primary_clicked(),
+            i.pointer.primary_pressed(),
+            i.pointer.primary_down(),
+            i.pointer.interact_pos(),
+            i.pointer.latest_pos(),
+        )
+    });
+    let mut inputs = Vec::new();
+    if pressed
+        && let Some(pos) = interact_pos.or(latest_pos)
+        && let Some(bar) = video_bars
+            .iter()
+            .find(|b| b.layout.seek_rect.is_some_and(|r| r.contains(pos)))
+    {
+        *video_seek_drag = Some(bar.object.clone());
+    }
+
+    if let Some(drag_obj) = video_seek_drag.clone()
+        && let Some(pos) = latest_pos.or(interact_pos)
+        && let Some(bar) = video_bars.iter().find(|b| b.object == drag_obj)
+        && let Some(seek_rect) = bar.layout.seek_rect
+    {
+        let dur = bar.duration_ms.unwrap_or(0);
+        let ms = crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
+        let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
+        inputs.push(Input::VideoSeek {
+            object: bar.object.clone(),
+            ms,
+            duration_ms: file_dur,
+        });
+    } else if clicked && let Some(pos) = interact_pos.or(latest_pos) {
+        for bar in video_bars {
+            if bar.layout.play_rect.contains(pos) {
+                inputs.push(Input::VideoPlayPause {
+                    object: bar.object.clone(),
+                });
+                break;
+            }
+            if bar.layout.mute_rect.is_some_and(|r| r.contains(pos)) {
+                inputs.push(Input::VideoToggleMute {
+                    object: bar.object.clone(),
+                });
+                break;
+            }
+            if let Some(seek_rect) = bar.layout.seek_rect
+                && seek_rect.contains(pos)
+            {
+                let dur = bar.duration_ms.unwrap_or(0);
+                let ms =
+                    crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
+                let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
+                inputs.push(Input::VideoSeek {
+                    object: bar.object.clone(),
+                    ms,
+                    duration_ms: file_dur,
+                });
+                break;
+            }
+        }
+    }
+
+    if !down {
+        *video_seek_drag = None;
+    }
+    inputs
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_video_bar_view(
+    player: &Player<'_>,
+    object_id: &str,
+    video_rect: Rect,
+    scale: f32,
+    colors: crate::video_controls::VideoBarColors,
+    hover_pos: Option<Pos2>,
+    covered: &dyn Fn(Pos2) -> bool,
+    external_hovered: Option<&str>,
+    focused_control: Option<&(String, crate::video_controls::VideoControlKind)>,
+    source: Option<&dyn MediaSource>,
+) -> Option<crate::video_controls::VideoBarView> {
+    let slide = player.current_slide()?;
+    let (obj, _) = slide.object(object_id)?;
+    let (controls, trim) = match &obj.kind {
+        coursecraft_course::ObjectKind::Video { controls, trim, .. } => (*controls, trim.as_ref()),
+        _ => return None,
+    };
+    let playing = player.is_media_playing(object_id);
+    let hovered = hover_pos.is_some_and(|p| video_rect.contains(p) && !covered(p))
+        || external_hovered == Some(object_id);
+    let focused = focused_control
+        .filter(|(obj_id, _)| obj_id == object_id)
+        .map(|(_, kind)| *kind);
+    if !crate::video_controls::video_bar_visible(controls, playing, hovered, focused.is_some()) {
+        return None;
+    }
+    let layout = crate::video_controls::video_controls_layout(video_rect, scale)?;
+    let trim_start_ms = trim.map_or(0, |t| t.start_ms);
+    let trim_end_ms = trim.and_then(|t| t.end_ms);
+    let file_dur_ms = source.and_then(|s| s.media_duration_ms(object_id));
+    let pos_ms = source
+        .and_then(|s| s.media_position_ms(object_id))
+        .unwrap_or(trim_start_ms);
+    let clip_end_ms = match (trim_end_ms, file_dur_ms) {
+        (Some(te), Some(fd)) => Some(te.min(fd)),
+        (Some(te), None) => Some(te),
+        (None, Some(fd)) => Some(fd),
+        (None, None) => None,
+    };
+    let duration_ms = clip_end_ms.map(|end| end.saturating_sub(trim_start_ms));
+    let raw_elapsed = pos_ms.saturating_sub(trim_start_ms);
+    let elapsed_ms = duration_ms.map_or(raw_elapsed, |d| raw_elapsed.min(d));
+    let time_text = crate::video_controls::format_time_label(elapsed_ms, duration_ms);
+
+    Some(crate::video_controls::VideoBarView {
+        object: object_id.to_owned(),
+        video_rect,
+        layout,
+        colors,
+        playing,
+        muted: player.is_video_muted(object_id),
+        trim_start_ms,
+        clip_end_ms,
+        elapsed_ms,
+        duration_ms,
+        time_text,
+        focused_control: focused,
+        scale,
+    })
 }
 
 /// Items for painting while live widgets are on top: the answer boxes keep their

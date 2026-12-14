@@ -179,7 +179,9 @@ fn find_media_options(player: &Player<'_>, object_id: &str) -> MediaOptions {
 #[must_use]
 pub fn effect_object(effect: &Effect) -> Option<&str> {
     match effect {
-        Effect::Media { object, .. } | Effect::MediaSeek { object, .. } => Some(object),
+        Effect::Media { object, .. }
+        | Effect::MediaSeek { object, .. }
+        | Effect::MediaMute { object, .. } => Some(object),
         _ => None,
     }
 }
@@ -245,6 +247,8 @@ pub struct MediaDriver {
     simulated_videos: HashMap<String, u64>,
     /// Seeks for objects that have not started yet; applied once they play.
     pending_seeks: HashMap<String, u64>,
+    /// Objects currently muted by the learner's per-video mute toggle.
+    muted_videos: HashSet<String>,
     volume: f32,
     rate: f32,
     laid_out: HashSet<String>,
@@ -278,6 +282,7 @@ impl MediaDriver {
             #[cfg(not(target_arch = "wasm32"))]
             simulated_videos: HashMap::new(),
             pending_seeks: HashMap::new(),
+            muted_videos: HashSet::new(),
             volume: 1.0,
             rate: 1.0,
             laid_out: HashSet::new(),
@@ -363,6 +368,7 @@ impl MediaDriver {
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
         self.pending_seeks.clear();
+        self.muted_videos.clear();
         self.issues.clear();
         self.shown_video = None;
         self.shown_text = None;
@@ -385,6 +391,7 @@ impl MediaDriver {
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.clear();
         self.pending_seeks.clear();
+        self.muted_videos.clear();
         self.present_captions(None, false);
         self.backend.stop_all();
     }
@@ -498,6 +505,19 @@ impl MediaDriver {
                         self.backend.seek(object, *ms);
                     }
                 }
+                Effect::MediaMute { object, muted } => {
+                    if *muted {
+                        self.muted_videos.insert(object.clone());
+                    } else {
+                        self.muted_videos.remove(object);
+                    }
+                    let obj_volume = find_media_target(player, object).map_or(1.0, |(_, _, v)| v);
+                    self.backend
+                        .set_object_volume(object, if *muted { 0.0 } else { obj_volume });
+                }
+                Effect::SlideEntered { .. } => {
+                    self.muted_videos.clear();
+                }
                 Effect::Exit | Effect::Restarted => self.stop_all(),
                 _ => {}
             }
@@ -545,7 +565,14 @@ impl MediaDriver {
             // cues only until decoding reports a worker.
             match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
                 MediaFetch::Ready(bytes) => {
-                    self.start(object, &src, kind, volume, options, bytes);
+                    let effective_volume =
+                        if self.muted_videos.contains(object) || player.is_video_muted(object) {
+                            self.muted_videos.insert(object.to_owned());
+                            0.0
+                        } else {
+                            volume
+                        };
+                    self.start(object, &src, kind, effective_volume, options, bytes);
                 }
                 MediaFetch::Pending => self.pending.push(PendingPlay {
                     object: object.to_owned(),
@@ -565,8 +592,15 @@ impl MediaDriver {
             return;
         }
         self.pending.retain(|p| p.object != object);
+        let effective_volume =
+            if self.muted_videos.contains(object) || player.is_video_muted(object) {
+                self.muted_videos.insert(object.to_owned());
+                0.0
+            } else {
+                volume
+            };
         if let Some(url) = source.and_then(|s| s.stream_url(&src)) {
-            self.backend.set_object_volume(object, volume);
+            self.backend.set_object_volume(object, effective_volume);
             self.configure_fade_before_start(object, options);
             self.backend.set_rate(self.rate);
             if self.backend.play_url(object, &src, kind, &url) {
@@ -575,7 +609,9 @@ impl MediaDriver {
             }
         }
         match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
-            MediaFetch::Ready(bytes) => self.start(object, &src, kind, volume, options, bytes),
+            MediaFetch::Ready(bytes) => {
+                self.start(object, &src, kind, effective_volume, options, bytes)
+            }
             MediaFetch::Pending => self.pending.push(PendingPlay {
                 object: object.to_owned(),
                 src,
@@ -695,7 +731,19 @@ impl MediaDriver {
         for p in std::mem::take(&mut self.pending) {
             match source.map_or(MediaFetch::Pending, |s| s.get(&p.src)) {
                 MediaFetch::Ready(bytes) => {
-                    self.start(&p.object, &p.src, p.kind, p.volume, p.options, bytes);
+                    let effective_volume = if self.muted_videos.contains(&p.object) {
+                        0.0
+                    } else {
+                        p.volume
+                    };
+                    self.start(
+                        &p.object,
+                        &p.src,
+                        p.kind,
+                        effective_volume,
+                        p.options,
+                        bytes,
+                    );
                 }
                 MediaFetch::Pending => self.pending.push(p),
                 MediaFetch::Missing => {
@@ -1158,6 +1206,12 @@ impl MediaSource for PlaybackMediaSource<'_> {
     }
     fn video_error(&self, object: &str) -> Option<&str> {
         self.backend.video_error(object)
+    }
+    fn media_position_ms(&self, object: &str) -> Option<u64> {
+        self.backend.position_ms(object)
+    }
+    fn media_duration_ms(&self, object: &str) -> Option<u64> {
+        self.backend.duration_ms(object)
     }
 }
 

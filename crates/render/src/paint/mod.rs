@@ -2115,6 +2115,7 @@ fn paint_single_item(
             held,
             show_placeholder,
             new_window,
+            controls,
         } => {
             // Desktop playback: for inline video, draw the newest decoded frame
             // when one exists, with the poster as the fallback. When `new_window`
@@ -2192,8 +2193,22 @@ fn paint_single_item(
                 None
             };
 
-            let center = screen_rect.center();
-            let play_radius = (24.0 * scale).min(screen_rect.height() * 0.25).max(4.0);
+            let bar_reserve =
+                if *controls != coursecraft_course::VideoControls::None && !*new_window {
+                    crate::video_controls::video_controls_layout(screen_rect, scale)
+                        .map_or(0.0, |l| l.bar_rect.height())
+                } else {
+                    0.0
+                };
+            let content_rect = Rect::from_min_max(
+                screen_rect.min,
+                pos2(
+                    screen_rect.right(),
+                    (screen_rect.bottom() - bar_reserve).max(screen_rect.top()),
+                ),
+            );
+            let center = content_rect.center();
+            let play_radius = (24.0 * scale).min(content_rect.height() * 0.25).max(4.0);
             let icon_offset_y = if label.is_some() { 12.0 * scale } else { 0.0 };
             if *new_window || (!*playing && !*held) {
                 let icon_center = pos2(center.x, center.y - icon_offset_y);
@@ -2237,6 +2252,17 @@ fn paint_single_item(
                     center.y + play_radius + 4.0 * scale - icon_offset_y,
                 );
                 item_painter.galley(text_pos, galley, text_color);
+            }
+
+            if *show_placeholder && *controls == coursecraft_course::VideoControls::Always {
+                crate::video_controls::paint_video_bar_preview(
+                    &item_painter,
+                    screen_rect,
+                    scale,
+                    crate::chrome::DEFAULT_BAR_COLOR,
+                    crate::chrome::DEFAULT_BAR_TEXT_COLOR,
+                    Color32::from_rgb(0x2F, 0x6F, 0xEB),
+                );
             }
         }
         Visual::Web { label } => {

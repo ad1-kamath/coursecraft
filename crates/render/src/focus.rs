@@ -16,6 +16,7 @@ use crate::compose::{DrawItem, Hit, Visual, validate_frame};
 use crate::design::relative_luminance;
 use crate::drawer::{DrawerTab, DrawerView, available_tabs, visible_glossary};
 use crate::layout::SlideTransform;
+pub use crate::video_controls::VideoControlKind;
 
 /// Distance the hotspot keyboard cursor moves per arrow press, in slide pixels.
 pub const HOTSPOT_STEP: f32 = 16.0;
@@ -194,6 +195,10 @@ pub enum FocusTarget {
     Hotspot,
     HotspotChoice(String),
     DragItem(String),
+    VideoControl {
+        object: String,
+        control: VideoControlKind,
+    },
     Chrome(ChromeButton),
 }
 
@@ -501,9 +506,31 @@ pub(crate) fn build_list_with_visibility(
     if player.zoomed_object().is_some() {
         return vec![FocusTarget::Chrome(ChromeButton::CloseZoom)];
     }
-    // A video opened in a new window is modal: the close button is the only stop.
-    if player.video_window_object().is_some() {
-        return vec![FocusTarget::Chrome(ChromeButton::CloseVideoWindow)];
+    // A video opened in a new window is modal: its controls (if any) and close button.
+    if let Some(vid_id) = player.video_window_object() {
+        let mut targets = Vec::new();
+        if let Some((obj, _)) = player.current_slide().and_then(|s| s.object(vid_id))
+            && matches!(
+                obj.kind,
+                ObjectKind::Video { controls, .. }
+                    if controls != coursecraft_course::VideoControls::None
+            )
+        {
+            targets.push(FocusTarget::VideoControl {
+                object: vid_id.to_owned(),
+                control: VideoControlKind::PlayPause,
+            });
+            targets.push(FocusTarget::VideoControl {
+                object: vid_id.to_owned(),
+                control: VideoControlKind::Seek,
+            });
+            targets.push(FocusTarget::VideoControl {
+                object: vid_id.to_owned(),
+                control: VideoControlKind::Mute,
+            });
+        }
+        targets.push(FocusTarget::Chrome(ChromeButton::CloseVideoWindow));
+        return targets;
     }
     if drawer_open && !player.lightbox_open() {
         return drawer_targets(player, drawer, visibility.can_restart);
@@ -548,6 +575,27 @@ pub(crate) fn build_list_with_visibility(
             continue;
         };
         let target = FocusTarget::Object(id.clone());
+        let video_controls = slide.object(&id).and_then(|(obj, _)| match &obj.kind {
+            ObjectKind::Video {
+                controls,
+                new_window: false,
+                ..
+            } if *controls != coursecraft_course::VideoControls::None => Some(vec![
+                FocusTarget::VideoControl {
+                    object: id.clone(),
+                    control: VideoControlKind::PlayPause,
+                },
+                FocusTarget::VideoControl {
+                    object: id.clone(),
+                    control: VideoControlKind::Seek,
+                },
+                FocusTarget::VideoControl {
+                    object: id.clone(),
+                    control: VideoControlKind::Mute,
+                },
+            ]),
+            _ => None,
+        });
         let links = links_for(&id);
         if !links.is_empty() {
             linked.push(id.clone());
@@ -558,10 +606,18 @@ pub(crate) fn build_list_with_visibility(
                 for link in links {
                     ordered.push((order, link));
                 }
+                if let Some(ctrls) = video_controls {
+                    for ctrl in ctrls {
+                        ordered.push((order, ctrl));
+                    }
+                }
             }
             None => {
                 default.push(target);
                 default.extend(links);
+                if let Some(ctrls) = video_controls {
+                    default.extend(ctrls);
+                }
             }
         }
     }
@@ -903,6 +959,8 @@ pub struct FocusManager {
     word_bank_pick: Option<usize>,
     /// Word bank: the blank focused most recently, waiting for a bank word.
     word_bank_blank: Option<usize>,
+    /// Per-video control bars visible in the most recent frame.
+    video_bars: Vec<crate::video_controls::VideoBarView>,
 }
 
 /// Which chrome controls the caller allows this frame.
@@ -946,6 +1004,17 @@ impl FocusManager {
     /// before every update from the state it paints.
     pub fn set_drawer_view(&mut self, view: DrawerView) {
         self.drawer = view;
+    }
+
+    /// Update the per-video control bars visible in the most recent frame.
+    pub fn set_video_bars(&mut self, bars: Vec<crate::video_controls::VideoBarView>) {
+        self.video_bars = bars;
+    }
+
+    /// Per-video control bars from the most recent frame.
+    #[must_use]
+    pub(crate) fn video_bars(&self) -> &[crate::video_controls::VideoBarView] {
+        &self.video_bars
     }
 
     /// The drawer tab, search text and open term as keyboard activation left them.
@@ -1276,6 +1345,10 @@ impl FocusManager {
                 key,
                 Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight
             ),
+            Some(FocusTarget::VideoControl {
+                control: VideoControlKind::Seek,
+                ..
+            }) => matches!(key, Key::ArrowLeft | Key::ArrowRight),
             _ => false,
         }
     }
@@ -1890,6 +1963,15 @@ impl FocusManager {
             return;
         }
 
+        if let Some(FocusTarget::VideoControl {
+            object,
+            control: VideoControlKind::Seek,
+        }) = self.focused.clone()
+        {
+            self.handle_video_seek_keys(ui, player, &object, inputs);
+            return;
+        }
+
         if let Some(FocusTarget::Object(id)) = self.focused.clone()
             && let Some((obj, _)) = player.current_slide().and_then(|s| s.object(&id))
         {
@@ -1952,6 +2034,15 @@ impl FocusManager {
                 }
                 _ => {}
             }
+        }
+
+        if let Some(FocusTarget::VideoControl {
+            object,
+            control: VideoControlKind::Seek,
+        }) = self.focused.clone()
+        {
+            self.handle_video_seek_keys(ui, player, &object, inputs);
+            return;
         }
 
         if let Some(FocusTarget::MatchRow(left)) = self.focused.clone() {
@@ -2029,6 +2120,15 @@ impl FocusManager {
                     is_draggable_object: false,
                 });
             }
+            return;
+        }
+
+        if let Some(FocusTarget::VideoControl {
+            object,
+            control: VideoControlKind::Seek,
+        }) = self.focused.clone()
+        {
+            self.handle_video_seek_keys(ui, player, &object, inputs);
             return;
         }
 
@@ -2345,6 +2445,59 @@ impl FocusManager {
         }
     }
 
+    /// Left/Right step a per-video seek slider (±5 s, or ±1 s with Shift); Home/End jump to clip bounds.
+    fn handle_video_seek_keys(
+        &mut self,
+        ui: &Ui,
+        player: &Player<'_>,
+        object: &str,
+        inputs: &mut Vec<Input>,
+    ) {
+        let left = consume(ui, Key::ArrowLeft);
+        let right = consume(ui, Key::ArrowRight);
+        let home = consume(ui, Key::Home);
+        let end = consume(ui, Key::End);
+        if !left && !right && !home && !end {
+            return;
+        }
+        let fine = ui.input(|i| i.modifiers.shift);
+        let step: u64 = if fine { 1_000 } else { 5_000 };
+        let bar = self.video_bars.iter().find(|b| b.object == object);
+        let trim = player
+            .current_slide()
+            .and_then(|s| s.object(object))
+            .and_then(|(obj, _)| match &obj.kind {
+                ObjectKind::Video { trim, .. } => trim.as_ref(),
+                _ => None,
+            });
+        let trim_start_ms = bar.map_or_else(|| trim.map_or(0, |t| t.start_ms), |b| b.trim_start_ms);
+        let clip_end_ms = bar
+            .and_then(|b| b.clip_end_ms)
+            .or_else(|| trim.and_then(|t| t.end_ms));
+        let current_ms = bar.map_or(trim_start_ms, |b| {
+            b.trim_start_ms.saturating_add(b.elapsed_ms)
+        });
+
+        let target_ms = if home {
+            trim_start_ms
+        } else if end {
+            let Some(clip_end) = clip_end_ms else {
+                return;
+            };
+            clip_end
+        } else if left {
+            current_ms.saturating_sub(step).max(trim_start_ms)
+        } else {
+            let sum = current_ms.saturating_add(step);
+            clip_end_ms.map_or(sum, |end_ms| sum.min(end_ms))
+        };
+        inputs.push(Input::VideoSeek {
+            object: object.to_owned(),
+            ms: target_ms,
+            duration_ms: clip_end_ms,
+        });
+    }
+
     /// Left/Right step the seek slider by one second; Home/End jump to an end.
     fn handle_seek_keys(&mut self, ui: &Ui, player: &Player<'_>, inputs: &mut Vec<Input>) {
         let left = consume(ui, Key::ArrowLeft);
@@ -2572,6 +2725,11 @@ impl FocusManager {
             Some(FocusTarget::Chrome(ChromeButton::CloseVideoWindow)) => {
                 inputs.push(Input::CloseVideoWindow);
             }
+            Some(FocusTarget::VideoControl { object, control }) => match control {
+                VideoControlKind::PlayPause => inputs.push(Input::VideoPlayPause { object }),
+                VideoControlKind::Mute => inputs.push(Input::VideoToggleMute { object }),
+                VideoControlKind::Seek => {}
+            },
             Some(FocusTarget::WordBankBlank(blank)) => {
                 self.activate_word_bank_blank(player, blank, inputs);
             }
@@ -2881,6 +3039,14 @@ impl FocusManager {
                 Some(transform.to_screen_rect(crate::compose::item_content_bounds(item)));
             return;
         }
+        if let FocusTarget::VideoControl { object, control } = target
+            && let Some(bar) = self.video_bars.iter().find(|b| b.object == *object)
+            && let Some(rect) = bar.control_rect(*control)
+        {
+            draw_ring(&painter, rect, accent, contrast, transform.scale());
+            self.last_ring = Some(rect);
+            return;
+        }
         if let FocusTarget::Link { object, index, .. } = target
             && let Some(item) = items.iter().rev().find(|item| {
                 !item.is_state_extra && matches!(&item.hit, Hit::Object(hit) if hit == object)
@@ -3117,7 +3283,7 @@ fn target_rect(player: &Player<'_>, target: &FocusTarget, items: &[DrawItem]) ->
             _ => None,
         }),
         FocusTarget::Hotspot | FocusTarget::HotspotChoice(_) => hotspot_rect(player),
-        FocusTarget::Chrome(_) => None,
+        FocusTarget::Chrome(_) | FocusTarget::VideoControl { .. } => None,
     }
 }
 

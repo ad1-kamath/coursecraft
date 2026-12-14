@@ -515,6 +515,7 @@ pub enum Visual {
         held: bool,
         show_placeholder: bool,
         new_window: bool,
+        controls: coursecraft_course::VideoControls,
     },
     /// A web object. Only the published player shows the page; every other host
     /// draws a placeholder card naming the source.
@@ -2662,6 +2663,7 @@ fn compose_object_opts(
             src,
             poster,
             new_window,
+            controls,
             ..
         } => Visual::Video {
             src: state_overrides.src.unwrap_or(src).to_string(),
@@ -2670,6 +2672,7 @@ fn compose_object_opts(
             held: false,
             show_placeholder: opts.authoring,
             new_window: *new_window,
+            controls: *controls,
         },
         ObjectKind::Web { source, .. } => Visual::Web {
             label: source.label(),

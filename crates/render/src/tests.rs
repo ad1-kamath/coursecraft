@@ -8906,6 +8906,7 @@ fn video_frame_draws_as_texture_instead_of_poster() {
                 held: false,
                 show_placeholder: false,
                 new_window: false,
+                controls: coursecraft_course::VideoControls::default(),
             },
             dimmed: false,
             opacity: 1.0,

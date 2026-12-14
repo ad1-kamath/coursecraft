@@ -590,6 +590,12 @@ impl PlayerFrame {
         self.last_video_window_close
     }
 
+    /// Per-video control bars visible in the most recent frame.
+    #[must_use]
+    pub fn video_bars(&self) -> &[crate::video_controls::VideoBarView] {
+        self.focus.video_bars()
+    }
+
     /// Force the strip hidden until the next pointer or keyboard activity.
     ///
     /// Used by headless snapshots to reproduce the idle state exactly.
@@ -895,6 +901,15 @@ impl PlayerFrame {
         view.set_keyboard_hover(self.focus.hovered_object());
         view.set_keyboard_drag(self.focus.drag_visual());
         view.set_keyboard_word_bank_pick(self.focus.word_bank_pick());
+        let focused_video_control = match self.focus.focused() {
+            Some(crate::focus::FocusTarget::VideoControl { object, control })
+                if self.focus.keyboard_mode() =>
+            {
+                Some((object.clone(), *control))
+            }
+            _ => None,
+        };
+        view.set_focused_video_control(focused_video_control);
 
         let pointer = ui.input(|i| i.pointer.interact_pos());
         let over_strip =
@@ -987,6 +1002,7 @@ impl PlayerFrame {
         }
         view.set_reduced_motion(self.reduced_motion);
         let slide_inputs = show_slide(ui, player, view, media, slide_rect, &covered);
+        self.focus.set_video_bars(view.last_video_bars().to_vec());
         // The end card covers the slide, so nothing under it may act.
         if !self.ended {
             inputs.extend(slide_inputs);
@@ -2344,7 +2360,7 @@ fn paint_truncated_text(
     }
 }
 
-fn bar_colors(player: &Player<'_>) -> (Color32, Color32, Color32) {
+pub(crate) fn bar_colors(player: &Player<'_>) -> (Color32, Color32, Color32) {
     let theme = &player.course().theme;
     let bar = parse_color(&theme.player.bar).unwrap_or(DEFAULT_BAR_COLOR);
     let alpha = if bar.a() < 255 { bar.a() } else { 0xE6 };

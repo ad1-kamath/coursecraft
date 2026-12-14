@@ -45,6 +45,7 @@ pub mod spotlight;
 pub mod text_layout;
 pub mod ticker;
 pub mod vector_icon;
+pub mod video_controls;
 pub mod view;
 
 #[cfg(test)]
@@ -111,6 +112,8 @@ mod m88_shape_effects_render_tests;
 mod m89_media_failure_tests;
 #[cfg(test)]
 mod m91_hotspot_tests;
+#[cfg(test)]
+mod m92_video_controls_tests;
 #[cfg(test)]
 mod neon_render_tests;
 #[cfg(test)]
@@ -239,6 +242,7 @@ pub use text_layout::{
     set_text_layout_cache_limit, underline_primitives,
 };
 pub use ticker::Ticker;
+pub use video_controls::{VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind};
 pub use view::{
     LIGHTBOX_BACKDROP, LIGHTBOX_FADE_SECONDS, LIGHTBOX_SCALE, PointerState, SlideView, ValueDrag,
     VideoWindowLayout, ZOOM_BACKDROP, ZOOM_FIT, ZoomLayout, hit_test, lightbox_box_rect,

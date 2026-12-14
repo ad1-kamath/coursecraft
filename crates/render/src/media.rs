@@ -134,6 +134,14 @@ pub trait MediaSource {
     fn video_error(&self, _object: &str) -> Option<&str> {
         None
     }
+    /// Current playback position in milliseconds for `object`, if known.
+    fn media_position_ms(&self, _object: &str) -> Option<u64> {
+        None
+    }
+    /// Total duration in milliseconds for `object`, if known.
+    fn media_duration_ms(&self, _object: &str) -> Option<u64> {
+        None
+    }
 }
 
 /// Resolved presentation view of a requested media texture.

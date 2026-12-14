@@ -1,0 +1,344 @@
+//! Shared per-video control bar layout, visibility, and painting (L3).
+//!
+//! Used by [`crate::view::SlideView`] for live playback (both inline and
+//! `video_window`), by [`crate::paint`] for the faint authoring preview when
+//! `VideoControls::Always` is selected, and by [`crate::focus`] and
+//! [`crate::access`] for keyboard navigation and screen-reader metadata.
+
+use coursecraft_course::VideoControls;
+use coursecraft_logic::Player;
+use egui::{
+    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Stroke, pos2, vec2,
+};
+
+use crate::icons::Icon;
+
+const TIME_MIN_WIDTH: f32 = 180.0;
+const MUTE_MIN_WIDTH: f32 = 96.0;
+const SEEK_MIN_WIDTH: f32 = 52.0;
+
+/// Which interactive element inside a per-video control bar is targeted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VideoControlKind {
+    PlayPause,
+    Seek,
+    Mute,
+}
+
+/// Colours for a per-video control bar, derived from the course player theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VideoBarColors {
+    pub bar: Color32,
+    pub text: Color32,
+    pub accent: Color32,
+}
+
+impl VideoBarColors {
+    /// Build control bar colours from the active course's player theme.
+    #[must_use]
+    pub fn from_player(player: &Player<'_>) -> Self {
+        let (bar, text, accent) = crate::player_frame::bar_colors(player);
+        Self { bar, text, accent }
+    }
+}
+
+/// Screen-space hit rectangles for a per-video control bar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoBarLayout {
+    pub bar_rect: Rect,
+    pub play_rect: Rect,
+    pub seek_rect: Option<Rect>,
+    pub time_rect: Option<Rect>,
+    pub mute_rect: Option<Rect>,
+}
+
+/// Snapshot of one visible per-video control bar for painting, focus, and access.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VideoBarView {
+    pub object: String,
+    pub video_rect: Rect,
+    pub layout: VideoBarLayout,
+    pub colors: VideoBarColors,
+    pub playing: bool,
+    pub muted: bool,
+    pub trim_start_ms: u64,
+    pub clip_end_ms: Option<u64>,
+    pub elapsed_ms: u64,
+    pub duration_ms: Option<u64>,
+    pub time_text: String,
+    pub focused_control: Option<VideoControlKind>,
+    pub scale: f32,
+}
+
+impl VideoBarView {
+    /// Return the screen-space rect of `control`, if it is present in the layout.
+    #[must_use]
+    pub fn control_rect(&self, control: VideoControlKind) -> Option<Rect> {
+        match control {
+            VideoControlKind::PlayPause => Some(self.layout.play_rect),
+            VideoControlKind::Seek => self.layout.seek_rect,
+            VideoControlKind::Mute => self.layout.mute_rect,
+        }
+    }
+
+    /// Playback progress fraction in `0.0..=1.0` within the kept clip.
+    #[must_use]
+    pub fn progress(&self) -> f32 {
+        match self.duration_ms {
+            Some(dur) if dur > 0 => (self.elapsed_ms as f64 / dur as f64).clamp(0.0, 1.0) as f32,
+            _ => 0.0,
+        }
+    }
+}
+
+/// Whether a video's per-video control bar should be visible right now.
+#[must_use]
+pub fn video_bar_visible(
+    controls: VideoControls,
+    playing: bool,
+    hovered: bool,
+    bar_focused: bool,
+) -> bool {
+    match controls {
+        VideoControls::None => false,
+        VideoControls::Always => true,
+        VideoControls::OnHover => hovered || bar_focused || !playing,
+    }
+}
+
+/// Compute the layout of the per-video control bar inside `video_rect`.
+///
+/// Returns `None` for non-finite, non-positive, or tiny (`< 8.0` px) rects or
+/// non-finite/non-positive `scale`. Progressively hides time, mute, and seek
+/// controls as the bar narrows so small videos never overlap or panic.
+#[must_use]
+pub fn video_controls_layout(video_rect: Rect, scale: f32) -> Option<VideoBarLayout> {
+    if !video_rect.is_finite()
+        || !scale.is_finite()
+        || scale <= 0.0
+        || video_rect.width() < 8.0
+        || video_rect.height() < 8.0
+    {
+        return None;
+    }
+
+    let max_h = (video_rect.height() * 0.45).max(1.0);
+    let min_h = 18.0_f32.min(max_h);
+    let bar_h = (32.0 * scale).clamp(min_h, max_h).min(video_rect.height());
+    let bar_top = (video_rect.bottom() - bar_h).max(video_rect.top());
+    let bar_rect = Rect::from_min_max(pos2(video_rect.left(), bar_top), video_rect.right_bottom());
+
+    let width = bar_rect.width();
+    let pad = (6.0 * scale).min(width * 0.15);
+    let gap = (4.0 * scale).min(width * 0.08);
+    let avail_w = (width - 2.0 * pad).max(4.0);
+    let btn_size = (bar_h - 4.0 * scale).max(4.0).min(avail_w).min(bar_h);
+    let btn_top = bar_rect.center().y - btn_size * 0.5;
+
+    let play_rect = Rect::from_min_size(
+        pos2(bar_rect.left() + pad, btn_top),
+        vec2(btn_size, btn_size),
+    )
+    .intersect(bar_rect);
+
+    let show_seek = width >= SEEK_MIN_WIDTH * scale;
+    let show_mute = width >= MUTE_MIN_WIDTH * scale;
+    let show_time = width >= TIME_MIN_WIDTH * scale;
+
+    let mut right_edge = bar_rect.right() - pad;
+
+    let mute_rect = if show_mute && right_edge - btn_size > play_rect.right() + gap {
+        let r = Rect::from_min_size(
+            pos2(right_edge - btn_size, btn_top),
+            vec2(btn_size, btn_size),
+        )
+        .intersect(bar_rect);
+        right_edge = r.left() - gap;
+        Some(r)
+    } else {
+        None
+    };
+
+    let time_w = (76.0 * scale).min((right_edge - play_rect.right() - gap).max(0.0));
+    let time_rect = if show_time && time_w >= 36.0 * scale {
+        let r = Rect::from_min_max(
+            pos2(right_edge - time_w, bar_rect.top()),
+            pos2(right_edge, bar_rect.bottom()),
+        )
+        .intersect(bar_rect);
+        right_edge = r.left() - gap;
+        Some(r)
+    } else {
+        None
+    };
+
+    let seek_left = play_rect.right() + gap;
+    let seek_rect = if show_seek && right_edge - seek_left >= 8.0 * scale.min(1.0) {
+        Some(
+            Rect::from_min_max(
+                pos2(seek_left, bar_rect.top()),
+                pos2(right_edge, bar_rect.bottom()),
+            )
+            .intersect(bar_rect),
+        )
+    } else {
+        None
+    };
+
+    Some(VideoBarLayout {
+        bar_rect,
+        play_rect,
+        seek_rect,
+        time_rect,
+        mute_rect,
+    })
+}
+
+/// Format milliseconds as `m:ss` using pure integer arithmetic.
+#[must_use]
+pub fn format_mm_ss(ms: u64) -> String {
+    let total_secs = ms / 1000;
+    let mins = total_secs / 60;
+    let secs = total_secs % 60;
+    format!("{mins}:{secs:02}")
+}
+
+/// Format the kept-clip time label (`"m:ss / m:ss"` or `"m:ss"` if duration unknown).
+#[must_use]
+pub fn format_time_label(elapsed_ms: u64, duration_ms: Option<u64>) -> String {
+    match duration_ms {
+        Some(dur) => format!("{} / {}", format_mm_ss(elapsed_ms), format_mm_ss(dur)),
+        None => format_mm_ss(elapsed_ms),
+    }
+}
+
+/// Map a pointer X coordinate inside `seek_rect` to a file-time seek position in ms.
+#[must_use]
+pub fn seek_ms_from_pos(pos: Pos2, seek_rect: Rect, trim_start_ms: u64, duration_ms: u64) -> u64 {
+    let w = seek_rect.width().max(1.0);
+    let frac = ((pos.x - seek_rect.left()) / w).clamp(0.0, 1.0) as f64;
+    let offset = (frac * duration_ms as f64).round().max(0.0) as u64;
+    trim_start_ms.saturating_add(offset.min(duration_ms))
+}
+
+/// Paint a live per-video control bar.
+pub fn paint_video_bar(painter: &Painter, view: &VideoBarView) {
+    let layout = &view.layout;
+    let scale = view.scale.max(0.25);
+    let bar = view.colors.bar;
+    let text = view.colors.text;
+    let accent = view.colors.accent;
+
+    painter.rect_filled(layout.bar_rect, CornerRadius::ZERO, bar);
+
+    let icon_size = (layout.play_rect.height() * 0.62).clamp(8.0, 18.0 * scale);
+    let play_icon = if view.playing {
+        Icon::Pause
+    } else {
+        Icon::Play
+    };
+    painter.text(
+        layout.play_rect.center(),
+        Align2::CENTER_CENTER,
+        play_icon.codepoint().to_string(),
+        FontId::new(icon_size, FontFamily::Name("phosphor-fill".into())),
+        text,
+    );
+
+    if let Some(seek_rect) = layout.seek_rect {
+        paint_seek_track(painter, seek_rect, view.progress(), text, accent, scale);
+    }
+
+    if let Some(time_rect) = layout.time_rect {
+        let font_px = (11.0 * scale).clamp(8.0, 14.0 * scale);
+        painter.text(
+            time_rect.center(),
+            Align2::CENTER_CENTER,
+            &view.time_text,
+            FontId::new(font_px, FontFamily::Monospace),
+            text,
+        );
+    }
+
+    if let Some(mute_rect) = layout.mute_rect {
+        let mute_icon = if view.muted {
+            Icon::SpeakerSlash
+        } else {
+            Icon::SpeakerHigh
+        };
+        painter.text(
+            mute_rect.center(),
+            Align2::CENTER_CENTER,
+            mute_icon.codepoint().to_string(),
+            FontId::new(icon_size, FontFamily::Name("phosphor-fill".into())),
+            text,
+        );
+    }
+}
+
+/// Paint a faint (~55% alpha) authoring-canvas preview of the control bar when
+/// `VideoControls::Always` is selected.
+pub fn paint_video_bar_preview(
+    painter: &Painter,
+    video_rect: Rect,
+    scale: f32,
+    bar_color: Color32,
+    text_color: Color32,
+    accent: Color32,
+) {
+    let Some(layout) = video_controls_layout(video_rect, scale) else {
+        return;
+    };
+    let faint = |c: Color32| c.linear_multiply(0.55);
+    let view = VideoBarView {
+        object: String::new(),
+        video_rect,
+        layout,
+        colors: VideoBarColors {
+            bar: faint(bar_color),
+            text: faint(text_color),
+            accent: faint(accent),
+        },
+        playing: false,
+        muted: false,
+        trim_start_ms: 0,
+        clip_end_ms: Some(30_000),
+        elapsed_ms: 0,
+        duration_ms: Some(30_000),
+        time_text: "0:00 / 0:30".to_owned(),
+        focused_control: None,
+        scale,
+    };
+    paint_video_bar(painter, &view);
+}
+
+fn paint_seek_track(
+    painter: &Painter,
+    seek_rect: Rect,
+    progress: f32,
+    text: Color32,
+    accent: Color32,
+    scale: f32,
+) {
+    let pad = (4.0 * scale).min(seek_rect.width() * 0.1);
+    let track_left = seek_rect.left() + pad;
+    let track_right = (seek_rect.right() - pad).max(track_left + 1.0);
+    let track_h = (4.0 * scale).clamp(2.0, 6.0 * scale);
+    let cy = seek_rect.center().y;
+    let track_rect = Rect::from_min_max(
+        pos2(track_left, cy - track_h * 0.5),
+        pos2(track_right, cy + track_h * 0.5),
+    );
+    let radius = CornerRadius::same((track_h * 0.5).round().clamp(1.0, 255.0) as u8);
+    painter.rect_filled(track_rect, radius, text.linear_multiply(0.3));
+
+    let fill_x = track_left + (track_right - track_left) * progress.clamp(0.0, 1.0);
+    if fill_x > track_left {
+        let fill_rect = Rect::from_min_max(track_rect.min, pos2(fill_x, track_rect.max.y));
+        painter.rect_filled(fill_rect, radius, accent);
+    }
+
+    let thumb_r = (5.0 * scale).clamp(2.5, 7.0 * scale);
+    painter.circle_filled(pos2(fill_x, cy), thumb_r, text);
+    painter.circle_stroke(pos2(fill_x, cy), thumb_r, Stroke::new(1.0, accent));
+}
