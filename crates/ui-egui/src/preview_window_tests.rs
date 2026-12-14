@@ -10,7 +10,7 @@ use coursecraft_course::Course;
 use egui::{Color32, Key, Modifiers, Rect, pos2, vec2};
 
 fn test_course() -> Course {
-    let json = r##"{
+    let json = r#"{
         "schema_version": 1,
         "id": "preview-window-test",
         "title": "Preview Window Test",
@@ -40,7 +40,7 @@ fn test_course() -> Course {
                 ]
             }
         ]
-    }"##;
+    }"#;
     Course::from_json(json).expect("valid course")
 }
 

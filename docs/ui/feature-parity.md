@@ -19,13 +19,13 @@
 | Shapes, pictures and buttons | 32 | 0 | 0 | 0 |
 | Media | 17 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
-| Animation, transitions, timeline | 29 | 1 | 1 | 0 |
+| Animation, transitions, timeline | 30 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
 | Editor shell and panels | 26 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **235** | **7** | **4** | **12** |
+| **Total** | **236** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
