@@ -14182,10 +14182,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 36_773, "registry golden table byte length");
+    assert_eq!(table.len(), 36_861, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        17_055_325_179_550_733_545,
+        2_431_061_351_609_438_063,
         "registry golden table FNV-1a hash"
     );
 }
@@ -20456,4 +20456,111 @@ fn m92b_t2_engine_deletes_and_duplicates_move_to_start_triggers() {
         &slide1.triggers[0].action,
         coursecraft_course::Action::MoveToStart { object, .. } if object == &obj_id
     ));
+}
+
+#[test]
+fn m92b_t3_motion_path_commands_set_restart_undo_and_reject_unknown() {
+    use coursecraft_course::MotionPathRestart;
+
+    let mut s = Session::blank("Test");
+    let obj_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 50.0 }
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Default restart is Stay.
+    let p1 = ok(
+        &mut s,
+        "object.add_motion_path",
+        json!({ "slide": "slide1", "object": obj_id }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(m76_path(&s, &obj_id).restart, MotionPathRestart::Stay);
+
+    // Explicit start_over and continue are accepted on add.
+    let p2 = ok(
+        &mut s,
+        "object.add_motion_path",
+        json!({ "slide": "slide1", "object": obj_id, "restart": "start_over" }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let p3 = ok(
+        &mut s,
+        "object.add_motion_path",
+        json!({ "slide": "slide1", "object": obj_id, "restart": "continue" }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let slide = s.course.slide("slide1").unwrap();
+    let (obj, _) = slide.object(&obj_id).unwrap();
+    assert_eq!(
+        obj.motion_paths
+            .iter()
+            .find(|m| m.id == p2)
+            .unwrap()
+            .restart,
+        MotionPathRestart::StartOver
+    );
+    assert_eq!(
+        obj.motion_paths
+            .iter()
+            .find(|m| m.id == p3)
+            .unwrap()
+            .restart,
+        MotionPathRestart::Continue
+    );
+
+    // Bogus restart on add is rejected without mutating the course.
+    let before = s.course.clone();
+    assert!(
+        s.execute(
+            "object.add_motion_path",
+            &json!({ "slide": "slide1", "object": obj_id, "restart": "bogus" }),
+        )
+        .is_err()
+    );
+    assert_eq!(s.course, before);
+
+    // object.update_motion_path updates across stay / start_over / continue and undoes in one step.
+    for (wire, expected) in [
+        ("start_over", MotionPathRestart::StartOver),
+        ("continue", MotionPathRestart::Continue),
+        ("stay", MotionPathRestart::Stay),
+    ] {
+        let prev = s.course.clone();
+        ok(
+            &mut s,
+            "object.update_motion_path",
+            json!({ "slide": "slide1", "object": obj_id, "path": p1, "restart": wire }),
+        );
+        assert_eq!(m76_path(&s, &obj_id).restart, expected);
+        s.undo().unwrap();
+        assert_eq!(s.course, prev);
+        s.redo().unwrap();
+        assert_eq!(m76_path(&s, &obj_id).restart, expected);
+    }
+
+    // Bogus restart on update is rejected without mutating the course.
+    let before = s.course.clone();
+    assert!(
+        s.execute(
+            "object.update_motion_path",
+            &json!({ "slide": "slide1", "object": obj_id, "path": p1, "restart": "bogus" }),
+        )
+        .is_err()
+    );
+    assert_eq!(s.course, before);
 }

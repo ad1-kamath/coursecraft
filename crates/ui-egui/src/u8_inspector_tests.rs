@@ -612,3 +612,189 @@ fn animate_panel_toggles_path_options() {
         );
     }
 }
+
+fn scroll_to_inspector_label(h: &mut TestHarness, label: &str) -> egui::Pos2 {
+    let panel = h.right_panel_rect();
+    let scroll_pos = pos2(panel.center().x, panel.center().y);
+    for _ in 0..10 {
+        if let Some(p) = h.find_text(label)
+            && p.y > panel.top() + 40.0
+            && p.y < panel.bottom() - 40.0
+        {
+            return p;
+        }
+        h.scroll_over(scroll_pos, -200.0);
+    }
+    h.find_text(label)
+        .unwrap_or_else(|| panic!("inspector row {label:?} not found"))
+}
+
+fn combo_center_near_y(h: &TestHarness, y: f32) -> egui::Pos2 {
+    let panel = h.right_panel_rect();
+    h.last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::ComboBox
+                && panel.contains(w.bounds.center())
+                && (w.bounds.center().y - y).abs() < 12.0
+        })
+        .map(|w| w.bounds.center())
+        .expect("ComboBox on When started again row")
+}
+
+#[test]
+fn m92b_t3_animate_inspector_restart_row_picks_and_undoes() {
+    use coursecraft_course::MotionPathRestart;
+
+    let mut h = TestHarness::new(inspector_test_course());
+    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.selection.set_many(["obj_text"]);
+    h.idle_frame();
+
+    let row_pos = scroll_to_inspector_label(&mut h, "When started again");
+    assert!(
+        h.find_text("Stay at the end").is_some(),
+        "Default restart should display 'Stay at the end'"
+    );
+
+    let combo_pos = combo_center_near_y(&h, row_pos.y);
+    h.click_at(combo_pos);
+    h.idle_frame();
+
+    let texts = visible_texts(&mut h);
+    assert!(
+        texts.iter().any(|t| t == "Start over"),
+        "Popup should offer 'Start over': {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t.contains("Continue")),
+        "Popup must never offer 'Continue': {texts:?}"
+    );
+
+    let start_over_pos = h.find_text("Start over").expect("'Start over' option");
+    let before = h.editor.session.course.clone();
+    h.click_at(start_over_pos);
+    h.idle_frame();
+
+    let mp = &h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("obj_text")
+        .unwrap()
+        .0
+        .motion_paths[0];
+    assert_eq!(mp.restart, MotionPathRestart::StartOver);
+
+    h.press(Key::Z, Modifiers::COMMAND);
+    h.idle_frame();
+    assert_eq!(h.editor.session.course, before);
+}
+
+#[test]
+fn m92b_t3_animate_inspector_legacy_continue_shows_note_and_cannot_be_picked() {
+    use coursecraft_course::MotionPathRestart;
+
+    let mut course = inspector_test_course();
+    course
+        .slide_mut("s1")
+        .unwrap()
+        .objects
+        .iter_mut()
+        .find(|o| o.id == "obj_text")
+        .unwrap()
+        .motion_paths[0]
+        .restart = MotionPathRestart::Continue;
+    let mut h = TestHarness::new(course);
+    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.selection.set_many(["obj_text"]);
+    h.idle_frame();
+
+    let row_pos = scroll_to_inspector_label(&mut h, "When started again");
+    assert!(
+        h.find_text("Continue from here (legacy)").is_some(),
+        "Legacy continue should show 'Continue from here (legacy)'"
+    );
+    assert!(
+        visible_texts(&mut h)
+            .iter()
+            .any(|t| t.contains("Legacy course setting")),
+        "Legacy continue note should be visible"
+    );
+
+    let combo_pos = combo_center_near_y(&h, row_pos.y);
+    h.click_at(combo_pos);
+    h.idle_frame();
+
+    // Only Stay at the end and Start over are selectable inside the popup;
+    // the only "Continue" text visible is the closed combo label / note, not a selectable item.
+    let popup_texts = visible_texts(&mut h);
+    assert!(popup_texts.iter().any(|t| t == "Stay at the end"));
+    assert!(popup_texts.iter().any(|t| t == "Start over"));
+    assert_eq!(
+        popup_texts
+            .iter()
+            .filter(|t| t.contains("Continue from here"))
+            .count(),
+        1,
+        "Continue must not appear as a selectable popup option: {popup_texts:?}"
+    );
+
+    let stay_pos = h
+        .find_text("Stay at the end")
+        .expect("'Stay at the end' option");
+    h.click_at(stay_pos);
+    h.idle_frame();
+
+    let mp = &h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("obj_text")
+        .unwrap()
+        .0
+        .motion_paths[0];
+    assert_eq!(mp.restart, MotionPathRestart::Stay);
+    assert!(
+        !visible_texts(&mut h)
+            .iter()
+            .any(|t| t.contains("Legacy course setting")),
+        "Legacy note should disappear once replaced"
+    );
+}
+
+#[test]
+fn m92b_t3_animate_inspector_restart_reachable_at_laptop_sizes() {
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(inspector_test_course(), (w, h_px));
+        h.editor.ui.inspector_tab = InspectorTab::Animate;
+        h.editor.selection.set_many(["obj_text"]);
+        h.idle_frame();
+
+        let row_pos = scroll_to_inspector_label(&mut h, "When started again");
+        let panel = h.right_panel_rect();
+        assert!(
+            panel.contains(row_pos),
+            "At {w}x{h_px}, 'When started again' ({row_pos:?}) should be inside panel {panel:?}"
+        );
+
+        let layers = capture_layers(&h.ctx);
+        let findings = check_layout(&layers, h.screen_rect, &[], &[]).findings;
+        let bad: Vec<_> = findings
+            .into_iter()
+            .filter(|f| {
+                f.starts_with("clipped:")
+                    || f.starts_with("overlap:")
+                    || f.starts_with("clipped-widget:")
+            })
+            .collect();
+        assert!(
+            bad.is_empty(),
+            "At {w}x{h_px}, Animate inspector had layout findings: {bad:#?}"
+        );
+    }
+}

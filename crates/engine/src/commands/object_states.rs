@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use coursecraft_course::{
-    Action, Animation, Condition, Easing, Event, MotionPath, ObjectKind, Point, Slide, SlideTarget,
-    StateDef, TimelineTarget, Trigger, ValueSource,
+    Action, Animation, Condition, Easing, Event, MotionPath, MotionPathRestart, ObjectKind, Point,
+    Slide, SlideTarget, StateDef, TimelineTarget, Trigger, ValueSource,
 };
 use serde_json::{Value as Json, json};
 
@@ -1701,6 +1701,7 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
     let reverse: Option<bool> = opt(C, p, "reverse")?;
     let auto_reverse: Option<bool> = opt(C, p, "auto_reverse")?;
     let start_ms: Option<u32> = opt(C, p, "start_ms")?;
+    let restart: Option<MotionPathRestart> = opt(C, p, "restart")?;
     check_motion_start(C, start_ms)?;
 
     let points =
@@ -1740,7 +1741,7 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
         orient: orient.unwrap_or(false),
         reverse: reverse.unwrap_or(false),
         auto_reverse: auto_reverse.unwrap_or(false),
-        restart: Default::default(),
+        restart: restart.unwrap_or_default(),
     });
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))
@@ -1760,6 +1761,7 @@ pub(super) fn object_update_motion_path(s: &mut Session, p: &Json) -> Result<Jso
     let orient: Option<bool> = opt(C, p, "orient")?;
     let reverse: Option<bool> = opt(C, p, "reverse")?;
     let auto_reverse: Option<bool> = opt(C, p, "auto_reverse")?;
+    let restart: Option<MotionPathRestart> = opt(C, p, "restart")?;
     let start_ms: Option<Option<u32>> = match p.get("start_ms") {
         None => None,
         Some(Json::Null) => Some(None),
@@ -1825,6 +1827,9 @@ pub(super) fn object_update_motion_path(s: &mut Session, p: &Json) -> Result<Jso
     }
     if let Some(start) = start_ms {
         path.start_ms = start;
+    }
+    if let Some(r) = restart {
+        path.restart = r;
     }
 
     keep_valid(s, was_valid)?;

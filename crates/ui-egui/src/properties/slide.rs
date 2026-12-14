@@ -4,7 +4,7 @@ use super::{
     show_color_field, show_paired_committed_row,
 };
 use crate::Editor;
-use coursecraft_course::{AnimEffect, Easing, RevisitMode};
+use coursecraft_course::{AnimEffect, Easing, MotionPathRestart, RevisitMode};
 use egui::{CornerRadius, RichText, Stroke, TextEdit, Ui, vec2};
 use serde_json::Value as Json;
 
@@ -1663,6 +1663,55 @@ pub fn show_animations_section(
                                 ));
                             }
                         });
+                    }
+
+                    inspector_row(ui, "When started again", |ui| {
+                        let mut restart = path.restart;
+                        let restart_label = match restart {
+                            MotionPathRestart::Stay => crate::tl!("Stay at the end"),
+                            MotionPathRestart::StartOver => crate::tl!("Start over"),
+                            MotionPathRestart::Continue => {
+                                crate::tl!("Continue from here (legacy)")
+                            }
+                        };
+                        crate::widgets::styled_combo(
+                            ui,
+                            format!("mp_restart_{}", path.id),
+                            ui.available_width().max(30.0),
+                        )
+                        .selected_text(restart_label)
+                        .show_ui(ui, |ui| {
+                            for (choice, label) in [
+                                (MotionPathRestart::Stay, crate::tl!("Stay at the end")),
+                                (MotionPathRestart::StartOver, crate::tl!("Start over")),
+                            ] {
+                                if ui.selectable_value(&mut restart, choice, label).clicked()
+                                    && choice != path.restart
+                                {
+                                    action_to_run = Some((
+                                        "object.update_motion_path",
+                                        serde_json::json!({
+                                            "slide": slide.id,
+                                            "object": obj.id,
+                                            "path": path.id,
+                                            "restart": choice,
+                                        }),
+                                    ));
+                                }
+                            }
+                        });
+                    });
+                    if path.restart == MotionPathRestart::Continue {
+                        let p = coursecraft_render::palette(ui.ctx());
+                        ui.add(
+                            egui::Label::new(
+                                coursecraft_render::caption(crate::tl!(
+                                    "Legacy course setting; choose Stay at the end or Start over to replace it."
+                                ))
+                                .color(p.text_secondary),
+                            )
+                            .wrap(),
+                        );
                     }
 
                     // Duration: drag value and easing combo on one row.
