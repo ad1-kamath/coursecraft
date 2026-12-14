@@ -1480,31 +1480,25 @@ impl Playing {
         self.frame.post_notice(text);
     }
 
-    /// Render one frame of the active player UI inside `ui`.
-    pub(crate) fn show_ui(&mut self, ui: &mut egui::Ui) {
-        let playing = self;
-        playing.media_cache.begin_frame();
-
+    #[cfg(target_arch = "wasm32")]
+    fn poll_wasm_session(&mut self, ui: &egui::Ui) {
         // A page restored from the back/forward cache after its session ended.
-        #[cfg(target_arch = "wasm32")]
         if crate::lifecycle::take_reload_needed() {
-            let text = playing
+            let text = self
                 .player
                 .course()
                 .chrome_string("reloadToRecord")
                 .to_owned();
-            playing.frame.post_notice(text);
+            self.frame.post_notice(text);
         }
 
-        #[cfg(target_arch = "wasm32")]
-        if let Some(ref xapi) = playing.xapi {
-            crate::lrs::update(xapi, playing.player.course());
+        if let Some(ref xapi) = self.xapi {
+            crate::lrs::update(xapi, self.player.course());
             // A refreshed cmi5 course can't reuse its single-use launch;
             // tell the learner their work isn't being recorded.
-            if crate::lrs::reporting_lost(xapi) && playing.frame.notice.is_none() {
-                playing.frame.notice = Some(
-                    playing
-                        .player
+            if crate::lrs::reporting_lost(xapi) && self.frame.notice.is_none() {
+                self.frame.notice = Some(
+                    self.player
                         .course()
                         .chrome_string("reportingLost")
                         .to_owned(),
@@ -1512,29 +1506,35 @@ impl Playing {
             }
         }
 
-        #[cfg(target_arch = "wasm32")]
-        if let Some(ref external_lrs) = playing.external_lrs
+        if let Some(ref external_lrs) = self.external_lrs
             && crate::lrs::update_external(external_lrs)
         {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
         }
 
-        #[cfg(target_arch = "wasm32")]
-        if let Some(ref lti) = playing.lti {
+        if let Some(ref lti) = self.lti {
             crate::lti::update(lti);
             // The one retry failed, so the platform will not see any
             // more results.
-            if crate::lti::lost(lti) && playing.frame.notice.is_none() {
-                playing.frame.notice = Some(
-                    playing
-                        .player
+            if crate::lti::lost(lti) && self.frame.notice.is_none() {
+                self.frame.notice = Some(
+                    self.player
                         .course()
                         .chrome_string("reportingLost")
                         .to_owned(),
                 );
             }
         }
+    }
+
+    /// Render one frame of the active player UI inside `ui`.
+    pub(crate) fn show_ui(&mut self, ui: &mut egui::Ui) {
+        let playing = self;
+        playing.media_cache.begin_frame();
+
+        #[cfg(target_arch = "wasm32")]
+        playing.poll_wasm_session(ui);
 
         // 6. F2 toggles the effect log panel
         if ui.input(|i| i.key_pressed(egui::Key::F2)) {

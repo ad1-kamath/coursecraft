@@ -156,6 +156,7 @@ impl VideoClock for SystemClock {
 }
 
 /// Commands to a video worker thread.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 #[derive(Debug, Clone)]
 enum WorkerCmd {
     Play,
@@ -193,12 +194,14 @@ pub struct WorkerState {
     pub duration_ms: Option<u64>,
 }
 
+#[cfg(any(not(target_arch = "wasm32"), test))]
 struct WorkerHandle {
     cmd_tx: std::sync::mpsc::Sender<WorkerCmd>,
     shared: Arc<std::sync::Mutex<WorkerState>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
+#[cfg(any(not(target_arch = "wasm32"), test))]
 impl Drop for WorkerHandle {
     fn drop(&mut self) {
         // Send Stop and detach rather than joining on the UI thread: if the OS
@@ -210,6 +213,7 @@ impl Drop for WorkerHandle {
 }
 
 /// Outcome of trying to publish one frame after a paused seek.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FrameOutcome {
     /// A frame was published.
@@ -231,6 +235,7 @@ enum FrameOutcome {
 /// show the requested position while still holding the last frame if
 /// the stream has nothing to give. Never marks the stream ended: a
 /// paused scrub to the end must not read as a finished player track.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn publish_one_frame<D: VideoDecoder>(
     decoder: &mut D,
     shared: &Arc<std::sync::Mutex<WorkerState>>,
@@ -262,6 +267,7 @@ fn publish_one_frame<D: VideoDecoder>(
 /// itself produces nothing, but the canvas must show the last frame.
 /// Seeking near the end avoids decoding the whole file on long media.
 /// Returns whether a frame was published.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn publish_last_frame<D: VideoDecoder>(
     decoder: &mut D,
     shared: &Arc<std::sync::Mutex<WorkerState>>,
@@ -287,6 +293,7 @@ fn publish_last_frame<D: VideoDecoder>(
 }
 
 /// Decode from `seek_ms` to the end, keeping the final frame.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn scan_last_frame<D: VideoDecoder>(decoder: &mut D, seek_ms: u64) -> Option<VideoFrame> {
     let _ = decoder.seek(seek_ms);
     let mut last: Option<VideoFrame> = None;
@@ -302,6 +309,7 @@ fn scan_last_frame<D: VideoDecoder>(decoder: &mut D, seek_ms: u64) -> Option<Vid
 
 /// Clamp a seek target so it lands on a real frame: seeking to exactly
 /// the duration lands past the last frame, so step back 1 ms.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn seek_target(ms: u64, duration: u64) -> u64 {
     if ms >= duration && duration > 0 {
         duration.saturating_sub(1)
@@ -311,6 +319,7 @@ fn seek_target(ms: u64, duration: u64) -> u64 {
 }
 
 /// How to pace one decoded frame against the master clock.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pace {
     /// The frame is due: publish it now.
@@ -323,12 +332,14 @@ enum Pace {
 }
 
 /// Whether no frame has been published yet.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn no_frame(shared: &Arc<std::sync::Mutex<WorkerState>>) -> bool {
     shared.lock().is_ok_and(|state| state.frame.is_none())
 }
 
 /// Decide what to do with a frame due at `due_ms` when the master clock
 /// reads `now_ms` and frames are `interval_ms` apart.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn pace_frame(due_ms: u64, now_ms: u64, interval_ms: u64) -> Pace {
     let interval = interval_ms.max(1);
     if due_ms > now_ms {
@@ -342,6 +353,7 @@ fn pace_frame(due_ms: u64, now_ms: u64, interval_ms: u64) -> Pace {
 
 /// Decode and pace one frame while playing. Returns `false` when the
 /// stream ended (the caller stops playing).
+#[cfg(any(not(target_arch = "wasm32"), test))]
 #[allow(clippy::too_many_arguments)]
 fn play_one_frame<D: VideoDecoder, C: VideoClock>(
     decoder: &mut D,
@@ -435,6 +447,7 @@ fn play_one_frame<D: VideoDecoder, C: VideoClock>(
 }
 
 /// Publish a decoded frame to the shared state.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn publish_frame<C: VideoClock>(
     shared: &Arc<std::sync::Mutex<WorkerState>>,
     clock: &C,
@@ -453,6 +466,7 @@ fn publish_frame<C: VideoClock>(
 
 /// Master-clock position right now: the audio sink when it is running,
 /// else the anchored monotonic clock.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 fn master_now<C: VideoClock>(
     shared: &Arc<std::sync::Mutex<WorkerState>>,
     clock: &C,
@@ -475,6 +489,7 @@ fn master_now<C: VideoClock>(
     anchor_master_ms.saturating_add(delta)
 }
 
+#[cfg(any(not(target_arch = "wasm32"), test))]
 pub(crate) fn run_video_worker<D: VideoDecoder, C: VideoClock>(
     mut decoder: D,
     cmd_rx: std::sync::mpsc::Receiver<WorkerCmd>,
@@ -656,6 +671,7 @@ pub(crate) fn run_video_worker<D: VideoDecoder, C: VideoClock>(
 
 /// Handle one command received while the worker is paused. Returns
 /// `true` when the worker must stop.
+#[cfg(any(not(target_arch = "wasm32"), test))]
 #[allow(clippy::too_many_arguments)]
 fn paused_command<D: VideoDecoder, C: VideoClock>(
     decoder: &mut D,
@@ -2982,7 +2998,7 @@ impl WebBackend {
         let _ = box_style.set_property("overflow-wrap", "break-word");
         let _ = box_style.set_property("line-height", "1.35");
         let _ = box_style.set_property("text-align", "center");
-        let _ = box_el.set_text_content(Some(""));
+        box_el.set_text_content(Some(""));
 
         container.append_child(&box_el).ok()?;
         document.body()?.append_child(&container).ok()?;
@@ -3230,12 +3246,12 @@ impl MediaBackend for WebBackend {
         };
         match text.filter(|text| !text.is_empty()) {
             Some(text) => {
-                let _ = caption.box_el.set_text_content(Some(text));
+                caption.box_el.set_text_content(Some(text));
                 track.caption_visible = true;
                 let _ = caption.container.style().set_property("display", "block");
             }
             None => {
-                let _ = caption.box_el.set_text_content(Some(""));
+                caption.box_el.set_text_content(Some(""));
                 track.caption_visible = false;
                 let _ = caption.container.style().set_property("display", "none");
             }
