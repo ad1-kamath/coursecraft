@@ -2251,7 +2251,14 @@ fn m91_t3_table_panel_reachable_on_laptop_sizes() {
         let checks: [(panels::Section, &[&str]); 3] = [
             (
                 panels::Section::TableStyle,
-                &["Header row", "Banded rows", "Total row"],
+                &[
+                    "Header row",
+                    "Banded rows",
+                    "Total row",
+                    "First column",
+                    "Last column",
+                    "Banded columns",
+                ],
             ),
             (
                 panels::Section::TableLayout,
@@ -2281,6 +2288,123 @@ fn m91_t3_table_panel_reachable_on_laptop_sizes() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn m92_t3_table_panel_toggles_total_first_last_banded_columns_and_undoes() {
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+    h.editor.ui.table_cell = Some((0, 0));
+
+    let read_flags = |h: &TestHarness| -> (bool, bool, bool, bool) {
+        match &h
+            .editor
+            .session
+            .course
+            .slide("s-intro")
+            .expect("slide")
+            .object(&table_id)
+            .expect("table")
+            .0
+            .kind
+        {
+            coursecraft_course::ObjectKind::Table {
+                total_row,
+                first_column,
+                last_column,
+                banded_columns,
+                ..
+            } => (*total_row, *first_column, *last_column, *banded_columns),
+            other => panic!("expected table, got {other:?}"),
+        }
+    };
+
+    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
+    frames(&mut h, 4);
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Table)
+        .expect("Table panel drawn");
+
+    assert_eq!(read_flags(&h), (false, false, false, false));
+
+    let cases = [
+        ("Total row", (true, false, false, false)),
+        ("First column", (false, true, false, false)),
+        ("Last column", (false, false, true, false)),
+        ("Banded columns", (false, false, false, true)),
+    ];
+
+    for (label, expected) in cases {
+        let label_pos = h
+            .find_text_in(label, panel_rect)
+            .unwrap_or_else(|| panic!("{label} label missing"));
+        h.click_at(egui::pos2(panel_rect.min.x + 145.0, label_pos.y));
+        frames(&mut h, 2);
+        assert_eq!(read_flags(&h), expected, "toggling {label}");
+
+        assert!(h.editor.session.undo().is_ok());
+        frames(&mut h, 1);
+        assert_eq!(
+            read_flags(&h),
+            (false, false, false, false),
+            "undo restores {label}"
+        );
+    }
+
+    assert!(
+        h.editor
+            .run(
+                "object.add_state",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "object": table_id,
+                    "state": { "name": "Hover" },
+                }),
+            )
+            .is_some()
+    );
+    h.editor.ui.editing_state = Some(crate::StateEditSession {
+        slide_id: "s-intro".into(),
+        object_id: table_id.clone(),
+        state_name: "Hover".into(),
+        selected_extra: None,
+    });
+    frames(&mut h, 3);
+    assert!(
+        h.find_text_in(crate::STATE_LOCK_TOOLTIP, panel_rect)
+            .is_some(),
+        "Edit-State Mode note must be shown in Table panel"
+    );
+    for (label, _) in cases {
+        let label_pos = h
+            .find_text_in(label, panel_rect)
+            .unwrap_or_else(|| panic!("{label} label missing in Edit-State Mode"));
+        let pos = egui::pos2(panel_rect.min.x + 145.0, label_pos.y);
+        assert!(
+            h.last_widgets
+                .iter()
+                .any(|w| w.bounds.contains(pos) && w.disabled),
+            "{label} checkbox must be disabled in Edit-State Mode"
+        );
+        h.click_at(pos);
+        frames(&mut h, 2);
+        assert_eq!(
+            read_flags(&h),
+            (false, false, false, false),
+            "clicking disabled {label} in Edit-State Mode must not mutate table"
+        );
     }
 }
 

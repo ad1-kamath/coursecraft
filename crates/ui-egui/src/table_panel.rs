@@ -20,7 +20,6 @@ use crate::properties::{
 };
 use crate::ribbon::contextual::{TablePen, resized};
 
-const NOT_SUPPORTED_REASON: &str = "Not supported by the table model yet.";
 const SELECT_TABLE_REASON: &str = "Select a table to edit table settings.";
 
 /// Sentence-case border presets shown in the Table settings panel.
@@ -44,7 +43,11 @@ struct SelectedTable {
     rows: Vec<TableRow>,
     borders: TableBorders,
     header_row: bool,
+    total_row: bool,
+    first_column: bool,
+    last_column: bool,
     banded_rows: bool,
+    banded_columns: bool,
     style: Option<TableStyle>,
 }
 
@@ -152,7 +155,11 @@ fn selected_table(editor: &Editor, slide_id: &str) -> Option<SelectedTable> {
         rows,
         borders,
         header_row,
+        total_row,
+        first_column,
+        last_column,
         banded_rows,
+        banded_columns,
         style,
         ..
     } = &obj.kind
@@ -167,7 +174,11 @@ fn selected_table(editor: &Editor, slide_id: &str) -> Option<SelectedTable> {
         rows: rows.clone(),
         borders: borders.clone(),
         header_row: *header_row,
+        total_row: *total_row,
+        first_column: *first_column,
+        last_column: *last_column,
         banded_rows: *banded_rows,
+        banded_columns: *banded_columns,
         style: style.clone(),
     })
 }
@@ -178,35 +189,44 @@ fn show_style_section(
     theme_accent: &str,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    let mut header_row = table.is_some_and(|t| t.header_row);
-    let mut banded_rows = table.is_some_and(|t| t.banded_rows);
-
-    inspector_row(ui, "Header row", |ui| {
-        if ui.checkbox(&mut header_row, "").changed()
-            && let Some(t) = table
-        {
-            actions.push((
-                "table.set_options",
-                json!({ "slide": t.slide_id, "object": t.object_id, "header_row": header_row }),
-            ));
-        }
-    });
-    inspector_row(ui, "Banded rows", |ui| {
-        if ui.checkbox(&mut banded_rows, "").changed()
-            && let Some(t) = table
-        {
-            actions.push((
-                "table.set_options",
-                json!({ "slide": t.slide_id, "object": t.object_id, "banded_rows": banded_rows }),
-            ));
-        }
-    });
-
-    for label in ["Total row", "First column", "Last column", "Banded columns"] {
+    let options = [
+        (
+            "Header row",
+            "header_row",
+            table.is_some_and(|t| t.header_row),
+        ),
+        (
+            "Banded rows",
+            "banded_rows",
+            table.is_some_and(|t| t.banded_rows),
+        ),
+        ("Total row", "total_row", table.is_some_and(|t| t.total_row)),
+        (
+            "First column",
+            "first_column",
+            table.is_some_and(|t| t.first_column),
+        ),
+        (
+            "Last column",
+            "last_column",
+            table.is_some_and(|t| t.last_column),
+        ),
+        (
+            "Banded columns",
+            "banded_columns",
+            table.is_some_and(|t| t.banded_columns),
+        ),
+    ];
+    for (label, key, mut value) in options {
         inspector_row(ui, label, |ui| {
-            let mut off = false;
-            ui.add_enabled(false, egui::Checkbox::new(&mut off, ""))
-                .on_disabled_hover_text(crate::tl!(NOT_SUPPORTED_REASON));
+            if ui.checkbox(&mut value, "").changed()
+                && let Some(t) = table
+            {
+                actions.push((
+                    "table.set_options",
+                    json!({ "slide": t.slide_id, "object": t.object_id, key: value }),
+                ));
+            }
         });
     }
 
