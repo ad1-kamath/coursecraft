@@ -75,6 +75,9 @@ fn run(font: Option<&str>) -> ResolvedTextRun {
         strikethrough: false,
         baseline: Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 

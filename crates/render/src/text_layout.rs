@@ -171,6 +171,34 @@ impl LinkKey {
     }
 }
 
+fn caps_tag(caps: coursecraft_course::TextCaps) -> u8 {
+    match caps {
+        coursecraft_course::TextCaps::None => 0,
+        coursecraft_course::TextCaps::AllCaps => 1,
+        coursecraft_course::TextCaps::SmallCaps => 2,
+    }
+}
+
+fn underline_style_tag(style: coursecraft_course::UnderlineStyle) -> u8 {
+    match style {
+        coursecraft_course::UnderlineStyle::Single => 0,
+        coursecraft_course::UnderlineStyle::Double => 1,
+        coursecraft_course::UnderlineStyle::Dotted => 2,
+        coursecraft_course::UnderlineStyle::Dashed => 3,
+        coursecraft_course::UnderlineStyle::Thick => 4,
+        coursecraft_course::UnderlineStyle::Wavy => 5,
+    }
+}
+
+fn tab_stop_kind_tag(kind: coursecraft_course::TabStopKind) -> u8 {
+    match kind {
+        coursecraft_course::TabStopKind::Left => 0,
+        coursecraft_course::TabStopKind::Center => 1,
+        coursecraft_course::TabStopKind::Right => 2,
+        coursecraft_course::TabStopKind::Decimal => 3,
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct RunKey {
     text: String,
@@ -187,6 +215,9 @@ struct RunKey {
     link: Option<LinkKey>,
     highlight: Option<[u8; 4]>,
     shadow: bool,
+    caps: u8,
+    underline_style: Option<u8>,
+    underline_color: Option<[u8; 4]>,
 }
 
 impl RunKey {
@@ -206,6 +237,9 @@ impl RunKey {
             link: run.link.as_ref().map(LinkKey::from_link),
             highlight: run.highlight.map(|c| c.to_array()),
             shadow: run.shadow,
+            caps: caps_tag(run.caps),
+            underline_style: run.underline_style.map(underline_style_tag),
+            underline_color: run.underline_color.map(|c| c.to_array()),
         }
     }
 
@@ -222,6 +256,9 @@ impl RunKey {
             && self.font.as_deref() == run.font.as_deref()
             && self.highlight == run.highlight.map(|c| c.to_array())
             && self.shadow == run.shadow
+            && self.caps == caps_tag(run.caps)
+            && self.underline_style == run.underline_style.map(underline_style_tag)
+            && self.underline_color == run.underline_color.map(|c| c.to_array())
             && match (&self.link, &run.link) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.matches(b),
@@ -255,6 +292,8 @@ struct ParagraphKey {
     bullet_scale_bits: Option<u32>,
     margin_left_bits: Option<u32>,
     indent_bits: Option<u32>,
+    tab_stops: Vec<(u32, u8)>,
+    default_tab_stop_bits: Option<u32>,
 }
 
 impl ParagraphKey {
@@ -275,6 +314,12 @@ impl ParagraphKey {
             bullet_scale_bits: p.bullet_scale.map(f32_bits),
             margin_left_bits: p.margin_left.map(f32_bits),
             indent_bits: p.indent.map(f32_bits),
+            tab_stops: p
+                .tab_stops
+                .iter()
+                .map(|s| (f32_bits(s.pos), tab_stop_kind_tag(s.kind)))
+                .collect(),
+            default_tab_stop_bits: p.default_tab_stop.map(f32_bits),
         }
     }
 
@@ -294,6 +339,15 @@ impl ParagraphKey {
             && self.bullet_scale_bits == p.bullet_scale.map(f32_bits)
             && self.margin_left_bits == p.margin_left.map(f32_bits)
             && self.indent_bits == p.indent.map(f32_bits)
+            && self.default_tab_stop_bits == p.default_tab_stop.map(f32_bits)
+            && self.tab_stops.len() == p.tab_stops.len()
+            && self
+                .tab_stops
+                .iter()
+                .zip(p.tab_stops.iter())
+                .all(|((pos_bits, kind), s)| {
+                    *pos_bits == f32_bits(s.pos) && *kind == tab_stop_kind_tag(s.kind)
+                })
     }
 }
 
@@ -308,6 +362,8 @@ struct TextLayoutKey {
     valign: u8,
     autofit: u8,
     wrap: bool,
+    columns: u8,
+    column_gap_bits: u32,
     justify_origin_x_bits: u32,
     runs: Vec<RunKey>,
     paragraphs: Vec<ParagraphKey>,
@@ -323,6 +379,8 @@ struct BorrowedTextKey<'a> {
     valign: u8,
     autofit: u8,
     wrap: bool,
+    columns: u8,
+    column_gap_bits: u32,
     justify_origin_x_bits: u32,
     runs: &'a [ResolvedTextRun],
     paragraphs: &'a [Paragraph],
@@ -340,6 +398,8 @@ impl BorrowedTextKey<'_> {
         h.write_u8(self.valign);
         h.write_u8(self.autofit);
         h.write_u8(u8::from(self.wrap));
+        h.write_u8(self.columns);
+        h.write_u32(self.column_gap_bits);
         h.write_u32(self.justify_origin_x_bits);
         h.write_u64(self.runs.len() as u64);
         for run in self.runs {
@@ -363,6 +423,21 @@ impl BorrowedTextKey<'_> {
                 None => h.write_u8(0),
             }
             h.write_u8(u8::from(run.shadow));
+            h.write_u8(caps_tag(run.caps));
+            match run.underline_style {
+                Some(st) => {
+                    h.write_u8(1);
+                    h.write_u8(underline_style_tag(st));
+                }
+                None => h.write_u8(0),
+            }
+            match run.underline_color {
+                Some(c) => {
+                    h.write_u8(1);
+                    h.write_bytes(&c.to_array());
+                }
+                None => h.write_u8(0),
+            }
             if let Some(font) = &run.font {
                 h.write_u8(1);
                 h.write_str(font);
@@ -434,13 +509,18 @@ impl BorrowedTextKey<'_> {
             } else {
                 h.write_u8(0);
             }
-            for value in [p.bullet_scale, p.margin_left, p.indent] {
+            for value in [p.bullet_scale, p.margin_left, p.indent, p.default_tab_stop] {
                 if let Some(v) = value {
                     h.write_u8(1);
                     h.write_u32(f32_bits(v));
                 } else {
                     h.write_u8(0);
                 }
+            }
+            h.write_u64(p.tab_stops.len() as u64);
+            for stop in &p.tab_stops {
+                h.write_u32(f32_bits(stop.pos));
+                h.write_u8(tab_stop_kind_tag(stop.kind));
             }
         }
         h.finish()
@@ -457,6 +537,8 @@ impl BorrowedTextKey<'_> {
             valign: self.valign,
             autofit: self.autofit,
             wrap: self.wrap,
+            columns: self.columns,
+            column_gap_bits: self.column_gap_bits,
             justify_origin_x_bits: self.justify_origin_x_bits,
             runs: self.runs.iter().map(RunKey::from_run).collect(),
             paragraphs: self
@@ -479,6 +561,8 @@ impl TextLayoutKey {
             && self.valign == other.valign
             && self.autofit == other.autofit
             && self.wrap == other.wrap
+            && self.columns == other.columns
+            && self.column_gap_bits == other.column_gap_bits
             && self.justify_origin_x_bits == other.justify_origin_x_bits
             && self.runs.len() == other.runs.len()
             && self.paragraphs.len() == other.paragraphs.len()
@@ -757,6 +841,21 @@ impl LaidMarker {
     }
 }
 
+/// Resolved underline specification for a character range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UnderlineSpec {
+    pub style: coursecraft_course::UnderlineStyle,
+    pub color: Color32,
+    pub width: f32,
+}
+
+/// Geometry primitive emitted by [`underline_primitives`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum UnderlinePrimitive {
+    Segment([Pos2; 2], Stroke),
+    Polyline(Vec<Pos2>, Stroke),
+}
+
 /// One laid-out paragraph.
 #[derive(Debug, Clone)]
 pub struct LaidParagraph {
@@ -767,10 +866,10 @@ pub struct LaidParagraph {
     pub marker: Option<LaidMarker>,
     pub indent: f32,
     pub height: f32,
-    /// Underlined character ranges of this paragraph and their strokes. Drawn by
-    /// [`underline_segments`] at the baseline, because egui puts an underline at
+    /// Underlined character ranges of this paragraph and their styles. Drawn by
+    /// [`paint_underlines`] at the baseline, because egui puts an underline at
     /// the bottom of the line box, which line spacing pushes away from the text.
-    pub underlines: Vec<(usize, usize, Stroke)>,
+    pub underlines: Vec<(usize, usize, UnderlineSpec)>,
     /// Highlighted character ranges of this paragraph and their colours. Drawn by
     /// [`highlight_rects`] behind the glyphs, so they follow justified and wrapped lines.
     pub highlights: Vec<(usize, usize, Color32)>,
@@ -866,10 +965,48 @@ pub fn layout_text_with_wrap(
     autofit: Autofit,
     wrap: bool,
 ) -> LaidText {
+    layout_text_with_columns(
+        ctx,
+        rect,
+        scale,
+        runs,
+        paragraphs,
+        align,
+        valign,
+        autofit,
+        wrap,
+        1,
+        coursecraft_course::DEFAULT_COLUMN_GAP,
+    )
+}
+
+/// Lay out `runs` inside `rect`, with explicit `wrap`, `columns` (`1..=3`),
+/// and `column_gap` (in slide px).
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn layout_text_with_columns(
+    ctx: &Context,
+    rect: Rect,
+    scale: f32,
+    runs: &[ResolvedTextRun],
+    paragraphs: &[Paragraph],
+    align: Align,
+    valign: VAlign,
+    autofit: Autofit,
+    wrap: bool,
+    columns: u8,
+    column_gap: f32,
+) -> LaidText {
     let scale = if scale.is_finite() && scale > 0.0 {
         scale
     } else {
         1.0
+    };
+    let columns = columns.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS);
+    let column_gap = if column_gap.is_finite() {
+        column_gap.clamp(0.0, coursecraft_course::MAX_COLUMN_GAP)
+    } else {
+        coursecraft_course::DEFAULT_COLUMN_GAP
     };
     let rect = if [rect.min.x, rect.min.y, rect.max.x, rect.max.y]
         .iter()
@@ -901,6 +1038,8 @@ pub fn layout_text_with_wrap(
         valign: valign_tag(valign),
         autofit: autofit_tag(autofit),
         wrap,
+        columns,
+        column_gap_bits: f32_bits(column_gap),
         justify_origin_x_bits: f32_bits(justify_x_offset),
         runs,
         paragraphs,
@@ -930,6 +1069,8 @@ pub fn layout_text_with_wrap(
         valign,
         autofit,
         wrap,
+        columns,
+        column_gap,
         justify_x_offset,
     );
     let cached = Arc::new(computed);
@@ -959,6 +1100,8 @@ fn compute_layout_at_origin(
     valign: VAlign,
     autofit: Autofit,
     wrap: bool,
+    columns: u8,
+    column_gap: f32,
     justify_x_offset: f32,
 ) -> LaidText {
     let full = layout_at(
@@ -971,6 +1114,8 @@ fn compute_layout_at_origin(
         valign,
         1.0,
         wrap,
+        columns,
+        column_gap,
         justify_x_offset,
     );
     if autofit != Autofit::Shrink || full.fits(rect) {
@@ -987,6 +1132,8 @@ fn compute_layout_at_origin(
         valign,
         AUTOFIT_MIN_SCALE,
         wrap,
+        columns,
+        column_gap,
         justify_x_offset,
     );
     if !floor.fits(rect) {
@@ -1008,6 +1155,8 @@ fn compute_layout_at_origin(
             valign,
             mid,
             wrap,
+            columns,
+            column_gap,
             justify_x_offset,
         );
         if candidate.fits(rect) {
@@ -1026,6 +1175,8 @@ fn compute_layout_at_origin(
         valign,
         low,
         wrap,
+        columns,
+        column_gap,
         justify_x_offset,
     )
 }
@@ -1070,6 +1221,9 @@ fn split_paragraphs(runs: &[ResolvedTextRun]) -> Vec<Vec<ResolvedTextRun>> {
                 letter_spacing: template.letter_spacing,
                 highlight: None,
                 shadow: false,
+                caps: template.caps,
+                underline_style: template.underline_style,
+                underline_color: template.underline_color,
             });
         } else {
             paragraph.push(ResolvedTextRun {
@@ -1087,6 +1241,9 @@ fn split_paragraphs(runs: &[ResolvedTextRun]) -> Vec<Vec<ResolvedTextRun>> {
                 letter_spacing: 0.0,
                 highlight: None,
                 shadow: false,
+                caps: coursecraft_course::TextCaps::None,
+                underline_style: None,
+                underline_color: None,
             });
         }
     }
@@ -1483,6 +1640,126 @@ fn halign(align: Align) -> egui::Align {
 /// Updates both `row.glyphs` (for hit testing, cursor placement, underlines and
 /// links) and `row.visuals.mesh` (which egui actually renders), plus the row
 /// and galley bounding boxes.
+/// Position tab-delimited segments on each row according to `tab_stops` and
+/// `default_tab_stop` (both in slide pixels, scaled by `px_scale`).
+fn apply_tab_stops(
+    galley: &mut Arc<egui::Galley>,
+    tab_stops: &[coursecraft_course::TabStop],
+    default_tab_stop: Option<f32>,
+    px_scale: f32,
+) {
+    if !galley
+        .rows
+        .iter()
+        .any(|row| row.glyphs.iter().any(|gl| gl.chr == '\t'))
+    {
+        return;
+    }
+    let px_scale = if px_scale.is_finite() && px_scale > 0.0 {
+        px_scale
+    } else {
+        1.0
+    };
+    let interval = default_tab_stop.unwrap_or(48.0).clamp(1.0, 2000.0) * px_scale;
+    let g = Arc::make_mut(galley);
+    for placed_row in &mut g.rows {
+        if !placed_row.glyphs.iter().any(|gl| gl.chr == '\t') {
+            continue;
+        }
+        let row = Arc::make_mut(&mut placed_row.row);
+        let glyph_vertex_end = row
+            .visuals
+            .glyph_vertex_range
+            .end
+            .min(row.visuals.mesh.vertices.len());
+        let len = row.glyphs.len();
+        let mut i = 0usize;
+        while i < len {
+            if row.glyphs[i].chr != '\t' {
+                i += 1;
+                continue;
+            }
+            let x = if i == 0 {
+                0.0
+            } else {
+                row.glyphs[i - 1].pos.x + row.glyphs[i - 1].advance_width
+            };
+            let (stop_pos, stop_kind) = tab_stops
+                .iter()
+                .map(|s| (s.pos * px_scale, s.kind))
+                .find(|(pos, _)| *pos > x + 0.5)
+                .unwrap_or_else(|| {
+                    let next = ((x / interval).floor() + 1.0) * interval;
+                    (next, coursecraft_course::TabStopKind::Left)
+                });
+            let seg_start = i + 1;
+            let seg_end = row.glyphs[seg_start..]
+                .iter()
+                .position(|gl| gl.chr == '\t')
+                .map_or(len, |p| seg_start + p);
+            let (seg_w, dec_w, seg_orig_start_x) = if seg_start < seg_end {
+                let start_x = row.glyphs[seg_start].pos.x;
+                let end_x = row.glyphs[seg_start..seg_end]
+                    .iter()
+                    .map(|gl| gl.pos.x + gl.advance_width)
+                    .fold(start_x, f32::max);
+                let w = (end_x - start_x).max(0.0);
+                let dw = row.glyphs[seg_start..seg_end]
+                    .iter()
+                    .find(|gl| gl.chr == '.')
+                    .map_or(w, |dot| (dot.pos.x - start_x).max(0.0));
+                (w, dw, start_x)
+            } else {
+                (0.0, 0.0, x)
+            };
+            let target_x = match stop_kind {
+                coursecraft_course::TabStopKind::Left => stop_pos,
+                coursecraft_course::TabStopKind::Center => (stop_pos - seg_w * 0.5).max(x + 2.0),
+                coursecraft_course::TabStopKind::Right => (stop_pos - seg_w).max(x + 2.0),
+                coursecraft_course::TabStopKind::Decimal => (stop_pos - dec_w).max(x + 2.0),
+            };
+            row.glyphs[i].pos.x = x;
+            row.glyphs[i].advance_width = (target_x - x).max(0.0);
+            if seg_start < seg_end {
+                let shift = target_x - seg_orig_start_x;
+                if shift.abs() > 1e-4 {
+                    for glyph in &mut row.glyphs[seg_start..seg_end] {
+                        glyph.pos.x += shift;
+                        if !glyph.uv_rect.is_nothing() {
+                            let v_start = glyph.first_vertex as usize;
+                            let v_end = v_start.saturating_add(4);
+                            if v_end <= glyph_vertex_end {
+                                for vertex in &mut row.visuals.mesh.vertices[v_start..v_end] {
+                                    vertex.pos.x += shift;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            i = seg_end;
+        }
+        row.visuals.mesh_bounds = row.visuals.mesh.calc_bounds();
+        let row_w = row
+            .glyphs
+            .iter()
+            .map(|gl| gl.pos.x + gl.advance_width)
+            .fold(0.0f32, f32::max);
+        row.size.x = row.size.x.max(row_w);
+    }
+    let mut rect = egui::Rect::ZERO;
+    let mut mesh_bounds = egui::Rect::NOTHING;
+    for placed_row in &g.rows {
+        rect |= placed_row.rect();
+        mesh_bounds |= placed_row
+            .visuals
+            .mesh_bounds
+            .translate(placed_row.pos.to_vec2());
+    }
+    g.rect = rect;
+    g.mesh_bounds = mesh_bounds;
+}
+
 pub fn justify_galley(galley: &mut Arc<egui::Galley>, target_width: f32) {
     justify_galley_snapped(galley, target_width, 1.0, 0.0);
 }
@@ -1834,6 +2111,8 @@ fn layout_at(
     valign: VAlign,
     shrink: f32,
     wrap: bool,
+    columns: u8,
+    column_gap: f32,
     justify_x_offset: f32,
 ) -> LaidText {
     let shrink = if shrink.is_finite() {
@@ -1841,11 +2120,24 @@ fn layout_at(
     } else {
         1.0
     };
+    let cols = columns.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS) as usize;
+    let gap_px = if cols > 1 && column_gap.is_finite() {
+        column_gap.clamp(0.0, coursecraft_course::MAX_COLUMN_GAP) * scale
+    } else {
+        0.0
+    };
+    let col_w = if cols > 1 {
+        ((rect.width() - gap_px * (cols - 1) as f32) / cols as f32).max(1.0)
+    } else {
+        rect.width()
+    };
     let split = split_paragraphs(runs);
     let mut laid = Vec::with_capacity(split.len());
     let mut links = Vec::new();
     let mut link_groups = LinkGroups::default();
-    let mut y = 0.0f32;
+    let mut col = 0usize;
+    let mut col_y = 0.0f32;
+    let mut max_col_y = 0.0f32;
     let mut max_width = 0.0f32;
     let mut levels = [LevelState::default(); 5];
     let mut previous_list: Option<ListKind> = None;
@@ -1865,7 +2157,7 @@ fn layout_at(
             0.0
         };
         let (text_indent, first_line) = paragraph_indents(&style, level, scale * shrink);
-        let content_width = (rect.width() - text_indent).max(1.0);
+        let content_width = (col_w - text_indent).max(1.0);
         let marker = marker_for(&mut levels, &mut previous_list, &style, level);
 
         let mut job = LayoutJob {
@@ -1877,13 +2169,6 @@ fn layout_at(
             break_on_newline: false,
             ..Default::default()
         };
-        let mut spans: Vec<(usize, usize, Link, String, usize)> = Vec::new();
-        let mut underlines: Vec<(usize, usize, Stroke)> = Vec::new();
-        let mut highlights: Vec<(usize, usize, Color32)> = Vec::new();
-        // Where Windows apps put this paragraph's baseline below egui's (GitHub #38):
-        // the smallest shift of its runs' fonts, so a run in a font without one never
-        // moves into the next line.
-        let mut paragraph_shift: Option<f32> = None;
         let mut shadow_job: Option<LayoutJob> =
             paragraph_runs.iter().any(|r| r.shadow).then(|| LayoutJob {
                 halign: job.halign,
@@ -1891,103 +2176,36 @@ fn layout_at(
                 break_on_newline: false,
                 ..Default::default()
             });
-        let mut shadow_offset = 0.0f32;
-        let mut char_count = 0usize;
-        for (run_index, run) in paragraph_runs.iter().enumerate() {
-            // Only the paragraph's first run starts with the first-line indent.
-            let leading = first_line * f32::from(u8::from(run_index == 0));
-            let start = char_count;
-            char_count = char_count.saturating_add(run.text.chars().count());
-            let size = (run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
-            // Superscript and subscript draw smaller; the format's valign moves them.
-            let (size, valign) = match run.baseline {
-                coursecraft_course::Baseline::Normal => (size, egui::Align::BOTTOM),
-                coursecraft_course::Baseline::Superscript => {
-                    ((size * SCRIPT_SCALE).max(1.0), egui::Align::TOP)
-                }
-                coursecraft_course::Baseline::Subscript => {
-                    ((size * SCRIPT_SCALE).max(1.0), egui::Align::BOTTOM)
-                }
-            };
-            let letter_spacing =
-                coursecraft_course::clamp_letter_spacing(run.letter_spacing) * scale * shrink;
-            let strike = if run.strikethrough {
-                Stroke::new((scale * shrink).max(1.0), run.color)
-            } else {
-                Stroke::NONE
-            };
-            let (font_id, slant) = crate::font::slide_font_styled(
-                ctx,
-                run.font.as_deref(),
-                coursecraft_course::effective_weight(run.bold, run.weight),
-                run.italic,
-                size,
-            );
-            let run_shift = crate::font::baseline_shift(ctx, &font_id);
-            paragraph_shift = Some(paragraph_shift.map_or(run_shift, |s| s.min(run_shift)));
-            let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
-            let line_height = paragraph_line_height(&style, row_height, size, scale * shrink);
-            let underline = if run.underline || run.link.is_some() {
-                Stroke::new((scale * shrink).max(1.0), run.color)
-            } else {
-                Stroke::NONE
-            };
-            if let Some(shadow_job) = &mut shadow_job {
-                let shadow_color = if run.shadow {
-                    shadow_color_for(run.color)
-                } else {
-                    Color32::TRANSPARENT
-                };
-                if run.shadow {
-                    shadow_offset = shadow_offset.max(shadow_offset_for(size));
-                }
-                shadow_job.append(
-                    &run.text,
-                    leading,
-                    TextFormat {
-                        font_id: font_id.clone(),
-                        italics: slant,
-                        color: shadow_color,
-                        line_height: Some(line_height),
-                        extra_letter_spacing: letter_spacing,
-                        valign,
-                        ..Default::default()
-                    },
-                );
-            }
-            job.append(
-                &run.text,
-                leading,
-                TextFormat {
-                    font_id,
-                    italics: slant,
-                    color: run.color,
-                    line_height: Some(line_height),
-                    strikethrough: strike,
-                    extra_letter_spacing: letter_spacing,
-                    valign,
-                    ..Default::default()
-                },
-            );
-            if underline != Stroke::NONE {
-                underlines.push((start, char_count, underline));
-            }
-            if let Some(highlight) = run.highlight {
-                highlights.push((start, char_count, highlight));
-            }
-            if let Some(link) = &run.link {
-                let group = link_groups.link_run(link, &run.text);
-                spans.push((start, char_count, link.clone(), run.text.clone(), group));
-            } else {
-                link_groups.plain_run(&run.text);
-            }
-        }
-        let x = match align {
-            Align::Left | Align::Justify => rect.left() + text_indent,
-            Align::Center => rect.left() + text_indent + content_width * 0.5,
-            Align::Right => rect.right(),
+        let RunBatchOutput {
+            spans,
+            underlines,
+            highlights,
+            paragraph_shift,
+            shadow_offset,
+        } = append_paragraph_runs(
+            ctx,
+            paragraph_runs,
+            &style,
+            scale,
+            shrink,
+            first_line,
+            &mut job,
+            shadow_job.as_mut(),
+            &mut link_groups,
+        );
+        let align_x_in_col = |col_x: f32| match align {
+            Align::Left | Align::Justify => rect.left() + col_x + text_indent,
+            Align::Center => rect.left() + col_x + text_indent + content_width * 0.5,
+            Align::Right => rect.left() + col_x + col_w,
         };
+        let x = align_x_in_col(0.0);
         let mut galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        apply_tab_stops(
+            &mut galley,
+            &style.tab_stops,
+            style.default_tab_stop,
+            scale * shrink,
+        );
         if align == Align::Justify && wrap {
             justify_galley_snapped(
                 &mut galley,
@@ -1998,6 +2216,12 @@ fn layout_at(
         }
         let shadow = shadow_job.map(|job| {
             let mut shadow_galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+            apply_tab_stops(
+                &mut shadow_galley,
+                &style.tab_stops,
+                style.default_tab_stop,
+                scale * shrink,
+            );
             if align == Align::Justify && wrap {
                 justify_galley_snapped(
                     &mut shadow_galley,
@@ -2008,49 +2232,87 @@ fn layout_at(
             }
             (shadow_galley, egui::vec2(shadow_offset, shadow_offset))
         });
-        let galley_h = galley.size().y;
-        let indent_width = text_indent + galley.size().x;
-        max_width = max_width.max(indent_width);
+        let shift_y = paragraph_shift.unwrap_or(0.0);
+        if cols <= 1 {
+            let galley_h = galley.size().y;
+            let indent_width = text_indent + galley.size().x;
+            max_width = max_width.max(indent_width);
 
-        let top = y + space_before + paragraph_shift.unwrap_or(0.0);
-        let paragraph_pos = pos2(x, rect.top() + top);
-        let paragraph_galley = galley.clone();
-        let marker = marker.and_then(|text| {
-            build_marker(
+            let top = col_y + space_before + shift_y;
+            let paragraph_pos = pos2(x, rect.top() + top);
+            let paragraph_galley = galley.clone();
+            let marker = marker.and_then(|text| {
+                build_marker(
+                    ctx,
+                    &MarkerContext {
+                        rect,
+                        scale,
+                        shrink,
+                        text_indent,
+                        top,
+                    },
+                    &style,
+                    paragraph_runs.first()?,
+                    &text,
+                    first_baseline(&paragraph_galley),
+                )
+            });
+            laid.push(LaidParagraph {
+                galley: galley.clone(),
+                pos: paragraph_pos,
+                marker,
+                indent: text_indent,
+                height: space_before + galley_h + space_after,
+                underlines,
+                highlights,
+                shadow,
+            });
+
+            links.extend(collect_links(&galley, paragraph_pos, &spans));
+            col_y = col_y + space_before + galley_h + space_after;
+            max_col_y = max_col_y.max(col_y);
+        } else {
+            let mut flow = ColumnFlowState {
                 ctx,
-                &MarkerContext {
-                    rect,
-                    scale,
-                    shrink,
-                    text_indent,
-                    top,
-                },
-                &style,
-                paragraph_runs.first()?,
-                &text,
-                first_baseline(&paragraph_galley),
-            )
-        });
-        laid.push(LaidParagraph {
-            galley: galley.clone(),
-            pos: paragraph_pos,
-            marker,
-            indent: text_indent,
-            height: space_before + galley_h + space_after,
-            underlines,
-            highlights,
-            shadow,
-        });
-
-        links.extend(collect_links(&galley, paragraph_pos, &spans));
-        y = y + space_before + galley_h + space_after;
+                rect,
+                scale,
+                shrink,
+                cols,
+                col_w,
+                gap_px,
+                text_indent,
+                space_before,
+                space_after,
+                shift_y,
+                align_x_in_col: &align_x_in_col,
+                style: &style,
+                first_run: paragraph_runs.first(),
+                marker: marker.as_deref(),
+                galley: &galley,
+                shadow: shadow.as_ref(),
+                underlines: &underlines,
+                highlights: &highlights,
+                spans: &spans,
+                col: &mut col,
+                col_y: &mut col_y,
+                max_col_y: &mut max_col_y,
+                max_width: &mut max_width,
+                laid: &mut laid,
+                links: &mut links,
+            };
+            flow.push_paragraph(index == 0);
+        }
     }
 
-    let y_offset = match valign {
-        VAlign::Top => 0.0,
-        // Text taller than its box stays centred and spills out evenly above and below.
-        VAlign::Middle => (rect.height() - y) * 0.5,
-        VAlign::Bottom => (rect.height() - y).max(0.0),
+    let y_offset = if cols > 1 && col > 0 {
+        0.0
+    } else {
+        match valign {
+            VAlign::Top => 0.0,
+            // Text taller than its box stays centred and spills out evenly above and below.
+            VAlign::Middle => (rect.height() - max_col_y) * 0.5,
+            VAlign::Bottom => (rect.height() - max_col_y).max(0.0),
+        }
     };
     if y_offset != 0.0 {
         for paragraph in &mut laid {
@@ -2073,9 +2335,427 @@ fn layout_at(
     LaidText {
         paragraphs: laid,
         links,
-        height: y,
+        height: max_col_y,
         width: max_width,
         shrink,
+    }
+}
+
+struct RunBatchOutput {
+    spans: Vec<(usize, usize, Link, String, usize)>,
+    underlines: Vec<(usize, usize, UnderlineSpec)>,
+    highlights: Vec<(usize, usize, Color32)>,
+    paragraph_shift: Option<f32>,
+    shadow_offset: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_paragraph_runs(
+    ctx: &Context,
+    paragraph_runs: &[ResolvedTextRun],
+    style: &Paragraph,
+    scale: f32,
+    shrink: f32,
+    first_line: f32,
+    job: &mut LayoutJob,
+    mut shadow_job: Option<&mut LayoutJob>,
+    link_groups: &mut LinkGroups,
+) -> RunBatchOutput {
+    let mut spans: Vec<(usize, usize, Link, String, usize)> = Vec::new();
+    let mut underlines: Vec<(usize, usize, UnderlineSpec)> = Vec::new();
+    let mut highlights: Vec<(usize, usize, Color32)> = Vec::new();
+    let mut paragraph_shift: Option<f32> = None;
+    let mut shadow_offset = 0.0f32;
+    let mut char_count = 0usize;
+    for (run_index, run) in paragraph_runs.iter().enumerate() {
+        let leading = first_line * f32::from(u8::from(run_index == 0));
+        let start = char_count;
+        let size = (run.size.clamp(1.0, 400.0) * scale * shrink).max(1.0);
+        let (size, valign) = match run.baseline {
+            coursecraft_course::Baseline::Normal => (size, egui::Align::BOTTOM),
+            coursecraft_course::Baseline::Superscript => {
+                ((size * SCRIPT_SCALE).max(1.0), egui::Align::TOP)
+            }
+            coursecraft_course::Baseline::Subscript => {
+                ((size * SCRIPT_SCALE).max(1.0), egui::Align::BOTTOM)
+            }
+        };
+        let letter_spacing =
+            coursecraft_course::clamp_letter_spacing(run.letter_spacing) * scale * shrink;
+        let strike = if run.strikethrough {
+            Stroke::new((scale * shrink).max(1.0), run.color)
+        } else {
+            Stroke::NONE
+        };
+        let (font_id, slant) = crate::font::slide_font_styled(
+            ctx,
+            run.font.as_deref(),
+            coursecraft_course::effective_weight(run.bold, run.weight),
+            run.italic,
+            size,
+        );
+        let run_shift = crate::font::baseline_shift(ctx, &font_id);
+        paragraph_shift = Some(paragraph_shift.map_or(run_shift, |s| s.min(run_shift)));
+        let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
+        let line_height = paragraph_line_height(style, row_height, size, scale * shrink);
+        let underline_spec = (run.underline || run.link.is_some()).then(|| UnderlineSpec {
+            style: run
+                .underline_style
+                .unwrap_or(coursecraft_course::UnderlineStyle::Single),
+            color: run.underline_color.unwrap_or(run.color),
+            width: (scale * shrink).max(1.0),
+        });
+        let cap_spans = caps_display_spans(ctx, &font_id, &run.text, size, run.caps, false);
+        for (span_idx, (span_text, span_size)) in cap_spans.iter().enumerate() {
+            let span_leading = if span_idx == 0 { leading } else { 0.0 };
+            let span_font_id = if (*span_size - size).abs() > 0.01 {
+                let mut f = font_id.clone();
+                f.size = *span_size;
+                f
+            } else {
+                font_id.clone()
+            };
+            char_count = char_count.saturating_add(span_text.chars().count());
+            if let Some(s_job) = shadow_job.as_deref_mut() {
+                let shadow_color = if run.shadow {
+                    shadow_color_for(run.color)
+                } else {
+                    Color32::TRANSPARENT
+                };
+                if run.shadow {
+                    shadow_offset = shadow_offset.max(shadow_offset_for(size));
+                }
+                s_job.append(
+                    span_text,
+                    span_leading,
+                    TextFormat {
+                        font_id: span_font_id.clone(),
+                        italics: slant,
+                        color: shadow_color,
+                        line_height: Some(line_height),
+                        extra_letter_spacing: letter_spacing,
+                        valign,
+                        ..Default::default()
+                    },
+                );
+            }
+            job.append(
+                span_text,
+                span_leading,
+                TextFormat {
+                    font_id: span_font_id,
+                    italics: slant,
+                    color: run.color,
+                    line_height: Some(line_height),
+                    strikethrough: strike,
+                    extra_letter_spacing: letter_spacing,
+                    valign,
+                    ..Default::default()
+                },
+            );
+        }
+        if let Some(spec) = underline_spec {
+            underlines.push((start, char_count, spec));
+        }
+        if let Some(highlight) = run.highlight {
+            highlights.push((start, char_count, highlight));
+        }
+        if let Some(link) = &run.link {
+            let group = link_groups.link_run(link, &run.text);
+            spans.push((start, char_count, link.clone(), run.text.clone(), group));
+        } else {
+            link_groups.plain_run(&run.text);
+        }
+    }
+    RunBatchOutput {
+        spans,
+        underlines,
+        highlights,
+        paragraph_shift,
+        shadow_offset,
+    }
+}
+
+struct ColumnFlowState<'a> {
+    ctx: &'a Context,
+    rect: Rect,
+    scale: f32,
+    shrink: f32,
+    cols: usize,
+    col_w: f32,
+    gap_px: f32,
+    text_indent: f32,
+    space_before: f32,
+    space_after: f32,
+    shift_y: f32,
+    align_x_in_col: &'a dyn Fn(f32) -> f32,
+    style: &'a Paragraph,
+    first_run: Option<&'a ResolvedTextRun>,
+    marker: Option<&'a str>,
+    galley: &'a Arc<egui::Galley>,
+    shadow: Option<&'a (Arc<egui::Galley>, egui::Vec2)>,
+    underlines: &'a [(usize, usize, UnderlineSpec)],
+    highlights: &'a [(usize, usize, Color32)],
+    spans: &'a [(usize, usize, Link, String, usize)],
+    col: &'a mut usize,
+    col_y: &'a mut f32,
+    max_col_y: &'a mut f32,
+    max_width: &'a mut f32,
+    laid: &'a mut Vec<LaidParagraph>,
+    links: &'a mut Vec<LaidLink>,
+}
+
+impl ColumnFlowState<'_> {
+    fn push_paragraph(&mut self, is_first_paragraph: bool) {
+        if (*self.col_y > 0.0 || is_first_paragraph) && self.space_before > 0.0 {
+            *self.col_y += self.space_before;
+        }
+        if self.galley.rows.is_empty() {
+            *self.col_y += self.galley.size().y + self.space_after;
+            *self.max_col_y = self.max_col_y.max(*self.col_y);
+            return;
+        }
+        let mut slice_start_row = 0usize;
+        let mut slice_char_offset = 0usize;
+        let mut slice_start_y = *self.col_y;
+        let mut is_first_slice = true;
+        for row_idx in 0..self.galley.rows.len() {
+            let row_h =
+                self.galley.rows[row_idx].size.y + if row_idx == 0 { self.shift_y } else { 0.0 };
+            if *self.col + 1 < self.cols
+                && *self.col_y > 0.0
+                && *self.col_y + row_h > self.rect.height() + 0.5
+            {
+                if row_idx > slice_start_row {
+                    slice_char_offset = self.emit_slice(
+                        slice_start_row,
+                        row_idx,
+                        slice_char_offset,
+                        slice_start_y,
+                        is_first_slice,
+                    );
+                    is_first_slice = false;
+                }
+                *self.max_col_y = self.max_col_y.max(*self.col_y);
+                *self.col += 1;
+                *self.col_y = 0.0;
+                slice_start_row = row_idx;
+                slice_start_y = 0.0;
+            }
+            *self.col_y += row_h;
+        }
+        self.emit_slice(
+            slice_start_row,
+            self.galley.rows.len(),
+            slice_char_offset,
+            slice_start_y,
+            is_first_slice,
+        );
+        *self.col_y += self.space_after;
+        *self.max_col_y = self.max_col_y.max(*self.col_y);
+    }
+
+    fn emit_slice(
+        &mut self,
+        row_start: usize,
+        row_end: usize,
+        char_offset: usize,
+        slice_y: f32,
+        is_first_slice: bool,
+    ) -> usize {
+        let col_x = *self.col as f32 * (self.col_w + self.gap_px);
+        let top = slice_y + if is_first_slice { self.shift_y } else { 0.0 };
+        let pos = pos2((self.align_x_in_col)(col_x), self.rect.top() + top);
+        let sliced_galley = slice_galley(self.galley, row_start, row_end);
+        let sliced_shadow = self
+            .shadow
+            .map(|(sg, off)| (slice_galley(sg, row_start, row_end), *off));
+        let slice_chars: usize = self.galley.rows[row_start..row_end]
+            .iter()
+            .map(|r| r.glyphs.len())
+            .sum();
+        let char_end = char_offset + slice_chars;
+        let slice_underlines: Vec<(usize, usize, UnderlineSpec)> = self
+            .underlines
+            .iter()
+            .filter_map(|(s, e, spec)| {
+                let lo = (*s).max(char_offset);
+                let hi = (*e).min(char_end);
+                (lo < hi).then_some((lo - char_offset, hi - char_offset, *spec))
+            })
+            .collect();
+        let slice_highlights: Vec<(usize, usize, Color32)> = self
+            .highlights
+            .iter()
+            .filter_map(|(s, e, c)| {
+                let lo = (*s).max(char_offset);
+                let hi = (*e).min(char_end);
+                (lo < hi).then_some((lo - char_offset, hi - char_offset, *c))
+            })
+            .collect();
+        let slice_spans: Vec<(usize, usize, Link, String, usize)> = self
+            .spans
+            .iter()
+            .filter_map(|(s, e, link, txt, grp)| {
+                let lo = (*s).max(char_offset);
+                let hi = (*e).min(char_end);
+                (lo < hi).then(|| {
+                    (
+                        lo - char_offset,
+                        hi - char_offset,
+                        link.clone(),
+                        txt.clone(),
+                        *grp,
+                    )
+                })
+            })
+            .collect();
+        let marker = if is_first_slice {
+            self.marker.and_then(|text| {
+                let col_rect = Rect::from_min_size(
+                    pos2(self.rect.left() + col_x, self.rect.top()),
+                    egui::vec2(self.col_w, self.rect.height()),
+                );
+                build_marker(
+                    self.ctx,
+                    &MarkerContext {
+                        rect: col_rect,
+                        scale: self.scale,
+                        shrink: self.shrink,
+                        text_indent: self.text_indent,
+                        top,
+                    },
+                    self.style,
+                    self.first_run?,
+                    text,
+                    first_baseline(&sliced_galley),
+                )
+            })
+        } else {
+            None
+        };
+        let slice_h = sliced_galley.size().y;
+        *self.max_width = self
+            .max_width
+            .max(col_x + self.text_indent + sliced_galley.size().x);
+        self.links
+            .extend(collect_links(&sliced_galley, pos, &slice_spans));
+        self.laid.push(LaidParagraph {
+            galley: sliced_galley,
+            pos,
+            marker,
+            indent: self.text_indent,
+            height: slice_h,
+            underlines: slice_underlines,
+            highlights: slice_highlights,
+            shadow: sliced_shadow,
+        });
+        char_end
+    }
+}
+
+fn slice_galley(galley: &Arc<egui::Galley>, row_start: usize, row_end: usize) -> Arc<egui::Galley> {
+    let mut sliced = Arc::clone(galley);
+    let g = Arc::make_mut(&mut sliced);
+    g.rows = g.rows[row_start..row_end].to_vec();
+    let base_y = g.rows.first().map_or(0.0, |r| r.pos.y);
+    let mut rect = egui::Rect::ZERO;
+    let mut mesh_bounds = egui::Rect::NOTHING;
+    for row in &mut g.rows {
+        row.pos.y -= base_y;
+        rect |= row.rect();
+        mesh_bounds |= row.visuals.mesh_bounds.translate(row.pos.to_vec2());
+    }
+    g.rect = rect;
+    g.mesh_bounds = mesh_bounds;
+    sliced
+}
+
+fn uppercase_char_preserving_len(c: char) -> char {
+    let mut it = c.to_uppercase();
+    match (it.next(), it.next()) {
+        (Some(u), None) => u,
+        _ => c,
+    }
+}
+
+fn caps_display_spans(
+    ctx: &Context,
+    font_id: &egui::FontId,
+    text: &str,
+    size: f32,
+    caps: coursecraft_course::TextCaps,
+    preserve_char_len: bool,
+) -> Vec<(String, f32)> {
+    match caps {
+        coursecraft_course::TextCaps::None => vec![(text.to_owned(), size)],
+        coursecraft_course::TextCaps::AllCaps => {
+            let out = if preserve_char_len {
+                text.chars().map(uppercase_char_preserving_len).collect()
+            } else {
+                text.to_uppercase()
+            };
+            vec![(out, size)]
+        }
+        coursecraft_course::TextCaps::SmallCaps => {
+            if text.is_empty() {
+                return vec![(String::new(), size)];
+            }
+            let (has_smcp, smcp_scale, encoded) =
+                crate::font::with_font_bytes(ctx, font_id, |bytes| {
+                    let info = coursecraft_media::text_metrics::font_small_caps_info(bytes);
+                    let encoded: Vec<Option<char>> = if info.has_smcp {
+                        text.chars()
+                            .map(|c| {
+                                if c.is_lowercase() {
+                                    coursecraft_media::text_metrics::smcp_encoded_char(bytes, c)
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    (info.has_smcp, info.scale, encoded)
+                })
+                .unwrap_or((false, 0.75, Vec::new()));
+            let small_size = (size * smcp_scale).max(1.0);
+            let mut spans: Vec<(String, f32)> = Vec::new();
+            let mut buf = String::new();
+            let mut cur_size = size;
+            for (idx, c) in text.chars().enumerate() {
+                let (out_ch, target_size) = if c.is_lowercase() {
+                    if has_smcp && let Some(Some(sc)) = encoded.get(idx) {
+                        (*sc, size)
+                    } else if preserve_char_len {
+                        (uppercase_char_preserving_len(c), small_size)
+                    } else {
+                        let upper = c.to_uppercase().to_string();
+                        if !buf.is_empty() && (cur_size - small_size).abs() > 0.01 {
+                            spans.push((std::mem::take(&mut buf), cur_size));
+                        }
+                        cur_size = small_size;
+                        buf.push_str(&upper);
+                        continue;
+                    }
+                } else {
+                    (c, size)
+                };
+                if !buf.is_empty() && (cur_size - target_size).abs() > 0.01 {
+                    spans.push((std::mem::take(&mut buf), cur_size));
+                }
+                cur_size = target_size;
+                buf.push(out_ch);
+            }
+            if !buf.is_empty() {
+                spans.push((buf, cur_size));
+            }
+            if spans.is_empty() {
+                spans.push((String::new(), size));
+            }
+            spans
+        }
     }
 }
 
@@ -2155,50 +2835,173 @@ pub fn highlight_rects(paragraph: &LaidParagraph, origin: Pos2) -> Vec<(Rect, Co
 }
 
 /// Turn per-character glyph boxes into one rect per linked span per row.
-/// Screen-space underline strokes for a laid paragraph drawn at `origin`:
-/// one segment per run of underlined glyphs on a row, just below the baseline.
+/// Screen-space underline primitives for a laid paragraph drawn at `origin`,
+/// supporting all 6 [`coursecraft_course::UnderlineStyle`] variants.
 #[must_use]
-pub fn underline_segments(paragraph: &LaidParagraph, origin: Pos2) -> Vec<([Pos2; 2], Stroke)> {
+pub fn underline_primitives(paragraph: &LaidParagraph, origin: Pos2) -> Vec<UnderlinePrimitive> {
     let mut out = Vec::new();
     if paragraph.underlines.is_empty() {
         return out;
     }
     let mut char_index = 0usize;
     for row in &paragraph.galley.rows {
-        let mut active: Option<(f32, f32, f32, Stroke)> = None;
+        let mut active: Option<(f32, f32, f32, UnderlineSpec)> = None;
         for glyph in &row.glyphs {
-            let stroke = paragraph
+            let spec = paragraph
                 .underlines
                 .iter()
                 .find(|(start, end, _)| char_index >= *start && char_index < *end)
-                .map(|(_, _, stroke)| *stroke);
+                .map(|(_, _, spec)| *spec);
             let left = origin.x + row.pos.x + glyph.pos.x;
             let right = left + glyph.advance_width;
             let descent = (glyph.font_height - glyph.font_ascent).max(0.0);
             let y = origin.y + row.pos.y + glyph.pos.y + (descent * 0.45).max(1.0);
-            match (stroke, &mut active) {
-                (Some(stroke), Some((_, end, _, current))) if *current == stroke => {
+            match (spec, &mut active) {
+                (Some(spec), Some((_, end, _, current))) if *current == spec => {
                     *end = right;
                 }
-                (Some(stroke), _) => {
+                (Some(spec), _) => {
                     if let Some((start, end, y0, s0)) = active.take() {
-                        out.push(([pos2(start, y0), pos2(end, y0)], s0));
+                        emit_underline_primitives(&mut out, start, end, y0, s0);
                     }
-                    active = Some((left, right, y, stroke));
+                    active = Some((left, right, y, spec));
                 }
                 (None, _) => {
                     if let Some((start, end, y0, s0)) = active.take() {
-                        out.push(([pos2(start, y0), pos2(end, y0)], s0));
+                        emit_underline_primitives(&mut out, start, end, y0, s0);
                     }
                 }
             }
             char_index = char_index.saturating_add(1);
         }
         if let Some((start, end, y0, s0)) = active.take() {
-            out.push(([pos2(start, y0), pos2(end, y0)], s0));
+            emit_underline_primitives(&mut out, start, end, y0, s0);
         }
     }
     out
+}
+
+fn emit_underline_primitives(
+    out: &mut Vec<UnderlinePrimitive>,
+    left: f32,
+    right: f32,
+    y: f32,
+    spec: UnderlineSpec,
+) {
+    if !left.is_finite() || !right.is_finite() || !y.is_finite() || right <= left {
+        return;
+    }
+    let w = spec.width.max(0.5);
+    match spec.style {
+        coursecraft_course::UnderlineStyle::Single => {
+            out.push(UnderlinePrimitive::Segment(
+                [pos2(left, y), pos2(right, y)],
+                Stroke::new(w, spec.color),
+            ));
+        }
+        coursecraft_course::UnderlineStyle::Double => {
+            let line_w = (w * 0.7).max(0.75);
+            let gap = (w * 1.6).max(2.0);
+            let stroke = Stroke::new(line_w, spec.color);
+            out.push(UnderlinePrimitive::Segment(
+                [pos2(left, y), pos2(right, y)],
+                stroke,
+            ));
+            out.push(UnderlinePrimitive::Segment(
+                [pos2(left, y + gap), pos2(right, y + gap)],
+                stroke,
+            ));
+        }
+        coursecraft_course::UnderlineStyle::Dotted => {
+            let dash = w.max(1.2);
+            let gap = (w * 2.0).max(2.4);
+            emit_dashed_underline(out, left, right, y, dash, gap, Stroke::new(w, spec.color));
+        }
+        coursecraft_course::UnderlineStyle::Dashed => {
+            let dash = (w * 4.5).max(4.5);
+            let gap = (w * 2.5).max(2.5);
+            emit_dashed_underline(out, left, right, y, dash, gap, Stroke::new(w, spec.color));
+        }
+        coursecraft_course::UnderlineStyle::Thick => {
+            out.push(UnderlinePrimitive::Segment(
+                [pos2(left, y), pos2(right, y)],
+                Stroke::new((w * 2.0).max(2.0), spec.color),
+            ));
+        }
+        coursecraft_course::UnderlineStyle::Wavy => {
+            let amp = (w * 1.1).max(1.2);
+            let period = (w * 4.0).max(4.0);
+            let half = period * 0.5;
+            let mut points = Vec::new();
+            let mut x = left;
+            let mut up = true;
+            points.push(pos2(left, y));
+            while x + half < right {
+                x += half;
+                points.push(pos2(x, y + if up { -amp } else { amp }));
+                up = !up;
+            }
+            points.push(pos2(right, y));
+            if points.len() >= 2 {
+                out.push(UnderlinePrimitive::Polyline(
+                    points,
+                    Stroke::new(w, spec.color),
+                ));
+            }
+        }
+    }
+}
+
+fn emit_dashed_underline(
+    out: &mut Vec<UnderlinePrimitive>,
+    left: f32,
+    right: f32,
+    y: f32,
+    dash: f32,
+    gap: f32,
+    stroke: Stroke,
+) {
+    let step = (dash + gap).max(0.5);
+    let mut x = left;
+    while x < right {
+        let end = (x + dash).min(right);
+        if end > x {
+            out.push(UnderlinePrimitive::Segment(
+                [pos2(x, y), pos2(end, y)],
+                stroke,
+            ));
+        }
+        x += step;
+    }
+}
+
+/// Paint all underlines for a laid paragraph drawn at `origin`.
+pub fn paint_underlines(painter: &egui::Painter, paragraph: &LaidParagraph, origin: Pos2) {
+    for prim in underline_primitives(paragraph, origin) {
+        match prim {
+            UnderlinePrimitive::Segment(points, stroke) => {
+                painter.line_segment(points, stroke);
+            }
+            UnderlinePrimitive::Polyline(points, stroke) => {
+                if points.len() >= 2 {
+                    painter.add(egui::Shape::line(points, stroke));
+                }
+            }
+        }
+    }
+}
+
+/// Screen-space underline strokes for a laid paragraph drawn at `origin`:
+/// one segment per run of underlined glyphs on a row, just below the baseline.
+#[must_use]
+pub fn underline_segments(paragraph: &LaidParagraph, origin: Pos2) -> Vec<([Pos2; 2], Stroke)> {
+    underline_primitives(paragraph, origin)
+        .into_iter()
+        .filter_map(|prim| match prim {
+            UnderlinePrimitive::Segment(pts, stroke) => Some((pts, stroke)),
+            UnderlinePrimitive::Polyline(_, _) => None,
+        })
+        .collect()
 }
 
 fn collect_links(
@@ -2309,17 +3112,19 @@ fn box_links(
     runs: &[ResolvedTextRun],
     paragraphs: &[Paragraph],
     (align, valign, autofit): (Align, VAlign, Autofit),
-    (wrap, insets, direction): (
+    (wrap, insets, direction, columns, column_gap): (
         bool,
         Option<coursecraft_course::TextInsets>,
         coursecraft_course::TextDirection,
+        u8,
+        f32,
     ),
 ) -> Vec<LaidLink> {
     let Some((text_rect, layout_rect, rot_deg)) = text_box_layout(frame, 1.0, insets, direction)
     else {
         return Vec::new();
     };
-    let laid = layout_text_with_wrap(
+    let laid = layout_text_with_columns(
         ctx,
         layout_rect,
         1.0,
@@ -2329,6 +3134,8 @@ fn box_links(
         valign,
         autofit,
         wrap,
+        columns,
+        column_gap,
     );
     let centre = text_rect.center();
     laid.links
@@ -2398,6 +3205,8 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                 wrap,
                 insets,
                 direction,
+                columns,
+                column_gap,
                 ..
             } => {
                 let links = box_links(
@@ -2406,7 +3215,7 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                     runs,
                     paragraphs,
                     (*align, *valign, *autofit),
-                    (*wrap, *insets, *direction),
+                    (*wrap, *insets, *direction, *columns, *column_gap),
                 );
                 found.extend(to_fractions(frame, links, next_link_group(&found)));
             }
@@ -2419,7 +3228,13 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                         &text.runs,
                         &text.paragraphs,
                         (text.align, text.valign, text.autofit),
-                        (text.wrap, text.insets, text.direction),
+                        (
+                            text.wrap,
+                            text.insets,
+                            text.direction,
+                            text.columns,
+                            text.column_gap,
+                        ),
                     );
                     found.extend(to_fractions(frame, links, next_link_group(&found)));
                 }
@@ -2447,7 +3262,13 @@ pub fn fill_item_links(ctx: &Context, items: &mut [DrawItem]) {
                         &text.runs,
                         &text.paragraphs,
                         (text.align, text.valign, text.autofit),
-                        (text.wrap, text.insets, text.direction),
+                        (
+                            text.wrap,
+                            text.insets,
+                            text.direction,
+                            text.columns,
+                            text.column_gap,
+                        ),
                     );
                     found.extend(to_fractions(frame, links, next_link_group(&found)));
                 }
@@ -2636,7 +3457,10 @@ pub fn inline_edit_layout_job_with_wrap(
             Stroke::NONE
         };
         let underline = if run.underline || run.link.is_some() {
-            Stroke::new((scale * shrink).max(1.0), run.color)
+            Stroke::new(
+                (scale * shrink).max(1.0),
+                run.underline_color.unwrap_or(run.color),
+            )
         } else {
             Stroke::NONE
         };
@@ -2682,22 +3506,36 @@ pub fn inline_edit_layout_job_with_wrap(
                 0.0
             };
             paragraph_start = false;
-            job.append(
-                piece,
-                leading,
-                TextFormat {
-                    font_id: font_id.clone(),
-                    italics: slant,
-                    color: run.color,
-                    background: run.highlight.unwrap_or(Color32::TRANSPARENT),
-                    line_height: Some(line_height),
-                    strikethrough: strike,
-                    underline,
-                    extra_letter_spacing: letter_spacing,
-                    valign,
-                    ..Default::default()
-                },
-            );
+            let mut first_span = true;
+            for (span_text, span_size) in
+                caps_display_spans(ctx, &font_id, piece, size, run.caps, true)
+            {
+                let span_leading = if first_span { leading } else { 0.0 };
+                first_span = false;
+                let span_font_id = if (span_size - size).abs() > 0.01 {
+                    let mut f = font_id.clone();
+                    f.size = span_size;
+                    f
+                } else {
+                    font_id.clone()
+                };
+                job.append(
+                    &span_text,
+                    span_leading,
+                    TextFormat {
+                        font_id: span_font_id,
+                        italics: slant,
+                        color: run.color,
+                        background: run.highlight.unwrap_or(Color32::TRANSPARENT),
+                        line_height: Some(line_height),
+                        strikethrough: strike,
+                        underline,
+                        extra_letter_spacing: letter_spacing,
+                        valign,
+                        ..Default::default()
+                    },
+                );
+            }
             if piece.ends_with('\n') {
                 paragraph_index = paragraph_index.saturating_add(1);
                 paragraph_start = true;

@@ -40,6 +40,9 @@ fn plain_run(text: &str, size: f32) -> ResolvedTextRun {
         strikethrough: false,
         baseline: Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 

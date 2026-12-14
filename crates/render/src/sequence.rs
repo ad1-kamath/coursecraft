@@ -97,6 +97,8 @@ fn piece(run: &ResolvedTextRun, text: String, visible: bool) -> ResolvedTextRun 
     if !visible {
         r.color = egui::Color32::TRANSPARENT;
         r.underline = false;
+        r.underline_style = None;
+        r.underline_color = None;
         r.strikethrough = false;
         r.highlight = None;
         r.shadow = false;

@@ -162,6 +162,8 @@ fn paint_text_with_options(
     wrap: bool,
     insets: Option<coursecraft_course::TextInsets>,
     direction: coursecraft_course::TextDirection,
+    columns: u8,
+    column_gap: f32,
     dimmed: bool,
     opacity: f32,
     theme_text_color: Color32,
@@ -178,6 +180,7 @@ fn paint_text_with_options(
                 .map(|run| ResolvedTextRun {
                     color: apply_dim(run.color, dimmed, opacity),
                     highlight: run.highlight.map(|c| apply_dim(c, dimmed, opacity)),
+                    underline_color: run.underline_color.map(|c| apply_dim(c, dimmed, opacity)),
                     ..run.clone()
                 })
                 .collect(),
@@ -186,7 +189,7 @@ fn paint_text_with_options(
         None
     };
     let effective_runs = dimmed_runs.as_deref().unwrap_or(runs);
-    let laid = crate::text_layout::layout_text_with_wrap(
+    let laid = crate::text_layout::layout_text_with_columns(
         slide_painter.ctx(),
         layout_rect,
         scale,
@@ -196,14 +199,14 @@ fn paint_text_with_options(
         *valign,
         autofit,
         wrap,
+        columns,
+        column_gap,
     );
     let fallback_color = apply_dim(theme_text_color, dimmed, opacity);
     for paragraph in &laid.paragraphs {
         crate::text_layout::paint_paragraph_backdrop(slide_painter, paragraph);
         slide_painter.galley(paragraph.pos, paragraph.galley.clone(), fallback_color);
-        for (points, stroke) in crate::text_layout::underline_segments(paragraph, paragraph.pos) {
-            slide_painter.line_segment(points, stroke);
-        }
+        crate::text_layout::paint_underlines(slide_painter, paragraph, paragraph.pos);
         if let Some(marker) = &paragraph.marker {
             crate::text_layout::paint_marker(slide_painter, marker, fallback_color);
         }
@@ -243,6 +246,8 @@ pub(super) fn paint_text(
         true,
         None,
         coursecraft_course::TextDirection::Horizontal,
+        1,
+        coursecraft_course::DEFAULT_COLUMN_GAP,
         dimmed,
         opacity,
         theme_text_color,
@@ -1179,6 +1184,8 @@ fn paint_single_item(
             wrap,
             insets,
             direction,
+            columns,
+            column_gap,
         } => {
             if let Some(outline) = outline {
                 let resolved = ResolvedOutline {
@@ -1223,7 +1230,7 @@ fn paint_single_item(
                     (shadow.offset_x * scale, shadow.offset_y * scale),
                     shadow.blur * scale,
                     false,
-                    (*wrap, *insets, *direction),
+                    (*wrap, *insets, *direction, *columns, *column_gap),
                     item.dimmed,
                     op,
                 );
@@ -1242,7 +1249,7 @@ fn paint_single_item(
                     (0.0, 0.0),
                     glow.size * scale,
                     true,
-                    (*wrap, *insets, *direction),
+                    (*wrap, *insets, *direction, *columns, *column_gap),
                     item.dimmed,
                     op,
                 );
@@ -1259,6 +1266,8 @@ fn paint_single_item(
                 *wrap,
                 *insets,
                 *direction,
+                *columns,
+                *column_gap,
                 item.dimmed,
                 op,
                 theme_text_color,
@@ -1453,6 +1462,8 @@ fn paint_single_item(
                             wrap,
                             insets,
                             direction,
+                            1,
+                            coursecraft_course::DEFAULT_COLUMN_GAP,
                             item.dimmed,
                             op,
                             theme_text_color,
@@ -1721,6 +1732,8 @@ fn paint_single_item(
                         text.wrap,
                         text.insets,
                         text.direction,
+                        text.columns,
+                        text.column_gap,
                         item.dimmed,
                         op,
                         theme_text_color,
@@ -1821,6 +1834,8 @@ fn paint_single_item(
                     text.wrap,
                     text.insets,
                     text.direction,
+                    text.columns,
+                    text.column_gap,
                     item.dimmed,
                     op,
                     theme_text_color,
@@ -2674,6 +2689,9 @@ fn button_label_runs(
         link: None,
         highlight: None,
         shadow: false,
+        caps: st.caps,
+        underline_style: st.underline_style,
+        underline_color: st.underline_color,
     }]
 }
 
@@ -2762,6 +2780,9 @@ mod button_ink_tests {
             link: None,
             highlight: None,
             shadow: false,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         };
         let mut runs = vec![run(Color32::WHITE), run(Color32::RED)];
         apply_button_auto_ink(&mut runs, &[true, false], Color32::BLACK);

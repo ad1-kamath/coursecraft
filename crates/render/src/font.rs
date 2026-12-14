@@ -469,6 +469,18 @@ pub(crate) fn active_font_defs(ctx: &egui::Context) -> Option<Arc<FontDefinition
     ctx.data(|data| data.get_temp::<Arc<FontDefinitions>>(egui::Id::unique(ACTIVE_FONT_DEFS_ID)))
 }
 
+/// Inspect the primary font bytes for `font_id` from the active font definitions.
+pub(crate) fn with_font_bytes<R>(
+    ctx: &egui::Context,
+    font_id: &FontId,
+    f: impl FnOnce(&[u8]) -> R,
+) -> Option<R> {
+    let defs = active_font_defs(ctx)?;
+    let first_key = defs.families.get(&font_id.family)?.first()?;
+    let data = defs.font_data.get(first_key)?;
+    Some(f((*data.font).as_ref()))
+}
+
 fn install_base(ctx: &egui::Context) {
     if installed_course_font_key(ctx) == Some((0, 0)) {
         return;

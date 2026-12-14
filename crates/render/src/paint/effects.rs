@@ -406,10 +406,12 @@ pub(super) fn paint_text_effect(
     offset: (f32, f32),
     radius: f32,
     glow: bool,
-    (wrap, insets, direction): (
+    (wrap, insets, direction, columns, column_gap): (
         bool,
         Option<coursecraft_course::TextInsets>,
         coursecraft_course::TextDirection,
+        u8,
+        f32,
     ),
     dimmed: bool,
     opacity: f32,
@@ -439,7 +441,7 @@ pub(super) fn paint_text_effect(
             ..run.clone()
         })
         .collect();
-    let laid = crate::text_layout::layout_text_with_wrap(
+    let laid = crate::text_layout::layout_text_with_columns(
         painter.ctx(),
         layout_rect,
         scale,
@@ -449,6 +451,8 @@ pub(super) fn paint_text_effect(
         *valign,
         autofit,
         wrap,
+        columns,
+        column_gap,
     );
     let dir_marker = (rot_deg != 0.0).then(|| painter.add(egui::Shape::Noop));
     let max_layers = active_max_effect_layers(painter.ctx());

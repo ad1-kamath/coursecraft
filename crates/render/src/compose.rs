@@ -76,6 +76,12 @@ pub struct ResolvedTextRun {
     pub highlight: Option<egui::Color32>,
     /// Draws a soft shadow behind the glyphs.
     pub shadow: bool,
+    /// Display-only capitalization (`None`, `AllCaps`, `SmallCaps`).
+    pub caps: coursecraft_course::TextCaps,
+    /// Underline stroke style (`None` means `Single` when `underline` is true).
+    pub underline_style: Option<coursecraft_course::UnderlineStyle>,
+    /// Custom underline colour (`None` uses the run colour).
+    pub underline_color: Option<egui::Color32>,
 }
 
 /// A laid-out link region as fractions of the item's frame.
@@ -234,6 +240,8 @@ pub struct ResolvedShapeText {
     pub wrap: bool,
     pub insets: Option<coursecraft_course::TextInsets>,
     pub direction: coursecraft_course::TextDirection,
+    pub columns: u8,
+    pub column_gap: f32,
 }
 
 /// Resolved whole-label text style carried by a button.
@@ -254,6 +262,9 @@ pub struct ResolvedButtonTextStyle {
     pub wrap: bool,
     pub insets: Option<coursecraft_course::TextInsets>,
     pub direction: coursecraft_course::TextDirection,
+    pub caps: coursecraft_course::TextCaps,
+    pub underline_style: Option<coursecraft_course::UnderlineStyle>,
+    pub underline_color: Option<egui::Color32>,
 }
 
 /// Resolved text carried inside one table cell.
@@ -423,6 +434,7 @@ impl ObjectFx {
 
 /// Resolved presentation of a slide item.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Visual {
     Text {
         runs: Vec<ResolvedTextRun>,
@@ -434,6 +446,8 @@ pub enum Visual {
         wrap: bool,
         insets: Option<coursecraft_course::TextInsets>,
         direction: coursecraft_course::TextDirection,
+        columns: u8,
+        column_gap: f32,
     },
     Button {
         label: String,
@@ -933,6 +947,7 @@ pub fn resolve_text_runs(
     } else {
         style.font.clone()
     };
+    let base_underline_color = style.underline_color.as_ref().and_then(parse_color);
     if let Some(override_text) = override_text {
         return vec![ResolvedTextRun {
             text: override_text.to_owned(),
@@ -949,6 +964,9 @@ pub fn resolve_text_runs(
             link: None,
             highlight: None,
             shadow: false,
+            caps: style.caps,
+            underline_style: style.underline_style,
+            underline_color: base_underline_color,
         }];
     }
     if runs.is_empty() {
@@ -967,6 +985,9 @@ pub fn resolve_text_runs(
             link: None,
             highlight: None,
             shadow: false,
+            caps: style.caps,
+            underline_style: style.underline_style,
+            underline_color: base_underline_color,
         }];
     }
     runs.iter()
@@ -1006,6 +1027,13 @@ pub fn resolve_text_runs(
                     .and_then(parse_color)
                     .filter(|color| color.a() > 0),
                 shadow: r.shadow.unwrap_or(false),
+                caps: r.caps.unwrap_or(style.caps),
+                underline_style: r.underline_style.or(style.underline_style),
+                underline_color: r
+                    .underline_color
+                    .as_ref()
+                    .and_then(parse_color)
+                    .or(base_underline_color),
             }
         })
         .collect()
@@ -1368,6 +1396,10 @@ fn resolve_path(
             wrap: style.wrap,
             insets: style.insets,
             direction: style.direction,
+            columns: style.columns.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS),
+            column_gap: style
+                .column_gap
+                .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP),
         }
     });
     Some(ResolvedPath {
@@ -1868,6 +1900,9 @@ fn resolve_button_text_style(
         wrap: st.wrap,
         insets: st.insets,
         direction: st.direction,
+        caps: st.caps,
+        underline_style: st.underline_style,
+        underline_color: st.underline_color.as_ref().and_then(parse_color),
     }
 }
 
@@ -1955,6 +1990,12 @@ fn resolve_shape_text(
             wrap: resolved_style.wrap,
             insets: resolved_style.insets,
             direction: resolved_style.direction,
+            columns: resolved_style
+                .columns
+                .clamp(1, coursecraft_course::MAX_TEXT_COLUMNS),
+            column_gap: resolved_style
+                .column_gap
+                .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP),
         });
     }
     if state_overrides.text.is_none() && !state_overrides.runs.is_some_and(|r| !r.is_empty()) {
@@ -1991,6 +2032,12 @@ fn resolve_shape_text(
         wrap: resolved_style.wrap,
         insets: resolved_style.insets,
         direction: resolved_style.direction,
+        columns: resolved_style
+            .columns
+            .clamp(1, coursecraft_course::MAX_TEXT_COLUMNS),
+        column_gap: resolved_style
+            .column_gap
+            .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP),
     })
 }
 
@@ -2389,6 +2436,12 @@ fn compose_object_opts(
                 wrap: resolved_style.wrap,
                 insets: resolved_style.insets,
                 direction: resolved_style.direction,
+                columns: resolved_style
+                    .columns
+                    .clamp(1, coursecraft_course::MAX_TEXT_COLUMNS),
+                column_gap: resolved_style
+                    .column_gap
+                    .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP),
             }
         }
         ObjectKind::Button {
@@ -3134,6 +3187,10 @@ fn compose_state_extra(
                 wrap: style.wrap,
                 insets: style.insets,
                 direction: style.direction,
+                columns: style.columns.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS),
+                column_gap: style
+                    .column_gap
+                    .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP),
             }
         }
         coursecraft_course::StateExtraKind::Path { path } => {

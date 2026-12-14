@@ -3202,6 +3202,9 @@ fn paint_without_install_fonts_falls_back_without_panic() {
                     strikethrough: false,
                     baseline: coursecraft_course::Baseline::Normal,
                     letter_spacing: 0.0,
+                    caps: coursecraft_course::TextCaps::None,
+                    underline_style: None,
+                    underline_color: None,
                 }],
                 align: coursecraft_course::Align::Left,
                 valign: coursecraft_course::VAlign::Top,
@@ -3211,6 +3214,8 @@ fn paint_without_install_fonts_falls_back_without_panic() {
                 wrap: true,
                 insets: None,
                 direction: coursecraft_course::TextDirection::Horizontal,
+                columns: 1,
+                column_gap: 24.0,
             },
             dimmed: false,
             opacity: 1.0,
@@ -3463,6 +3468,9 @@ fn text_layout_bullets_hanging_indent_and_wrapping() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let laid = crate::text_layout::layout_text(
         &ctx,
@@ -3513,6 +3521,9 @@ fn text_layout_numbering_restarts_and_formats_by_level() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let paragraphs = vec![
         Paragraph {
@@ -3577,6 +3588,9 @@ fn text_layout_numbering_restarts_and_formats_by_level() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let levels = vec![
         Paragraph {
@@ -3639,6 +3653,9 @@ fn text_layout_line_spacing_changes_height() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let single = crate::text_layout::layout_text(
         &ctx,
@@ -3695,6 +3712,9 @@ fn text_layout_exact_and_minimum_line_heights() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     };
     let height = |size: f32, line: LineHeight, scale: f32| {
         let paragraphs: Vec<Paragraph> = (0..3)
@@ -3749,6 +3769,9 @@ fn text_layout_paragraph_spaces_scale_with_the_slide() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let paragraphs = vec![
         Paragraph {
@@ -3800,6 +3823,9 @@ fn text_layout_shrink_stops_at_forty_percent_and_fits() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let full = crate::text_layout::layout_text(
         &ctx,
@@ -3914,6 +3940,9 @@ fn runs_produce_layout_sections_with_format() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::compose::ResolvedTextRun {
             weight: None,
@@ -3930,6 +3959,9 @@ fn runs_produce_layout_sections_with_format() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::compose::ResolvedTextRun {
             weight: None,
@@ -3946,6 +3978,9 @@ fn runs_produce_layout_sections_with_format() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
     ];
 
@@ -9193,6 +9228,9 @@ fn effect_run(text: &str) -> crate::compose::ResolvedTextRun {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 
@@ -9391,6 +9429,9 @@ fn text_layout_custom_bullets_numbering_schemes_start_at_and_nested_continuation
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let paragraphs = vec![
         Paragraph {
@@ -9497,6 +9538,9 @@ fn underline_segments_cover_only_underlined_chars_and_stay_continuous() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::compose::ResolvedTextRun {
             weight: None,
@@ -9513,6 +9557,9 @@ fn underline_segments_cover_only_underlined_chars_and_stay_continuous() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::compose::ResolvedTextRun {
             weight: None,
@@ -9529,6 +9576,9 @@ fn underline_segments_cover_only_underlined_chars_and_stay_continuous() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::compose::ResolvedTextRun {
             weight: None,
@@ -9545,6 +9595,9 @@ fn underline_segments_cover_only_underlined_chars_and_stay_continuous() {
             strikethrough: false,
             baseline: coursecraft_course::Baseline::Normal,
             letter_spacing: 0.0,
+            caps: coursecraft_course::TextCaps::None,
+            underline_style: None,
+            underline_color: None,
         },
     ];
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -9887,6 +9940,9 @@ fn u03_base_definitions_covers_player_chrome_glyphs_without_default_fonts() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let paragraphs = vec![coursecraft_course::Paragraph {
         list: coursecraft_course::ListKind::Bullet,
@@ -9939,6 +9995,9 @@ fn vector_bullet_centres_on_x_height() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let paragraphs = vec![coursecraft_course::Paragraph {
         list: coursecraft_course::ListKind::Bullet,
@@ -10382,6 +10441,9 @@ fn u08_mid_pass_course_font_install_does_not_poison_text_layout_cache() {
         letter_spacing: 0.0,
         font: Some("WideCustom".to_owned()),
         link: None,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let rect = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 200.0));
     let raw = egui::RawInput {
@@ -10455,6 +10517,9 @@ fn u08_mid_pass_course_font_install_does_not_poison_text_layout_cache() {
         letter_spacing: 0.0,
         font: None,
         link: None,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let mut pass1_width = 0.0f32;
     ctx.run_pass(raw.clone(), |ctx| {
@@ -10988,6 +11053,9 @@ fn pt_02_skrifa_matches_egui_unwrapped_layout() {
         letter_spacing,
         font: None,
         link: None,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     };
 
     let latin_strings = [
@@ -11081,6 +11149,9 @@ fn pt_08_inline_edit_layout_job_respects_wrap_false() {
         letter_spacing: 0.0,
         font: None,
         link: None,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     };
 
     let unwrapped_job = inline_edit_layout_job_with_wrap(
@@ -11137,6 +11208,9 @@ fn pt_08_inline_edit_layout_job_respects_wrap_false() {
         letter_spacing: 0.0,
         font: None,
         link: None,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     };
     let multi_job = inline_edit_layout_job_with_wrap(
         &ctx,
@@ -11625,6 +11699,9 @@ fn middle_text_taller_than_its_box_spills_evenly() {
         strikethrough: false,
         baseline: coursecraft_course::Baseline::Normal,
         letter_spacing: 0.0,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }];
     let laid = crate::text_layout::layout_text(
         &ctx,
@@ -13413,4 +13490,383 @@ fn m91_t2_media_driver_resume_preserves_fade_gain_at_paused_position() {
         "resume during fade-out changed fade gain to {}",
         state.borrow().fade_gains["aud1"]
     );
+}
+
+fn m91_t4_plain_run(text: &str, size: f32) -> crate::compose::ResolvedTextRun {
+    crate::compose::ResolvedTextRun {
+        text: text.to_owned(),
+        size,
+        color: egui::Color32::BLACK,
+        bold: false,
+        weight: None,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        baseline: coursecraft_course::Baseline::Normal,
+        letter_spacing: 0.0,
+        font: None,
+        link: None,
+        highlight: None,
+        shadow: false,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
+    }
+}
+
+#[test]
+fn m91_t4_tab_stops_left_center_right_decimal_and_default_interval() {
+    use coursecraft_course::{Align, Autofit, Paragraph, TabStop, TabStopKind, VAlign};
+
+    let ctx = text_layout_context();
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(700.0, 200.0));
+
+    let para = Paragraph {
+        tab_stops: vec![
+            TabStop {
+                pos: 100.0,
+                kind: TabStopKind::Left,
+            },
+            TabStop {
+                pos: 240.0,
+                kind: TabStopKind::Center,
+            },
+            TabStop {
+                pos: 380.0,
+                kind: TabStopKind::Right,
+            },
+            TabStop {
+                pos: 500.0,
+                kind: TabStopKind::Decimal,
+            },
+        ],
+        ..Paragraph::default()
+    };
+    let laid = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[m91_t4_plain_run("\tLeft\tMid\tRight\t12.34", 16.0)],
+        &[para],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let row = &laid.paragraphs[0].galley.rows[0];
+    let tabs: Vec<usize> = row
+        .glyphs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, g)| (g.chr == '\t').then_some(i))
+        .collect();
+    assert_eq!(tabs.len(), 4);
+
+    // Left stop at 100
+    let left_start = row.glyphs[tabs[0] + 1].pos.x;
+    assert!((left_start - 100.0).abs() < 1.0, "left_start={left_start}");
+
+    // Center stop at 240
+    let mid_start = row.glyphs[tabs[1] + 1].pos.x;
+    let mid_end = row.glyphs[tabs[2] - 1].pos.x + row.glyphs[tabs[2] - 1].advance_width;
+    let mid_center = (mid_start + mid_end) * 0.5;
+    assert!((mid_center - 240.0).abs() < 1.0, "mid_center={mid_center}");
+
+    // Right stop at 380
+    let right_end = row.glyphs[tabs[3] - 1].pos.x + row.glyphs[tabs[3] - 1].advance_width;
+    assert!((right_end - 380.0).abs() < 1.0, "right_end={right_end}");
+
+    // Decimal stop at 500
+    let dot_x = row.glyphs[tabs[3] + 1..]
+        .iter()
+        .find(|g| g.chr == '.')
+        .expect("decimal dot")
+        .pos
+        .x;
+    assert!((dot_x - 500.0).abs() < 1.0, "dot_x={dot_x}");
+
+    // Default tab interval of 60.0 with no explicit stops
+    let default_para = Paragraph {
+        default_tab_stop: Some(60.0),
+        ..Paragraph::default()
+    };
+    let laid_def = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[m91_t4_plain_run("\tA\tB", 16.0)],
+        &[default_para],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let def_row = &laid_def.paragraphs[0].galley.rows[0];
+    let def_tabs: Vec<usize> = def_row
+        .glyphs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, g)| (g.chr == '\t').then_some(i))
+        .collect();
+    assert!((def_row.glyphs[def_tabs[0] + 1].pos.x - 60.0).abs() < 1.0);
+    assert!((def_row.glyphs[def_tabs[1] + 1].pos.x - 120.0).abs() < 1.0);
+}
+
+#[test]
+fn m91_t4_columns_flow_break_at_right_line_and_autofit() {
+    use coursecraft_course::{Align, Autofit, VAlign};
+
+    let ctx = text_layout_context();
+    let lines = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7\nLine 8";
+
+    // 2 columns with gap 20 in 420x80 => col_w = 200
+    let rect2 = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(420.0, 80.0));
+    let laid2 = crate::text_layout::layout_text_with_columns(
+        &ctx,
+        rect2,
+        1.0,
+        &[m91_t4_plain_run(lines, 18.0)],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+        true,
+        2,
+        20.0,
+    );
+    assert!(laid2.paragraphs.iter().any(|p| p.pos.x.abs() < 0.5));
+    assert!(
+        laid2
+            .paragraphs
+            .iter()
+            .any(|p| (p.pos.x - 220.0).abs() < 0.5),
+        "expected column 2 at x=220, got {:?}",
+        laid2.paragraphs.iter().map(|p| p.pos.x).collect::<Vec<_>>()
+    );
+
+    // 3 columns with gap 15 in 480x50 => col_w = 150
+    let rect3 = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(480.0, 50.0));
+    let laid3 = crate::text_layout::layout_text_with_columns(
+        &ctx,
+        rect3,
+        1.0,
+        &[m91_t4_plain_run(lines, 16.0)],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+        true,
+        3,
+        15.0,
+    );
+    assert!(laid3.paragraphs.iter().any(|p| p.pos.x.abs() < 0.5));
+    assert!(
+        laid3
+            .paragraphs
+            .iter()
+            .any(|p| (p.pos.x - 165.0).abs() < 0.5)
+    );
+    assert!(
+        laid3
+            .paragraphs
+            .iter()
+            .any(|p| (p.pos.x - 330.0).abs() < 0.5)
+    );
+
+    // Autofit::Shrink shrinks to fit inside the 2-column box
+    let laid_fit = crate::text_layout::layout_text_with_columns(
+        &ctx,
+        rect2,
+        1.0,
+        &[m91_t4_plain_run(lines, 24.0)],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::Shrink,
+        true,
+        2,
+        20.0,
+    );
+    assert!(
+        laid_fit.shrink < 1.0,
+        "expected shrink < 1.0, got {}",
+        laid_fit.shrink
+    );
+    assert!(
+        laid_fit.fits(rect2),
+        "expected shrunk multi-column text to fit"
+    );
+}
+
+#[test]
+fn m91_t4_caps_transform_display_only_and_preserve_stored_text_and_access() {
+    use coursecraft_course::{Align, Autofit, ObjectKind, TextCaps, VAlign};
+
+    let course_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "caps-course",
+        "title": "Caps",
+        "slide_size": { "w": 800, "h": 600 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide",
+                "background": "#FFFFFF",
+                "objects": [
+                    {
+                        "id": "t_all",
+                        "kind": {
+                            "type": "text",
+                            "text": "Hello World",
+                            "style": { "size": 24, "caps": "all_caps" }
+                        },
+                        "frame": { "x": 20, "y": 20, "w": 300, "h": 60 }
+                    },
+                    {
+                        "id": "t_small",
+                        "kind": {
+                            "type": "text",
+                            "text": "Mixed Case",
+                            "style": { "size": 24, "caps": "small_caps" }
+                        },
+                        "frame": { "x": 20, "y": 100, "w": 300, "h": 60 }
+                    }
+                ]
+            }]
+        }]
+    });
+    let course = coursecraft_course::Course::from_json(&course_json.to_string()).expect("course");
+    let slide = course.slide("s1").expect("slide");
+    match &slide.objects[0].kind {
+        ObjectKind::Text { text, .. } => assert_eq!(text, "Hello World"),
+        _ => panic!("expected text"),
+    }
+    match &slide.objects[1].kind {
+        ObjectKind::Text { text, .. } => assert_eq!(text, "Mixed Case"),
+        _ => panic!("expected text"),
+    }
+
+    let mut player = coursecraft_logic::Player::new(&course).expect("player");
+    let _ = player.handle(&coursecraft_logic::Input::Start);
+    let items = crate::compose(&player);
+    let frame = crate::PlayerFrame::new();
+    let access = crate::access::build_access_tree(&player, &frame, &items, false, false);
+    let names: Vec<&str> = access.nodes.iter().map(|n| n.label.as_str()).collect();
+    assert!(names.contains(&"Hello World"), "access nodes={names:?}");
+    assert!(names.contains(&"Mixed Case"), "access nodes={names:?}");
+
+    let ctx = text_layout_context();
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 80.0));
+    let mut all_caps_run = m91_t4_plain_run("Hello World", 24.0);
+    all_caps_run.caps = TextCaps::AllCaps;
+    let laid_all = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[all_caps_run],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    assert_eq!(laid_all.paragraphs[0].galley.text(), "HELLO WORLD");
+
+    let mut small_caps_run = m91_t4_plain_run("Ab", 24.0);
+    small_caps_run.caps = TextCaps::SmallCaps;
+    let laid_small = crate::text_layout::layout_text(
+        &ctx,
+        rect,
+        1.0,
+        &[small_caps_run],
+        &[],
+        Align::Left,
+        VAlign::Top,
+        Autofit::None,
+    );
+    let glyphs = &laid_small.paragraphs[0].galley.rows[0].glyphs;
+    assert_eq!(laid_small.paragraphs[0].galley.text(), "AB");
+    assert!(
+        glyphs[1].font_height < glyphs[0].font_height,
+        "expected scaled small-cap glyph height {} < {}",
+        glyphs[1].font_height,
+        glyphs[0].font_height
+    );
+}
+
+#[test]
+fn m91_t4_underline_styles_and_color_emit_distinct_geometry() {
+    use coursecraft_course::{Align, Autofit, UnderlineStyle, VAlign};
+
+    let ctx = text_layout_context();
+    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 80.0));
+    let custom_color = egui::Color32::from_rgb(0x11, 0x22, 0x33);
+
+    let make = |style: UnderlineStyle| {
+        let mut run = m91_t4_plain_run("Underline geometry test", 20.0);
+        run.underline = true;
+        run.underline_style = Some(style);
+        run.underline_color = Some(custom_color);
+        let laid = crate::text_layout::layout_text(
+            &ctx,
+            rect,
+            1.0,
+            &[run],
+            &[],
+            Align::Left,
+            VAlign::Top,
+            Autofit::None,
+        );
+        crate::text_layout::underline_primitives(&laid.paragraphs[0], laid.paragraphs[0].pos)
+    };
+
+    let single = make(UnderlineStyle::Single);
+    assert_eq!(single.len(), 1);
+    match &single[0] {
+        crate::text_layout::UnderlinePrimitive::Segment(_, stroke) => {
+            assert_eq!(stroke.color, custom_color);
+            assert!((stroke.width - 1.0).abs() < 0.01);
+        }
+        _ => panic!("expected segment for single"),
+    }
+
+    let double = make(UnderlineStyle::Double);
+    assert_eq!(double.len(), 2);
+    if let (
+        crate::text_layout::UnderlinePrimitive::Segment(p0, s0),
+        crate::text_layout::UnderlinePrimitive::Segment(p1, s1),
+    ) = (&double[0], &double[1])
+    {
+        assert_eq!(s0.color, custom_color);
+        assert_eq!(s1.color, custom_color);
+        assert!((p1[0].y - p0[0].y).abs() >= 1.5);
+    } else {
+        panic!("expected 2 segments for double");
+    }
+
+    let dotted = make(UnderlineStyle::Dotted);
+    let dashed = make(UnderlineStyle::Dashed);
+    assert!(dotted.len() > dashed.len() && dashed.len() > 2);
+
+    let thick = make(UnderlineStyle::Thick);
+    assert_eq!(thick.len(), 1);
+    match &thick[0] {
+        crate::text_layout::UnderlinePrimitive::Segment(_, stroke) => {
+            assert_eq!(stroke.color, custom_color);
+            assert!(stroke.width >= 2.0);
+        }
+        _ => panic!("expected segment for thick"),
+    }
+
+    let wavy = make(UnderlineStyle::Wavy);
+    assert_eq!(wavy.len(), 1);
+    match &wavy[0] {
+        crate::text_layout::UnderlinePrimitive::Polyline(pts, stroke) => {
+            assert_eq!(stroke.color, custom_color);
+            assert!(pts.len() >= 4);
+            let min_y = pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+            let max_y = pts.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+            assert!(max_y - min_y >= 2.0);
+        }
+        _ => panic!("expected polyline for wavy"),
+    }
 }

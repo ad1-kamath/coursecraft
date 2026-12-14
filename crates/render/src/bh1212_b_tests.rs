@@ -34,6 +34,9 @@ fn layout_text_with_hostile_font_sizes_stays_finite_and_visible() {
                 letter_spacing: 0.0,
                 highlight: None,
                 shadow: false,
+                caps: coursecraft_course::TextCaps::None,
+                underline_style: None,
+                underline_color: None,
             };
             let laid = layout_text(
                 ui.ctx(),

@@ -33,6 +33,9 @@ fn run(text: &str) -> ResolvedTextRun {
         link: None,
         highlight: None,
         shadow: false,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 

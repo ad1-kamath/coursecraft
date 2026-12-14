@@ -299,6 +299,9 @@ pub(super) fn paint_table(
                         .map(|run| ResolvedTextRun {
                             color: apply_dim(run.color, dimmed, opacity),
                             highlight: run.highlight.map(|c| apply_dim(c, dimmed, opacity)),
+                            underline_color: run
+                                .underline_color
+                                .map(|c| apply_dim(c, dimmed, opacity)),
                             ..run.clone()
                         })
                         .collect(),
@@ -322,11 +325,7 @@ pub(super) fn paint_table(
             for paragraph in &laid.paragraphs {
                 crate::text_layout::paint_paragraph_backdrop(&cell_painter, paragraph);
                 cell_painter.galley(paragraph.pos, paragraph.galley.clone(), fallback);
-                for (points, stroke) in
-                    crate::text_layout::underline_segments(paragraph, paragraph.pos)
-                {
-                    cell_painter.line_segment(points, stroke);
-                }
+                crate::text_layout::paint_underlines(&cell_painter, paragraph, paragraph.pos);
                 if let Some(marker) = &paragraph.marker {
                     crate::text_layout::paint_marker(&cell_painter, marker, fallback);
                 }

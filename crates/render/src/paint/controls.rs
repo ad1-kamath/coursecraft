@@ -878,6 +878,9 @@ pub(super) fn paint_marker(
         letter_spacing: 0.0,
         highlight: None,
         shadow: false,
+        caps: coursecraft_course::TextCaps::None,
+        underline_style: None,
+        underline_color: None,
     };
     let measure = Rect::from_min_size(pos2(0.0, 0.0), vec2(text_width, 100_000.0));
     let title_laid = crate::text_layout::layout_text(
@@ -1006,10 +1009,7 @@ pub(super) fn paint_marker(
         for paragraph in &laid.paragraphs {
             crate::text_layout::paint_paragraph_backdrop(painter, paragraph);
             painter.galley(paragraph.pos, paragraph.galley.clone(), fallback);
-            for (points, stroke) in crate::text_layout::underline_segments(paragraph, paragraph.pos)
-            {
-                painter.line_segment(points, stroke);
-            }
+            crate::text_layout::paint_underlines(painter, paragraph, paragraph.pos);
             if let Some(marker) = &paragraph.marker {
                 painter.galley(marker.pos, marker.galley.clone(), fallback);
             }
