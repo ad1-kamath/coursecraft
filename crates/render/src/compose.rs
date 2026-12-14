@@ -1178,7 +1178,11 @@ fn resolve_glow(glow: &coursecraft_course::Glow) -> Option<ResolvedGlow> {
 /// A table's options as stored on the object.
 pub(crate) struct TableLook<'a> {
     pub header_row: bool,
+    pub total_row: bool,
+    pub first_column: bool,
+    pub last_column: bool,
     pub banded_rows: bool,
+    pub banded_columns: bool,
     pub style: Option<&'a coursecraft_course::TableStyle>,
 }
 
@@ -1203,6 +1207,15 @@ fn resolve_table(
     theme: Option<&coursecraft_course::Theme>,
 ) -> ResolvedTable {
     let header_row = look.header_row;
+    let opts = coursecraft_course::TableStyleOptions {
+        header_row,
+        total_row: look.total_row,
+        first_column: look.first_column,
+        last_column: look.last_column,
+        banded_rows: look.banded_rows,
+        banded_columns: look.banded_columns,
+    };
+    let row_count = rows.len();
     let theme_font = theme.map(|theme| theme.font.as_str());
     let theme_text = theme.map_or_else(
         || coursecraft_course::Color("#000000".into()),
@@ -1215,14 +1228,18 @@ fn resolve_table(
         .enumerate()
         .map(|(row_index, row)| {
             let header = header_row && row_index == 0;
-            let place = coursecraft_course::CellPlace::of(row_index, header_row, look.banded_rows);
-            let styled = look
-                .style
-                .map(|style| coursecraft_course::cell_look(style, place, &theme_text));
+            let col_count = columns.len().max(row.cells.len());
             let cells = row
                 .cells
                 .iter()
-                .map(|cell| {
+                .enumerate()
+                .map(|(col_index, cell)| {
+                    let place = coursecraft_course::CellPlace::at(
+                        row_index, col_index, row_count, col_count, opts,
+                    );
+                    let styled = look
+                        .style
+                        .map(|style| coursecraft_course::cell_look(style, place, &theme_text));
                     let own_color = parse_color(&cell.style.color).unwrap_or(DEFAULT_TEXT_COLOR);
                     let style_color = styled
                         .as_ref()
@@ -2570,16 +2587,23 @@ fn compose_object_opts(
             rows,
             borders,
             header_row,
+            total_row,
+            first_column,
+            last_column,
             banded_rows,
+            banded_columns,
             style,
-            ..
         } => Visual::Table(resolve_table(
             columns,
             rows,
             borders,
             &TableLook {
                 header_row: *header_row,
+                total_row: *total_row,
+                first_column: *first_column,
+                last_column: *last_column,
                 banded_rows: *banded_rows,
+                banded_columns: *banded_columns,
                 style: style.as_ref(),
             },
             default_btn_color,

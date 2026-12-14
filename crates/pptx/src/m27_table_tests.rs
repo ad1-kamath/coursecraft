@@ -400,3 +400,64 @@ fn c2_10_tc_pr_anchor_valign_and_merged_cells_with_default_grid() {
     assert_eq!(rows[1].cells[0].valign, VAlign::Top);
     assert_eq!(rows[1].cells[0].row_span, 2);
 }
+
+#[test]
+fn m92_t3_pptx_imports_total_first_last_and_banded_column_flags() {
+    let make_tbl = |flags: &str| {
+        format!(
+            r#"<a:tbl>
+      <a:tblPr {flags}/>
+      <a:tblGrid>
+        <a:gridCol w="3429000"/>
+        <a:gridCol w="3429000"/>
+      </a:tblGrid>
+      <a:tr h="914400">
+        <a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>A</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>
+        <a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>B</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>
+      </a:tr>
+      <a:tr h="914400">
+        <a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>C</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>
+        <a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>D</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>
+      </a:tr>
+    </a:tbl>"#
+        )
+    };
+    let import_flags = |flags: &str| {
+        let bytes = build_table_pptx(STD_16_9_CX, STD_16_9_CY, &make_tbl(flags));
+        let imported = import_pptx(&bytes, "Table Flags").expect("import_pptx");
+        let slide = &imported.course.scenes[0].slides[0];
+        let (obj, _) = slide.object("table1").expect("table1 imported");
+        match &obj.kind {
+            ObjectKind::Table {
+                header_row,
+                total_row,
+                first_column,
+                last_column,
+                banded_rows,
+                banded_columns,
+                ..
+            } => (
+                *header_row,
+                *total_row,
+                *first_column,
+                *last_column,
+                *banded_rows,
+                *banded_columns,
+            ),
+            other => panic!("expected Table, got {other:?}"),
+        }
+    };
+
+    assert_eq!(
+        import_flags(
+            r#"firstRow="1" lastRow="1" firstCol="1" lastCol="1" bandRow="1" bandCol="1""#
+        ),
+        (true, true, true, true, true, true)
+    );
+    assert_eq!(
+        import_flags(
+            r#"firstRow="0" lastRow="0" firstCol="0" lastCol="0" bandRow="0" bandCol="0""#
+        ),
+        (false, false, false, false, false, false)
+    );
+}

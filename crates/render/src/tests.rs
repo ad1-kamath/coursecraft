@@ -14193,3 +14193,242 @@ fn m91_t4_columns_space_before_no_false_overflow_and_wrapped_link_underline_spli
         laid_split.links.iter().map(|l| l.rect).collect::<Vec<_>>()
     );
 }
+
+fn m92_t3_table_object(
+    preset: coursecraft_course::TablePreset,
+    header_row: bool,
+    total_row: bool,
+    first_column: bool,
+    last_column: bool,
+    banded_rows: bool,
+    banded_columns: bool,
+) -> coursecraft_course::Object {
+    let rows = (0..4)
+        .map(|r| coursecraft_course::TableRow {
+            height: 0.25,
+            cells: (0..4)
+                .map(|c| coursecraft_course::TableCell {
+                    text: format!("R{r}C{c}"),
+                    ..coursecraft_course::TableCell::default()
+                })
+                .collect(),
+        })
+        .collect();
+    coursecraft_course::Object {
+        button_set: None,
+        id: "t1".into(),
+        name: "Table 1".into(),
+        kind: coursecraft_course::ObjectKind::Table {
+            columns: vec![0.25; 4],
+            rows,
+            borders: coursecraft_course::TableBorders::default(),
+            header_row,
+            total_row,
+            first_column,
+            last_column,
+            banded_rows,
+            banded_columns,
+            style: Some(coursecraft_course::TableStyle {
+                preset,
+                color: Color("#2F6FEB".into()),
+            }),
+        },
+        frame: ModelRect {
+            x: 100.0,
+            y: 100.0,
+            w: 400.0,
+            h: 240.0,
+        },
+        timing: coursecraft_course::Timing::default(),
+        entrance: None,
+        exit: None,
+        motion_paths: Vec::new(),
+        emphasis: Vec::new(),
+        states: Vec::new(),
+        initial_state: "normal".into(),
+        state_transition_ms: 0,
+        focus_order: None,
+        decorative: false,
+        description: None,
+        group: None,
+        panel: None,
+        rotation: 0.0,
+        flip_h: false,
+        flip_v: false,
+        opacity: 1.0,
+        shadow: None,
+        glow: None,
+        drag: None,
+        locked: false,
+        editor_hidden: false,
+        placeholder: None,
+    }
+}
+
+#[test]
+fn m92_t3_render_table_style_flags_light_and_dark_and_cell_override() {
+    use coursecraft_course::{DashStyle, LineJoin, Outline, TablePreset, TextRun};
+
+    // Light2 with all flags enabled.
+    let mut light2 = m92_t3_table_object(TablePreset::Light2, true, true, true, true, true, true);
+    if let coursecraft_course::ObjectKind::Table { rows, .. } = &mut light2.kind {
+        // Explicit cell overrides: fill on (1, 0), top border on (3, 1), run color on (0, 1).
+        rows[1].cells[0].fill = Some(Color("#112233".into()));
+        rows[3].cells[1].borders.top = Some(Outline {
+            color: Color("#FF0000".into()),
+            width: 4.0,
+            dash: DashStyle::Solid,
+            dash_pattern: None,
+            join: LineJoin::Miter,
+            miter_limit: None,
+        });
+        let custom_run: TextRun = serde_json::from_value(serde_json::json!({
+            "text": "Custom",
+            "color": "#00AA00"
+        }))
+        .expect("valid TextRun");
+        rows[0].cells[1].runs = vec![custom_run];
+    }
+    let Visual::Table(t_light) = compose_object(&light2, "normal")
+        .expect("light2 table")
+        .visual
+    else {
+        panic!("expected Visual::Table");
+    };
+    let blue = Color32::from_rgb(0x2F, 0x6F, 0xEB);
+    // Header (0, 2): solid blue fill, white bold text.
+    assert_eq!(t_light.rows[0].cells[2].fill, Some(blue));
+    assert_eq!(t_light.rows[0].cells[2].text.runs[0].color, Color32::WHITE);
+    assert!(t_light.rows[0].cells[2].text.runs[0].bold);
+    // Header (0, 1) with explicit run color keeps #00AA00 while still bold.
+    assert_eq!(
+        t_light.rows[0].cells[1].text.runs[0].color,
+        Color32::from_rgb(0x00, 0xAA, 0x00)
+    );
+    assert!(t_light.rows[0].cells[1].text.runs[0].bold);
+    // First column (1, 0) cell fill override wins over style's blue fill.
+    assert_eq!(
+        t_light.rows[1].cells[0].fill,
+        Some(Color32::from_rgb(0x11, 0x22, 0x33))
+    );
+    assert!(t_light.rows[1].cells[0].text.runs[0].bold);
+    // Last column (1, 3): solid blue fill, white bold text.
+    assert_eq!(t_light.rows[1].cells[3].fill, Some(blue));
+    assert_eq!(t_light.rows[1].cells[3].text.runs[0].color, Color32::WHITE);
+    assert!(t_light.rows[1].cells[3].text.runs[0].bold);
+    // Total row (3, 1) cell top border override (4px red) wins over style's 2px top rule.
+    let total_top = t_light.rows[3].cells[1].edges[0]
+        .as_ref()
+        .expect("total top edge");
+    assert_eq!(total_top.color, Color32::from_rgb(0xFF, 0x00, 0x00));
+    assert!((total_top.width - 4.0).abs() < f32::EPSILON);
+    // Total row (3, 2) keeps style's 2px top rule and bold text.
+    assert!(t_light.rows[3].cells[2].text.runs[0].bold);
+    let styled_total_top = t_light.rows[3].cells[2].edges[0]
+        .as_ref()
+        .expect("styled total top");
+    assert!((styled_total_top.width - 2.0).abs() < f32::EPSILON);
+    // Banding: plain (1,1) has None, band row (2,1) and band col (1,2) match, both (2,2) differs.
+    assert_eq!(t_light.rows[1].cells[1].fill, None);
+    let band_row_fill = t_light.rows[2].cells[1].fill.expect("band row fill");
+    let band_col_fill = t_light.rows[1].cells[2].fill.expect("band col fill");
+    let both_fill = t_light.rows[2].cells[2].fill.expect("both bands fill");
+    assert_eq!(band_row_fill, band_col_fill);
+    assert_ne!(both_fill, band_row_fill);
+
+    // Dark1 with all flags enabled.
+    assert_m92_t3_dark1_flags();
+}
+
+fn assert_m92_t3_dark1_flags() {
+    let dark1 = m92_t3_table_object(
+        coursecraft_course::TablePreset::Dark1,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+    );
+    let Visual::Table(t_dark) = compose_object(&dark1, "normal")
+        .expect("dark1 table")
+        .visual
+    else {
+        panic!("expected Visual::Table");
+    };
+    let hdr_fill = t_dark.rows[0].cells[1].fill.expect("dark1 header fill");
+    assert_eq!(t_dark.rows[3].cells[1].fill, Some(hdr_fill));
+    assert!(t_dark.rows[3].cells[1].text.runs[0].bold);
+    assert!(
+        (t_dark.rows[3].cells[1].edges[0]
+            .as_ref()
+            .expect("dark1 total top")
+            .width
+            - 2.0)
+            .abs()
+            < f32::EPSILON
+    );
+    assert_eq!(t_dark.rows[1].cells[0].fill, Some(hdr_fill));
+    assert_eq!(t_dark.rows[1].cells[3].fill, Some(hdr_fill));
+    let dark_plain = t_dark.rows[1].cells[1].fill.expect("dark1 plain");
+    let dark_band_r = t_dark.rows[2].cells[1].fill.expect("dark1 band row");
+    let dark_band_c = t_dark.rows[1].cells[2].fill.expect("dark1 band col");
+    let dark_both = t_dark.rows[2].cells[2].fill.expect("dark1 both bands");
+    assert_ne!(dark_plain, dark_band_r);
+    assert_eq!(dark_band_r, dark_band_c);
+    assert_ne!(dark_band_r, dark_both);
+}
+
+#[test]
+fn m92_t3_render_and_contrast_check_agree_on_table_flags() {
+    use coursecraft_course::{
+        CellPlace, ContrastStatus, TablePreset, TableStyleOptions, check_selection_contrast,
+    };
+
+    let obj = m92_t3_table_object(TablePreset::Dark1, true, true, true, true, true, true);
+    let mut course = Course::from_json(HELLO_JSON).expect("valid course");
+    course.theme.background = Color("#FFFFFF".into());
+    course.theme.text = Color("#1F1F1F".into());
+    course.scenes[0].slides[0].objects = vec![obj.clone()];
+
+    let check = check_selection_contrast(&course, &course.scenes[0].slides[0], "t1");
+    assert_eq!(check.status, ContrastStatus::Pass);
+
+    let item = crate::compose::compose_object_with_theme(&obj, "normal", Some(&course.theme))
+        .expect("composed table");
+    let Visual::Table(resolved) = item.visual else {
+        panic!("expected Visual::Table");
+    };
+    let opts = TableStyleOptions {
+        header_row: true,
+        total_row: true,
+        first_column: true,
+        last_column: true,
+        banded_rows: true,
+        banded_columns: true,
+    };
+    let style = coursecraft_course::TableStyle {
+        preset: TablePreset::Dark1,
+        color: Color("#2F6FEB".into()),
+    };
+    for (r, row) in resolved.rows.iter().enumerate() {
+        for (c, cell) in row.cells.iter().enumerate() {
+            let expected = coursecraft_course::cell_look(
+                &style,
+                CellPlace::at(r, c, 4, 4, opts),
+                &course.theme.text,
+            );
+            let expected_fill = expected.fill.as_ref().and_then(parse_color);
+            let expected_fg = expected.text.as_ref().and_then(parse_color).unwrap();
+            assert_eq!(cell.fill, expected_fill, "fill mismatch at ({r}, {c})");
+            assert_eq!(
+                cell.text.runs[0].color, expected_fg,
+                "fg mismatch at ({r}, {c})"
+            );
+            assert_eq!(
+                cell.text.runs[0].bold, expected.bold,
+                "bold mismatch at ({r}, {c})"
+            );
+        }
+    }
+}
