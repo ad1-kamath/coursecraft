@@ -20,6 +20,9 @@ pub fn clear_run_look(runs: &mut [TextRun]) {
         run.font = None;
         run.highlight = None;
         run.shadow = None;
+        run.caps = None;
+        run.underline_style = None;
+        run.underline_color = None;
     }
 }
 
@@ -69,6 +72,9 @@ pub fn apply_named_style(
         style.strikethrough = n.strikethrough;
         style.baseline = n.baseline;
         style.letter_spacing = n.letter_spacing;
+        style.caps = n.caps;
+        style.underline_style = n.underline_style;
+        style.underline_color.clone_from(&n.underline_color);
     } else {
         *style = named.style.clone();
     }
@@ -312,4 +318,7 @@ fn same_typography(a: &TextStyle, b: &TextStyle) -> bool {
         && a.strikethrough == b.strikethrough
         && a.baseline == b.baseline
         && a.letter_spacing == b.letter_spacing
+        && a.caps == b.caps
+        && a.underline_style == b.underline_style
+        && a.underline_color == b.underline_color
 }

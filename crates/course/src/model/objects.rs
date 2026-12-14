@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::theme::{
-    Baseline, Color, TextInsets, TextStyle, deserialize_run_letter_spacing, deserialize_weight,
+    Baseline, Color, TextCaps, TextInsets, TextStyle, UnderlineStyle,
+    deserialize_run_letter_spacing, deserialize_weight,
 };
 use super::types::{
     Course, CropRect, Rect, Slide, deserialize_fade_ms, is_false, is_true, is_zero_u32,
@@ -3230,6 +3231,15 @@ pub struct TextRun {
     /// A soft shadow behind this run's glyphs. `None` inherits no shadow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<bool>,
+    /// Display-only capitalization override. `None` inherits the style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caps: Option<TextCaps>,
+    /// Underline stroke style override. `None` inherits the style (`Single` when underlined).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<UnderlineStyle>,
+    /// Custom underline colour override. `None` inherits the style (or uses run text colour).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline_color: Option<Color>,
 }
 
 impl TextRun {
@@ -3252,6 +3262,9 @@ impl TextRun {
             font,
             highlight,
             shadow,
+            caps,
+            underline_style,
+            underline_color,
         } = self;
         bold.is_none()
             && weight.is_none()
@@ -3266,6 +3279,9 @@ impl TextRun {
             && font.is_none()
             && highlight.is_none()
             && shadow.is_none()
+            && caps.is_none()
+            && underline_style.is_none()
+            && underline_color.is_none()
     }
 }
 
@@ -3407,6 +3423,68 @@ pub const BULLET_MAX_BYTES: usize = 8;
 /// Smallest and largest [`Paragraph::bullet_scale`].
 pub const BULLET_SCALE_MIN: f32 = 0.25;
 pub const BULLET_SCALE_MAX: f32 = 4.0;
+/// Maximum number of explicit tab stops per paragraph.
+pub const MAX_TAB_STOPS: usize = 64;
+/// Default tab stop interval in slide pixels when no custom interval is set.
+pub const DEFAULT_TAB_INTERVAL: f32 = 48.0;
+/// Maximum explicit tab stop position in slide pixels.
+pub const MAX_TAB_POS: f32 = 10_000.0;
+/// Minimum custom default tab interval in slide pixels.
+pub const MIN_TAB_INTERVAL: f32 = 1.0;
+/// Maximum custom default tab interval in slide pixels.
+pub const MAX_TAB_INTERVAL: f32 = 2000.0;
+
+/// Alignment kind for an explicit paragraph tab stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabStopKind {
+    #[default]
+    Left,
+    Center,
+    Right,
+    Decimal,
+}
+
+impl TabStopKind {
+    #[must_use]
+    pub fn is_left(&self) -> bool {
+        *self == Self::Left
+    }
+}
+
+/// An explicit tab stop on a paragraph, measured in slide pixels from the left inset.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabStop {
+    pub pos: f32,
+    #[serde(default, skip_serializing_if = "TabStopKind::is_left")]
+    pub kind: TabStopKind,
+}
+
+fn deserialize_tab_stops<'de, D>(deserializer: D) -> Result<Vec<TabStop>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let mut stops = Vec::<TabStop>::deserialize(deserializer)?;
+    stops.retain(|s| s.pos.is_finite());
+    for stop in &mut stops {
+        stop.pos = stop.pos.clamp(0.0, MAX_TAB_POS);
+    }
+    stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+    stops.truncate(MAX_TAB_STOPS);
+    Ok(stops)
+}
+
+fn deserialize_opt_tab_interval<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<f32>::deserialize(deserializer)?.and_then(|v| {
+        v.is_finite()
+            .then(|| v.clamp(MIN_TAB_INTERVAL, MAX_TAB_INTERVAL))
+    }))
+}
+
 /// Largest absolute [`Paragraph::margin_left`] and [`Paragraph::indent`], in slide pixels.
 pub const PARAGRAPH_MARGIN_MAX: f32 = 2000.0;
 
@@ -3463,6 +3541,20 @@ pub struct Paragraph {
     /// marker to the left of the text. `None` places the marker as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub indent: Option<f32>,
+    /// Explicit tab stops for this paragraph, sorted by `pos`. Omitted when empty.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_tab_stops",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub tab_stops: Vec<TabStop>,
+    /// Default tab stop interval in slide pixels, `1..=2000`. `None` uses `48.0`.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_opt_tab_interval",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default_tab_stop: Option<f32>,
 }
 
 impl Default for Paragraph {
@@ -3483,6 +3575,8 @@ impl Default for Paragraph {
             bullet_scale: None,
             margin_left: None,
             indent: None,
+            tab_stops: Vec::new(),
+            default_tab_stop: None,
         }
     }
 }

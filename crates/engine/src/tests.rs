@@ -9513,6 +9513,9 @@ fn build_test_state_with_all_extras() -> coursecraft_course::StateDef {
         color: None,
         link: None,
         font: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     }];
     let base_paragraphs = vec![coursecraft_course::Paragraph {
         space_before: 10.0,
@@ -9838,6 +9841,9 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
         color: None,
         link: None,
         font: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     }];
     let paragraphs = vec![coursecraft_course::Paragraph {
         space_before: 8.0,
@@ -19953,4 +19959,199 @@ fn m90c_s1_preview_slide_commands_works_on_master_slide() {
     let (obj, _) = preview.object(&shp_id).expect("previewed master object");
     assert!((obj.frame.x - 250.0).abs() < 1e-4);
     assert!((obj.frame.y - 140.0).abs() < 1e-4);
+}
+
+#[test]
+fn m91_t4_text_commands_caps_underline_tabs_columns_and_undo() {
+    use coursecraft_course::{Color, TextCaps, UnderlineStyle};
+
+    let mut s = Session::blank("M91T4Text");
+    let slide = s.course.scenes[0].slides[0].id.clone();
+    let tid = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": slide,
+            "kind": { "type": "text", "text": "Hello\tWorld" },
+            "frame": { "x": 40, "y": 40, "w": 300, "h": 120 },
+        }),
+    )["id"]
+        .as_str()
+        .expect("text id")
+        .to_owned();
+
+    // 1. text.style_range sets caps, underline_style (and implies underline: true), underline_color.
+    ok(
+        &mut s,
+        "text.style_range",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "start": 0,
+            "end": 5,
+            "caps": "small_caps",
+            "underline_style": "wavy",
+            "underline_color": "#D92D20",
+        }),
+    );
+    let get_text_obj = |s: &Session| {
+        s.course
+            .slide(&slide)
+            .unwrap()
+            .object(&tid)
+            .unwrap()
+            .0
+            .clone()
+    };
+    if let ObjectKind::Text { runs, .. } = &get_text_obj(&s).kind {
+        assert_eq!(runs[0].caps, Some(TextCaps::SmallCaps));
+        assert_eq!(runs[0].underline, Some(true));
+        assert_eq!(runs[0].underline_style, Some(UnderlineStyle::Wavy));
+        assert_eq!(runs[0].underline_color, Some(Color("#D92D20".into())));
+    } else {
+        panic!("expected text object");
+    }
+
+    // Undo restores plain text.
+    s.undo().unwrap();
+    if let ObjectKind::Text { runs, .. } = &get_text_obj(&s).kind {
+        assert!(runs.is_empty());
+    }
+
+    // Re-apply and clear_formatting clears caps, underline_style, underline_color.
+    ok(
+        &mut s,
+        "text.style_range",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "start": 0,
+            "end": 5,
+            "caps": "all_caps",
+            "underline_style": "double",
+            "underline_color": "#123456",
+        }),
+    );
+    ok(
+        &mut s,
+        "text.clear_formatting",
+        json!({ "slide": slide, "object": tid, "start": 0, "end": 5 }),
+    );
+    if let ObjectKind::Text { runs, .. } = &get_text_obj(&s).kind {
+        assert!(runs.is_empty());
+    }
+    s.undo().unwrap();
+    if let ObjectKind::Text { runs, .. } = &get_text_obj(&s).kind {
+        assert_eq!(runs[0].caps, Some(TextCaps::AllCaps));
+        assert_eq!(runs[0].underline_style, Some(UnderlineStyle::Double));
+    }
+
+    // 2 & 3. Columns and tab stops commands + undo.
+    assert_m91_t4_columns_and_tabs_commands(&mut s, &slide, &tid);
+
+    // 4. Button text.style_range supports caps, underline_style, underline_color.
+    assert_m91_t4_button_style_commands(&mut s, &slide);
+}
+
+fn assert_m91_t4_columns_and_tabs_commands(s: &mut Session, slide: &str, tid: &str) {
+    use coursecraft_course::TabStopKind;
+
+    let get_text_obj = |s: &Session| {
+        s.course
+            .slide(slide)
+            .unwrap()
+            .object(tid)
+            .unwrap()
+            .0
+            .clone()
+    };
+
+    // 2. text.set_paragraph sets columns and column_gap, and undoes cleanly.
+    ok(
+        s,
+        "text.set_paragraph",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "columns": 2,
+            "column_gap": 18.0,
+        }),
+    );
+    if let ObjectKind::Text { style, .. } = &get_text_obj(s).kind {
+        assert_eq!(style.columns, 2);
+        assert_eq!(style.column_gap, Some(18.0));
+    }
+    s.undo().unwrap();
+    if let ObjectKind::Text { style, .. } = &get_text_obj(s).kind {
+        assert_eq!(style.columns, 1);
+        assert_eq!(style.column_gap, None);
+    }
+
+    // 3. text.set_paragraphs sets tab_stops and default_tab_stop, and clears with null.
+    ok(
+        s,
+        "text.set_paragraphs",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "tab_stops": [
+                { "pos": 160.0, "kind": "decimal" },
+                { "pos": 72.0, "kind": "center" }
+            ],
+            "default_tab_stop": 36.0,
+        }),
+    );
+    if let ObjectKind::Text { paragraphs, .. } = &get_text_obj(s).kind {
+        assert_eq!(paragraphs[0].tab_stops.len(), 2);
+        assert_eq!(paragraphs[0].tab_stops[0].pos, 72.0);
+        assert_eq!(paragraphs[0].tab_stops[0].kind, TabStopKind::Center);
+        assert_eq!(paragraphs[0].tab_stops[1].pos, 160.0);
+        assert_eq!(paragraphs[0].tab_stops[1].kind, TabStopKind::Decimal);
+        assert_eq!(paragraphs[0].default_tab_stop, Some(36.0));
+    }
+    s.undo().unwrap();
+    if let ObjectKind::Text { paragraphs, .. } = &get_text_obj(s).kind {
+        assert!(paragraphs.is_empty());
+    }
+}
+
+fn assert_m91_t4_button_style_commands(s: &mut Session, slide: &str) {
+    use coursecraft_course::{Color, TextCaps, UnderlineStyle};
+
+    let bid = ok(
+        s,
+        "object.add",
+        json!({
+            "slide": slide,
+            "kind": { "type": "button", "label": "Next" },
+            "frame": { "x": 40, "y": 200, "w": 120, "h": 44 },
+        }),
+    )["id"]
+        .as_str()
+        .expect("btn id")
+        .to_owned();
+    ok(
+        s,
+        "text.style_range",
+        json!({
+            "slide": slide,
+            "object": bid,
+            "start": 0,
+            "end": 0,
+            "caps": "all_caps",
+            "underline_style": "dashed",
+            "underline_color": "#FFFFFF",
+        }),
+    );
+    if let ObjectKind::Button { style, .. } =
+        &s.course.slide(slide).unwrap().object(&bid).unwrap().0.kind
+    {
+        let st = style.as_ref().expect("button style materialized");
+        assert_eq!(st.caps, TextCaps::AllCaps);
+        assert!(st.underline);
+        assert_eq!(st.underline_style, Some(UnderlineStyle::Dashed));
+        assert_eq!(st.underline_color, Some(Color("#FFFFFF".into())));
+    } else {
+        panic!("expected button");
+    }
 }

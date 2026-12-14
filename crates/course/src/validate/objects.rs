@@ -102,6 +102,14 @@ fn check_text_runs(
                         format!("highlight {:?} is not #RRGGBB or #RRGGBBAA", c.0),
                     );
                 }
+                if let Some(ref c) = run.underline_color
+                    && !c.is_valid()
+                {
+                    cx.err_at(
+                        "underline_color",
+                        format!("underline_color {:?} is not #RRGGBB or #RRGGBBAA", c.0),
+                    );
+                }
                 if !cx.skip_warnings
                     && let Some(font) = &run.font
                 {
@@ -236,6 +244,35 @@ pub(super) fn check_paragraphs(cx: &mut Ctx<'_>, paragraphs: &[crate::Paragraph]
                     cx.warn_at(
                         "start_at",
                         "start_at above 99999 is outside the editor range; Roman numbering falls back to digits above 3999",
+                    );
+                }
+                if paragraph.tab_stops.len() > crate::MAX_TAB_STOPS {
+                    cx.err_at(
+                        "tab_stops",
+                        format!("tab_stops must have at most {} entries", crate::MAX_TAB_STOPS),
+                    );
+                }
+                for stop in &paragraph.tab_stops {
+                    if !stop.pos.is_finite() || !(0.0..=crate::MAX_TAB_POS).contains(&stop.pos) {
+                        cx.err_at(
+                            "tab_stops",
+                            format!("tab_stop pos must be finite and within 0..={}", crate::MAX_TAB_POS),
+                        );
+                        break;
+                    }
+                }
+                if let Some(interval) = paragraph.default_tab_stop
+                    && (!interval.is_finite()
+                        || !(crate::MIN_TAB_INTERVAL..=crate::MAX_TAB_INTERVAL)
+                            .contains(&interval))
+                {
+                    cx.err_at(
+                        "default_tab_stop",
+                        format!(
+                            "default_tab_stop must be finite and within {}..={}",
+                            crate::MIN_TAB_INTERVAL,
+                            crate::MAX_TAB_INTERVAL
+                        ),
                     );
                 }
             });
@@ -499,11 +536,41 @@ fn check_shape_text(course: &Course, cx: &mut Ctx<'_>, text: &crate::ShapeText) 
     check_font_size(cx, "style/size", text.style.size);
     check_font_name(course, cx, &text.style.font, "style/font");
     check_insets(cx, text.style.insets.as_ref());
+    check_text_style_extras(cx, "style", &text.style);
     if !cx.should_stop() {
         check_text_runs(course, cx, Some(&text.text), &text.runs);
     }
     if !cx.should_stop() {
         check_paragraphs(cx, &text.paragraphs);
+    }
+}
+
+/// Validate `underline_color`, `columns`, and `column_gap` on a [`crate::TextStyle`].
+pub(super) fn check_text_style_extras(cx: &mut Ctx<'_>, prefix: &str, style: &crate::TextStyle) {
+    if let Some(ref c) = style.underline_color
+        && !c.is_valid()
+    {
+        cx.err_at(
+            &format!("{prefix}/underline_color"),
+            format!("underline_color {:?} is not #RRGGBB or #RRGGBBAA", c.0),
+        );
+    }
+    if !(1..=crate::MAX_TEXT_COLUMNS).contains(&style.columns) {
+        cx.err_at(
+            &format!("{prefix}/columns"),
+            format!("columns must be within 1..={}", crate::MAX_TEXT_COLUMNS),
+        );
+    }
+    if let Some(gap) = style.column_gap
+        && (!gap.is_finite() || !(0.0..=crate::MAX_COLUMN_GAP).contains(&gap))
+    {
+        cx.err_at(
+            &format!("{prefix}/column_gap"),
+            format!(
+                "column_gap must be finite and within 0..={}",
+                crate::MAX_COLUMN_GAP
+            ),
+        );
     }
 }
 
@@ -704,6 +771,7 @@ fn check_table_cell(
     check_font_size(cx, "style/size", cell.style.size);
     check_font_name(course, cx, &cell.style.font, "style/font");
     check_insets(cx, cell.style.insets.as_ref());
+    check_text_style_extras(cx, "style", &cell.style);
     for (name, edge) in ["top", "right", "bottom", "left"]
         .into_iter()
         .zip(cell.borders.sides())
@@ -1704,7 +1772,10 @@ fn check_text_kind(course: &Course, cx: &mut Ctx<'_>, kind: &ObjectKind) {
             cx.with_field("outline", |cx| check_outline(cx, outline));
         });
     }
-    cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
+    cx.with_field("kind", |cx| {
+        check_insets(cx, style.insets.as_ref());
+        check_text_style_extras(cx, "style", style);
+    });
     if !cx.skip_warnings
         && let Some(id) = text_style
         && !course.text_styles.iter().any(|named| &named.id == id)
@@ -2031,7 +2102,10 @@ fn check_button_kind(
             );
         }
         check_font_name(course, cx, &style.font, "kind/style/font");
-        cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
+        cx.with_field("kind", |cx| {
+            check_insets(cx, style.insets.as_ref());
+            check_text_style_extras(cx, "style", style);
+        });
     }
 }
 
@@ -2223,6 +2297,7 @@ fn check_state_widened_overrides(course: &Course, cx: &mut Ctx<'_>, s: &crate::S
         check_font_size(cx, "text_style/size", ts.size);
         check_font_name(course, cx, &ts.font, "text_style/font");
         check_insets_at(cx, "text_style/insets", ts.insets.as_ref());
+        check_text_style_extras(cx, "text_style", ts);
         if cx.should_stop() {
             return;
         }
@@ -2353,7 +2428,10 @@ fn check_state_extra_kind(course: &Course, cx: &mut Ctx<'_>, kind: &crate::State
             }
             check_font_size(cx, "kind/style/size", style.size);
             check_font_name(course, cx, &style.font, "kind/style/font");
-            cx.with_field("kind", |cx| check_insets(cx, style.insets.as_ref()));
+            cx.with_field("kind", |cx| {
+                check_insets(cx, style.insets.as_ref());
+                check_text_style_extras(cx, "style", style);
+            });
             if !cx.should_stop()
                 && (!runs.is_empty() || !paragraphs.is_empty() || outline.is_some())
             {

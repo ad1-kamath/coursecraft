@@ -101,6 +101,9 @@ fn plain_run(text: &str) -> coursecraft_course::TextRun {
         font: None,
         highlight: None,
         shadow: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 

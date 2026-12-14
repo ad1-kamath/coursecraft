@@ -106,6 +106,7 @@ fn run_patch(params: &Json) -> TextRunPatch {
         link: None,
         highlight,
         shadow: get_bool(params, "shadow"),
+        ..TextRunPatch::default()
     }
 }
 

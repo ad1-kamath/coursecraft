@@ -355,6 +355,9 @@ pub(crate) fn extract_text_runs(
                     letter_spacing: None,
                     highlight: None,
                     shadow: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 });
             }
         }
@@ -404,6 +407,9 @@ pub(crate) fn extract_text_runs(
                                 .highlight
                                 .or_else(|| para_defaults.highlight.clone()),
                             shadow: run_props.shadow.or(para_defaults.shadow),
+                            caps: None,
+                            underline_style: None,
+                            underline_color: None,
                         });
                     }
                 }
@@ -426,6 +432,9 @@ pub(crate) fn extract_text_runs(
                             letter_spacing: None,
                             highlight: None,
                             shadow: None,
+                            caps: None,
+                            underline_style: None,
+                            underline_color: None,
                         });
                     }
                 }
@@ -455,6 +464,7 @@ pub(crate) fn extract_text_runs(
         strikethrough: false,
         baseline: Baseline::Normal,
         letter_spacing: 0.0,
+        ..TextStyle::default()
     };
 
     ExtractedText {
@@ -639,6 +649,7 @@ fn paragraph_from(
         bullet_scale,
         margin_left,
         indent,
+        ..Paragraph::default()
     }
 }
 

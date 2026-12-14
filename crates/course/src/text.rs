@@ -66,6 +66,9 @@ pub fn normalize_runs(runs: &[TextRun]) -> Vec<TextRun> {
             && last.font == run.font
             && last.highlight == run.highlight
             && last.shadow == run.shadow
+            && last.caps == run.caps
+            && last.underline_style == run.underline_style
+            && last.underline_color == run.underline_color
         {
             last.text.push_str(&run.text);
             continue;
@@ -97,6 +100,12 @@ pub struct TextRunPatch {
     pub highlight: Option<Option<Color>>,
     /// `None` leaves the shadow alone.
     pub shadow: Option<bool>,
+    /// Display-only capitalization. `None` leaves it alone.
+    pub caps: Option<crate::TextCaps>,
+    /// Underline stroke style. `None` leaves it alone; `Some(None)` resets to default.
+    pub underline_style: Option<Option<crate::UnderlineStyle>>,
+    /// Underline colour. `None` leaves it alone; `Some(None)` clears custom colour.
+    pub underline_color: Option<Option<Color>>,
 }
 
 /// Maps a plain-text edit onto existing runs by common prefix/suffix (in chars,
@@ -265,6 +274,15 @@ fn strip_redundant_overrides(run: &mut TextRun, base: &crate::TextStyle) {
     if run.shadow == Some(false) {
         run.shadow = None;
     }
+    if run.caps == Some(base.caps) {
+        run.caps = None;
+    }
+    if run.underline_style.is_some() && run.underline_style == base.underline_style {
+        run.underline_style = None;
+    }
+    if run.underline_color.is_some() && run.underline_color == base.underline_color {
+        run.underline_color = None;
+    }
 }
 
 /// A run of `text` with no overrides.
@@ -284,6 +302,9 @@ fn plain_run(text: String) -> TextRun {
         font: None,
         highlight: None,
         shadow: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 
@@ -356,6 +377,15 @@ fn apply_patch(styled: &mut TextRun, patch: &TextRunPatch) {
     }
     if let Some(v) = patch.shadow {
         styled.shadow = Some(v);
+    }
+    if let Some(c) = patch.caps {
+        styled.caps = Some(c);
+    }
+    if let Some(us) = patch.underline_style {
+        styled.underline_style = us;
+    }
+    if let Some(ref uc) = patch.underline_color {
+        styled.underline_color = uc.clone();
     }
 }
 

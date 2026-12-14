@@ -710,6 +710,9 @@ fn text_run_serialization_and_round_trip() {
         letter_spacing: None,
         highlight: None,
         shadow: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     };
     let json = serde_json::to_string(&run).unwrap();
     assert!(json.contains("\"bold\":true"));
@@ -775,6 +778,9 @@ fn hostile_validation_theme_and_runs() {
                     letter_spacing: None,
                     highlight: None,
                     shadow: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 })
                 .collect();
             *text = runs.iter().map(|r| r.text.as_str()).collect();
@@ -802,6 +808,9 @@ fn hostile_validation_theme_and_runs() {
                 letter_spacing: None,
                 highlight: None,
                 shadow: None,
+                caps: None,
+                underline_style: None,
+                underline_color: None,
             }];
             *text = "Something else".into();
         }
@@ -836,6 +845,9 @@ fn normalize_runs_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::TextRun {
             weight: None,
@@ -852,6 +864,9 @@ fn normalize_runs_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::TextRun {
             weight: None,
@@ -868,6 +883,9 @@ fn normalize_runs_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
     ];
     let norm = normalize_runs(&empty);
@@ -896,6 +914,9 @@ fn apply_text_edit_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::TextRun {
             weight: None,
@@ -912,6 +933,9 @@ fn apply_text_edit_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
     ];
 
@@ -958,6 +982,9 @@ fn apply_text_edit_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
         crate::TextRun {
             weight: None,
@@ -974,6 +1001,9 @@ fn apply_text_edit_table() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         },
     ];
     let edited_mb = apply_text_edit(&runs_mb, "🦀🚀", "🦀✨🚀");
@@ -3682,6 +3712,9 @@ fn shape_with_outline_and_text() -> crate::ObjectKind {
                 letter_spacing: None,
                 highlight: None,
                 shadow: None,
+                caps: None,
+                underline_style: None,
+                underline_color: None,
             }],
             paragraphs: Vec::new(),
             autofit: crate::Autofit::None,
@@ -4202,6 +4235,9 @@ fn paragraph_and_link_serde_defaults_and_omission() {
         letter_spacing: None,
         highlight: None,
         shadow: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     };
     assert!(
         !serde_json::to_string(&plain)
@@ -4407,6 +4443,9 @@ fn links_are_validated_by_scheme_and_slide() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         }],
         paragraphs: Vec::new(),
         autofit: crate::Autofit::None,
@@ -6050,6 +6089,9 @@ fn text_effects_default_omitted_and_letter_spacing_repaired() {
         color: None,
         link: None,
         font: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     })
     .expect("json");
     assert_eq!(back, serde_json::json!({ "text": "a" }));
@@ -11812,4 +11854,168 @@ fn m91_t2_audio_video_fade_and_loop_round_trip_and_defaults() {
     let vdefault = vid_course.to_json().unwrap();
     assert!(!vdefault.contains("fade_in_ms"));
     assert!(!vdefault.contains("fade_out_ms"));
+}
+
+#[test]
+fn m91_t4_text_caps_underline_tabs_columns_round_trip_and_compat() {
+    use crate::{
+        Color, Paragraph, TabStop, TabStopKind, TextCaps, TextRun, TextStyle, UnderlineStyle,
+    };
+
+    // Legacy JSON with `"underline": true` loads cleanly with new fields defaulted.
+    let legacy: TextStyle = serde_json::from_str(r#"{"underline": true}"#).unwrap();
+    assert!(legacy.underline);
+    assert_eq!(legacy.caps, TextCaps::None);
+    assert_eq!(legacy.underline_style, None);
+    assert_eq!(legacy.underline_color, None);
+    assert_eq!(legacy.columns, 1);
+    assert_eq!(legacy.column_gap, None);
+
+    // Defaults are omitted on serialization.
+    let default_style_json = serde_json::to_string(&TextStyle::default()).unwrap();
+    assert!(!default_style_json.contains("caps"));
+    assert!(!default_style_json.contains("underline_style"));
+    assert!(!default_style_json.contains("underline_color"));
+    assert!(!default_style_json.contains("columns"));
+    assert!(!default_style_json.contains("column_gap"));
+    assert_eq!(serde_json::to_string(&Paragraph::default()).unwrap(), "{}");
+
+    // Round-trip of all new fields on TextStyle, TextRun, and Paragraph.
+    let style = TextStyle {
+        underline: true,
+        caps: TextCaps::SmallCaps,
+        underline_style: Some(UnderlineStyle::Wavy),
+        underline_color: Some(Color("#D92D20".into())),
+        columns: 3,
+        column_gap: Some(16.0),
+        ..TextStyle::default()
+    };
+    let style_json = serde_json::to_string(&style).unwrap();
+    assert_eq!(
+        serde_json::from_str::<TextStyle>(&style_json).unwrap(),
+        style
+    );
+
+    let run = TextRun {
+        text: "Hello".into(),
+        bold: None,
+        weight: None,
+        italic: None,
+        underline: Some(true),
+        strikethrough: None,
+        baseline: None,
+        letter_spacing: None,
+        size: None,
+        color: None,
+        link: None,
+        font: None,
+        highlight: None,
+        shadow: None,
+        caps: Some(TextCaps::AllCaps),
+        underline_style: Some(UnderlineStyle::Double),
+        underline_color: Some(Color("#123456".into())),
+    };
+    assert!(!run.is_plain());
+    let run_json = serde_json::to_string(&run).unwrap();
+    assert_eq!(serde_json::from_str::<TextRun>(&run_json).unwrap(), run);
+
+    let para = Paragraph {
+        tab_stops: vec![
+            TabStop {
+                pos: 72.0,
+                kind: TabStopKind::Center,
+            },
+            TabStop {
+                pos: 180.0,
+                kind: TabStopKind::Decimal,
+            },
+        ],
+        default_tab_stop: Some(36.0),
+        ..Paragraph::default()
+    };
+    let para_json = serde_json::to_string(&para).unwrap();
+    assert_eq!(serde_json::from_str::<Paragraph>(&para_json).unwrap(), para);
+
+    // Hostile JSON values clamp safely on deserialize.
+    let clamped_style: TextStyle =
+        serde_json::from_str(r#"{"columns": 99, "column_gap": -12.0}"#).unwrap();
+    assert_eq!(clamped_style.columns, 3);
+    assert_eq!(clamped_style.column_gap, Some(0.0));
+
+    let clamped_zero: TextStyle = serde_json::from_str(r#"{"columns": 0}"#).unwrap();
+    assert_eq!(clamped_zero.columns, 1);
+
+    let many_stops: Vec<String> = (0..70)
+        .map(|i| format!(r#"{{"pos": {}}}"#, (70 - i) as f32))
+        .collect();
+    let clamped_para: Paragraph = serde_json::from_str(&format!(
+        r#"{{"tab_stops": [{}, {{"pos": -5.0, "kind": "right"}}], "default_tab_stop": 9999.0}}"#,
+        many_stops.join(",")
+    ))
+    .unwrap();
+    assert_eq!(clamped_para.tab_stops.len(), crate::MAX_TAB_STOPS);
+    assert_eq!(clamped_para.tab_stops[0].pos, 0.0);
+    assert_eq!(clamped_para.tab_stops[0].kind, TabStopKind::Right);
+    assert_eq!(clamped_para.default_tab_stop, Some(crate::MAX_TAB_INTERVAL));
+    assert_m91_t4_hostile_text_validation();
+}
+
+fn assert_m91_t4_hostile_text_validation() {
+    use crate::{Color, Paragraph, TabStop, TabStopKind, TextRun};
+
+    // Hostile programmatic values fail course validation cleanly.
+    let mut course = Course::from_json(HELLO).unwrap();
+    if let crate::ObjectKind::Text {
+        style,
+        runs,
+        paragraphs,
+        ..
+    } = &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.underline_color = Some(Color("bad-hex".into()));
+        style.columns = 99;
+        runs.push(TextRun {
+            text: "x".into(),
+            bold: None,
+            weight: None,
+            italic: None,
+            underline: None,
+            strikethrough: None,
+            baseline: None,
+            letter_spacing: None,
+            size: None,
+            color: None,
+            link: None,
+            font: None,
+            highlight: None,
+            shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: Some(Color("nope".into())),
+        });
+        paragraphs.push(Paragraph {
+            tab_stops: vec![TabStop {
+                pos: f32::NAN,
+                kind: TabStopKind::Left,
+            }],
+            default_tab_stop: Some(0.5),
+            ..Paragraph::default()
+        });
+    }
+    let errs: Vec<String> = course
+        .validate()
+        .into_iter()
+        .filter(|i| i.severity == crate::Severity::Error)
+        .map(|i| i.path)
+        .collect();
+    assert!(
+        errs.iter().any(|p| p.contains("underline_color")),
+        "{errs:?}"
+    );
+    assert!(errs.iter().any(|p| p.contains("columns")), "{errs:?}");
+    assert!(errs.iter().any(|p| p.contains("tab_stops")), "{errs:?}");
+    assert!(
+        errs.iter().any(|p| p.contains("default_tab_stop")),
+        "{errs:?}"
+    );
 }

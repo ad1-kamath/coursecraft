@@ -80,6 +80,89 @@ pub struct TextStyle {
     /// Text flow direction (`horizontal` by default, omitted when horizontal).
     #[serde(default, skip_serializing_if = "is_default_text_direction")]
     pub direction: TextDirection,
+    /// Display-only capitalization (`none` by default, omitted when `none`).
+    #[serde(default, skip_serializing_if = "TextCaps::is_none")]
+    pub caps: TextCaps,
+    /// Underline stroke style (`None` means `Single` when `underline` is true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<UnderlineStyle>,
+    /// Optional custom underline colour; `None` uses the text colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline_color: Option<Color>,
+    /// Number of text columns (`1..=3`, default `1`, omitted when `1`).
+    #[serde(
+        default = "default_columns",
+        deserialize_with = "deserialize_columns",
+        skip_serializing_if = "is_one_u8"
+    )]
+    pub columns: u8,
+    /// Gap between columns in slide px (`0..=500`; `None` uses `24.0` when `columns > 1`).
+    #[serde(
+        default,
+        deserialize_with = "deserialize_opt_column_gap",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub column_gap: Option<f32>,
+}
+
+/// Display-only capitalization mode on a text style or run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextCaps {
+    #[default]
+    None,
+    AllCaps,
+    SmallCaps,
+}
+
+impl TextCaps {
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+}
+
+/// Underline stroke style on a text style or run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnderlineStyle {
+    #[default]
+    Single,
+    Double,
+    Dotted,
+    Dashed,
+    Thick,
+    Wavy,
+}
+
+/// Maximum number of columns in a text box.
+pub const MAX_TEXT_COLUMNS: u8 = 3;
+/// Maximum gap between text columns in slide px.
+pub const MAX_COLUMN_GAP: f32 = 500.0;
+/// Default gap between text columns in slide px when `columns > 1` and `column_gap` is `None`.
+pub const DEFAULT_COLUMN_GAP: f32 = 24.0;
+
+fn default_columns() -> u8 {
+    1
+}
+
+fn is_one_u8(v: &u8) -> bool {
+    *v == 1
+}
+
+fn deserialize_columns<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(u8::deserialize(deserializer)?.clamp(1, MAX_TEXT_COLUMNS))
+}
+
+fn deserialize_opt_column_gap<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<f32>::deserialize(deserializer)?
+        .and_then(|v| v.is_finite().then(|| v.clamp(0.0, MAX_COLUMN_GAP))))
 }
 
 /// Padding inside a text box in slide pixels.
@@ -238,6 +321,11 @@ impl Default for TextStyle {
             wrap: true,
             insets: None,
             direction: TextDirection::Horizontal,
+            caps: TextCaps::None,
+            underline_style: None,
+            underline_color: None,
+            columns: 1,
+            column_gap: None,
         }
     }
 }

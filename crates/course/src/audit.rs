@@ -1193,6 +1193,7 @@ pub fn button_default_style(fill: &Color, slide_bg: Option<Rgba>) -> TextStyle {
         wrap: true,
         insets: None,
         direction: TextDirection::Horizontal,
+        ..TextStyle::default()
     }
 }
 

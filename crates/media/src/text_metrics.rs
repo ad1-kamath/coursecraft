@@ -7,6 +7,9 @@
 
 use skrifa::MetadataProvider as _;
 use skrifa::prelude::{GlyphId, LocationRef, Size};
+use skrifa::raw::TableProvider as _;
+use skrifa::raw::tables::gsub::{SingleSubst, SubstitutionSubtables};
+use skrifa::raw::types::{GlyphId16, Tag};
 
 /// Bundled Inter Regular font bytes (single copy shared across the workspace).
 pub const INTER_REGULAR: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
@@ -79,6 +82,146 @@ const MAX_CHARS: usize = 100_000;
 /// Fallback line-height multiplier if font metrics cannot be read.
 const FALLBACK_LINE_HEIGHT_RATIO: f32 = 1.25;
 
+/// Small-caps capability and height ratio of a font face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SmallCapsInfo {
+    /// True when the font's GSUB table advertises an `smcp` feature.
+    pub has_smcp: bool,
+    /// Height ratio `sx_height / s_cap_height` clamped to `0.60..=0.85` (fallback `0.75`).
+    pub scale: f32,
+}
+
+const DEFAULT_SMALL_CAPS_SCALE: f32 = 0.75;
+const MIN_SMALL_CAPS_SCALE: f32 = 0.60;
+const MAX_SMALL_CAPS_SCALE: f32 = 0.85;
+const DEFAULT_TAB_INTERVAL: f32 = 48.0;
+const MIN_TAB_INTERVAL: f32 = 1.0;
+const MAX_TAB_INTERVAL: f32 = 2000.0;
+const MAX_TAB_POS: f32 = 10_000.0;
+const MAX_COLUMNS: u8 = 3;
+const MAX_COLUMN_GAP: f32 = 500.0;
+
+/// Inspect a font's GSUB `smcp` feature and OS/2 x-height/cap-height ratio.
+#[must_use]
+pub fn font_small_caps_info(bytes: &[u8]) -> SmallCapsInfo {
+    let Ok(font) = skrifa::FontRef::new(bytes) else {
+        return SmallCapsInfo {
+            has_smcp: false,
+            scale: DEFAULT_SMALL_CAPS_SCALE,
+        };
+    };
+    let has_smcp = font
+        .gsub()
+        .ok()
+        .and_then(|gsub| gsub.feature_list().ok())
+        .is_some_and(|fl| {
+            fl.feature_records()
+                .iter()
+                .any(|rec| rec.feature_tag() == Tag::new(b"smcp"))
+        });
+    let scale = font
+        .os2()
+        .ok()
+        .and_then(|os2| {
+            let x_h = os2.sx_height()?;
+            let cap_h = os2.s_cap_height()?;
+            if x_h > 0 && cap_h > 0 {
+                let ratio = f32::from(x_h) / f32::from(cap_h);
+                ratio
+                    .is_finite()
+                    .then(|| ratio.clamp(MIN_SMALL_CAPS_SCALE, MAX_SMALL_CAPS_SCALE))
+            } else {
+                None
+            }
+        })
+        .unwrap_or(DEFAULT_SMALL_CAPS_SCALE);
+    SmallCapsInfo { has_smcp, scale }
+}
+
+/// If `bytes` has a GSUB `smcp` single-substitution lookup mapping `ch` to a
+/// small-caps glyph that also has a Unicode codepoint in `cmap`, return that
+/// codepoint; otherwise return `None`.
+#[must_use]
+pub fn smcp_encoded_char(bytes: &[u8], ch: char) -> Option<char> {
+    let font = skrifa::FontRef::new(bytes).ok()?;
+    let charmap = font.charmap();
+    let gid = charmap.map(ch)?;
+    if gid == GlyphId::NOTDEF {
+        return None;
+    }
+    let gid16 = u16::try_from(gid.to_u32()).ok().map(GlyphId16::new)?;
+
+    let gsub = font.gsub().ok()?;
+    let feature_list = gsub.feature_list().ok()?;
+    let lookup_list = gsub.lookup_list().ok()?;
+    let lookups = lookup_list.lookups();
+
+    let mut target_gid: Option<GlyphId16> = None;
+    for rec in feature_list.feature_records() {
+        if rec.feature_tag() != Tag::new(b"smcp") {
+            continue;
+        }
+        let Ok(feature) = rec.feature(feature_list.offset_data()) else {
+            continue;
+        };
+        for lookup_idx in feature.lookup_list_indices() {
+            let Ok(lookup) = lookups.get(usize::from(lookup_idx.get())) else {
+                continue;
+            };
+            let Ok(SubstitutionSubtables::Single(subtables)) = lookup.subtables() else {
+                continue;
+            };
+            for sub in subtables.iter().flatten() {
+                match sub {
+                    SingleSubst::Format1(f1) => {
+                        if f1.coverage().ok().and_then(|c| c.get(gid16)).is_some() {
+                            let shifted =
+                                i32::from(gid16.to_u16()) + i32::from(f1.delta_glyph_id());
+                            if let Ok(u) = u16::try_from(shifted.rem_euclid(65536)) {
+                                target_gid = Some(GlyphId16::new(u));
+                                break;
+                            }
+                        }
+                    }
+                    SingleSubst::Format2(f2) => {
+                        if let Some(cov_idx) = f2.coverage().ok().and_then(|c| c.get(gid16))
+                            && let Some(sub_gid) =
+                                f2.substitute_glyph_ids().get(usize::from(cov_idx))
+                        {
+                            target_gid = Some(sub_gid.get());
+                            break;
+                        }
+                    }
+                }
+            }
+            if target_gid.is_some() {
+                break;
+            }
+        }
+        if target_gid.is_some() {
+            break;
+        }
+    }
+
+    let target = GlyphId::from(target_gid?);
+    if target == GlyphId::NOTDEF || target == gid {
+        return None;
+    }
+    charmap
+        .mappings()
+        .find(|&(_, mapped_gid)| mapped_gid == target)
+        .and_then(|(cp, _)| char::from_u32(cp))
+}
+
+/// Display-only capitalization mode for headless measurement.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MeasuredCaps {
+    #[default]
+    None,
+    AllCaps,
+    SmallCaps,
+}
+
 /// One styled text run to measure without wrapping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeasuredRun<'a> {
@@ -94,6 +237,8 @@ pub struct MeasuredRun<'a> {
     pub letter_spacing: f32,
     /// Baseline scale factor (`1.0` for normal, `0.65` for superscript/subscript).
     pub script_scale: f32,
+    /// Display-only capitalization mode.
+    pub caps: MeasuredCaps,
 }
 
 impl Default for MeasuredRun<'_> {
@@ -105,12 +250,13 @@ impl Default for MeasuredRun<'_> {
             italic: false,
             letter_spacing: 0.0,
             script_scale: 1.0,
+            caps: MeasuredCaps::None,
         }
     }
 }
 
 /// Per-paragraph layout metrics used during unwrapped measurement.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ParagraphMetrics {
     /// Line-height multiplier (`1.0` by default).
     pub line_spacing: f32,
@@ -124,6 +270,10 @@ pub struct ParagraphMetrics {
     pub space_after: f32,
     /// Leading horizontal indent (list marker + nesting) in slide pixels.
     pub list_indent: f32,
+    /// Sorted explicit tab stop positions in slide pixels from the left inset.
+    pub tab_stops: Vec<f32>,
+    /// Default tab stop interval in slide pixels (`48.0` by default).
+    pub default_tab_stop: f32,
 }
 
 impl Default for ParagraphMetrics {
@@ -135,6 +285,8 @@ impl Default for ParagraphMetrics {
             space_before: 0.0,
             space_after: 0.0,
             list_indent: 0.0,
+            tab_stops: Vec::new(),
+            default_tab_stop: DEFAULT_TAB_INTERVAL,
         }
     }
 }
@@ -233,19 +385,97 @@ fn font_row_height(font: Option<&skrifa::FontRef<'_>>, scaled_size: f32) -> f32 
     }
 }
 
-fn measure_segment(
-    segment: &str,
+fn glyph_advance(font: Option<&skrifa::FontRef<'_>>, ch: char, scaled_size: f32) -> f32 {
+    let Some(font) = font else {
+        return fallback_advance(ch, scaled_size);
+    };
+    let size = Size::new(scaled_size);
+    let gm = font.glyph_metrics(size, LocationRef::default());
+    match font.charmap().map(ch) {
+        Some(gid) if gid != GlyphId::NOTDEF => gm
+            .advance_width(gid)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or_else(|| fallback_advance(ch, scaled_size)),
+        _ => fallback_advance(ch, scaled_size),
+    }
+}
+
+fn next_tab_x(abs_x: f32, pm: &ParagraphMetrics) -> f32 {
+    let x = if abs_x.is_finite() {
+        abs_x.max(0.0)
+    } else {
+        0.0
+    };
+    for &stop in &pm.tab_stops {
+        if stop.is_finite() {
+            let clamped = stop.clamp(0.0, MAX_TAB_POS);
+            if clamped > x + 0.01 {
+                return clamped;
+            }
+        }
+    }
+    let interval = sanitize(
+        pm.default_tab_stop,
+        DEFAULT_TAB_INTERVAL,
+        MIN_TAB_INTERVAL,
+        MAX_TAB_INTERVAL,
+    );
+    let next_idx = (x / interval).floor() + 1.0;
+    (next_idx * interval).min(POINT_TEXT_MAX_DIM)
+}
+
+fn measure_char_caps(
     font: Option<&skrifa::FontRef<'_>>,
+    ch: char,
+    scaled_size: f32,
+    caps: MeasuredCaps,
+    smcp_scale: f32,
+) -> (f32, usize) {
+    match caps {
+        MeasuredCaps::None => (glyph_advance(font, ch, scaled_size), 1),
+        MeasuredCaps::AllCaps => {
+            let mut w = 0.0_f32;
+            let mut n = 0_usize;
+            for uc in ch.to_uppercase() {
+                w += glyph_advance(font, uc, scaled_size);
+                n = n.saturating_add(1);
+            }
+            (w, n.max(1))
+        }
+        MeasuredCaps::SmallCaps => {
+            if ch.is_lowercase() {
+                let sc_size = (scaled_size * smcp_scale).clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+                let mut w = 0.0_f32;
+                let mut n = 0_usize;
+                for uc in ch.to_uppercase() {
+                    w += glyph_advance(font, uc, sc_size);
+                    n = n.saturating_add(1);
+                }
+                (w, n.max(1))
+            } else {
+                (glyph_advance(font, ch, scaled_size), 1)
+            }
+        }
+    }
+}
+
+struct SegmentStyle<'a> {
+    font: Option<&'a skrifa::FontRef<'a>>,
     scaled_size: f32,
     letter_spacing: f32,
+    caps: MeasuredCaps,
+    smcp_scale: f32,
+}
+
+fn measure_segment(
+    segment: &str,
+    style: &SegmentStyle<'_>,
+    pm: &ParagraphMetrics,
+    start_x: f32,
     remaining_chars: &mut usize,
-) -> (f32, usize) {
-    let mut width = 0.0_f32;
-    let mut count = 0_usize;
-    let size = Size::new(scaled_size);
-    let location = LocationRef::default();
-    let charmap = font.map(|f| f.charmap());
-    let glyph_metrics = font.map(|f| f.glyph_metrics(size, location));
+) -> (f32, bool) {
+    let mut cur_x = start_x;
+    let mut has_content = false;
 
     for ch in segment.chars() {
         if *remaining_chars == 0 {
@@ -255,32 +485,28 @@ fn measure_segment(
         if ch == '\r' {
             continue;
         }
+        has_content = true;
+        if ch == '\t' {
+            cur_x = next_tab_x(cur_x, pm).min(POINT_TEXT_MAX_DIM);
+            continue;
+        }
 
-        let adv = match (&charmap, &glyph_metrics) {
-            (Some(cm), Some(gm)) => match cm.map(ch) {
-                Some(gid) if gid != GlyphId::NOTDEF => gm
-                    .advance_width(gid)
-                    .filter(|v| v.is_finite() && *v >= 0.0)
-                    .unwrap_or_else(|| fallback_advance(ch, scaled_size)),
-                _ => fallback_advance(ch, scaled_size),
-            },
-            _ => fallback_advance(ch, scaled_size),
-        };
-        width = (width + adv).min(POINT_TEXT_MAX_DIM);
-        count = count.saturating_add(1);
-    }
-
-    if count > 0 && letter_spacing != 0.0 {
-        let gaps = count.saturating_sub(1) as f32;
-        let extra = if letter_spacing > 0.0 {
-            // Match epaint's extra_letter_spacing across glyph advances.
-            letter_spacing * (count as f32)
+        let (adv, glyph_count) = measure_char_caps(
+            style.font,
+            ch,
+            style.scaled_size,
+            style.caps,
+            style.smcp_scale,
+        );
+        let extra = if style.letter_spacing != 0.0 {
+            style.letter_spacing * (glyph_count as f32)
         } else {
-            letter_spacing * gaps
+            0.0
         };
-        width = (width + extra).clamp(0.0, POINT_TEXT_MAX_DIM);
+        cur_x = (cur_x + adv + extra).clamp(0.0, POINT_TEXT_MAX_DIM);
     }
-    (width, count)
+
+    ((cur_x - start_x).max(0.0), has_content)
 }
 
 struct ParagraphAccum {
@@ -300,13 +526,11 @@ impl ParagraphAccum {
 
     fn finish(
         &mut self,
-        para_idx: usize,
-        paragraphs: &[ParagraphMetrics],
+        pm: &ParagraphMetrics,
         default_row_h: f32,
         max_w: &mut f32,
         total_h: &mut f32,
     ) {
-        let pm = paragraphs.get(para_idx).copied().unwrap_or_default();
         let space_before = sanitize(pm.space_before, 0.0, 0.0, MAX_PARAGRAPH_SPACE);
         let space_after = sanitize(pm.space_after, 0.0, 0.0, MAX_PARAGRAPH_SPACE);
         let list_indent = sanitize(pm.list_indent, 0.0, 0.0, MAX_LIST_INDENT);
@@ -371,8 +595,22 @@ pub fn measure_unwrapped_text(
             MIN_LETTER_SPACING,
             MAX_LETTER_SPACING,
         );
-        let font = skrifa::FontRef::new(font_bytes_for_style(run.bold, run.italic)).ok();
+        let font_bytes = font_bytes_for_style(run.bold, run.italic);
+        let font = skrifa::FontRef::new(font_bytes).ok();
+        let smcp_scale = if run.caps == MeasuredCaps::SmallCaps {
+            font_small_caps_info(font_bytes).scale
+        } else {
+            DEFAULT_SMALL_CAPS_SCALE
+        };
         let run_row_h = font_row_height(font.as_ref(), scaled_size);
+        let seg_style = SegmentStyle {
+            font: font.as_ref(),
+            scaled_size,
+            letter_spacing,
+            caps: run.caps,
+            smcp_scale,
+        };
+        let default_pm = ParagraphMetrics::default();
 
         let mut first = true;
         for segment in run.text.split('\n') {
@@ -381,26 +619,23 @@ pub fn measure_unwrapped_text(
                     break;
                 }
                 remaining_chars -= 1;
-                accum.finish(
-                    para_idx,
-                    paragraphs,
-                    default_row_h,
-                    &mut max_para_w,
-                    &mut total_h,
-                );
+                let pm = paragraphs.get(para_idx).unwrap_or(&default_pm);
+                accum.finish(pm, default_row_h, &mut max_para_w, &mut total_h);
                 para_idx = para_idx.saturating_add(1);
             }
             first = false;
 
             if !segment.is_empty() {
-                let (seg_w, count) = measure_segment(
+                let pm = paragraphs.get(para_idx).unwrap_or(&default_pm);
+                let list_indent = sanitize(pm.list_indent, 0.0, 0.0, MAX_LIST_INDENT);
+                let (seg_w, has_content) = measure_segment(
                     segment,
-                    font.as_ref(),
-                    scaled_size,
-                    letter_spacing,
+                    &seg_style,
+                    pm,
+                    list_indent + accum.width,
                     &mut remaining_chars,
                 );
-                if count > 0 {
+                if has_content {
                     accum.width = (accum.width + seg_w).min(POINT_TEXT_MAX_DIM);
                     accum.row_height = accum.row_height.max(run_row_h);
                     accum.has_content = true;
@@ -412,13 +647,9 @@ pub fn measure_unwrapped_text(
         }
     }
 
-    accum.finish(
-        para_idx,
-        paragraphs,
-        default_row_h,
-        &mut max_para_w,
-        &mut total_h,
-    );
+    let default_pm = ParagraphMetrics::default();
+    let pm = paragraphs.get(para_idx).unwrap_or(&default_pm);
+    accum.finish(pm, default_row_h, &mut max_para_w, &mut total_h);
 
     let min_h = default_row_h.clamp(1.0, POINT_TEXT_MAX_DIM);
     (
@@ -463,38 +694,50 @@ struct WrappedChar {
     row_height: f32,
 }
 
-/// Wrap one paragraph's measured characters to `avail_w` and return its content
-/// height (sum of wrapped line heights times `line_spacing`, plus before/after
-/// spacing), always at least one line tall.
-fn wrap_paragraph_height(
+/// Wrap one paragraph's measured characters to `wrap_width` and append each
+/// line's height (with `space_before` on the first line and `space_after` on
+/// the last line) to `line_heights`.
+fn wrap_paragraph_lines(
     chars: &[WrappedChar],
-    pm: ParagraphMetrics,
+    pm: &ParagraphMetrics,
     default_row_h: f32,
     wrap_width: f32,
-) -> f32 {
+    line_heights: &mut Vec<f32>,
+) {
     let space_before = sanitize(pm.space_before, 0.0, 0.0, MAX_PARAGRAPH_SPACE);
     let space_after = sanitize(pm.space_after, 0.0, 0.0, MAX_PARAGRAPH_SPACE);
     let list_indent = sanitize(pm.list_indent, 0.0, 0.0, MAX_LIST_INDENT);
     let avail_w = (wrap_width - list_indent).max(1.0);
 
     if chars.is_empty() {
-        return (space_before + pm.line(default_row_h) + space_after)
-            .clamp(1.0, POINT_TEXT_MAX_DIM);
+        line_heights.push(
+            (space_before + pm.line(default_row_h) + space_after).clamp(1.0, POINT_TEXT_MAX_DIM),
+        );
+        return;
     }
 
-    let mut total_lines_h = 0.0_f32;
+    let first_line_idx = line_heights.len();
     let mut line_w = 0.0_f32;
     let mut line_h = 0.0_f32;
     let mut line_has_content = false;
     let mut idx = 0_usize;
 
     while idx < chars.len() {
-        // Group consecutive whitespace or consecutive non-whitespace (a word).
+        if chars[idx].ch == '\t' {
+            let next_abs = next_tab_x(list_indent + line_w, pm);
+            line_w = (next_abs - list_indent).max(line_w).min(POINT_TEXT_MAX_DIM);
+            line_h = line_h.max(chars[idx].row_height);
+            line_has_content = true;
+            idx += 1;
+            continue;
+        }
+
+        // Group consecutive whitespace (excluding tabs) or consecutive non-whitespace (a word).
         let is_ws = chars[idx].ch.is_whitespace();
         let start = idx;
         let mut token_w = 0.0_f32;
         let mut token_h = 0.0_f32;
-        while idx < chars.len() && chars[idx].ch.is_whitespace() == is_ws {
+        while idx < chars.len() && chars[idx].ch != '\t' && chars[idx].ch.is_whitespace() == is_ws {
             token_w = (token_w + chars[idx].advance).min(POINT_TEXT_MAX_DIM);
             token_h = token_h.max(chars[idx].row_height);
             idx += 1;
@@ -511,7 +754,7 @@ fn wrap_paragraph_height(
 
         if line_has_content && line_w + token_w > avail_w {
             let h = if line_h > 0.0 { line_h } else { default_row_h };
-            total_lines_h = (total_lines_h + pm.line(h)).min(POINT_TEXT_MAX_DIM);
+            line_heights.push(pm.line(h));
             line_w = 0.0;
             line_h = 0.0;
             line_has_content = false;
@@ -526,7 +769,7 @@ fn wrap_paragraph_height(
             for wc in &chars[start..idx] {
                 if line_has_content && line_w + wc.advance > avail_w {
                     let h = if line_h > 0.0 { line_h } else { default_row_h };
-                    total_lines_h = (total_lines_h + pm.line(h)).min(POINT_TEXT_MAX_DIM);
+                    line_heights.push(pm.line(h));
                     line_w = 0.0;
                     line_h = 0.0;
                 }
@@ -542,8 +785,48 @@ fn wrap_paragraph_height(
     } else {
         default_row_h
     };
-    total_lines_h = (total_lines_h + pm.line(final_h)).min(POINT_TEXT_MAX_DIM);
-    (space_before + total_lines_h + space_after).clamp(1.0, POINT_TEXT_MAX_DIM)
+    line_heights.push(pm.line(final_h));
+
+    if let Some(first) = line_heights.get_mut(first_line_idx) {
+        *first = (*first + space_before).min(POINT_TEXT_MAX_DIM);
+    }
+    if let Some(last) = line_heights.last_mut() {
+        *last = (*last + space_after).min(POINT_TEXT_MAX_DIM);
+    }
+}
+
+fn distribute_lines_into_columns(line_heights: &[f32], columns: u8) -> f32 {
+    if line_heights.is_empty() {
+        return 1.0;
+    }
+    let cols = usize::from(columns.clamp(1, MAX_COLUMNS));
+    if cols == 1 || line_heights.len() <= 1 {
+        return line_heights
+            .iter()
+            .copied()
+            .sum::<f32>()
+            .clamp(1.0, POINT_TEXT_MAX_DIM);
+    }
+    let total: f32 = line_heights.iter().copied().sum();
+    let target = total / (cols as f32);
+    let mut max_col_h = 0.0_f32;
+    let mut cur_col_h = 0.0_f32;
+    let mut col_idx = 0_usize;
+
+    for (i, &lh) in line_heights.iter().enumerate() {
+        let remaining_lines = line_heights.len() - i;
+        let remaining_cols = cols - col_idx;
+        if col_idx + 1 < cols
+            && cur_col_h > 0.0
+            && (cur_col_h + lh * 0.5 > target || remaining_lines == remaining_cols - 1)
+        {
+            max_col_h = max_col_h.max(cur_col_h);
+            cur_col_h = 0.0;
+            col_idx += 1;
+        }
+        cur_col_h = (cur_col_h + lh).min(POINT_TEXT_MAX_DIM);
+    }
+    max_col_h.max(cur_col_h).clamp(1.0, POINT_TEXT_MAX_DIM)
 }
 
 /// Measure wrapped text content height in slide pixels for a fixed `wrap_width`.
@@ -559,6 +842,20 @@ pub fn measure_wrapped_text_height(
     default_size: f32,
     wrap_width: f32,
 ) -> f32 {
+    measure_wrapped_text_height_columns(runs, paragraphs, default_size, wrap_width, 1, 0.0)
+}
+
+/// Like [`measure_wrapped_text_height`], flowing lines across `columns` (`1..=3`)
+/// separated by `column_gap` slide pixels.
+#[must_use]
+pub fn measure_wrapped_text_height_columns(
+    runs: &[MeasuredRun<'_>],
+    paragraphs: &[ParagraphMetrics],
+    default_size: f32,
+    wrap_width: f32,
+    columns: u8,
+    column_gap: f32,
+) -> f32 {
     let default_size = sanitize(
         default_size,
         DEFAULT_FONT_SIZE,
@@ -566,10 +863,19 @@ pub fn measure_wrapped_text_height(
         MAX_FONT_SIZE,
     );
     let wrap_width = sanitize(wrap_width, POINT_TEXT_MIN_W, 1.0, POINT_TEXT_MAX_DIM);
+    let cols = columns.clamp(1, MAX_COLUMNS);
+    let gap = sanitize(column_gap, 0.0, 0.0, MAX_COLUMN_GAP);
+    let col_w = if cols > 1 {
+        ((wrap_width - gap * f32::from(cols - 1)) / f32::from(cols)).max(1.0)
+    } else {
+        wrap_width
+    };
+
     let default_font = skrifa::FontRef::new(INTER_REGULAR).ok();
     let default_row_h = font_row_height(default_font.as_ref(), default_size);
+    let default_pm = ParagraphMetrics::default();
 
-    let mut total_h = 0.0_f32;
+    let mut line_heights: Vec<f32> = Vec::new();
     let mut para_idx = 0_usize;
     let mut para_chars: Vec<WrappedChar> = Vec::new();
     let mut remaining_chars = MAX_CHARS;
@@ -591,12 +897,14 @@ pub fn measure_wrapped_text_height(
             MIN_LETTER_SPACING,
             MAX_LETTER_SPACING,
         );
-        let font = skrifa::FontRef::new(font_bytes_for_style(run.bold, run.italic)).ok();
+        let font_bytes = font_bytes_for_style(run.bold, run.italic);
+        let font = skrifa::FontRef::new(font_bytes).ok();
+        let smcp_scale = if run.caps == MeasuredCaps::SmallCaps {
+            font_small_caps_info(font_bytes).scale
+        } else {
+            DEFAULT_SMALL_CAPS_SCALE
+        };
         let run_row_h = font_row_height(font.as_ref(), scaled_size);
-        let size = Size::new(scaled_size);
-        let location = LocationRef::default();
-        let charmap = font.as_ref().map(|f| f.charmap());
-        let glyph_metrics = font.as_ref().map(|f| f.glyph_metrics(size, location));
 
         let mut first = true;
         for segment in run.text.split('\n') {
@@ -605,9 +913,8 @@ pub fn measure_wrapped_text_height(
                     break;
                 }
                 remaining_chars -= 1;
-                let pm = paragraphs.get(para_idx).copied().unwrap_or_default();
-                let para_h = wrap_paragraph_height(&para_chars, pm, default_row_h, wrap_width);
-                total_h = (total_h + para_h).min(POINT_TEXT_MAX_DIM);
+                let pm = paragraphs.get(para_idx).unwrap_or(&default_pm);
+                wrap_paragraph_lines(&para_chars, pm, default_row_h, col_w, &mut line_heights);
                 para_chars.clear();
                 para_idx = para_idx.saturating_add(1);
             }
@@ -621,17 +928,22 @@ pub fn measure_wrapped_text_height(
                 if ch == '\r' {
                     continue;
                 }
-                let raw_adv = match (&charmap, &glyph_metrics) {
-                    (Some(cm), Some(gm)) => match cm.map(ch) {
-                        Some(gid) if gid != GlyphId::NOTDEF => gm
-                            .advance_width(gid)
-                            .filter(|v| v.is_finite() && *v >= 0.0)
-                            .unwrap_or_else(|| fallback_advance(ch, scaled_size)),
-                        _ => fallback_advance(ch, scaled_size),
-                    },
-                    _ => fallback_advance(ch, scaled_size),
+                if ch == '\t' {
+                    para_chars.push(WrappedChar {
+                        ch: '\t',
+                        advance: 0.0,
+                        row_height: run_row_h,
+                    });
+                    continue;
+                }
+                let (raw_adv, glyph_count) =
+                    measure_char_caps(font.as_ref(), ch, scaled_size, run.caps, smcp_scale);
+                let extra = if letter_spacing != 0.0 {
+                    letter_spacing * (glyph_count as f32)
+                } else {
+                    0.0
                 };
-                let advance = (raw_adv + letter_spacing).clamp(0.0, POINT_TEXT_MAX_DIM);
+                let advance = (raw_adv + extra).clamp(0.0, POINT_TEXT_MAX_DIM);
                 para_chars.push(WrappedChar {
                     ch,
                     advance,
@@ -644,10 +956,10 @@ pub fn measure_wrapped_text_height(
         }
     }
 
-    let pm = paragraphs.get(para_idx).copied().unwrap_or_default();
-    let para_h = wrap_paragraph_height(&para_chars, pm, default_row_h, wrap_width);
-    total_h = (total_h + para_h).min(POINT_TEXT_MAX_DIM);
+    let pm = paragraphs.get(para_idx).unwrap_or(&default_pm);
+    wrap_paragraph_lines(&para_chars, pm, default_row_h, col_w, &mut line_heights);
 
+    let total_h = distribute_lines_into_columns(&line_heights, cols);
     let min_h = default_row_h.clamp(1.0, POINT_TEXT_MAX_DIM);
     sanitize(total_h, min_h, min_h, POINT_TEXT_MAX_DIM)
 }
@@ -685,10 +997,7 @@ mod tests {
         MeasuredRun {
             text,
             size,
-            bold: false,
-            italic: false,
-            letter_spacing: 0.0,
-            script_scale: 1.0,
+            ..MeasuredRun::default()
         }
     }
 
@@ -739,10 +1048,7 @@ mod tests {
         let regular = MeasuredRun {
             text: "Submit Answer",
             size: 24.0,
-            bold: false,
-            italic: false,
-            letter_spacing: 0.0,
-            script_scale: 1.0,
+            ..MeasuredRun::default()
         };
         let bold = MeasuredRun {
             bold: true,
@@ -766,6 +1072,7 @@ mod tests {
                 italic: true,
                 letter_spacing: f32::INFINITY,
                 script_scale: f32::NEG_INFINITY,
+                caps: MeasuredCaps::None,
             },
             MeasuredRun {
                 text: "More",
@@ -774,6 +1081,7 @@ mod tests {
                 italic: false,
                 letter_spacing: f32::NEG_INFINITY,
                 script_scale: 0.0,
+                caps: MeasuredCaps::None,
             },
             MeasuredRun {
                 text: "Negative",
@@ -782,6 +1090,7 @@ mod tests {
                 italic: true,
                 letter_spacing: f32::NAN,
                 script_scale: 99999.0,
+                caps: MeasuredCaps::None,
             },
         ];
         let hostile_paras = [
@@ -792,6 +1101,8 @@ mod tests {
                 list_indent: f32::INFINITY,
                 exact_line: Some(f32::NAN),
                 min_line: None,
+                tab_stops: vec![f32::NAN, -10.0],
+                default_tab_stop: f32::NAN,
             },
             ParagraphMetrics {
                 line_spacing: 999.0,
@@ -800,6 +1111,8 @@ mod tests {
                 list_indent: -10.0,
                 exact_line: None,
                 min_line: Some(f32::INFINITY),
+                tab_stops: vec![f32::INFINITY],
+                default_tab_stop: -5.0,
             },
         ];
         let (w, h) = measure_unwrapped_text(&hostile_runs, &hostile_paras, f32::NAN);
@@ -930,6 +1243,7 @@ mod tests {
             italic: false,
             letter_spacing: f32::INFINITY,
             script_scale: -10.0,
+            caps: MeasuredCaps::None,
         }];
         let h = measure_wrapped_text_height(&hostile, &[], f32::NEG_INFINITY, f32::NAN);
         assert!(h.is_finite() && (1.0..=POINT_TEXT_MAX_DIM).contains(&h));
@@ -944,5 +1258,71 @@ mod tests {
             },
         );
         assert!(bh.is_finite() && (1.0..=POINT_TEXT_MAX_DIM).contains(&bh));
+    }
+
+    #[test]
+    fn m91_t4_smcp_info_and_measured_caps_tabs_columns() {
+        let info = font_small_caps_info(INTER_REGULAR);
+        assert!(info.scale.is_finite());
+        assert!(
+            (0.60..=0.85).contains(&info.scale),
+            "unexpected scale: {}",
+            info.scale
+        );
+        // Invalid font bytes must not panic and must fall back cleanly.
+        let bad_info = font_small_caps_info(b"not-a-font");
+        assert!(!bad_info.has_smcp);
+        assert!((bad_info.scale - 0.75).abs() < 0.001);
+        assert_eq!(smcp_encoded_char(b"not-a-font", 'a'), None);
+
+        // Caps measurement: AllCaps is wider than lowercase, SmallCaps sits between.
+        let lower_run = plain_run("hello world", 20.0);
+        let all_caps_run = MeasuredRun {
+            caps: MeasuredCaps::AllCaps,
+            ..lower_run
+        };
+        let small_caps_run = MeasuredRun {
+            caps: MeasuredCaps::SmallCaps,
+            ..lower_run
+        };
+        let (w_lower, _) = measure_unwrapped_text(&[lower_run], &[], 20.0);
+        let (w_all, _) = measure_unwrapped_text(&[all_caps_run], &[], 20.0);
+        let (w_small, _) = measure_unwrapped_text(&[small_caps_run], &[], 20.0);
+        assert!(w_all > w_lower, "all_caps ({w_all}) > lower ({w_lower})");
+        assert!(
+            w_small < w_all,
+            "small_caps ({w_small}) < all_caps ({w_all})"
+        );
+
+        // Tab stops advance width to explicit stop or default interval.
+        let tab_run = plain_run("A\tB", 20.0);
+        let pm_stop = ParagraphMetrics {
+            tab_stops: vec![120.0],
+            ..ParagraphMetrics::default()
+        };
+        let (w_tab_stop, _) = measure_unwrapped_text(&[tab_run], &[pm_stop], 20.0);
+        let (w_b, _) = measure_unwrapped_text(&[plain_run("B", 20.0)], &[], 20.0);
+        assert!(
+            (w_tab_stop - (120.0 + w_b)).abs() < 0.5,
+            "w_tab_stop={w_tab_stop}, expected={}",
+            120.0 + w_b
+        );
+
+        let pm_default = ParagraphMetrics::default();
+        let (w_tab_def, _) = measure_unwrapped_text(&[tab_run], &[pm_default], 20.0);
+        assert!(
+            (w_tab_def - (48.0 + w_b)).abs() < 0.5,
+            "w_tab_def={w_tab_def}, expected={}",
+            48.0 + w_b
+        );
+
+        // Columns: 2 columns flows lines side-by-side, reducing height vs 1 column.
+        let para_run = plain_run("One\nTwo\nThree\nFour", 20.0);
+        let h_1col = measure_wrapped_text_height_columns(&[para_run], &[], 20.0, 260.0, 1, 0.0);
+        let h_2col = measure_wrapped_text_height_columns(&[para_run], &[], 20.0, 260.0, 2, 20.0);
+        assert!(
+            h_2col < h_1col,
+            "2 columns ({h_2col}) should be shorter than 1 column ({h_1col})"
+        );
     }
 }

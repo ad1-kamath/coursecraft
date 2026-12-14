@@ -1,14 +1,17 @@
 //! Rich text, paragraph, hyperlink, and autofit commands.
 
 use coursecraft_course::{
-    Align, Autofit, Baseline, CaseChange, Color, Link, ListKind, ObjectKind, PARAGRAPH_MARGIN_MAX,
-    Paragraph, Rect, ShapeText, TextDirection, TextRun, TextRunPatch, TextStyle, VAlign,
+    Align, Autofit, Baseline, CaseChange, Color, DEFAULT_COLUMN_GAP, DEFAULT_TAB_INTERVAL, Link,
+    ListKind, MAX_COLUMN_GAP, MAX_TAB_INTERVAL, MAX_TAB_POS, MAX_TAB_STOPS, MAX_TEXT_COLUMNS,
+    MIN_TAB_INTERVAL, ObjectKind, PARAGRAPH_MARGIN_MAX, Paragraph, Rect, ShapeText, TabStop,
+    TextCaps, TextDirection, TextRun, TextRunPatch, TextStyle, UnderlineStyle, VAlign,
     align_paragraphs, apply_link_to_range, apply_style_to_range_with_base, apply_text_edit,
     is_valid_link_url, paragraphs_for, parse_color, relative_luminance,
 };
 use coursecraft_media::text_metrics::{
-    MeasuredRun, POINT_TEXT_MAX_DIM, POINT_TEXT_MIN_W, ParagraphMetrics, TextBoxInsets,
-    grow_text_box_height, measure_unwrapped_text, measure_wrapped_text_height, point_text_box_size,
+    MeasuredCaps, MeasuredRun, POINT_TEXT_MAX_DIM, POINT_TEXT_MIN_W, ParagraphMetrics,
+    TextBoxInsets, grow_text_box_height, measure_unwrapped_text,
+    measure_wrapped_text_height_columns, point_text_box_size,
 };
 use serde_json::Value as Json;
 
@@ -47,6 +50,14 @@ fn script_scale_for(baseline: Baseline) -> f32 {
     }
 }
 
+fn measured_caps_for(caps: TextCaps) -> MeasuredCaps {
+    match caps {
+        TextCaps::None => MeasuredCaps::None,
+        TextCaps::AllCaps => MeasuredCaps::AllCaps,
+        TextCaps::SmallCaps => MeasuredCaps::SmallCaps,
+    }
+}
+
 fn build_measured_runs<'a>(
     text: &'a str,
     runs: &'a [TextRun],
@@ -60,6 +71,7 @@ fn build_measured_runs<'a>(
             italic: style.italic,
             letter_spacing: style.letter_spacing,
             script_scale: script_scale_for(style.baseline),
+            caps: measured_caps_for(style.caps),
         }]
     } else {
         runs.iter()
@@ -70,6 +82,7 @@ fn build_measured_runs<'a>(
                 italic: run.italic.unwrap_or(style.italic),
                 letter_spacing: run.letter_spacing.unwrap_or(style.letter_spacing),
                 script_scale: script_scale_for(run.baseline.unwrap_or(style.baseline)),
+                caps: measured_caps_for(run.caps.unwrap_or(style.caps)),
             })
             .collect()
     }
@@ -98,6 +111,8 @@ fn build_paragraph_metrics(paragraphs: &[Paragraph]) -> Vec<ParagraphMetrics> {
                 space_before: p.space_before,
                 space_after: p.space_after,
                 list_indent,
+                tab_stops: p.tab_stops.iter().map(|s| s.pos).collect(),
+                default_tab_stop: p.default_tab_stop.unwrap_or(DEFAULT_TAB_INTERVAL),
             }
         })
         .collect()
@@ -223,7 +238,14 @@ pub(super) fn fit_grow_text_frame(
             };
             let inner_w = (box_w - left_ins - right_ins).max(1.0);
             let content_h = if style.wrap {
-                measure_wrapped_text_height(&measured_runs, &para_metrics, style.size, inner_w)
+                measure_wrapped_text_height_columns(
+                    &measured_runs,
+                    &para_metrics,
+                    style.size,
+                    inner_w,
+                    style.columns,
+                    style.column_gap.unwrap_or(DEFAULT_COLUMN_GAP),
+                )
             } else {
                 measure_unwrapped_text(&measured_runs, &para_metrics, style.size).1
             };
@@ -442,6 +464,100 @@ pub(super) fn text_set(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+fn parse_caps(cmd: &str, p: &Json) -> Result<Option<TextCaps>> {
+    let Some(s) = opt::<String>(cmd, p, "caps")? else {
+        return Ok(None);
+    };
+    match s.as_str() {
+        "none" => Ok(Some(TextCaps::None)),
+        "all_caps" => Ok(Some(TextCaps::AllCaps)),
+        "small_caps" => Ok(Some(TextCaps::SmallCaps)),
+        other => Err(bad(cmd, format!("unknown caps {other:?}"))),
+    }
+}
+
+fn parse_underline_style(cmd: &str, p: &Json) -> Result<Option<Option<UnderlineStyle>>> {
+    match p.get("underline_style") {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(value) => {
+            let s: String = serde_json::from_value(value.clone())
+                .map_err(|e| bad(cmd, format!("`underline_style`: {e}")))?;
+            let style = match s.as_str() {
+                "single" => UnderlineStyle::Single,
+                "double" => UnderlineStyle::Double,
+                "dotted" => UnderlineStyle::Dotted,
+                "dashed" => UnderlineStyle::Dashed,
+                "thick" => UnderlineStyle::Thick,
+                "wavy" => UnderlineStyle::Wavy,
+                other => return Err(bad(cmd, format!("unknown underline_style {other:?}"))),
+            };
+            Ok(Some(Some(style)))
+        }
+    }
+}
+
+fn parse_opt_color(cmd: &'static str, p: &Json, key: &str) -> Result<Option<Option<Color>>> {
+    match p.get(key) {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(value) => {
+            let text: String = serde_json::from_value(value.clone())
+                .map_err(|e| bad(cmd, format!("`{key}`: {e}")))?;
+            let color = Color(text);
+            validate_color(cmd, &color)?;
+            Ok(Some(Some(color)))
+        }
+    }
+}
+
+fn parse_tab_stops(cmd: &str, p: &Json) -> Result<Option<Vec<TabStop>>> {
+    match p.get("tab_stops") {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(Vec::new())),
+        Some(value) => {
+            let mut stops: Vec<TabStop> = serde_json::from_value(value.clone())
+                .map_err(|e| bad(cmd, format!("`tab_stops`: {e}")))?;
+            if stops.len() > MAX_TAB_STOPS {
+                return Err(bad(
+                    cmd,
+                    format!("tab_stops must have at most {MAX_TAB_STOPS} entries"),
+                ));
+            }
+            for stop in &stops {
+                if !stop.pos.is_finite() || !(0.0..=MAX_TAB_POS).contains(&stop.pos) {
+                    return Err(bad(
+                        cmd,
+                        format!("tab_stop pos must be finite and within 0..={MAX_TAB_POS}"),
+                    ));
+                }
+            }
+            stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+            Ok(Some(stops))
+        }
+    }
+}
+
+fn parse_default_tab_stop(cmd: &str, p: &Json) -> Result<Option<Option<f32>>> {
+    match p.get("default_tab_stop") {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(value) => {
+            let v: f32 = serde_json::from_value(value.clone())
+                .map_err(|e| bad(cmd, format!("`default_tab_stop`: {e}")))?;
+            if !v.is_finite() || !(MIN_TAB_INTERVAL..=MAX_TAB_INTERVAL).contains(&v) {
+                return Err(bad(
+                    cmd,
+                    format!(
+                        "default_tab_stop must be finite and within {MIN_TAB_INTERVAL}..={MAX_TAB_INTERVAL}"
+                    ),
+                ));
+            }
+            Ok(Some(Some(v)))
+        }
+    }
+}
+
 pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "text.style_range";
     let was_valid = s.is_playable();
@@ -476,18 +592,12 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
         }
     };
     let bold = bold.or_else(|| weight.flatten().map(|w| w >= 600));
+    let caps = parse_caps(C, p)?;
+    let underline_style = parse_underline_style(C, p)?;
+    let underline = underline.or_else(|| underline_style.flatten().map(|_| true));
+    let underline_color = parse_opt_color(C, p, "underline_color")?;
     // `highlight` is a colour, or `null` to remove the highlight. Absent leaves it alone.
-    let highlight: Option<Option<Color>> = match p.get("highlight") {
-        None => None,
-        Some(Json::Null) => Some(None),
-        Some(value) => {
-            let text: String = serde_json::from_value(value.clone())
-                .map_err(|e| bad(C, format!("`highlight`: {e}")))?;
-            let color = Color(text);
-            validate_color(C, &color)?;
-            Some(Some(color))
-        }
-    };
+    let highlight = parse_opt_color(C, p, "highlight")?;
 
     if let Some(sz) = size
         && (!sz.is_finite() || sz <= 0.0 || sz > coursecraft_course::MAX_TEXT_SIZE)
@@ -564,6 +674,15 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(f) = font {
             st.font = f;
         }
+        if let Some(c) = caps {
+            st.caps = c;
+        }
+        if let Some(us) = underline_style {
+            st.underline_style = us;
+        }
+        if let Some(uc) = underline_color {
+            st.underline_color = uc;
+        }
         keep_valid(s, was_valid)?;
         return Ok(Json::Null);
     }
@@ -586,6 +705,9 @@ pub(super) fn text_style_range(s: &mut Session, p: &Json) -> Result<Json> {
         letter_spacing,
         highlight,
         shadow,
+        caps,
+        underline_style,
+        underline_color,
     };
     let new_runs = apply_style_to_range_with_base(
         parts.runs,
@@ -743,6 +865,30 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
     let wrap: Option<bool> = opt(C, p, "wrap")?;
     let dir_str: Option<String> = opt(C, p, "direction")?;
     let insets_val: Option<coursecraft_course::TextInsets> = opt(C, p, "insets")?;
+    let columns: Option<u8> = opt(C, p, "columns")?;
+    if let Some(cols) = columns
+        && !(1..=MAX_TEXT_COLUMNS).contains(&cols)
+    {
+        return Err(bad(
+            C,
+            format!("columns must be within 1..={MAX_TEXT_COLUMNS}"),
+        ));
+    }
+    let column_gap: Option<Option<f32>> = match p.get("column_gap") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(value) => {
+            let gap: f32 = serde_json::from_value(value.clone())
+                .map_err(|e| bad(C, format!("`column_gap`: {e}")))?;
+            if !gap.is_finite() || !(0.0..=MAX_COLUMN_GAP).contains(&gap) {
+                return Err(bad(
+                    C,
+                    format!("column_gap must be finite and within 0..={MAX_COLUMN_GAP}"),
+                ));
+            }
+            Some(Some(gap))
+        }
+    };
 
     let align = match align_str.as_deref() {
         None => None,
@@ -809,6 +955,12 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(ins) = insets_val {
             st.insets = Some(ins);
         }
+        if let Some(cols) = columns {
+            st.columns = cols;
+        }
+        if let Some(gap) = column_gap {
+            st.column_gap = gap;
+        }
         keep_valid(s, was_valid)?;
         return Ok(Json::Null);
     }
@@ -834,6 +986,12 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(ins) = insets_val {
         parts.style.insets = Some(ins);
     }
+    if let Some(cols) = columns {
+        parts.style.columns = cols;
+    }
+    if let Some(gap) = column_gap {
+        parts.style.column_gap = gap;
+    }
     if let ObjectKind::Text {
         text,
         style,
@@ -851,7 +1009,11 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
             fit_point_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
         } else if !*point_text
             && *autofit == Autofit::Grow
-            && (wrap.is_some() || insets_val.is_some() || direction.is_some())
+            && (wrap.is_some()
+                || insets_val.is_some()
+                || direction.is_some()
+                || columns.is_some()
+                || column_gap.is_some())
         {
             fit_grow_text_frame(&mut obj.frame, text, runs, style, paragraphs, None, false);
         }
@@ -969,6 +1131,47 @@ fn bullet_params(c: &'static str, p: &Json) -> Result<BulletParams> {
     })
 }
 
+fn apply_bullet_and_tab_patch(
+    paragraph: &mut Paragraph,
+    bullets: &BulletParams,
+    tab_stops: Option<&[TabStop]>,
+    default_tab_stop: Option<Option<f32>>,
+) {
+    // A glyph and an icon exclude each other: setting one clears the other.
+    if let Some(glyph) = &bullets.bullet {
+        paragraph.bullet.clone_from(glyph);
+        if glyph.is_some() {
+            paragraph.bullet_icon = None;
+        }
+    }
+    if let Some(icon) = &bullets.bullet_icon {
+        paragraph.bullet_icon.clone_from(icon);
+        if icon.is_some() {
+            paragraph.bullet = None;
+        }
+    }
+    // The relative size replaces the absolute one.
+    if let Some(scale) = bullets.bullet_scale {
+        paragraph.bullet_scale = scale;
+        paragraph.bullet_size = None;
+    }
+    if let Some(color) = &bullets.bullet_color {
+        paragraph.bullet_color.clone_from(color);
+    }
+    if let Some(margin) = bullets.margin_left {
+        paragraph.margin_left = margin;
+    }
+    if let Some(indent) = bullets.indent {
+        paragraph.indent = indent;
+    }
+    if let Some(stops) = tab_stops {
+        paragraph.tab_stops = stops.to_vec();
+    }
+    if let Some(interval) = default_tab_stop {
+        paragraph.default_tab_stop = interval;
+    }
+}
+
 pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "text.set_paragraphs";
     let was_valid = s.is_playable();
@@ -1021,6 +1224,8 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
     };
 
     let bullets = bullet_params(C, p)?;
+    let tab_stops = parse_tab_stops(C, p)?;
+    let default_tab_stop = parse_default_tab_stop(C, p)?;
     let list = match list_str.as_deref() {
         None => None,
         Some("none") => Some(ListKind::None),
@@ -1088,33 +1293,7 @@ pub(super) fn text_set_paragraphs(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(number) = start_at {
             paragraph.start_at = number;
         }
-        // A glyph and an icon exclude each other: setting one clears the other.
-        if let Some(glyph) = &bullets.bullet {
-            paragraph.bullet.clone_from(glyph);
-            if glyph.is_some() {
-                paragraph.bullet_icon = None;
-            }
-        }
-        if let Some(icon) = &bullets.bullet_icon {
-            paragraph.bullet_icon.clone_from(icon);
-            if icon.is_some() {
-                paragraph.bullet = None;
-            }
-        }
-        // The relative size replaces the absolute one.
-        if let Some(scale) = bullets.bullet_scale {
-            paragraph.bullet_scale = scale;
-            paragraph.bullet_size = None;
-        }
-        if let Some(color) = &bullets.bullet_color {
-            paragraph.bullet_color.clone_from(color);
-        }
-        if let Some(margin) = bullets.margin_left {
-            paragraph.margin_left = margin;
-        }
-        if let Some(indent) = bullets.indent {
-            paragraph.indent = indent;
-        }
+        apply_bullet_and_tab_patch(paragraph, &bullets, tab_stops.as_deref(), default_tab_stop);
     }
     trim_paragraphs(&mut paragraphs);
     *parts.paragraphs = paragraphs;

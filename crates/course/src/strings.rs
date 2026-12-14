@@ -1465,6 +1465,9 @@ mod tests {
                 color: None,
                 link: None,
                 font: None,
+                caps: None,
+                underline_style: None,
+                underline_color: None,
             },
             TextRun {
                 weight: None,
@@ -1481,6 +1484,9 @@ mod tests {
                 color: None,
                 link: None,
                 font: Some("Georgia".to_owned()),
+                caps: None,
+                underline_style: None,
+                underline_color: None,
             },
             TextRun {
                 weight: None,
@@ -1497,6 +1503,9 @@ mod tests {
                 color: None,
                 link: None,
                 font: None,
+                caps: None,
+                underline_style: None,
+                underline_color: None,
             },
         ];
         let outcome = replace_in_target(
