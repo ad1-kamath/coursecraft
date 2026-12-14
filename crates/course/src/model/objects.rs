@@ -2772,9 +2772,21 @@ pub enum ObjectKind {
         borders: TableBorders,
         #[serde(default, skip_serializing_if = "is_false")]
         header_row: bool,
+        /// The last row is styled as a total row. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        total_row: bool,
+        /// The first column is styled as a header column. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        first_column: bool,
+        /// The last column is styled as an emphasized column. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        last_column: bool,
         /// Alternate body rows take the style's band look. Omitted when false.
         #[serde(default, skip_serializing_if = "is_false")]
         banded_rows: bool,
+        /// Alternate body columns take the style's band look. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        banded_columns: bool,
         /// A built-in look for cells that set no fill or border of their own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         style: Option<TableStyle>,

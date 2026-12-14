@@ -2277,7 +2277,11 @@ fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
             }],
             borders: crate::TableBorders::default(),
             header_row: true,
+            total_row: false,
+            first_column: false,
+            last_column: false,
             banded_rows: false,
+            banded_columns: false,
             style: Some(crate::TableStyle {
                 preset: crate::TablePreset::Dark1,
                 color: Color("#2F6FEB".to_owned()),
@@ -2310,7 +2314,11 @@ fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
             }],
             borders: crate::TableBorders::default(),
             header_row: false,
+            total_row: false,
+            first_column: false,
+            last_column: false,
             banded_rows: false,
+            banded_columns: false,
             style: None,
         },
         (20.0, 20.0, 200.0, 80.0),
@@ -2327,7 +2335,11 @@ fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
             }],
             borders: crate::TableBorders::default(),
             header_row: false,
+            total_row: false,
+            first_column: false,
+            last_column: false,
             banded_rows: false,
+            banded_columns: false,
             style: None,
         },
         (20.0, 120.0, 200.0, 80.0),
@@ -2476,4 +2488,123 @@ fn m91_t3_contrast_check_button_fill_style_hide_base_layer_and_marker_runs() {
     let marker = check_selection_contrast(&course, s_ref, "m_runs");
     assert_eq!(marker.status, ContrastStatus::Pass);
     assert!(marker.ratio.is_some_and(|r| r > 20.0));
+}
+
+#[test]
+fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
+    let mut course = empty_course();
+    let cell = |text: &str, fill: Option<&str>| crate::TableCell {
+        text: text.to_owned(),
+        style: TextStyle {
+            size: 14.0,
+            color: Color("#000000".to_owned()),
+            ..TextStyle::default()
+        },
+        fill: fill.map(|c| Color(c.to_owned())),
+        ..crate::TableCell::default()
+    };
+
+    // Light2 with first_column, last_column, total_row, banded_columns:
+    // - first_column / last_column cells get #2F6FEB fill + white text -> Pass.
+    // - cell's own fill (#FFFFFF) still overrides style's #2F6FEB fill -> if text is still
+    //   style's white (#FFFFFF) on Light2 first_column, contrast fails; on body cell with
+    //   #FFFFFF fill and #000000 text, it passes.
+    let styled_table = object(
+        "tbl_opts",
+        ObjectKind::Table {
+            columns: vec![0.25, 0.25, 0.25, 0.25],
+            rows: vec![
+                crate::TableRow {
+                    height: 0.34,
+                    cells: vec![
+                        cell("First", None),
+                        cell("Body", None),
+                        cell("BandCol", None),
+                        cell("Last", None),
+                    ],
+                },
+                crate::TableRow {
+                    height: 0.33,
+                    cells: vec![
+                        cell("First2", None),
+                        cell("Mid", None),
+                        cell("Band2", None),
+                        cell("Last2", None),
+                    ],
+                },
+                crate::TableRow {
+                    height: 0.33,
+                    cells: vec![
+                        cell("TotFirst", None),
+                        cell("Total", None),
+                        cell("Total2", None),
+                        cell("TotLast", None),
+                    ],
+                },
+            ],
+            borders: crate::TableBorders::default(),
+            header_row: false,
+            total_row: true,
+            first_column: true,
+            last_column: true,
+            banded_rows: false,
+            banded_columns: true,
+            style: Some(crate::TableStyle {
+                preset: crate::TablePreset::Light2,
+                color: Color("#2F6FEB".to_owned()),
+            }),
+        },
+        (40.0, 40.0, 400.0, 180.0),
+    );
+
+    // Override first_column cell fill to #FFFFFF: Light2's white style text on #FFFFFF fill
+    // must be detected as a contrast failure because cell.fill overrides style.fill.
+    let mut override_table = styled_table.clone();
+    override_table.id = "tbl_override".to_owned();
+    if let ObjectKind::Table { rows, .. } = &mut override_table.kind {
+        rows[0].cells[0].fill = Some(Color("#FFFFFF".to_owned()));
+    }
+
+    // Dark1 with total_row=true: total row gets dark header fill + white text -> Pass even over
+    // a white slide background.
+    let dark_total = object(
+        "tbl_dark_tot",
+        ObjectKind::Table {
+            columns: vec![0.5, 0.5],
+            rows: vec![
+                crate::TableRow {
+                    height: 0.5,
+                    cells: vec![cell("Body", None), cell("Val", None)],
+                },
+                crate::TableRow {
+                    height: 0.5,
+                    cells: vec![cell("Total", None), cell("100", None)],
+                },
+            ],
+            borders: crate::TableBorders::default(),
+            header_row: false,
+            total_row: true,
+            first_column: false,
+            last_column: false,
+            banded_rows: false,
+            banded_columns: false,
+            style: Some(crate::TableStyle {
+                preset: crate::TablePreset::Dark1,
+                color: Color("#2F6FEB".to_owned()),
+            }),
+        },
+        (40.0, 260.0, 200.0, 100.0),
+    );
+
+    course.scenes[0].slides[0].objects = vec![styled_table, override_table, dark_total];
+    let s_ref = &course.scenes[0].slides[0];
+
+    let check_opts = check_selection_contrast(&course, s_ref, "tbl_opts");
+    assert_eq!(check_opts.status, ContrastStatus::Pass);
+
+    let check_override = check_selection_contrast(&course, s_ref, "tbl_override");
+    assert_eq!(check_override.status, ContrastStatus::Fail);
+
+    let check_dark = check_selection_contrast(&course, s_ref, "tbl_dark_tot");
+    assert_eq!(check_dark.status, ContrastStatus::Pass);
 }

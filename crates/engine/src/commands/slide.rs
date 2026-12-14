@@ -2454,21 +2454,33 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             ObjectKind::Table {
                 borders,
                 header_row,
+                total_row,
+                first_column,
+                last_column,
                 banded_rows,
+                banded_columns,
                 style,
                 ..
             },
             ObjectKind::Table {
                 borders: m_borders,
                 header_row: m_header,
+                total_row: m_total,
+                first_column: m_first_col,
+                last_column: m_last_col,
                 banded_rows: m_banded,
+                banded_columns: m_banded_cols,
                 style: m_style,
                 ..
             },
         ) => {
             borders.clone_from(m_borders);
             *header_row = *m_header;
+            *total_row = *m_total;
+            *first_column = *m_first_col;
+            *last_column = *m_last_col;
             *banded_rows = *m_banded;
+            *banded_columns = *m_banded_cols;
             style.clone_from(m_style);
         }
         (ObjectKind::Path { path }, ObjectKind::Path { path: m }) => {

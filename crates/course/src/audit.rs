@@ -1688,9 +1688,14 @@ fn check_table_contrast(
     below: &[&Object],
 ) -> ContrastCheck {
     let ObjectKind::Table {
+        columns,
         rows,
         header_row,
+        total_row,
+        first_column,
+        last_column,
         banded_rows,
+        banded_columns,
         style,
         ..
     } = &object.kind
@@ -1700,17 +1705,20 @@ fn check_table_contrast(
     if !object.opacity.is_finite() || object.opacity < 1.0 {
         return unknown_contrast("Table is translucent.");
     }
+    let opts = crate::table_style::TableStyleOptions {
+        header_row: *header_row,
+        total_row: *total_row,
+        first_column: *first_column,
+        last_column: *last_column,
+        banded_rows: *banded_rows,
+        banded_columns: *banded_columns,
+    };
+    let row_count = rows.len();
     let mut samples = Vec::new();
     let backdrop = measure_selection_backdrop(course, slide, frame, below);
     for (r_idx, row) in rows.iter().enumerate() {
-        let look = style.as_ref().map(|s| {
-            crate::table_style::cell_look(
-                s,
-                crate::table_style::CellPlace::of(r_idx, *header_row, *banded_rows),
-                &course.theme.text,
-            )
-        });
-        for cell in &row.cells {
+        let col_count = columns.len().max(row.cells.len());
+        for (c_idx, cell) in row.cells.iter().enumerate() {
             let has_text = if cell.runs.is_empty() {
                 !cell.text.trim().is_empty()
             } else {
@@ -1722,6 +1730,13 @@ fn check_table_contrast(
             if !has_text {
                 continue;
             }
+            let look = style.as_ref().map(|s| {
+                crate::table_style::cell_look(
+                    s,
+                    crate::table_style::CellPlace::at(r_idx, c_idx, row_count, col_count, opts),
+                    &course.theme.text,
+                )
+            });
             let cell_fill = cell.fill.as_ref().and_then(parse_color).or_else(|| {
                 look.as_ref()
                     .and_then(|l| l.fill.as_ref())

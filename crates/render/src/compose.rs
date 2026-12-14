@@ -2572,6 +2572,7 @@ fn compose_object_opts(
             header_row,
             banded_rows,
             style,
+            ..
         } => Visual::Table(resolve_table(
             columns,
             rows,

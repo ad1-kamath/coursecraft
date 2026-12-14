@@ -2060,7 +2060,7 @@ static REGISTRY: &[Command] = &[
         label: "Set table style options",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "object": id, "header_row"?: bool, "banded_rows"?: bool}"#,
+        params: r#"{"slide": id, "object": id, "header_row"?: bool, "total_row"?: bool, "first_column"?: bool, "last_column"?: bool, "banded_rows"?: bool, "banded_columns"?: bool}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

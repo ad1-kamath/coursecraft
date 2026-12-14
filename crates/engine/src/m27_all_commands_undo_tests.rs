@@ -227,7 +227,11 @@ fn make_table_obj(id: &str) -> Object {
             ],
             borders: TableBorders::default(),
             header_row: false,
+            total_row: false,
+            first_column: false,
+            last_column: false,
             banded_rows: false,
+            banded_columns: false,
             style: None,
         },
         Rect {

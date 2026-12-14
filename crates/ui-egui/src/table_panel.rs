@@ -154,6 +154,7 @@ fn selected_table(editor: &Editor, slide_id: &str) -> Option<SelectedTable> {
         header_row,
         banded_rows,
         style,
+        ..
     } = &obj.kind
     else {
         return None;

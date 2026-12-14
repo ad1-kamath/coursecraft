@@ -6,17 +6,36 @@
 
 use crate::{Color, DashStyle, LineJoin, Outline, TablePreset, TableStyle};
 
+/// Style options controlling which special rows and columns a table highlights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TableStyleOptions {
+    pub header_row: bool,
+    pub total_row: bool,
+    pub first_column: bool,
+    pub last_column: bool,
+    pub banded_rows: bool,
+    pub banded_columns: bool,
+}
+
 /// Where a cell sits, for a style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CellPlace {
     /// In the header row (the first row, with `header_row` on).
     pub header: bool,
+    /// In the total row (the last row, with `total_row` on and not the header).
+    pub total: bool,
+    /// In the first column (with `first_column` on).
+    pub first_col: bool,
+    /// In the last column (with `last_column` on).
+    pub last_col: bool,
     /// In a banded body row (every other body row, with `banded_rows` on).
     pub band: bool,
+    /// In a banded body column (every other body column, with `banded_columns` on).
+    pub band_col: bool,
 }
 
 impl CellPlace {
-    /// The place of row `row` in a table with these options.
+    /// The place of row `row` in a table with only `header_row` and `banded_rows`.
     #[must_use]
     pub fn of(row: usize, header_row: bool, banded_rows: bool) -> Self {
         let header = header_row && row == 0;
@@ -24,6 +43,47 @@ impl CellPlace {
         Self {
             header,
             band: banded_rows && !header && body % 2 == 1,
+            ..Self::default()
+        }
+    }
+
+    /// The place of `(row, col)` in a `row_count` × `col_count` table with `opts`.
+    #[must_use]
+    pub fn at(
+        row: usize,
+        col: usize,
+        row_count: usize,
+        col_count: usize,
+        opts: TableStyleOptions,
+    ) -> Self {
+        let header = opts.header_row && row == 0;
+        let total = opts.total_row && !header && row_count > 0 && row + 1 == row_count;
+        let first_col = opts.first_column && col == 0;
+        let last_col = opts.last_column && col_count > 0 && col + 1 == col_count;
+        let body_row = if opts.header_row {
+            row.wrapping_sub(1)
+        } else {
+            row
+        };
+        let band = opts.banded_rows && !header && !total && body_row % 2 == 1;
+        let body_col = if opts.first_column {
+            col.wrapping_sub(1)
+        } else {
+            col
+        };
+        let band_col = opts.banded_columns
+            && !first_col
+            && !last_col
+            && !header
+            && !total
+            && body_col % 2 == 1;
+        Self {
+            header,
+            total,
+            first_col,
+            last_col,
+            band,
+            band_col,
         }
     }
 }
@@ -125,67 +185,124 @@ pub fn cell_look(style: &TableStyle, place: CellPlace, text: &Color) -> CellLook
     let ink = rgb(text).unwrap_or(BLACK);
     let tint = |t: f32| mix(c, WHITE, t);
     let shade = |t: f32| mix(c, BLACK, t);
-    let solid_header = |body: Option<(u8, u8, u8)>, band: Option<(u8, u8, u8)>| {
-        if place.header {
-            (Some(c), Some(WHITE), true)
-        } else if place.band {
-            (band, None, false)
+    let bold = place.header || place.total || place.first_col || place.last_col;
+    let emphasized_col = place.first_col || place.last_col;
+    let any_band = place.band || place.band_col;
+    let both_bands = place.band && place.band_col;
+    let band_tint = |single: f32, both: f32| {
+        if both_bands {
+            Some(tint(both))
+        } else if any_band {
+            Some(tint(single))
+        } else {
+            None
+        }
+    };
+    let solid_header = |body: Option<(u8, u8, u8)>, single_t: f32, both_t: f32| {
+        if place.header || emphasized_col {
+            (Some(c), Some(WHITE), bold)
+        } else if place.total {
+            (body, None, true)
+        } else if any_band {
+            (band_tint(single_t, both_t), None, false)
         } else {
             (body, None, false)
         }
     };
     let ((fill, text, bold), edges) = match style.preset {
-        TablePreset::Grid => ((None, None, place.header), all(ink, 1.0)),
+        TablePreset::Grid => {
+            let mut edges = all(ink, 1.0);
+            if place.total {
+                edges[0] = Some(line(c, 2.0));
+            }
+            ((None, None, bold), edges)
+        }
         TablePreset::Light1 => {
-            let under = place.header.then(|| line(c, 2.0));
-            (
-                (place.band.then(|| tint(0.85)), None, place.header),
-                [None, None, under, None],
-            )
+            let top = place.total.then(|| line(c, 2.0));
+            let right = place.first_col.then(|| line(c, 2.0));
+            let bottom = place.header.then(|| line(c, 2.0));
+            let left = place.last_col.then(|| line(c, 2.0));
+            let fill = if bold { None } else { band_tint(0.85, 0.73) };
+            ((fill, None, bold), [top, right, bottom, left])
         }
-        TablePreset::Light2 => (solid_header(None, Some(tint(0.88))), all(c, 1.0)),
+        TablePreset::Light2 => {
+            let mut edges = all(c, 1.0);
+            if place.total {
+                edges[0] = Some(line(c, 2.0));
+            }
+            (solid_header(None, 0.88, 0.76), edges)
+        }
         TablePreset::Light3 => {
-            let header_text = place.header.then_some(c);
+            let text_col = (place.header || emphasized_col).then_some(c);
             let rule = Some(line(c, 1.0));
-            (
-                (place.band.then(|| tint(0.9)), header_text, place.header),
-                [rule.clone(), None, rule, None],
-            )
+            let top = if place.total {
+                Some(line(c, 2.0))
+            } else {
+                rule.clone()
+            };
+            let fill = if bold { None } else { band_tint(0.9, 0.78) };
+            ((fill, text_col, bold), [top, None, rule, None])
         }
-        TablePreset::Medium1 => (solid_header(Some(WHITE), Some(tint(0.8))), all(c, 1.0)),
-        TablePreset::Medium2 => (
-            solid_header(Some(tint(0.8)), Some(tint(0.65))),
-            all(WHITE, 2.0),
-        ),
+        TablePreset::Medium1 => {
+            let mut edges = all(c, 1.0);
+            if place.total {
+                edges[0] = Some(line(c, 2.0));
+            }
+            (solid_header(Some(WHITE), 0.8, 0.68), edges)
+        }
+        TablePreset::Medium2 => {
+            let mut edges = all(WHITE, 2.0);
+            if place.total && !emphasized_col {
+                edges[0] = Some(line(c, 2.0));
+            }
+            (solid_header(Some(tint(0.8)), 0.65, 0.53), edges)
+        }
         TablePreset::Medium3 => {
-            let (fill, text) = if place.header {
+            let (fill, text_col) = if place.header || emphasized_col {
                 (shade(0.5), Some(WHITE))
-            } else if place.band {
+            } else if place.total {
+                (tint(0.85), None)
+            } else if both_bands {
+                (tint(0.58), None)
+            } else if any_band {
                 (tint(0.7), None)
             } else {
                 (tint(0.85), None)
             };
-            ((Some(fill), text, place.header), [None, None, None, None])
+            let top = (place.total && !emphasized_col).then(|| line(c, 2.0));
+            ((Some(fill), text_col, bold), [top, None, None, None])
         }
         TablePreset::Dark1 => {
-            let fill = if place.header {
+            let fill = if place.header || place.total || emphasized_col {
                 shade(0.7)
-            } else if place.band {
+            } else if both_bands {
+                shade(0.52)
+            } else if any_band {
                 shade(0.4)
             } else {
                 shade(0.25)
             };
-            ((Some(fill), Some(WHITE), place.header), all(WHITE, 1.0))
+            let mut edges = all(WHITE, 1.0);
+            if place.total {
+                edges[0] = Some(line(WHITE, 2.0));
+            }
+            ((Some(fill), Some(WHITE), bold), edges)
         }
         TablePreset::Dark2 => {
-            let fill = if place.header {
+            let fill = if place.header || place.total || emphasized_col {
                 shade(0.5)
-            } else if place.band {
+            } else if both_bands {
+                shade(0.28)
+            } else if any_band {
                 shade(0.15)
             } else {
                 c
             };
-            ((Some(fill), Some(WHITE), place.header), all(WHITE, 1.0))
+            let mut edges = all(WHITE, 1.0);
+            if place.total {
+                edges[0] = Some(line(WHITE, 2.0));
+            }
+            ((Some(fill), Some(WHITE), bold), edges)
         }
     };
     CellLook {
@@ -264,5 +381,95 @@ mod tests {
         };
         let look = cell_look(&bad, CellPlace::default(), &Color("#000000".into()));
         assert_eq!(look, CellLook::default());
+    }
+
+    #[test]
+    fn m92_t3_table_style_flags_light_and_dark_presets() {
+        let text = Color("#1F1F1F".into());
+        let opts = TableStyleOptions {
+            header_row: true,
+            total_row: true,
+            first_column: true,
+            last_column: true,
+            banded_rows: true,
+            banded_columns: true,
+        };
+
+        // Light1: first_column adds right rule, last_column adds left rule, total_row adds top rule.
+        let l1_first = cell_look(
+            &style(TablePreset::Light1),
+            CellPlace::at(1, 0, 4, 4, opts),
+            &text,
+        );
+        assert!(l1_first.bold);
+        assert!(l1_first.edges[1].is_some());
+        let l1_last = cell_look(
+            &style(TablePreset::Light1),
+            CellPlace::at(1, 3, 4, 4, opts),
+            &text,
+        );
+        assert!(l1_last.bold);
+        assert!(l1_last.edges[3].is_some());
+        let l1_total = cell_look(
+            &style(TablePreset::Light1),
+            CellPlace::at(3, 1, 4, 4, opts),
+            &text,
+        );
+        assert!(l1_total.bold);
+        assert!(l1_total.edges[0].is_some());
+
+        // Light2: first/last column get header fill & white bold text; banded rows+cols compose.
+        let l2_first = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(1, 0, 4, 4, opts),
+            &text,
+        );
+        assert_eq!(l2_first.fill, Some(Color("#2F6FEB".into())));
+        assert_eq!(l2_first.text, Some(Color("#FFFFFF".into())));
+        assert!(l2_first.bold);
+
+        let l2_band_row_only = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(2, 1, 5, 5, opts),
+            &text,
+        );
+        let l2_band_col_only = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(1, 2, 5, 5, opts),
+            &text,
+        );
+        let l2_both_bands = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(2, 2, 5, 5, opts),
+            &text,
+        );
+        assert_eq!(l2_band_row_only.fill, l2_band_col_only.fill);
+        assert!(l2_band_row_only.fill.is_some());
+        assert_ne!(l2_both_bands.fill, l2_band_row_only.fill);
+
+        // Dark1 & Dark2: total_row uses header fill + white text + 2px white top rule.
+        for preset in [TablePreset::Dark1, TablePreset::Dark2] {
+            let hdr = cell_look(&style(preset), CellPlace::at(0, 1, 4, 4, opts), &text);
+            let tot = cell_look(&style(preset), CellPlace::at(3, 1, 4, 4, opts), &text);
+            assert_eq!(tot.fill, hdr.fill);
+            assert_eq!(tot.text, Some(Color("#FFFFFF".into())));
+            assert!(tot.bold);
+            assert_eq!(tot.edges[0].as_ref().map(|e| e.width), Some(2.0));
+        }
+
+        // Every preset emits valid hex colours and positive edge widths for every combination.
+        for preset in TABLE_PRESETS {
+            for r in 0..4 {
+                for c in 0..4 {
+                    let look = cell_look(&style(preset), CellPlace::at(r, c, 4, 4, opts), &text);
+                    for color in look.fill.iter().chain(&look.text) {
+                        assert!(color.is_valid(), "{preset:?} {color:?}");
+                    }
+                    for edge in look.edges.iter().flatten() {
+                        assert!(edge.color.is_valid() && edge.width > 0.0);
+                    }
+                }
+            }
+        }
     }
 }

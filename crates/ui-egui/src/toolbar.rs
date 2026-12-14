@@ -135,7 +135,11 @@ pub fn insert_table(editor: &mut Editor) {
         rows,
         borders: coursecraft_course::TableBorders::default(),
         header_row: true,
+        total_row: false,
+        first_column: false,
+        last_column: false,
         banded_rows: true,
+        banded_columns: false,
         style: Some(coursecraft_course::TableStyle {
             preset: coursecraft_course::TablePreset::Medium2,
             color: editor.session.course.theme.accent.clone(),

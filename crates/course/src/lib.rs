@@ -170,7 +170,7 @@ pub use strings::{
     course_strings, find_in_course, find_matches, parse_variable_reference_at, replace_in_target,
     snippet, string_mut, variable_reference_spans,
 };
-pub use table_style::{CellLook, CellPlace, TABLE_PRESETS, cell_look};
+pub use table_style::{CellLook, CellPlace, TABLE_PRESETS, TableStyleOptions, cell_look};
 pub use text::{
     CaseChange, TextRunPatch, align_paragraphs, apply_link_to_range, apply_style_to_range,
     apply_style_to_range_with_base, apply_text_edit, change_case_in_range,

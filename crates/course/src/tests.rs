@@ -4493,7 +4493,11 @@ fn table_kind(columns: Vec<f32>, rows: Vec<crate::TableRow>) -> crate::ObjectKin
         rows,
         borders: crate::TableBorders::default(),
         header_row: false,
+        total_row: false,
+        first_column: false,
+        last_column: false,
         banded_rows: false,
+        banded_columns: false,
         style: None,
     }
 }
@@ -4583,7 +4587,11 @@ fn table_validation_accepts_a_merged_header_table() {
         ],
         borders: crate::TableBorders::default(),
         header_row: true,
+        total_row: false,
+        first_column: false,
+        last_column: false,
         banded_rows: false,
+        banded_columns: false,
         style: None,
     };
     assert!(course.is_playable(), "{:#?}", course.validate());
@@ -8649,7 +8657,11 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 }],
                 borders: crate::TableBorders::default(),
                 header_row: false,
+                total_row: false,
+                first_column: false,
+                last_column: false,
                 banded_rows: false,
+                banded_columns: false,
                 style: None,
             },
         ),
@@ -12114,4 +12126,59 @@ fn assert_m91_t4_hostile_text_validation() {
         style_link(&style_course, &style_course.scenes[0].slides[0].objects[0]),
         StyleLink::Modified
     );
+}
+
+#[test]
+fn m92_t3_table_flags_round_trip_and_default_omission() {
+    let default_table = table_kind(
+        vec![0.5, 0.5],
+        vec![crate::TableRow {
+            height: 1.0,
+            cells: vec![table_cell("A"), table_cell("B")],
+        }],
+    );
+    let default_json = serde_json::to_string(&default_table).expect("serialize default table");
+    assert!(!default_json.contains("total_row"));
+    assert!(!default_json.contains("first_column"));
+    assert!(!default_json.contains("last_column"));
+    assert!(!default_json.contains("banded_columns"));
+
+    let legacy_json = serde_json::json!({
+        "type": "table",
+        "columns": [0.5, 0.5],
+        "rows": [{ "height": 1.0, "cells": [{ "text": "A" }, { "text": "B" }] }]
+    });
+    let loaded_legacy: crate::ObjectKind =
+        serde_json::from_value(legacy_json).expect("load legacy table");
+    let crate::ObjectKind::Table {
+        total_row,
+        first_column,
+        last_column,
+        banded_columns,
+        ..
+    } = loaded_legacy
+    else {
+        panic!("expected table");
+    };
+    assert!(!total_row && !first_column && !last_column && !banded_columns);
+
+    let flagged = crate::ObjectKind::Table {
+        columns: vec![0.5, 0.5],
+        rows: vec![crate::TableRow {
+            height: 1.0,
+            cells: vec![table_cell("A"), table_cell("B")],
+        }],
+        borders: crate::TableBorders::default(),
+        header_row: true,
+        total_row: true,
+        first_column: true,
+        last_column: true,
+        banded_rows: true,
+        banded_columns: true,
+        style: None,
+    };
+    let flagged_json = serde_json::to_string(&flagged).expect("serialize flagged table");
+    let round_tripped: crate::ObjectKind =
+        serde_json::from_str(&flagged_json).expect("deserialize flagged table");
+    assert_eq!(round_tripped, flagged);
 }

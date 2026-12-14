@@ -16,7 +16,11 @@ struct TableMut<'a> {
     rows: &'a mut Vec<TableRow>,
     borders: &'a mut TableBorders,
     header_row: &'a mut bool,
+    total_row: &'a mut bool,
+    first_column: &'a mut bool,
+    last_column: &'a mut bool,
     banded_rows: &'a mut bool,
+    banded_columns: &'a mut bool,
     style: &'a mut Option<TableStyle>,
 }
 
@@ -29,14 +33,22 @@ fn table_mut<'a>(s: &'a mut Session, sid: &str, oid: &str, cmd: &str) -> Result<
             rows,
             borders,
             header_row,
+            total_row,
+            first_column,
+            last_column,
             banded_rows,
+            banded_columns,
             style,
         } => Ok(TableMut {
             columns,
             rows,
             borders,
             header_row,
+            total_row,
+            first_column,
+            last_column,
             banded_rows,
+            banded_columns,
             style,
         }),
         _ => Err(bad(cmd, format!("object {oid:?} is not a table"))),
@@ -462,13 +474,29 @@ pub(super) fn table_set_options(s: &mut Session, p: &Json) -> Result<Json> {
     let sid: String = req(C, p, "slide")?;
     let oid: String = req(C, p, "object")?;
     let header: Option<bool> = opt(C, p, "header_row")?;
+    let total: Option<bool> = opt(C, p, "total_row")?;
+    let first_col: Option<bool> = opt(C, p, "first_column")?;
+    let last_col: Option<bool> = opt(C, p, "last_column")?;
     let banded: Option<bool> = opt(C, p, "banded_rows")?;
+    let banded_cols: Option<bool> = opt(C, p, "banded_columns")?;
     let t = table_mut(s, &sid, &oid, C)?;
     if let Some(value) = header {
         *t.header_row = value;
     }
+    if let Some(value) = total {
+        *t.total_row = value;
+    }
+    if let Some(value) = first_col {
+        *t.first_column = value;
+    }
+    if let Some(value) = last_col {
+        *t.last_column = value;
+    }
     if let Some(value) = banded {
         *t.banded_rows = value;
+    }
+    if let Some(value) = banded_cols {
+        *t.banded_columns = value;
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

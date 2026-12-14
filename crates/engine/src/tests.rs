@@ -14181,10 +14181,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 36_642, "registry golden table byte length");
+    assert_eq!(table.len(), 36_732, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        1_511_019_756_021_219_968,
+        10_329_504_749_002_621_433,
         "registry golden table FNV-1a hash"
     );
 }
@@ -20257,5 +20257,70 @@ fn assert_m91_t4_button_style_commands(s: &mut Session, slide: &str) {
         assert_eq!(st.underline_color, Some(Color("#FFFFFF".into())));
     } else {
         panic!("expected button");
+    }
+}
+
+#[test]
+fn m92_t3_table_set_options_four_flags_and_undo() {
+    let (mut s, id) = table_session();
+
+    for (field, check) in [
+        (
+            "total_row",
+            (|k: &coursecraft_course::ObjectKind| {
+                matches!(
+                    k,
+                    coursecraft_course::ObjectKind::Table {
+                        total_row: true,
+                        ..
+                    }
+                )
+            }) as fn(&coursecraft_course::ObjectKind) -> bool,
+        ),
+        ("first_column", |k| {
+            matches!(
+                k,
+                coursecraft_course::ObjectKind::Table {
+                    first_column: true,
+                    ..
+                }
+            )
+        }),
+        ("last_column", |k| {
+            matches!(
+                k,
+                coursecraft_course::ObjectKind::Table {
+                    last_column: true,
+                    ..
+                }
+            )
+        }),
+        ("banded_columns", |k| {
+            matches!(
+                k,
+                coursecraft_course::ObjectKind::Table {
+                    banded_columns: true,
+                    ..
+                }
+            )
+        }),
+    ] {
+        let mut params = json!({ "slide": "slide1", "object": id });
+        params[field] = json!(true);
+        ok(&mut s, "table.set_options", params);
+        assert!(
+            check(&table_object(&s, &id).kind),
+            "{field} should be true after table.set_options"
+        );
+        assert!(s.undo().is_ok());
+        assert!(
+            !check(&table_object(&s, &id).kind),
+            "{field} should be false after single-step undo"
+        );
+        assert!(s.redo().is_ok());
+        assert!(
+            check(&table_object(&s, &id).kind),
+            "{field} should be true after redo"
+        );
     }
 }
