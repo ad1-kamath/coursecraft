@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use coursecraft_codecs::{
-    AudioCodec, AudioSettings, Channels, OutputQuality, Preset, VideoQuality,
+    AudioCodec, AudioSettings, Channels, MaxSide, OutputQuality, PictureCodec, PictureSettings,
+    Preset, VideoQuality,
 };
 use coursecraft_course::{Course, MediaCompression, Object, ObjectKind, PublishSettings};
 
@@ -497,6 +498,24 @@ fn m92_t2_publish_picture_override_vs_course_setting() {
         "estimate should reflect Light re-encode for course-default picture"
     );
 
+    let mut c_all_light = minimal_course("PicAllLight");
+    with_output(&mut c_all_light, Preset::Light);
+    c_all_light.scenes[0].slides[0]
+        .objects
+        .push(image_obj("img_a", "keep.png", None));
+    c_all_light.scenes[0].slides[0]
+        .objects
+        .push(image_obj("img_b", "compress.png", None));
+    let (_, all_light_est) = estimate_package(
+        &c_all_light,
+        &|s| media.get(s).cloned(),
+        &OutputQuality::preset(Preset::Light),
+    );
+    assert!(
+        light_est > png.len() as u64 && light_est > all_light_est,
+        "estimate should keep Original-overridden picture at full size under Light course"
+    );
+
     // Original course + Light override re-encodes that picture smaller.
     let mut c_orig = minimal_course("PicOrigCourse");
     with_output(&mut c_orig, Preset::Original);
@@ -530,6 +549,10 @@ fn m92_t2_publish_picture_override_vs_course_setting() {
     assert!(
         override_est < orig_est2,
         "estimate should reflect Light override under Original course"
+    );
+    assert_eq!(
+        light_est, override_est,
+        "Light course + Original override and Original course + Light override should estimate identically"
     );
 }
 
@@ -612,5 +635,85 @@ fn m92_t2_shared_picture_highest_compression_wins() {
     assert_eq!(
         fill_q2.pictures,
         OutputQuality::preset(Preset::High).pictures
+    );
+}
+
+#[test]
+fn m92_t2_shared_picture_custom_course_ranking() {
+    let png = gradient_png(256, 256);
+    let media: HashMap<String, Arc<[u8]>> = [("pic.png".into(), Arc::from(png.as_slice()))].into();
+
+    let run = |custom_pics: PictureSettings, override_c: MediaCompression| -> PictureSettings {
+        let mut custom_q = OutputQuality::preset(Preset::Light);
+        custom_q.preset = Preset::Custom;
+        custom_q.pictures = custom_pics;
+
+        let mut c = minimal_course("CustomPicRank");
+        c.editor.last_publish = Some(PublishSettings {
+            output: Some(custom_q),
+            ..PublishSettings::default()
+        });
+        c.scenes[0].slides[0]
+            .objects
+            .push(image_obj("course_owner", "pic.png", None));
+        c.scenes[0].slides[0].objects.push(image_obj(
+            "override_owner",
+            "pic.png",
+            Some(override_c),
+        ));
+
+        let rec = RecordingTranscoder {
+            seen: Mutex::new(Vec::new()),
+        };
+        let _files = build(&c, &media, Some(&rec));
+        let seen = rec.seen.lock().unwrap();
+        seen.iter()
+            .find(|(s, _)| s == "pic.png")
+            .map(|(_, q)| q.pictures)
+            .expect("pic.png transcoded")
+    };
+
+    // Custom lossless PNG with stale quality 70 and full resolution must not be downgraded by
+    // Standard or High lossy presets.
+    let custom_png = PictureSettings {
+        codec: PictureCodec::Png,
+        quality: 70,
+        max_side: MaxSide::Original,
+    };
+    assert_eq!(run(custom_png, MediaCompression::Standard), custom_png);
+    assert_eq!(run(custom_png, MediaCompression::High), custom_png);
+
+    // Custom Original-format with SlideTimes(1) and stale quality 70 must not be converted to
+    // lossy JPEG by High.
+    let custom_orig_resized = PictureSettings {
+        codec: PictureCodec::Original,
+        quality: 70,
+        max_side: MaxSide::SlideTimes(1),
+    };
+    assert_eq!(
+        run(custom_orig_resized, MediaCompression::High),
+        custom_orig_resized
+    );
+
+    // Custom full-resolution JPEG (quality 75) must not be downscaled to 2x by Standard (quality 80).
+    let custom_full_res_jpg = PictureSettings {
+        codec: PictureCodec::Jpeg,
+        quality: 75,
+        max_side: MaxSide::Original,
+    };
+    assert_eq!(
+        run(custom_full_res_jpg, MediaCompression::Standard),
+        custom_full_res_jpg
+    );
+
+    // Custom WebP at quality 60 and SlideTimes(1) IS beaten by Light (WebP, quality 70, SlideTimes(1)).
+    let custom_low_webp = PictureSettings {
+        codec: PictureCodec::Webp,
+        quality: 60,
+        max_side: MaxSide::SlideTimes(1),
+    };
+    assert_eq!(
+        run(custom_low_webp, MediaCompression::Light),
+        OutputQuality::preset(Preset::Light).pictures
     );
 }

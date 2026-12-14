@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use coursecraft_codecs::{
     AudioCodec, Channels, Encoded, EstimateItem, MaxSide, MediaKind, OutputQuality, PictureCodec,
-    Preset, VideoCodec, VideoQuality,
+    PictureSettings, Preset, VideoCodec, VideoQuality,
 };
 use coursecraft_course::{
     Course, MediaCompression, MediaOwner, MediaRole, MediaScope, ObjectKind, visit_course_media,
@@ -189,9 +189,17 @@ fn picture_codec_rank(c: PictureCodec) -> u8 {
 
 fn max_side_rank(m: MaxSide) -> u16 {
     match m {
-        MaxSide::SlideTimes(n) => u16::from(n),
+        MaxSide::SlideTimes(n) => u16::from(n.max(1)),
         MaxSide::Original => u16::MAX,
     }
+}
+
+fn picture_quality_key(p: &PictureSettings) -> (u8, u16, u8) {
+    let codec = picture_codec_rank(p.codec);
+    let side = max_side_rank(p.max_side);
+    // `quality` is ignored by PNG and Original, so stale values never affect ranking.
+    let quality = if codec == 0 { p.quality } else { u8::MAX };
+    (codec, side, quality)
 }
 
 fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality) -> bool {
@@ -232,11 +240,7 @@ fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality
             } else if c == MediaCompression::Original {
                 true
             } else {
-                let o = &preset_q.pictures;
-                let k = &course.pictures;
-                picture_codec_rank(o.codec) > picture_codec_rank(k.codec)
-                    || max_side_rank(o.max_side) > max_side_rank(k.max_side)
-                    || o.quality > k.quality
+                picture_quality_key(&preset_q.pictures) > picture_quality_key(&course.pictures)
             }
         }
     }
