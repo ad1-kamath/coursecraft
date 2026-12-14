@@ -260,12 +260,14 @@ fn add_variable_action(state: &mut VariablesState, name: String) -> (&'static st
     )
 }
 
-const COL_SPACING: f32 = 10.0;
-const MIN_COURSE_NAME: f32 = 110.0;
+const COL_SPACING: f32 = 8.0;
+const ACTIONS_BTN_GAP: f32 = 4.0;
+const MIN_COURSE_NAME: f32 = 96.0;
 const COURSE_KIND_WIDTH: f32 = crate::widgets::COMBO_MIN_WIDTH;
-const MIN_COURSE_INITIAL: f32 = 110.0;
+const MIN_COURSE_INITIAL: f32 = 96.0;
 const COURSE_USES_WIDTH: f32 = 42.0;
-const COURSE_ACTIONS_FULL_WIDTH: f32 = 86.0;
+pub(crate) const COURSE_ACTIONS_FULL_WIDTH: f32 =
+    3.0 * coursecraft_render::CONTROL_COMPACT + 2.0 * ACTIONS_BTN_GAP;
 const COURSE_ACTIONS_COMPACT_WIDTH: f32 = 30.0;
 const FULL_ACTIONS_MIN_AVAIL: f32 = MIN_COURSE_NAME
     + COURSE_KIND_WIDTH
@@ -285,6 +287,11 @@ struct CourseCols {
 }
 
 fn compute_course_cols(avail_w: f32) -> CourseCols {
+    let avail_w = if avail_w.is_finite() {
+        avail_w.max(0.0)
+    } else {
+        0.0
+    };
     let compact_actions = avail_w < FULL_ACTIONS_MIN_AVAIL;
     let actions = if compact_actions {
         COURSE_ACTIONS_COMPACT_WIDTH
@@ -320,6 +327,11 @@ fn compute_builtin_cols(avail_w: f32) -> BuiltinCols {
     const USES: f32 = 42.0;
     const MIN_DESC: f32 = 120.0;
     const COPY: f32 = 30.0;
+    let avail_w = if avail_w.is_finite() {
+        avail_w.max(0.0)
+    } else {
+        0.0
+    };
     let fixed = KIND + USES + COPY + 4.0 * COL_SPACING;
     let extra = (avail_w - fixed - MIN_NAME - MIN_DESC).max(0.0);
     let name = (MIN_NAME + extra * 0.25).min(200.0);
@@ -730,6 +742,7 @@ fn course_variable_actions(
                 });
                 return;
             }
+            ui.spacing_mut().item_spacing.x = ACTIONS_BTN_GAP;
             if crate::widgets::icon_button_danger_reason(
                 ui,
                 coursecraft_render::Icon::Trash,
@@ -917,29 +930,45 @@ mod tests {
 
     #[test]
     fn m91_t5_course_cols_fit_and_switch_to_compact_when_narrow() {
-        let wide = compute_course_cols(700.0);
-        assert!(!wide.compact_actions);
-        assert!(
-            wide.name + wide.kind + wide.initial + wide.uses + wide.actions + 4.0 * COL_SPACING
-                <= 700.0 + 0.01
-        );
+        let min_compact = MIN_COURSE_NAME
+            + COURSE_KIND_WIDTH
+            + MIN_COURSE_INITIAL
+            + COURSE_USES_WIDTH
+            + COURSE_ACTIONS_COMPACT_WIDTH
+            + 4.0 * COL_SPACING;
+        assert!(min_compact <= 424.0, "compact min {min_compact} too wide");
 
-        let compact = compute_course_cols(460.0);
-        assert!(compact.compact_actions);
-        assert!(
-            compact.name
-                + compact.kind
-                + compact.initial
-                + compact.uses
-                + compact.actions
-                + 4.0 * COL_SPACING
-                <= 460.0 + 0.01
-        );
+        for w in [FULL_ACTIONS_MIN_AVAIL, 700.0] {
+            let wide = compute_course_cols(w);
+            assert!(!wide.compact_actions);
+            assert!(
+                wide.name + wide.kind + wide.initial + wide.uses + wide.actions + 4.0 * COL_SPACING
+                    <= w + 0.01
+            );
+        }
+
+        for w in [min_compact, 424.0, 460.0] {
+            let compact = compute_course_cols(w);
+            assert!(compact.compact_actions);
+            assert!(
+                compact.name
+                    + compact.kind
+                    + compact.initial
+                    + compact.uses
+                    + compact.actions
+                    + 4.0 * COL_SPACING
+                    <= w + 0.01
+            );
+        }
+
+        let hostile = compute_course_cols(f32::NAN);
+        assert!(hostile.compact_actions);
+        assert!(hostile.name.is_finite() && hostile.initial.is_finite());
     }
 
     #[test]
     fn m91_t5_builtin_cols_fit_within_available_width() {
-        for w in [430.0, 600.0, 900.0] {
+        for w in [414.0, 430.0, 600.0, 900.0] {
             let cols = compute_builtin_cols(w);
             assert!(
                 cols.name

@@ -153,10 +153,74 @@ fn course_with_long_name() -> Course {
     c
 }
 
+/// Course with the 40-character variable first so it is guaranteed above the vertical
+/// fold even on short 720p panels without scrolling.
+fn course_with_long_name_first() -> Course {
+    let mut s = coursecraft_engine::Session::blank("VarsLongFirst");
+    s.execute(
+        "variable.add",
+        &serde_json::json!({
+            "name": "very_long_variable_name_exceeding_40_chars",
+            "value": "hello"
+        }),
+    )
+    .unwrap();
+    s.execute(
+        "variable.add",
+        &serde_json::json!({ "name": "score_total", "value": 3 }),
+    )
+    .unwrap();
+    s.execute(
+        "variable.add",
+        &serde_json::json!({ "name": "spare", "value": true }),
+    )
+    .unwrap();
+    let mut c = s.course;
+    for _ in 0..2 {
+        c.slide_mut("slide1").unwrap().triggers.push(Trigger {
+            action: Action::SetVariable {
+                variable: "very_long_variable_name_exceeding_40_chars".into(),
+                op: VarOp::Assign,
+                value: Some(Value::Text("world".into()).into()),
+            },
+            when: Event::TimelineStarts { layer: None },
+            condition: None,
+            disabled: false,
+        });
+    }
+    c
+}
+
+fn assert_compact_button_inside(pos: egui::Pos2, clip: egui::Rect, panel: egui::Rect, label: &str) {
+    let half = coursecraft_render::CONTROL_COMPACT * 0.5;
+    let left = pos.x - half;
+    let right = pos.x + half;
+    assert!(
+        panel.contains(pos)
+            && clip.contains(pos)
+            && left >= panel.left() - 0.5
+            && right <= panel.right() + 0.5
+            && left >= clip.left() - 0.5
+            && right <= clip.right() + 0.5,
+        "{label} at {pos:?} (x span {left:.1}..={right:.1}) overflows panel {panel:?} / clip {clip:?}"
+    );
+}
+
 #[test]
 fn m91_t5_variables_delete_stays_visible_on_laptop_sizes() {
+    let pencil_cp = coursecraft_render::Icon::PencilSimple
+        .codepoint()
+        .to_string();
+    let trash_cp = coursecraft_render::Icon::Trash.codepoint().to_string();
+    let copy_cp = coursecraft_render::Icon::Copy.codepoint().to_string();
+    let ref_cp = coursecraft_render::Icon::BracketsCurly
+        .codepoint()
+        .to_string();
+    let dots_cp = coursecraft_render::Icon::DotsThree.codepoint().to_string();
+    let half = coursecraft_render::CONTROL_COMPACT * 0.5;
+
     for size in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
-        let mut h = TestHarness::new_with_size(course_with_long_name(), size);
+        let mut h = TestHarness::new_with_size(course_with_long_name_first(), size);
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
@@ -169,40 +233,210 @@ fn m91_t5_variables_delete_stays_visible_on_laptop_sizes() {
             .dock
             .rect(crate::dock::Panel::Variables)
             .expect("Variables panel shown");
-        let trash_cp = coursecraft_render::Icon::Trash.codepoint().to_string();
-        let dots_cp = coursecraft_render::Icon::DotsThree.codepoint().to_string();
+
+        // Every rendered Course variable row draws one rename pencil in column 0.
+        let rendered_rows: Vec<_> = h
+            .find_texts_clipped(&pencil_cp)
+            .into_iter()
+            .filter(|(pos, clip)| panel.contains(*pos) && clip.contains(*pos))
+            .collect();
+        assert!(
+            !rendered_rows.is_empty(),
+            "expected at least 1 rendered variable row at {size:?}"
+        );
+        let long_pos = h
+            .find_text_containing("very_long_")
+            .expect("40-character variable row should be rendered above the fold");
+        assert!(
+            panel.contains(long_pos)
+                && rendered_rows
+                    .iter()
+                    .any(|(row_pos, _)| (row_pos.y - long_pos.y).abs() < 12.0),
+            "40-char variable at {long_pos:?} not matched among rendered rows in {panel:?} at {size:?}"
+        );
+
+        // Select icons whose clip rect belongs to the Variables panel and whose y is on a
+        // rendered row (never pre-filtering on `pos.x`), so any button overflowing past
+        // `panel.right()` is still captured and caught below — and any button pushed fully
+        // outside the clip fails `hits.len() == rendered_rows.len()`.
+        let on_rendered_row = |(pos, clip): &(egui::Pos2, egui::Rect)| {
+            panel.contains(clip.center())
+                && rendered_rows
+                    .iter()
+                    .any(|(row_pos, _)| (pos.y - row_pos.y).abs() < 12.0)
+        };
         let trash_hits: Vec<_> = h
             .find_texts_clipped(&trash_cp)
             .into_iter()
-            .filter(|(pos, _)| panel.contains(*pos))
+            .filter(on_rendered_row)
             .collect();
         let dots_hits: Vec<_> = h
             .find_texts_clipped(&dots_cp)
             .into_iter()
-            .filter(|(pos, _)| panel.contains(*pos))
+            .filter(on_rendered_row)
             .collect();
-        let hits = if !trash_hits.is_empty() {
-            trash_hits
-        } else {
-            dots_hits
-        };
-        assert!(
-            !hits.is_empty(),
-            "expected at least one row action control inside Variables panel at {size:?}"
+        let compact = trash_hits.is_empty();
+        let hits = if compact { &dots_hits } else { &trash_hits };
+        assert_eq!(
+            hits.len(),
+            rendered_rows.len(),
+            "every rendered row must have an action control at {size:?} (panel={panel:?})"
         );
-        for (pos, clip) in hits {
-            assert!(
-                panel.contains(pos) && clip.contains(pos),
-                "action control at {pos:?} outside panel {panel:?} / clip {clip:?} at {size:?}"
+
+        for (row_pos, _) in &rendered_rows {
+            let matching: Vec<_> = hits
+                .iter()
+                .copied()
+                .filter(|(pos, _)| (pos.y - row_pos.y).abs() < 12.0)
+                .collect();
+            assert_eq!(
+                matching.len(),
+                1,
+                "expected 1 action control on row y={} at {size:?}, got {}",
+                row_pos.y,
+                matching.len()
             );
+            let (pos, clip) = matching[0];
+            assert_compact_button_inside(pos, clip, panel, "row action control");
+        }
+
+        if compact {
+            // Clicking "⋯" must expose Delete variable inside the window and its clip rect.
+            h.click_at(dots_hits[0].0);
+            h.idle_frame();
+            let (del_pos, del_clip) = h
+                .find_text_clipped("Delete variable")
+                .expect("Delete variable in overflow menu");
+            assert!(
+                h.screen_rect.contains(del_pos) && del_clip.contains(del_pos),
+                "Delete variable at {del_pos:?} outside screen {:?} / clip {del_clip:?} at {size:?}",
+                h.screen_rect
+            );
+        } else {
+            // In full-actions mode, all three action buttons fit within COURSE_ACTIONS_FULL_WIDTH
+            // inside panel/clip and stay strictly to the right of the Uses column.
+            let copy_hits: Vec<_> = h
+                .find_texts_clipped(&copy_cp)
+                .into_iter()
+                .filter(on_rendered_row)
+                .collect();
+            let ref_hits: Vec<_> = h
+                .find_texts_clipped(&ref_cp)
+                .into_iter()
+                .filter(on_rendered_row)
+                .collect();
+            assert_eq!(copy_hits.len(), rendered_rows.len());
+            assert_eq!(ref_hits.len(), rendered_rows.len());
+            let uses_pos = h
+                .find_texts_clipped("2")
+                .into_iter()
+                .find(|(pos, clip)| {
+                    panel.contains(clip.center()) && (pos.y - long_pos.y).abs() < 12.0
+                })
+                .map(|(pos, _)| pos)
+                .expect("Uses count '2' on 40-char variable row");
+            for (row_pos, _) in &rendered_rows {
+                let (trash_pos, trash_clip) = trash_hits
+                    .iter()
+                    .copied()
+                    .find(|(pos, _)| (pos.y - row_pos.y).abs() < 12.0)
+                    .expect("trash icon on row");
+                let (ref_pos, ref_clip) = ref_hits
+                    .iter()
+                    .copied()
+                    .find(|(pos, _)| (pos.y - row_pos.y).abs() < 12.0)
+                    .expect("copy-reference icon on row");
+                let (copy_pos, copy_clip) = copy_hits
+                    .iter()
+                    .copied()
+                    .find(|(pos, _)| (pos.y - row_pos.y).abs() < 12.0)
+                    .expect("duplicate icon on row");
+                assert_compact_button_inside(trash_pos, trash_clip, panel, "trash button");
+                assert_compact_button_inside(ref_pos, ref_clip, panel, "copy-ref button");
+                assert_compact_button_inside(copy_pos, copy_clip, panel, "duplicate button");
+                let cluster_w = (trash_pos.x + half) - (copy_pos.x - half);
+                assert!(
+                    cluster_w <= crate::variables::COURSE_ACTIONS_FULL_WIDTH + 0.5,
+                    "action cluster width {cluster_w:.1} exceeds allocated {} at {size:?}",
+                    crate::variables::COURSE_ACTIONS_FULL_WIDTH
+                );
+                if (row_pos.y - long_pos.y).abs() < 12.0 {
+                    assert!(
+                        copy_pos.x - half > uses_pos.x,
+                        "duplicate button left edge {:.1} spills into Uses at {:.1} at {size:?}",
+                        copy_pos.x - half,
+                        uses_pos.x
+                    );
+                }
+            }
         }
     }
 }
 
 #[test]
+fn m91_t5_full_actions_cluster_fits_right_above_threshold() {
+    // Window width tuned so Panel::Variables is right above FULL_ACTIONS_MIN_AVAIL (472px),
+    // where an un-tightened 94px 3-button cluster would overflow the 86px Actions cell and clip.
+    let mut h = TestHarness::new_with_size(course_with_long_name(), (1314.0, 768.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
+    for _ in 0..4 {
+        h.idle_frame();
+    }
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Variables)
+        .expect("Variables panel shown");
+    let half = coursecraft_render::CONTROL_COMPACT * 0.5;
+    let score_pos = h.find_text("score_total").expect("score_total row");
+    let uses_pos = h
+        .find_texts_clipped("2")
+        .into_iter()
+        .find(|(pos, clip)| panel.contains(clip.center()) && (pos.y - score_pos.y).abs() < 12.0)
+        .map(|(pos, _)| pos)
+        .expect("Uses count '2' on score_total row");
+    let find_row_icon = |h: &mut TestHarness, icon: coursecraft_render::Icon| {
+        let cp = icon.codepoint().to_string();
+        h.find_texts_clipped(&cp)
+            .into_iter()
+            .find(|(pos, clip)| panel.contains(clip.center()) && (pos.y - score_pos.y).abs() < 12.0)
+    };
+    let (trash_pos, trash_clip) =
+        find_row_icon(&mut h, coursecraft_render::Icon::Trash).expect("full-actions trash icon");
+    let (ref_pos, ref_clip) = find_row_icon(&mut h, coursecraft_render::Icon::BracketsCurly)
+        .expect("full-actions copy-ref icon");
+    let (copy_pos, copy_clip) =
+        find_row_icon(&mut h, coursecraft_render::Icon::Copy).expect("full-actions duplicate icon");
+
+    assert_compact_button_inside(trash_pos, trash_clip, panel, "trash button near threshold");
+    assert_compact_button_inside(ref_pos, ref_clip, panel, "copy-ref button near threshold");
+    assert_compact_button_inside(
+        copy_pos,
+        copy_clip,
+        panel,
+        "duplicate button near threshold",
+    );
+    let cluster_w = (trash_pos.x + half) - (copy_pos.x - half);
+    assert!(
+        cluster_w <= crate::variables::COURSE_ACTIONS_FULL_WIDTH + 0.5,
+        "action cluster width {cluster_w:.1} exceeds allocated {}",
+        crate::variables::COURSE_ACTIONS_FULL_WIDTH
+    );
+    assert!(
+        copy_pos.x - half > uses_pos.x,
+        "duplicate button left edge {:.1} spills into Uses at {:.1}",
+        copy_pos.x - half,
+        uses_pos.x
+    );
+}
+
+#[test]
 fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
-    // Below the full-actions threshold (< 508px), the table collapses row actions into
-    // a single "⋯" overflow menu at the right edge of each row.
+    // Below the full-actions threshold (< 472px), the table collapses row actions into
+    // a single "⋯" overflow menu at the right edge of each row without horizontal overflow.
     let mut h = TestHarness::new_with_size(course_with_long_name(), (1260.0, 720.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
@@ -222,7 +456,7 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     let dots: Vec<_> = h
         .find_texts_clipped(&dots_cp)
         .into_iter()
-        .filter(|(pos, _)| panel.contains(*pos) && (pos.y - score_pos.y).abs() < 20.0)
+        .filter(|(pos, clip)| panel.contains(clip.center()) && (pos.y - score_pos.y).abs() < 20.0)
         .collect();
     assert!(
         !dots.is_empty(),
@@ -232,14 +466,11 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     assert!(
         h.find_texts_clipped(&trash_cp)
             .into_iter()
-            .all(|(pos, _)| !panel.contains(pos)),
+            .all(|(_, clip)| !panel.contains(clip.center())),
         "narrow panel should collapse row actions into overflow menu"
     );
     for &(pos, clip) in &dots {
-        assert!(
-            clip.contains(pos),
-            "overflow button {pos:?} clipped outside {clip:?}"
-        );
+        assert_compact_button_inside(pos, clip, panel, "overflow button");
     }
 
     // First row is `score_total` (in use by a trigger): Delete variable must be disabled.
@@ -247,9 +478,14 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     h.idle_frame();
     assert!(h.find_text("Duplicate variable").is_some());
     assert!(h.find_text("Copy reference").is_some());
-    let del_pos = h
-        .find_text("Delete variable")
+    let (del_pos, del_clip) = h
+        .find_text_clipped("Delete variable")
         .expect("Delete variable in overflow menu");
+    assert!(
+        h.screen_rect.contains(del_pos) && del_clip.contains(del_pos),
+        "Delete variable at {del_pos:?} outside screen {:?} / clip {del_clip:?}",
+        h.screen_rect
+    );
     h.click_at(del_pos);
     h.idle_frame();
     assert!(
@@ -281,9 +517,10 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     let dots2: Vec<_> = h2
         .find_texts_clipped(&dots_cp)
         .into_iter()
-        .filter(|(pos, _)| panel2.contains(*pos) && (pos.y - spare_pos.y).abs() < 20.0)
+        .filter(|(pos, clip)| panel2.contains(clip.center()) && (pos.y - spare_pos.y).abs() < 20.0)
         .collect();
     assert_eq!(dots2.len(), 1);
+    assert_compact_button_inside(dots2[0].0, dots2[0].1, panel2, "unused row overflow button");
     h2.click_at(dots2[0].0);
     h2.idle_frame();
     let del_pos2 = h2
@@ -317,16 +554,17 @@ fn m91_t5_builtin_variables_table_fits_on_laptop_sizes() {
         let copy_cp = coursecraft_render::Icon::BracketsCurly
             .codepoint()
             .to_string();
-        let hits = h.find_texts_clipped(&copy_cp);
+        let hits: Vec<_> = h
+            .find_texts_clipped(&copy_cp)
+            .into_iter()
+            .filter(|(_, clip)| panel.contains(clip.center()))
+            .collect();
         assert!(
             !hits.is_empty(),
             "expected built-in copy-reference buttons at {size:?}"
         );
         for (pos, clip) in hits {
-            assert!(
-                panel.contains(pos) && clip.contains(pos),
-                "built-in copy button at {pos:?} outside panel {panel:?} / clip {clip:?} at {size:?}"
-            );
+            assert_compact_button_inside(pos, clip, panel, "built-in copy button");
         }
     }
 }
