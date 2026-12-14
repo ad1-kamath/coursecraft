@@ -20342,6 +20342,19 @@ fn m92b_t2_engine_deletes_and_duplicates_move_to_start_triggers() {
         .expect("object id")
         .to_owned();
 
+    let btn_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "button", "label": "Reset" },
+            "frame": { "x": 20.0, "y": 20.0, "w": 100.0, "h": 40.0 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("button id")
+        .to_owned();
+
     let path_id = ok(
         &mut s,
         "object.add_motion_path",
@@ -20355,13 +20368,15 @@ fn m92b_t2_engine_deletes_and_duplicates_move_to_start_triggers() {
         .expect("path id")
         .to_owned();
 
+    // Event targets `btn_id` (not `obj_id`) so `object.delete` on `obj_id`
+    // can only remove this trigger via `GoneRefs::action` matching `MoveToStart`.
     ok(
         &mut s,
         "trigger.add",
         json!({
             "slide": "slide1",
             "trigger": {
-                "when": { "event": "hover_end", "object": obj_id },
+                "when": { "event": "click", "object": btn_id },
                 "action": {
                     "action": "move_to_start",
                     "object": obj_id,
@@ -20380,35 +20395,63 @@ fn m92b_t2_engine_deletes_and_duplicates_move_to_start_triggers() {
     );
     assert_eq!(s.course.slide("slide1").unwrap().triggers.len(), 1);
 
-    // Duplicating the slide remaps MoveToStart.object to the copied object's id.
+    // Duplicating the slide remaps MoveToStart.object to the copied shape's id.
     let dup_id = ok(&mut s, "slide.duplicate", json!({ "slide": "slide1" }))["id"]
         .as_str()
         .expect("dup slide id")
         .to_owned();
     let dup_slide = s.course.slide(&dup_id).expect("duplicated slide");
-    assert_eq!(dup_slide.objects.len(), 1);
-    let dup_obj_id = &dup_slide.objects[0].id;
+    assert_eq!(dup_slide.objects.len(), 2);
+    let dup_obj_id = &dup_slide
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Shape { .. }))
+        .expect("duplicated shape")
+        .id;
+    let dup_btn_id = &dup_slide
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Button { .. }))
+        .expect("duplicated button")
+        .id;
     assert_ne!(dup_obj_id, &obj_id);
+    assert_ne!(dup_btn_id, &btn_id);
+    assert_ne!(dup_obj_id, dup_btn_id);
+    assert!(matches!(
+        &dup_slide.triggers[0].when,
+        coursecraft_course::Event::Click { object } if object == dup_btn_id
+    ));
     assert!(matches!(
         &dup_slide.triggers[0].action,
-        coursecraft_course::Action::MoveToStart { object, duration_ms: 400, .. }
-            if object == dup_obj_id
+        coursecraft_course::Action::MoveToStart {
+            object,
+            duration_ms: 400,
+            easing: coursecraft_course::Easing::EaseOut,
+        } if object == dup_obj_id
     ));
 
-    // Deleting the object removes its MoveToStart trigger in one undo step; undo restores both.
+    // Deleting `obj_id` removes its MoveToStart trigger in one undo step while keeping `btn_id`.
     ok(
         &mut s,
         "object.delete",
         json!({ "slide": "slide1", "object": obj_id }),
     );
     let slide1 = s.course.slide("slide1").unwrap();
-    assert!(slide1.objects.is_empty());
+    assert_eq!(slide1.objects.len(), 1);
+    assert_eq!(slide1.objects[0].id, btn_id);
     assert!(slide1.triggers.is_empty());
 
+    // Undo restores both `obj_id` and the MoveToStart trigger in one step.
     s.undo().unwrap();
     let slide1 = s.course.slide("slide1").unwrap();
-    assert_eq!(slide1.objects.len(), 1);
+    assert_eq!(slide1.objects.len(), 2);
+    assert!(slide1.objects.iter().any(|o| o.id == obj_id));
+    assert!(slide1.objects.iter().any(|o| o.id == btn_id));
     assert_eq!(slide1.triggers.len(), 1);
+    assert!(matches!(
+        &slide1.triggers[0].when,
+        coursecraft_course::Event::Click { object } if object == &btn_id
+    ));
     assert!(matches!(
         &slide1.triggers[0].action,
         coursecraft_course::Action::MoveToStart { object, .. } if object == &obj_id
