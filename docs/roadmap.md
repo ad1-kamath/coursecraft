@@ -905,7 +905,7 @@ Plan: `docs/testing/m91-plan.md`; report: `docs/testing/m91-report.md` (task rep
 
 Plan: `docs/testing/m92-plan.md`; report: `docs/testing/m92-report.md` (task reports `m92-t1-report.md`–`m92-t4-report.md`). Owner decision (2026-12-14): build the six controls M91 left disabled, then release M91 + M92 together as 0.13.0. Built by the Neon kit on branch `m92` (10 steps, all gates and perf green; pending owner verification, clean web player rebuild on `main`, and release). Four tasks: the ribbon Volume split buttons for video and audio; per-picture compression at publish; table style options (total row, first column, last column, banded columns) with contrast check and PowerPoint import; and per-video player controls (play/pause, seek, time, mute; none, on hover or always) in preview, desktop and web players.
 
-M92b (bug fix shipped with M92, plan `docs/testing/m92b-plan.md`): motion paths no longer drift when started again (default: start from the path's original spot and stay at the end; "Start over" option; legacy "continue" kept but hidden) and a new "Move back to start" trigger action. Reported by yudark.
+M92b ✅ (done, pending release — bug fix shipped with M92; plan `docs/testing/m92b-plan.md`, report `docs/testing/m92b-report.md`): built by the Neon kit on branch `m92b` (5 steps, all gates, web player build and perf green; pending owner verification and release). Motion paths no longer drift when started again (default: start from the path's original spot and stay at the end; "Start over" option; legacy "continue" kept but hidden) and a new "Move back to start" trigger action. Reported by yudark.
 
 ## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
 
