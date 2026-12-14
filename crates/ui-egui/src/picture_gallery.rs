@@ -307,6 +307,55 @@ fn designer_name(kind: FrameKind) -> String {
     .to_string()
 }
 
+/// Picture frame picker row for the Shape Style panel.
+pub(crate) fn frame_picker_row(
+    ui: &mut Ui,
+    slide_id: &str,
+    obj_id: &str,
+    frame: Option<&PictureFrame>,
+    state_ctx_ref: Option<&crate::properties::StateEditCtx<'_>>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let current = frame.map(|f| f.kind);
+    let label = current.map_or_else(|| tl!("None").to_string(), designer_name);
+    ui.add_enabled_ui(state_ctx_ref.is_none(), |ui| {
+        crate::properties::inspector_row(ui, "Frame", |ui| {
+            let rem_w = ui.available_width().max(30.0);
+            crate::widgets::styled_combo(ui, "shape_style_picture_frame", rem_w)
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(current.is_none(), tl!("None"))
+                        .clicked()
+                        && current.is_some()
+                    {
+                        actions_to_run.push((
+                            "image.set_style",
+                            json!({
+                                "slide": slide_id,
+                                "object": obj_id,
+                                "frame": null,
+                            }),
+                        ));
+                    }
+                    for kind in FrameKind::ALL.iter().copied() {
+                        let selected = current == Some(kind);
+                        if ui.selectable_label(selected, designer_name(kind)).clicked() && !selected
+                        {
+                            let mut patch = cleared();
+                            patch["slide"] = json!(slide_id);
+                            patch["object"] = json!(obj_id);
+                            patch["frame"] = json!({ "kind": kind });
+                            actions_to_run.push(("image.set_style", patch));
+                        }
+                    }
+                });
+        });
+    })
+    .response
+    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+}
+
 /// The frame as the patch's `frame` value, with one part changed.
 fn frame_patch(t: &Target, change: impl FnOnce(&mut PictureFrame)) -> Option<Json> {
     let mut frame = t.frame.clone()?;

@@ -1,6 +1,6 @@
 # Settings panels: what the ↘ launcher opens
 
-> Part of [the ribbon plan](README.md). **Status:** steps 1 and 5 (Animation, Transition) built; steps 2 (Text), 3 (Size and Position, Shape Style), 4 (bottom tabs) and 6 (Grid and Guides) partly built.
+> Part of [the ribbon plan](README.md). **Status:** steps 1, 3, 4, 5, 6, 7 and 8 built; step 2 (Text) partly built (caps, underline styles, tab stops and columns pending in T4).
 > **Written:** 2026-11-23. Status marks as in README. Long-term plan: it starts in M38 and grows with every milestone after it.
 
 The ↘ in a group's caption opens a **dock panel** rather than a modal dialog: the author can keep
@@ -43,7 +43,9 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 | Home › Font | Text panel at Font ✅ |
 | Home › Paragraph | Text panel at Paragraph ✅ |
 | Home › Drawing | Shape Style panel at Fill ✅ |
+| Insert › Interactive Objects | Triggers panel ✅ (`Variables` button in header & group) |
 | Slides › Slide | Slide Properties panel at Slide options ✅ |
+| Slides › Questions | Question panel ✅ |
 | Design › Setup | Course and Player panel at General ✅ |
 | Design › Themes | Theme panel at Colours ✅ |
 | Design › Theme Options | Theme panel at Colours ✅ |
@@ -51,7 +53,7 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 | Animations › Size and Position | Size and Position panel at Size ✅ (the button too) |
 | Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animation panel ✅ |
 | Transitions › Timing | Transition panel ✅ |
-| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Picture Adjust, Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); Picture Adjust ↘, Video Options ↘ and Audio Options ↘ open the Media panel ✅, Background ↘ opens the Slide Properties panel at Background ✅, most others open the matching panel or the Format inspector (`PanelAt`) |
+| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Picture Adjust, Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); Shape Styles ↘, Button Styles ↘ and Picture Styles ↘ open Shape Style at Fill ✅, Picture Adjust ↘, Video Options ↘ and Audio Options ↘ open the Media panel ✅, Background ↘ opens the Slide Properties panel at Background ✅, Size and Position ↘ (×3) opens Size and Position ✅, Question settings ↘ opens Question ✅ |
 
 Every other group has no ↘.
 
@@ -72,7 +74,7 @@ panel holds that nothing holds today.
 | Panel | Opened by ↘ in | Today | Adds | Milestone |
 |---|---|---|---|---|
 | **Text** (sections Font, Paragraph, Text Box) | Home › Font, Home › Paragraph, Drawing Tools text groups | Format › Text | character spacing, caps, super/subscript, highlight, underline style; indents, spacing before and after, exact line spacing, tab stops; autofit, margins, columns, direction, vertical alignment | M39 (caps, underline styles, tab stops, columns: later) |
-| **Shape Style** (Fill, Outline, Effects) | Home › Drawing, Shape Styles, Button Styles, Picture Styles | Format › Shape, Effects | gradient stop editor, dash, caps and joins, every shadow, glow, reflection, soft edge and bevel parameter, save as style | M39, M40 |
+| **Shape Style** ✅ (Fill, Outline, Effects) | Home › Drawing, Shape Styles, Button Styles, Picture Styles | Format › Shape, Button Fill/Border, Picture Styles/Border, Effects | solid/gradient/picture fill for shapes and buttons, picture frame & shape & adjustments, outline/border, shadow, glow, reflection, soft edge and 3D effects | M39, M40, M91 |
 | **Size and Position** | Size and Position (Drawing, Button, Picture tools), Animations › Size and Position | Format › Position & Size, Rotate, Frame | lock aspect ratio, scale %, reset to original size, numeric crop, anchor point, zoom picture | M39, M40 |
 | **Media** ✅ (Picture, Video, Audio) | Picture Tools › Adjust, Video Options, Audio Options | Format › Image, Frame; Timeline › media timing | Picture (scale %, reset to original size, numeric crop, replace/crop, compression note), Video (volume, fade in/out, trim, autoplay, new window, captions, compression, controls note), Audio (volume, fade in/out, loop, autoplay, trim, captions, compression) | M40, M91 |
 | **Table** ✅ (Style, Layout, Borders) | Table Tools groups, Format › Table ↘ | Format › Rows, Columns, Cell, Borders | cell margins, merge and split (Merge right/down, Split cell), banded rows, table style presets & colour, border presets, pen colour & width; Total row, First column, Last column, and Banded columns stay disabled (not supported by the table model yet) | M40, M91 |
@@ -81,10 +83,10 @@ panel holds that nothing holds today.
 | **Slide Properties** ✅ (Background, Slide options, Player overrides) | Design › Background ↘, Slides › Slide ↘, Slide inspector ↘ | `properties/slide.rs` | solid background, Use theme, Hide background graphics, slide title, master/layout, duration, revisit, hide from navigation, mouse cursor, notes, Next unlocks, player chrome overrides, swipe overrides | M41, M91 |
 | **Theme** ✅ (Colours, Fonts) | Design › Themes ↘, Design › Theme Options ↘, status bar pill, Course inspector Theme… | `theme_dialog.rs` | accent, slide background, text colour, player chrome presets & bar colours, palette colours, body font picker, Theme fonts…, Reset to defaults | M39, M41, M91 |
 | **Course and Player** ✅ (General, Player, Text labels, Quiz & tracking) | Design › Setup ↘, Course inspector Course settings… | `course_settings.rs` | course title/ID/language, slide size, cover, background audio, output quality, layout & player features, menu access, seekbar, Next unlocks, captions, resources, text labels, quiz & tracking | M41, M91 |
-| **Triggers** | Insert › Interactive | Timeline › Triggers tab | the trigger form as a panel (Action, target, When, Object, Conditions) | M41 |
-| **States** | Drawing Tools › States | Timeline › States tab | — (moves out) | M41 |
-| **Variables** | Triggers › Variables | Timeline › Variables tab | — (moves out) | M41 |
-| **Question** | Slides › Questions, Question Tools | Timeline › Question tab, Format › Question | feedback, scoring and attempts in one place | M41 |
+| **Triggers** ✅ | Insert › Interactive Objects ↘ | Timeline › Triggers tab | workspace panel with ↘ launcher and Variables jump button | M41, M91 |
+| **States** ✅ | Edit-State Mode (`panels::wanted`) | Timeline › States tab | reveals automatically on entering Edit-State Mode | M41, M91 |
+| **Variables** ✅ | Insert › Interactive Objects › Variables, Triggers header | Timeline › Variables tab | workspace panel reachable from ribbon and Triggers header | M41, M91 |
+| **Question** ✅ | Slides › Questions ↘, Question Tools | Timeline › Question tab, Format › Question | workspace panel with ↘ launchers | M41, M91 |
 | **Accessibility** ✅ | context menu Accessibility…, Format › Accessibility ↘ | `alt_text.rs` window, `focus_order.rs` window, Format › Accessibility | alt text and accessible name, hidden from screen readers, focus and tab order, WCAG AA contrast check | M39 |
 | **Grid and Guides** ✅ | View › Show | View toggles | grid spacing (`view.set` `{grid_spacing}`, saved with the course), show and snap for grid and guides, the guide list (move by number, remove, add at the slide's centre), show rulers; ruler units drawn disabled | M38 |
 | **AI** ✅ | AI › Agents › AI Panel | `ai_panel.rs` | read-only chat with the connected AI source (session-capped history, slide/selection context toggle, Copy and Insert as Text Box) | M43 |
@@ -160,8 +162,8 @@ The panels are the base for the customization testers ask for. In order:
 |---|---|---|
 | 1 ✅ | Registry (`panels.rs`: families, sections), `UiAction::PanelAt`, the tolerant layout loader (`dock::forget_unknown_panels`), View › Panels in family order, opening by itself (rule 10), floating windows with docking off, `panels_tests.rs`; every launcher moved to `PanelAt` | the infrastructure |
 | 2 🟡 | **Text** panel (Font, Paragraph, Text Box sections); Font ↘ and Paragraph ↘ switched on; space before and after a paragraph (only in this panel); Text Box holds Autofit, vertical alignment, Wrap text (including point-text conversion), direction and insets. Shadow and highlight (M39). Still disabled: caps, underline styles, tab stops, columns. Still to do: the Format inspector's text rows in quick mode, a ↘ on its Text header | Font and Paragraph dialogs (M39) |
-| 3 🟡 | **Size and Position** (✅ `size_panel.rs`: Size with aspect lock, Rotate with flips, Position from the top left or the centre, lock; one object for size and place, every selected object for rotation, flips and lock) and **Shape Style** (✅ Fill, Outline, Effects through the inspector's `shape_fill_rows`, `shape_outline_rows` and effect rows, state edits included); Drawing ↘ and Animations › Size and Position switched on. Scale % and Reset to original size for pictures (M39). Still to do: the contextual launchers (with the contextual tabs), button and picture fills | Size and Position dialog, Format Shape (M39) |
-| 4 🟡 | **Triggers**, **States**, **Variables**, **Question** as dock panels of their own (✅: tabbed with Timeline by default; a saved layout gains them beside Timeline; `ui.bottom_tab` brings its panel forward; in Master View Triggers and States edit the master's own, Question says why it is empty, and Variables lists course and built-in variables). **Slide Layers** (✅, right of the Timeline's group) and **Notes** (✅, a tab of that group; the Slide inspector leaves the notes to it while it is open) out of the Timeline panel; a saved layout gains both. Still to do: Triggers, Variables and Question as settings panels with ↘ launchers | shell step 6 (M41) |
+| 3 ✅ | **Size and Position** (✅ `size_panel.rs`: Size with aspect lock, Rotate with flips, Position from the top left or the centre, lock; one object for size and place, every selected object for rotation, flips and lock; canvas context menu `Size and Position…`) and **Shape Style** (✅ Fill, Outline, Effects for shapes, buttons with picture fills, and pictures with frame, picture shape, adjustments, border and effects, state edits included; picture-fill picking wired); Drawing ↘, Animations › Size and Position, Shape Styles ↘, Button Styles ↘ (with Button Fill & Border) and Picture Styles ↘ switched on. Scale % and Reset to original size for pictures (M39, M91) | Size and Position dialog, Format Shape (M39, M91) |
+| 4 ✅ | **Triggers**, **States**, **Variables**, **Question** as dock panels of their own (✅: tabbed with Timeline by default; a saved layout gains them beside Timeline; `ui.bottom_tab` brings its panel forward; in Master View Triggers and States edit the master's own, Question says why it is empty, and Variables lists course and built-in variables). Insert › Interactive Objects ↘ opens Triggers, Insert › Interactive Objects › Variables and Triggers header open Variables, Slides › Questions ↘ opens Question, and Edit-State Mode reveals States (`panels::wanted`). **Slide Layers** (✅, right of the Timeline's group) and **Notes** (✅, a tab of that group; the Slide inspector leaves the notes to it while it is open) out of the Timeline panel; a saved layout gains both | shell step 6 (M41, M91) |
 | 5 ✅ | **Animation** and **Transition** (`Panel::Animation`, `Panel::Transition`; ↘ on Animations › Entrance, Exit, Emphasis, Motion, Advanced and Transitions › Timing; not opened by the work in hand: no narrow trigger exists, the launchers open them) | M42 |
 | 6 ✅ | **Grid and Guides** (✅, `grid_panel.rs`, View › Show ↘), **Slide Properties** (✅, `properties/slide.rs`), **Theme** (✅, `theme_dialog.rs`), **Course and Player** (✅, `course_settings.rs`) | M41, M91 |
 | 7 ✅ | **Media** (✅, `media_panel.rs`), **Table** (✅, `table_panel.rs`), **Accessibility** (✅, `a11y_panel.rs`) | M40 |

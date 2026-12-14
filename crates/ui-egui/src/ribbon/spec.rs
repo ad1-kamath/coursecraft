@@ -1714,7 +1714,7 @@ const INSERT: &[Group] = &[
     Group {
         id: "insert.interactive",
         label: "Interactive Objects",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Triggers, None))),
         items: &[
             helped(
                 item(
@@ -1813,6 +1813,16 @@ const INSERT: &[Group] = &[
                 ),
                 "Tabs, accordions, flip cards and more, built from layers and triggers.",
             ),
+            helped(
+                item(
+                    "insert.variables",
+                    "Variables",
+                    Icon::BracketsCurly,
+                    Small,
+                    Ui(UiAction::PanelAt(crate::dock::Panel::Variables, None)),
+                ),
+                "View and edit course and built-in variables.",
+            ),
         ],
     },
     PUBLISH,
@@ -1908,7 +1918,7 @@ const SLIDES: &[Group] = &[
     Group {
         id: "slides.questions",
         label: "Questions",
-        launcher: None,
+        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Question, None))),
         items: &[
             helped(
                 split(
@@ -3006,9 +3016,10 @@ const BUTTON_FORMAT: &[Group] = &[
     Group {
         id: "button_styles",
         label: "Button Styles",
-        // A button's label and fill live in the Format inspector: Shape Style only styles
-        // shapes (`N94`).
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::ShapeStyle,
+            Some(crate::panels::Section::Fill),
+        ))),
         items: &[
             item(
                 "button_fmt.styles",
@@ -3022,14 +3033,20 @@ const BUTTON_FORMAT: &[Group] = &[
                 "Button Fill",
                 Icon::PaintBrush,
                 Small,
-                Ui(UiAction::FormatInspector),
+                Ui(UiAction::PanelAt(
+                    crate::dock::Panel::ShapeStyle,
+                    Some(crate::panels::Section::Fill),
+                )),
             ),
             split(
                 "button_fmt.border",
                 "Button Border",
                 Icon::Square,
                 SmallSplit,
-                Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                Ui(UiAction::PanelAt(
+                    crate::dock::Panel::ShapeStyle,
+                    Some(crate::panels::Section::Outline),
+                )),
                 Menu::Ui(UiMenu::ButtonBorder),
             ),
             split(
@@ -3429,7 +3446,10 @@ const PICTURE_FORMAT: &[Group] = &[
     Group {
         id: "picture_styles",
         label: "Picture Styles",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::ShapeStyle,
+            Some(crate::panels::Section::Fill),
+        ))),
         items: &[
             helped(
                 split(

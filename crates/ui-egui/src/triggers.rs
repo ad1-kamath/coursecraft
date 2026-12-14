@@ -1973,6 +1973,7 @@ pub fn show_triggers_tab(
     let selected_layer = editor.selection.layer.clone();
     let mut paste_clicked = false;
     let mut copy_clicked = false;
+    let mut open_variables = false;
     {
         let crate::Editor {
             session,
@@ -2026,41 +2027,38 @@ pub fn show_triggers_tab(
             };
             ui.label(coursecraft_render::caption(header).color(p.text_secondary));
             let can_paste = !editor_ui.copied_triggers.is_empty();
-            if !triggers.is_empty() || can_paste {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !triggers.is_empty()
-                        && crate::quiet_button(
-                            ui,
-                            tl!("+ Add trigger"),
-                            crate::QuietTone::Accent,
-                            true,
-                        )
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !triggers.is_empty()
+                    && crate::quiet_button(ui, tl!("+ Add trigger"), crate::QuietTone::Accent, true)
                         .clicked()
-                    {
-                        let default_target =
-                            default_trigger_target(selection, &session.course, slide);
-                        editor_ui.trigger_form = Some(
-                            TriggerFormState::new_for_owner(
-                                slide,
-                                selected_layer.as_deref(),
-                                &session.course,
-                            )
-                            .with_selected_object(slide, default_target.as_deref()),
-                        );
-                    }
-                    if can_paste
-                        && crate::quiet_button(
-                            ui,
-                            tl!("Paste triggers"),
-                            crate::QuietTone::Accent,
-                            true,
+                {
+                    let default_target = default_trigger_target(selection, &session.course, slide);
+                    editor_ui.trigger_form = Some(
+                        TriggerFormState::new_for_owner(
+                            slide,
+                            selected_layer.as_deref(),
+                            &session.course,
                         )
-                        .clicked()
-                    {
-                        paste_clicked = true;
-                    }
-                });
-            }
+                        .with_selected_object(slide, default_target.as_deref()),
+                    );
+                }
+                if can_paste
+                    && crate::quiet_button(
+                        ui,
+                        tl!("Paste triggers"),
+                        crate::QuietTone::Accent,
+                        true,
+                    )
+                    .clicked()
+                {
+                    paste_clicked = true;
+                }
+                if crate::quiet_button(ui, tl!("Variables"), crate::QuietTone::Secondary, true)
+                    .clicked()
+                {
+                    open_variables = true;
+                }
+            });
         });
 
         ui.separator();
@@ -2694,6 +2692,9 @@ pub fn show_triggers_tab(
     }
     if copy_clicked {
         editor.set_status(tl!("Copied"));
+    }
+    if open_variables {
+        crate::panels::open_at(editor, crate::dock::Panel::Variables, None);
     }
 }
 

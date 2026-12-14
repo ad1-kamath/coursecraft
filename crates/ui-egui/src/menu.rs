@@ -1769,6 +1769,22 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.close();
     }
     render_media_object_menu_items(editor, ui);
+    if menu_button(
+        ui,
+        tl!("Size and Position…"),
+        None,
+        has_selection,
+        Some(tl!("Select an object first")),
+    )
+    .clicked()
+    {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::SizePosition,
+            Some(crate::panels::Section::Size),
+        );
+        ui.close();
+    }
     if menu_button(ui, tl!("Accessibility…"), None, true, None).clicked() {
         crate::panels::open_at(
             editor,

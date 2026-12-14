@@ -229,10 +229,34 @@ pub(super) fn show_image_properties(
         actions,
     );
 
+    image_shape_row(
+        ui,
+        target.slide_id,
+        target.obj_id,
+        target.kind,
+        target.base_shape,
+        state_ctx,
+        actions,
+        action_to_run,
+    );
+}
+
+/// Picture shape selector row, shared by the Format inspector and the Shape Style panel.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn image_shape_row(
+    ui: &mut Ui,
+    slide_id: &str,
+    obj_id: &str,
+    kind: &ObjectKind,
+    base_shape: Option<ShapeKind>,
+    state_ctx: Option<&StateEditCtx<'_>>,
+    actions: &mut Vec<(&'static str, Json)>,
+    action_to_run: &mut Option<(&'static str, Json)>,
+) {
     let eff_shape = match state_ctx {
         Some(ctx) if ctx.state.clear_image_shape => None,
         Some(ctx) if ctx.state.image_shape.is_some() => ctx.state.image_shape,
-        _ => target.base_shape,
+        _ => base_shape,
     };
     let shape_overridden =
         state_ctx.is_some_and(|ctx| ctx.state.image_shape.is_some() || ctx.state.clear_image_shape);
@@ -266,8 +290,8 @@ pub(super) fn show_image_properties(
                         if ui.selectable_label(selected, label).clicked() && !selected {
                             if let Some(ctx) = state_ctx {
                                 let patch = match choice {
-                                    Some(kind) => serde_json::json!({ "image_shape": kind }),
-                                    None if target.base_shape.is_some() => {
+                                    Some(shape_kind) => serde_json::json!({ "image_shape": shape_kind }),
+                                    None if base_shape.is_some() => {
                                         serde_json::json!({ "clear_image_shape": true })
                                     }
                                     None => {
@@ -276,7 +300,7 @@ pub(super) fn show_image_properties(
                                 };
                                 shape_state_action = Some(patch_state_action(ctx, patch));
                             } else {
-                                let kind = patch_object_kind(target.kind, |map| match choice {
+                                let next_kind = patch_object_kind(kind, |map| match choice {
                                     Some(shape_kind) => {
                                         map.insert("shape".into(), serde_json::json!(shape_kind));
                                     }
@@ -287,9 +311,9 @@ pub(super) fn show_image_properties(
                                 *action_to_run = Some((
                                     "object.update",
                                     serde_json::json!({
-                                        "slide": target.slide_id,
-                                        "object": target.obj_id,
-                                        "kind": kind,
+                                        "slide": slide_id,
+                                        "object": obj_id,
+                                        "kind": next_kind,
                                     }),
                                 ));
                             }

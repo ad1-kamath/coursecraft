@@ -4066,7 +4066,70 @@ pub fn show_shape_style_panel(editor: &mut Editor, ui: &mut Ui) {
                     shape_style_sections(editor, ui, &mut actions_to_run)
                 });
         });
+    super::media::handle_image_actions(
+        editor,
+        false,
+        false,
+        false,
+        false,
+        None,
+        &mut actions_to_run,
+    );
     finish(editor, actions_to_run);
+}
+
+fn shape_style_extra_effects(
+    ui: &mut Ui,
+    slide_id: &str,
+    obj_id: &str,
+    obj: &coursecraft_course::Object,
+    state_ctx_ref: Option<&StateEditCtx<'_>>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    if state_ctx_ref.is_some() {
+        return;
+    }
+    let (reflection, soft_edge, effect_3d, cmd) = match &obj.kind {
+        ObjectKind::Shape {
+            reflection,
+            soft_edge,
+            effect_3d,
+            ..
+        }
+        | ObjectKind::Button {
+            reflection,
+            soft_edge,
+            effect_3d,
+            ..
+        } => (
+            reflection.as_ref(),
+            *soft_edge,
+            effect_3d.as_ref(),
+            "object.set_effects",
+        ),
+        ObjectKind::Image {
+            reflection,
+            soft_edge,
+            effect_3d,
+            ..
+        } => (
+            reflection.as_ref(),
+            *soft_edge,
+            effect_3d.as_ref(),
+            "image.set_style",
+        ),
+        _ => return,
+    };
+    crate::picture_style::effect_rows(
+        ui,
+        slide_id,
+        obj_id,
+        reflection,
+        soft_edge,
+        cmd,
+        actions_to_run,
+    );
+    crate::effect_3d_ui::rows(ui, slide_id, obj_id, effect_3d, cmd, actions_to_run);
 }
 
 fn shape_style_sections(
@@ -4148,11 +4211,96 @@ fn shape_style_sections(
                 &mut action_to_run,
             );
         }
+        ObjectKind::Button {
+            fill,
+            fill_style,
+            outline,
+            ..
+        } => {
+            section_header(focus, ui, Section::Fill);
+            super::button_fill_rows(
+                ui,
+                props,
+                slide,
+                obj,
+                fill,
+                fill_style,
+                state_ctx_ref,
+                &lists.media_names,
+                actions_to_run,
+                &mut action_to_run,
+            );
+            inspector_separator(ui);
+            section_header(focus, ui, Section::Outline);
+            shape_outline_rows(
+                ui,
+                props,
+                slide,
+                obj,
+                None,
+                fill,
+                outline,
+                state_ctx_ref,
+                actions_to_run,
+                &mut action_to_run,
+            );
+        }
+        ObjectKind::Image {
+            shape,
+            outline,
+            adjust,
+            frame,
+            ..
+        } => {
+            section_header(focus, ui, Section::Fill);
+            crate::picture_gallery::frame_picker_row(
+                ui,
+                &slide.id,
+                &obj.id,
+                frame.as_ref(),
+                state_ctx_ref,
+                actions_to_run,
+            );
+            super::media::image_shape_row(
+                ui,
+                &slide.id,
+                &obj.id,
+                &obj.kind,
+                *shape,
+                state_ctx_ref,
+                actions_to_run,
+                &mut action_to_run,
+            );
+            if state_ctx_ref.is_none() {
+                crate::picture_style::adjust_rows(
+                    ui,
+                    &slide.id,
+                    &obj.id,
+                    adjust.as_ref(),
+                    actions_to_run,
+                );
+            }
+            inspector_separator(ui);
+            section_header(focus, ui, Section::Outline);
+            let transparent = Color("#00000000".into());
+            shape_outline_rows(
+                ui,
+                props,
+                slide,
+                obj,
+                None,
+                &transparent,
+                outline,
+                state_ctx_ref,
+                actions_to_run,
+                &mut action_to_run,
+            );
+        }
         _ => {
             section_header(focus, ui, Section::Fill);
             ui.label(
                 RichText::new(tl!(
-                    "Fill and outline are for shapes; the Format panel styles this object."
+                    "Fill and outline are for shapes, buttons and pictures; the Format panel styles this object."
                 ))
                 .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
@@ -4170,6 +4318,7 @@ fn shape_style_sections(
         effects_hidden_reason(obj, state_ctx_ref),
         actions_to_run,
     );
+    shape_style_extra_effects(ui, &slide.id, &obj.id, obj, state_ctx_ref, actions_to_run);
     if let Some(action) = action_to_run {
         actions_to_run.push(action);
     }

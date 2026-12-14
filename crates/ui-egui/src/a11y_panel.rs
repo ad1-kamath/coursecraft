@@ -813,6 +813,8 @@ mod tests {
         }
         assert!(!panels::is_shown(&h.editor, Panel::Accessibility));
 
+        crate::dock::reveal(&mut h.editor, Panel::Timeline);
+        h.idle_frame();
         let timeline_rect = h
             .editor
             .ui

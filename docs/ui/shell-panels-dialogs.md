@@ -116,7 +116,7 @@ the text's formatting.
 | Replace Picture ▸ / Export Picture ▸ | `object.update` / `ui:media.export` | ✅ |
 | Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
 | Rename "<name>" | `ui:rename` | ✅ |
-| Size and Position… | `UiAction::PanelAt(SizePosition)` | ✅ (a settings panel, [panels.md](panels.md) step 3) |
+| Size and Position… | `UiAction::PanelAt(SizePosition, Size)` | ✅ (`size_panel.rs`, `show_object_row_menu`) |
 | Accessibility… | `UiAction::PanelAt(Accessibility, A11yObject)` | ✅ (`a11y_panel.rs`) |
 | Edit States… | `ui:states` | ✅ (M29) |
 | Format Shape / Picture… | `ui:inspector.format` | ✅ |

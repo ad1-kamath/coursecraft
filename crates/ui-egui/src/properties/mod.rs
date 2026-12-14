@@ -1056,11 +1056,19 @@ impl PropertiesState {
                 ObjectKind::Hotspot { label, .. } => {
                     self.hotspot_label = label.clone();
                 }
-                ObjectKind::Image { src, alt, .. } => {
+                ObjectKind::Image {
+                    src, alt, outline, ..
+                } => {
                     self.image_src = edit_state
                         .and_then(|s| s.src.clone())
                         .unwrap_or_else(|| src.clone());
                     self.image_alt = alt.clone();
+                    let eff_outline = match edit_state {
+                        Some(s) if s.clear_outline => None,
+                        Some(s) if s.outline.is_some() => s.outline.as_ref(),
+                        _ => outline.as_ref(),
+                    };
+                    self.sync_outline_fields(eff_outline);
                 }
                 ObjectKind::Audio {
                     src,
@@ -5447,9 +5455,6 @@ fn show_object_properties(
             let state_label =
                 state_ctx_ref.and_then(|ctx| crate::states::state_plain_text(ctx.state));
             let eff_label = state_label.as_deref().unwrap_or(label.as_str());
-            let eff_fill = state_ctx_ref
-                .and_then(|ctx| ctx.state.fill.as_ref())
-                .unwrap_or(fill);
             let fill_style_json = serde_json::to_value(fill_style).unwrap_or(Json::Null);
             let label_overridden = state_label.is_some();
             inspector_row_state(
@@ -5491,141 +5496,18 @@ fn show_object_properties(
                 },
             );
 
-            // As for shapes (BH-A14): a `fill_style` counts as a fill even when the
-            // solid fallback colour is transparent.
-            let has_fill = eff_fill.0 != "#00000000" || props.fill_style.is_some();
-            let fill_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
-            inspector_row_state(
+            button_fill_rows(
                 ui,
-                "Fill",
+                props,
+                slide,
+                obj,
+                fill,
+                fill_style,
                 state_ctx_ref,
-                fill_overridden,
-                "Fill",
-                serde_json::json!({ "fill": null }),
+                &lists.media_names,
                 actions_to_run,
-                |ui| {
-                    let mut checked = has_fill;
-                    if ui.checkbox(&mut checked, "").changed() {
-                        let state_name = state_ctx_ref.map(|ctx| ctx.state_name);
-                        if !checked {
-                            let current_fill_style = if state_ctx_ref.is_some() {
-                                props.fill_style.clone()
-                            } else {
-                                fill_style.clone()
-                            };
-                            props.remember_fill(
-                                &slide.id,
-                                &obj.id,
-                                state_name,
-                                &eff_fill.0,
-                                current_fill_style,
-                            );
-                            props.button_fill = "#00000000".to_owned();
-                            props.fill_style = None;
-                            if let Some(ctx) = state_ctx_ref {
-                                action_to_run = Some(patch_state_action(
-                                    ctx,
-                                    serde_json::json!({
-                                        "fill": "#00000000",
-                                        "fill_style": null,
-                                        "clear_fill_style": false,
-                                    }),
-                                ));
-                            } else {
-                                let mut kind = base_kind.clone();
-                                kind["label"] = serde_json::json!(props.button_label);
-                                kind["fill"] = serde_json::json!("#00000000");
-                                kind["fill_style"] = Json::Null;
-                                action_to_run = Some((
-                                    "object.update",
-                                    serde_json::json!({
-                                        "slide": slide.id,
-                                        "object": obj.id,
-                                        "kind": kind,
-                                    }),
-                                ));
-                            }
-                        } else {
-                            let (next_color, next_style) = props.restore_fill(
-                                &slide.id,
-                                &obj.id,
-                                state_name,
-                                &props.button_fill,
-                                "#2F6FEB",
-                            );
-                            props.button_fill = next_color.clone();
-                            props.fill_style = next_style.clone();
-                            if let Some(ctx) = state_ctx_ref {
-                                action_to_run = Some(patch_state_action(
-                                    ctx,
-                                    serde_json::json!({
-                                        "fill": next_color,
-                                        "fill_style": crate::properties::fill_style_json(&next_style),
-                                        "clear_fill_style": false,
-                                    }),
-                                ));
-                            } else {
-                                let mut kind = base_kind.clone();
-                                kind["label"] = serde_json::json!(props.button_label);
-                                kind["fill"] = serde_json::json!(next_color);
-                                kind["fill_style"] =
-                                    crate::properties::fill_style_json(&next_style);
-                                action_to_run = Some((
-                                    "object.update",
-                                    serde_json::json!({
-                                        "slide": slide.id,
-                                        "object": obj.id,
-                                        "kind": kind,
-                                    }),
-                                ));
-                            }
-                        }
-                    }
-                    if has_fill {
-                        let (cr, valid_color) =
-                            show_color_field(ui, "", &mut props.button_fill, "prop_btn_fill");
-                        props.color_rect = Some(cr.rect);
-                        if is_committed(&cr, ui)
-                            && valid_color
-                            && props.button_fill.trim() != eff_fill.0
-                        {
-                            if let Some(ctx) = state_ctx_ref {
-                                action_to_run = Some(patch_state_action(
-                                    ctx,
-                                    serde_json::json!({ "fill": props.button_fill.trim() }),
-                                ));
-                            } else {
-                                let mut kind = base_kind.clone();
-                                kind["label"] = serde_json::json!(props.button_label);
-                                kind["fill"] = serde_json::json!(props.button_fill.trim());
-                                kind["fill_style"] = fill_style_json.clone();
-                                action_to_run = Some((
-                                    "object.update",
-                                    serde_json::json!({
-                                        "slide": slide.id,
-                                        "object": obj.id,
-                                        "kind": kind,
-                                    }),
-                                ));
-                            }
-                        }
-                    }
-                },
+                &mut action_to_run,
             );
-
-            if has_fill {
-                show_fill_style_editor(
-                    ui,
-                    props,
-                    &eff_fill.0,
-                    &slide.id,
-                    &obj.id,
-                    &lists.media_names,
-                    state_ctx_ref,
-                    fill_style.is_some(),
-                    actions_to_run,
-                );
-            }
             // The border (the shape outline rows), per state like the fill.
             inspector_separator(ui);
             let fill_rect_kept = props.color_rect;
@@ -7527,9 +7409,159 @@ fn show_object_properties(
     }
 }
 
-/// The Shape Style settings panel: Fill, Outline and Effects of the selected
-/// object, drawn with the Format inspector's own rows (state edits included).
-/// Fill and Outline are for shapes; Effects are for any object.
+/// A button's Fill rows: the fill on or off, its colour, and the fill style
+/// (gradient, picture). Shared by the Format inspector and the Shape Style panel.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn button_fill_rows(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide: &coursecraft_course::Slide,
+    obj: &coursecraft_course::Object,
+    fill: &coursecraft_course::Color,
+    fill_style: &Option<coursecraft_course::FillStyle>,
+    state_ctx_ref: Option<&StateEditCtx<'_>>,
+    media_names: &[String],
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+    action_to_run: &mut Option<(&'static str, Json)>,
+) {
+    let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
+    let eff_fill = state_ctx_ref
+        .and_then(|ctx| ctx.state.fill.as_ref())
+        .unwrap_or(fill);
+    let fill_style_json = serde_json::to_value(fill_style).unwrap_or(Json::Null);
+    // As for shapes (BH-A14): a `fill_style` counts as a fill even when the
+    // solid fallback colour is transparent.
+    let has_fill = eff_fill.0 != "#00000000" || props.fill_style.is_some();
+    let fill_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
+    inspector_row_state(
+        ui,
+        "Fill",
+        state_ctx_ref,
+        fill_overridden,
+        "Fill",
+        serde_json::json!({ "fill": null }),
+        actions_to_run,
+        |ui| {
+            let mut checked = has_fill;
+            if ui.checkbox(&mut checked, "").changed() {
+                let state_name = state_ctx_ref.map(|ctx| ctx.state_name);
+                if !checked {
+                    let current_fill_style = if state_ctx_ref.is_some() {
+                        props.fill_style.clone()
+                    } else {
+                        fill_style.clone()
+                    };
+                    props.remember_fill(
+                        &slide.id,
+                        &obj.id,
+                        state_name,
+                        &eff_fill.0,
+                        current_fill_style,
+                    );
+                    props.button_fill = "#00000000".to_owned();
+                    props.fill_style = None;
+                    if let Some(ctx) = state_ctx_ref {
+                        *action_to_run = Some(patch_state_action(
+                            ctx,
+                            serde_json::json!({
+                                "fill": "#00000000",
+                                "fill_style": null,
+                                "clear_fill_style": false,
+                            }),
+                        ));
+                    } else {
+                        let mut kind = base_kind.clone();
+                        kind["label"] = serde_json::json!(props.button_label);
+                        kind["fill"] = serde_json::json!("#00000000");
+                        kind["fill_style"] = Json::Null;
+                        *action_to_run = Some((
+                            "object.update",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": obj.id,
+                                "kind": kind,
+                            }),
+                        ));
+                    }
+                } else {
+                    let (next_color, next_style) = props.restore_fill(
+                        &slide.id,
+                        &obj.id,
+                        state_name,
+                        &props.button_fill,
+                        "#2F6FEB",
+                    );
+                    props.button_fill = next_color.clone();
+                    props.fill_style = next_style.clone();
+                    if let Some(ctx) = state_ctx_ref {
+                        *action_to_run = Some(patch_state_action(
+                            ctx,
+                            serde_json::json!({
+                                "fill": next_color,
+                                "fill_style": crate::properties::fill_style_json(&next_style),
+                                "clear_fill_style": false,
+                            }),
+                        ));
+                    } else {
+                        let mut kind = base_kind.clone();
+                        kind["label"] = serde_json::json!(props.button_label);
+                        kind["fill"] = serde_json::json!(next_color);
+                        kind["fill_style"] = crate::properties::fill_style_json(&next_style);
+                        *action_to_run = Some((
+                            "object.update",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": obj.id,
+                                "kind": kind,
+                            }),
+                        ));
+                    }
+                }
+            }
+            if has_fill {
+                let (cr, valid_color) =
+                    show_color_field(ui, "", &mut props.button_fill, "prop_btn_fill");
+                props.color_rect = Some(cr.rect);
+                if is_committed(&cr, ui) && valid_color && props.button_fill.trim() != eff_fill.0 {
+                    if let Some(ctx) = state_ctx_ref {
+                        *action_to_run = Some(patch_state_action(
+                            ctx,
+                            serde_json::json!({ "fill": props.button_fill.trim() }),
+                        ));
+                    } else {
+                        let mut kind = base_kind.clone();
+                        kind["label"] = serde_json::json!(props.button_label);
+                        kind["fill"] = serde_json::json!(props.button_fill.trim());
+                        kind["fill_style"] = fill_style_json.clone();
+                        *action_to_run = Some((
+                            "object.update",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": obj.id,
+                                "kind": kind,
+                            }),
+                        ));
+                    }
+                }
+            }
+        },
+    );
+
+    if has_fill {
+        show_fill_style_editor(
+            ui,
+            props,
+            &eff_fill.0,
+            &slide.id,
+            &obj.id,
+            media_names,
+            state_ctx_ref,
+            fill_style.is_some(),
+            actions_to_run,
+        );
+    }
+}
+
 pub(crate) fn is_committed(r: &Response, ui: &Ui) -> bool {
     if r.lost_focus() {
         ui.input_mut(|i| {

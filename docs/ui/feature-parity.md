@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 25 | 2 | 1 | 0 |
+| Editor shell and panels | 26 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **233** | **9** | **4** | **12** |
+| **Total** | **234** | **8** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -308,7 +308,7 @@ Counted from the tables below; recount when a row changes.
 | Collapse panels | `dock.rs`, `slides.rs`, `properties/mod.rs`, `timeline.rs`: bottom panel collapses to a one-line bar with tab chips; left (Scenes) and right (Inspector) panels collapse to slim rails in both docked and fixed modes, persisted in preferences | ✅ | M90 |
 | Slide Properties in the Course Map | `course_map.rs`, `doc_tabs.rs`, `properties/slide.rs`: entering Course Map or selecting a slide focuses `InspectorTab::Slide` | ✅ | M90 |
 | **Tabbed ribbon** with contextual tabs | on by default (`ribbon/`): every main tab and the File page, replacing the menu bar, and the contextual tabs (Drawing, Button, Picture, Video, Audio, Table, Icon, Spotlight, Question Tools; `ribbon/contextual.rs`) and the theme, transition and animation galleries (`ribbon/gallery.rs`), and the Slide Master tab in Master View; the other modes' tab strips to come | 🟡 | M38 |
-| Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text, Grid and Guides, Size and Position and Shape Style; the other categories to come | 🟡 | M38–M43 |
+| Settings panels from the ↘ launchers, opening by themselves for the work in hand | `panels.rs` (`docs/ui/panels.md`): Text, Grid and Guides, Size and Position, Shape Style, Animation, Transition, Media, Table, Accessibility, Slide Properties, Theme, Course and Player, AI, plus Triggers, Variables, Question and States launchers/auto-reveal | ✅ | M38–M91 |
 | Quick access toolbar | `ribbon/mod.rs`: Save, Undo, Redo, Undo History, pinned ribbon buttons (right-click ribbon buttons to Add/Remove, right-click QAT buttons to Remove), Customize ▾ menu with Reset, persisted in prefs | ✅ | M90 |
 | Collapse ribbon | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | — |
 | View tabs for open slides | `doc_tabs.rs`: a Course Map tab, then a tab per opened slide (× closes it), under the ribbon | ✅ | — |

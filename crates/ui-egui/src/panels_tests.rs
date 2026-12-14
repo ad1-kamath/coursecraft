@@ -2114,7 +2114,7 @@ fn m91_t3_table_panel_opens_when_editing_table_cell() {
     });
     assert_eq!(
         panels::wanted(&h.editor),
-        Some((Panel::Table, Section::TableLayout))
+        Some((Panel::Table, Some(Section::TableLayout)))
     );
     frames(&mut h, 3);
     assert!(dock::is_open(&h.editor, Panel::Table));
@@ -2875,4 +2875,219 @@ fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked
         panels::is_shown(&h.editor, Panel::SlideProperties),
         "clicking undocked-ribbon Slide inspector ↘ launcher opens SlideProperties"
     );
+}
+
+#[test]
+fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
+    // 1. Docked mode: PanelAt reveals each workspace panel even after closing it.
+    let mut h = harness(true);
+    for panel in [Panel::Triggers, Panel::Variables, Panel::Question] {
+        dock::set_open(&mut h.editor, panel, false);
+        frames(&mut h, 2);
+        assert!(!dock::is_open(&h.editor, panel));
+        panels::open_at(&mut h.editor, panel, None);
+        frames(&mut h, 3);
+        assert!(dock::is_open(&h.editor, panel), "{panel:?} reopened");
+        assert!(
+            h.editor.ui.dock.rect(panel).is_some(),
+            "{panel:?} brought to front"
+        );
+    }
+
+    // 2. Undocked mode: PanelAt switches the bottom tab.
+    let mut h = harness(false);
+    for (panel, tab) in [
+        (Panel::Triggers, crate::BottomTab::Triggers),
+        (Panel::Variables, crate::BottomTab::Variables),
+        (Panel::Question, crate::BottomTab::Question),
+    ] {
+        panels::open_at(&mut h.editor, panel, None);
+        frames(&mut h, 2);
+        assert_eq!(h.editor.ui.bottom_tab, tab, "{panel:?} selects {tab:?}");
+    }
+
+    // 3. Edit-State Mode reveals Panel::States via panels::wanted.
+    let mut h = harness(true);
+    let shape_id = "m91-state-shape";
+    h.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-intro",
+            "id": shape_id,
+            "frame": { "x": 40, "y": 40, "w": 120, "h": 80 },
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" }
+        }),
+    );
+    h.editor.run(
+        "object.add_state",
+        serde_json::json!({
+            "slide": "s-intro",
+            "object": shape_id,
+            "state": { "name": "Hover" }
+        }),
+    );
+    h.editor.enter_edit_state("s-intro", shape_id, "Hover");
+    assert_eq!(panels::wanted(&h.editor), Some((Panel::States, None)));
+    frames(&mut h, 3);
+    assert!(dock::is_open(&h.editor, Panel::States));
+}
+
+#[test]
+fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
+    let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    let mut h = TestHarness::new_with_size(base_course, (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    let btn_id = "m91-style-btn";
+    let img_id = "m91-style-img";
+    let shape_id = "m91-style-shape";
+    h.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-intro",
+            "id": btn_id,
+            "frame": { "x": 40, "y": 40, "w": 140, "h": 48 },
+            "kind": { "type": "button", "label": "Click", "fill": "#2F6FEB" }
+        }),
+    );
+    h.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-intro",
+            "id": img_id,
+            "frame": { "x": 200, "y": 40, "w": 120, "h": 90 },
+            "kind": { "type": "image", "src": "missing.png", "alt": "pic" }
+        }),
+    );
+    h.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-intro",
+            "id": shape_id,
+            "frame": { "x": 40, "y": 140, "w": 120, "h": 80 },
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" }
+        }),
+    );
+
+    // 1. Button in ShapeStyle: shows Fill, Outline, Effects without the fallback notice.
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.selection.object = Some(btn_id.into());
+    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    frames(&mut h, 4);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::ShapeStyle)
+        .expect("ShapeStyle open for Button");
+    assert!(
+        h.find_text_in("only for shapes", rect).is_none(),
+        "Button must not fall back to notice"
+    );
+    assert!(h.find_text_in("Fill", rect).is_some());
+    assert!(h.find_text_in("Outline", rect).is_some());
+
+    // 2. Picture (Image) in ShapeStyle: shows Frame, Image shape, Outline, Effects.
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.selection.object = Some(img_id.into());
+    frames(&mut h, 4);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::ShapeStyle)
+        .expect("ShapeStyle open for Image");
+    assert!(
+        h.find_text_in("only for shapes", rect).is_none(),
+        "Image must not fall back to notice"
+    );
+    assert!(h.find_text_in("Frame", rect).is_some());
+    assert!(h.find_text_in("Image shape", rect).is_some());
+    assert!(h.find_text_in("Outline", rect).is_some());
+
+    // 3. Shape picture-fill request from ShapeStyle sets PendingImagePick::PictureFill.
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.selection.object = Some(shape_id.into());
+    h.editor.pending_image_pick = None;
+    h.editor.ui.properties.pick_picture_fill = true;
+    frames(&mut h, 2);
+    assert!(
+        matches!(
+            h.editor.pending_image_pick,
+            Some(crate::PendingImagePick::PictureFill { ref object, .. }) if object == shape_id
+        ),
+        "ShapeStyle panel must handle pick_picture_fill"
+    );
+}
+
+#[test]
+fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
+    let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
+        h.editor.ui.dock.enabled = true;
+        h.editor.ui.ribbon.visible = true;
+        for (id, kind) in [
+            (
+                "s-shape",
+                serde_json::json!({ "type": "shape", "shape": "rectangle", "fill": "#3B82F6" }),
+            ),
+            (
+                "s-btn",
+                serde_json::json!({ "type": "button", "label": "Go", "fill": "#2F6FEB" }),
+            ),
+            (
+                "s-img",
+                serde_json::json!({ "type": "image", "src": "pic.png", "alt": "pic" }),
+            ),
+        ] {
+            h.editor.run(
+                "object.add",
+                serde_json::json!({
+                    "slide": "s-intro",
+                    "id": id,
+                    "frame": { "x": 40, "y": 40, "w": 120, "h": 80 },
+                    "kind": kind
+                }),
+            );
+        }
+
+        for id in ["s-shape", "s-btn", "s-img"] {
+            h.editor.selection = crate::Selection::new("s-intro");
+            h.editor.selection.object = Some(id.into());
+            panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+            frames(&mut h, 4);
+            let rect = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::ShapeStyle)
+                .expect("ShapeStyle dock rect");
+            let fill_pos = h
+                .find_text_in("Fill", rect)
+                .expect("Fill section visible in ShapeStyle");
+            assert!(
+                rect.contains(fill_pos),
+                "Fill inside dock rect at {w}x{h_px}"
+            );
+        }
+
+        h.editor.selection = crate::Selection::new("s-intro");
+        h.editor.selection.object = Some("s-shape".into());
+        panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Size));
+        frames(&mut h, 4);
+        let size_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::SizePosition)
+            .expect("SizePosition dock rect");
+        let w_pos = h
+            .find_text_in("Width", size_rect)
+            .expect("Width label visible in SizePosition");
+        assert!(
+            size_rect.contains(w_pos),
+            "Width inside SizePosition dock rect at {w}x{h_px}"
+        );
+    }
 }

@@ -11,6 +11,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Table settings panel: Style, Layout, and Borders panel with banded rows, style presets, row/column size and distribute, cell margins and vertical alignment, merge right/down and split cell, and border presets, opened from Table Tools ↘ launchers, Format › Table ↘, or editing a table cell.
 - Accessibility settings panel: edit alt text, accessible name, description, decorative flag, slide tab/focus order, and check WCAG AA text contrast in one dockable panel opened from the object context menu or Format › Accessibility ↘.
 - Slide Properties, Theme, and Course and Player settings panels: dockable panels for slide background/options/player overrides, course theme colours/fonts, and course/player/labels/quiz settings, opened from Slides › Slide ↘, Design ↘ launchers, the Slide inspector ↘, and the status bar theme pill.
+- Shape Style and workspace launchers: Shape Style now supports buttons (including picture fills and state edits) and pictures (frame, shape, adjustments, border, and effects) with picture-fill picking wired; added ↘ launchers for Triggers and Question, ribbon and Triggers header jump to Variables, auto-reveal of States in Edit-State Mode, and `Size and Position…` in the object context menu.
 
 ## 0.12.2
 

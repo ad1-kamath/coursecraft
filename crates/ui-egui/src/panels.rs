@@ -301,15 +301,18 @@ pub fn is_shown(editor: &Editor, panel: Panel) -> bool {
     }
 }
 
-/// The settings panel the work in hand needs, if any: editing text on the
-/// canvas needs Text.
+/// The panel the work in hand needs, if any: editing text on the canvas needs
+/// Text (or Table for a table cell), and Edit-State Mode needs States.
 #[must_use]
-pub fn wanted(editor: &Editor) -> Option<(Panel, Section)> {
+pub fn wanted(editor: &Editor) -> Option<(Panel, Option<Section>)> {
     if let Some(edit) = &editor.ui.inline_edit {
         if edit.cell.is_some() {
-            return Some((Panel::Table, Section::TableLayout));
+            return Some((Panel::Table, Some(Section::TableLayout)));
         }
-        return Some((Panel::Text, Section::Font));
+        return Some((Panel::Text, Some(Section::Font)));
+    }
+    if editor.ui.editing_state.is_some() {
+        return Some((Panel::States, None));
     }
     None
 }
@@ -326,7 +329,7 @@ pub fn follow_work(editor: &mut Editor) {
     }
     editor.ui.panels.wanted = panel;
     if let Some((panel, section)) = now {
-        open_at(editor, panel, Some(section));
+        open_at(editor, panel, section);
     }
 }
 

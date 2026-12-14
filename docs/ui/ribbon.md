@@ -213,7 +213,7 @@ Shown when the Course Map view tab is active.
 | | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
 | | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
 | | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use the Format inspector) |
-| Interactive Objects | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles |
+| Interactive Objects ↘ | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles; ↘ opens Triggers |
 | | Slider | LS | `object.add` `{slider}` | ✅ | `input_insert.rs` |
 | | Dial | LS | `object.add` `{dial}` | ✅ | |
 | | Hotspot | LS | `object.add` `{hotspot}` | ✅ | split button (`PlacementTool::Hotspot`): Rectangle, Oval and Freeform (click vertices, Backspace removes last, double-click / Enter / click near start finishes with 3+ vertices); Format inspector edits shape and accessible name (`object.set_hotspot`) |
@@ -224,6 +224,7 @@ Shown when the Course Map view tab is active.
 | | Scrolling Panel | S | `object.set_scroll_panel` | ✅ | |
 | | Mouse | SS | `slide.update` `{cursor}` | ✅ | Mouse dialog (`cursor_dialog.rs`): built-in choices (Default, Pointer, Hand, Crosshair, Text, Help, Wait, Not allowed, Hidden) plus a picture section (pick a PNG/SVG from the course media or Import picture…, then click the preview or type to place the hotspot, in picture pixels); also the Slide Properties "Mouse cursor" row (current setting + Change… opens the same dialog). Disabled in Master View and inside a state. The editor canvas keeps the authoring cursor; Preview and the players show the slide's |
 | | Interaction | L | `interaction.insert` | ✅ | CourseCraft extra (`interaction_gallery.rs`) |
+| | Variables | S | `UiAction::PanelAt(Variables)` | ✅ | opens Variables panel |
 | Publish | Preview | LS | | ✅ | |
 
 ## Slides
@@ -234,7 +235,7 @@ Shown when the Course Map view tab is active.
 | | Import | LS | `ui:file.import.*` | ✅ ▾ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Slides from Outline… |
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
-| Questions | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds plus Browse questions…, Browse survey questions…, and Insert slide… opening `insert_slide_dialog.rs`) |
+| Questions ↘ | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds plus Browse questions…, Browse survey questions…, and Insert slide… opening `insert_slide_dialog.rs`; ↘ opens Question) |
 | | Question Banks | LS | `bank.*` | ⛔ drawn disabled: ribbon wiring (use Question banks in the slides panel) |
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |
