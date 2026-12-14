@@ -38,6 +38,8 @@ mod media_prompt;
 mod print;
 mod swipe;
 #[cfg(any(target_arch = "wasm32", test))]
+mod video_controls_dom;
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_object_key(slide_id: &str, object_id: &str) -> (String, String) {
     (slide_id.to_owned(), object_id.to_owned())
 }

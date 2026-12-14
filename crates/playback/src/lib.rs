@@ -2739,6 +2739,7 @@ impl WebBackend {
                 return None;
             };
             video.set_preload("auto");
+            video.set_controls(false);
             video.set_src(&media_url);
             let _ = video.set_attribute("playsinline", "");
             let style = video.style();

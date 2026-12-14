@@ -2860,4 +2860,137 @@ mod tests {
             "video must not be hidden when Aa menu is open"
         );
     }
+
+    #[test]
+    fn m92_t4_preview_video_controls_agree_with_player() {
+        use coursecraft_playback::NullBackend;
+        use coursecraft_render::{MediaCache, MediaSource};
+
+        #[derive(Default)]
+        struct FixedDurSource;
+        impl MediaSource for FixedDurSource {
+            fn get(&self, src: &str) -> coursecraft_render::MediaFetch {
+                if src == "clip.mp4" {
+                    coursecraft_render::MediaFetch::Ready(std::sync::Arc::from(vec![0u8; 16]))
+                } else {
+                    coursecraft_render::MediaFetch::Missing
+                }
+            }
+            fn media_duration_ms(&self, id: &str) -> Option<u64> {
+                (id == "vid1").then_some(20_000)
+            }
+            fn media_position_ms(&self, _id: &str) -> Option<u64> {
+                Some(4_000)
+            }
+        }
+
+        let course: Course = serde_json::from_str(
+            r#"{
+              "schema_version": 1,
+              "id": "c-prev-vid",
+              "title": "Preview Video Parity",
+              "language": "en",
+              "slide_size": [960, 540],
+              "scenes": [{
+                "id": "sc1",
+                "title": "S1",
+                "slides": [{
+                  "id": "s1",
+                  "title": "Slide 1",
+                  "objects": [{
+                    "id": "vid1",
+                    "frame": { "x": 80.0, "y": 60.0, "w": 640.0, "h": 360.0 },
+                    "kind": {
+                      "type": "video",
+                      "src": "clip.mp4",
+                      "autoplay": false,
+                      "controls": "always",
+                      "trim": { "start_ms": 2000, "end_ms": 12000 }
+                    }
+                  }]
+                }]
+              }]
+            }"#,
+        )
+        .expect("valid course");
+
+        let backend = NullBackend::new();
+        let mut preview = Preview::new(&course, None);
+        preview.media =
+            coursecraft_render::MediaDriver::new().with_backend(Box::new(backend.clone()));
+
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..Default::default()
+        };
+        let state = preview.state.clone().expect("state");
+        let mut player =
+            resume_with_plan(&preview.course, state, preview.play_plan.as_ref()).expect("player");
+        let mut cache = MediaCache::default();
+        let fixed = FixedDurSource;
+        let combined = preview.media.as_media_source(&fixed);
+        let full = ctx.run_ui(raw, |ui| {
+            let _ = preview.frame.show(
+                ui,
+                &player,
+                &mut preview.view,
+                Some((&mut cache, &combined as &dyn MediaSource)),
+            );
+        });
+        full.drop_without_applying_deltas();
+
+        let bars = preview.view.last_video_bars();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].object, "vid1");
+        assert_eq!(bars[0].duration_ms, Some(10_000));
+
+        let mut effects = Vec::new();
+        for input in [
+            Input::VideoPlayPause {
+                object: "vid1".to_owned(),
+            },
+            Input::VideoSeek {
+                object: "vid1".to_owned(),
+                ms: 7_000,
+                duration_ms: Some(20_000),
+            },
+            Input::VideoToggleMute {
+                object: "vid1".to_owned(),
+            },
+        ] {
+            effects.extend(player.handle(&input));
+        }
+        assert!(player.is_media_playing("vid1"));
+        assert!(player.is_video_muted("vid1"));
+
+        let _ = dispatch_media_effects(
+            &mut preview.media,
+            &mut player,
+            &effects,
+            Some(&fixed),
+            &mut preview.log,
+            &mut preview.ended,
+            Some(&ctx),
+            None,
+            None,
+        );
+        let calls = backend.recorded_calls();
+        assert!(calls.iter().any(|c| c.starts_with("play:vid1:")));
+        assert!(
+            preview.media.media_time_inputs(&player, 0).iter().any(|i| {
+                matches!(
+                    i,
+                    Input::MediaTime { object, at_ms }
+                        if object == "vid1" && (*at_ms - 7_000.0).abs() < 1.0
+                )
+            }),
+            "expected MediaTime(7000) after VideoSeek"
+        );
+        assert!(calls.iter().any(|c| c == "set_object_volume:vid1:0"));
+    }
 }

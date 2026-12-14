@@ -1549,6 +1549,34 @@ impl Playing {
         while let Some(index) = crate::caption_menu_dom::take_picked() {
             playing.frame.pick_caption_menu_choice(index);
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            playing
+                .view
+                .set_external_hovered_video(crate::video_controls_dom::hovered_object());
+            for input in crate::video_controls_dom::take_inputs() {
+                let input = match input {
+                    Input::VideoSeek {
+                        object,
+                        ms,
+                        duration_ms,
+                    } => {
+                        let file_dur = playing
+                            .media
+                            .as_media_source(&playing.media_source)
+                            .media_duration_ms(&object)
+                            .or(duration_ms);
+                        Input::VideoSeek {
+                            object,
+                            ms,
+                            duration_ms: file_dur,
+                        }
+                    }
+                    other => other,
+                };
+                playing.handle_input(&input, Some(ui.ctx()));
+            }
+        }
 
         // 1. Advance ticker and handle tick input if emitted. Nothing runs
         // until the learner presses Play on the start gate.
@@ -1630,6 +1658,11 @@ impl Playing {
             playing.player.course(),
             ui.ctx(),
         );
+        #[cfg(target_arch = "wasm32")]
+        {
+            let hide_dom = should_hide_dom_overlays(&playing.player, &playing.frame, playing.ended);
+            crate::video_controls_dom::sync(playing.view.last_video_bars(), hide_dom, ui.ctx());
+        }
 
         #[cfg(target_arch = "wasm32")]
         playing.sync_web_media_prefetch();
