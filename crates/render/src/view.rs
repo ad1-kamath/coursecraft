@@ -1699,15 +1699,18 @@ impl SlideView {
             }
         } else if zoom.is_none() {
             for item in &items {
-                if let (
-                    Hit::Object(id),
-                    Visual::Video {
-                        new_window: false,
-                        controls,
-                        ..
-                    },
-                ) = (&item.hit, &item.visual)
+                if !item.is_state_extra
+                    && let (
+                        Hit::Object(id),
+                        Visual::Video {
+                            new_window: false,
+                            controls,
+                            ..
+                        },
+                    ) = (&item.hit, &item.visual)
                     && *controls != coursecraft_course::VideoControls::None
+                    && !is_object_disabled_or_hidden(player, id)
+                    && !blocked_by_modal_layer(player, id)
                 {
                     let video_rect = active_t.to_screen_rect(item.rect);
                     if let Some(bar) = build_video_bar_view(
@@ -1735,6 +1738,7 @@ impl SlideView {
             ui,
             player,
             &video_bars,
+            &covered,
             media.as_ref().map(|(_, s)| *s),
         );
         self.last_video_bars = video_bars;
@@ -2548,6 +2552,7 @@ fn handle_video_bar_pointer(
     ui: &egui::Ui,
     _player: &Player<'_>,
     video_bars: &[crate::video_controls::VideoBarView],
+    covered: &dyn Fn(Pos2) -> bool,
     source: Option<&dyn MediaSource>,
 ) -> Vec<Input> {
     let (clicked, pressed, down, interact_pos, latest_pos) = ui.input(|i| {
@@ -2562,19 +2567,23 @@ fn handle_video_bar_pointer(
     let mut inputs = Vec::new();
     if pressed
         && let Some(pos) = interact_pos.or(latest_pos)
+        && !covered(pos)
         && let Some(bar) = video_bars
             .iter()
-            .find(|b| b.layout.seek_rect.is_some_and(|r| r.contains(pos)))
+            .rev()
+            .find(|b| b.layout.bar_rect.contains(pos))
+        && bar.duration_ms.is_some()
+        && bar.layout.seek_rect.is_some_and(|r| r.contains(pos))
     {
         *video_seek_drag = Some(bar.object.clone());
     }
 
     if let Some(drag_obj) = video_seek_drag.clone()
         && let Some(pos) = latest_pos.or(interact_pos)
-        && let Some(bar) = video_bars.iter().find(|b| b.object == drag_obj)
+        && let Some(bar) = video_bars.iter().rev().find(|b| b.object == drag_obj)
         && let Some(seek_rect) = bar.layout.seek_rect
+        && let Some(dur) = bar.duration_ms
     {
-        let dur = bar.duration_ms.unwrap_or(0);
         let ms = crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
         let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
         inputs.push(Input::VideoSeek {
@@ -2582,34 +2591,34 @@ fn handle_video_bar_pointer(
             ms,
             duration_ms: file_dur,
         });
-    } else if clicked && let Some(pos) = interact_pos.or(latest_pos) {
-        for bar in video_bars {
-            if bar.layout.play_rect.contains(pos) {
-                inputs.push(Input::VideoPlayPause {
-                    object: bar.object.clone(),
-                });
-                break;
-            }
-            if bar.layout.mute_rect.is_some_and(|r| r.contains(pos)) {
-                inputs.push(Input::VideoToggleMute {
-                    object: bar.object.clone(),
-                });
-                break;
-            }
-            if let Some(seek_rect) = bar.layout.seek_rect
-                && seek_rect.contains(pos)
-            {
-                let dur = bar.duration_ms.unwrap_or(0);
-                let ms =
-                    crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
-                let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
-                inputs.push(Input::VideoSeek {
-                    object: bar.object.clone(),
-                    ms,
-                    duration_ms: file_dur,
-                });
-                break;
-            }
+    } else if clicked
+        && let Some(pos) = interact_pos.or(latest_pos)
+        && !covered(pos)
+        && let Some(bar) = video_bars
+            .iter()
+            .rev()
+            .find(|b| b.layout.bar_rect.contains(pos))
+    {
+        if bar.layout.play_rect.contains(pos) {
+            inputs.push(Input::VideoPlayPause {
+                object: bar.object.clone(),
+            });
+        } else if bar.layout.mute_rect.is_some_and(|r| r.contains(pos)) {
+            inputs.push(Input::VideoToggleMute {
+                object: bar.object.clone(),
+            });
+        } else if let Some(seek_rect) = bar.layout.seek_rect
+            && seek_rect.contains(pos)
+            && let Some(dur) = bar.duration_ms
+        {
+            let ms =
+                crate::video_controls::seek_ms_from_pos(pos, seek_rect, bar.trim_start_ms, dur);
+            let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
+            inputs.push(Input::VideoSeek {
+                object: bar.object.clone(),
+                ms,
+                duration_ms: file_dur,
+            });
         }
     }
 
@@ -2659,7 +2668,8 @@ fn build_video_bar_view(
         (Some(te), None) => Some(te),
         (None, Some(fd)) => Some(fd),
         (None, None) => None,
-    };
+    }
+    .map(|end| end.max(trim_start_ms));
     let duration_ms = clip_end_ms.map(|end| end.saturating_sub(trim_start_ms));
     let raw_elapsed = pos_ms.saturating_sub(trim_start_ms);
     let elapsed_ms = duration_ms.map_or(raw_elapsed, |d| raw_elapsed.min(d));

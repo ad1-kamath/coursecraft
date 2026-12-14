@@ -2036,15 +2036,6 @@ impl FocusManager {
             }
         }
 
-        if let Some(FocusTarget::VideoControl {
-            object,
-            control: VideoControlKind::Seek,
-        }) = self.focused.clone()
-        {
-            self.handle_video_seek_keys(ui, player, &object, inputs);
-            return;
-        }
-
         if let Some(FocusTarget::MatchRow(left)) = self.focused.clone() {
             let up = consume(ui, Key::ArrowUp);
             let down = consume(ui, Key::ArrowDown);
@@ -2120,15 +2111,6 @@ impl FocusManager {
                     is_draggable_object: false,
                 });
             }
-            return;
-        }
-
-        if let Some(FocusTarget::VideoControl {
-            object,
-            control: VideoControlKind::Seek,
-        }) = self.focused.clone()
-        {
-            self.handle_video_seek_keys(ui, player, &object, inputs);
             return;
         }
 
@@ -2453,14 +2435,24 @@ impl FocusManager {
         object: &str,
         inputs: &mut Vec<Input>,
     ) {
-        let left = consume(ui, Key::ArrowLeft);
-        let right = consume(ui, Key::ArrowRight);
-        let home = consume(ui, Key::Home);
-        let end = consume(ui, Key::End);
+        let (left, right, fine, home, end) = ui.input_mut(|i| {
+            let shift_left = i.consume_key(Modifiers::SHIFT, Key::ArrowLeft);
+            let shift_right = i.consume_key(Modifiers::SHIFT, Key::ArrowRight);
+            let plain_left = !shift_left && i.consume_key(Modifiers::NONE, Key::ArrowLeft);
+            let plain_right = !shift_right && i.consume_key(Modifiers::NONE, Key::ArrowRight);
+            let home = i.consume_key(Modifiers::NONE, Key::Home);
+            let end = i.consume_key(Modifiers::NONE, Key::End);
+            (
+                shift_left || plain_left,
+                shift_right || plain_right,
+                shift_left || shift_right,
+                home,
+                end,
+            )
+        });
         if !left && !right && !home && !end {
             return;
         }
-        let fine = ui.input(|i| i.modifiers.shift);
         let step: u64 = if fine { 1_000 } else { 5_000 };
         let bar = self.video_bars.iter().find(|b| b.object == object);
         let trim = player
@@ -2473,7 +2465,8 @@ impl FocusManager {
         let trim_start_ms = bar.map_or_else(|| trim.map_or(0, |t| t.start_ms), |b| b.trim_start_ms);
         let clip_end_ms = bar
             .and_then(|b| b.clip_end_ms)
-            .or_else(|| trim.and_then(|t| t.end_ms));
+            .or_else(|| trim.and_then(|t| t.end_ms))
+            .map(|end| end.max(trim_start_ms));
         let current_ms = bar.map_or(trim_start_ms, |b| {
             b.trim_start_ms.saturating_add(b.elapsed_ms)
         });

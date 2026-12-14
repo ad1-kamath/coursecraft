@@ -518,6 +518,9 @@ impl MediaDriver {
                 Effect::SlideEntered { .. } => {
                     self.muted_videos.clear();
                 }
+                Effect::LightboxOpened { .. } | Effect::LightboxClosed { .. } => {
+                    self.muted_videos = player.state().muted_videos.iter().cloned().collect();
+                }
                 Effect::Exit | Effect::Restarted => self.stop_all(),
                 _ => {}
             }
@@ -551,6 +554,13 @@ impl MediaDriver {
         if load_failed && let Some(source) = source {
             source.retry(&src);
         }
+        let effective_volume =
+            if self.muted_videos.contains(object) || player.is_video_muted(object) {
+                self.muted_videos.insert(object.to_owned());
+                0.0
+            } else {
+                volume
+            };
         // Desktop plays real video now; the simulated clock is only the
         // fallback when decoding fails (backend reports no worker), so cues
         // can still be tested. Real position replaces it whenever available.
@@ -565,13 +575,6 @@ impl MediaDriver {
             // cues only until decoding reports a worker.
             match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
                 MediaFetch::Ready(bytes) => {
-                    let effective_volume =
-                        if self.muted_videos.contains(object) || player.is_video_muted(object) {
-                            self.muted_videos.insert(object.to_owned());
-                            0.0
-                        } else {
-                            volume
-                        };
                     self.start(object, &src, kind, effective_volume, options, bytes);
                 }
                 MediaFetch::Pending => self.pending.push(PendingPlay {
@@ -592,13 +595,6 @@ impl MediaDriver {
             return;
         }
         self.pending.retain(|p| p.object != object);
-        let effective_volume =
-            if self.muted_videos.contains(object) || player.is_video_muted(object) {
-                self.muted_videos.insert(object.to_owned());
-                0.0
-            } else {
-                volume
-            };
         if let Some(url) = source.and_then(|s| s.stream_url(&src)) {
             self.backend.set_object_volume(object, effective_volume);
             self.configure_fade_before_start(object, options);

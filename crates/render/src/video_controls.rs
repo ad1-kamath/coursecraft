@@ -215,8 +215,16 @@ pub fn format_time_label(elapsed_ms: u64, duration_ms: Option<u64>) -> String {
 /// Map a pointer X coordinate inside `seek_rect` to a file-time seek position in ms.
 #[must_use]
 pub fn seek_ms_from_pos(pos: Pos2, seek_rect: Rect, trim_start_ms: u64, duration_ms: u64) -> u64 {
+    if !pos.x.is_finite() || !seek_rect.is_finite() {
+        return trim_start_ms;
+    }
     let w = seek_rect.width().max(1.0);
-    let frac = ((pos.x - seek_rect.left()) / w).clamp(0.0, 1.0) as f64;
+    let raw = (pos.x - seek_rect.left()) / w;
+    let frac = if raw.is_nan() {
+        0.0
+    } else {
+        raw.clamp(0.0, 1.0) as f64
+    };
     let offset = (frac * duration_ms as f64).round().max(0.0) as u64;
     trim_start_ms.saturating_add(offset.min(duration_ms))
 }
@@ -224,14 +232,21 @@ pub fn seek_ms_from_pos(pos: Pos2, seek_rect: Rect, trim_start_ms: u64, duration
 /// Paint a live per-video control bar.
 pub fn paint_video_bar(painter: &Painter, view: &VideoBarView) {
     let layout = &view.layout;
-    let scale = view.scale.max(0.25);
+    if !layout.bar_rect.is_finite() || !layout.play_rect.is_finite() {
+        return;
+    }
+    let scale = if view.scale.is_finite() {
+        view.scale.clamp(0.25, 8.0)
+    } else {
+        1.0
+    };
     let bar = view.colors.bar;
     let text = view.colors.text;
     let accent = view.colors.accent;
 
     painter.rect_filled(layout.bar_rect, CornerRadius::ZERO, bar);
 
-    let icon_size = (layout.play_rect.height() * 0.62).clamp(8.0, 18.0 * scale);
+    let icon_size = (layout.play_rect.height() * 0.62).clamp(4.0, (18.0 * scale).max(4.0));
     let play_icon = if view.playing {
         Icon::Pause
     } else {
@@ -245,12 +260,16 @@ pub fn paint_video_bar(painter: &Painter, view: &VideoBarView) {
         text,
     );
 
-    if let Some(seek_rect) = layout.seek_rect {
+    if let Some(seek_rect) = layout.seek_rect
+        && seek_rect.is_finite()
+    {
         paint_seek_track(painter, seek_rect, view.progress(), text, accent, scale);
     }
 
-    if let Some(time_rect) = layout.time_rect {
-        let font_px = (11.0 * scale).clamp(8.0, 14.0 * scale);
+    if let Some(time_rect) = layout.time_rect
+        && time_rect.is_finite()
+    {
+        let font_px = (11.0 * scale).clamp(8.0, (14.0 * scale).max(8.0));
         painter.text(
             time_rect.center(),
             Align2::CENTER_CENTER,
@@ -260,7 +279,9 @@ pub fn paint_video_bar(painter: &Painter, view: &VideoBarView) {
         );
     }
 
-    if let Some(mute_rect) = layout.mute_rect {
+    if let Some(mute_rect) = layout.mute_rect
+        && mute_rect.is_finite()
+    {
         let mute_icon = if view.muted {
             Icon::SpeakerSlash
         } else {
@@ -320,10 +341,10 @@ fn paint_seek_track(
     accent: Color32,
     scale: f32,
 ) {
-    let pad = (4.0 * scale).min(seek_rect.width() * 0.1);
+    let pad = (4.0 * scale).min(seek_rect.width().max(0.0) * 0.1);
     let track_left = seek_rect.left() + pad;
     let track_right = (seek_rect.right() - pad).max(track_left + 1.0);
-    let track_h = (4.0 * scale).clamp(2.0, 6.0 * scale);
+    let track_h = (4.0 * scale).clamp(2.0, (6.0 * scale).max(2.0));
     let cy = seek_rect.center().y;
     let track_rect = Rect::from_min_max(
         pos2(track_left, cy - track_h * 0.5),
@@ -332,13 +353,18 @@ fn paint_seek_track(
     let radius = CornerRadius::same((track_h * 0.5).round().clamp(1.0, 255.0) as u8);
     painter.rect_filled(track_rect, radius, text.linear_multiply(0.3));
 
-    let fill_x = track_left + (track_right - track_left) * progress.clamp(0.0, 1.0);
+    let clamped_progress = if progress.is_finite() {
+        progress.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let fill_x = track_left + (track_right - track_left) * clamped_progress;
     if fill_x > track_left {
         let fill_rect = Rect::from_min_max(track_rect.min, pos2(fill_x, track_rect.max.y));
         painter.rect_filled(fill_rect, radius, accent);
     }
 
-    let thumb_r = (5.0 * scale).clamp(2.5, 7.0 * scale);
+    let thumb_r = (5.0 * scale).clamp(2.5, (7.0 * scale).max(2.5));
     painter.circle_filled(pos2(fill_x, cy), thumb_r, text);
     painter.circle_stroke(pos2(fill_x, cy), thumb_r, Stroke::new(1.0, accent));
 }
