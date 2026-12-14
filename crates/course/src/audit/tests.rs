@@ -2504,11 +2504,9 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
         ..crate::TableCell::default()
     };
 
-    // Light2 with first_column, last_column, total_row, banded_columns:
-    // - first_column / last_column cells get #2F6FEB fill + white text -> Pass.
-    // - cell's own fill (#FFFFFF) still overrides style's #2F6FEB fill -> if text is still
-    //   style's white (#FFFFFF) on Light2 first_column, contrast fails; on body cell with
-    //   #FFFFFF fill and #000000 text, it passes.
+    // 1. first_column + cell.fill override:
+    //    Light2 gives first_column #2F6FEB fill + white text -> Pass, while overriding
+    //    cell.fill to #FFFFFF keeps Light2's white style text -> Fail.
     let styled_table = object(
         "tbl_opts",
         ObjectKind::Table {
@@ -2557,46 +2555,146 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
         (40.0, 40.0, 400.0, 180.0),
     );
 
-    // Override first_column cell fill to #FFFFFF: Light2's white style text on #FFFFFF fill
-    // must be detected as a contrast failure because cell.fill overrides style.fill.
     let mut override_table = styled_table.clone();
     override_table.id = "tbl_override".to_owned();
     if let ObjectKind::Table { rows, .. } = &mut override_table.kind {
         rows[0].cells[0].fill = Some(Color("#FFFFFF".to_owned()));
     }
 
-    // Dark1 with total_row=true: total row gets dark header fill + white text -> Pass even over
-    // a white slide background.
-    let dark_total = object(
-        "tbl_dark_tot",
-        ObjectKind::Table {
-            columns: vec![0.5, 0.5],
-            rows: vec![
-                crate::TableRow {
-                    height: 0.5,
-                    cells: vec![cell("Body", None), cell("Val", None)],
-                },
-                crate::TableRow {
-                    height: 0.5,
-                    cells: vec![cell("Total", None), cell("100", None)],
-                },
-            ],
-            borders: crate::TableBorders::default(),
-            header_row: false,
-            total_row: true,
-            first_column: false,
-            last_column: false,
-            banded_rows: false,
-            banded_columns: false,
-            style: Some(crate::TableStyle {
-                preset: crate::TablePreset::Dark1,
-                color: Color("#2F6FEB".to_owned()),
-            }),
-        },
-        (40.0, 260.0, 200.0, 100.0),
-    );
+    // 2. last_column isolated: Light2 with only last_column toggled and white cell.fill on col 1.
+    let make_last_col = |id: &str, last_column: bool| {
+        object(
+            id,
+            ObjectKind::Table {
+                columns: vec![0.5, 0.5],
+                rows: vec![crate::TableRow {
+                    height: 1.0,
+                    cells: vec![cell("", None), cell("Last", Some("#FFFFFF"))],
+                }],
+                borders: crate::TableBorders::default(),
+                header_row: false,
+                total_row: false,
+                first_column: false,
+                last_column,
+                banded_rows: false,
+                banded_columns: false,
+                style: Some(crate::TableStyle {
+                    preset: crate::TablePreset::Light2,
+                    color: Color("#2F6FEB".to_owned()),
+                }),
+            },
+            (40.0, 230.0, 200.0, 60.0),
+        )
+    };
 
-    course.scenes[0].slides[0].objects = vec![styled_table, override_table, dark_total];
+    // 3. total_row fill isolated: 2-row Dark2 with mid-light accent #60A5FA and text only in row 1.
+    //    Plain body fill (#60A5FA) fails white text contrast (~2.54:1); total_row shade(0.5) passes.
+    let make_total_fill = |id: &str, total_row: bool| {
+        object(
+            id,
+            ObjectKind::Table {
+                columns: vec![1.0],
+                rows: vec![
+                    crate::TableRow {
+                        height: 0.5,
+                        cells: vec![cell("", None)],
+                    },
+                    crate::TableRow {
+                        height: 0.5,
+                        cells: vec![cell("Total", None)],
+                    },
+                ],
+                borders: crate::TableBorders::default(),
+                header_row: false,
+                total_row,
+                first_column: false,
+                last_column: false,
+                banded_rows: false,
+                banded_columns: false,
+                style: Some(crate::TableStyle {
+                    preset: crate::TablePreset::Dark2,
+                    color: Color("#60A5FA".to_owned()),
+                }),
+            },
+            (260.0, 230.0, 200.0, 100.0),
+        )
+    };
+
+    // 4. total_row bold isolated: 2-row Light1 with 19 px non-bold #808080 text (~3.95:1 on white)
+    //    only in row 1. Style bold lowers WCAG AA threshold from 4.5 to 3.0 (large_text = true).
+    let make_total_bold = |id: &str, total_row: bool| {
+        let mut total_cell = cell("Total", None);
+        total_cell.style.size = 19.0;
+        total_cell.style.bold = false;
+        total_cell.style.color = Color("#808080".to_owned());
+        object(
+            id,
+            ObjectKind::Table {
+                columns: vec![1.0],
+                rows: vec![
+                    crate::TableRow {
+                        height: 0.5,
+                        cells: vec![cell("", None)],
+                    },
+                    crate::TableRow {
+                        height: 0.5,
+                        cells: vec![total_cell],
+                    },
+                ],
+                borders: crate::TableBorders::default(),
+                header_row: false,
+                total_row,
+                first_column: false,
+                last_column: false,
+                banded_rows: false,
+                banded_columns: false,
+                style: Some(crate::TableStyle {
+                    preset: crate::TablePreset::Light1,
+                    color: Color("#2F6FEB".to_owned()),
+                }),
+            },
+            (40.0, 350.0, 200.0, 100.0),
+        )
+    };
+
+    // 5. banded_columns isolated: 1x2 Light2 with text only in col 1 (no other options).
+    let make_banded_col = |id: &str, banded_columns: bool| {
+        object(
+            id,
+            ObjectKind::Table {
+                columns: vec![0.5, 0.5],
+                rows: vec![crate::TableRow {
+                    height: 1.0,
+                    cells: vec![cell("", None), cell("BandCol", None)],
+                }],
+                borders: crate::TableBorders::default(),
+                header_row: false,
+                total_row: false,
+                first_column: false,
+                last_column: false,
+                banded_rows: false,
+                banded_columns,
+                style: Some(crate::TableStyle {
+                    preset: crate::TablePreset::Light2,
+                    color: Color("#2F6FEB".to_owned()),
+                }),
+            },
+            (260.0, 350.0, 200.0, 60.0),
+        )
+    };
+
+    course.scenes[0].slides[0].objects = vec![
+        styled_table,
+        override_table,
+        make_last_col("tbl_last_on", true),
+        make_last_col("tbl_last_off", false),
+        make_total_fill("tbl_tot_fill_on", true),
+        make_total_fill("tbl_tot_fill_off", false),
+        make_total_bold("tbl_tot_bold_on", true),
+        make_total_bold("tbl_tot_bold_off", false),
+        make_banded_col("tbl_band_col_on", true),
+        make_banded_col("tbl_band_col_off", false),
+    ];
     let s_ref = &course.scenes[0].slides[0];
 
     let check_opts = check_selection_contrast(&course, s_ref, "tbl_opts");
@@ -2605,6 +2703,28 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
     let check_override = check_selection_contrast(&course, s_ref, "tbl_override");
     assert_eq!(check_override.status, ContrastStatus::Fail);
 
-    let check_dark = check_selection_contrast(&course, s_ref, "tbl_dark_tot");
-    assert_eq!(check_dark.status, ContrastStatus::Pass);
+    let last_on = check_selection_contrast(&course, s_ref, "tbl_last_on");
+    let last_off = check_selection_contrast(&course, s_ref, "tbl_last_off");
+    assert_eq!(last_on.status, ContrastStatus::Fail);
+    assert_eq!(last_off.status, ContrastStatus::Pass);
+
+    let tot_fill_on = check_selection_contrast(&course, s_ref, "tbl_tot_fill_on");
+    let tot_fill_off = check_selection_contrast(&course, s_ref, "tbl_tot_fill_off");
+    assert_eq!(tot_fill_on.status, ContrastStatus::Pass);
+    assert_eq!(tot_fill_off.status, ContrastStatus::Fail);
+    assert_ne!(tot_fill_on.background, tot_fill_off.background);
+
+    let tot_bold_on = check_selection_contrast(&course, s_ref, "tbl_tot_bold_on");
+    let tot_bold_off = check_selection_contrast(&course, s_ref, "tbl_tot_bold_off");
+    assert!(tot_bold_on.large_text);
+    assert_eq!(tot_bold_on.status, ContrastStatus::Pass);
+    assert!(!tot_bold_off.large_text);
+    assert_eq!(tot_bold_off.status, ContrastStatus::Fail);
+
+    let band_col_on = check_selection_contrast(&course, s_ref, "tbl_band_col_on");
+    let band_col_off = check_selection_contrast(&course, s_ref, "tbl_band_col_off");
+    assert_eq!(band_col_off.background, Some(WHITE));
+    assert_ne!(band_col_on.background, Some(WHITE));
+    assert_ne!(band_col_on.background, band_col_off.background);
+    assert!(band_col_on.ratio < band_col_off.ratio);
 }

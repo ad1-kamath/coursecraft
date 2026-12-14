@@ -57,9 +57,9 @@ impl CellPlace {
         opts: TableStyleOptions,
     ) -> Self {
         let header = opts.header_row && row == 0;
-        let total = opts.total_row && !header && row_count > 0 && row + 1 == row_count;
+        let total = opts.total_row && !header && row_count.checked_sub(1) == Some(row);
         let first_col = opts.first_column && col == 0;
-        let last_col = opts.last_column && col_count > 0 && col + 1 == col_count;
+        let last_col = opts.last_column && col_count.checked_sub(1) == Some(col);
         let body_row = if opts.header_row {
             row.wrapping_sub(1)
         } else {
@@ -383,6 +383,111 @@ mod tests {
         assert_eq!(look, CellLook::default());
     }
 
+    fn assert_light_presets_flags(opts: TableStyleOptions, text: &Color) {
+        // Light1: first_column adds right rule, last_column adds left rule, total_row adds top rule.
+        let l1_first = cell_look(
+            &style(TablePreset::Light1),
+            CellPlace::at(1, 0, 4, 4, opts),
+            text,
+        );
+        assert!(l1_first.bold && l1_first.edges[1].is_some());
+        let l1_last = cell_look(
+            &style(TablePreset::Light1),
+            CellPlace::at(1, 3, 4, 4, opts),
+            text,
+        );
+        assert!(l1_last.bold && l1_last.edges[3].is_some());
+        let l1_total = cell_look(
+            &style(TablePreset::Light1),
+            CellPlace::at(3, 1, 4, 4, opts),
+            text,
+        );
+        assert!(l1_total.bold && l1_total.edges[0].is_some());
+
+        // Light2: first/last column get header fill & white bold text; total row gets bold + 2px top rule;
+        // banded rows+cols compose.
+        for col in [0, 3] {
+            let edge_col = cell_look(
+                &style(TablePreset::Light2),
+                CellPlace::at(1, col, 4, 4, opts),
+                text,
+            );
+            assert_eq!(edge_col.fill, Some(Color("#2F6FEB".into())));
+            assert_eq!(edge_col.text, Some(Color("#FFFFFF".into())));
+            assert!(edge_col.bold);
+        }
+        let l2_total = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(3, 1, 4, 4, opts),
+            text,
+        );
+        assert!(l2_total.bold);
+        assert_eq!(l2_total.edges[0].as_ref().map(|e| e.width), Some(2.0));
+
+        let l2_band_row_only = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(2, 1, 5, 5, opts),
+            text,
+        );
+        let l2_band_col_only = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(1, 2, 5, 5, opts),
+            text,
+        );
+        let l2_both_bands = cell_look(
+            &style(TablePreset::Light2),
+            CellPlace::at(2, 2, 5, 5, opts),
+            text,
+        );
+        assert_eq!(l2_band_row_only.fill, l2_band_col_only.fill);
+        assert!(l2_band_row_only.fill.is_some());
+        assert_ne!(l2_both_bands.fill, l2_band_row_only.fill);
+    }
+
+    fn assert_dark_presets_flags(opts: TableStyleOptions, text: &Color) {
+        // Dark1 & Dark2: total_row, first/last column, banded_columns, and banded_rows + banded_columns.
+        for preset in [TablePreset::Dark1, TablePreset::Dark2] {
+            let hdr = cell_look(&style(preset), CellPlace::at(0, 1, 5, 5, opts), text);
+            let tot = cell_look(&style(preset), CellPlace::at(4, 1, 5, 5, opts), text);
+            assert_eq!(tot.fill, hdr.fill);
+            assert_eq!(tot.text, Some(Color("#FFFFFF".into())));
+            assert!(tot.bold);
+            assert_eq!(tot.edges[0].as_ref().map(|e| e.width), Some(2.0));
+
+            for col in [0, 4] {
+                let edge_col = cell_look(&style(preset), CellPlace::at(1, col, 5, 5, opts), text);
+                assert_eq!(edge_col.fill, hdr.fill);
+                assert_eq!(edge_col.text, Some(Color("#FFFFFF".into())));
+                assert!(edge_col.bold);
+            }
+
+            let plain = cell_look(&style(preset), CellPlace::at(1, 1, 5, 5, opts), text);
+            let band_row_only = cell_look(&style(preset), CellPlace::at(2, 1, 5, 5, opts), text);
+            let band_col_only = cell_look(&style(preset), CellPlace::at(1, 2, 5, 5, opts), text);
+            let both_bands = cell_look(&style(preset), CellPlace::at(2, 2, 5, 5, opts), text);
+            assert_eq!(band_row_only.fill, band_col_only.fill);
+            assert_ne!(band_col_only.fill, plain.fill);
+            assert_ne!(both_bands.fill, band_col_only.fill);
+            assert_ne!(both_bands.fill, hdr.fill);
+        }
+    }
+
+    fn assert_all_presets_valid_for_flags(opts: TableStyleOptions, text: &Color) {
+        for preset in TABLE_PRESETS {
+            for r in 0..4 {
+                for c in 0..4 {
+                    let look = cell_look(&style(preset), CellPlace::at(r, c, 4, 4, opts), text);
+                    for color in look.fill.iter().chain(&look.text) {
+                        assert!(color.is_valid(), "{preset:?} {color:?}");
+                    }
+                    for edge in look.edges.iter().flatten() {
+                        assert!(edge.color.is_valid() && edge.width > 0.0);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn m92_t3_table_style_flags_light_and_dark_presets() {
         let text = Color("#1F1F1F".into());
@@ -395,81 +500,36 @@ mod tests {
             banded_columns: true,
         };
 
-        // Light1: first_column adds right rule, last_column adds left rule, total_row adds top rule.
-        let l1_first = cell_look(
-            &style(TablePreset::Light1),
-            CellPlace::at(1, 0, 4, 4, opts),
-            &text,
-        );
-        assert!(l1_first.bold);
-        assert!(l1_first.edges[1].is_some());
-        let l1_last = cell_look(
-            &style(TablePreset::Light1),
-            CellPlace::at(1, 3, 4, 4, opts),
-            &text,
-        );
-        assert!(l1_last.bold);
-        assert!(l1_last.edges[3].is_some());
-        let l1_total = cell_look(
-            &style(TablePreset::Light1),
-            CellPlace::at(3, 1, 4, 4, opts),
-            &text,
-        );
-        assert!(l1_total.bold);
-        assert!(l1_total.edges[0].is_some());
+        assert_light_presets_flags(opts, &text);
+        assert_dark_presets_flags(opts, &text);
+        assert_all_presets_valid_for_flags(opts, &text);
+    }
 
-        // Light2: first/last column get header fill & white bold text; banded rows+cols compose.
-        let l2_first = cell_look(
-            &style(TablePreset::Light2),
-            CellPlace::at(1, 0, 4, 4, opts),
-            &text,
-        );
-        assert_eq!(l2_first.fill, Some(Color("#2F6FEB".into())));
-        assert_eq!(l2_first.text, Some(Color("#FFFFFF".into())));
-        assert!(l2_first.bold);
+    #[test]
+    fn m92_t3_cell_place_at_handles_extreme_indices_without_overflow() {
+        let opts = TableStyleOptions {
+            header_row: true,
+            total_row: true,
+            first_column: true,
+            last_column: true,
+            banded_rows: true,
+            banded_columns: true,
+        };
+        let huge = CellPlace::at(usize::MAX, usize::MAX, 1, 1, opts);
+        assert!(!huge.header);
+        assert!(!huge.total);
+        assert!(!huge.first_col);
+        assert!(!huge.last_col);
 
-        let l2_band_row_only = cell_look(
-            &style(TablePreset::Light2),
-            CellPlace::at(2, 1, 5, 5, opts),
-            &text,
-        );
-        let l2_band_col_only = cell_look(
-            &style(TablePreset::Light2),
-            CellPlace::at(1, 2, 5, 5, opts),
-            &text,
-        );
-        let l2_both_bands = cell_look(
-            &style(TablePreset::Light2),
-            CellPlace::at(2, 2, 5, 5, opts),
-            &text,
-        );
-        assert_eq!(l2_band_row_only.fill, l2_band_col_only.fill);
-        assert!(l2_band_row_only.fill.is_some());
-        assert_ne!(l2_both_bands.fill, l2_band_row_only.fill);
+        let empty = CellPlace::at(0, 0, 0, 0, opts);
+        assert!(empty.header);
+        assert!(!empty.total);
+        assert!(empty.first_col);
+        assert!(!empty.last_col);
 
-        // Dark1 & Dark2: total_row uses header fill + white text + 2px white top rule.
-        for preset in [TablePreset::Dark1, TablePreset::Dark2] {
-            let hdr = cell_look(&style(preset), CellPlace::at(0, 1, 4, 4, opts), &text);
-            let tot = cell_look(&style(preset), CellPlace::at(3, 1, 4, 4, opts), &text);
-            assert_eq!(tot.fill, hdr.fill);
-            assert_eq!(tot.text, Some(Color("#FFFFFF".into())));
-            assert!(tot.bold);
-            assert_eq!(tot.edges[0].as_ref().map(|e| e.width), Some(2.0));
-        }
-
-        // Every preset emits valid hex colours and positive edge widths for every combination.
-        for preset in TABLE_PRESETS {
-            for r in 0..4 {
-                for c in 0..4 {
-                    let look = cell_look(&style(preset), CellPlace::at(r, c, 4, 4, opts), &text);
-                    for color in look.fill.iter().chain(&look.text) {
-                        assert!(color.is_valid(), "{preset:?} {color:?}");
-                    }
-                    for edge in look.edges.iter().flatten() {
-                        assert!(edge.color.is_valid() && edge.width > 0.0);
-                    }
-                }
-            }
-        }
+        let last_of_max =
+            CellPlace::at(usize::MAX - 1, usize::MAX - 1, usize::MAX, usize::MAX, opts);
+        assert!(last_of_max.total);
+        assert!(last_of_max.last_col);
     }
 }
