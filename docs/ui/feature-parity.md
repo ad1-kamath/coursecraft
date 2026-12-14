@@ -149,7 +149,7 @@ Counted from the tables below; recount when a row changes.
 | Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only) |
 | Background audio | `course.set_background_audio` | ✅ | — |
 | Video from file, from website | `object.add`, `web_insert.rs`; files `.mp4`, `.webm`, `.mov` and `.m4v` (the last two stored as `.mp4`), up to 512 MiB | ✅ | — |
-| Video play options, controls, volume | `object.set_media` | ✅ | — |
+| Video play options, controls, volume | `object.set_media`, Video Tools › Volume split button | ✅ | — |
 | Video cue points and in-video questions | `video.*` | ✅ | — |
 | Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF); YouTube and Vimeo embeds send a referrer so they play over http(s), and a course opened from disk shows a thumbnail card with a Watch link (`docs/spec/triggers.md` › Video embeds) | ✅ | M87 |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |

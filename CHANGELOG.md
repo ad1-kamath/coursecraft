@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 **Editor**
 - Hotspot objects: draw invisible clickable Rectangle, Oval, or Freeform areas from Insert › Interactive › Hotspot, with real-shape hit-testing, keyboard focus ring, and accessible name.
+- Ribbon Volume split buttons: Video Tools › Volume and Audio Tools › Audio Volume toggle mute/restore on main click, offer 0%–100% presets and a Media panel shortcut in the dropdown, and update their speaker icon dynamically.
 - Audio and video fades and audio loop: non-destructive fade-in and fade-out on Audio and Video objects and loop playback on Audio, applied consistently across desktop player, web player, and editor preview.
 - Media settings panel: unified Picture (scale %, reset to original size, numeric crop, replace/crop), Video (volume, fades, trim, autoplay, new window, captions, compression), and Audio (volume, fades, loop, autoplay, trim, captions, compression) panel opened from Picture Adjust ↘, Video Options ↘, and Audio Options ↘.
 - Table settings panel: Style, Layout, and Borders panel with banded rows, style presets, row/column size and distribute, cell margins and vertical alignment, merge right/down and split cell, and border presets, opened from Table Tools ↘ launchers, Format › Table ↘, or editing a table cell.

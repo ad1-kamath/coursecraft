@@ -193,6 +193,7 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             matches!(kind, Some(ObjectKind::Video { .. })),
             "Select one video",
         ),
+        ContextOp::MediaVolume => media_volume_available(editor),
         ContextOp::EditCaptions | ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
                 kind,
@@ -1296,6 +1297,7 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::ChangeShape
         | ContextOp::VideoShowMode
         | ContextOp::MediaCompression => {}
+        ContextOp::MediaVolume => toggle_media_mute(editor),
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
             if let Some(t) = table(editor) {
                 let (key, n) = if op == ContextOp::TableDistributeRows {
@@ -1744,6 +1746,134 @@ pub fn video_show_mode_menu(editor: &mut Editor, ui: &mut Ui) {
             }
             ui.close();
         }
+    }
+}
+
+fn media_volume_available(editor: &Editor) -> Result<(), &'static str> {
+    match one(editor) {
+        Some((_, o)) if matches!(o.kind, ObjectKind::Video { .. } | ObjectKind::Audio { .. }) => {
+            if o.locked {
+                Err(crate::size_panel::LOCKED_TOOLTIP)
+            } else {
+                Ok(())
+            }
+        }
+        _ => Err("Select one video or audio"),
+    }
+}
+
+/// Volume level and mute-restore helpers for `video_opt.volume` and `audio_opt.volume`.
+pub(crate) fn media_volume_icon(editor: &Editor) -> Option<coursecraft_render::Icon> {
+    let (_, obj) = one(editor)?;
+    let volume = match &obj.kind {
+        ObjectKind::Audio { volume, .. } | ObjectKind::Video { volume, .. } => *volume,
+        _ => return None,
+    };
+    Some(volume_icon_for(volume))
+}
+
+fn volume_icon_for(volume: f32) -> coursecraft_render::Icon {
+    if !volume.is_finite() || volume <= 0.0 {
+        coursecraft_render::Icon::SpeakerSlash
+    } else if volume <= 0.5 {
+        coursecraft_render::Icon::SpeakerLow
+    } else {
+        coursecraft_render::Icon::SpeakerHigh
+    }
+}
+
+fn toggle_media_mute(editor: &mut Editor) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    let current = match &obj.kind {
+        ObjectKind::Audio { volume, .. } | ObjectKind::Video { volume, .. } => *volume,
+        _ => return,
+    };
+    let key = (slide.id.clone(), obj.id.clone());
+    let target = if current.is_finite() && current > 0.0 {
+        editor
+            .ui
+            .ribbon
+            .last_media_volume
+            .insert(key.clone(), current);
+        0.0
+    } else {
+        editor
+            .ui
+            .ribbon
+            .last_media_volume
+            .get(&key)
+            .copied()
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+            .unwrap_or(1.0)
+    };
+    editor.run(
+        "object.set_media",
+        json!({
+            "slide": key.0,
+            "object": key.1,
+            "volume": target,
+        }),
+    );
+}
+
+/// Video Tools › Volume ▾ / Audio Tools › Audio Volume ▾.
+pub fn media_volume_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    if obj.locked {
+        return;
+    }
+    let (current, section) = match &obj.kind {
+        ObjectKind::Audio { volume, .. } => (*volume, crate::panels::Section::MediaAudio),
+        ObjectKind::Video { volume, .. } => (*volume, crate::panels::Section::MediaVideo),
+        _ => return,
+    };
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    let levels: [(f32, &str); 5] = [
+        (0.0, "0% (Muted)"),
+        (0.25, "25%"),
+        (0.5, "50%"),
+        (0.75, "75%"),
+        (1.0, "100%"),
+    ];
+    for (level, label) in levels {
+        let selected = current.is_finite() && (current - level).abs() < 0.005;
+        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        if selected {
+            button = button.shortcut_text("✓");
+        }
+        if ui.add(button).clicked() {
+            if !selected {
+                let key = (slide_id.clone(), obj_id.clone());
+                if level > 0.0 {
+                    editor.ui.ribbon.last_media_volume.insert(key, level);
+                } else if current.is_finite() && current > 0.0 {
+                    editor.ui.ribbon.last_media_volume.insert(key, current);
+                }
+                editor.run(
+                    "object.set_media",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "volume": level,
+                    }),
+                );
+            }
+            ui.close();
+        }
+    }
+    ui.separator();
+    let more_label = if section == crate::panels::Section::MediaVideo {
+        crate::tl!("Video options…")
+    } else {
+        crate::tl!("Audio options…")
+    };
+    if ui.button(more_label).clicked() {
+        crate::panels::open_at(editor, crate::dock::Panel::Media, Some(section));
+        ui.close();
     }
 }
 

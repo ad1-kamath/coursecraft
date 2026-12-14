@@ -519,6 +519,8 @@ pub enum ContextOp {
     VideoEditor,
     /// Video Tools › Show Video ▾ (On slide / In new window).
     VideoShowMode,
+    /// Video Tools › Volume / Audio Tools › Audio Volume (mute toggle + level menu).
+    MediaVolume,
     /// Video Tools / Audio Tools › Compression ▾.
     MediaCompression,
     /// Open the Closed Captions editor for the selected audio or video clip.
@@ -683,6 +685,8 @@ pub enum UiMenu {
     ChangeShape,
     /// Video Tools › Show Video ▾.
     VideoShowMode,
+    /// Video Tools › Volume ▾ / Audio Tools › Audio Volume ▾.
+    MediaVolume,
     /// Video Tools / Audio Tools › Compression ▾.
     MediaCompression,
     /// Video Tools / Audio Tools › Export Captions ▾.
@@ -3553,12 +3557,16 @@ const VIDEO_OPTIONS: &[Group] = &[
             Some(crate::panels::Section::MediaVideo),
         ))),
         items: &[
-            item(
-                "video_opt.volume",
-                "Volume",
-                Icon::SpeakerHigh,
-                LargeSplit,
-                NotYet(WIRING_MEDIA),
+            helped(
+                split(
+                    "video_opt.volume",
+                    "Volume",
+                    Icon::SpeakerHigh,
+                    LargeSplit,
+                    ctx(ContextOp::MediaVolume),
+                    Menu::Ui(UiMenu::MediaVolume),
+                ),
+                "Set the playback volume for the selected video.",
             ),
             helped(
                 item(
@@ -3700,12 +3708,16 @@ const AUDIO_OPTIONS: &[Group] = &[
             Some(crate::panels::Section::MediaAudio),
         ))),
         items: &[
-            item(
-                "audio_opt.volume",
-                "Audio Volume",
-                Icon::SpeakerHigh,
-                LargeSplit,
-                NotYet(WIRING_MEDIA),
+            helped(
+                split(
+                    "audio_opt.volume",
+                    "Audio Volume",
+                    Icon::SpeakerHigh,
+                    LargeSplit,
+                    ctx(ContextOp::MediaVolume),
+                    Menu::Ui(UiMenu::MediaVolume),
+                ),
+                "Set the playback volume for the selected audio clip.",
             ),
             helped(
                 item(

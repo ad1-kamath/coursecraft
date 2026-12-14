@@ -707,3 +707,233 @@ fn hole_choice_hidden_for_standalone() {
     assert_eq!(hole, coursecraft_course::SpotlightHole::Ellipse);
     assert!(super::contextual::selected(&h.editor, ellipse));
 }
+
+fn media_course_harness() -> TestHarness {
+    let objects = serde_json::json!([
+        {
+            "id": "aud1",
+            "kind": { "type": "audio", "src": "voice.wav", "volume": 0.75 },
+            "frame": { "x": 40, "y": 40, "w": 48, "h": 48 }
+        },
+        {
+            "id": "vid1",
+            "kind": { "type": "video", "src": "clip.mp4", "volume": 0.75 },
+            "frame": { "x": 120, "y": 40, "w": 320, "h": 180 }
+        },
+        {
+            "id": "vid2",
+            "kind": { "type": "video", "src": "muted.mp4", "volume": 0.0 },
+            "frame": { "x": 460, "y": 40, "w": 320, "h": 180 }
+        }
+    ]);
+    harness(objects, false)
+}
+
+fn media_volume(h: &TestHarness, id: &str) -> f32 {
+    let slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide");
+    let (obj, _) = slide.object(id).expect("object");
+    match &obj.kind {
+        ObjectKind::Audio { volume, .. } | ObjectKind::Video { volume, .. } => *volume,
+        other => panic!("expected audio or video, got {other:?}"),
+    }
+}
+
+fn widget_center(h: &TestHarness, label: &str) -> egui::Pos2 {
+    h.last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some(label))
+        .map(|w| w.bounds.center())
+        .unwrap_or_else(|| panic!("widget '{label}' not found"))
+}
+
+#[test]
+fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
+    let levels = [
+        ("0% (Muted)", 0.0_f32),
+        ("25%", 0.25),
+        ("50%", 0.5),
+        ("75%", 0.75),
+        ("100%", 1.0),
+    ];
+
+    for (id, tab, arrow_label, options_label) in [
+        (
+            "aud1",
+            "audio_options",
+            "Audio Volume options",
+            "Audio options…",
+        ),
+        ("vid1", "video_options", "Volume options", "Video options…"),
+    ] {
+        let mut h = media_course_harness();
+        h.editor.selection.set_many([id]);
+        h.editor.ui.ribbon.tab = tab;
+        frames(&mut h, 2);
+
+        let ribbon = h.editor.ui.ribbon.rect;
+        let arrow_pos = h
+            .last_widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some(arrow_label) && ribbon.contains(w.bounds.center()))
+            .map(|w| w.bounds.center())
+            .unwrap_or_else(|| panic!("widget '{arrow_label}' not found in ribbon"));
+        for (label, target) in levels {
+            let before = media_volume(&h, id);
+            h.click_at(arrow_pos);
+            h.idle_frame();
+            let anchor = h.find_text("0% (Muted)").unwrap_or_else(|| {
+                panic!("volume menu anchor '0% (Muted)' for {id} ({label}) at {arrow_pos:?}")
+            });
+            let menu_bounds = egui::Rect::from_min_max(
+                egui::pos2(anchor.x - 100.0, anchor.y - 40.0),
+                egui::pos2(anchor.x + 200.0, anchor.y + 300.0),
+            );
+            let item_pos = h
+                .find_text_in(label, menu_bounds)
+                .unwrap_or_else(|| panic!("menu item '{label}' not found"));
+            h.click_at(item_pos);
+            h.idle_frame();
+            assert!(
+                (media_volume(&h, id) - target).abs() < 1e-4,
+                "{id} {label}: expected {target}, got {}",
+                media_volume(&h, id)
+            );
+            if (before - target).abs() >= 1e-4 {
+                assert!(h.editor.session.undo().is_ok());
+                assert!(
+                    (media_volume(&h, id) - before).abs() < 1e-4,
+                    "{id} undo from {target} should restore {before}"
+                );
+                assert!(h.editor.session.redo().is_ok());
+                h.idle_frame();
+            }
+        }
+
+        h.click_at(arrow_pos);
+        h.idle_frame();
+        let anchor = h.find_text("0% (Muted)").unwrap_or_else(|| {
+            panic!("volume menu anchor '0% (Muted)' for {id} ({options_label})")
+        });
+        let menu_bounds = egui::Rect::from_min_max(
+            egui::pos2(anchor.x - 100.0, anchor.y - 40.0),
+            egui::pos2(anchor.x + 200.0, anchor.y + 300.0),
+        );
+        let more_pos = h
+            .find_text_in(options_label, menu_bounds)
+            .unwrap_or_else(|| panic!("menu item '{options_label}' not found"));
+        h.click_at(more_pos);
+        frames(&mut h, 2);
+        assert!(crate::panels::is_shown(
+            &h.editor,
+            crate::dock::Panel::Media
+        ));
+    }
+}
+
+#[test]
+fn m92_t1_volume_split_main_toggles_mute_and_restores_previous_volume() {
+    let mut h = media_course_harness();
+    let volume_item = super::spec::tab("video_options")
+        .expect("video_options tab")
+        .groups
+        .iter()
+        .flat_map(|g| g.items.iter())
+        .find(|i| i.id == "video_opt.volume")
+        .expect("video_opt.volume");
+
+    h.editor.selection.set_many(["vid1"]);
+    h.editor.ui.ribbon.tab = "video_options";
+    frames(&mut h, 2);
+    assert_eq!(
+        super::item_icon(&h.editor, volume_item),
+        coursecraft_render::Icon::SpeakerHigh
+    );
+
+    // Main click mutes 0.75 -> 0.0.
+    h.click_at(widget_center(&h, "Volume"));
+    frames(&mut h, 2);
+    assert!((media_volume(&h, "vid1") - 0.0).abs() < 1e-4);
+    assert_eq!(
+        super::item_icon(&h.editor, volume_item),
+        coursecraft_render::Icon::SpeakerSlash
+    );
+
+    // Main click restores 0.75.
+    h.click_at(widget_center(&h, "Volume"));
+    frames(&mut h, 2);
+    assert!((media_volume(&h, "vid1") - 0.75).abs() < 1e-4);
+    assert_eq!(
+        super::item_icon(&h.editor, volume_item),
+        coursecraft_render::Icon::SpeakerHigh
+    );
+
+    // 50% shows SpeakerLow.
+    h.editor
+        .run(
+            "object.set_media",
+            serde_json::json!({ "slide": "sl1", "object": "vid1", "volume": 0.5 }),
+        )
+        .expect("set 0.5");
+    assert_eq!(
+        super::item_icon(&h.editor, volume_item),
+        coursecraft_render::Icon::SpeakerLow
+    );
+
+    // Muted object with no prior history restores 1.0.
+    h.editor.selection.set_many(["vid2"]);
+    frames(&mut h, 2);
+    assert_eq!(
+        super::item_icon(&h.editor, volume_item),
+        coursecraft_render::Icon::SpeakerSlash
+    );
+    h.click_at(widget_center(&h, "Volume"));
+    frames(&mut h, 2);
+    assert!((media_volume(&h, "vid2") - 1.0).abs() < 1e-4);
+    assert_eq!(
+        super::item_icon(&h.editor, volume_item),
+        coursecraft_render::Icon::SpeakerHigh
+    );
+}
+
+#[test]
+fn m92_t1_volume_disabled_when_locked_or_edit_state() {
+    let mut h = media_course_harness();
+    h.editor.selection.set_many(["vid1"]);
+    assert_eq!(
+        super::contextual::available(&h.editor, ContextOp::MediaVolume),
+        Ok(())
+    );
+
+    h.editor
+        .run(
+            "object.lock",
+            serde_json::json!({ "slide": "sl1", "object": "vid1", "locked": true }),
+        )
+        .expect("lock vid1");
+    assert_eq!(
+        super::contextual::available(&h.editor, ContextOp::MediaVolume),
+        Err(crate::size_panel::LOCKED_TOOLTIP)
+    );
+
+    h.editor
+        .run(
+            "object.lock",
+            serde_json::json!({ "slide": "sl1", "object": "vid1", "locked": false }),
+        )
+        .expect("unlock vid1");
+    h.editor.ui.editing_state = Some(crate::ui_state::StateEditSession {
+        slide_id: "sl1".into(),
+        object_id: "vid1".into(),
+        state_name: "Hover".into(),
+        selected_extra: None,
+    });
+    assert_eq!(
+        super::contextual::available(&h.editor, ContextOp::MediaVolume),
+        Err(super::STATE)
+    );
+}

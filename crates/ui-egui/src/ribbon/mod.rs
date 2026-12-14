@@ -78,6 +78,8 @@ pub struct RibbonState {
     pub last_font_color: Option<String>,
     /// The colour Highlight applies when its main part is clicked. Unset: yellow.
     pub last_highlight: Option<String>,
+    /// Last non-zero volume per `(slide_id, object_id)` for mute-toggle restore.
+    pub last_media_volume: std::collections::HashMap<(String, String), f32>,
     /// Pinned ribbon item ids on the Quick Access Toolbar.
     pub quick_access: Vec<String>,
     /// What `text` was computed from; `None` forces a recompute.
@@ -140,6 +142,7 @@ impl Default for RibbonState {
             in_feedback_layouts: false,
             last_font_color: None,
             last_highlight: None,
+            last_media_volume: std::collections::HashMap::new(),
             quick_access: Vec::new(),
             text_key: None,
         }
@@ -2358,6 +2361,17 @@ fn is_menu_only(item: &Item) -> bool {
     )
 }
 
+pub(crate) fn item_icon(editor: &Editor, item: &Item) -> Icon {
+    if matches!(
+        item.action,
+        Action::Ui(UiAction::Context(spec::ContextOp::MediaVolume))
+    ) && let Some(icon) = contextual::media_volume_icon(editor)
+    {
+        return icon;
+    }
+    item.icon
+}
+
 fn control(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -2384,35 +2398,22 @@ fn control(
         Action::Text(op) => text_selected(editor, op),
         _ => false,
     };
+    let icon = item_icon(editor, item);
     let (main, arrow) = match item.kind {
-        Kind::Large | Kind::LargeSplit => widgets::large(
-            ui,
-            item.icon,
-            label,
-            enabled,
-            item.kind.is_split(),
-            selected,
-        ),
-        Kind::Small | Kind::SmallSplit => widgets::small(
-            ui,
-            item.icon,
-            label,
-            enabled,
-            selected,
-            item.kind.is_split(),
-        ),
-        Kind::Toggle => (
-            widgets::toggle(ui, item.icon, label, enabled, selected),
-            None,
-        ),
+        Kind::Large | Kind::LargeSplit => {
+            widgets::large(ui, icon, label, enabled, item.kind.is_split(), selected)
+        }
+        Kind::Small | Kind::SmallSplit => {
+            widgets::small(ui, icon, label, enabled, selected, item.kind.is_split())
+        }
+        Kind::Toggle => (widgets::toggle(ui, icon, label, enabled, selected), None),
         Kind::ToggleSplit => {
             let bar = match item.action {
                 Action::Text(spec::TextOp::Color) => Some(font_color_bar(editor)),
                 Action::Text(spec::TextOp::Highlight) => Some(highlight_bar(editor)),
                 _ => None,
             };
-            let (main, arrow) =
-                widgets::toggle_split_bar(ui, item.icon, label, enabled, selected, bar);
+            let (main, arrow) = widgets::toggle_split_bar(ui, icon, label, enabled, selected, bar);
             (main, Some(arrow))
         }
         Kind::Combo { width } => (
@@ -3313,6 +3314,7 @@ fn menu(
         Menu::Ui(UiMenu::PictureBorder) => crate::picture_style::border_menu(editor, ui),
         Menu::Ui(UiMenu::ChangeShape) => contextual::change_shape_menu(editor, ui),
         Menu::Ui(UiMenu::VideoShowMode) => contextual::video_show_mode_menu(editor, ui),
+        Menu::Ui(UiMenu::MediaVolume) => contextual::media_volume_menu(editor, ui),
         Menu::Ui(UiMenu::MediaCompression) => contextual::media_compression_menu(editor, ui),
         Menu::Ui(UiMenu::ExportCaptions) => contextual::export_captions_menu(editor, ui),
         Menu::Ui(UiMenu::PictureEffects) => crate::picture_style::effects_menu(editor, ui),
