@@ -14180,10 +14180,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 36_157, "registry golden table byte length");
+    assert_eq!(table.len(), 36_642, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        644_034_638_368_433_950,
+        1_511_019_756_021_219_968,
         "registry golden table FNV-1a hash"
     );
 }
@@ -20046,16 +20046,54 @@ fn m91_t4_text_commands_caps_underline_tabs_columns_and_undo() {
         assert_eq!(runs[0].underline_style, Some(UnderlineStyle::Double));
     }
 
+    // Clear underline_style and underline_color via null.
+    ok(
+        &mut s,
+        "text.style_range",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "start": 0,
+            "end": 5,
+            "underline_style": null,
+            "underline_color": null,
+        }),
+    );
+    if let ObjectKind::Text { runs, .. } = &get_text_obj(&s).kind {
+        assert_eq!(runs[0].caps, Some(TextCaps::AllCaps));
+        assert_eq!(runs[0].underline, Some(true));
+        assert_eq!(runs[0].underline_style, None);
+        assert_eq!(runs[0].underline_color, None);
+    }
+
+    // REGISTRY advertises all new parameters for CLI/MCP discovery.
+    let params_of = |id: &str| {
+        registry()
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("missing command {id}"))
+            .params
+    };
+    let style_params = params_of("text.style_range");
+    assert!(style_params.contains("caps"), "{style_params}");
+    assert!(style_params.contains("underline_style"), "{style_params}");
+    assert!(style_params.contains("underline_color"), "{style_params}");
+    let para_params = params_of("text.set_paragraph");
+    assert!(para_params.contains("columns"), "{para_params}");
+    assert!(para_params.contains("column_gap"), "{para_params}");
+    let paras_params = params_of("text.set_paragraphs");
+    assert!(paras_params.contains("tab_stops"), "{paras_params}");
+    assert!(paras_params.contains("default_tab_stop"), "{paras_params}");
+
     // 2 & 3. Columns and tab stops commands + undo.
-    assert_m91_t4_columns_and_tabs_commands(&mut s, &slide, &tid);
+    assert_m91_t4_columns_commands(&mut s, &slide, &tid);
+    assert_m91_t4_tabs_commands(&mut s, &slide, &tid);
 
     // 4. Button text.style_range supports caps, underline_style, underline_color.
     assert_m91_t4_button_style_commands(&mut s, &slide);
 }
 
-fn assert_m91_t4_columns_and_tabs_commands(s: &mut Session, slide: &str, tid: &str) {
-    use coursecraft_course::TabStopKind;
-
+fn assert_m91_t4_columns_commands(s: &mut Session, slide: &str, tid: &str) {
     let get_text_obj = |s: &Session| {
         s.course
             .slide(slide)
@@ -20066,7 +20104,8 @@ fn assert_m91_t4_columns_and_tabs_commands(s: &mut Session, slide: &str, tid: &s
             .clone()
     };
 
-    // 2. text.set_paragraph sets columns and column_gap, and undoes cleanly.
+    // 2. text.set_paragraph sets columns and column_gap, clears column_gap with null,
+    // rejects out-of-range columns, and undoes cleanly.
     ok(
         s,
         "text.set_paragraph",
@@ -20081,13 +20120,50 @@ fn assert_m91_t4_columns_and_tabs_commands(s: &mut Session, slide: &str, tid: &s
         assert_eq!(style.columns, 2);
         assert_eq!(style.column_gap, Some(18.0));
     }
+    ok(
+        s,
+        "text.set_paragraph",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "column_gap": null,
+        }),
+    );
+    if let ObjectKind::Text { style, .. } = &get_text_obj(s).kind {
+        assert_eq!(style.columns, 2);
+        assert_eq!(style.column_gap, None);
+    }
+    assert!(
+        s.execute(
+            "text.set_paragraph",
+            &json!({ "slide": slide, "object": tid, "columns": 4 })
+        )
+        .is_err(),
+        "columns > 3 must be rejected"
+    );
+    s.undo().unwrap();
     s.undo().unwrap();
     if let ObjectKind::Text { style, .. } = &get_text_obj(s).kind {
         assert_eq!(style.columns, 1);
         assert_eq!(style.column_gap, None);
     }
+}
 
-    // 3. text.set_paragraphs sets tab_stops and default_tab_stop, and clears with null.
+fn assert_m91_t4_tabs_commands(s: &mut Session, slide: &str, tid: &str) {
+    use coursecraft_course::TabStopKind;
+
+    let get_text_obj = |s: &Session| {
+        s.course
+            .slide(slide)
+            .unwrap()
+            .object(tid)
+            .unwrap()
+            .0
+            .clone()
+    };
+
+    // 3. text.set_paragraphs sets tab_stops and default_tab_stop, clears with null,
+    // rejects >64 stops, and undoes cleanly.
     ok(
         s,
         "text.set_paragraphs",
@@ -20107,6 +20183,33 @@ fn assert_m91_t4_columns_and_tabs_commands(s: &mut Session, slide: &str, tid: &s
         assert_eq!(paragraphs[0].tab_stops[0].kind, TabStopKind::Center);
         assert_eq!(paragraphs[0].tab_stops[1].pos, 160.0);
         assert_eq!(paragraphs[0].tab_stops[1].kind, TabStopKind::Decimal);
+        assert_eq!(paragraphs[0].default_tab_stop, Some(36.0));
+    }
+    ok(
+        s,
+        "text.set_paragraphs",
+        json!({
+            "slide": slide,
+            "object": tid,
+            "tab_stops": null,
+            "default_tab_stop": null,
+        }),
+    );
+    if let ObjectKind::Text { paragraphs, .. } = &get_text_obj(s).kind {
+        assert!(paragraphs.is_empty());
+    }
+    let too_many_stops: Vec<Json> = (0..65).map(|i| json!({ "pos": i as f32 })).collect();
+    assert!(
+        s.execute(
+            "text.set_paragraphs",
+            &json!({ "slide": slide, "object": tid, "tab_stops": too_many_stops })
+        )
+        .is_err(),
+        "more than 64 tab stops must be rejected"
+    );
+    s.undo().unwrap();
+    if let ObjectKind::Text { paragraphs, .. } = &get_text_obj(s).kind {
+        assert_eq!(paragraphs[0].tab_stops.len(), 2);
         assert_eq!(paragraphs[0].default_tab_stop, Some(36.0));
     }
     s.undo().unwrap();

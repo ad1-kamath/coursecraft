@@ -963,6 +963,9 @@ fn m53_b34_pages_extracts_rich_text_runs_and_marker_text() {
         highlight: None,
         shadow: None,
         weight: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     };
 
     let mut text_obj = template.clone();

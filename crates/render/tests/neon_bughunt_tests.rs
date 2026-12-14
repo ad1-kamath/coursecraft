@@ -437,6 +437,9 @@ fn roman_numbering_unbounded_for_large_start_at() {
             font: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         }];
         let resolved = coursecraft_render::resolve_text_runs(
             "Item",

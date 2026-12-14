@@ -71,6 +71,9 @@ fn run(text: &str, font: Option<&str>) -> TextRun {
         size: None,
         color: None,
         link: None,
+        caps: None,
+        underline_style: None,
+        underline_color: None,
     }
 }
 
@@ -427,6 +430,9 @@ fn f19_2_inline_edit_preserves_formatting_while_open() {
                     size: Some(14.0),
                     color: Some(Color("#112233".into())),
                     link: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 },
                 TextRun {
                     weight: None,
@@ -443,6 +449,9 @@ fn f19_2_inline_edit_preserves_formatting_while_open() {
                     size: Some(36.0),
                     color: Some(Color("#cc2200".into())),
                     link: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 },
                 TextRun {
                     weight: None,
@@ -459,6 +468,9 @@ fn f19_2_inline_edit_preserves_formatting_while_open() {
                     size: Some(20.0),
                     color: Some(Color("#0055cc".into())),
                     link: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 },
             ],
             paragraphs: Vec::new(),
@@ -562,6 +574,9 @@ fn f19_2b_inline_edit_typing_boundary_backspace_undo_redo_and_insets() {
                     size: Some(16.0),
                     color: Some(Color("#112233".into())),
                     link: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 },
                 TextRun {
                     weight: None,
@@ -578,6 +593,9 @@ fn f19_2b_inline_edit_typing_boundary_backspace_undo_redo_and_insets() {
                     size: Some(32.0),
                     color: Some(Color("#cc2200".into())),
                     link: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
                 },
             ],
             paragraphs: vec![Paragraph {

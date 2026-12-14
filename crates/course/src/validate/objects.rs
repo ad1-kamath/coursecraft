@@ -1351,6 +1351,7 @@ fn check_timer_object(
         );
     }
     check_font_name(course, cx, &style.font, "kind/style/font");
+    check_text_style_extras(cx, "kind/style", style);
 }
 
 fn check_marker_object(

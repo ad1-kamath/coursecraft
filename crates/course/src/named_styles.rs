@@ -200,6 +200,12 @@ fn apply_paragraph_style(paragraph: &mut Paragraph, wanted: &Paragraph) {
     if wanted.level != 0 {
         paragraph.level = wanted.level;
     }
+    if !wanted.tab_stops.is_empty() {
+        paragraph.tab_stops.clone_from(&wanted.tab_stops);
+    }
+    if wanted.default_tab_stop.is_some() {
+        paragraph.default_tab_stop = wanted.default_tab_stop;
+    }
 }
 
 fn paragraph_matches_style(p: &Paragraph, wanted: &Paragraph) -> bool {
@@ -222,6 +228,8 @@ fn paragraph_matches_style(p: &Paragraph, wanted: &Paragraph) -> bool {
             || p.bullet_scale == wanted.bullet_scale)
         && ((!list_active && wanted.margin_left.is_none()) || p.margin_left == wanted.margin_left)
         && ((!list_active && wanted.indent.is_none()) || p.indent == wanted.indent)
+        && (wanted.tab_stops.is_empty() || p.tab_stops == wanted.tab_stops)
+        && (wanted.default_tab_stop.is_none() || p.default_tab_stop == wanted.default_tab_stop)
 }
 
 // ------------------------------------------------------------ built-in styles

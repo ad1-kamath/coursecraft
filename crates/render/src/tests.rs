@@ -3874,6 +3874,9 @@ fn keyboard_focus_reaches_text_links() {
             letter_spacing: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         }],
         paragraphs: Vec::new(),
         autofit: Autofit::None,
@@ -10893,6 +10896,7 @@ fn pt_02_skrifa_matches_egui_unwrapped_layout() {
                     Baseline::Normal => 1.0,
                     Baseline::Superscript | Baseline::Subscript => SCRIPT_SCALE,
                 },
+                ..MeasuredRun::default()
             })
             .collect();
 

@@ -406,13 +406,17 @@ fn next_tab_x(abs_x: f32, pm: &ParagraphMetrics) -> f32 {
     } else {
         0.0
     };
+    let mut best: Option<f32> = None;
     for &stop in &pm.tab_stops {
         if stop.is_finite() {
             let clamped = stop.clamp(0.0, MAX_TAB_POS);
-            if clamped > x + 0.01 {
-                return clamped;
+            if clamped > x + 0.01 && best.is_none_or(|b| clamped < b) {
+                best = Some(clamped);
             }
         }
+    }
+    if let Some(stop) = best {
+        return stop;
     }
     let interval = sanitize(
         pm.default_tab_stop,
@@ -503,7 +507,8 @@ fn measure_segment(
         } else {
             0.0
         };
-        cur_x = (cur_x + adv + extra).clamp(0.0, POINT_TEXT_MAX_DIM);
+        let step = (adv + extra).max(0.0);
+        cur_x = (cur_x + step).min(POINT_TEXT_MAX_DIM);
     }
 
     ((cur_x - start_x).max(0.0), has_content)
@@ -1314,6 +1319,40 @@ mod tests {
             (w_tab_def - (48.0 + w_b)).abs() < 0.5,
             "w_tab_def={w_tab_def}, expected={}",
             48.0 + w_b
+        );
+
+        // Unsorted programmatic tab_stops still select the nearest stop past x.
+        let pm_unsorted = ParagraphMetrics {
+            tab_stops: vec![200.0, 100.0],
+            ..ParagraphMetrics::default()
+        };
+        let (w_unsorted, _) = measure_unwrapped_text(&[tab_run], &[pm_unsorted], 20.0);
+        assert!(
+            (w_unsorted - (100.0 + w_b)).abs() < 0.5,
+            "w_unsorted={w_unsorted}, expected={}",
+            100.0 + w_b
+        );
+
+        // Negative letter_spacing must not retreat cur_x backwards before a tab stop.
+        let pm_neg_tab = ParagraphMetrics {
+            tab_stops: vec![10.0, 80.0],
+            ..ParagraphMetrics::default()
+        };
+        let neg_ls_runs = [
+            plain_run("WW", 20.0),
+            MeasuredRun {
+                text: "iii\t",
+                size: 20.0,
+                letter_spacing: -20.0,
+                ..MeasuredRun::default()
+            },
+            plain_run("B", 20.0),
+        ];
+        let (w_neg_ls, _) = measure_unwrapped_text(&neg_ls_runs, &[pm_neg_tab], 20.0);
+        assert!(
+            (w_neg_ls - (80.0 + w_b)).abs() < 0.5,
+            "w_neg_ls={w_neg_ls}, expected={}",
+            80.0 + w_b
         );
 
         // Columns: 2 columns flows lines side-by-side, reducing height vs 1 column.

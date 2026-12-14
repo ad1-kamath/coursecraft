@@ -1382,6 +1382,9 @@ mod m43_s6_ai_write_tests {
             font: None,
             highlight: None,
             shadow: None,
+            caps: None,
+            underline_style: None,
+            underline_color: None,
         }
     }
 

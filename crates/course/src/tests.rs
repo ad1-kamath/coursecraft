@@ -11961,11 +11961,14 @@ fn m91_t4_text_caps_underline_tabs_columns_round_trip_and_compat() {
 }
 
 fn assert_m91_t4_hostile_text_validation() {
-    use crate::{Color, Paragraph, TabStop, TabStopKind, TextRun};
+    use crate::{
+        Color, NamedTextStyle, ObjectKind, Paragraph, StyleLink, TabStop, TabStopKind, TextRun,
+        TextStyle, TimerFormat, apply_named_style, style_link,
+    };
 
     // Hostile programmatic values fail course validation cleanly.
     let mut course = Course::from_json(HELLO).unwrap();
-    if let crate::ObjectKind::Text {
+    if let ObjectKind::Text {
         style,
         runs,
         paragraphs,
@@ -11974,6 +11977,7 @@ fn assert_m91_t4_hostile_text_validation() {
     {
         style.underline_color = Some(Color("bad-hex".into()));
         style.columns = 99;
+        style.column_gap = Some(f32::NAN);
         runs.push(TextRun {
             text: "x".into(),
             bold: None,
@@ -12002,6 +12006,22 @@ fn assert_m91_t4_hostile_text_validation() {
             ..Paragraph::default()
         });
     }
+    let timer_idx = course.scenes[0].slides[0].objects.len();
+    let mut timer_obj = course.scenes[0].slides[0].objects[0].clone();
+    timer_obj.id = "t-bad-timer".into();
+    timer_obj.name = "Bad timer".into();
+    timer_obj.kind = ObjectKind::Timer {
+        duration_ms: 5_000,
+        format: TimerFormat::MmSs,
+        autostart: false,
+        style: TextStyle {
+            underline_color: Some(Color("not-a-color".into())),
+            columns: 4,
+            column_gap: Some(f32::NAN),
+            ..TextStyle::default()
+        },
+    };
+    course.scenes[0].slides[0].objects.push(timer_obj);
     let errs: Vec<String> = course
         .validate()
         .into_iter()
@@ -12013,9 +12033,82 @@ fn assert_m91_t4_hostile_text_validation() {
         "{errs:?}"
     );
     assert!(errs.iter().any(|p| p.contains("columns")), "{errs:?}");
+    assert!(errs.iter().any(|p| p.contains("column_gap")), "{errs:?}");
     assert!(errs.iter().any(|p| p.contains("tab_stops")), "{errs:?}");
     assert!(
         errs.iter().any(|p| p.contains("default_tab_stop")),
         "{errs:?}"
+    );
+    let timer_prefix = format!("/scenes/0/slides/0/objects/{timer_idx}/kind/style");
+    assert!(
+        errs.iter()
+            .any(|p| p == &format!("{timer_prefix}/underline_color")),
+        "{errs:?}"
+    );
+    assert!(
+        errs.iter().any(|p| p == &format!("{timer_prefix}/columns")),
+        "{errs:?}"
+    );
+    assert!(
+        errs.iter()
+            .any(|p| p == &format!("{timer_prefix}/column_gap")),
+        "{errs:?}"
+    );
+
+    // Named text style applies and tracks tab_stops and default_tab_stop.
+    let mut style_course = Course::from_json(HELLO).unwrap();
+    let tab_style = NamedTextStyle {
+        id: "tabbed".into(),
+        name: "Tabbed".into(),
+        style: TextStyle::default(),
+        paragraphs: Some(Paragraph {
+            tab_stops: vec![TabStop {
+                pos: 96.0,
+                kind: TabStopKind::Right,
+            }],
+            default_tab_stop: Some(32.0),
+            ..Paragraph::default()
+        }),
+    };
+    style_course.text_styles.push(tab_style.clone());
+    assert!(apply_named_style(
+        &mut style_course.scenes[0].slides[0].objects[0].kind,
+        &tab_style,
+        true
+    ));
+    if let ObjectKind::Text { paragraphs, .. } = &style_course.scenes[0].slides[0].objects[0].kind {
+        assert_eq!(
+            paragraphs[0].tab_stops,
+            vec![TabStop {
+                pos: 96.0,
+                kind: TabStopKind::Right,
+            }]
+        );
+        assert_eq!(paragraphs[0].default_tab_stop, Some(32.0));
+    } else {
+        panic!("expected text object");
+    }
+    assert_eq!(
+        style_link(&style_course, &style_course.scenes[0].slides[0].objects[0]),
+        StyleLink::Matches
+    );
+    if let ObjectKind::Text { paragraphs, .. } =
+        &mut style_course.scenes[0].slides[0].objects[0].kind
+    {
+        paragraphs[0].tab_stops[0].pos = 128.0;
+    }
+    assert_eq!(
+        style_link(&style_course, &style_course.scenes[0].slides[0].objects[0]),
+        StyleLink::Modified
+    );
+    if let ObjectKind::Text { paragraphs, .. } =
+        &mut style_course.scenes[0].slides[0].objects[0].kind
+    {
+        paragraphs[0].tab_stops[0].pos = 96.0;
+        paragraphs[0].default_tab_stop = Some(64.0);
+    }
+    assert_eq!(
+        style_link(&style_course, &style_course.scenes[0].slides[0].objects[0]),
+        StyleLink::Modified
     );
 }
