@@ -1,7 +1,7 @@
 use super::*;
 use coursecraft_course::{
     BACKGROUND_AUDIO_ID, BackgroundAudio, Object, ObjectKind, PlayerSettings, Rect, Scene, Size,
-    Slide, StateDef, Timing,
+    Slide, StateDef, Timing, VideoControls,
 };
 use std::io::Read as _;
 
@@ -1208,6 +1208,7 @@ fn skips_remote_http_and_https_sources() {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: VideoControls::None,
         },
         frame: Rect {
             x: 0.0,
@@ -1518,6 +1519,7 @@ fn course_with_audio_and_video_packaged_under_media() {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: VideoControls::None,
         },
         frame: Rect {
             x: 10.0,
@@ -2021,6 +2023,7 @@ fn missing_caption_file_fails_publish_for_audio_and_video() {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: VideoControls::None,
         },
     ] {
         let mut course = minimal_course("Missing captions");
@@ -2081,6 +2084,7 @@ fn caption_files_are_packaged_under_media_for_audio_and_video() {
                 new_window: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+                controls: VideoControls::None,
             },
             "clip.vtt",
         ),
@@ -4028,6 +4032,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 new_window: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+                controls: VideoControls::None,
             },
         ));
         run_expect_unsafe(&c, "vid-empty");
@@ -4048,6 +4053,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 new_window: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+                controls: VideoControls::None,
             },
         ));
         run_expect_unsafe(&c, "vid-cap-empty");

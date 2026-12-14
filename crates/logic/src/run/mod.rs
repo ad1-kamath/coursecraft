@@ -659,6 +659,21 @@ impl<'c> Player<'c> {
                     return;
                 }
             }
+            Input::VideoPlayPause { object } => {
+                self.video_play_pause(object, out);
+                return;
+            }
+            Input::VideoSeek {
+                object,
+                ms,
+                duration_ms,
+            } => {
+                self.video_seek(object, *ms, *duration_ms, &mut q, out);
+            }
+            Input::VideoToggleMute { object } => {
+                self.video_toggle_mute(object, out);
+                return;
+            }
             Input::Key { key } | Input::KeyPressed { key } => {
                 if self.video_window_object().is_some() {
                     // Escape closes the video window first (the lightbox, if any, stays);
@@ -1986,6 +2001,8 @@ impl<'c> Player<'c> {
         if self.check_media_target(object, out).is_none() {
             return;
         }
+        let fresh = !self.st.media_playback.contains_key(object);
+        self.st.video_ended_once.remove(object);
         // A video held at a pausing cue resumes from that cue, and the cue does
         // not fire again.
         let held_cue = self.st.cue_held.remove(object);
@@ -2037,8 +2054,9 @@ impl<'c> Player<'c> {
             object: object.to_owned(),
             op: MediaOp::Play,
         });
-        // A trimmed clip starts at its trim start, not at file time 0.
+        // A trimmed clip starts at its trim start, not at file time 0, when starting fresh.
         if held_cue.is_none()
+            && fresh
             && let Some(trim) = self
                 .slide()
                 .and_then(|slide| slide.object(object))
@@ -2049,6 +2067,127 @@ impl<'c> Player<'c> {
                 ms: trim.start_ms,
             });
         }
+    }
+
+    fn check_video_control_target(
+        &self,
+        object: &str,
+        out: &mut Vec<Effect>,
+    ) -> Option<Option<coursecraft_course::Trim>> {
+        if self.zoomed_object().is_some() {
+            return None;
+        }
+        let in_video_window = self.video_window_object();
+        if let Some(vw) = in_video_window
+            && vw != object
+        {
+            return None;
+        }
+        let slide = self.slide()?;
+        let Some((obj, layer)) = slide.object(object) else {
+            warn(out, format!("media object {object:?} does not exist"));
+            return None;
+        };
+        if !matches!(obj.kind, ObjectKind::Video { .. }) {
+            warn(out, format!("object {object:?} is not a video object"));
+            return None;
+        }
+        if in_video_window != Some(object)
+            && (!self.object_is_live(object)
+                || self.object_state(object) == Some("disabled")
+                || (layer.is_none()
+                    && self
+                        .st
+                        .visible_layers
+                        .iter()
+                        .any(|l| slide.layer(l).is_some_and(|l| l.prevent_base_clicks))))
+        {
+            return None;
+        }
+        Some(media_trim(obj))
+    }
+
+    fn video_play_pause(&mut self, object: &str, out: &mut Vec<Effect>) {
+        if self.check_video_control_target(object, out).is_none() {
+            return;
+        }
+        if self.st.media_playback.get(object) == Some(&MediaPlaybackState::Playing) {
+            self.pause_media(object, out);
+        } else {
+            self.play_media(object, out);
+        }
+    }
+
+    fn video_seek(
+        &mut self,
+        object: &str,
+        ms: u64,
+        duration_ms: Option<u64>,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(trim) = self.check_video_control_target(object, out) else {
+            return;
+        };
+        let clip_start = trim.map_or(0, |t| t.start_ms);
+        let clip_end = match (trim.and_then(|t| t.end_ms), duration_ms) {
+            (Some(te), Some(d)) => Some(te.min(d).max(clip_start)),
+            (Some(te), None) => Some(te.max(clip_start)),
+            (None, Some(d)) => Some(d.max(clip_start)),
+            (None, None) => None,
+        };
+        let clamped = match clip_end {
+            Some(end) => ms.clamp(clip_start, end),
+            None => ms.max(clip_start),
+        };
+        self.seek_cue_position(object, clamped as f64);
+        if self.st.media_playback.get(object) == Some(&MediaPlaybackState::PausedAtCue) {
+            self.st
+                .media_playback
+                .insert(object.to_owned(), MediaPlaybackState::Paused);
+        }
+        if self.st.media_pending_seek.contains_key(object) {
+            self.st
+                .media_pending_seek
+                .insert(object.to_owned(), clamped);
+        }
+        out.push(Effect::MediaSeek {
+            object: object.to_owned(),
+            ms: clamped,
+        });
+        if clip_end.is_some_and(|end| clamped >= end) {
+            if self.st.video_ended_once.insert(object.to_owned()) {
+                if self.st.media_playback.get(object) == Some(&MediaPlaybackState::Playing) {
+                    out.push(Effect::Media {
+                        object: object.to_owned(),
+                        op: MediaOp::Stop,
+                    });
+                }
+                self.finish_media(object, q);
+            }
+        } else {
+            self.st.video_ended_once.remove(object);
+            self.st
+                .media_playback
+                .entry(object.to_owned())
+                .or_insert(MediaPlaybackState::Paused);
+        }
+    }
+
+    fn video_toggle_mute(&mut self, object: &str, out: &mut Vec<Effect>) {
+        if self.check_video_control_target(object, out).is_none() {
+            return;
+        }
+        let muted = if self.st.muted_videos.remove(object) {
+            false
+        } else {
+            self.st.muted_videos.insert(object.to_owned());
+            true
+        };
+        out.push(Effect::MediaMute {
+            object: object.to_owned(),
+            muted,
+        });
     }
 
     fn object_is_lottie(&self, object: &str) -> bool {
@@ -2219,6 +2358,7 @@ impl<'c> Player<'c> {
         }
         self.st.media_playback.remove(object);
         self.st.media_clocks.remove(object);
+        self.st.video_ended_once.remove(object);
         self.clear_cue_state(object);
         out.push(Effect::Media {
             object: object.to_owned(),
@@ -2242,6 +2382,7 @@ impl<'c> Player<'c> {
                 });
             }
             self.st.media_clocks.remove(&obj.id);
+            self.st.video_ended_once.remove(&obj.id);
             self.clear_cue_state(&obj.id);
         }
     }

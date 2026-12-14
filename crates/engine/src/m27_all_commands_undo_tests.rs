@@ -579,6 +579,7 @@ fn fixture_session() -> Session {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: coursecraft_course::VideoControls::None,
         },
         Rect {
             x: 200.0,

@@ -204,3 +204,132 @@ fn m91_t2_set_media_fades_loop_and_undo() {
         "unexpected error: {err}"
     );
 }
+
+fn video_controls(s: &Session, id: &str) -> coursecraft_course::VideoControls {
+    let slide = s.course.slide("slide1").expect("slide1");
+    match &slide.object(id).expect("video object").0.kind {
+        ObjectKind::Video { controls, .. } => *controls,
+        other => panic!("expected video, got {other:?}"),
+    }
+}
+
+#[test]
+fn m92_t4_set_media_controls_video_ok_audio_image_err_and_undo() {
+    let reg_entry = crate::registry()
+        .iter()
+        .find(|c| c.id == "object.set_media")
+        .expect("object.set_media in registry");
+    assert!(
+        reg_entry.params.contains("\"controls\"?:"),
+        "registry params must document controls: {}",
+        reg_entry.params
+    );
+
+    let mut s = Session::blank("M92 T4");
+    let vid = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "video", "src": "clip.mp4", "autoplay": false },
+            "frame": { "x": 10, "y": 10, "w": 320, "h": 180 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("vid id")
+        .to_owned();
+    let aud = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "audio", "src": "voice.wav", "autoplay": false },
+            "frame": { "x": 10, "y": 220, "w": 48, "h": 48 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("aud id")
+        .to_owned();
+    let img = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "image", "src": "pic.png", "alt": "pic" },
+            "frame": { "x": 350, "y": 10, "w": 100, "h": 100 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("img id")
+        .to_owned();
+
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::None
+    );
+
+    let res = ok(
+        &mut s,
+        "object.set_media",
+        json!({ "slide": "slide1", "object": vid, "controls": "on_hover" }),
+    );
+    assert_eq!(res["changed"], 1);
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::OnHover
+    );
+
+    let res = ok(
+        &mut s,
+        "object.set_media",
+        json!({ "slide": "slide1", "object": vid, "controls": "always" }),
+    );
+    assert_eq!(res["changed"], 1);
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::Always
+    );
+
+    // Undo restores `on_hover` in one step; undo again restores `none`.
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::OnHover
+    );
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::None
+    );
+    ok(&mut s, "edit.redo", json!({}));
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::OnHover
+    );
+
+    let res = ok(
+        &mut s,
+        "object.set_media",
+        json!({ "slide": "slide1", "object": vid, "controls": "none" }),
+    );
+    assert_eq!(res["changed"], 1);
+    assert_eq!(
+        video_controls(&s, &vid),
+        coursecraft_course::VideoControls::None
+    );
+
+    // Audio and Image refuse `controls`.
+    for (id, label) in [(&aud, "audio"), (&img, "image")] {
+        let err = s
+            .execute(
+                "object.set_media",
+                &json!({ "slide": "slide1", "object": id, "controls": "always" }),
+            )
+            .err()
+            .unwrap_or_else(|| panic!("{label} must return Err"));
+        assert!(
+            matches!(err, EngineError::BadParams { ref message, .. } if message.contains("controls") && message.contains("video")),
+            "{label}: unexpected error: {err}"
+        );
+    }
+}

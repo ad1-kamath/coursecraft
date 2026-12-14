@@ -117,6 +117,7 @@ fn m52_b01_video_autoplay_and_src_preserve_cues_captions_trim_volume_poster() {
         new_window,
         fade_in_ms,
         fade_out_ms,
+        controls: _,
     } = &obj.kind
     else {
         panic!("expected Video");
@@ -419,6 +420,7 @@ fn m52_b01_replace_image_media_and_ai_alt_preserve_fields() {
         new_window,
         fade_in_ms,
         fade_out_ms,
+        controls: _,
     } = &vid_obj.kind
     else {
         panic!("expected Video");

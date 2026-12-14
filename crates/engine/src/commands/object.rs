@@ -7,8 +7,8 @@ use coursecraft_course::{
     Action, Autofit, Color, Condition, CropRect, Effect3d, Event, FillStyle, Glow, Glue, Group,
     HotspotObjectShape, MediaCompression, MediaEdit, Object, ObjectKind, Outline, PATH_MAX_POINTS,
     PathPoint, PictureAdjust, PictureFrame, PlaceholderKind, RadioOption, Rect, Reflection, Shadow,
-    ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, WebSource, is_safe_media_path,
-    shape_allows_text, validate_media_edits,
+    ShapeKind, Slide, TextRun, TextStyle, Timing, Trigger, Trim, VideoControls, WebSource,
+    is_safe_media_path, shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -4187,6 +4187,25 @@ fn parse_compression_opt(cmd: &str, p: &Json) -> Result<Option<Option<MediaCompr
     }
 }
 
+fn parse_video_controls_opt(cmd: &str, p: &Json) -> Result<Option<VideoControls>> {
+    match obj(cmd, p)?.get("controls") {
+        None => Ok(None),
+        Some(Json::String(val)) => match val.as_str() {
+            "none" => Ok(Some(VideoControls::None)),
+            "on_hover" => Ok(Some(VideoControls::OnHover)),
+            "always" => Ok(Some(VideoControls::Always)),
+            _ => Err(bad(
+                cmd,
+                "`controls` must be \"none\", \"on_hover\", or \"always\"",
+            )),
+        },
+        Some(_) => Err(bad(
+            cmd,
+            "`controls` must be \"none\", \"on_hover\", or \"always\"",
+        )),
+    }
+}
+
 pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.set_media";
     let was_valid = s.is_playable();
@@ -4202,6 +4221,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     let compression = parse_compression_opt(C, p)?;
     let new_window: Option<bool> = opt(C, p, "new_window")?;
     let has_new_window = obj(C, p)?.contains_key("new_window");
+    let controls = parse_video_controls_opt(C, p)?;
     let fade_in_ms = parse_fade_ms(C, p, "fade_in_ms")?;
     let fade_out_ms = parse_fade_ms(C, p, "fade_out_ms")?;
     let loop_playback: Option<bool> = opt(C, p, "loop")?;
@@ -4225,6 +4245,9 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
             }
             if has_new_window {
                 return Err(bad(C, "`new_window` is not supported on image objects"));
+            }
+            if controls.is_some() {
+                return Err(bad(C, "`controls` is only supported on video objects"));
             }
             if fade_in_ms.is_some() {
                 return Err(bad(C, "`fade_in_ms` is not supported on image objects"));
@@ -4250,6 +4273,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                 current_trim,
                 current_compression,
                 current_new_window,
+                current_controls,
                 current_fade_in,
                 current_fade_out,
                 current_loop,
@@ -4268,10 +4292,14 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                     if has_new_window {
                         return Err(bad(C, "`new_window` is only supported on video objects"));
                     }
+                    if controls.is_some() {
+                        return Err(bad(C, "`controls` is only supported on video objects"));
+                    }
                     (
                         volume,
                         trim,
                         compression,
+                        None,
                         None,
                         fade_in_ms,
                         fade_out_ms,
@@ -4284,6 +4312,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                     trim,
                     compression,
                     new_window,
+                    controls,
                     fade_in_ms,
                     fade_out_ms,
                     autoplay,
@@ -4297,6 +4326,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                         trim,
                         compression,
                         Some(new_window),
+                        Some(controls),
                         fade_in_ms,
                         fade_out_ms,
                         None,
@@ -4333,6 +4363,13 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                     *current_new_window = next;
                     changed += 1;
                 }
+            }
+            if let Some(next) = controls
+                && let Some(current_controls) = current_controls
+                && *current_controls != next
+            {
+                *current_controls = next;
+                changed += 1;
             }
             if let Some(next) = fade_in_ms
                 && *current_fade_in != next

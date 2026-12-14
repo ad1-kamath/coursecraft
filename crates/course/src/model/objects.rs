@@ -2360,6 +2360,24 @@ impl MediaCompression {
     }
 }
 
+/// Visibility of the learner playback bar on a video object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoControls {
+    #[default]
+    None,
+    OnHover,
+    Always,
+}
+
+impl VideoControls {
+    /// Returns `true` when no learner playback bar is shown.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+}
+
 fn full_volume() -> f32 {
     1.0
 }
@@ -2557,6 +2575,9 @@ pub enum ObjectKind {
             skip_serializing_if = "is_zero_u64"
         )]
         fade_out_ms: u64,
+        /// Learner playback bar over the bottom of the video. Omitted when `none`.
+        #[serde(default, skip_serializing_if = "VideoControls::is_none")]
+        controls: VideoControls,
     },
     /// A web page shown as an iframe in the published course.
     Web {

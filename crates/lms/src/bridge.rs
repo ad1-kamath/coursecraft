@@ -818,6 +818,7 @@ impl LmsBridge {
                 | Effect::TimerReset { .. }
                 | Effect::OpenUrl { .. }
                 | Effect::RunJavaScript { .. }
+                | Effect::MediaMute { .. }
                 | Effect::ReviewChanged { .. }
                 | Effect::Print { .. }
                 | Effect::Warning { .. } => {}

@@ -451,6 +451,21 @@ pub enum Input {
         object: String,
         at_ms: f64,
     },
+    /// Toggle play/pause from a video's per-video control bar.
+    VideoPlayPause {
+        object: String,
+    },
+    /// Seek a video from its per-video control bar, in file time (ms).
+    VideoSeek {
+        object: String,
+        ms: u64,
+        #[serde(default)]
+        duration_ms: Option<u64>,
+    },
+    /// Toggle runtime-only per-video mute from a video's control bar.
+    VideoToggleMute {
+        object: String,
+    },
     Key {
         key: String,
     },
@@ -635,6 +650,11 @@ pub enum Effect {
     MediaSeek {
         object: String,
         ms: u64,
+    },
+    /// Runtime-only per-video mute toggled from a video's control bar.
+    MediaMute {
+        object: String,
+        muted: bool,
     },
     TimelinePaused {
         layer: Option<String>,
@@ -939,6 +959,10 @@ pub struct Lightbox {
     pub base_cue_held: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_cue_layers: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub base_muted_videos: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub base_video_ended_once: BTreeSet<String>,
 }
 
 /// Runtime cue progress for one video object: which cues have fired and the
@@ -1077,6 +1101,15 @@ pub struct PlayerState {
     /// layer keeps control of playback until it closes. Never in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cue_layers: BTreeMap<String, Vec<String>>,
+    /// Runtime-only: videos muted by the learner via per-video controls.
+    /// Cleared on slide/lightbox change and restart; never in suspend data.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub muted_videos: BTreeSet<String>,
+    /// Runtime-only: videos that already fired `media_ends` from a seek to `clip_end`.
+    /// Cleared on play, stop, seek before `clip_end`, slide/lightbox change, and restart;
+    /// never in suspend data.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub video_ended_once: BTreeSet<String>,
     /// Runtime-only: the learner's pause flag. Never in suspend data.
     #[serde(default, skip_serializing_if = "is_false")]
     pub player_paused: bool,
@@ -2491,6 +2524,12 @@ impl<'c> Player<'c> {
         )
     }
 
+    /// Whether `object` is currently muted via its per-video control bar.
+    #[must_use]
+    pub fn is_video_muted(&self, object: &str) -> bool {
+        self.st.muted_videos.contains(object)
+    }
+
     #[must_use]
     pub fn is_media_paused(&self, object: &str) -> bool {
         matches!(
@@ -3403,6 +3442,8 @@ mod m89_t3_tests;
 mod m91_hotspot_tests;
 #[cfg(test)]
 mod m91_t2_tests;
+#[cfg(test)]
+mod m92_video_controls_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]

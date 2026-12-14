@@ -19,6 +19,7 @@ fn video_object(id: &str, new_window: bool, decorative: bool, group: Option<&str
             new_window,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: crate::VideoControls::None,
         },
         frame: Rect {
             x: 20.0,
@@ -132,5 +133,47 @@ fn m85_s7_video_new_window_serde_and_warnings() {
             .iter()
             .any(|i| i.message.contains("v_grp") && i.message.contains("interactive group")),
         "expected interactive group warning: {issues_grp:?}"
+    );
+}
+
+#[test]
+fn m92_t4_video_controls_model_round_trip_and_default_omission() {
+    // 1. Default (`None`) is omitted from JSON; old video JSON without `controls` loads as `None`.
+    let c_none = minimal_course_with(vec![video_object("v1", false, false, None)], Vec::new());
+    let json_none = c_none.to_json().expect("serialize none");
+    assert!(
+        !json_none.contains("\"controls\""),
+        "default VideoControls::None must be omitted: {json_none}"
+    );
+    let restored_none = Course::from_json(&json_none).expect("deserialize none");
+    assert_eq!(restored_none, c_none);
+
+    // 2. `on_hover` and `always` round-trip.
+    for (mode, wire) in [
+        (crate::VideoControls::OnHover, "on_hover"),
+        (crate::VideoControls::Always, "always"),
+    ] {
+        let mut obj = video_object("v1", false, false, None);
+        if let ObjectKind::Video { controls, .. } = &mut obj.kind {
+            *controls = mode;
+        }
+        let c = minimal_course_with(vec![obj], Vec::new());
+        let json = c.to_json().expect("serialize mode");
+        assert!(
+            json.contains(&format!("\"controls\": \"{wire}\"")),
+            "expected controls={wire}: {json}"
+        );
+        let restored = Course::from_json(&json).expect("deserialize mode");
+        assert_eq!(restored, c);
+    }
+
+    // 3. Invalid string is rejected.
+    let bad = json_none.replace(
+        "\"src\": \"clip.mp4\"",
+        "\"src\": \"clip.mp4\", \"controls\": \"never\"",
+    );
+    assert!(
+        Course::from_json(&bad).is_err(),
+        "invalid controls string must be rejected"
     );
 }

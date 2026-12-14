@@ -74,6 +74,7 @@ fn m85_s5_compression_serde_roundtrip_and_omitted_when_none() {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: crate::VideoControls::None,
         },
         frame: crate::Rect {
             x: 60.0,

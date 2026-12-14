@@ -1,6 +1,6 @@
 use super::*;
 use coursecraft_course::{
-    Course, Object, ObjectKind, PlayerSettings, Rect, Scene, Size, Slide, Timing,
+    Course, Object, ObjectKind, PlayerSettings, Rect, Scene, Size, Slide, Timing, VideoControls,
 };
 
 const HELLO_COURSE_JSON: &str = include_str!("../../../examples/hello-course/course.json");
@@ -563,6 +563,7 @@ fn caption_files_survive_a_ccraft_round_trip_for_audio_and_video() {
                 new_window: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+                controls: VideoControls::None,
             },
             "clip.vtt",
         ),

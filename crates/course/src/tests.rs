@@ -2377,6 +2377,7 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: crate::VideoControls::None,
         },
     ] {
         let course = course_with_media(kind);
@@ -2629,6 +2630,7 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             new_window: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            controls: crate::VideoControls::None,
         },
     ] {
         let course = course_with_media(kind);
@@ -2654,6 +2656,7 @@ fn caption_field_is_omitted_when_unset_and_round_trips_when_set() {
         new_window: false,
         fade_in_ms: 0,
         fade_out_ms: 0,
+        controls: crate::VideoControls::None,
     });
     let json = course.to_json().unwrap();
     assert!(!json.contains("captions"));
@@ -2719,6 +2722,7 @@ fn media_volume_and_trim_round_trip() {
         new_window: false,
         fade_in_ms: 0,
         fade_out_ms: 0,
+        controls: crate::VideoControls::None,
     });
     if let crate::ObjectKind::Video { volume, trim, .. } =
         &mut course.scenes[0].slides[0].objects.last_mut().unwrap().kind
@@ -5465,6 +5469,7 @@ fn video_cue_validation_rejects_duplicates_empty_names_bad_times_and_too_many() 
         new_window: false,
         fade_in_ms: 0,
         fade_out_ms: 0,
+        controls: crate::VideoControls::None,
     });
     let e = errors(&course);
     assert!(e.iter().any(|m| m.contains("duplicate cue id")), "{e:?}");
@@ -5512,6 +5517,7 @@ fn cue_reached_requires_a_video_with_that_cue() {
         new_window: false,
         fade_in_ms: 0,
         fade_out_ms: 0,
+        controls: crate::VideoControls::None,
     });
     course.scenes[0].slides[0].triggers.push(Trigger {
         action: crate::Action::PauseMedia {
@@ -8634,6 +8640,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 new_window: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+                controls: crate::VideoControls::None,
             },
         ),
         (
@@ -10481,6 +10488,7 @@ fn m54_i03_validate_cue_past_timeline_names_slide_or_layer_timeline() {
         new_window: false,
         fade_in_ms: 0,
         fade_out_ms: 0,
+        controls: crate::VideoControls::None,
     });
     course.scenes[0].slides[0].duration_ms = 5_000;
     let e = errors(&course);
@@ -11842,6 +11850,7 @@ fn m91_t2_audio_video_fade_and_loop_round_trip_and_defaults() {
         new_window: false,
         fade_in_ms: 400,
         fade_out_ms: 600,
+        controls: crate::VideoControls::None,
     });
     let vjson = vid_course.to_json().unwrap();
     assert!(vjson.contains("\"fade_in_ms\": 400"));
