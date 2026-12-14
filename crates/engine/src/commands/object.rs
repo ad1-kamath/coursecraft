@@ -4212,119 +4212,153 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     {
         let slide = slide_mut(s, &sid)?;
         let object = find_object_mut(slide, &oid)?;
-        let (
-            current_volume,
-            current_trim,
-            current_compression,
-            current_new_window,
-            current_fade_in,
-            current_fade_out,
-            current_loop,
-            current_autoplay,
-        ) = match &mut object.kind {
-            ObjectKind::Audio {
-                volume,
-                trim,
-                compression,
-                fade_in_ms,
-                fade_out_ms,
-                loop_playback,
-                autoplay,
-                ..
-            } => {
-                if has_new_window {
-                    return Err(bad(C, "`new_window` is only supported on video objects"));
-                }
-                (
+        if let ObjectKind::Image {
+            compression: current_compression,
+            ..
+        } = &mut object.kind
+        {
+            if volume.is_some() {
+                return Err(bad(C, "`volume` is not supported on image objects"));
+            }
+            if trim.is_some() {
+                return Err(bad(C, "`trim` is not supported on image objects"));
+            }
+            if has_new_window {
+                return Err(bad(C, "`new_window` is not supported on image objects"));
+            }
+            if fade_in_ms.is_some() {
+                return Err(bad(C, "`fade_in_ms` is not supported on image objects"));
+            }
+            if fade_out_ms.is_some() {
+                return Err(bad(C, "`fade_out_ms` is not supported on image objects"));
+            }
+            if has_loop {
+                return Err(bad(C, "`loop` is not supported on image objects"));
+            }
+            if autoplay.is_some() {
+                return Err(bad(C, "`autoplay` is not supported on image objects"));
+            }
+            if let Some(compression) = compression
+                && *current_compression != compression
+            {
+                *current_compression = compression;
+                changed += 1;
+            }
+        } else {
+            let (
+                current_volume,
+                current_trim,
+                current_compression,
+                current_new_window,
+                current_fade_in,
+                current_fade_out,
+                current_loop,
+                current_autoplay,
+            ) = match &mut object.kind {
+                ObjectKind::Audio {
                     volume,
                     trim,
                     compression,
-                    None,
                     fade_in_ms,
                     fade_out_ms,
-                    Some(loop_playback),
+                    loop_playback,
                     autoplay,
-                )
-            }
-            ObjectKind::Video {
-                volume,
-                trim,
-                compression,
-                new_window,
-                fade_in_ms,
-                fade_out_ms,
-                autoplay,
-                ..
-            } => {
-                if has_loop {
-                    return Err(bad(C, "`loop` is only supported on audio objects"));
+                    ..
+                } => {
+                    if has_new_window {
+                        return Err(bad(C, "`new_window` is only supported on video objects"));
+                    }
+                    (
+                        volume,
+                        trim,
+                        compression,
+                        None,
+                        fade_in_ms,
+                        fade_out_ms,
+                        Some(loop_playback),
+                        autoplay,
+                    )
                 }
-                (
+                ObjectKind::Video {
                     volume,
                     trim,
                     compression,
-                    Some(new_window),
+                    new_window,
                     fade_in_ms,
                     fade_out_ms,
-                    None,
                     autoplay,
-                )
-            }
-            _ => {
-                return Err(EngineError::Invalid(format!(
-                    "object {oid:?} is not audio or video"
-                )));
-            }
-        };
-        if let Some(volume) = volume
-            && (*current_volume - volume).abs() > f32::EPSILON
-        {
-            *current_volume = volume;
-            changed += 1;
-        }
-        if let Some(trim) = trim
-            && *current_trim != trim
-        {
-            *current_trim = trim;
-            changed += 1;
-        }
-        if let Some(compression) = compression
-            && *current_compression != compression
-        {
-            *current_compression = compression;
-            changed += 1;
-        }
-        if has_new_window && let Some(current_new_window) = current_new_window {
-            let next = new_window.unwrap_or(false);
-            if *current_new_window != next {
-                *current_new_window = next;
+                    ..
+                } => {
+                    if has_loop {
+                        return Err(bad(C, "`loop` is only supported on audio objects"));
+                    }
+                    (
+                        volume,
+                        trim,
+                        compression,
+                        Some(new_window),
+                        fade_in_ms,
+                        fade_out_ms,
+                        None,
+                        autoplay,
+                    )
+                }
+                _ => {
+                    return Err(EngineError::Invalid(format!(
+                        "object {oid:?} is not image, audio or video"
+                    )));
+                }
+            };
+            if let Some(volume) = volume
+                && (*current_volume - volume).abs() > f32::EPSILON
+            {
+                *current_volume = volume;
                 changed += 1;
             }
-        }
-        if let Some(next) = fade_in_ms
-            && *current_fade_in != next
-        {
-            *current_fade_in = next;
-            changed += 1;
-        }
-        if let Some(next) = fade_out_ms
-            && *current_fade_out != next
-        {
-            *current_fade_out = next;
-            changed += 1;
-        }
-        if has_loop && let Some(current_loop) = current_loop {
-            let next = loop_playback.unwrap_or(false);
-            if *current_loop != next {
-                *current_loop = next;
+            if let Some(trim) = trim
+                && *current_trim != trim
+            {
+                *current_trim = trim;
                 changed += 1;
             }
-        }
-        if let Some(next) = autoplay
-            && *current_autoplay != next
-        {
-            *current_autoplay = next;
-            changed += 1;
+            if let Some(compression) = compression
+                && *current_compression != compression
+            {
+                *current_compression = compression;
+                changed += 1;
+            }
+            if has_new_window && let Some(current_new_window) = current_new_window {
+                let next = new_window.unwrap_or(false);
+                if *current_new_window != next {
+                    *current_new_window = next;
+                    changed += 1;
+                }
+            }
+            if let Some(next) = fade_in_ms
+                && *current_fade_in != next
+            {
+                *current_fade_in = next;
+                changed += 1;
+            }
+            if let Some(next) = fade_out_ms
+                && *current_fade_out != next
+            {
+                *current_fade_out = next;
+                changed += 1;
+            }
+            if has_loop && let Some(current_loop) = current_loop {
+                let next = loop_playback.unwrap_or(false);
+                if *current_loop != next {
+                    *current_loop = next;
+                    changed += 1;
+                }
+            }
+            if let Some(next) = autoplay
+                && *current_autoplay != next
+            {
+                *current_autoplay = next;
+                changed += 1;
+            }
         }
     }
     if changed == 0 {

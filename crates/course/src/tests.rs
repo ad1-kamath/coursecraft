@@ -2218,6 +2218,7 @@ fn course_with_image_crop(crop: Option<crate::CropRect>) -> Course {
         crop,
         outline: None,
         shape: None,
+        compression: None,
     })
 }
 
@@ -8731,6 +8732,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
             Some("g-hotspot"),
         ));
@@ -8977,6 +8979,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         Some("g-btn"),
     );

@@ -330,6 +330,7 @@ fn m52_b20_batch_keeps_sibling_media_for_renamed_json_files() {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     course.scenes[0].slides[0].objects.push(img);
 

@@ -275,6 +275,7 @@ fn media_source_change_is_media() {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         id: "pic".into(),
         ..template

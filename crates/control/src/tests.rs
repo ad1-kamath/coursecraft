@@ -722,6 +722,7 @@ fn m31_06_headless_open_path_course_json_with_sibling_media_saves_to_ccraft() {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     course.scenes[0].slides[0].objects.push(obj);
 

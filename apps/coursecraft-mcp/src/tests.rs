@@ -369,6 +369,7 @@ fn course_with_image(title: &str, src: &str) -> Course {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     course.scenes[0].slides[0].objects.push(obj);
     course

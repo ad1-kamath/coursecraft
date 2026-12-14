@@ -149,9 +149,9 @@ pub(crate) struct Usage {
     pub(crate) resource: bool,
     /// Also a font, caption, Lottie or web folder: never re-encoded.
     pub(crate) pinned: bool,
-    /// Highest-quality per-object compression override seen across audio/video owners.
+    /// Highest-quality per-object compression override seen across picture/audio/video owners.
     pub(crate) compression: Option<MediaCompression>,
-    /// Also referenced by a clip or background audio following the course setting.
+    /// Also referenced by a picture, clip, or background audio following the course setting.
     pub(crate) has_course_default: bool,
 }
 
@@ -176,6 +176,21 @@ fn video_quality_rank(q: VideoQuality) -> u8 {
         VideoQuality::Low => 0,
         VideoQuality::Medium => 1,
         VideoQuality::High => 2,
+    }
+}
+
+fn picture_codec_rank(c: PictureCodec) -> u8 {
+    match c {
+        PictureCodec::Webp | PictureCodec::Jpeg => 0,
+        PictureCodec::Png => 1,
+        PictureCodec::Original => 2,
+    }
+}
+
+fn max_side_rank(m: MaxSide) -> u16 {
+    match m {
+        MaxSide::SlideTimes(n) => u16::from(n),
+        MaxSide::Original => u16::MAX,
     }
 }
 
@@ -211,7 +226,19 @@ fn override_beats_course(kind: Kind, c: MediaCompression, course: &OutputQuality
                     > video_quality_rank(course.video.quality)
             }
         }
-        Kind::Picture => false,
+        Kind::Picture => {
+            if !wants_work(Kind::Picture, course) {
+                false
+            } else if c == MediaCompression::Original {
+                true
+            } else {
+                let o = &preset_q.pictures;
+                let k = &course.pictures;
+                picture_codec_rank(o.codec) > picture_codec_rank(k.codec)
+                    || max_side_rank(o.max_side) > max_side_rank(k.max_side)
+                    || o.quality > k.quality
+            }
+        }
     }
 }
 
@@ -228,22 +255,42 @@ impl Usage {
                     Some((_, k)) if k != kind => self.mixed = true,
                     Some(_) => {}
                 }
-                if matches!(role, MediaRole::Audio | MediaRole::Video) {
-                    if let MediaOwner::Object { object, .. } = owner {
-                        match &object.kind {
-                            ObjectKind::Audio { compression, .. }
-                            | ObjectKind::Video { compression, .. } => match compression {
+                match kind {
+                    Kind::Audio | Kind::Video => {
+                        if matches!(role, MediaRole::Audio | MediaRole::Video) {
+                            if let MediaOwner::Object { object, .. } = owner {
+                                match &object.kind {
+                                    ObjectKind::Audio { compression, .. }
+                                    | ObjectKind::Video { compression, .. } => match compression {
+                                        Some(c) => {
+                                            self.compression =
+                                                Some(higher_compression(self.compression, *c));
+                                        }
+                                        None => self.has_course_default = true,
+                                    },
+                                    _ => {}
+                                }
+                            }
+                        } else if role == MediaRole::BackgroundAudio {
+                            self.has_course_default = true;
+                        }
+                    }
+                    Kind::Picture => {
+                        if role == MediaRole::Image
+                            && let MediaOwner::Object { object, .. } = owner
+                            && let ObjectKind::Image { compression, .. } = &object.kind
+                        {
+                            match compression {
                                 Some(c) => {
                                     self.compression =
                                         Some(higher_compression(self.compression, *c));
                                 }
                                 None => self.has_course_default = true,
-                            },
-                            _ => {}
+                            }
+                        } else {
+                            self.has_course_default = true;
                         }
                     }
-                } else if role == MediaRole::BackgroundAudio {
-                    self.has_course_default = true;
                 }
             }
             None => self.pinned = true,
@@ -269,7 +316,7 @@ impl Usage {
                 out.video = preset_q.video;
                 out.audio = preset_q.audio;
             }
-            Kind::Picture => {}
+            Kind::Picture => out.pictures = preset_q.pictures,
         }
         out
     }

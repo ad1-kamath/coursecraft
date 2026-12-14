@@ -461,6 +461,7 @@ mod tests {
                 outline: None,
                 zoomable: false,
                 frame: None,
+                compression: None,
             },
             y,
         )

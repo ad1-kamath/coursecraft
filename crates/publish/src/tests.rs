@@ -525,6 +525,7 @@ fn course_with_image_packaged_under_media() {
             alt: "A picture".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -611,6 +612,7 @@ fn course_with_svg_image_packaged_under_media() {
             alt: "Logo".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -739,6 +741,7 @@ fn missing_media_errors() {
             alt: "".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -830,6 +833,7 @@ fn each_unsafe_path_case_errors() {
                 alt: "".into(),
                 outline: None,
                 shape: None,
+                compression: None,
             },
             frame: Rect {
                 x: 0.0,
@@ -1018,6 +1022,7 @@ fn dedupes_identical_media_sources() {
             alt: "".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -1071,6 +1076,7 @@ fn dedupes_identical_media_sources() {
             alt: "".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 10.0,
@@ -1305,6 +1311,7 @@ fn distinct_sources_never_collide_in_package() {
                 alt: "".into(),
                 outline: None,
                 shape: None,
+                compression: None,
             },
             frame: Rect {
                 x: 0.0,
@@ -1379,6 +1386,7 @@ fn editor_saved_project_roundtrips_to_publish_package() {
             alt: "A scenic photo".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -2121,6 +2129,7 @@ fn master_media_is_packaged_templates_are_stripped_and_their_media_is_not() {
             alt: String::new(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -2224,6 +2233,7 @@ fn feedback_layouts_are_stripped_from_the_published_course_and_their_media_is_no
                 alt: String::new(),
                 outline: None,
                 shape: None,
+                compression: None,
             },
             frame: Rect {
                 x: 0.0,
@@ -2439,6 +2449,7 @@ fn media_used_only_on_a_bank_slide_is_packaged() {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -3188,6 +3199,7 @@ fn m31_12_empty_state_src_builds_and_zips_with_base_image() {
             alt: "Photo".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -3352,6 +3364,7 @@ fn r2_03_zero_copy_publish_shares_media_web_and_player_arcs() {
             alt: "Hero image".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,
@@ -3945,6 +3958,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
         ));
         run_expect_unsafe(&c, "img-empty");
@@ -4101,6 +4115,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
         ));
         let json_str = c.to_json_compact().expect("json");
@@ -4161,6 +4176,7 @@ fn r2_01_shared_package_zipper_matches_zip_package_across_chunk_sizes() {
             alt: "Hero image".into(),
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: Rect {
             x: 0.0,

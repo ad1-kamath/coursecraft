@@ -9883,6 +9883,7 @@ fn populate_missed_base_fields(s: &mut Session, crop: coursecraft_course::CropRe
             crop: Some(crop),
             outline: Some(outline.clone()),
             shape: None,
+            compression: None,
         },
         frame: coursecraft_course::Rect {
             x: 10.0,

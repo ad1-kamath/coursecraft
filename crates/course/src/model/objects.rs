@@ -2478,6 +2478,9 @@ pub enum ObjectKind {
         /// Optional designer frame around the picture. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         frame: Option<PictureFrame>,
+        /// Per-object publish compression override. Omitted when unset (uses course setting).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compression: Option<MediaCompression>,
     },
     Audio {
         src: String,

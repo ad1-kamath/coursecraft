@@ -423,3 +423,194 @@ fn m85_s5_shared_audio_original_beats_custom_signal_and_stale_preset() {
         );
     }
 }
+
+fn gradient_png(w: u32, h: u32) -> Vec<u8> {
+    let mut seed: u32 = 0x9e37_79b9;
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (seed >> 24) as u8;
+            rgba.extend_from_slice(&[
+                ((x as u8).wrapping_mul(4)) ^ noise,
+                (y as u8).wrapping_mul(4),
+                noise,
+                255,
+            ]);
+        }
+    }
+    coursecraft_media::encode_png_rgba(w, h, &rgba).expect("encode png")
+}
+
+fn image_obj(id: &str, src: &str, compression: Option<MediaCompression>) -> Object {
+    let mut obj: Object = serde_json::from_value(serde_json::json!({
+        "id": id,
+        "kind": { "type": "image", "src": src, "alt": "" },
+        "frame": { "x": 0, "y": 0, "w": 200, "h": 200 }
+    }))
+    .expect("image object");
+    if let ObjectKind::Image { compression: c, .. } = &mut obj.kind {
+        *c = compression;
+    }
+    obj
+}
+
+#[test]
+fn m92_t2_publish_picture_override_vs_course_setting() {
+    let png = gradient_png(256, 256);
+    let mut media: HashMap<String, Arc<[u8]>> = HashMap::new();
+    media.insert("keep.png".into(), Arc::from(png.as_slice()));
+    media.insert("compress.png".into(), Arc::from(png.as_slice()));
+
+    // Light course + Original override keeps bytes untouched; no override re-encodes smaller.
+    let mut c_light = minimal_course("PicLightCourse");
+    with_output(&mut c_light, Preset::Light);
+    c_light.scenes[0].slides[0].objects.push(image_obj(
+        "img_orig",
+        "keep.png",
+        Some(MediaCompression::Original),
+    ));
+    c_light.scenes[0].slides[0]
+        .objects
+        .push(image_obj("img_course", "compress.png", None));
+
+    let files = build(&c_light, &media, Some(&crate::DefaultTranscoder));
+    let kept = files
+        .iter()
+        .find(|f| f.path == "media/keep.png")
+        .expect("keep.png untouched");
+    assert_eq!(kept.bytes.as_ref(), png.as_slice());
+    let reencoded = files
+        .iter()
+        .find(|f| f.path == "media/compress.webp")
+        .expect("compress.png re-encoded to webp under Light");
+    assert!(reencoded.bytes.len() < png.len());
+
+    let (orig_est, light_est) = estimate_package(
+        &c_light,
+        &|s| media.get(s).cloned(),
+        &OutputQuality::preset(Preset::Light),
+    );
+    assert_eq!(orig_est, (png.len() as u64) * 2);
+    assert!(
+        light_est < orig_est,
+        "estimate should reflect Light re-encode for course-default picture"
+    );
+
+    // Original course + Light override re-encodes that picture smaller.
+    let mut c_orig = minimal_course("PicOrigCourse");
+    with_output(&mut c_orig, Preset::Original);
+    c_orig.scenes[0].slides[0]
+        .objects
+        .push(image_obj("img_keep", "keep.png", None));
+    c_orig.scenes[0].slides[0].objects.push(image_obj(
+        "img_light",
+        "compress.png",
+        Some(MediaCompression::Light),
+    ));
+
+    let files = build(&c_orig, &media, Some(&crate::DefaultTranscoder));
+    let kept = files
+        .iter()
+        .find(|f| f.path == "media/keep.png")
+        .expect("keep.png untouched under Original");
+    assert_eq!(kept.bytes.as_ref(), png.as_slice());
+    let reencoded = files
+        .iter()
+        .find(|f| f.path == "media/compress.webp")
+        .expect("compress.png with Light override re-encoded to webp");
+    assert!(reencoded.bytes.len() < png.len());
+
+    let (orig_est2, override_est) = estimate_package(
+        &c_orig,
+        &|s| media.get(s).cloned(),
+        &OutputQuality::preset(Preset::Original),
+    );
+    assert_eq!(orig_est2, (png.len() as u64) * 2);
+    assert!(
+        override_est < orig_est2,
+        "estimate should reflect Light override under Original course"
+    );
+}
+
+#[test]
+fn m92_t2_shared_picture_highest_compression_wins() {
+    let png = gradient_png(256, 256);
+    let mut media: HashMap<String, Arc<[u8]>> = HashMap::new();
+    media.insert("shared.png".into(), Arc::from(png.as_slice()));
+    media.insert("fill_shared.png".into(), Arc::from(png.as_slice()));
+
+    // Two Image objects sharing `shared.png` with Light and High -> High wins.
+    let mut c = minimal_course("SharedPic");
+    with_output(&mut c, Preset::Standard);
+    c.scenes[0].slides[0].objects.push(image_obj(
+        "i1",
+        "shared.png",
+        Some(MediaCompression::Light),
+    ));
+    c.scenes[0].slides[0]
+        .objects
+        .push(image_obj("i2", "shared.png", Some(MediaCompression::High)));
+
+    // An Image with Light sharing `fill_shared.png` with a Shape PictureFill (course default High) -> High wins.
+    c.scenes[0].slides[0].objects.push(image_obj(
+        "i3",
+        "fill_shared.png",
+        Some(MediaCompression::Light),
+    ));
+    let fill_shape: Object = serde_json::from_value(serde_json::json!({
+        "id": "sh_fill",
+        "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#ffffff",
+            "fill_style": { "type": "picture", "src": "fill_shared.png" }
+        },
+        "frame": { "x": 0, "y": 0, "w": 100, "h": 100 }
+    }))
+    .expect("shape with picture fill");
+    c.scenes[0].slides[0].objects.push(fill_shape);
+
+    let rec = RecordingTranscoder {
+        seen: Mutex::new(Vec::new()),
+    };
+    let _files = build(&c, &media, Some(&rec));
+    let seen = rec.seen.lock().unwrap();
+    let shared_q = seen
+        .iter()
+        .find(|(s, _)| s == "shared.png")
+        .map(|(_, q)| *q)
+        .expect("shared.png transcoded");
+    assert_eq!(
+        shared_q.pictures,
+        OutputQuality::preset(Preset::High).pictures
+    );
+
+    let fill_q = seen
+        .iter()
+        .find(|(s, _)| s == "fill_shared.png")
+        .map(|(_, q)| *q)
+        .expect("fill_shared.png transcoded");
+    assert_eq!(
+        fill_q.pictures,
+        OutputQuality::preset(Preset::Standard).pictures,
+        "course-default PictureFill at Standard must beat Light override"
+    );
+
+    // Same test with course at High: High beats Light override.
+    with_output(&mut c, Preset::High);
+    let rec2 = RecordingTranscoder {
+        seen: Mutex::new(Vec::new()),
+    };
+    let _files2 = build(&c, &media, Some(&rec2));
+    let seen2 = rec2.seen.lock().unwrap();
+    let fill_q2 = seen2
+        .iter()
+        .find(|(s, _)| s == "fill_shared.png")
+        .map(|(_, q)| *q)
+        .expect("fill_shared.png transcoded under High");
+    assert_eq!(
+        fill_q2.pictures,
+        OutputQuality::preset(Preset::High).pictures
+    );
+}

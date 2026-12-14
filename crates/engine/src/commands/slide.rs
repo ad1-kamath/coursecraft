@@ -1367,6 +1367,7 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
             effect_3d: None,
             zoomable: false,
             frame: None,
+            compression: None,
         },
         PlaceholderKind::Media => ObjectKind::Video {
             src: String::new(),
@@ -2033,6 +2034,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 effect_3d,
                 zoomable,
                 frame,
+                compression,
                 ..
             },
             ObjectKind::Image {
@@ -2045,6 +2047,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 effect_3d: b_effect_3d,
                 zoomable: b_zoomable,
                 frame: b_frame,
+                compression: b_compression,
                 ..
             },
             ObjectKind::Image {
@@ -2057,6 +2060,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 effect_3d: a_effect_3d,
                 zoomable: a_zoomable,
                 frame: a_frame,
+                compression: a_compression,
                 ..
             },
         ) => {
@@ -2086,6 +2090,9 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
             }
             if *frame == *b_frame {
                 frame.clone_from(a_frame);
+            }
+            if *compression == *b_compression {
+                *compression = *a_compression;
             }
         }
         _ => {}
@@ -2359,6 +2366,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 effect_3d,
                 zoomable,
                 frame,
+                compression,
                 ..
             },
             ObjectKind::Image {
@@ -2371,6 +2379,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 effect_3d: m_effect_3d,
                 zoomable: m_zoomable,
                 frame: m_frame,
+                compression: m_compression,
                 ..
             },
         ) => {
@@ -2383,6 +2392,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             effect_3d.clone_from(m_effect_3d);
             *zoomable = *m_zoomable;
             frame.clone_from(m_frame);
+            *compression = *m_compression;
         }
         (
             ObjectKind::Icon {
@@ -3101,6 +3111,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
                     crop: None,
                     outline: None,
                     shape: None,
+                    compression: None,
                 },
                 frame: p.frame,
                 timing: Timing::default(),

@@ -546,6 +546,7 @@ fn fixture_session() -> Session {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         Rect {
             x: 40.0,
@@ -1090,6 +1091,7 @@ fn fixture_session() -> Session {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
             Rect {
                 x: 0.0,
@@ -1112,6 +1114,7 @@ fn fixture_session() -> Session {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
             Rect {
                 x: 0.0,

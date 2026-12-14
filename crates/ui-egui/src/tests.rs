@@ -9241,6 +9241,7 @@ fn image_object(src: &str) -> Object {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         frame: CourseRect {
             x: 600.0,
@@ -9297,6 +9298,7 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
             frame: CourseRect {
                 x: 600.0,
@@ -9719,6 +9721,7 @@ fn inspector_reset_clears_the_crop_and_restores_the_scale() {
         }),
         outline: None,
         shape: None,
+        compression: None,
     };
     let id = object.id.clone();
     course

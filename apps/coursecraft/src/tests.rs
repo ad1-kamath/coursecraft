@@ -1167,6 +1167,7 @@ fn course_with_image() -> Course {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
             frame: Rect {
                 x: 10.0,

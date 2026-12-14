@@ -549,6 +549,7 @@ pub(crate) fn process_picture(
             crop,
             outline,
             shape,
+            compression: None,
         },
         frame,
         timing: Timing::default(),

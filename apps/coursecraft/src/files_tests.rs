@@ -593,6 +593,7 @@ fn control_save_on_open_folder_without_extension_keeps_folder_record() {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     initial.scenes[0].slides[0].objects.push(img);
     let mut record = FolderRecord::new();
@@ -703,6 +704,7 @@ fn m31_07_attach_editor_host_adapter_ccraft_round_trip_keeps_media() {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     initial.scenes[0].slides[0].objects.push(img);
 
@@ -995,6 +997,7 @@ fn m52_b06_editor_host_adapter_save_to_normal_folder_keeps_media() {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     initial.scenes[0].slides[0].objects.push(img);
 
@@ -1088,6 +1091,7 @@ fn m52_b06_editor_host_adapter_save_to_json_file_writes_sibling_media() {
         crop: None,
         outline: None,
         shape: None,
+        compression: None,
     };
     initial.scenes[0].slides[0].objects.push(img);
 

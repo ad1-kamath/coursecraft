@@ -137,6 +137,7 @@ pub fn ensure_question_support(slide: &mut Slide, kind: QuestionKind, theme: &Th
                         crop: None,
                         outline: None,
                         shape: None,
+                        compression: None,
                     },
                     frame: Rect {
                         x: 240.0,

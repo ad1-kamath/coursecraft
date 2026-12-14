@@ -7073,6 +7073,7 @@ fn master_placeholders_are_never_drawn_or_hit_on_a_slide() {
         effect_3d: None,
         zoomable: false,
         frame: None,
+        compression: None,
     };
     course.masters[0].objects.push(ph_text);
     course.masters[0].objects.push(ph_pic);

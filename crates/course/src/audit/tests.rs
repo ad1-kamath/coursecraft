@@ -117,6 +117,7 @@ fn image(id: &str, alt: &str) -> Object {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         (600.0, 0.0, 200.0, 200.0),
     )
@@ -510,6 +511,7 @@ fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         (0.0, 0.0, 400.0, 100.0),
     ));
@@ -973,6 +975,7 @@ fn crowded_course() -> Course {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         },
         (0.0, 150.0, 400.0, 100.0),
     ));
@@ -1732,6 +1735,7 @@ fn m67_s2_audit_hotspot_alternative_none_only_correct_mixed_outside_overlap() {
                 crop: None,
                 outline: None,
                 shape: None,
+                compression: None,
             },
             (100.0, 100.0, 400.0, 300.0),
         ));
@@ -2184,6 +2188,7 @@ fn m91_t3_contrast_check_pass_fail_large_text_and_unknown_backdrop() {
             outline: None,
             zoomable: false,
             frame: None,
+            compression: None,
         },
         (500.0, 0.0, 300.0, 100.0),
     );

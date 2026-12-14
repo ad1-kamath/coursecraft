@@ -604,6 +604,7 @@ mod tests {
             crop: None,
             outline: None,
             shape: None,
+            compression: None,
         };
         assert_eq!(bar_preview_text(&image).as_deref(), Some("5c15cb.png"));
         assert_eq!(kind_icon(&image), Icon::Image);
