@@ -582,8 +582,20 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
             state.highlight = highlight.as_ref().map(|c| c.0.clone());
         }
         state.caps = patch.caps.or(state.caps);
-        if let Some(us) = patch.underline_style {
-            state.underline_style = us;
+        if patch.underline == Some(false) {
+            state.underline_style = None;
+        } else if let Some(Some(s)) = patch.underline_style {
+            state.underline = Some(true);
+            state.underline_style = Some(s);
+        } else if patch.underline == Some(true) {
+            if patch.underline_style == Some(None) {
+                state.underline_style = Some(UnderlineStyle::Single);
+            } else {
+                state.underline_style = state.underline_style.or(Some(UnderlineStyle::Single));
+            }
+        } else if patch.underline_style == Some(None) {
+            state.underline_style =
+                (state.underline == Some(true)).then_some(UnderlineStyle::Single);
         }
         if let Some(uc) = &patch.underline_color {
             state.underline_color = uc.clone();

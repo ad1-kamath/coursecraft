@@ -307,9 +307,11 @@ fn extract_body_props(
         if !found_cols
             && let Some(num_col) = body_pr
                 .attr("numCol")
-                .and_then(|v| v.trim().parse::<u8>().ok())
+                .and_then(|v| v.trim().parse::<u32>().ok())
         {
-            columns = num_col.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS);
+            columns =
+                u8::try_from(num_col.clamp(1, u32::from(coursecraft_course::MAX_TEXT_COLUMNS)))
+                    .unwrap_or(coursecraft_course::MAX_TEXT_COLUMNS);
             found_cols = true;
         }
         if !found_col_gap
@@ -486,12 +488,18 @@ pub(crate) fn extract_text_runs(
                                 .or_else(|| para_defaults.highlight.clone()),
                             shadow: run_props.shadow.or(para_defaults.shadow),
                             caps: run_props.caps.or(para_defaults.caps),
-                            underline_style: run_props
-                                .underline_style
-                                .or(para_defaults.underline_style),
-                            underline_color: run_props
-                                .underline_color
-                                .or_else(|| para_defaults.underline_color.clone()),
+                            underline_style: if run_props.underline == Some(false) {
+                                None
+                            } else {
+                                run_props.underline_style.or(para_defaults.underline_style)
+                            },
+                            underline_color: if run_props.underline == Some(false) {
+                                None
+                            } else {
+                                run_props
+                                    .underline_color
+                                    .or_else(|| para_defaults.underline_color.clone())
+                            },
                         });
                     }
                 }

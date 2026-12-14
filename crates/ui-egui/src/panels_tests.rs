@@ -3525,84 +3525,605 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
     }
 }
 
-#[test]
-fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
-    let mut h = harness(true);
-    select_title(&mut h);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
-    frames(&mut h, 4);
-
-    // 1. Caps: change to All caps via UI ComboBox
-    let caps_combo = h.find_text("None").expect("Caps combo");
-    h.click_at(caps_combo);
-    frames(&mut h, 2);
-    let all_caps = h.find_text("All caps").expect("All caps option");
-    h.click_at(all_caps);
-    frames(&mut h, 2);
-
-    // 2. Columns: change to 2 columns via UI ComboBox
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
-    frames(&mut h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
-    let cols_combo = h.find_text_in("1", panel_rect).expect("Columns combo");
-    h.click_at(cols_combo);
-    frames(&mut h, 2);
-    let two_cols = h.find_text_last("2").expect("2 columns option");
-    h.click_at(two_cols);
-    frames(&mut h, 2);
-
-    // 3. Tab stops: click + Add to add a tab stop
+fn assert_text_panel_tab_stops_edits(h: &mut TestHarness, obj_id: &str) {
     panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
-    frames(&mut h, 4);
-    let add_tab = h.find_text("+ Add").expect("+ Add tab stop button");
-    h.click_at(add_tab);
-    frames(&mut h, 2);
-
-    let obj_id = h.editor.selection.object.clone().expect("selected title");
-    let obj = h
+    frames(h, 4);
+    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let interval_label = h
+        .find_text_in("Tab interval", panel_rect)
+        .expect("Tab interval label");
+    let interval_field = egui::pos2(panel_rect.min.x + 150.0, interval_label.y);
+    let u_blur = h.editor.undo_len_for_test();
+    h.click_at(interval_field);
+    frames(h, 1);
+    h.click_at(interval_label);
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_blur,
+        "unchanged Tab interval blur must not push an undo step"
+    );
+    h.drag_value_by(interval_field, 24.0, 6);
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_blur + 1,
+        "dragging Tab interval = 1 undo step"
+    );
+    let title = h
         .editor
         .session
         .course
         .slide("s-intro")
-        .and_then(|s| s.object(&obj_id))
-        .expect("selected title object")
+        .and_then(|s| s.object(obj_id))
+        .expect("title")
         .0;
-    let coursecraft_course::ObjectKind::Text {
-        style,
-        runs,
-        paragraphs,
-        ..
-    } = &obj.kind
-    else {
+    let coursecraft_course::ObjectKind::Text { paragraphs, .. } = &title.kind else {
+        panic!("expected text object");
+    };
+    let def_tab = paragraphs[0].default_tab_stop.expect("default_tab_stop");
+    assert!(
+        (def_tab - 48.0).abs() > 0.5,
+        "dragged Tab interval: {def_tab}"
+    );
+
+    let u_add = h.editor.undo_len_for_test();
+    let add_tab = h
+        .find_text_in("+ Add", panel_rect)
+        .expect("+ Add tab stop button");
+    h.click_at(add_tab);
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_add + 1,
+        "+ Add tab stop = 1 undo step"
+    );
+
+    let tab_stops_label = h
+        .find_text_in("Tab stops", panel_rect)
+        .expect("Tab stops label");
+    let existing_stop_field = egui::pos2(panel_rect.min.x + 150.0, tab_stops_label.y);
+    let u_edit_stop = h.editor.undo_len_for_test();
+    h.set_field(existing_stop_field, "120");
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_edit_stop + 1,
+        "editing existing tab stop pos = 1 undo step"
+    );
+    let title = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(obj_id))
+        .expect("title")
+        .0;
+    let coursecraft_course::ObjectKind::Text { paragraphs, .. } = &title.kind else {
+        panic!("expected text object");
+    };
+    assert_eq!(paragraphs[0].tab_stops.len(), 1);
+    assert!(
+        (paragraphs[0].tab_stops[0].pos - 120.0).abs() < 0.05,
+        "existing tab stop pos should update to 120, got {}",
+        paragraphs[0].tab_stops[0].pos
+    );
+
+    let u_rm = h.editor.undo_len_for_test();
+    let remove_btn = h
+        .find_text_in("×", panel_rect)
+        .expect("remove tab stop × button");
+    h.click_at(remove_btn);
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_rm + 1,
+        "removing tab stop = 1 undo step"
+    );
+    let title = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(obj_id))
+        .expect("title")
+        .0;
+    let coursecraft_course::ObjectKind::Text { paragraphs, .. } = &title.kind else {
+        panic!("expected text object");
+    };
+    assert!(
+        paragraphs.first().is_none_or(|p| p.tab_stops.is_empty()),
+        "removing tab stop must empty tab_stops"
+    );
+}
+
+fn assert_text_panel_columns_and_undo(h: &mut TestHarness, obj_id: &str, u0: usize) {
+    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    frames(h, 4);
+    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let cols_combo = h.find_text_in("1", panel_rect).expect("Columns combo");
+    let u_cols = h.editor.undo_len_for_test();
+    h.click_at(cols_combo);
+    frames(h, 2);
+    let two_cols = h.find_text_last("2").expect("2 columns option");
+    h.click_at(two_cols);
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_cols + 1,
+        "Columns = 1 undo step"
+    );
+
+    let gap_label = h
+        .find_text_in("Column gap", panel_rect)
+        .expect("Column gap label");
+    let gap_field = egui::pos2(panel_rect.min.x + 150.0, gap_label.y);
+    let u_gap_blur = h.editor.undo_len_for_test();
+    h.click_at(gap_field);
+    frames(h, 1);
+    h.click_at(gap_label);
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_gap_blur,
+        "unchanged Column gap blur must push 0 undo steps"
+    );
+    h.set_field(gap_field, "28");
+    frames(h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_gap_blur + 1,
+        "Column gap edit = 1 undo step"
+    );
+    let title = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(obj_id))
+        .expect("title")
+        .0;
+    let coursecraft_course::ObjectKind::Text { style, runs, .. } = &title.kind else {
         panic!("expected text object");
     };
     assert_eq!(style.columns, 2);
+    assert_eq!(style.column_gap, Some(28.0));
     assert!(
         runs.iter()
             .any(|r| r.caps == Some(coursecraft_course::TextCaps::AllCaps)),
         "expected AllCaps on run, got {runs:?}"
     );
-    assert_eq!(paragraphs[0].tab_stops.len(), 1);
 
-    // Undo removes tab stop, then columns, then caps.
-    assert!(h.editor.session.undo().is_ok());
-    let obj_after_undo = h
+    assert!(h.editor.session.undo().is_ok()); // undo column_gap
+    assert!(h.editor.session.undo().is_ok()); // undo columns
+    let title = h
         .editor
         .session
         .course
         .slide("s-intro")
-        .unwrap()
-        .object(&obj_id)
-        .unwrap()
+        .and_then(|s| s.object(obj_id))
+        .expect("title")
         .0;
-    if let coursecraft_course::ObjectKind::Text { paragraphs, .. } = &obj_after_undo.kind {
-        assert!(paragraphs.first().is_none_or(|p| p.tab_stops.is_empty()));
+    let coursecraft_course::ObjectKind::Text { style, .. } = &title.kind else {
+        panic!("expected text object");
+    };
+    assert_eq!(style.columns, 1, "undo must restore columns = 1");
+    assert_eq!(
+        style.column_gap, None,
+        "undo must restore column_gap = None"
+    );
+
+    while h.editor.undo_len_for_test() > u0 {
+        assert!(h.editor.session.undo().is_ok());
     }
+    let title = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(obj_id))
+        .expect("title")
+        .0;
+    let coursecraft_course::ObjectKind::Text { runs, style, .. } = &title.kind else {
+        panic!("expected text object");
+    };
+    assert_eq!(style.caps, coursecraft_course::TextCaps::None);
+    assert!(
+        runs.iter().all(|r| r.caps.is_none()),
+        "undoing back to u0 must clear AllCaps, got {runs:?}"
+    );
+}
+
+#[test]
+fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
+    let mut h = harness(true);
+    select_title(&mut h);
+    let obj_id = h.editor.selection.object.clone().expect("selected title");
+    frames(&mut h, 3);
+
+    // 0. Format › Text ↘ launcher opens Panel::Text.
+    let prop_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Format)
+        .expect("Format panel rect");
+    let text_hdr = h
+        .find_text_in("Text", prop_rect)
+        .expect("Text section header in Format panel");
+    h.click_at(egui::pos2(prop_rect.max.x - 22.0, text_hdr.y));
+    frames(&mut h, 4);
+    assert!(
+        dock::is_open(&h.editor, Panel::Text),
+        "Format › Text ↘ must open Panel::Text"
+    );
+
+    // 1. Caps: change to All caps via UI ComboBox.
+    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let caps_label = h.find_text_in("Caps", panel_rect).expect("Caps label");
+    let caps_combo = h
+        .find_texts("None")
+        .into_iter()
+        .find(|p| panel_rect.contains(*p) && (p.y - caps_label.y).abs() < 16.0)
+        .expect("Caps combo");
+    let u0 = h.editor.undo_len_for_test();
+    h.click_at(caps_combo);
+    frames(&mut h, 2);
+    let all_caps = h.find_text("All caps").expect("All caps option");
+    h.click_at(all_caps);
+    frames(&mut h, 2);
+    assert_eq!(h.editor.undo_len_for_test(), u0 + 1, "Caps = 1 undo step");
+
+    // 2. Underline style + colour + Reset via UI.
+    let ul_label = h
+        .find_text_in("Underline", panel_rect)
+        .expect("Underline label");
+    let ul_combo = h
+        .find_texts("None")
+        .into_iter()
+        .find(|p| panel_rect.contains(*p) && (p.y - ul_label.y).abs() < 16.0)
+        .expect("Underline combo");
+    let u1 = h.editor.undo_len_for_test();
+    h.click_at(ul_combo);
+    frames(&mut h, 2);
+    let wavy = h.find_text("Wavy").expect("Wavy underline option");
+    h.click_at(wavy);
+    frames(&mut h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u1 + 1,
+        "Underline style = 1 undo step"
+    );
+    h.editor.run(
+        "text.style_range",
+        serde_json::json!({
+            "slide": "s-intro",
+            "object": &obj_id,
+            "start": 0,
+            "end": 0,
+            "underline_color": "#FF0000",
+        }),
+    );
+    frames(&mut h, 2);
+    let reset_btn = h
+        .find_text_in("Reset", panel_rect)
+        .expect("Underline Reset button");
+    let u_color = h.editor.undo_len_for_test();
+    h.click_at(reset_btn);
+    frames(&mut h, 2);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u_color + 1,
+        "Underline Reset = 1 undo step"
+    );
+    let title = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(&obj_id))
+        .expect("title")
+        .0;
+    let coursecraft_course::ObjectKind::Text { runs, .. } = &title.kind else {
+        panic!("expected text object");
+    };
+    assert!(
+        runs.iter().all(|r| r.underline_color.is_none()),
+        "Reset must clear underline_color, got {runs:?}"
+    );
+    assert!(
+        runs.iter()
+            .any(|r| r.underline_style == Some(coursecraft_course::UnderlineStyle::Wavy)),
+        "expected Wavy underline_style, got {runs:?}"
+    );
+
+    assert_text_panel_tab_stops_edits(&mut h, &obj_id);
+    assert_text_panel_columns_and_undo(&mut h, &obj_id, u0);
+}
+
+#[test]
+fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
+    let mut h = harness(true);
+    select_title(&mut h);
+    let obj_id = h.editor.selection.object.clone().expect("selected title");
+
+    // Edit-State Mode routing for caps, underline_style (inferring underline: true),
+    // columns, column_gap, tab_stops, default_tab_stop.
+    let view = crate::state_text_route::StateTextView {
+        style: &coursecraft_course::TextStyle::default(),
+        runs: &[],
+        paragraphs: &[],
+        text: "Hello",
+    };
+    let styled = crate::state_text_route::patch_for(
+        &(
+            "text.style_range",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": &obj_id,
+                "start": 0,
+                "end": 0,
+                "caps": "small_caps",
+                "underline_style": "dashed",
+            }),
+        ),
+        &view,
+    )
+    .expect("style_range patch");
+    let patched_runs: Vec<coursecraft_course::TextRun> =
+        serde_json::from_value(styled["runs"].clone()).expect("runs json");
+    assert_eq!(
+        patched_runs[0].caps,
+        Some(coursecraft_course::TextCaps::SmallCaps)
+    );
+    assert_eq!(
+        patched_runs[0].underline,
+        Some(true),
+        "underline_style without explicit underline must infer underline: true"
+    );
+    assert_eq!(
+        patched_runs[0].underline_style,
+        Some(coursecraft_course::UnderlineStyle::Dashed)
+    );
+
+    let para_patch = crate::state_text_route::patch_for(
+        &(
+            "text.set_paragraph",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": &obj_id,
+                "columns": 3,
+                "column_gap": 24.0,
+            }),
+        ),
+        &view,
+    )
+    .expect("set_paragraph patch");
+    assert_eq!(para_patch["text_style"]["columns"], 3);
+    assert_eq!(para_patch["text_style"]["column_gap"], 24.0);
+
+    let paras_patch = crate::state_text_route::patch_for(
+        &(
+            "text.set_paragraphs",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": &obj_id,
+                "default_tab_stop": 64.0,
+                "tab_stops": [{ "pos": 100.0, "kind": "right" }],
+            }),
+        ),
+        &view,
+    )
+    .expect("set_paragraphs patch");
+    assert_eq!(paras_patch["paragraphs"][0]["default_tab_stop"], 64.0);
+    assert_eq!(paras_patch["paragraphs"][0]["tab_stops"][0]["pos"], 100.0);
+
+    // Button Edit-State Mode keeps Caps and Underline drawn (disabled) in Panel::Text.
+    h.editor.run(
+        "object.add",
+        serde_json::json!({
+            "slide": "s-intro",
+            "id": "t4-btn",
+            "frame": { "x": 40, "y": 40, "w": 140, "h": 48 },
+            "kind": { "type": "button", "label": "Next", "fill": "#2F6FEB" },
+        }),
+    );
+    h.editor.run(
+        "object.add_state",
+        serde_json::json!({ "slide": "s-intro", "object": "t4-btn", "name": "Hover" }),
+    );
+    h.editor.selection.object = Some("t4-btn".into());
+    h.editor.ui.editing_state = Some(crate::StateEditSession {
+        slide_id: "s-intro".into(),
+        object_id: "t4-btn".into(),
+        state_name: "Hover".into(),
+        selected_extra: None,
+    });
+    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    frames(&mut h, 4);
+    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    assert!(
+        h.find_text_in("Caps", panel_rect).is_some(),
+        "Button Edit-State Mode must still draw Caps (disabled)"
+    );
+    assert!(
+        h.find_text_in("Underline", panel_rect).is_some(),
+        "Button Edit-State Mode must still draw Underline (disabled)"
+    );
+}
+
+#[test]
+fn m91_t4_text_panel_mixed_runs_and_pending_caret_style() {
+    let mut h = harness(true);
+    select_title(&mut h);
+    let obj_id = h.editor.selection.object.clone().expect("selected title");
+    h.editor.run(
+        "text.set",
+        serde_json::json!({
+            "slide": "s-intro",
+            "object": &obj_id,
+            "text": "Hello world",
+        }),
+    );
+    h.editor.run(
+        "text.style_range",
+        serde_json::json!({
+            "slide": "s-intro",
+            "object": &obj_id,
+            "start": 0,
+            "end": 6,
+            "caps": "all_caps",
+            "underline": true,
+            "underline_style": "wavy",
+            "underline_color": "#FF0000",
+        }),
+    );
+    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    frames(&mut h, 4);
+
+    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let caps_label = h.find_text_in("Caps", panel_rect).expect("Caps label");
+    let ul_label = h
+        .find_text_in("Underline", panel_rect)
+        .expect("Underline label");
+    let mixed = h.find_texts("Mixed");
+    assert!(
+        mixed
+            .iter()
+            .any(|p| panel_rect.contains(*p) && (p.y - caps_label.y).abs() < 16.0),
+        "Caps combo must show Mixed across multi-run WholeObject, found {mixed:?}"
+    );
+    assert!(
+        mixed
+            .iter()
+            .any(|p| panel_rect.contains(*p) && (p.y - ul_label.y).abs() < 16.0),
+        "Underline combo must show Mixed across multi-run WholeObject, found {mixed:?}"
+    );
+
+    // Seed a stale PendingCaretStyle for another object, enter inline caret edit on obj_id
+    // inside the plain "world" run (cursor 9), and change Caps via Panel::Text; the stale entry
+    // must be replaced, not mutated.
+    let live_runs = match &h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(&obj_id))
+        .expect("title")
+        .0
+        .kind
+    {
+        coursecraft_course::ObjectKind::Text { runs, .. } => runs.clone(),
+        _ => panic!("expected text"),
+    };
+    h.editor.ui.properties.pending_caret_style = Some(crate::properties::PendingCaretStyle {
+        slide: "s-intro".into(),
+        object: "other-obj".into(),
+        cell: None,
+        cursor: 0,
+        patch: coursecraft_course::TextRunPatch {
+            bold: Some(true),
+            ..Default::default()
+        },
+    });
+    h.editor.ui.inline_edit = Some(crate::canvas::InlineEdit {
+        slide: "s-intro".into(),
+        object: obj_id.clone(),
+        buffer: "Hello world".into(),
+        original: "Hello world".into(),
+        is_button: false,
+        is_shape: false,
+        cell: None,
+        just_entered: false,
+        live_runs,
+        live_paragraphs: Vec::new(),
+        last_revision: h.editor.session.revision,
+        state_name: None,
+        extra_id: None,
+    });
+    h.editor.ui.inline_edit_selection = Some(("s-intro".into(), obj_id.clone(), None, 9));
+    h.editor.ui.properties.inline_selection = Some(("s-intro".into(), obj_id.clone(), None, 9));
+    frames(&mut h, 2);
+
+    let caps_combo = h
+        .find_texts("None")
+        .into_iter()
+        .find(|p| panel_rect.contains(*p) && (p.y - caps_label.y).abs() < 16.0)
+        .expect("Caps combo at caret on plain run");
+    h.click_at(caps_combo);
+    frames(&mut h, 2);
+    let small_caps = h.find_text("Small caps").expect("Small caps option");
+    h.click_at(small_caps);
+    frames(&mut h, 2);
+
+    let pending = h
+        .editor
+        .ui
+        .properties
+        .pending_caret_style
+        .as_ref()
+        .expect("pending caret style");
+    assert_eq!(pending.object, obj_id, "must replace stale object entry");
+    assert_eq!(
+        pending.patch.bold, None,
+        "stale patch fields must not bleed into current object"
+    );
+    assert_eq!(
+        pending.patch.caps,
+        Some(coursecraft_course::TextCaps::SmallCaps)
+    );
+
+    // Pending caret underline: Some(true) without underline_style on the plain run reports Single.
+    let cursor = pending.cursor;
+    h.editor.ui.inline_edit_selection = Some(("s-intro".into(), obj_id.clone(), None, cursor));
+    h.editor.ui.properties.inline_selection =
+        Some(("s-intro".into(), obj_id.clone(), None, cursor));
+    h.editor.ui.properties.pending_caret_style = Some(crate::properties::PendingCaretStyle {
+        slide: "s-intro".into(),
+        object: obj_id.clone(),
+        cell: None,
+        cursor,
+        patch: coursecraft_course::TextRunPatch {
+            underline: Some(true),
+            ..Default::default()
+        },
+    });
+    let st_on = crate::text_format::state(&h.editor).expect("text_format state");
+    assert_eq!(
+        st_on.underline_style,
+        Some(coursecraft_course::UnderlineStyle::Single)
+    );
+    frames(&mut h, 2);
+    assert!(
+        h.find_texts("Single")
+            .into_iter()
+            .any(|p| panel_rect.contains(p) && (p.y - ul_label.y).abs() < 16.0),
+        "Panel::Text Underline must show Single when pending caret has underline = Some(true)"
+    );
+
+    // Pending caret underline: Some(false) without underline_style on the Wavy run (cursor 3)
+    // must clear underline_style to None.
+    h.editor.ui.inline_edit_selection = Some(("s-intro".into(), obj_id.clone(), None, 3));
+    h.editor.ui.properties.inline_selection = Some(("s-intro".into(), obj_id.clone(), None, 3));
+    h.editor.ui.properties.pending_caret_style = Some(crate::properties::PendingCaretStyle {
+        slide: "s-intro".into(),
+        object: obj_id,
+        cell: None,
+        cursor: 3,
+        patch: coursecraft_course::TextRunPatch {
+            underline: Some(false),
+            ..Default::default()
+        },
+    });
+    let st_off = crate::text_format::state(&h.editor).expect("text_format state");
+    assert_eq!(st_off.underline_style, None);
 }
 
 #[test]
 fn m91_t4_inline_text_editor_tab_key_inserts_tab() {
     let mut h = harness(false);
+    select_title(&mut h);
+    let title_id = h.editor.selection.object.clone().expect("selected title");
     start_editing_title(&mut h);
     frames(&mut h, 3);
     assert!(h.editor.ui.inline_edit.is_some(), "inline edit active");
@@ -3619,6 +4140,68 @@ fn m91_t4_inline_text_editor_tab_key_inserts_tab() {
         "expected Tab key to insert '\\t', got {:?}",
         edit.buffer
     );
+    // Committing persists the inserted tab in the course model.
+    crate::canvas::commit_inline_edit(&mut h.editor);
+    frames(&mut h, 2);
+    let title_obj = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(&title_id))
+        .expect("title object")
+        .0;
+    if let coursecraft_course::ObjectKind::Text { text, .. } = &title_obj.kind {
+        assert!(
+            text.contains('\t'),
+            "committed text must contain '\\t', got {text:?}"
+        );
+    } else {
+        panic!("expected text object");
+    }
+
+    // Table cell editing must still move to the next cell on Tab.
+    crate::toolbar::insert_table(&mut h.editor);
+    frames(&mut h, 2);
+    let table_id = h
+        .editor
+        .selection
+        .object
+        .clone()
+        .expect("inserted table selected");
+    h.editor.ui.inline_edit = Some(crate::canvas::InlineEdit {
+        slide: "s-intro".into(),
+        object: table_id,
+        buffer: "A1".into(),
+        original: String::new(),
+        is_button: false,
+        is_shape: false,
+        cell: Some((0, 0)),
+        just_entered: true,
+        live_runs: Vec::new(),
+        live_paragraphs: Vec::new(),
+        last_revision: h.editor.session.revision,
+        state_name: None,
+        extra_id: None,
+    });
+    frames(&mut h, 2);
+    h.press(egui::Key::Tab, egui::Modifiers::NONE);
+    frames(&mut h, 2);
+    let next_edit = h
+        .editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .expect("table inline edit moves to next cell");
+    assert_eq!(
+        next_edit.cell,
+        Some((0, 1)),
+        "Tab in table cell (0, 0) must advance to (0, 1)"
+    );
+    assert!(
+        !next_edit.buffer.contains('\t'),
+        "table cell Tab must navigate instead of inserting '\\t'"
+    );
 }
 
 #[test]
@@ -3629,9 +4212,28 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         select_title(&mut h);
+        let obj_id = h.editor.selection.object.clone().expect("selected title");
+        // Seed an existing tab stop so × is rendered alongside + Add.
+        h.editor.run(
+            "text.set_paragraphs",
+            serde_json::json!({
+                "slide": "s-intro",
+                "object": &obj_id,
+                "tab_stops": [{ "pos": 96.0, "kind": "left" }],
+            }),
+        );
         panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
         frames(&mut h, 4);
         assert_panel_controls_reachable(&mut h, Panel::Text, &["Caps", "Underline"], w, h_px);
+        let font_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        let reset_pos = h
+            .find_text_in("Reset", font_rect)
+            .expect("Underline Reset visible inside Panel::Text");
+        assert!(
+            font_rect.contains(reset_pos),
+            "Underline Reset {reset_pos:?} must stay inside {font_rect:?} at {w}x{h_px}"
+        );
+
         panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
         frames(&mut h, 4);
         assert_panel_controls_reachable(
@@ -3641,6 +4243,17 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
             w,
             h_px,
         );
+        let para_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        for btn in ["×", "+ Add"] {
+            let pos = h
+                .find_text_in(btn, para_rect)
+                .unwrap_or_else(|| panic!("{btn:?} must be inside Panel::Text at {w}x{h_px}"));
+            assert!(
+                para_rect.contains(pos),
+                "{btn:?} at {pos:?} must stay inside {para_rect:?} at {w}x{h_px}"
+            );
+        }
+
         panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
         frames(&mut h, 4);
         assert_panel_controls_reachable(&mut h, Panel::Text, &["Columns", "Column gap"], w, h_px);

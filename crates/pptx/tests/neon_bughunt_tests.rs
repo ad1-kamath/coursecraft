@@ -349,6 +349,24 @@ fn m91_t4_pptx_import_tabs_columns_caps_and_underlines() {
                     <a:t> World</a:t>
                   </a:r>
                 </a:p>
+                <a:p>
+                  <a:pPr>
+                    <a:defRPr u="wavy"><a:uFill><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:uFill></a:defRPr>
+                  </a:pPr>
+                  <a:r>
+                    <a:rPr u="none"/>
+                    <a:t>Plain</a:t>
+                  </a:r>
+                </a:p>
+              </p:txBody>
+            </p:sp>
+            <p:sp>
+              <p:nvSpPr><p:cNvPr id="3" name="HostileCols"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+              <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="914400"/></a:xfrm></p:spPr>
+              <p:txBody>
+                <a:bodyPr numCol="300"/>
+                <a:lstStyle/>
+                <a:p><a:r><a:t>Cols</a:t></a:r></a:p>
               </p:txBody>
             </p:sp>
           </p:spTree></p:cSld>
@@ -370,11 +388,15 @@ fn m91_t4_pptx_import_tabs_columns_caps_and_underlines() {
     else {
         panic!("expected Text object");
     };
+    // build_pptx uses cx=9_144_000 (10 in) -> 1280 slide px, so scale = 128 px/in (64 px per 457_200 EMU).
     assert_eq!(style.columns, 2);
     let gap = style.column_gap.expect("column_gap");
-    assert!(gap > 0.0, "expected positive column_gap, got {gap}");
+    assert!(
+        (gap - 64.0).abs() < 0.05,
+        "expected 0.5in column_gap = 64.0 px, got {gap}"
+    );
 
-    assert_eq!(runs.len(), 2);
+    assert_eq!(runs.len(), 3);
     assert_eq!(runs[0].caps, Some(coursecraft_course::TextCaps::AllCaps));
     assert_eq!(runs[0].underline, Some(true));
     assert_eq!(
@@ -391,31 +413,42 @@ fn m91_t4_pptx_import_tabs_columns_caps_and_underlines() {
         runs[1].underline_style,
         Some(coursecraft_course::UnderlineStyle::Double)
     );
+    // Run overriding defRPr u="wavy" with u="none" must not inherit underline_style/underline_color.
+    assert_eq!(runs[2].underline, Some(false));
+    assert_eq!(runs[2].underline_style, None);
+    assert_eq!(runs[2].underline_color, None);
 
     let para = &paragraphs[0];
     let def_tab = para.default_tab_stop.expect("default_tab_stop");
     assert!(
-        def_tab > gap,
-        "1in tab interval ({def_tab}) > 0.5in gap ({gap})"
+        (def_tab - 128.0).abs() < 0.05,
+        "expected 1in defTabSz = 128.0 px, got {def_tab}"
     );
     assert_eq!(para.tab_stops.len(), 4);
-    assert_eq!(
-        para.tab_stops[0].kind,
-        coursecraft_course::TabStopKind::Left
-    );
-    assert_eq!(
-        para.tab_stops[1].kind,
-        coursecraft_course::TabStopKind::Center
-    );
-    assert_eq!(
-        para.tab_stops[2].kind,
-        coursecraft_course::TabStopKind::Right
-    );
-    assert_eq!(
-        para.tab_stops[3].kind,
-        coursecraft_course::TabStopKind::Decimal
-    );
-    assert!(para.tab_stops[0].pos < para.tab_stops[1].pos);
-    assert!(para.tab_stops[1].pos < para.tab_stops[2].pos);
-    assert!(para.tab_stops[2].pos < para.tab_stops[3].pos);
+    let expected_stops = [
+        (64.0_f32, coursecraft_course::TabStopKind::Left),
+        (256.0_f32, coursecraft_course::TabStopKind::Center),
+        (384.0_f32, coursecraft_course::TabStopKind::Right),
+        (512.0_f32, coursecraft_course::TabStopKind::Decimal),
+    ];
+    for (idx, (exp_pos, exp_kind)) in expected_stops.into_iter().enumerate() {
+        assert_eq!(para.tab_stops[idx].kind, exp_kind, "stop {idx} kind");
+        assert!(
+            (para.tab_stops[idx].pos - exp_pos).abs() < 0.05,
+            "stop {idx} pos: expected {exp_pos}, got {}",
+            para.tab_stops[idx].pos
+        );
+    }
+
+    // Hostile numCol="300" clamps to MAX_TEXT_COLUMNS (3) instead of falling back to 1.
+    let hostile = slide_ref
+        .objects
+        .iter()
+        .find(|o| o.name == "HostileCols")
+        .expect("HostileCols imported");
+    if let coursecraft_course::ObjectKind::Text { style, .. } = &hostile.kind {
+        assert_eq!(style.columns, coursecraft_course::MAX_TEXT_COLUMNS);
+    } else {
+        panic!("expected HostileCols Text object");
+    }
 }

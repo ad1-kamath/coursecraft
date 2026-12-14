@@ -816,6 +816,28 @@ fn text_panel_sections(
                     &mut font_requests,
                     &mut unused_preview,
                 );
+                let _ = show_caps_row(
+                    ui,
+                    props,
+                    &slide.id,
+                    &obj.id,
+                    &target.style,
+                    target.runs,
+                    target.text,
+                    prefix,
+                    true,
+                );
+                let _ = show_underline_row(
+                    ui,
+                    props,
+                    &slide.id,
+                    &obj.id,
+                    &target.style,
+                    target.runs,
+                    target.text,
+                    prefix,
+                    true,
+                );
             })
             .response
             .on_disabled_hover_text(tl!("Button text style is shared by all states"));
@@ -1895,9 +1917,40 @@ fn resolve_char_target(
     let (char_range, cursor_pos) = match target {
         TextStyleTarget::Selection(s, e) => ((s, e), s),
         TextStyleTarget::Caret(pos) => ((0, 0), pos),
-        TextStyleTarget::WholeObject => ((0, 0), total_chars),
+        TextStyleTarget::WholeObject => ((0, total_chars), total_chars),
     };
     (target, char_range, cursor_pos)
+}
+
+fn pending_caret_patch<'a>(
+    props: &'a mut PropertiesState,
+    slide_id: &str,
+    obj_id: &str,
+    cursor: usize,
+) -> &'a mut coursecraft_course::TextRunPatch {
+    let entry = props
+        .pending_caret_style
+        .get_or_insert_with(|| PendingCaretStyle {
+            slide: slide_id.to_owned(),
+            object: obj_id.to_owned(),
+            cell: None,
+            cursor,
+            patch: coursecraft_course::TextRunPatch::default(),
+        });
+    if entry.slide != slide_id
+        || entry.object != obj_id
+        || entry.cell.is_some()
+        || entry.cursor != cursor
+    {
+        *entry = PendingCaretStyle {
+            slide: slide_id.to_owned(),
+            object: obj_id.to_owned(),
+            cell: None,
+            cursor,
+            patch: coursecraft_course::TextRunPatch::default(),
+        };
+    }
+    &mut entry.patch
 }
 
 fn range_uniform<T: PartialEq>(
@@ -1984,16 +2037,8 @@ fn show_caps_row(
                         .clicked()
                     {
                         if let TextStyleTarget::Caret(_) = target {
-                            let entry = props.pending_caret_style.get_or_insert_with(|| {
-                                PendingCaretStyle {
-                                    slide: slide_id.to_owned(),
-                                    object: obj_id.to_owned(),
-                                    cell: None,
-                                    cursor: cursor_pos,
-                                    patch: coursecraft_course::TextRunPatch::default(),
-                                }
-                            });
-                            entry.patch.caps = Some(option);
+                            pending_caret_patch(props, slide_id, obj_id, cursor_pos).caps =
+                                Some(option);
                         } else {
                             let (start, end) = match target {
                                 TextStyleTarget::Selection(s, e) => (s, e),
@@ -2060,10 +2105,10 @@ fn show_underline_row(
         TextStyleTarget::Caret(pos) => Some(style_of(run_at_caret(runs, pos))),
         TextStyleTarget::WholeObject => range_uniform(runs, (0, char_range.1), style_of),
     };
-    let mut current_color: Option<String> = match target {
-        TextStyleTarget::Selection(s, e) => range_uniform(runs, (s, e), color_of).flatten(),
-        TextStyleTarget::Caret(pos) => color_of(run_at_caret(runs, pos)),
-        TextStyleTarget::WholeObject => range_uniform(runs, (0, char_range.1), color_of).flatten(),
+    let mut color_uniform: Option<Option<String>> = match target {
+        TextStyleTarget::Selection(s, e) => range_uniform(runs, (s, e), color_of),
+        TextStyleTarget::Caret(pos) => Some(color_of(run_at_caret(runs, pos))),
+        TextStyleTarget::WholeObject => range_uniform(runs, (0, char_range.1), color_of),
     };
     if let TextStyleTarget::Caret(pos) = target
         && let Some(pending) = props.pending_caret_style.as_ref().filter(|p| {
@@ -2072,13 +2117,24 @@ fn show_underline_row(
     {
         if pending.patch.underline == Some(false) {
             current_style = Some(None);
-        } else if let Some(us) = pending.patch.underline_style {
-            current_style = Some(Some(us.unwrap_or(UnderlineStyle::Single)));
+        } else if let Some(Some(s)) = pending.patch.underline_style {
+            current_style = Some(Some(s));
+        } else if pending.patch.underline == Some(true) {
+            let eff = if pending.patch.underline_style == Some(None) {
+                UnderlineStyle::Single
+            } else {
+                current_style.flatten().unwrap_or(UnderlineStyle::Single)
+            };
+            current_style = Some(Some(eff));
+        } else if pending.patch.underline_style == Some(None) {
+            current_style = Some(current_style.flatten().map(|_| UnderlineStyle::Single));
         }
         if let Some(uc) = &pending.patch.underline_color {
-            current_color = uc.as_ref().map(|c| c.0.clone());
+            color_uniform = Some(uc.as_ref().map(|c| c.0.clone()));
         }
     }
+    let current_color = color_uniform.as_ref().and_then(Clone::clone);
+    let can_reset_color = color_uniform != Some(None);
     let selected_text = current_style.map_or_else(|| tl!("Mixed"), underline_style_label);
     let mut action = None;
     let (start, end) = match target {
@@ -2086,9 +2142,11 @@ fn show_underline_row(
         _ => (0, 0),
     };
     inspector_row(ui, tl!("Underline"), |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             egui::ComboBox::from_id_salt((id_prefix, "underline_style"))
+                .width(76.0)
+                .height(260.0)
                 .selected_text(selected_text)
                 .show_ui(ui, |ui| {
                     let options = [
@@ -2109,23 +2167,16 @@ fn show_underline_row(
                             .clicked()
                         {
                             if let TextStyleTarget::Caret(_) = target {
-                                let entry = props.pending_caret_style.get_or_insert_with(|| {
-                                    PendingCaretStyle {
-                                        slide: slide_id.to_owned(),
-                                        object: obj_id.to_owned(),
-                                        cell: None,
-                                        cursor: cursor_pos,
-                                        patch: coursecraft_course::TextRunPatch::default(),
-                                    }
-                                });
+                                let patch =
+                                    pending_caret_patch(props, slide_id, obj_id, cursor_pos);
                                 match opt {
                                     None => {
-                                        entry.patch.underline = Some(false);
-                                        entry.patch.underline_style = Some(None);
+                                        patch.underline = Some(false);
+                                        patch.underline_style = Some(None);
                                     }
                                     Some(s) => {
-                                        entry.patch.underline = Some(true);
-                                        entry.patch.underline_style = Some(Some(s));
+                                        patch.underline = Some(true);
+                                        patch.underline_style = Some(Some(s));
                                     }
                                 }
                             } else {
@@ -2157,21 +2208,12 @@ fn show_underline_row(
                         }
                     }
                 });
-            let mut hex = current_color.clone().unwrap_or_default();
+            let mut hex = current_color.unwrap_or_default();
             if color_swatch_picker(ui, &mut hex, "prop_underline_color", 18.0, 4) && !hex.is_empty()
             {
                 if let TextStyleTarget::Caret(_) = target {
-                    let entry =
-                        props
-                            .pending_caret_style
-                            .get_or_insert_with(|| PendingCaretStyle {
-                                slide: slide_id.to_owned(),
-                                object: obj_id.to_owned(),
-                                cell: None,
-                                cursor: cursor_pos,
-                                patch: coursecraft_course::TextRunPatch::default(),
-                            });
-                    entry.patch.underline_color = Some(Some(Color(hex)));
+                    pending_caret_patch(props, slide_id, obj_id, cursor_pos).underline_color =
+                        Some(Some(Color(hex)));
                 } else {
                     action = Some((
                         "text.style_range",
@@ -2186,25 +2228,13 @@ fn show_underline_row(
                 }
             }
             if ui
-                .add_enabled(
-                    current_color.is_some(),
-                    egui::Button::new(tl!("Reset")).small(),
-                )
+                .add_enabled(can_reset_color, egui::Button::new(tl!("Reset")).small())
                 .on_hover_text(tl!("Match text colour"))
                 .clicked()
             {
                 if let TextStyleTarget::Caret(_) = target {
-                    let entry =
-                        props
-                            .pending_caret_style
-                            .get_or_insert_with(|| PendingCaretStyle {
-                                slide: slide_id.to_owned(),
-                                object: obj_id.to_owned(),
-                                cell: None,
-                                cursor: cursor_pos,
-                                patch: coursecraft_course::TextRunPatch::default(),
-                            });
-                    entry.patch.underline_color = Some(None);
+                    pending_caret_patch(props, slide_id, obj_id, cursor_pos).underline_color =
+                        Some(None);
                 } else {
                     action = Some((
                         "text.style_range",
@@ -2248,45 +2278,37 @@ fn show_tab_stops_rows(
         .unwrap_or_default();
 
     let mut action = None;
-    let mut interval = current_para
+    let interval = current_para
         .default_tab_stop
         .unwrap_or(coursecraft_course::DEFAULT_TAB_INTERVAL);
-    let interval_id = ui.make_persistent_id(("prop_tab_interval", id_prefix, obj_id));
-    let mut buf: f32 = ui
-        .data(|d| d.get_temp::<f32>(interval_id))
-        .unwrap_or(interval);
-    let interval_focus_id = ui.make_persistent_id(("prop_tab_interval_focus", id_prefix, obj_id));
-    let is_editing: bool = ui.data(|d| d.get_temp(interval_focus_id)).unwrap_or(false);
-    if (buf - interval).abs() > 0.01 && !is_editing {
-        buf = interval;
-    }
+    let interval_id =
+        ui.make_persistent_id(("prop_tab_interval", id_prefix, slide_id, obj_id, para_start));
     inspector_row(ui, tl!("Tab interval"), |ui| {
-        let resp = ui.add(
-            DragValue::new(&mut buf)
-                .range(coursecraft_course::MIN_TAB_INTERVAL..=coursecraft_course::MAX_TAB_INTERVAL)
+        let (_, committed) = crate::grid_panel::committed_drag(ui, interval_id, interval, |d| {
+            d.range(coursecraft_course::MIN_TAB_INTERVAL..=coursecraft_course::MAX_TAB_INTERVAL)
                 .speed(1.0)
-                .suffix(" px"),
-        );
-        let editing = resp.has_focus() || resp.dragged();
-        ui.data_mut(|d| {
-            d.insert_temp(interval_id, buf);
-            d.insert_temp(interval_focus_id, editing);
+                .max_decimals(1)
+                .suffix(" px")
         });
-        if resp.lost_focus() || (!resp.dragged() && resp.changed()) {
-            interval = buf.clamp(
+        if let Some(new_val) = committed
+            && new_val.is_finite()
+        {
+            let clamped = new_val.clamp(
                 coursecraft_course::MIN_TAB_INTERVAL,
                 coursecraft_course::MAX_TAB_INTERVAL,
             );
-            let mut params = serde_json::json!({
-                "slide": slide_id,
-                "object": obj_id,
-                "default_tab_stop": interval,
-            });
-            if cursor_range.is_some() {
-                params["start"] = serde_json::json!(para_start);
-                params["end"] = serde_json::json!(para_end.max(para_start + 1));
+            if (clamped - interval).abs() > 0.01 {
+                let mut params = serde_json::json!({
+                    "slide": slide_id,
+                    "object": obj_id,
+                    "default_tab_stop": clamped,
+                });
+                if cursor_range.is_some() {
+                    params["start"] = serde_json::json!(para_start);
+                    params["end"] = serde_json::json!(para_end.max(para_start + 1));
+                }
+                action = Some(("text.set_paragraphs", params));
             }
-            action = Some(("text.set_paragraphs", params));
         }
     });
 
@@ -2297,21 +2319,34 @@ fn show_tab_stops_rows(
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             for (idx, stop) in stops.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    let mut pos = stop.pos;
-                    let pos_resp = ui.add(
-                        DragValue::new(&mut pos)
-                            .range(0.0..=coursecraft_course::MAX_TAB_POS)
-                            .speed(1.0)
-                            .suffix(" px"),
-                    );
-                    if pos_resp.changed() && !pos_resp.dragged() {
-                        stop.pos = pos.clamp(0.0, coursecraft_course::MAX_TAB_POS);
-                        stops_changed = true;
+                    let pos_id = ui.make_persistent_id((
+                        "prop_tab_stop_pos",
+                        id_prefix,
+                        slide_id,
+                        obj_id,
+                        para_start,
+                        idx,
+                    ));
+                    let (_, committed_pos) =
+                        crate::grid_panel::committed_drag(ui, pos_id, stop.pos, |d| {
+                            d.range(0.0..=coursecraft_course::MAX_TAB_POS)
+                                .speed(1.0)
+                                .max_decimals(1)
+                                .suffix(" px")
+                        });
+                    if let Some(new_pos) = committed_pos
+                        && new_pos.is_finite()
+                    {
+                        let clamped = new_pos.clamp(0.0, coursecraft_course::MAX_TAB_POS);
+                        if (clamped - stop.pos).abs() > 0.01 {
+                            stop.pos = clamped;
+                            stops_changed = true;
+                        }
                     }
                     egui::ComboBox::from_id_salt((id_prefix, "tab_kind", idx))
-                        .width(72.0)
+                        .width(66.0)
                         .selected_text(tab_kind_label(stop.kind))
                         .show_ui(ui, |ui| {
                             for kind in [
@@ -2343,7 +2378,7 @@ fn show_tab_stops_rows(
                 stops.remove(idx);
                 stops_changed = true;
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.add(
                     DragValue::new(&mut props.new_tab_stop_pos)
@@ -2352,7 +2387,7 @@ fn show_tab_stops_rows(
                         .suffix(" px"),
                 );
                 egui::ComboBox::from_id_salt((id_prefix, "new_tab_kind"))
-                    .width(72.0)
+                    .width(66.0)
                     .selected_text(tab_kind_label(props.new_tab_stop_kind))
                     .show_ui(ui, |ui| {
                         for kind in [
@@ -2379,9 +2414,13 @@ fn show_tab_stops_rows(
                     )
                     .clicked()
                 {
-                    let pos = props
-                        .new_tab_stop_pos
-                        .clamp(0.0, coursecraft_course::MAX_TAB_POS);
+                    let pos = if props.new_tab_stop_pos.is_finite() {
+                        props
+                            .new_tab_stop_pos
+                            .clamp(0.0, coursecraft_course::MAX_TAB_POS)
+                    } else {
+                        coursecraft_course::DEFAULT_TAB_INTERVAL
+                    };
                     if let Some(existing) = stops.iter_mut().find(|s| (s.pos - pos).abs() < 0.01) {
                         existing.kind = props.new_tab_stop_kind;
                     } else {
@@ -2390,13 +2429,13 @@ fn show_tab_stops_rows(
                             kind: props.new_tab_stop_kind,
                         });
                     }
-                    stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
                     stops_changed = true;
                 }
             });
         });
     });
     if stops_changed {
+        stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
         let mut params = serde_json::json!({
             "slide": slide_id,
             "object": obj_id,
@@ -2446,39 +2485,32 @@ fn show_columns_rows(
     let cur_gap = style
         .column_gap
         .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP);
-    let gap_id = ui.make_persistent_id(("prop_column_gap", id_prefix, obj_id));
-    let gap_focus_id = ui.make_persistent_id(("prop_column_gap_focus", id_prefix, obj_id));
-    let mut gap_buf: f32 = ui.data(|d| d.get_temp::<f32>(gap_id)).unwrap_or(cur_gap);
-    let is_editing: bool = ui.data(|d| d.get_temp(gap_focus_id)).unwrap_or(false);
-    if (gap_buf - cur_gap).abs() > 0.01 && !is_editing {
-        gap_buf = cur_gap;
-    }
+    let gap_id = ui.make_persistent_id(("prop_column_gap", id_prefix, slide_id, obj_id));
     inspector_row(ui, tl!("Column gap"), |ui| {
-        let resp = ui
+        let (_, committed) = ui
             .add_enabled_ui(cur_cols > 1, |ui| {
-                ui.add(
-                    DragValue::new(&mut gap_buf)
-                        .range(0.0..=coursecraft_course::MAX_COLUMN_GAP)
+                crate::grid_panel::committed_drag(ui, gap_id, cur_gap, |d| {
+                    d.range(0.0..=coursecraft_course::MAX_COLUMN_GAP)
                         .speed(1.0)
-                        .suffix(" px"),
-                )
+                        .max_decimals(1)
+                        .suffix(" px")
+                })
             })
             .inner;
-        let editing = resp.has_focus() || resp.dragged();
-        ui.data_mut(|d| {
-            d.insert_temp(gap_id, gap_buf);
-            d.insert_temp(gap_focus_id, editing);
-        });
-        if resp.lost_focus() || (!resp.dragged() && resp.changed()) {
-            let clamped = gap_buf.clamp(0.0, coursecraft_course::MAX_COLUMN_GAP);
-            action = Some((
-                "text.set_paragraph",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": obj_id,
-                    "column_gap": clamped,
-                }),
-            ));
+        if let Some(new_gap) = committed
+            && new_gap.is_finite()
+        {
+            let clamped = new_gap.clamp(0.0, coursecraft_course::MAX_COLUMN_GAP);
+            if (clamped - cur_gap).abs() > 0.01 {
+                action = Some((
+                    "text.set_paragraph",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "column_gap": clamped,
+                    }),
+                ));
+            }
         }
     });
     action

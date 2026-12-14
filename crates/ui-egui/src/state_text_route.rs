@@ -100,11 +100,13 @@ fn run_patch(params: &Json) -> TextRunPatch {
         Some(value) => get_color(value).map(Some),
     };
     let bold = get_bool(params, "bold").or_else(|| weight.flatten().map(|w| w >= 600));
+    let underline =
+        get_bool(params, "underline").or_else(|| underline_style.flatten().map(|_| true));
     TextRunPatch {
         bold,
         weight,
         italic: get_bool(params, "italic"),
-        underline: get_bool(params, "underline"),
+        underline,
         strikethrough: get_bool(params, "strikethrough"),
         baseline: params
             .get("baseline")
