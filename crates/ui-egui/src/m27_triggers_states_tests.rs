@@ -439,6 +439,7 @@ fn d1_2_all_action_and_event_tags_switch_and_commit_cleanly() {
                 form.media_object = "aud-1".to_owned();
                 form.move_path_object = "shape-1".to_owned();
                 form.move_path_id = "mp-1".to_owned();
+                form.move_to_start_object = "shape-1".to_owned();
                 form.lightbox_slide_id = "s2".to_owned();
                 form.timer_object = "t1".to_owned();
             }

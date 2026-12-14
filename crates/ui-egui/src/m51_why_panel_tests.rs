@@ -480,3 +480,70 @@ fn m51_s2_chained_events_and_non_click_blocks_format_cleanly() {
     assert!(!blocked_entries[2].heading.contains("  "));
     assert!(blocked_entries[2].heading.contains("the focused control"));
 }
+
+#[test]
+fn m92b_t2_why_panel_describes_move_to_start_trigger() {
+    let json = r##"{
+        "schema_version": 1,
+        "id": "m92b-why-test",
+        "title": "Why MoveToStart Test",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "sc-1",
+            "title": "Main",
+            "slides": [{
+                "id": "s-1",
+                "title": "Slide 1",
+                "objects": [
+                    {
+                        "id": "box-1",
+                        "name": "Blue Box",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+                        "frame": { "x": 100, "y": 100, "w": 120, "h": 80 }
+                    },
+                    {
+                        "id": "btn-reset",
+                        "name": "Reset Button",
+                        "kind": { "type": "button", "label": "Reset" },
+                        "frame": { "x": 100, "y": 240, "w": 140, "h": 44 }
+                    }
+                ],
+                "triggers": [
+                    {
+                        "when": { "event": "click", "object": "btn-reset" },
+                        "action": {
+                            "action": "move_to_start",
+                            "object": "box-1",
+                            "duration_ms": 500,
+                            "easing": "ease_out"
+                        }
+                    }
+                ]
+            }]
+        }]
+    }"##;
+    let course = Course::from_json(json).expect("valid course");
+    let mut harness = TestHarness::new_with_size(course, (1280.0, 800.0));
+    open_preview(&mut harness);
+    harness.editor.preview.as_mut().expect("preview").show_why = true;
+    harness.idle_frame();
+
+    harness.editor.preview.as_mut().expect("preview").handle(
+        &Input::Click {
+            object: "btn-reset".to_owned(),
+        },
+        None,
+    );
+    harness.idle_frame();
+
+    let preview = harness.editor.preview.as_ref().expect("preview");
+    assert_eq!(preview.why_entries.len(), 1);
+    assert!(
+        preview.why_entries[0]
+            .lines
+            .iter()
+            .any(|line| line.text.contains("Move Blue Box back to start")),
+        "expected Why? panel to describe MoveToStart, got: {:?}",
+        preview.why_entries[0].lines
+    );
+}

@@ -992,3 +992,68 @@ fn m89_t3_guarded_or_converging_variable_chains_are_not_warned() {
     let chain = loop_course(serde_json::json!([on_change("a", "b", "add", None)]));
     assert!(loop_warnings(&chain).is_empty());
 }
+
+#[test]
+fn m92b_t2_logic_guard_treats_move_to_start_like_move_on_path() {
+    let make_modal = |action: serde_json::Value| {
+        let mut val = two_slide_base(serde_json::json!([
+            {
+                "when": { "event": "click", "object": "btn1" },
+                "action": { "action": "show_layer", "layer": "ly1" }
+            }
+        ]));
+        val["scenes"][0]["slides"][0]["layers"] = serde_json::json!([
+            {
+                "id": "ly1",
+                "name": "Modal Layer",
+                "prevent_base_clicks": true,
+                "objects": [
+                    {
+                        "id": "box1",
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+                        "frame": { "x": 20, "y": 20, "w": 80, "h": 40 },
+                        "motion_paths": [
+                            {
+                                "id": "mp1",
+                                "points": [{ "x": 0.0, "y": 0.0 }, { "x": 50.0, "y": 0.0 }],
+                                "duration_ms": 500
+                            }
+                        ]
+                    },
+                    {
+                        "id": "layer-btn",
+                        "kind": { "type": "button", "label": "Animate" },
+                        "frame": { "x": 120, "y": 20, "w": 80, "h": 40 }
+                    }
+                ],
+                "triggers": [
+                    {
+                        "when": { "event": "click", "object": "layer-btn" },
+                        "action": action
+                    }
+                ]
+            }
+        ]);
+        parse_course(val)
+    };
+
+    let move_on_path_warns = warnings(&make_modal(serde_json::json!({
+        "action": "move_on_path",
+        "object": "box1",
+        "path": "mp1"
+    })));
+    let move_to_start_warns = warnings(&make_modal(serde_json::json!({
+        "action": "move_to_start",
+        "object": "box1",
+        "duration_ms": 500,
+        "easing": "ease_out"
+    })));
+
+    assert_eq!(move_to_start_warns.len(), move_on_path_warns.len());
+    assert!(
+        move_to_start_warns
+            .iter()
+            .any(|w| w.message.contains("Modal Layer") || w.path.contains("/layers/0")),
+        "expected modal trap warning, got: {move_to_start_warns:?}"
+    );
+}

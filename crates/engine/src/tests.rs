@@ -20325,3 +20325,92 @@ fn m92_t3_table_set_options_four_flags_and_undo() {
         );
     }
 }
+
+#[test]
+fn m92b_t2_engine_deletes_and_duplicates_move_to_start_triggers() {
+    let mut s = Session::blank("Motion");
+    let obj_id = ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+            "frame": { "x": 100.0, "y": 100.0, "w": 80.0, "h": 60.0 }
+        }),
+    )["id"]
+        .as_str()
+        .expect("object id")
+        .to_owned();
+
+    let path_id = ok(
+        &mut s,
+        "object.add_motion_path",
+        json!({
+            "slide": "slide1",
+            "object": obj_id,
+            "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }]
+        }),
+    )["id"]
+        .as_str()
+        .expect("path id")
+        .to_owned();
+
+    ok(
+        &mut s,
+        "trigger.add",
+        json!({
+            "slide": "slide1",
+            "trigger": {
+                "when": { "event": "hover_end", "object": obj_id },
+                "action": {
+                    "action": "move_to_start",
+                    "object": obj_id,
+                    "duration_ms": 400,
+                    "easing": "ease_out"
+                }
+            }
+        }),
+    );
+
+    // Removing a motion path does not remove MoveToStart (it targets the object, not one path).
+    ok(
+        &mut s,
+        "object.remove_motion_path",
+        json!({ "slide": "slide1", "object": obj_id, "path": path_id }),
+    );
+    assert_eq!(s.course.slide("slide1").unwrap().triggers.len(), 1);
+
+    // Duplicating the slide remaps MoveToStart.object to the copied object's id.
+    let dup_id = ok(&mut s, "slide.duplicate", json!({ "slide": "slide1" }))["id"]
+        .as_str()
+        .expect("dup slide id")
+        .to_owned();
+    let dup_slide = s.course.slide(&dup_id).expect("duplicated slide");
+    assert_eq!(dup_slide.objects.len(), 1);
+    let dup_obj_id = &dup_slide.objects[0].id;
+    assert_ne!(dup_obj_id, &obj_id);
+    assert!(matches!(
+        &dup_slide.triggers[0].action,
+        coursecraft_course::Action::MoveToStart { object, duration_ms: 400, .. }
+            if object == dup_obj_id
+    ));
+
+    // Deleting the object removes its MoveToStart trigger in one undo step; undo restores both.
+    ok(
+        &mut s,
+        "object.delete",
+        json!({ "slide": "slide1", "object": obj_id }),
+    );
+    let slide1 = s.course.slide("slide1").unwrap();
+    assert!(slide1.objects.is_empty());
+    assert!(slide1.triggers.is_empty());
+
+    s.undo().unwrap();
+    let slide1 = s.course.slide("slide1").unwrap();
+    assert_eq!(slide1.objects.len(), 1);
+    assert_eq!(slide1.triggers.len(), 1);
+    assert!(matches!(
+        &slide1.triggers[0].action,
+        coursecraft_course::Action::MoveToStart { object, .. } if object == &obj_id
+    ));
+}

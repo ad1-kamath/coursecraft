@@ -189,7 +189,7 @@ fn target_display_name(slide: &Slide, target_id: &str) -> String {
 /// without relying on scrolling (the popup still scrolls when the window is smaller).
 #[must_use]
 pub fn combo_popup_height(ctx: &egui::Context) -> f32 {
-    (ctx.content_rect().height() * 0.85).max(200.0)
+    (ctx.content_rect().height() * 0.90).max(200.0)
 }
 
 /// A [`egui::ComboBox`] whose popup is tall enough to show long lists in full and has a minimum width.
@@ -676,7 +676,7 @@ pub enum RowHighlight {
 }
 
 /// Whether `trigger` belongs to `target` or only names it.
-fn row_highlight(trigger: &Trigger, target: &str) -> Option<RowHighlight> {
+pub(crate) fn row_highlight(trigger: &Trigger, target: &str) -> Option<RowHighlight> {
     if event_object_id(&trigger.when) == Some(target) {
         return Some(RowHighlight::Own);
     }
@@ -949,6 +949,7 @@ pub enum ActionTag {
     RestartCourse,
     OpenUrl,
     MoveOnPath,
+    MoveToStart,
     Emphasize,
     RunJavaScript,
     LightboxSlide,
@@ -984,6 +985,7 @@ impl ActionTag {
             Self::RestartCourse => "Restart course",
             Self::OpenUrl => "Open URL",
             Self::MoveOnPath => "Move on path",
+            Self::MoveToStart => "Move back to start",
             Self::Emphasize => "Emphasize",
             Self::RunJavaScript => "Run JavaScript",
             Self::LightboxSlide => "Lightbox slide",
@@ -994,7 +996,7 @@ impl ActionTag {
         }
     }
 
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::JumpToSlide,
         Self::ShowLayer,
         Self::HideLayer,
@@ -1017,6 +1019,7 @@ impl ActionTag {
         Self::RestartCourse,
         Self::OpenUrl,
         Self::MoveOnPath,
+        Self::MoveToStart,
         Self::Emphasize,
         Self::RunJavaScript,
         Self::LightboxSlide,
@@ -1165,6 +1168,9 @@ pub struct TriggerFormState {
     pub open_url: String,
     pub move_path_object: String,
     pub move_path_id: String,
+    pub move_to_start_object: String,
+    pub move_to_start_duration_ms: u32,
+    pub move_to_start_easing: coursecraft_course::Easing,
     /// Emphasize: the object, the effect id, one pass in ms and how many passes.
     pub emph_object: String,
     pub emph_effect: String,
@@ -1286,6 +1292,9 @@ impl TriggerFormState {
             open_url: String::new(),
             move_path_object: first_obj_id.clone(),
             move_path_id: first_path_id,
+            move_to_start_object: first_obj_id.clone(),
+            move_to_start_duration_ms: 500,
+            move_to_start_easing: coursecraft_course::Easing::default(),
             emph_object: first_obj_id.clone(),
             emph_effect: "pulse".to_owned(),
             emph_duration_ms: 500,
@@ -1456,7 +1465,16 @@ impl TriggerFormState {
                 s.move_path_object = object.clone();
                 s.move_path_id = path.clone();
             }
-            Action::MoveToStart { .. } => {}
+            Action::MoveToStart {
+                object,
+                duration_ms,
+                easing,
+            } => {
+                s.action_tag = ActionTag::MoveToStart;
+                s.move_to_start_object = object.clone();
+                s.move_to_start_duration_ms = *duration_ms;
+                s.move_to_start_easing = *easing;
+            }
             Action::Emphasize { object, emphasis } => {
                 s.action_tag = ActionTag::Emphasize;
                 s.emph_object = object.clone();
@@ -1720,6 +1738,16 @@ impl TriggerFormState {
                 Action::MoveOnPath {
                     object: self.move_path_object.clone(),
                     path: self.move_path_id.clone(),
+                }
+            }
+            ActionTag::MoveToStart => {
+                if self.move_to_start_object.trim().is_empty() {
+                    return Err("Target object cannot be empty".to_owned());
+                }
+                Action::MoveToStart {
+                    object: self.move_to_start_object.clone(),
+                    duration_ms: self.move_to_start_duration_ms.min(60_000),
+                    easing: self.move_to_start_easing,
                 }
             }
             ActionTag::Emphasize => {
@@ -3084,6 +3112,7 @@ const TRIGGER_ROW_LABELS: &[&str] = &[
     "Path",
     "Effect",
     "Duration",
+    "Easing",
     "Repeat",
     "Timeline",
     "Time (ms)",
@@ -3546,6 +3575,62 @@ pub(crate) fn render_action_fields(
                     .show_ui(ui, |ui| {
                         for p in paths {
                             ui.selectable_value(&mut form.move_path_id, p.clone(), p);
+                        }
+                    });
+            });
+        }
+        ActionTag::MoveToStart => {
+            trigger_row(ui, "Object", |ui| {
+                tall_combo(ui, "action_move_to_start_obj_combo")
+                    .selected_text(object_label(slide, &form.move_to_start_object))
+                    .show_ui(ui, |ui| {
+                        for obj in &slide.objects {
+                            let label = object_name(slide, &obj.id);
+                            ui.selectable_value(
+                                &mut form.move_to_start_object,
+                                obj.id.clone(),
+                                label,
+                            );
+                        }
+                        for l in &slide.layers {
+                            for obj in &l.objects {
+                                let label = object_label(slide, &obj.id);
+                                ui.selectable_value(
+                                    &mut form.move_to_start_object,
+                                    obj.id.clone(),
+                                    label,
+                                );
+                            }
+                        }
+                    });
+            });
+            trigger_row(ui, "Duration", |ui| {
+                let mut secs = f64::from(form.move_to_start_duration_ms) / 1000.0;
+                let resp = ui
+                    .add(
+                        DragValue::new(&mut secs)
+                            .speed(0.05)
+                            .range(0.0..=60.0)
+                            .fixed_decimals(2)
+                            .suffix(" s"),
+                    )
+                    .on_hover_text(tl!("0 s jumps back immediately"));
+                if resp.changed() {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let ms = (secs * 1000.0).round().clamp(0.0, 60_000.0) as u32;
+                    form.move_to_start_duration_ms = ms;
+                }
+            });
+            trigger_row(ui, "Easing", |ui| {
+                tall_combo(ui, "action_move_to_start_easing_combo")
+                    .selected_text(tl!(form.move_to_start_easing.label()))
+                    .show_ui(ui, |ui| {
+                        for easing in coursecraft_course::Easing::ALL {
+                            ui.selectable_value(
+                                &mut form.move_to_start_easing,
+                                easing,
+                                tl!(easing.label()),
+                            );
                         }
                     });
             });

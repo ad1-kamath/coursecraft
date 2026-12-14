@@ -23245,3 +23245,102 @@ fn used_media_keeps_the_licence_beside_an_open_font() {
             .any(|m| m.ends_with("OFL.txt"))
     );
 }
+
+#[test]
+fn m92b_t2_trigger_editor_move_to_start_round_trip_and_summary() {
+    use crate::triggers::{
+        ActionTag, RowHighlight, TriggerFormState, describe_action, row_highlight,
+    };
+
+    let path_idx = ActionTag::ALL
+        .iter()
+        .position(|t| *t == ActionTag::MoveOnPath)
+        .expect("MoveOnPath in ActionTag::ALL");
+    assert_eq!(
+        ActionTag::ALL.get(path_idx + 1),
+        Some(&ActionTag::MoveToStart),
+        "MoveToStart must sit right after MoveOnPath"
+    );
+    assert_eq!(ActionTag::MoveToStart.name(), "Move back to start");
+
+    let mut course = Course::from_json(COURSE_JSON).expect("valid course");
+    let box_obj: Object = serde_json::from_value(serde_json::json!({
+        "id": "box-1",
+        "name": "Hero Box",
+        "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+        "frame": { "x": 100.0, "y": 100.0, "w": 120.0, "h": 80.0 }
+    }))
+    .expect("box object");
+    course
+        .slide_mut("s-intro")
+        .expect("s-intro")
+        .objects
+        .push(box_obj);
+
+    let slide = course.slide("s-intro").expect("s-intro");
+    let mut form = TriggerFormState::new_for_owner(slide, None, &course);
+    form.action_tag = ActionTag::MoveToStart;
+    form.move_to_start_object = "box-1".to_owned();
+    form.move_to_start_duration_ms = 0;
+    form.move_to_start_easing = coursecraft_course::Easing::Bounce;
+
+    let trigger = form.build_trigger(&course).expect("build MoveToStart");
+    assert_eq!(
+        trigger.action,
+        coursecraft_course::Action::MoveToStart {
+            object: "box-1".to_owned(),
+            duration_ms: 0,
+            easing: coursecraft_course::Easing::Bounce,
+        }
+    );
+
+    let round_trip = TriggerFormState::from_existing(0, &trigger, slide, None, &course);
+    assert_eq!(round_trip.action_tag, ActionTag::MoveToStart);
+    assert_eq!(round_trip.move_to_start_object, "box-1");
+    assert_eq!(round_trip.move_to_start_duration_ms, 0);
+    assert_eq!(
+        round_trip.move_to_start_easing,
+        coursecraft_course::Easing::Bounce
+    );
+
+    assert_eq!(
+        describe_action(&trigger.action, slide),
+        "Move Hero Box back to start"
+    );
+    assert_eq!(
+        row_highlight(&trigger, "box-1"),
+        Some(RowHighlight::Related)
+    );
+}
+
+#[test]
+fn m92b_t2_trigger_editor_move_to_start_reachable_at_laptop_sizes() {
+    use crate::triggers::ActionTag;
+
+    let course = Course::from_json(COURSE_JSON).expect("valid course");
+    for size in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(course.clone(), size);
+        crate::panels::open_at(&mut h.editor, crate::dock::Panel::Triggers, None);
+        h.idle_frame();
+        let add_pos = h.find_text("+ Add trigger").expect("+ Add trigger button");
+        h.click_at(add_pos);
+        {
+            let form = h.editor.ui.trigger_form.as_mut().expect("trigger form");
+            form.action_tag = ActionTag::MoveToStart;
+        }
+        h.idle_frame();
+
+        let report = h.layout_report(1);
+        assert!(
+            report.findings.is_empty(),
+            "layout findings at {size:?}: {:?}",
+            report.findings
+        );
+        for label in ["Object", "Duration", "Easing", "OK"] {
+            assert!(
+                h.find_text(label).is_some(),
+                "{label} must be reachable at {size:?}"
+            );
+        }
+    }
+}
