@@ -4051,6 +4051,11 @@ pub(super) fn show_effect_controls(
 
 pub fn show_shape_style_panel(editor: &mut Editor, ui: &mut Ui) {
     prepare(editor, ui);
+    editor.ui.properties_lists.ensure(
+        editor.session.revision,
+        &editor.session.course,
+        &editor.media,
+    );
     let mut actions_to_run: Vec<(&'static str, Json)> = Vec::new();
     let avail_w = ui.available_width();
     egui::ScrollArea::vertical()

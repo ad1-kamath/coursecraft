@@ -2877,11 +2877,72 @@ fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked
     );
 }
 
+fn assert_s10_ribbon_launchers() {
+    let find_group = |id: &str| {
+        spec::TABS
+            .iter()
+            .chain(spec::CONTEXT_TABS.iter().map(|c| &c.tab))
+            .flat_map(|t| t.groups.iter().chain(t.map_groups.unwrap_or(&[]).iter()))
+            .find(|g| g.id == id)
+            .unwrap_or_else(|| panic!("ribbon group {id} missing"))
+    };
+    let find_item = |id: &str| {
+        spec::TABS
+            .iter()
+            .chain(spec::CONTEXT_TABS.iter().map(|c| &c.tab))
+            .flat_map(|t| t.groups.iter().chain(t.map_groups.unwrap_or(&[]).iter()))
+            .flat_map(|g| g.items.iter())
+            .find(|i| i.id == id)
+            .unwrap_or_else(|| panic!("ribbon item {id} missing"))
+    };
+    assert_eq!(
+        find_group("insert.interactive").launcher,
+        Some(Action::Ui(UiAction::PanelAt(Panel::Triggers, None)))
+    );
+    assert_eq!(
+        find_item("insert.variables").action,
+        Action::Ui(UiAction::PanelAt(Panel::Variables, None))
+    );
+    assert_eq!(
+        find_group("slides.questions").launcher,
+        Some(Action::Ui(UiAction::PanelAt(Panel::Question, None)))
+    );
+    assert_eq!(
+        find_group("button_styles").launcher,
+        Some(Action::Ui(UiAction::PanelAt(
+            Panel::ShapeStyle,
+            Some(Section::Fill)
+        )))
+    );
+    assert_eq!(
+        find_item("button_fmt.fill").action,
+        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Fill)))
+    );
+    assert_eq!(
+        find_item("button_fmt.border").action,
+        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Outline)))
+    );
+    assert_eq!(
+        find_group("picture_styles").launcher,
+        Some(Action::Ui(UiAction::PanelAt(
+            Panel::ShapeStyle,
+            Some(Section::Fill)
+        )))
+    );
+}
+
 #[test]
 fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
-    // 1. Docked mode: PanelAt reveals each workspace panel even after closing it.
+    // 0. Verify ribbon spec launchers and items wired in s10.
+    assert_s10_ribbon_launchers();
+
+    // 1. Docked mode: PanelAt reveals each workspace panel and updates bottom_tab.
     let mut h = harness(true);
-    for panel in [Panel::Triggers, Panel::Variables, Panel::Question] {
+    for (panel, tab) in [
+        (Panel::Triggers, crate::BottomTab::Triggers),
+        (Panel::Variables, crate::BottomTab::Variables),
+        (Panel::Question, crate::BottomTab::Question),
+    ] {
         dock::set_open(&mut h.editor, panel, false);
         frames(&mut h, 2);
         assert!(!dock::is_open(&h.editor, panel));
@@ -2892,21 +2953,59 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
             h.editor.ui.dock.rect(panel).is_some(),
             "{panel:?} brought to front"
         );
+        assert_eq!(
+            h.editor.ui.bottom_tab, tab,
+            "docked open_at({panel:?}) must sync bottom_tab to {tab:?}"
+        );
     }
 
-    // 2. Undocked mode: PanelAt switches the bottom tab.
+    // 2. Clicking the Triggers panel header "Variables" button opens Panel::Variables.
+    dock::set_open(&mut h.editor, Panel::Variables, false);
+    panels::open_at(&mut h.editor, Panel::Triggers, None);
+    frames(&mut h, 3);
+    let triggers_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Triggers)
+        .expect("Triggers panel visible");
+    let vars_btn = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::accesskit::Role::Button
+                && w.label.as_deref() == Some("Variables")
+                && triggers_rect.contains(w.bounds.center())
+        })
+        .expect("Triggers header Variables button")
+        .bounds
+        .center();
+    h.click_at(vars_btn);
+    frames(&mut h, 3);
+    assert!(dock::is_open(&h.editor, Panel::Variables));
+    assert!(h.editor.ui.dock.rect(Panel::Variables).is_some());
+    assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::Variables);
+
+    // 3. Undocked mode: PanelAt expands a collapsed bottom bar and switches bottom_tab.
     let mut h = harness(false);
     for (panel, tab) in [
         (Panel::Triggers, crate::BottomTab::Triggers),
         (Panel::Variables, crate::BottomTab::Variables),
         (Panel::Question, crate::BottomTab::Question),
     ] {
+        dock::set_edge_collapsed(&mut h.editor, dock::CollapseEdge::Bottom, true);
+        frames(&mut h, 2);
+        assert!(h.editor.ui.dock.collapsed.bottom);
         panels::open_at(&mut h.editor, panel, None);
         frames(&mut h, 2);
+        assert!(
+            !h.editor.ui.dock.collapsed.bottom,
+            "undocked open_at({panel:?}) must expand collapsed bottom bar"
+        );
         assert_eq!(h.editor.ui.bottom_tab, tab, "{panel:?} selects {tab:?}");
     }
 
-    // 3. Edit-State Mode reveals Panel::States via panels::wanted.
+    // 4. Edit-State Mode auto-reveals Panel::States and updates bottom_tab.
     let mut h = harness(true);
     let shape_id = "m91-state-shape";
     h.editor.run(
@@ -2914,6 +3013,7 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
         serde_json::json!({
             "slide": "s-intro",
             "id": shape_id,
+            "name": "State Target",
             "frame": { "x": 40, "y": 40, "w": 120, "h": 80 },
             "kind": { "type": "shape", "shape": "rectangle", "fill": "#3B82F6" }
         }),
@@ -2930,6 +3030,34 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
     assert_eq!(panels::wanted(&h.editor), Some((Panel::States, None)));
     frames(&mut h, 3);
     assert!(dock::is_open(&h.editor, Panel::States));
+    assert!(h.editor.ui.dock.rect(Panel::States).is_some());
+    assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
+    h.editor.exit_edit_state();
+
+    // 5. Object row context menu "Size and Position…" opens Panel::SizePosition.
+    panels::close(&mut h.editor, Panel::SizePosition);
+    frames(&mut h, 2);
+    assert!(!panels::is_shown(&h.editor, Panel::SizePosition));
+    panels::open_at(&mut h.editor, Panel::Timeline, None);
+    frames(&mut h, 3);
+    let timeline_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Timeline)
+        .expect("Timeline panel visible");
+    let row_pos = h
+        .find_text_in("State Target", timeline_rect)
+        .expect("State Target row in timeline");
+    h.right_click_at(row_pos);
+    frames(&mut h, 2);
+    let size_item = h
+        .find_text_last("Size and Position…")
+        .expect("Size and Position… item in object row menu");
+    h.click_at(size_item);
+    frames(&mut h, 3);
+    assert!(panels::is_shown(&h.editor, Panel::SizePosition));
+    assert!(h.editor.ui.dock.rect(Panel::SizePosition).is_some());
 }
 
 #[test]
@@ -2969,7 +3097,46 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         }),
     );
 
-    // 1. Button in ShapeStyle: shows Fill, Outline, Effects without the fallback notice.
+    let checkbox_on_row = |h: &mut TestHarness, row_label: &str, panel_rect: egui::Rect| {
+        let label_y = h
+            .find_texts(row_label)
+            .into_iter()
+            .filter(|p| panel_rect.contains(*p))
+            .map(|p| p.y)
+            .fold(None, |acc: Option<f32>, y| {
+                Some(acc.map_or(y, |prev| prev.max(y)))
+            })
+            .unwrap_or_else(|| panic!("row label {row_label} not found in ShapeStyle"));
+        h.last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::CheckBox
+                    && panel_rect.contains(w.bounds.center())
+                    && (w.bounds.center().y - label_y).abs() < 16.0
+            })
+            .unwrap_or_else(|| panic!("checkbox for row {row_label} not found in ShapeStyle"))
+            .bounds
+            .center()
+    };
+
+    let combo_on_row = |h: &mut TestHarness, row_label: &str, panel_rect: egui::Rect| {
+        let label_y = h
+            .find_text_in(row_label, panel_rect)
+            .unwrap_or_else(|| panic!("row label {row_label} not found in ShapeStyle"))
+            .y;
+        h.last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::accesskit::Role::ComboBox
+                    && panel_rect.contains(w.bounds.center())
+                    && (w.bounds.center().y - label_y).abs() < 16.0
+            })
+            .unwrap_or_else(|| panic!("combo for row {row_label} not found in ShapeStyle"))
+            .bounds
+            .center()
+    };
+
+    // 1. Button in ShapeStyle: edit Fill type (Solid -> Linear gradient) and toggle Outline on.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(btn_id.into());
     panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
@@ -2984,12 +3151,50 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         h.find_text_in("only for shapes", rect).is_none(),
         "Button must not fall back to notice"
     );
-    assert!(h.find_text_in("Fill", rect).is_some());
-    assert!(h.find_text_in("Outline", rect).is_some());
+    let fill_combo = combo_on_row(&mut h, "Fill type", rect);
+    h.click_at(fill_combo);
+    frames(&mut h, 2);
+    let lin_pos = h
+        .find_text_last("Linear gradient")
+        .expect("Linear gradient option");
+    h.click_at(lin_pos);
+    frames(&mut h, 3);
+    let btn_outline_cb = checkbox_on_row(&mut h, "Outline", rect);
+    h.click_at(btn_outline_cb);
+    frames(&mut h, 3);
+    let (btn_obj, _) = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("slide")
+        .object(btn_id)
+        .expect("button");
+    match &btn_obj.kind {
+        coursecraft_course::ObjectKind::Button {
+            fill_style,
+            outline,
+            ..
+        } => {
+            assert!(
+                matches!(
+                    fill_style,
+                    Some(coursecraft_course::FillStyle::Linear { .. })
+                ),
+                "Button Fill type edit in ShapeStyle must set Linear fill_style, got {fill_style:?}"
+            );
+            assert!(
+                outline.is_some(),
+                "Button Outline toggle in ShapeStyle must set outline"
+            );
+        }
+        other => panic!("expected Button, got {other:?}"),
+    }
 
-    // 2. Picture (Image) in ShapeStyle: shows Frame, Image shape, Outline, Effects.
+    // 2. Picture (Image) in ShapeStyle: edit Frame, Image shape, Outline, and Show reflection.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(img_id.into());
+    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
     frames(&mut h, 4);
     let rect = h
         .editor
@@ -3001,28 +3206,261 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         h.find_text_in("only for shapes", rect).is_none(),
         "Image must not fall back to notice"
     );
-    assert!(h.find_text_in("Frame", rect).is_some());
-    assert!(h.find_text_in("Image shape", rect).is_some());
-    assert!(h.find_text_in("Outline", rect).is_some());
+    let frame_combo = combo_on_row(&mut h, "Frame", rect);
+    h.click_at(frame_combo);
+    frames(&mut h, 2);
+    let frame_choice = h
+        .find_text_last("Instant print")
+        .expect("Instant print frame option");
+    h.click_at(frame_choice);
+    frames(&mut h, 3);
 
-    // 3. Shape picture-fill request from ShapeStyle sets PendingImagePick::PictureFill.
+    let shape_combo = combo_on_row(&mut h, "Image shape", rect);
+    h.click_at(shape_combo);
+    frames(&mut h, 2);
+    let ellipse_choice = h
+        .find_text_last("Ellipse")
+        .expect("Ellipse image shape option");
+    h.click_at(ellipse_choice);
+    frames(&mut h, 3);
+
+    let img_outline_cb = checkbox_on_row(&mut h, "Outline", rect);
+    h.click_at(img_outline_cb);
+    frames(&mut h, 3);
+
+    let mut refl_pos = None;
+    for _ in 0..8 {
+        if let Some((pos, clip)) = find_text_clipped_in(&mut h, "Show reflection", rect)
+            && rect.contains(pos)
+            && clip.contains(pos)
+        {
+            refl_pos = Some(pos);
+            break;
+        }
+        h.scroll_over(rect.center(), -160.0);
+        frames(&mut h, 2);
+    }
+    h.click_at(refl_pos.expect("Show reflection checkbox visible in ShapeStyle"));
+    frames(&mut h, 3);
+
+    let (img_obj, _) = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("slide")
+        .object(img_id)
+        .expect("image");
+    match &img_obj.kind {
+        coursecraft_course::ObjectKind::Image {
+            frame,
+            shape,
+            outline,
+            reflection,
+            ..
+        } => {
+            assert_eq!(
+                frame.as_ref().map(|f| f.kind),
+                Some(coursecraft_course::FrameKind::InstantPhoto),
+                "Picture Frame picker must apply InstantPhoto frame"
+            );
+            assert_eq!(
+                *shape,
+                Some(coursecraft_course::ShapeKind::Ellipse),
+                "Picture Image shape picker must apply Ellipse"
+            );
+            assert!(outline.is_some(), "Picture Outline toggle must set outline");
+            assert!(
+                reflection.is_some(),
+                "Picture Show reflection toggle must set reflection"
+            );
+        }
+        other => panic!("expected Image, got {other:?}"),
+    }
+
+    // 3. Shape picture-fill request with no course images emits PickImage + PendingImagePick.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(shape_id.into());
     h.editor.pending_image_pick = None;
-    h.editor.ui.properties.pick_picture_fill = true;
+    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    frames(&mut h, 4);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::ShapeStyle)
+        .expect("ShapeStyle open for Shape");
+    assert!(
+        h.editor.ui.dock.rect(Panel::Format).is_none(),
+        "ShapeStyle must cover Format in docked mode"
+    );
+    let fill_combo = combo_on_row(&mut h, "Fill type", rect);
+    h.click_at(fill_combo);
     frames(&mut h, 2);
+    let pic_option = h.find_text_last("Picture").expect("Picture fill option");
+    let mut requests = h.click_at_requests(pic_option);
+    requests.extend(h.idle_frame());
     assert!(
         matches!(
             h.editor.pending_image_pick,
             Some(crate::PendingImagePick::PictureFill { ref object, .. }) if object == shape_id
         ),
-        "ShapeStyle panel must handle pick_picture_fill"
+        "Fill type > Picture with no course images must set PendingImagePick::PictureFill"
     );
+    assert!(
+        requests
+            .iter()
+            .any(|r| matches!(r, crate::EditorRequest::PickImage)),
+        "Fill type > Picture with no course images must emit EditorRequest::PickImage"
+    );
+
+    // 4. Regression (Finding 1): importing a new picture while ShapeStyle covers Format
+    // refreshes properties_lists.media_names so Fill type > Picture applies it immediately.
+    h.editor.pending_image_pick = None;
+    h.editor.media.push(
+        "fresh-fill.png".to_owned(),
+        std::sync::Arc::from(b"png".as_slice()),
+    );
+    frames(&mut h, 2);
+    assert!(
+        h.editor.ui.dock.rect(Panel::Format).is_none(),
+        "Format still covered by ShapeStyle"
+    );
+    let fill_combo = combo_on_row(&mut h, "Fill type", rect);
+    h.click_at(fill_combo);
+    frames(&mut h, 2);
+    let pic_option = h.find_text_last("Picture").expect("Picture fill option");
+    h.click_at(pic_option);
+    frames(&mut h, 3);
+    let (shape_obj, _) = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .expect("slide")
+        .object(shape_id)
+        .expect("shape");
+    match &shape_obj.kind {
+        coursecraft_course::ObjectKind::Shape { fill_style, .. } => {
+            assert!(
+                matches!(
+                    fill_style,
+                    Some(coursecraft_course::FillStyle::Picture { src, .. })
+                        if src == "fresh-fill.png"
+                ),
+                "Shape Fill type > Picture must pick imported image immediately, got {fill_style:?}"
+            );
+        }
+        other => panic!("expected Shape, got {other:?}"),
+    }
+    assert!(
+        h.find_text_in("fresh-fill.png", rect).is_some(),
+        "Image dropdown in ShapeStyle must list newly imported course picture"
+    );
+}
+
+fn assert_panel_controls_reachable(
+    h: &mut TestHarness,
+    panel: Panel,
+    labels: &[&str],
+    w: f32,
+    h_px: f32,
+) {
+    let is_interactive = |role: egui::accesskit::Role| {
+        matches!(
+            role,
+            egui::accesskit::Role::Button
+                | egui::accesskit::Role::CheckBox
+                | egui::accesskit::Role::ComboBox
+                | egui::accesskit::Role::TextInput
+                | egui::accesskit::Role::SpinButton
+                | egui::accesskit::Role::Slider
+                | egui::accesskit::Role::RadioButton
+        )
+    };
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(panel)
+        .unwrap_or_else(|| panic!("{panel:?} dock rect missing at {w}x{h_px}"));
+    let layers = crate::test_harness::capture_layers(&h.ctx);
+    let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+    let nested = crate::test_harness::check_nested_scrolls(&layers, &scrolls);
+    assert!(
+        nested.is_empty(),
+        "{panel:?} must have zero nested scroll areas at {w}x{h_px}: {nested:?}"
+    );
+    let interactive_in_panel: Vec<(egui::accesskit::Role, Option<String>, egui::Rect)> = h
+        .last_widgets
+        .iter()
+        .filter(|widget| is_interactive(widget.role) && rect.contains(widget.bounds.center()))
+        .map(|widget| (widget.role, widget.label.clone(), widget.bounds))
+        .collect();
+    assert!(
+        interactive_in_panel.len() >= 3,
+        "{panel:?} must expose interactive controls inside {rect:?} at {w}x{h_px}, found {}",
+        interactive_in_panel.len()
+    );
+    for (role, label, bounds) in &interactive_in_panel {
+        assert!(
+            bounds.min.x >= rect.min.x - 1.5 && bounds.max.x <= rect.max.x + 1.5,
+            "widget {role:?} ({label:?}) at {bounds:?} overflows {panel:?} horizontally {rect:?} at {w}x{h_px}",
+        );
+    }
+    for label in labels {
+        let shapes = h.frame_shapes(Vec::new());
+        let mut matches = Vec::new();
+        fn collect_text(
+            shape: &egui::epaint::Shape,
+            label: &str,
+            in_rect: egui::Rect,
+            clip: egui::Rect,
+            out: &mut Vec<(egui::Pos2, egui::Rect)>,
+        ) {
+            match shape {
+                egui::epaint::Shape::Text(t) if t.galley.text() == label => {
+                    let center = crate::test_harness::text_center(t);
+                    if in_rect.contains(center) {
+                        out.push((center, clip));
+                    }
+                }
+                egui::epaint::Shape::Vec(v) => {
+                    for s in v {
+                        collect_text(s, label, in_rect, clip, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for cs in &shapes {
+            collect_text(&cs.shape, label, rect, cs.clip_rect, &mut matches);
+        }
+        let (pos, clip) = matches
+            .into_iter()
+            .max_by(|(a, _), (b, _)| a.y.total_cmp(&b.y))
+            .unwrap_or_else(|| panic!("{label} missing in {panel:?} at {w}x{h_px}"));
+        assert!(
+            clip.contains(pos),
+            "{label} at {pos:?} clipped outside {clip:?} in {panel:?} at {w}x{h_px}"
+        );
+        let (role, _, bounds) = interactive_in_panel
+            .iter()
+            .find(|(_, _, bounds)| (bounds.center().y - pos.y).abs() < 20.0)
+            .unwrap_or_else(|| {
+                panic!("no interactive control on {label:?} row in {panel:?} at {w}x{h_px}")
+            });
+        assert!(
+            rect.expand(1.5).contains_rect(*bounds),
+            "control for {label:?} ({role:?}) at {bounds:?} overflows {panel:?} {rect:?} at {w}x{h_px}",
+        );
+    }
 }
 
 #[test]
 fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
     let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
         let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
         h.editor.ui.dock.enabled = true;
@@ -3052,42 +3490,37 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
             );
         }
 
-        for id in ["s-shape", "s-btn", "s-img"] {
+        for (id, labels) in [
+            ("s-shape", &["Fill", "Fill type", "Outline"][..]),
+            ("s-btn", &["Fill", "Fill type", "Outline"][..]),
+            ("s-img", &["Frame", "Image shape", "Outline"][..]),
+        ] {
             h.editor.selection = crate::Selection::new("s-intro");
             h.editor.selection.object = Some(id.into());
             panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
             frames(&mut h, 4);
-            let rect = h
-                .editor
-                .ui
-                .dock
-                .rect(Panel::ShapeStyle)
-                .expect("ShapeStyle dock rect");
-            let fill_pos = h
-                .find_text_in("Fill", rect)
-                .expect("Fill section visible in ShapeStyle");
-            assert!(
-                rect.contains(fill_pos),
-                "Fill inside dock rect at {w}x{h_px}"
-            );
+            assert_panel_controls_reachable(&mut h, Panel::ShapeStyle, labels, w, h_px);
         }
 
         h.editor.selection = crate::Selection::new("s-intro");
         h.editor.selection.object = Some("s-shape".into());
         panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Size));
         frames(&mut h, 4);
-        let size_rect = h
-            .editor
-            .ui
-            .dock
-            .rect(Panel::SizePosition)
-            .expect("SizePosition dock rect");
-        let w_pos = h
-            .find_text_in("Width", size_rect)
-            .expect("Width label visible in SizePosition");
-        assert!(
-            size_rect.contains(w_pos),
-            "Width inside SizePosition dock rect at {w}x{h_px}"
+        assert_panel_controls_reachable(
+            &mut h,
+            Panel::SizePosition,
+            &["Width", "Height", "Rotation"],
+            w,
+            h_px,
+        );
+        panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Position));
+        frames(&mut h, 6);
+        assert_panel_controls_reachable(
+            &mut h,
+            Panel::SizePosition,
+            &["From", "Horizontal", "Vertical"],
+            w,
+            h_px,
         );
     }
 }

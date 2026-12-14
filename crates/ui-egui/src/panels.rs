@@ -247,13 +247,19 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
     if let Some(tab) = panel.inspector() {
         editor.ui.inspector_tab = tab;
     }
+    if let Some(tab) = panel.bottom_tab() {
+        editor.ui.bottom_tab = tab;
+        editor.ui.dock.shown_bottom = tab;
+        if editor.ui.dock.collapsed.bottom {
+            crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Bottom, false);
+        }
+    }
     editor.ui.panels.focus = section.filter(|s| s.panel() == panel);
     editor.ui.panels.focus_tries = 0;
     if editor.ui.dock.enabled {
         crate::dock::reveal(editor, panel);
-    } else if let Some(tab) = panel.bottom_tab() {
+    } else if panel.bottom_tab().is_some() {
         // A bottom panel is a tab of the fixed bottom area, never a floating window (`N88`).
-        editor.ui.bottom_tab = tab;
     } else if has_floating_body(panel) && !editor.ui.panels.floating.contains(&panel) {
         editor.ui.panels.floating.push(panel);
     }

@@ -19,19 +19,35 @@
 
 ## Tests added (T3)
 
-- `m91_t2_media_panel_audio_fades_loop_and_preview_agreement`
-- `m91_t3_media_panel_picture_numeric_crop_and_video_fades`
-- `m91_t3_media_panel_reachable_on_laptop_sizes`
-- `m91_t3_table_panel_merge_split_margins_and_disabled_reasons`
-- `m91_t3_table_panel_auto_reveals_on_cell_edit`
-- `m91_t3_table_panel_reachable_on_laptop_sizes`
-- `m91_t3_a11y_panel_edits_alt_focus_order_and_contrast`
-- `m91_t3_a11y_panel_reachable_on_laptop_sizes`
-- `m91_t3_slide_theme_course_panels_launchers_and_edits`
-- `m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes`
-- `m91_t3_triggers_variables_question_launchers_reveal_panels`
-- `m91_t3_shape_style_panel_edits_button_picture_and_picture_fill`
-- `m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes`
+- `crates/course/src/audit/tests.rs`:
+  - `m91_t3_contrast_check_pass_fail_large_text_and_unknown_backdrop`
+  - `m91_t3_contrast_check_table_style_empty_cells_and_opacity`
+  - `m91_t3_contrast_check_button_fill_style_hide_base_layer_and_marker_runs`
+- `crates/ui-egui/src/a11y_panel.rs`:
+  - `m91_t3_a11y_panel_edits_alt_text_decorative_and_focus_order`
+  - `m91_t3_a11y_panel_hotspot_name_state_lock_and_launchers`
+  - `m91_t3_a11y_panel_shows_contrast_pass_and_fail`
+  - `m91_t3_a11y_panel_reachable_on_laptop_sizes`
+- `crates/ui-egui/src/panels_tests.rs`:
+  - `m91_t2_media_panel_audio_fades_loop_and_preview_agreement`
+  - `m91_t2_media_fade_and_crop_drag_commit_single_undo_and_type_then_enter`
+  - `m91_t3_media_panel_picture_single_reset_crop_and_locked_guard`
+  - `m91_t3_media_panel_picture_numeric_crop_and_video_fades`
+  - `m91_t3_media_panel_reachable_on_laptop_sizes`
+  - `m91_t3_table_panel_banded_rows_margins_borders_and_merge_split`
+  - `m91_t3_table_panel_opens_when_editing_table_cell`
+  - `m91_t3_table_panel_reachable_on_laptop_sizes`
+  - `m91_t3_table_panel_switching_cells_does_not_overwrite_new_cell_margins`
+  - `m91_t3_table_panel_disabled_in_edit_state_mode`
+  - `m91_t3_table_panel_covered_cell_targets_merge_owner`
+  - `m91_t3_table_panel_pen_and_style_color_normalize_short_and_padded_hex`
+  - `m91_t3_slide_properties_theme_and_course_panels_dispatch_commands`
+  - `m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes`
+  - `m91_t3_theme_panel_close_clears_confirm_reset`
+  - `m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked_ribbon`
+  - `m91_t3_triggers_variables_question_launchers_reveal_panels`
+  - `m91_t3_shape_style_panel_edits_button_picture_and_picture_fill`
+  - `m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes`
 
 ## Patent watch list check
 
