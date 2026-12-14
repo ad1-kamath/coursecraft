@@ -5119,6 +5119,7 @@ fn object_paste_rewrites_every_object_reference() {
             orient: false,
             reverse: false,
             auto_reverse: false,
+            restart: Default::default(),
         });
     }
     let object = s

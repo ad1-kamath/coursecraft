@@ -1096,6 +1096,7 @@ fn animation_and_transition_serialization_and_validation() {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     }];
 
     // Add triggers using move_on_path and animation_completes
@@ -11221,6 +11222,7 @@ fn m76_path(points: &[(f32, f32)]) -> crate::MotionPath {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     }
 }
 
@@ -12190,4 +12192,45 @@ fn m92_t3_table_flags_round_trip_and_default_omission() {
     let round_tripped: crate::ObjectKind =
         serde_json::from_str(&flagged_json).expect("deserialize flagged table");
     assert_eq!(round_tripped, flagged);
+}
+
+#[test]
+fn m92b_t1_motion_path_restart_defaults_omits_and_rejects_unknown() {
+    let without_restart = serde_json::json!({
+        "id": "p1",
+        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }]
+    });
+    let parsed: crate::MotionPath =
+        serde_json::from_value(without_restart).expect("load MotionPath without restart");
+    assert_eq!(parsed.restart, crate::MotionPathRestart::Stay);
+    let encoded = serde_json::to_value(&parsed).expect("serialize default restart");
+    assert!(
+        encoded.get("restart").is_none(),
+        "default restart must omit on save: {encoded}"
+    );
+
+    for (raw, expected) in [
+        ("start_over", crate::MotionPathRestart::StartOver),
+        ("continue", crate::MotionPathRestart::Continue),
+    ] {
+        let json = serde_json::json!({
+            "id": "p1",
+            "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }],
+            "restart": raw
+        });
+        let mp: crate::MotionPath = serde_json::from_value(json).expect("load restart variant");
+        assert_eq!(mp.restart, expected);
+        let back = serde_json::to_value(&mp).expect("serialize restart variant");
+        assert_eq!(back.get("restart").and_then(|v| v.as_str()), Some(raw));
+    }
+
+    let unknown = serde_json::json!({
+        "id": "p1",
+        "points": [{ "x": 0.0, "y": 0.0 }, { "x": 100.0, "y": 0.0 }],
+        "restart": "bogus_mode"
+    });
+    assert!(
+        serde_json::from_value::<crate::MotionPath>(unknown).is_err(),
+        "unknown restart value must be rejected"
+    );
 }

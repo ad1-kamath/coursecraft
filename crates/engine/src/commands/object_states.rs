@@ -1739,6 +1739,7 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
         orient: orient.unwrap_or(false),
         reverse: reverse.unwrap_or(false),
         auto_reverse: auto_reverse.unwrap_or(false),
+        restart: Default::default(),
     });
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))

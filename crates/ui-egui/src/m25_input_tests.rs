@@ -507,6 +507,7 @@ fn clicking_motion_path_point_without_moving_does_not_commit_undo_step() {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     });
     let obj_x = btn.frame.x;
     let obj_y = btn.frame.y;

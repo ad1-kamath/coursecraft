@@ -2414,14 +2414,36 @@ impl<'c> Player<'c> {
         self.start_path(obj, path, 0);
     }
 
-    /// Start `path` on `obj` from where it is now, `elapsed_ms` in, replacing a running one.
+    /// Start `path` on `obj` according to `path.restart`, `elapsed_ms` in. Returns `false`
+    /// when `stay` ignores a start because the path already finished.
     fn start_path(
         &mut self,
         obj: &coursecraft_course::Object,
         path: coursecraft_course::MotionPath,
         elapsed_ms: u32,
-    ) {
+    ) -> bool {
+        if path.restart == coursecraft_course::MotionPathRestart::Stay
+            && !path.auto_reverse
+            && self
+                .st
+                .finished_paths
+                .get(&obj.id)
+                .is_some_and(|s| s.contains(&path.id))
+        {
+            return false;
+        }
         let current = self.motion_pose(obj);
+        let start_pose = match path.restart {
+            coursecraft_course::MotionPathRestart::Continue => current,
+            coursecraft_course::MotionPathRestart::Stay
+            | coursecraft_course::MotionPathRestart::StartOver => *self
+                .st
+                .path_homes
+                .entry(obj.id.clone())
+                .or_default()
+                .entry(path.id.clone())
+                .or_insert(current),
+        };
         // The rested rotation now travels with the path.
         self.st.object_rotations.remove(&obj.id);
         self.st.running_paths.insert(
@@ -2429,10 +2451,11 @@ impl<'c> Player<'c> {
             crate::RunningPath {
                 path,
                 elapsed_ms,
-                from: current.offset,
-                from_rotation: current.rotation_deg,
+                from: start_pose.offset,
+                from_rotation: start_pose.rotation_deg,
             },
         );
+        true
     }
 
     /// Start the motion paths whose `start_ms` the object's clock reached this tick
@@ -2469,9 +2492,11 @@ impl<'c> Player<'c> {
             }
         }
         due.sort_by_key(|(start, ..)| *start);
-        let any = !due.is_empty();
+        let mut any = false;
         for (start, obj, path, after) in due {
-            self.start_path(obj, path.clone(), after.saturating_sub(start));
+            if self.start_path(obj, path.clone(), after.saturating_sub(start)) {
+                any = true;
+            }
         }
         any
     }
@@ -4054,12 +4079,24 @@ impl<'c> Player<'c> {
                     running.from_rotation,
                     obj.frame,
                 );
-                completed.push((obj_id.clone(), running.path.id.clone(), resting));
+                completed.push((
+                    obj_id.clone(),
+                    running.path.id.clone(),
+                    running.path.auto_reverse,
+                    resting,
+                ));
             }
         }
 
-        for (obj_id, path_id, resting) in completed {
+        for (obj_id, path_id, auto_reverse, resting) in completed {
             self.st.running_paths.remove(&obj_id);
+            if !auto_reverse {
+                self.st
+                    .finished_paths
+                    .entry(obj_id.clone())
+                    .or_default()
+                    .insert(path_id.clone());
+            }
             self.st
                 .object_offsets
                 .insert(obj_id.clone(), resting.offset);

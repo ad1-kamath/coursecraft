@@ -4,9 +4,13 @@
 //! sampling, and slide transition sampling. Used by the player runtime, editor preview,
 //! and headless renderers.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use coursecraft_course::{
-    Animation, Easing, MotionPath, Point, Rect, Size, Transition, TransitionEffect,
+    Animation, Easing, MotionPath, MotionPathRestart, Point, Rect, Size, Transition,
+    TransitionEffect,
 };
+use serde::{Deserialize, Serialize};
 
 /// Evaluate an easing curve on normalized time `t` in `[0, 1]`.
 ///
@@ -277,7 +281,7 @@ pub fn sample_animation(
 /// Where a motion path puts an object: its offset from the authored frame and the rotation the
 /// path gives it (degrees clockwise; the rotation it had before the path, plus the turn when the
 /// path has `orient`).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PathPose {
     pub offset: (f32, f32),
     pub rotation_deg: f32,
@@ -435,18 +439,33 @@ pub fn timeline_path_pose(paths: &[MotionPath], clock_ms: u32, frame: Rect) -> P
         offset: (0.0, 0.0),
         rotation_deg: 0.0,
     };
+    let mut homes: BTreeMap<&str, PathPose> = BTreeMap::new();
+    let mut finished: BTreeSet<&str> = BTreeSet::new();
     let mut running: Option<(u32, &MotionPath, PathPose)> = None;
     for (start, path) in started {
         if let Some((s, p, from)) = running {
-            pose = sample_motion_pose(
-                p,
-                start.saturating_sub(s),
-                from.offset,
-                from.rotation_deg,
-                frame,
-            );
+            let elapsed = start.saturating_sub(s);
+            pose = sample_motion_pose(p, elapsed, from.offset, from.rotation_deg, frame);
+            if elapsed >= p.run_ms() {
+                if !p.auto_reverse {
+                    finished.insert(p.id.as_str());
+                }
+                running = None;
+            }
         }
-        running = Some((start, path, pose));
+        if path.restart == MotionPathRestart::Stay
+            && !path.auto_reverse
+            && finished.contains(path.id.as_str())
+        {
+            continue;
+        }
+        let from = match path.restart {
+            MotionPathRestart::Continue => pose,
+            MotionPathRestart::Stay | MotionPathRestart::StartOver => {
+                *homes.entry(path.id.as_str()).or_insert(pose)
+            }
+        };
+        running = Some((start, path, from));
     }
     if let Some((s, p, from)) = running {
         pose = sample_motion_pose(

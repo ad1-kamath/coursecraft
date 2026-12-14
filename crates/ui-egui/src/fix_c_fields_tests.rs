@@ -418,6 +418,7 @@ fn motion_path_duration_keeps_typed_text_until_enter() {
             orient: false,
             reverse: false,
             auto_reverse: false,
+            restart: Default::default(),
         });
     selected(&mut h, "title");
     h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
@@ -461,6 +462,7 @@ fn motion_path_harness(points: Vec<(f32, f32)>) -> TestHarness {
             orient: false,
             reverse: false,
             auto_reverse: false,
+            restart: Default::default(),
         });
     selected(&mut h, "title");
     h.editor.ui.inspector_tab = crate::InspectorTab::Animate;

@@ -3275,6 +3275,7 @@ fn move_on_path_and_animation_completes_suite() {
             orient: false,
             reverse: false,
             auto_reverse: false,
+            restart: Default::default(),
         },
         MotionPath {
             start_ms: None,
@@ -3287,6 +3288,7 @@ fn move_on_path_and_animation_completes_suite() {
             orient: false,
             reverse: false,
             auto_reverse: false,
+            restart: Default::default(),
         },
     ];
 
@@ -3388,6 +3390,7 @@ fn motion_path_pausing_and_timeline_end_and_reset() {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     }];
     s.triggers.push(Trigger {
         action: Action::MoveOnPath {
@@ -3583,6 +3586,7 @@ fn entrance_trigger_ignores_path_and_exit_completions() {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     });
     s.triggers.push(Trigger {
         action: Action::MoveOnPath {
@@ -3634,6 +3638,7 @@ fn motion_path_runtime_state_not_in_suspend_data() {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     }];
     s.triggers.push(Trigger {
         action: Action::MoveOnPath {
@@ -12914,6 +12919,7 @@ fn w01_next_wake_ms_immediate_during_entrance_exit_and_motion_path() {
         orient: false,
         reverse: false,
         auto_reverse: false,
+        restart: Default::default(),
     }];
 
     let mut p = Player::new(&c).expect("player");

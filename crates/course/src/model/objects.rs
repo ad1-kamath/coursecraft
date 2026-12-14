@@ -1380,6 +1380,26 @@ impl Easing {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionPathRestart {
+    /// Start from the path's home; once finished, stay at the end and ignore further starts
+    /// until the object is moved back or the slide is visited again.
+    #[default]
+    Stay,
+    /// Start from the path's home every time, even mid-trip or after the end.
+    StartOver,
+    /// Legacy behaviour: start from the object's current offset and rotation.
+    Continue,
+}
+
+impl MotionPathRestart {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::Stay
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MotionPath {
@@ -1409,6 +1429,9 @@ pub struct MotionPath {
     /// Travel there and back: `duration_ms` each way.
     #[serde(default, skip_serializing_if = "is_false")]
     pub auto_reverse: bool,
+    /// What happens when this path is started again on the same object.
+    #[serde(default, skip_serializing_if = "MotionPathRestart::is_default")]
+    pub restart: MotionPathRestart,
 }
 
 /// Steps each curved segment of a motion path is split into by [`MotionPath::flattened`].

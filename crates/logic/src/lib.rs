@@ -927,6 +927,10 @@ pub struct Lightbox {
     pub base_object_offsets: BTreeMap<String, (f32, f32)>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub base_object_rotations: BTreeMap<String, f32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_path_homes: BTreeMap<String, BTreeMap<String, PathPose>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_finished_paths: BTreeMap<String, BTreeSet<String>>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub base_selected: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1128,6 +1132,16 @@ pub struct PlayerState {
     /// suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_rotations: BTreeMap<String, f32>,
+    /// Runtime-only: per-object, per-path home pose (where the object was when that path first
+    /// started on this slide visit). Cleared on slide entry, saved with the base slide while a
+    /// lightbox is open, never in suspend data.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub path_homes: BTreeMap<String, BTreeMap<String, PathPose>>,
+    /// Runtime-only: per-object set of non-auto-reverse motion paths that have finished on this
+    /// slide visit (and have not been cleared by `move_to_start`). Cleared on slide entry, saved
+    /// with the base slide while a lightbox is open, never in suspend data.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub finished_paths: BTreeMap<String, BTreeSet<String>>,
     /// Runtime-only: freeform draggable object positions (offsets). Reset on slide entry. Not in suspend data.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_positions: BTreeMap<String, (f32, f32)>,
@@ -3444,6 +3458,8 @@ mod m91_hotspot_tests;
 mod m91_t2_tests;
 #[cfg(test)]
 mod m92_video_controls_tests;
+#[cfg(test)]
+mod m92b_motion_tests;
 #[cfg(test)]
 mod preview_subset_tests;
 #[cfg(test)]
