@@ -462,8 +462,11 @@ fn pt_10_inspector_wrap_and_width_handle_convert_point_text() {
 
     // 1. Inspector "Wrap text" tooltip explains point text and clicking converts in 1 undo step.
     let right = h.right_panel_rect();
+    h.scroll_over(right.center(), -60.0);
+    h.idle_frame();
     let wrap_pos = h
-        .find_text_in("Wrap text", right)
+        .find_text_clipped("Wrap text")
+        .map(|(pos, _)| pos)
         .expect("Wrap text checkbox in inspector");
     let tip = h.probe_tooltip(wrap_pos);
     assert!(

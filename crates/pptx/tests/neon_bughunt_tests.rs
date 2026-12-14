@@ -316,3 +316,106 @@ fn pptx_huge_table_is_skipped_not_allocated() {
         imported.report.items
     );
 }
+
+#[test]
+fn m91_t4_pptx_import_tabs_columns_caps_and_underlines() {
+    let slide = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+               xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <p:cSld><p:spTree>
+            <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+            <p:grpSpPr/>
+            <p:sp>
+              <p:nvSpPr><p:cNvPr id="2" name="T4Box"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+              <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="2743200"/></a:xfrm></p:spPr>
+              <p:txBody>
+                <a:bodyPr numCol="2" spcCol="457200"/>
+                <a:lstStyle/>
+                <a:p>
+                  <a:pPr defTabSz="914400">
+                    <a:tabLst>
+                      <a:tab pos="457200" algn="l"/>
+                      <a:tab pos="1828800" algn="ctr"/>
+                      <a:tab pos="2743200" algn="r"/>
+                      <a:tab pos="3657600" algn="dec"/>
+                    </a:tabLst>
+                  </a:pPr>
+                  <a:r>
+                    <a:rPr cap="all" u="wavy"><a:uFill><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:uFill></a:rPr>
+                    <a:t>Hello</a:t>
+                  </a:r>
+                  <a:r>
+                    <a:rPr cap="small" u="dbl"/>
+                    <a:t> World</a:t>
+                  </a:r>
+                </a:p>
+              </p:txBody>
+            </p:sp>
+          </p:spTree></p:cSld>
+        </p:sld>"#;
+    let bytes = build_pptx(&[slide], &[]);
+    let imported = import_pptx(&bytes, "T4 PPTX").expect("import");
+    let slide_ref = &imported.course.scenes[0].slides[0];
+    let obj = slide_ref
+        .objects
+        .iter()
+        .find(|o| o.name == "T4Box")
+        .expect("T4Box imported");
+    let coursecraft_course::ObjectKind::Text {
+        style,
+        runs,
+        paragraphs,
+        ..
+    } = &obj.kind
+    else {
+        panic!("expected Text object");
+    };
+    assert_eq!(style.columns, 2);
+    let gap = style.column_gap.expect("column_gap");
+    assert!(gap > 0.0, "expected positive column_gap, got {gap}");
+
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].caps, Some(coursecraft_course::TextCaps::AllCaps));
+    assert_eq!(runs[0].underline, Some(true));
+    assert_eq!(
+        runs[0].underline_style,
+        Some(coursecraft_course::UnderlineStyle::Wavy)
+    );
+    assert_eq!(
+        runs[0].underline_color,
+        Some(coursecraft_course::Color("#FF0000".into()))
+    );
+    assert_eq!(runs[1].caps, Some(coursecraft_course::TextCaps::SmallCaps));
+    assert_eq!(runs[1].underline, Some(true));
+    assert_eq!(
+        runs[1].underline_style,
+        Some(coursecraft_course::UnderlineStyle::Double)
+    );
+
+    let para = &paragraphs[0];
+    let def_tab = para.default_tab_stop.expect("default_tab_stop");
+    assert!(
+        def_tab > gap,
+        "1in tab interval ({def_tab}) > 0.5in gap ({gap})"
+    );
+    assert_eq!(para.tab_stops.len(), 4);
+    assert_eq!(
+        para.tab_stops[0].kind,
+        coursecraft_course::TabStopKind::Left
+    );
+    assert_eq!(
+        para.tab_stops[1].kind,
+        coursecraft_course::TabStopKind::Center
+    );
+    assert_eq!(
+        para.tab_stops[2].kind,
+        coursecraft_course::TabStopKind::Right
+    );
+    assert_eq!(
+        para.tab_stops[3].kind,
+        coursecraft_course::TabStopKind::Decimal
+    );
+    assert!(para.tab_stops[0].pos < para.tab_stops[1].pos);
+    assert!(para.tab_stops[1].pos < para.tab_stops[2].pos);
+    assert!(para.tab_stops[2].pos < para.tab_stops[3].pos);
+}

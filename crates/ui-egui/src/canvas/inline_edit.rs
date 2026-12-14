@@ -2444,7 +2444,12 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
     let edit_builder = if edit.is_button && !style.wrap {
         egui::TextEdit::singleline(&mut buffer)
     } else {
-        egui::TextEdit::multiline(&mut buffer).desired_rows(1)
+        let builder = egui::TextEdit::multiline(&mut buffer).desired_rows(1);
+        if edit.cell.is_none() && !edit.is_button {
+            builder.lock_focus(true)
+        } else {
+            builder
+        }
     };
     let mut edit_builder = edit_builder
         .id(edit_id)

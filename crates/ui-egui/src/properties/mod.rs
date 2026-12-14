@@ -248,6 +248,8 @@ pub struct PropertiesState {
     /// Space before and after the paragraph (Text panel), as typed, and the
     /// value last read from the course.
     pub space_before: f32,
+    pub new_tab_stop_pos: f32,
+    pub new_tab_stop_kind: coursecraft_course::TabStopKind,
     pub space_before_seen: f32,
     pub space_after: f32,
     pub space_after_seen: f32,
@@ -550,6 +552,8 @@ impl Default for PropertiesState {
             open_bullets: false,
             line_spacing_editing: false,
             space_before: 0.0,
+            new_tab_stop_pos: 48.0,
+            new_tab_stop_kind: coursecraft_course::TabStopKind::Left,
             space_before_seen: f32::NAN,
             space_after: 0.0,
             space_after_seen: f32::NAN,
@@ -3831,6 +3835,23 @@ fn format_group_state_label(state: &str) -> String {
     }
 }
 
+fn show_text_section_header(ui: &mut Ui, open_text_panel: &mut bool) {
+    if inspector_section_header_with_launcher(ui, "Text", "Open Text settings panel") {
+        *open_text_panel = true;
+    }
+}
+
+fn open_text_panel_if_requested(editor: &mut Editor, requested: bool) {
+    if requested {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Text,
+            Some(crate::panels::Section::Font),
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn show_multi_properties(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -3840,6 +3861,7 @@ fn show_multi_properties(
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         return;
     };
+    let mut open_text_panel = false;
     let objects: Vec<coursecraft_course::Object> = editor
         .selection
         .ids()
@@ -4185,7 +4207,7 @@ fn show_multi_properties(
 
     if props.multi_text {
         inspector_separator(ui);
-        inspector_section_header(ui, "Text");
+        show_text_section_header(ui, &mut open_text_panel);
 
         inspector_row(ui, "Font", |ui| {
             let label = if props.multi_font_mixed {
@@ -4945,6 +4967,7 @@ fn show_multi_properties(
             .with_selected_object(&slide_clone, Some(&group_id)),
         );
     }
+    open_text_panel_if_requested(editor, open_text_panel);
 }
 
 /// Object accessibility controls: description, decorative flag and focus order.
@@ -5079,6 +5102,7 @@ fn show_object_properties(
     let mut suggest_alt_requested = false;
     let mut crop_action = CropAction::None;
     let mut open_table_panel = false;
+    let mut open_text_panel = false;
     let mut edit_points_requested = false;
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
         ui.label(tl!("No slide selected"));
@@ -5282,6 +5306,9 @@ fn show_object_properties(
             outline,
             ..
         } => {
+            if inspector_section_header_with_launcher(ui, "Text", "Open Text settings panel") {
+                open_text_panel = true;
+            }
             let mut eff_style = state_ctx_ref
                 .and_then(|ctx| ctx.state.text_style.as_ref())
                 .unwrap_or(style)
@@ -5525,6 +5552,9 @@ fn show_object_properties(
             );
             props.color_rect = fill_rect_kept;
             inspector_separator(ui);
+            if inspector_section_header_with_launcher(ui, "Text", "Open Text settings panel") {
+                open_text_panel = true;
+            }
             let fill_color_rect = props.color_rect;
             let slide_bg = coursecraft_course::effective_slide_background(
                 slide.background.as_ref(),
@@ -5695,6 +5725,9 @@ fn show_object_properties(
 
             if coursecraft_course::shape_allows_text(*shape) {
                 inspector_separator(ui);
+                if inspector_section_header_with_launcher(ui, "Text", "Open Text settings panel") {
+                    open_text_panel = true;
+                }
                 let default_style;
                 let (base_style, base_runs, base_text, base_autofit) = match text {
                     Some(text) => (
@@ -7390,6 +7423,7 @@ fn show_object_properties(
             Some(crate::panels::Section::TableStyle),
         );
     }
+    open_text_panel_if_requested(editor, open_text_panel);
     match crop_action {
         CropAction::None => {}
         CropAction::Start => {

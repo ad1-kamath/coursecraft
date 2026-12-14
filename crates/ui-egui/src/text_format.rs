@@ -19,8 +19,8 @@
 //! explicit, id-addressed commands.
 
 use coursecraft_course::{
-    Align, CaseChange, Course, ListKind, NumberScheme, ObjectKind, Paragraph, TextDirection,
-    TextRun, TextStyle, VAlign,
+    Align, CaseChange, Color, Course, ListKind, NumberScheme, ObjectKind, Paragraph, TextCaps,
+    TextDirection, TextRun, TextStyle, UnderlineStyle, VAlign,
 };
 use serde_json::{Value as Json, json};
 
@@ -85,6 +85,11 @@ pub struct TextState {
     pub start_at: Option<u32>,
     /// The first covered paragraph, which the Bullets and Numbering window starts from.
     pub first_paragraph: Option<Paragraph>,
+    pub caps: Option<TextCaps>,
+    pub underline_style: Option<UnderlineStyle>,
+    pub underline_color: Option<Color>,
+    pub columns: Option<u8>,
+    pub column_gap: Option<f32>,
 }
 
 /// One formatting change, as the ribbon and the shortcuts ask for it.
@@ -131,6 +136,11 @@ pub enum Change {
     /// Bullet and numbering fields for `text.set_paragraphs` (`null` clears a field).
     /// Setting a list kind in it turns the paragraphs into that list.
     Bullets(Json),
+    Caps(TextCaps),
+    UnderlineStyle(Option<UnderlineStyle>),
+    UnderlineColor(Option<Color>),
+    Columns(u8),
+    ColumnGap(Option<f32>),
 }
 
 /// The font sizes offered, and the steps of Grow Font and Shrink Font.
@@ -516,6 +526,30 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
             .and_then(|p| p.start_at)
             .filter(|n| covered.iter().all(|p| p.start_at == Some(*n))),
         first_paragraph: covered.first().map(|p| (*p).clone()),
+        caps: same_in_range(parts.runs, range, |r| {
+            r.and_then(|r| r.caps).unwrap_or(parts.style.caps)
+        }),
+        underline_style: same_in_range(parts.runs, range, |r| {
+            let u = r.and_then(|r| r.underline).unwrap_or(parts.style.underline);
+            if !u {
+                None
+            } else {
+                Some(
+                    r.and_then(|r| r.underline_style)
+                        .or(parts.style.underline_style)
+                        .unwrap_or(UnderlineStyle::Single),
+                )
+            }
+        })
+        .flatten(),
+        underline_color: same_in_range(parts.runs, range, |r| {
+            r.and_then(|r| r.underline_color.as_ref())
+                .or(parts.style.underline_color.as_ref())
+                .cloned()
+        })
+        .flatten(),
+        columns: Some(parts.style.columns),
+        column_gap: parts.style.column_gap,
     };
     // A style picked at the caret shows until text is typed with it.
     if let Scope::Caret(caret) = target.scope
@@ -546,6 +580,13 @@ fn one_state(editor: &Editor, target: &Target) -> Option<TextState> {
         state.shadow = patch.shadow.or(state.shadow);
         if let Some(highlight) = &patch.highlight {
             state.highlight = highlight.as_ref().map(|c| c.0.clone());
+        }
+        state.caps = patch.caps.or(state.caps);
+        if let Some(us) = patch.underline_style {
+            state.underline_style = us;
+        }
+        if let Some(uc) = &patch.underline_color {
+            state.underline_color = uc.clone();
         }
     }
     Some(state)
@@ -584,6 +625,11 @@ pub fn state(editor: &Editor) -> Option<TextState> {
     let mut direction = None;
     let mut scheme = None;
     let mut start_at = None;
+    let mut caps = None;
+    let mut underline_style = None;
+    let mut underline_color = None;
+    let mut columns = None;
+    let mut column_gap = None;
     for s in states {
         merge(&mut font, s.font);
         merge(&mut size, s.size);
@@ -606,6 +652,11 @@ pub fn state(editor: &Editor) -> Option<TextState> {
         merge(&mut direction, s.direction);
         merge(&mut scheme, s.number_scheme);
         merge(&mut start_at, s.start_at);
+        merge(&mut caps, s.caps);
+        merge(&mut underline_style, s.underline_style);
+        merge(&mut underline_color, s.underline_color);
+        merge(&mut columns, s.columns);
+        merge(&mut column_gap, s.column_gap);
     }
     Some(TextState {
         font: font.flatten(),
@@ -630,6 +681,11 @@ pub fn state(editor: &Editor) -> Option<TextState> {
         number_scheme: scheme.flatten(),
         start_at: start_at.flatten(),
         first_paragraph: first.first_paragraph,
+        caps: caps.flatten(),
+        underline_style: underline_style.flatten(),
+        underline_color: underline_color.flatten(),
+        columns: columns.flatten(),
+        column_gap: column_gap.flatten(),
     })
 }
 
@@ -731,6 +787,14 @@ fn character_fields(change: &Change, now: &TextState, size: f32, unit: TextUnit)
         Change::Spacing(points) => json!({ "letter_spacing": points }),
         Change::Shadow => json!({ "shadow": now.shadow != Some(true) }),
         Change::Highlight(color) => json!({ "highlight": color }),
+        Change::Caps(caps) => json!({ "caps": caps }),
+        Change::UnderlineStyle(style) => match style {
+            None => json!({ "underline": false, "underline_style": null }),
+            Some(s) => json!({ "underline": true, "underline_style": s }),
+        },
+        Change::UnderlineColor(color) => {
+            json!({ "underline_color": color.as_ref().map(|c| &c.0) })
+        }
         Change::Align(_)
         | Change::VAlign(_)
         | Change::Wrap
@@ -743,7 +807,9 @@ fn character_fields(change: &Change, now: &TextState, size: f32, unit: TextUnit)
         | Change::NumberScheme(_)
         | Change::StartAt(_)
         | Change::Bullets(_)
-        | Change::Direction(_) => return None,
+        | Change::Direction(_)
+        | Change::Columns(_)
+        | Change::ColumnGap(_) => return None,
     })
 }
 
@@ -788,6 +854,25 @@ fn patch_pending(patch: &mut coursecraft_course::TextRunPatch, fields: &Json) {
     }
     if let Some(v) = fields.get("highlight") {
         patch.highlight = Some(
+            v.as_str()
+                .map(|hex| coursecraft_course::Color(hex.to_owned())),
+        );
+    }
+    if let Some(v) = fields.get("caps")
+        && let Ok(caps) = serde_json::from_value::<TextCaps>(v.clone())
+    {
+        patch.caps = Some(caps);
+    }
+    if let Some(v) = fields.get("underline_style") {
+        patch.underline_style = match v {
+            Json::Null => Some(None),
+            other => serde_json::from_value::<UnderlineStyle>(other.clone())
+                .ok()
+                .map(Some),
+        };
+    }
+    if let Some(v) = fields.get("underline_color") {
+        patch.underline_color = Some(
             v.as_str()
                 .map(|hex| coursecraft_course::Color(hex.to_owned())),
         );
@@ -985,6 +1070,8 @@ pub fn apply(editor: &mut Editor, change: &Change) -> bool {
             Change::VAlign(valign) => params["valign"] = json!(valign_name(*valign)),
             Change::Wrap => params["wrap"] = json!(now.wrap != Some(true)),
             Change::Direction(direction) => params["direction"] = json!(direction_name(*direction)),
+            Change::Columns(cols) => params["columns"] = json!(cols),
+            Change::ColumnGap(gap) => params["column_gap"] = json!(gap),
             Change::List(_)
             | Change::Indent(_)
             | Change::LineSpacing(_)

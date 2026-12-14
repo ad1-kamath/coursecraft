@@ -3524,3 +3524,125 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
         );
     }
 }
+
+#[test]
+fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
+    let mut h = harness(true);
+    select_title(&mut h);
+    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    frames(&mut h, 4);
+
+    // 1. Caps: change to All caps via UI ComboBox
+    let caps_combo = h.find_text("None").expect("Caps combo");
+    h.click_at(caps_combo);
+    frames(&mut h, 2);
+    let all_caps = h.find_text("All caps").expect("All caps option");
+    h.click_at(all_caps);
+    frames(&mut h, 2);
+
+    // 2. Columns: change to 2 columns via UI ComboBox
+    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    frames(&mut h, 4);
+    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let cols_combo = h.find_text_in("1", panel_rect).expect("Columns combo");
+    h.click_at(cols_combo);
+    frames(&mut h, 2);
+    let two_cols = h.find_text_last("2").expect("2 columns option");
+    h.click_at(two_cols);
+    frames(&mut h, 2);
+
+    // 3. Tab stops: click + Add to add a tab stop
+    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+    frames(&mut h, 4);
+    let add_tab = h.find_text("+ Add").expect("+ Add tab stop button");
+    h.click_at(add_tab);
+    frames(&mut h, 2);
+
+    let obj_id = h.editor.selection.object.clone().expect("selected title");
+    let obj = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object(&obj_id))
+        .expect("selected title object")
+        .0;
+    let coursecraft_course::ObjectKind::Text {
+        style,
+        runs,
+        paragraphs,
+        ..
+    } = &obj.kind
+    else {
+        panic!("expected text object");
+    };
+    assert_eq!(style.columns, 2);
+    assert!(
+        runs.iter()
+            .any(|r| r.caps == Some(coursecraft_course::TextCaps::AllCaps)),
+        "expected AllCaps on run, got {runs:?}"
+    );
+    assert_eq!(paragraphs[0].tab_stops.len(), 1);
+
+    // Undo removes tab stop, then columns, then caps.
+    assert!(h.editor.session.undo().is_ok());
+    let obj_after_undo = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .unwrap()
+        .object(&obj_id)
+        .unwrap()
+        .0;
+    if let coursecraft_course::ObjectKind::Text { paragraphs, .. } = &obj_after_undo.kind {
+        assert!(paragraphs.first().is_none_or(|p| p.tab_stops.is_empty()));
+    }
+}
+
+#[test]
+fn m91_t4_inline_text_editor_tab_key_inserts_tab() {
+    let mut h = harness(false);
+    start_editing_title(&mut h);
+    frames(&mut h, 3);
+    assert!(h.editor.ui.inline_edit.is_some(), "inline edit active");
+    h.press(egui::Key::Tab, egui::Modifiers::NONE);
+    frames(&mut h, 2);
+    let edit = h
+        .editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .expect("inline edit remains focused after Tab");
+    assert!(
+        edit.buffer.contains('\t'),
+        "expected Tab key to insert '\\t', got {:?}",
+        edit.buffer
+    );
+}
+
+#[test]
+fn m91_t4_text_panel_reachable_on_laptop_sizes() {
+    let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+        let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
+        h.editor.ui.dock.enabled = true;
+        h.editor.ui.ribbon.visible = true;
+        select_title(&mut h);
+        panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+        frames(&mut h, 4);
+        assert_panel_controls_reachable(&mut h, Panel::Text, &["Caps", "Underline"], w, h_px);
+        panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+        frames(&mut h, 4);
+        assert_panel_controls_reachable(
+            &mut h,
+            Panel::Text,
+            &["Tab interval", "Tab stops", "+ Add"],
+            w,
+            h_px,
+        );
+        panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+        frames(&mut h, 4);
+        assert_panel_controls_reachable(&mut h, Panel::Text, &["Columns", "Column gap"], w, h_px);
+    }
+}

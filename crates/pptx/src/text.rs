@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use coursecraft_course::{
     Align, Autofit, Baseline, Color, FillStyle, Glow, Link, ListKind, NumberScheme, Object,
-    ObjectKind, Outline, Paragraph, Shadow, ShapeKind, Slide, TextRun, TextStyle, VAlign,
-    is_valid_link_url,
+    ObjectKind, Outline, Paragraph, Shadow, ShapeKind, Slide, TabStop, TabStopKind, TextCaps,
+    TextRun, TextStyle, UnderlineStyle, VAlign, is_valid_link_url,
 };
 
 use crate::archive::Relationship;
@@ -94,6 +94,9 @@ struct RunDefaults {
     font: Option<String>,
     highlight: Option<Color>,
     shadow: Option<bool>,
+    caps: Option<TextCaps>,
+    underline_style: Option<UnderlineStyle>,
+    underline_color: Option<Color>,
 }
 
 fn parse_run_props(
@@ -124,7 +127,39 @@ fn parse_run_props(
     if out.underline.is_none()
         && let Some(u) = r_pr.attr("u")
     {
-        out.underline = Some(u != "none");
+        if u == "none" {
+            out.underline = Some(false);
+        } else {
+            out.underline = Some(true);
+            if out.underline_style.is_none() {
+                out.underline_style = match u {
+                    "sng" | "words" => Some(UnderlineStyle::Single),
+                    "dbl" => Some(UnderlineStyle::Double),
+                    "dotted" | "dottedHeavy" => Some(UnderlineStyle::Dotted),
+                    "dash" | "dashHeavy" | "dashLong" | "dashLongHeavy" | "dotDash"
+                    | "dotDotDash" => Some(UnderlineStyle::Dashed),
+                    "heavy" => Some(UnderlineStyle::Thick),
+                    "wavy" | "wavyHeavy" | "wavyDbl" => Some(UnderlineStyle::Wavy),
+                    _ => None,
+                };
+            }
+        }
+    }
+    if out.underline_color.is_none()
+        && let Some(u_fill) = r_pr.child("uFill")
+        && let Some(col) = resolve_solid_fill(u_fill, theme)
+    {
+        out.underline_color = Some(col);
+    }
+    if out.caps.is_none()
+        && let Some(cap) = r_pr.attr("cap")
+    {
+        out.caps = match cap {
+            "all" => Some(TextCaps::AllCaps),
+            "small" => Some(TextCaps::SmallCaps),
+            "none" => Some(TextCaps::None),
+            _ => None,
+        };
     }
     if out.strikethrough.is_none()
         && let Some(strike) = r_pr.attr("strike")
@@ -188,28 +223,36 @@ fn lvl_p_pr_name(level: u8) -> &'static str {
     }
 }
 
+struct BodyProps {
+    valign: VAlign,
+    autofit: Autofit,
+    wrap: bool,
+    insets: Option<coursecraft_course::TextInsets>,
+    direction: coursecraft_course::TextDirection,
+    columns: u8,
+    column_gap: Option<f32>,
+}
+
 /// Extract text runs and styling from `<p:txBody>`.
 fn extract_body_props(
     tx_body: &XmlNode,
     layout: SlideLayout,
     inheritance: Option<&TextInheritance>,
-) -> (
-    VAlign,
-    Autofit,
-    bool,
-    Option<coursecraft_course::TextInsets>,
-    coursecraft_course::TextDirection,
-) {
+) -> BodyProps {
     let mut valign = VAlign::Top;
     let mut autofit = Autofit::None;
     let mut wrap = true;
     let mut insets: Option<coursecraft_course::TextInsets> = None;
     let mut direction = coursecraft_course::TextDirection::Horizontal;
+    let mut columns: u8 = 1;
+    let mut column_gap: Option<f32> = None;
     let mut found_anchor = false;
     let mut found_autofit = false;
     let mut found_wrap = false;
     let mut found_insets = false;
     let mut found_dir = false;
+    let mut found_cols = false;
+    let mut found_col_gap = false;
     for body_pr in tx_body
         .child("bodyPr")
         .into_iter()
@@ -261,6 +304,26 @@ fn extract_body_props(
             };
             found_dir = true;
         }
+        if !found_cols
+            && let Some(num_col) = body_pr
+                .attr("numCol")
+                .and_then(|v| v.trim().parse::<u8>().ok())
+        {
+            columns = num_col.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS);
+            found_cols = true;
+        }
+        if !found_col_gap
+            && let Some(spc_col) = body_pr
+                .attr("spcCol")
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.0)
+        {
+            let px = (spc_col * layout.scale) as f32;
+            if px.is_finite() {
+                column_gap = Some(px.clamp(0.0, coursecraft_course::MAX_COLUMN_GAP));
+                found_col_gap = true;
+            }
+        }
     }
     if !found_insets && tx_body.child("bodyPr").is_some() {
         insets = Some(coursecraft_course::TextInsets {
@@ -270,7 +333,15 @@ fn extract_body_props(
             bottom: (45_720.0 * layout.scale) as f32,
         });
     }
-    (valign, autofit, wrap, insets, direction)
+    BodyProps {
+        valign,
+        autofit,
+        wrap,
+        insets,
+        direction,
+        columns,
+        column_gap,
+    }
 }
 
 pub(crate) fn extract_text_runs(
@@ -280,8 +351,15 @@ pub(crate) fn extract_text_runs(
     theme: &ThemePalette,
     inheritance: Option<&TextInheritance>,
 ) -> ExtractedText {
-    let (valign, autofit, wrap, insets, direction) =
-        extract_body_props(tx_body, layout, inheritance);
+    let BodyProps {
+        valign,
+        autofit,
+        wrap,
+        insets,
+        direction,
+        columns,
+        column_gap,
+    } = extract_body_props(tx_body, layout, inheritance);
 
     let mut align = Align::Left;
     let mut first_paragraph = true;
@@ -407,9 +485,13 @@ pub(crate) fn extract_text_runs(
                                 .highlight
                                 .or_else(|| para_defaults.highlight.clone()),
                             shadow: run_props.shadow.or(para_defaults.shadow),
-                            caps: None,
-                            underline_style: None,
-                            underline_color: None,
+                            caps: run_props.caps.or(para_defaults.caps),
+                            underline_style: run_props
+                                .underline_style
+                                .or(para_defaults.underline_style),
+                            underline_color: run_props
+                                .underline_color
+                                .or_else(|| para_defaults.underline_color.clone()),
                         });
                     }
                 }
@@ -464,6 +546,8 @@ pub(crate) fn extract_text_runs(
         strikethrough: false,
         baseline: Baseline::Normal,
         letter_spacing: 0.0,
+        columns,
+        column_gap,
         ..TextStyle::default()
     };
 
@@ -633,6 +717,53 @@ fn paragraph_from(
             .map(|value| value.clamp(0.0, 200.0))
             .unwrap_or(0.0)
     };
+    let tab_stops: Vec<TabStop> = p_pr_chain
+        .iter()
+        .find_map(|pr| pr.child("tabLst"))
+        .map(|tab_lst| {
+            let mut stops: Vec<TabStop> = tab_lst
+                .children_named("tab")
+                .filter_map(|tab| {
+                    let emu = tab
+                        .attr("pos")
+                        .and_then(|v| v.trim().parse::<f64>().ok())
+                        .filter(|v| v.is_finite() && *v >= 0.0)?;
+                    let px = (emu * layout.scale) as f32;
+                    if !px.is_finite() {
+                        return None;
+                    }
+                    let kind = match tab.attr("algn") {
+                        Some("ctr") => TabStopKind::Center,
+                        Some("r") => TabStopKind::Right,
+                        Some("dec") => TabStopKind::Decimal,
+                        _ => TabStopKind::Left,
+                    };
+                    Some(TabStop {
+                        pos: px.clamp(0.0, coursecraft_course::MAX_TAB_POS),
+                        kind,
+                    })
+                })
+                .collect();
+            stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+            stops.truncate(coursecraft_course::MAX_TAB_STOPS);
+            stops
+        })
+        .unwrap_or_default();
+
+    let default_tab_stop: Option<f32> = p_pr_chain.iter().find_map(|pr| {
+        let emu = pr
+            .attr("defTabSz")
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)?;
+        let px = (emu * layout.scale) as f32;
+        px.is_finite().then(|| {
+            px.clamp(
+                coursecraft_course::MIN_TAB_INTERVAL,
+                coursecraft_course::MAX_TAB_INTERVAL,
+            )
+        })
+    });
+
     Paragraph {
         list,
         level,
@@ -649,7 +780,8 @@ fn paragraph_from(
         bullet_scale,
         margin_left,
         indent,
-        ..Paragraph::default()
+        tab_stops,
+        default_tab_stop,
     }
 }
 

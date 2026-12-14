@@ -12,6 +12,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Accessibility settings panel: edit alt text, accessible name, description, decorative flag, slide tab/focus order, and check WCAG AA text contrast in one dockable panel opened from the object context menu or Format › Accessibility ↘.
 - Slide Properties, Theme, and Course and Player settings panels: dockable panels for slide background/options/player overrides, course theme colours/fonts, and course/player/labels/quiz settings, opened from Slides › Slide ↘, Design ↘ launchers, the Slide inspector ↘, and the status bar theme pill.
 - Shape Style and workspace launchers: Shape Style now supports buttons (including picture fills and state edits) and pictures (frame, shape, adjustments, border, and effects) with picture-fill picking wired; added ↘ launchers for Triggers and Question, ribbon and Triggers header jump to Variables, auto-reveal of States in Edit-State Mode, and `Size and Position…` in the object context menu.
+- Text formatting: added display-only All caps and Small caps, 6 underline styles (Single, Double, Dotted, Dashed, Thick, Wavy) with optional underline colour, per-paragraph tab stops (Left, Centre, Right, Decimal) with default tab interval and Tab key insertion in the inline text editor, 1–3 text columns with gap, Format › Text ↘ launcher, and PowerPoint import for caps, underline styles/colours, tab stops, and columns.
 
 ## 0.12.2
 

@@ -83,7 +83,8 @@ fn inspect_popup(harness: &mut TestHarness) -> (Rect, Vec<Rect>, Vec<Rect>) {
 
     // Find the topmost popup background rect containing "Add font…".
     let mut popup_rect = Rect::NOTHING;
-    for cs in &shapes {
+    let mut popup_idx = 0usize;
+    for (idx, cs) in shapes.iter().enumerate() {
         let mut rects = Vec::new();
         walk_rects(&cs.shape, &mut rects);
         for r in rects {
@@ -94,13 +95,14 @@ fn inspect_popup(harness: &mut TestHarness) -> (Rect, Vec<Rect>, Vec<Rect>) {
                 && r.height() >= 150.0
             {
                 popup_rect = r;
+                popup_idx = idx;
             }
         }
     }
 
     let mut scroll_clips: Vec<Rect> = Vec::new();
     let mut scrollbar_rects: Vec<Rect> = Vec::new();
-    for cs in &shapes {
+    for cs in &shapes[popup_idx..] {
         let shape_bounds = cs.shape.visual_bounding_rect();
         if cs.clip_rect.top() >= popup_rect.top() - 8.0
             && cs.clip_rect.bottom() <= popup_rect.bottom() + 8.0

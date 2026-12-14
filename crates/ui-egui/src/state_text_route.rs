@@ -89,6 +89,16 @@ fn run_patch(params: &Json) -> TextRunPatch {
             .and_then(coursecraft_course::normalize_weight)
             .map(Some),
     };
+    let underline_style = match params.get("underline_style") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(value) => serde_json::from_value(value.clone()).ok().map(Some),
+    };
+    let underline_color = match params.get("underline_color") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(value) => get_color(value).map(Some),
+    };
     let bold = get_bool(params, "bold").or_else(|| weight.flatten().map(|w| w >= 600));
     TextRunPatch {
         bold,
@@ -106,7 +116,11 @@ fn run_patch(params: &Json) -> TextRunPatch {
         link: None,
         highlight,
         shadow: get_bool(params, "shadow"),
-        ..TextRunPatch::default()
+        caps: params
+            .get("caps")
+            .and_then(|v| serde_json::from_value(v.clone()).ok()),
+        underline_style,
+        underline_color,
     }
 }
 
@@ -148,10 +162,18 @@ fn merged_style(view: &StateTextView<'_>, fields: &[(&str, Json)]) -> Json {
 }
 
 fn paragraph_patch(params: &Json, view: &StateTextView<'_>) -> Json {
-    let fields: Vec<(&str, Json)> = ["align", "valign", "wrap", "direction", "insets"]
-        .into_iter()
-        .filter_map(|key| params.get(key).map(|value| (key, value.clone())))
-        .collect();
+    let fields: Vec<(&str, Json)> = [
+        "align",
+        "valign",
+        "wrap",
+        "direction",
+        "insets",
+        "columns",
+        "column_gap",
+    ]
+    .into_iter()
+    .filter_map(|key| params.get(key).map(|value| (key, value.clone())))
+    .collect();
     json!({ "text_style": merged_style(view, &fields) })
 }
 
@@ -194,6 +216,8 @@ fn apply_paragraph_fields(paragraph: &mut Paragraph, params: &Json) {
         ("indent", "indent"),
         ("number_scheme", "number_scheme"),
         ("start_at", "start_at"),
+        ("tab_stops", "tab_stops"),
+        ("default_tab_stop", "default_tab_stop"),
     ];
     for (param, field) in renames {
         match params.get(param) {
