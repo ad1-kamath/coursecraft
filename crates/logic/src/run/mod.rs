@@ -1702,6 +1702,8 @@ impl<'c> Player<'c> {
     /// Mark `object` stopped and queue `MediaEnds`, the way a natural end does.
     fn finish_media(&mut self, object: &str, q: &mut Queue) {
         self.st.media_playback.remove(object);
+        self.st.media_pending_seek.remove(object);
+        self.st.video_ended_once.insert(object.to_owned());
         self.st.cue_progress.remove(object);
         self.st.cue_held.remove(object);
         self.st.cue_layers.remove(object);
@@ -2039,14 +2041,14 @@ impl<'c> Player<'c> {
             self.st
                 .media_playback
                 .insert(object.to_owned(), MediaPlaybackState::PausedByPlayer);
-            if held_cue.is_none() {
-                self.hold_start_position(object, 0);
-            } else {
+            if held_cue.is_some() {
                 self.st.media_pending_seek.remove(object);
+            } else if fresh {
+                self.hold_start_position(object, 0);
             }
             return;
         }
-        self.st.media_pending_seek.remove(object);
+        let pending_seek = self.st.media_pending_seek.remove(object);
         self.st
             .media_playback
             .insert(object.to_owned(), MediaPlaybackState::Playing);
@@ -2054,18 +2056,25 @@ impl<'c> Player<'c> {
             object: object.to_owned(),
             op: MediaOp::Play,
         });
-        // A trimmed clip starts at its trim start, not at file time 0, when starting fresh.
-        if held_cue.is_none()
-            && fresh
-            && let Some(trim) = self
-                .slide()
-                .and_then(|slide| slide.object(object))
-                .and_then(|(obj, _)| media_trim(obj))
-        {
-            out.push(Effect::MediaSeek {
-                object: object.to_owned(),
-                ms: trim.start_ms,
-            });
+        // Release any held start/seek position, or start a fresh trimmed clip at
+        // its trim start rather than file time 0.
+        if held_cue.is_none() {
+            if let Some(ms) = pending_seek {
+                out.push(Effect::MediaSeek {
+                    object: object.to_owned(),
+                    ms,
+                });
+            } else if fresh
+                && let Some(trim) = self
+                    .slide()
+                    .and_then(|slide| slide.object(object))
+                    .and_then(|(obj, _)| media_trim(obj))
+            {
+                out.push(Effect::MediaSeek {
+                    object: object.to_owned(),
+                    ms: trim.start_ms,
+                });
+            }
         }
     }
 
@@ -2358,6 +2367,7 @@ impl<'c> Player<'c> {
         }
         self.st.media_playback.remove(object);
         self.st.media_clocks.remove(object);
+        self.st.media_pending_seek.remove(object);
         self.st.video_ended_once.remove(object);
         self.clear_cue_state(object);
         out.push(Effect::Media {
@@ -2382,6 +2392,7 @@ impl<'c> Player<'c> {
                 });
             }
             self.st.media_clocks.remove(&obj.id);
+            self.st.media_pending_seek.remove(&obj.id);
             self.st.video_ended_once.remove(&obj.id);
             self.clear_cue_state(&obj.id);
         }
@@ -3490,6 +3501,7 @@ impl<'c> Player<'c> {
                 .insert(id.to_owned(), CueProgress::default());
         }
         self.st.media_pending_seek.remove(id);
+        self.st.video_ended_once.remove(id);
         self.st
             .media_playback
             .insert(id.to_owned(), MediaPlaybackState::Playing);
@@ -3519,6 +3531,7 @@ impl<'c> Player<'c> {
         };
         self.st.media_playback.remove(&object);
         self.st.media_pending_seek.remove(&object);
+        self.st.video_ended_once.remove(&object);
         self.clear_cue_state(&object);
         out.push(Effect::Media {
             object: object.clone(),
@@ -4087,6 +4100,8 @@ impl<'c> Player<'c> {
                 && self.st.media_playback.remove(&o.id).is_some()
             {
                 self.st.media_clocks.remove(&o.id);
+                self.st.media_pending_seek.remove(&o.id);
+                self.st.video_ended_once.remove(&o.id);
                 self.clear_cue_state(&o.id);
                 out.push(Effect::Media {
                     object: o.id.clone(),
@@ -4367,6 +4382,7 @@ impl<'c> Player<'c> {
         if self.st.media_playback.contains_key(object) {
             return;
         }
+        self.st.video_ended_once.remove(object);
         if self.object_is_lottie(object) {
             self.st.media_clocks.insert(object.to_owned(), elapsed_ms);
         }
@@ -4747,9 +4763,11 @@ impl<'c> Player<'c> {
                 self.st.cue_held.remove(&obj.id);
             }
             if start > position || position >= end {
+                self.st.video_ended_once.remove(&obj.id);
                 if state.is_some() {
                     self.st.media_playback.remove(&obj.id);
                     self.st.media_clocks.remove(&obj.id);
+                    self.st.media_pending_seek.remove(&obj.id);
                     out.push(Effect::Media {
                         object: obj.id.clone(),
                         op: MediaOp::Stop,
@@ -4769,6 +4787,7 @@ impl<'c> Player<'c> {
                     ms: media_ms,
                 }),
                 None if player_paused => {
+                    self.st.video_ended_once.remove(&obj.id);
                     self.st
                         .media_playback
                         .insert(obj.id.clone(), MediaPlaybackState::PausedByPlayer);
