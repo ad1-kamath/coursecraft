@@ -198,36 +198,40 @@ pub(crate) fn image_picker(
     media: &[(String, std::sync::Arc<[u8]>)],
 ) -> Option<ImageChoice> {
     let mut chosen = None;
-    form.row(ui, label, |ui, _| {
-        crate::widgets::styled_combo(ui, id, 160.0)
-            .selected_text(current.unwrap_or(crate::tl!("None")))
-            .show_ui(ui, |ui| {
-                for (src, _) in media {
-                    if coursecraft_course::is_image_src(src)
-                        && ui
-                            .selectable_label(current == Some(src.as_str()), src.as_str())
-                            .clicked()
-                    {
-                        chosen = Some(ImageChoice::Set(src.clone()));
+    form.row(ui, label, |ui, rem_w| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let combo_w = rem_w.clamp(crate::widgets::COMBO_MIN_WIDTH, 160.0);
+            crate::widgets::styled_combo(ui, id, combo_w)
+                .selected_text(current.unwrap_or(crate::tl!("None")))
+                .show_ui(ui, |ui| {
+                    for (src, _) in media {
+                        if coursecraft_course::is_image_src(src)
+                            && ui
+                                .selectable_label(current == Some(src.as_str()), src.as_str())
+                                .clicked()
+                        {
+                            chosen = Some(ImageChoice::Set(src.clone()));
+                        }
                     }
-                }
-            });
-        if ui
-            .button(crate::tl!("Add…"))
-            .on_hover_text(crate::tl!(
-                "Choose a picture file and add it to the project"
-            ))
-            .clicked()
-        {
-            chosen = Some(ImageChoice::Add);
-        }
-        if ui
-            .add_enabled(current.is_some(), egui::Button::new(crate::tl!("Clear")))
-            .on_disabled_hover_text(crate::tl!("No picture is selected"))
-            .clicked()
-        {
-            chosen = Some(ImageChoice::Clear);
-        }
+                });
+            if ui
+                .button(crate::tl!("Add…"))
+                .on_hover_text(crate::tl!(
+                    "Choose a picture file and add it to the project"
+                ))
+                .clicked()
+            {
+                chosen = Some(ImageChoice::Add);
+            }
+            if ui
+                .add_enabled(current.is_some(), egui::Button::new(crate::tl!("Clear")))
+                .on_disabled_hover_text(crate::tl!("No picture is selected"))
+                .clicked()
+            {
+                chosen = Some(ImageChoice::Clear);
+            }
+        });
     });
     chosen
 }
@@ -687,7 +691,7 @@ pub(crate) fn show_caption_style_rows(
         &editor.media,
     );
     form.row(ui, crate::tl!("Caption font"), |ui, _| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let shown = editor
                 .ui
                 .course_settings
@@ -947,6 +951,8 @@ pub(crate) fn show_course_player_panel(editor: &mut crate::Editor, ui: &mut egui
         .animated(false)
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            #[cfg(test)]
+            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
             ui.add_space(coursecraft_render::PANEL_MARGIN);
             egui::Frame::NONE
                 .inner_margin(egui::Margin::symmetric(
@@ -985,7 +991,6 @@ pub(crate) fn show_course_player_panel(editor: &mut crate::Editor, ui: &mut egui
                     show_player_tab(editor, ui, &form, &bool_names, &mut outcome);
                     ui.add_space(8.0);
                     ui.separator();
-                    ui.heading(crate::tl!("Resources"));
                     show_resources_tab(editor, ui, &mut outcome);
 
                     ui.add_space(8.0);
@@ -1001,7 +1006,7 @@ pub(crate) fn show_course_player_panel(editor: &mut crate::Editor, ui: &mut egui
                         ui,
                         &editor.session.course,
                         &mut editor.ui.course_settings,
-                        0.0,
+                        None,
                     );
                     if reset_all {
                         outcome.reset_all_strings = true;
@@ -1070,7 +1075,7 @@ fn show_general_tab(
         }
     });
     // The note, or the error that replaces it, lines up with the fields.
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add_space(form.label_width() + Form::LABEL_GAP);
         let p = coursecraft_render::palette(ui.ctx());
         if language_valid {
@@ -1689,7 +1694,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         ui,
                         &editor.session.course,
                         &mut editor.ui.course_settings,
-                        72.0,
+                        Some(72.0),
                     );
                     if reset_all {
                         outcome.reset_all_strings = true;
@@ -1874,33 +1879,52 @@ fn show_labels_live_sample(ui: &mut egui::Ui, course: &Course) {
         .corner_radius(4.0)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(course.chrome_string("tabMenu"))
-                        .color(bar_fg)
-                        .size(coursecraft_render::SIZE_SMALL),
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(course.chrome_string("tabMenu"))
+                            .color(bar_fg)
+                            .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .extend(),
                 );
-                ui.separator();
-                ui.label(
-                    egui::RichText::new(course.chrome_string("previousSlide"))
-                        .color(bar_fg)
-                        .size(coursecraft_render::SIZE_SMALL),
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new("|")
+                            .color(bar_fg.gamma_multiply(0.45))
+                            .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .extend(),
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(course.chrome_string("previousSlide"))
+                            .color(bar_fg)
+                            .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .extend(),
                 );
                 egui::Frame::new()
                     .fill(accent)
                     .corner_radius(3.0)
                     .inner_margin(egui::Margin::symmetric(6, 2))
                     .show(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new(course.chrome_string("play"))
-                                .color(play_fg)
-                                .size(coursecraft_render::SIZE_SMALL),
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(course.chrome_string("play"))
+                                    .color(play_fg)
+                                    .size(coursecraft_render::SIZE_SMALL),
+                            )
+                            .extend(),
                         );
                     });
-                ui.label(
-                    egui::RichText::new(course.chrome_string("nextSlide"))
-                        .color(bar_fg)
-                        .size(coursecraft_render::SIZE_SMALL),
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(course.chrome_string("nextSlide"))
+                            .color(bar_fg)
+                            .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .extend(),
                 );
             });
         });
@@ -1910,7 +1934,7 @@ pub(crate) fn show_labels_tab(
     ui: &mut egui::Ui,
     course: &Course,
     state: &mut CourseSettingsState,
-    footer_reserve: f32,
+    footer_reserve: Option<f32>,
 ) -> (bool, Vec<(String, serde_json::Value)>) {
     let mut reset_all = false;
     let mut updates: Vec<(String, serde_json::Value)> = Vec::new();
@@ -1940,129 +1964,143 @@ pub(crate) fn show_labels_tab(
     });
 
     ui.add_space(coursecraft_render::SPACE_SM);
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(crate::tl!("Live sample"))
-                .color(p.text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-        );
-        show_labels_live_sample(ui, course);
-    });
+    ui.label(
+        egui::RichText::new(crate::tl!("Live sample"))
+            .color(p.text_secondary)
+            .size(coursecraft_render::SIZE_SMALL),
+    );
+    show_labels_live_sample(ui, course);
     ui.add_space(coursecraft_render::SPACE_SM);
     ui.separator();
 
     let query = state.label_search.trim().to_ascii_lowercase();
-    let table_height = if footer_reserve <= 0.0 {
-        220.0
+    if let Some(reserve) = footer_reserve {
+        let table_height = if reserve <= 0.0 {
+            220.0
+        } else {
+            (ui.available_height() - reserve).max(120.0)
+        };
+        ui.spacing_mut().scroll.floating = false;
+        egui::ScrollArea::vertical()
+            .id_salt("course_settings_labels_scroll")
+            .auto_shrink([false, false])
+            .max_height(table_height)
+            .show(ui, |ui| {
+                #[cfg(test)]
+                crate::scroll_audit::record_scroll(
+                    ui.ctx(),
+                    ui.layer_id(),
+                    ui.clip_rect(),
+                    true,
+                    true,
+                );
+                show_labels_grid(ui, course, state, &query, &mut updates);
+            });
     } else {
-        (ui.available_height() - footer_reserve).max(120.0)
-    };
-    ui.spacing_mut().scroll.floating = false;
-    egui::ScrollArea::vertical()
-        .id_salt("course_settings_labels_scroll")
-        .auto_shrink([false, false])
-        .max_height(table_height)
-        .show(ui, |ui| {
-            #[cfg(test)]
-            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
-            let cols_w = (ui.available_width() - 92.0).max(120.0);
-            let label_col_w = (cols_w * 0.45).clamp(70.0, 210.0);
-            let input_col_w = (cols_w - label_col_w).clamp(70.0, 240.0);
-            egui::Grid::new("course_settings_labels_grid")
-                .num_columns(3)
-                .spacing([8.0, 6.0])
-                .striped(true)
-                .show(ui, |ui| {
-                    ui.strong(crate::tl!("Label"));
-                    ui.strong(crate::tl!("Course text"));
-                    ui.strong("");
-                    ui.end_row();
-
-                    for &(key, english) in coursecraft_course::CHROME_STRINGS {
-                        let current_override =
-                            course.strings.get(key).map(String::as_str).unwrap_or("");
-                        let draft_text = state
-                            .label_drafts
-                            .get(key)
-                            .map(String::as_str)
-                            .unwrap_or(current_override);
-                        if !query.is_empty()
-                            && !key.to_ascii_lowercase().contains(&query)
-                            && !english.to_ascii_lowercase().contains(&query)
-                            && !draft_text.to_ascii_lowercase().contains(&query)
-                        {
-                            continue;
-                        }
-
-                        ui.vertical(|ui| {
-                            ui.set_min_width(label_col_w);
-                            ui.set_max_width(label_col_w);
-                            ui.label(english);
-                            ui.label(
-                                egui::RichText::new(key)
-                                    .color(p.text_secondary)
-                                    .size(coursecraft_render::SIZE_SMALL),
-                            );
-                        });
-
-                        ui.vertical(|ui| {
-                            ui.set_min_width(input_col_w);
-                            ui.set_max_width(input_col_w);
-                            let draft = state.label_drafts.entry(key.to_owned()).or_default();
-                            let response = ui.add(
-                                TextEdit::singleline(draft)
-                                    .hint_text(english)
-                                    .desired_width(input_col_w),
-                            );
-                            let enter = response.has_focus()
-                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if (response.lost_focus() || enter)
-                                && draft.as_str() != current_override
-                            {
-                                if draft.trim().is_empty() || draft == english {
-                                    draft.clear();
-                                    if course.strings.contains_key(key) {
-                                        updates.push((key.to_owned(), serde_json::Value::Null));
-                                    }
-                                } else {
-                                    updates.push((
-                                        key.to_owned(),
-                                        serde_json::Value::String(draft.clone()),
-                                    ));
-                                }
-                            }
-                            let missing = missing_placeholders(english, draft);
-                            if !missing.is_empty() {
-                                let tokens = missing
-                                    .iter()
-                                    .map(|t| format!("{{{t}}}"))
-                                    .collect::<Vec<_>>()
-                                    .join(", ");
-                                ui.colored_label(
-                                    p.warning,
-                                    craft_i18n::fmt(
-                                        crate::tl!("⚠ Missing placeholder: {tokens}"),
-                                        &[("tokens", tokens.as_str())],
-                                    ),
-                                );
-                            }
-                        });
-
-                        let is_overridden = course.strings.contains_key(key);
-                        if ui
-                            .add_enabled(is_overridden, egui::Button::new(crate::tl!("Reset")))
-                            .on_disabled_hover_text(crate::tl!("Already using the default text"))
-                            .clicked()
-                        {
-                            state.label_drafts.remove(key);
-                            updates.push((key.to_owned(), serde_json::Value::Null));
-                        }
-                        ui.end_row();
-                    }
-                });
-        });
+        show_labels_grid(ui, course, state, &query, &mut updates);
+    }
 
     (reset_all, updates)
+}
+
+fn show_labels_grid(
+    ui: &mut egui::Ui,
+    course: &Course,
+    state: &mut CourseSettingsState,
+    query: &str,
+    updates: &mut Vec<(String, serde_json::Value)>,
+) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let cols_w = (ui.available_width() - 92.0).max(120.0);
+    let label_col_w = (cols_w * 0.45).clamp(70.0, 210.0);
+    let input_col_w = (cols_w - label_col_w).clamp(70.0, 240.0);
+    egui::Grid::new("course_settings_labels_grid")
+        .num_columns(3)
+        .spacing([8.0, 6.0])
+        .striped(true)
+        .show(ui, |ui| {
+            ui.strong(crate::tl!("Label"));
+            ui.strong(crate::tl!("Course text"));
+            ui.strong("");
+            ui.end_row();
+
+            for &(key, english) in coursecraft_course::CHROME_STRINGS {
+                let current_override = course.strings.get(key).map(String::as_str).unwrap_or("");
+                let draft_text = state
+                    .label_drafts
+                    .get(key)
+                    .map(String::as_str)
+                    .unwrap_or(current_override);
+                if !query.is_empty()
+                    && !key.to_ascii_lowercase().contains(query)
+                    && !english.to_ascii_lowercase().contains(query)
+                    && !draft_text.to_ascii_lowercase().contains(query)
+                {
+                    continue;
+                }
+
+                ui.vertical(|ui| {
+                    ui.set_min_width(label_col_w);
+                    ui.set_max_width(label_col_w);
+                    ui.label(english);
+                    ui.label(
+                        egui::RichText::new(key)
+                            .color(p.text_secondary)
+                            .size(coursecraft_render::SIZE_SMALL),
+                    );
+                });
+
+                ui.vertical(|ui| {
+                    ui.set_min_width(input_col_w);
+                    ui.set_max_width(input_col_w);
+                    let draft = state.label_drafts.entry(key.to_owned()).or_default();
+                    let response = ui.add(
+                        TextEdit::singleline(draft)
+                            .hint_text(english)
+                            .desired_width(input_col_w),
+                    );
+                    let enter =
+                        response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if (response.lost_focus() || enter) && draft.as_str() != current_override {
+                        if draft.trim().is_empty() || draft == english {
+                            draft.clear();
+                            if course.strings.contains_key(key) {
+                                updates.push((key.to_owned(), serde_json::Value::Null));
+                            }
+                        } else {
+                            updates
+                                .push((key.to_owned(), serde_json::Value::String(draft.clone())));
+                        }
+                    }
+                    let missing = missing_placeholders(english, draft);
+                    if !missing.is_empty() {
+                        let tokens = missing
+                            .iter()
+                            .map(|t| format!("{{{t}}}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        ui.colored_label(
+                            p.warning,
+                            craft_i18n::fmt(
+                                crate::tl!("⚠ Missing placeholder: {tokens}"),
+                                &[("tokens", tokens.as_str())],
+                            ),
+                        );
+                    }
+                });
+
+                let is_overridden = course.strings.contains_key(key);
+                if ui
+                    .add_enabled(is_overridden, egui::Button::new(crate::tl!("Reset")))
+                    .on_disabled_hover_text(crate::tl!("Already using the default text"))
+                    .clicked()
+                {
+                    state.label_drafts.remove(key);
+                    updates.push((key.to_owned(), serde_json::Value::Null));
+                }
+                ui.end_row();
+            }
+        });
 }
 
 #[cfg(test)]

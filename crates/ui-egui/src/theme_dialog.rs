@@ -511,6 +511,18 @@ fn show_theme_body(
 
 /// Render the Theme modal window dialog.
 pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context) {
+    let theme_panel_visible = if editor.ui.dock.enabled {
+        editor.ui.dock.rect(crate::dock::Panel::Theme).is_some()
+    } else {
+        editor
+            .ui
+            .panels
+            .floating
+            .contains(&crate::dock::Panel::Theme)
+    };
+    if !editor.ui.show_theme_window && !theme_panel_visible {
+        editor.ui.theme_dialog.confirm_reset = false;
+    }
     if editor.ui.theme_dialog.fonts_from_theme_window && !editor.ui.show_theme_window {
         // A child window never outlives the Theme window that opened it.
         editor.ui.theme_dialog.fonts_open = false;

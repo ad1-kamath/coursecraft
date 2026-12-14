@@ -3378,6 +3378,21 @@ fn settings_scroll(
     finish(editor, actions_to_run);
 }
 
+fn slide_inspector_launcher(editor: &mut Editor, ui: &mut Ui) {
+    let title = tl!("Open Slide Properties panel");
+    let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
+    if crate::ribbon::widgets::launcher(ui, rect, title, true)
+        .on_hover_text(title)
+        .clicked()
+    {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::SlideProperties,
+            Some(crate::panels::Section::SlideBackground),
+        );
+    }
+}
+
 pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<InspectorTab>) {
     let tab = docked.unwrap_or(editor.ui.inspector_tab);
     let selection_changed = prepare(editor, ui);
@@ -3414,22 +3429,7 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
                             );
                         }
                         if tab == InspectorTab::Slide {
-                            let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
-                            if crate::ribbon::widgets::launcher(
-                                ui,
-                                rect,
-                                "slide_inspector_launcher",
-                                true,
-                            )
-                            .on_hover_text(tl!("Open Slide Properties panel"))
-                            .clicked()
-                            {
-                                crate::panels::open_at(
-                                    editor,
-                                    crate::dock::Panel::SlideProperties,
-                                    Some(crate::panels::Section::SlideBackground),
-                                );
-                            }
+                            slide_inspector_launcher(editor, ui);
                         }
                     });
                 });
@@ -3442,6 +3442,13 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
                 {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| show_arrange_icons(editor, ui, &mut actions_to_run));
+                } else if editor.ui.inspector_tab == InspectorTab::Slide {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            slide_inspector_launcher(editor, ui);
+                        });
+                    });
                 }
                 return;
             }
@@ -3468,22 +3475,7 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: Option<In
                         );
                     }
                     if editor.ui.inspector_tab == InspectorTab::Slide {
-                        let rect = ui.allocate_space(egui::vec2(24.0, 24.0)).1;
-                        if crate::ribbon::widgets::launcher(
-                            ui,
-                            rect,
-                            "slide_inspector_undocked_launcher",
-                            true,
-                        )
-                        .on_hover_text(tl!("Open Slide Properties panel"))
-                        .clicked()
-                        {
-                            crate::panels::open_at(
-                                editor,
-                                crate::dock::Panel::SlideProperties,
-                                Some(crate::panels::Section::SlideBackground),
-                            );
-                        }
+                        slide_inspector_launcher(editor, ui);
                     }
                 });
             });

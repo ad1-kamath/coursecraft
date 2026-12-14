@@ -43,11 +43,15 @@ Other Panels in Group); a floating window draws a ×. View › Panels reopens an
 | Home › Font | Text panel at Font ✅ |
 | Home › Paragraph | Text panel at Paragraph ✅ |
 | Home › Drawing | Shape Style panel at Fill ✅ |
-| Design › Background | Slide inspector |
+| Slides › Slide | Slide Properties panel at Slide options ✅ |
+| Design › Setup | Course and Player panel at General ✅ |
+| Design › Themes | Theme panel at Colours ✅ |
+| Design › Theme Options | Theme panel at Colours ✅ |
+| Design › Background | Slide Properties panel at Background ✅ |
 | Animations › Size and Position | Size and Position panel at Size ✅ (the button too) |
 | Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animation panel ✅ |
 | Transitions › Timing | Transition panel ✅ |
-| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Picture Adjust, Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); Picture Adjust ↘, Video Options ↘ and Audio Options ↘ open the Media panel ✅, most others open the matching panel or the Format inspector (`PanelAt`), Background opens the Slide inspector |
+| Contextual: Shape Styles, Button Styles, Picture Styles, Size and Position (×3), Picture Adjust, Video Options, Audio Options, Question settings, Background | listed in [contextual-tabs.md](contextual-tabs.md); Picture Adjust ↘, Video Options ↘ and Audio Options ↘ open the Media panel ✅, Background ↘ opens the Slide Properties panel at Background ✅, most others open the matching panel or the Format inspector (`PanelAt`) |
 
 Every other group has no ↘.
 

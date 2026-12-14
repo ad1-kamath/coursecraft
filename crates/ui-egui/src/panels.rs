@@ -281,6 +281,9 @@ fn has_floating_body(panel: Panel) -> bool {
 
 /// Close `panel` (View › Panels, a floating window's ×).
 pub fn close(editor: &mut Editor, panel: Panel) {
+    if panel == Panel::Theme {
+        editor.ui.theme_dialog.confirm_reset = false;
+    }
     if editor.ui.dock.enabled {
         crate::dock::set_open(editor, panel, false);
     } else {
@@ -363,8 +366,10 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
 pub fn show_floating(editor: &mut Editor, ctx: &egui::Context) {
     let shown = editor.ui.panels.floating.clone();
     let screen = ctx.content_rect();
-    let constrain =
-        egui::Rect::from_min_max(egui::pos2(screen.min.x, screen.min.y + 28.0), screen.max);
+    let constrain = egui::Rect::from_min_max(
+        egui::pos2(screen.min.x, (screen.min.y + 28.0).min(screen.max.y)),
+        screen.max,
+    );
     for panel in shown {
         let mut open = true;
         egui::Window::new(tl!(panel.label()))

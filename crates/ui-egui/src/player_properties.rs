@@ -235,7 +235,7 @@ fn show_left_pane(
             ui,
             &editor.session.course,
             &mut editor.ui.course_settings,
-            0.0,
+            Some(0.0),
         );
         actions.reset_all_strings = reset_all;
         actions.pending_string_updates = updates;

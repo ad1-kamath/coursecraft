@@ -2596,19 +2596,52 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
 
 #[test]
 fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
-    let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
-        let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
+        let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         h.editor.selection = crate::Selection::new("s-intro");
+        assert!(
+            h.editor
+                .run(
+                    "theme.set_palette",
+                    serde_json::json!({
+                        "colors": [{ "name": "Brand", "color": "#224466" }]
+                    }),
+                )
+                .is_some()
+        );
+        assert!(
+            h.editor
+                .run(
+                    "resource.add",
+                    serde_json::json!({
+                        "title": "Guide",
+                        "target": { "kind": "url", "url": "https://example.com" }
+                    }),
+                )
+                .is_some()
+        );
+        assert!(
+            h.editor
+                .run(
+                    "glossary.add",
+                    serde_json::json!({
+                        "term": "SCORM",
+                        "definition": "Packaging standard"
+                    }),
+                )
+                .is_some()
+        );
+        h.editor.ui.course_settings.open_resources = true;
         frames(&mut h, 2);
 
-        let checks: [(Panel, Section, &[&str]); 10] = [
+        let checks: [(Panel, Section, &[&str]); 9] = [
             (
                 Panel::SlideProperties,
                 Section::SlideBackground,
-                &["Background"],
+                &["Background", "Hide background graphics"],
             ),
             (
                 Panel::SlideProperties,
@@ -2621,23 +2654,29 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
                 &["Next unlocks", "Player bar"],
             ),
             (Panel::Theme, Section::ThemeColors, &["Accent", "Light"]),
-            (Panel::Theme, Section::ThemeFonts, &["Theme fonts…"]),
+            (
+                Panel::Theme,
+                Section::ThemeFonts,
+                &["Delete", "Theme fonts…", "Reset to defaults"],
+            ),
             (
                 Panel::CoursePlayer,
                 Section::CourseGeneral,
-                &["Course title", "Slide size"],
+                &["Course title", "Change…", "Add…", "Clear"],
             ),
             (Panel::CoursePlayer, Section::CoursePlayer, &["Player bar"]),
-            (Panel::CoursePlayer, Section::CourseLabels, &["Reset All"]),
+            (
+                Panel::CoursePlayer,
+                Section::CourseLabels,
+                &["Reset All", "Live sample"],
+            ),
             (
                 Panel::CoursePlayer,
                 Section::CourseQuiz,
-                &["Quiz & tracking"],
-            ),
-            (
-                Panel::SlideProperties,
-                Section::SlideBackground,
-                &["Hide background graphics"],
+                &[
+                    "Enable quiz grading and passing percentage",
+                    "Slides viewed",
+                ],
             ),
         ];
 
@@ -2650,6 +2689,19 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
                 .dock
                 .rect(panel)
                 .unwrap_or_else(|| panic!("{panel:?} panel drawn at {w}x{h_px}"));
+            if panel == Panel::CoursePlayer && section == Section::CourseLabels {
+                let layers = crate::test_harness::capture_layers(&h.ctx);
+                let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
+                assert!(
+                    !scrolls.is_empty(),
+                    "CoursePlayer panel must record its outer ScrollArea at {w}x{h_px}"
+                );
+                let nested = crate::test_harness::check_nested_scrolls(&layers, &scrolls);
+                assert!(
+                    nested.is_empty(),
+                    "CoursePlayer panel must have zero nested scroll areas at {w}x{h_px}: {nested:?}"
+                );
+            }
             for label in labels {
                 let (pos, clip) =
                     find_text_clipped_in(&mut h, label, panel_rect).unwrap_or_else(|| {
@@ -2661,5 +2713,166 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
                 );
             }
         }
+
+        // Scroll down inside CoursePlayer › Player so Save Player… and the expanded
+        // Resources & glossary rows (with their remove ✕ buttons) stay inside the panel.
+        panels::open_at(
+            &mut h.editor,
+            Panel::CoursePlayer,
+            Some(Section::CoursePlayer),
+        );
+        frames(&mut h, 8);
+        let panel_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::CoursePlayer)
+            .expect("CoursePlayer panel drawn");
+        let mut found_save = false;
+        let mut found_remove = false;
+        for _ in 0..12 {
+            if let Some((pos, clip)) = find_text_clipped_in(&mut h, "Save Player…", panel_rect)
+                && panel_rect.contains(pos)
+                && clip.contains(pos)
+            {
+                found_save = true;
+            }
+            if let Some((pos, clip)) = find_text_clipped_in(&mut h, "✕", panel_rect)
+                && panel_rect.contains(pos)
+                && clip.contains(pos)
+            {
+                found_remove = true;
+            }
+            if found_save && found_remove {
+                break;
+            }
+            h.scroll_over(panel_rect.center(), -160.0);
+            frames(&mut h, 2);
+        }
+        assert!(
+            found_save,
+            "Save Player… must remain reachable inside CoursePlayer at {w}x{h_px}"
+        );
+        assert!(
+            found_remove,
+            "Resource/glossary ✕ button must remain reachable inside CoursePlayer at {w}x{h_px}"
+        );
     }
+}
+
+#[test]
+fn m91_t3_theme_panel_close_clears_confirm_reset() {
+    let mut h = harness(true);
+    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
+    frames(&mut h, 8);
+    let theme_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Theme)
+        .expect("Theme panel drawn");
+    let reset_pos = h
+        .find_text_in("Reset to defaults", theme_rect)
+        .expect("Reset to defaults button");
+    h.click_at(reset_pos);
+    frames(&mut h, 2);
+    assert!(h.editor.ui.theme_dialog.confirm_reset);
+    assert!(
+        h.find_text("Reset theme").is_some(),
+        "Reset theme confirm modal should appear"
+    );
+
+    // Closing Panel::Theme without confirming must clear the pending modal.
+    panels::close(&mut h.editor, Panel::Theme);
+    frames(&mut h, 3);
+    assert!(!h.editor.ui.theme_dialog.confirm_reset);
+    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
+    frames(&mut h, 4);
+    assert!(!h.editor.ui.theme_dialog.confirm_reset);
+    assert!(
+        h.find_text("Reset theme").is_none(),
+        "Reopening Panel::Theme must not revive a stale Reset theme modal"
+    );
+
+    // Switching away to another tab in the same group also clears confirm_reset.
+    let theme_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Theme)
+        .expect("Theme panel drawn");
+    let reset_pos = h
+        .find_text_in("Reset to defaults", theme_rect)
+        .expect("Reset to defaults button");
+    h.click_at(reset_pos);
+    frames(&mut h, 2);
+    assert!(h.editor.ui.theme_dialog.confirm_reset);
+    panels::open_at(
+        &mut h.editor,
+        Panel::CoursePlayer,
+        Some(Section::CourseGeneral),
+    );
+    frames(&mut h, 3);
+    assert!(!h.editor.ui.theme_dialog.confirm_reset);
+    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
+    frames(&mut h, 4);
+    assert!(h.find_text("Reset theme").is_none());
+}
+
+#[test]
+fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked_ribbon() {
+    // 1. Docked mode: Slide inspector header ↘ launcher opens Panel::SlideProperties at SlideBackground.
+    let mut h = harness(true);
+    h.editor.selection = crate::Selection::new("s-intro");
+    dock::reveal(&mut h.editor, Panel::SlideInspector);
+    frames(&mut h, 4);
+    let slide_insp = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::SlideInspector)
+        .expect("SlideInspector drawn");
+    // Header has right-to-left [Collapse CaretRight (24px), Launcher (24px)].
+    let mut launcher_pos = None;
+    let header_y = slide_insp.min.y + 20.0;
+    for step in 1..=8 {
+        let candidate = egui::pos2(slide_insp.max.x - 12.0 * step as f32, header_y);
+        if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
+            launcher_pos = Some(candidate);
+            break;
+        }
+    }
+    let pos = launcher_pos.expect("docked Slide inspector header must show ↘ launcher tooltip");
+    h.click_at(pos);
+    frames(&mut h, 4);
+    assert!(
+        panels::is_shown(&h.editor, Panel::SlideProperties),
+        "clicking docked Slide inspector ↘ launcher opens SlideProperties"
+    );
+
+    // 2. Undocked-ribbon mode: Slide inspector header ↘ launcher opens floating SlideProperties.
+    let mut h = harness(false);
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    frames(&mut h, 4);
+    let right = h.right_panel_rect();
+    let slide_tab = h
+        .find_text_in("Slide", right)
+        .expect("Slide inspector tab in undocked-ribbon mode");
+    let mut launcher_pos = None;
+    for row_dy in [24.0, 28.0, 32.0, 36.0] {
+        let candidate = egui::pos2(right.max.x - 24.0, slide_tab.y + row_dy);
+        if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
+            launcher_pos = Some(candidate);
+            break;
+        }
+    }
+    let pos =
+        launcher_pos.expect("undocked-ribbon Slide inspector header must show ↘ launcher tooltip");
+    h.click_at(pos);
+    frames(&mut h, 4);
+    assert!(
+        panels::is_shown(&h.editor, Panel::SlideProperties),
+        "clicking undocked-ribbon Slide inspector ↘ launcher opens SlideProperties"
+    );
 }

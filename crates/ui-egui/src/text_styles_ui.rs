@@ -271,7 +271,7 @@ pub(crate) fn show_palette_section(ui: &mut Ui, course: &Course) -> Vec<Action> 
         ui.small(tl!("No palette colours yet"));
     }
     for entry in palette {
-        ui.horizontal(|ui| palette_row(ui, course, &entry.id, &mut actions));
+        ui.horizontal_wrapped(|ui| palette_row(ui, course, &entry.id, &mut actions));
     }
     let full = palette.len() >= MAX_PALETTE_COLORS;
     if ui

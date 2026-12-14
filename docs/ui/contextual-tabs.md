@@ -306,7 +306,7 @@ Master View keeps the bottom Triggers and States panels: they edit the master's 
 | | Title | K | `master.set_title_placeholder` `{enabled}` | ✅ checkbox, pressed while the master has a title placeholder; unticking removes it |
 | Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery |
 | | Colours / Fonts | SS | as Design | as Design |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (use the Slide inspector) |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (`↘` opens Slide Properties at Background ✅) |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}`; in Master View `master.update` `{hide_master_graphics}` | ✅ outside Master View the same toggle as Design › Background; in Master View it is the selected layout's own flag (pressed while the layout hides its master's objects), disabled on a master with "Select a layout: a master has no master graphics to hide" |
 | Close | Close Master View | L | `ui:view.slide` | ✅ wired |
 

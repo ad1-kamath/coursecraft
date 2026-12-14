@@ -143,7 +143,7 @@ impl ResourceBuffers {
         for (index, row) in self.glossary.iter_mut().enumerate() {
             show_glossary_row(ui, row, index, count, actions);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Add term").clicked() {
                 actions
                     .runs
@@ -226,7 +226,7 @@ fn show_resource_row(
     let avail = ui.available_width();
     let title_w = (avail * 0.22).clamp(80.0, 110.0);
     let url_w = (avail - title_w - crate::widgets::COMBO_MIN_WIDTH - 120.0).clamp(80.0, 150.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let title = ui.add(
             TextEdit::singleline(&mut row.title)
                 .id_salt(("resource_title", index))
@@ -300,11 +300,14 @@ fn show_glossary_row(
     count: usize,
     actions: &mut ResourceActions,
 ) {
-    ui.horizontal(|ui| {
+    let avail = ui.available_width();
+    let term_w = avail.min(110.0);
+    let def_w = (avail - 8.0).clamp(80.0, 190.0);
+    ui.horizontal_wrapped(|ui| {
         let term = ui.add(
             TextEdit::singleline(&mut row.term)
                 .id_salt(("glossary_term", index))
-                .desired_width(110.0)
+                .desired_width(term_w)
                 .hint_text("Term"),
         );
         if committed(&term, ui) && !row.term.trim().is_empty() {
@@ -316,7 +319,7 @@ fn show_glossary_row(
         let definition = ui.add(
             TextEdit::multiline(&mut row.definition)
                 .id_salt(("glossary_definition", index))
-                .desired_width(190.0)
+                .desired_width(def_w)
                 .desired_rows(2)
                 .hint_text("Definition"),
         );
