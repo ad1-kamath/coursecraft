@@ -260,6 +260,79 @@ fn add_variable_action(state: &mut VariablesState, name: String) -> (&'static st
     )
 }
 
+const COL_SPACING: f32 = 10.0;
+const MIN_COURSE_NAME: f32 = 110.0;
+const COURSE_KIND_WIDTH: f32 = crate::widgets::COMBO_MIN_WIDTH;
+const MIN_COURSE_INITIAL: f32 = 110.0;
+const COURSE_USES_WIDTH: f32 = 42.0;
+const COURSE_ACTIONS_FULL_WIDTH: f32 = 86.0;
+const COURSE_ACTIONS_COMPACT_WIDTH: f32 = 30.0;
+const FULL_ACTIONS_MIN_AVAIL: f32 = MIN_COURSE_NAME
+    + COURSE_KIND_WIDTH
+    + MIN_COURSE_INITIAL
+    + COURSE_USES_WIDTH
+    + COURSE_ACTIONS_FULL_WIDTH
+    + 4.0 * COL_SPACING;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CourseCols {
+    name: f32,
+    kind: f32,
+    initial: f32,
+    uses: f32,
+    actions: f32,
+    compact_actions: bool,
+}
+
+fn compute_course_cols(avail_w: f32) -> CourseCols {
+    let compact_actions = avail_w < FULL_ACTIONS_MIN_AVAIL;
+    let actions = if compact_actions {
+        COURSE_ACTIONS_COMPACT_WIDTH
+    } else {
+        COURSE_ACTIONS_FULL_WIDTH
+    };
+    let fixed = COURSE_KIND_WIDTH + COURSE_USES_WIDTH + actions + 4.0 * COL_SPACING;
+    let extra = (avail_w - fixed - MIN_COURSE_NAME - MIN_COURSE_INITIAL).max(0.0);
+    let initial = (MIN_COURSE_INITIAL + extra * 0.45).min(220.0);
+    let name = (avail_w - fixed - initial).max(MIN_COURSE_NAME);
+    CourseCols {
+        name,
+        kind: COURSE_KIND_WIDTH,
+        initial,
+        uses: COURSE_USES_WIDTH,
+        actions,
+        compact_actions,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BuiltinCols {
+    name: f32,
+    kind: f32,
+    uses: f32,
+    description: f32,
+    copy: f32,
+}
+
+fn compute_builtin_cols(avail_w: f32) -> BuiltinCols {
+    const MIN_NAME: f32 = 120.0;
+    const KIND: f32 = 70.0;
+    const USES: f32 = 42.0;
+    const MIN_DESC: f32 = 120.0;
+    const COPY: f32 = 30.0;
+    let fixed = KIND + USES + COPY + 4.0 * COL_SPACING;
+    let extra = (avail_w - fixed - MIN_NAME - MIN_DESC).max(0.0);
+    let name = (MIN_NAME + extra * 0.25).min(200.0);
+    let description = (avail_w - fixed - name).max(MIN_DESC);
+    BuiltinCols {
+        name,
+        kind: KIND,
+        uses: USES,
+        description,
+        copy: COPY,
+    }
+}
+
 fn show_course_variables(
     editor: &mut crate::Editor,
     ui: &mut Ui,
@@ -269,7 +342,7 @@ fn show_course_variables(
     let vars = editor.session.course.variables.clone();
 
     // 1. Add Variable bar (header button hidden when empty so there is only one primary action)
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(coursecraft_render::caption(tl!("Add variable")).color(p.text_secondary));
 
         let name_resp = ui.add(
@@ -344,8 +417,9 @@ fn show_course_variables(
 
     ui.separator();
 
-    // 2. Variables table. It scrolls sideways too: in a narrow panel the
-    // Actions column (copy reference, delete) sat past the edge, out of reach.
+    // 2. Variables table. Columns fit proportionally; sideways scroll is a last resort.
+    let table_avail_w = (ui.available_width() - 12.0).max(0.0);
+    let cols = compute_course_cols(table_avail_w);
     ScrollArea::both()
         .id_salt("variables_table_scroll")
         .auto_shrink([false, false])
@@ -402,8 +476,8 @@ fn show_course_variables(
 
             egui::Grid::new("variables_grid")
                 .striped(true)
-                .min_col_width(60.0)
-                .spacing([24.0, 6.0])
+                .min_col_width(28.0)
+                .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
                     ui.label(RichText::new(tl!("Name")).strong());
                     ui.label(RichText::new(tl!("Type")).strong());
@@ -412,11 +486,18 @@ fn show_course_variables(
                         .on_hover_text(tl!(
                             "How many triggers, conditions, objects and %references% in text use it"
                         ));
-                    ui.label(RichText::new(tl!("Actions")).strong());
+                    ui.label(
+                        RichText::new(if cols.compact_actions {
+                            ""
+                        } else {
+                            tl!("Actions")
+                        })
+                        .strong(),
+                    );
                     ui.end_row();
 
                     for var in shown {
-                        course_variable_row(editor, ui, actions, var, &vars);
+                        course_variable_row(editor, ui, actions, var, &vars, cols);
                         ui.end_row();
                     }
                 });
@@ -429,16 +510,17 @@ fn course_variable_row(
     actions: &mut Vec<(&'static str, Json)>,
     var: &coursecraft_course::VariableDef,
     vars: &[coursecraft_course::VariableDef],
+    cols: CourseCols,
 ) {
     let field_uses = editor.ui.variables.field_uses_of(&var.name);
     let uses = editor.ui.variables.uses_of(&var.name);
 
     // Name, renamed in place.
     ui.allocate_ui_with_layout(
-        egui::vec2(200.0, coursecraft_render::CONTROL_COMPACT),
+        egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.set_max_width(200.0);
+            ui.set_max_width(cols.name);
             let renaming_this = editor
                 .ui
                 .variables
@@ -449,7 +531,9 @@ fn course_variable_row(
                 let mut commit = None;
                 let state = &mut editor.ui.variables;
                 if let Some((old, buffer)) = state.renaming.as_mut() {
-                    let r = ui.add(TextEdit::singleline(buffer).desired_width(160.0));
+                    let r = ui.add(
+                        TextEdit::singleline(buffer).desired_width((cols.name - 8.0).max(60.0)),
+                    );
                     if state.rename_focus {
                         r.request_focus();
                         state.rename_focus = false;
@@ -482,18 +566,28 @@ fn course_variable_row(
                     None => {}
                 }
             } else {
-                let lbl = ui.add(
-                    egui::Label::new(&var.name)
-                        .truncate()
-                        .sense(egui::Sense::click()),
-                );
+                let label_w =
+                    (cols.name - coursecraft_render::CONTROL_COMPACT - ui.spacing().item_spacing.x)
+                        .max(40.0);
+                let lbl = ui
+                    .allocate_ui_with_layout(
+                        egui::vec2(label_w, coursecraft_render::CONTROL_COMPACT),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.set_max_width(label_w);
+                            ui.add(
+                                egui::Label::new(&var.name)
+                                    .truncate()
+                                    .sense(egui::Sense::click()),
+                            )
+                            .on_hover_text(&var.name)
+                        },
+                    )
+                    .inner;
                 let var_label = craft_i18n::fmt(tl!("Variable {name}"), &[("name", &var.name)]);
                 lbl.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::Label, true, var_label.clone())
                 });
-                if var.name.len() > 24 {
-                    lbl.clone().on_hover_text(&var.name);
-                }
                 let pencil = crate::widgets::icon_button(
                     ui,
                     coursecraft_render::Icon::PencilSimple,
@@ -513,7 +607,7 @@ fn course_variable_row(
     let kind = var.value.kind();
     let mut new_kind = kind;
     ui.add_enabled_ui(field_uses == 0, |ui| {
-        crate::widgets::styled_combo(ui, ("var_kind_combo", &var.name), 100.0)
+        crate::widgets::styled_combo(ui, ("var_kind_combo", &var.name), cols.kind)
             .selected_text(tl!(value_kind_name(kind)))
             .show_ui(ui, |ui| {
                 for k in ALL_VALUE_KINDS {
@@ -533,78 +627,132 @@ fn course_variable_row(
     }
 
     // Initial value.
-    match &var.value {
-        Value::Bool(b) => {
-            let mut val = *b;
-            if ui.checkbox(&mut val, "").changed() && val != *b {
-                actions.push((
-                    "variable.set_value",
-                    serde_json::json!({ "name": var.name, "value": val }),
-                ));
+    ui.allocate_ui_with_layout(
+        egui::vec2(cols.initial, coursecraft_render::CONTROL_COMPACT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_max_width(cols.initial);
+            match &var.value {
+                Value::Bool(b) => {
+                    let mut val = *b;
+                    if ui.checkbox(&mut val, "").changed() && val != *b {
+                        actions.push((
+                            "variable.set_value",
+                            serde_json::json!({ "name": var.name, "value": val }),
+                        ));
+                    }
+                }
+                Value::Number(orig_n) => {
+                    let entry = state.edit_num.entry(var.name.clone()).or_insert(*orig_n);
+                    let r = ui.add(DragValue::new(entry).speed(1.0));
+                    let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if (r.drag_stopped() || r.lost_focus() || enter)
+                        && entry.is_finite()
+                        && *entry != *orig_n
+                    {
+                        actions.push((
+                            "variable.set_value",
+                            serde_json::json!({ "name": var.name, "value": *entry }),
+                        ));
+                    }
+                }
+                Value::Text(orig_t) => {
+                    let entry = state
+                        .edit_text
+                        .entry(var.name.clone())
+                        .or_insert_with(|| orig_t.clone());
+                    let r = ui.add(
+                        TextEdit::singleline(entry).desired_width((cols.initial - 8.0).max(60.0)),
+                    );
+                    let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if (r.lost_focus() || enter) && entry != orig_t {
+                        actions.push((
+                            "variable.set_value",
+                            serde_json::json!({ "name": var.name, "value": entry.as_str() }),
+                        ));
+                    }
+                }
             }
-        }
-        Value::Number(orig_n) => {
-            let entry = state.edit_num.entry(var.name.clone()).or_insert(*orig_n);
-            let r = ui.add(DragValue::new(entry).speed(1.0));
-            let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (r.drag_stopped() || r.lost_focus() || enter)
-                && entry.is_finite()
-                && *entry != *orig_n
+        },
+    );
+
+    ui.allocate_ui_with_layout(
+        egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label(uses.to_string());
+        },
+    );
+
+    course_variable_actions(ui, actions, &var.name, field_uses, cols);
+}
+
+fn course_variable_actions(
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    name: &str,
+    field_uses: usize,
+    cols: CourseCols,
+) {
+    let blocked = craft_i18n::fmt(
+        tl!("Used {n} times by triggers, conditions or objects; remove those uses first"),
+        &[("n", &field_uses.to_string())],
+    );
+    ui.allocate_ui_with_layout(
+        egui::vec2(cols.actions, coursecraft_render::CONTROL_COMPACT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            if cols.compact_actions {
+                let more = crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::DotsThree,
+                    tl!("More actions"),
+                );
+                egui::Popup::menu(&more).show(|ui| {
+                    if ui.button(tl!("Duplicate variable")).clicked() {
+                        actions.push(("variable.duplicate", serde_json::json!({ "name": name })));
+                        ui.close();
+                    }
+                    if ui.button(tl!("Copy reference")).clicked() {
+                        ui.ctx().copy_text(format!("%{name}%"));
+                        ui.ctx()
+                            .data_mut(|d| d.insert_temp(copied_reference_id(), true));
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(field_uses == 0, egui::Button::new(tl!("Delete variable")))
+                        .on_disabled_hover_text(blocked)
+                        .clicked()
+                    {
+                        actions.push(("variable.delete", serde_json::json!({ "name": name })));
+                        ui.close();
+                    }
+                });
+                return;
+            }
+            if crate::widgets::icon_button_danger_reason(
+                ui,
+                coursecraft_render::Icon::Trash,
+                field_uses == 0,
+                tl!("Delete variable"),
+                &blocked,
+            )
+            .clicked()
             {
-                actions.push((
-                    "variable.set_value",
-                    serde_json::json!({ "name": var.name, "value": *entry }),
-                ));
+                actions.push(("variable.delete", serde_json::json!({ "name": name })));
             }
-        }
-        Value::Text(orig_t) => {
-            let entry = state
-                .edit_text
-                .entry(var.name.clone())
-                .or_insert_with(|| orig_t.clone());
-            let r = ui.add(TextEdit::singleline(entry).desired_width(180.0));
-            let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (r.lost_focus() || enter) && entry != orig_t {
-                actions.push((
-                    "variable.set_value",
-                    serde_json::json!({ "name": var.name, "value": entry.as_str() }),
-                ));
+            copy_reference_button(ui, name);
+            if crate::widgets::icon_button(
+                ui,
+                coursecraft_render::Icon::Copy,
+                tl!("Duplicate variable"),
+            )
+            .clicked()
+            {
+                actions.push(("variable.duplicate", serde_json::json!({ "name": name })));
             }
-        }
-    }
-
-    ui.label(uses.to_string());
-
-    ui.horizontal(|ui| {
-        if crate::widgets::icon_button(
-            ui,
-            coursecraft_render::Icon::Copy,
-            tl!("Duplicate variable"),
-        )
-        .clicked()
-        {
-            actions.push((
-                "variable.duplicate",
-                serde_json::json!({ "name": var.name }),
-            ));
-        }
-        copy_reference_button(ui, &var.name);
-        let blocked = craft_i18n::fmt(
-            tl!("Used {n} times by triggers, conditions or objects; remove those uses first"),
-            &[("n", &field_uses.to_string())],
-        );
-        if crate::widgets::icon_button_danger_reason(
-            ui,
-            coursecraft_render::Icon::Trash,
-            field_uses == 0,
-            tl!("Delete variable"),
-            &blocked,
-        )
-        .clicked()
-        {
-            actions.push(("variable.delete", serde_json::json!({ "name": var.name })));
-        }
-    });
+        },
+    );
 }
 
 /// A button that copies `%name%` to the clipboard, ready to paste into text.
@@ -634,15 +782,17 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
         )
     };
     ui.label(coursecraft_render::caption(intro).color(p.text_secondary));
-    ScrollArea::vertical()
+    let table_avail_w = (ui.available_width() - 12.0).max(0.0);
+    let cols = compute_builtin_cols(table_avail_w);
+    ScrollArea::both()
         .id_salt("builtin_variables_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let mut rendered = 0usize;
             egui::Grid::new("builtin_variables_grid")
                 .striped(true)
-                .min_col_width(60.0)
-                .spacing([24.0, 6.0])
+                .min_col_width(28.0)
+                .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
                     ui.label(RichText::new(tl!("Name")).strong());
                     ui.label(RichText::new(tl!("Type")).strong());
@@ -659,24 +809,68 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                         if members.is_empty() {
                             continue;
                         }
-                        ui.label(
-                            coursecraft_render::caption(tl!(group.label())).color(p.text_secondary),
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_max_width(cols.name);
+                                ui.add(
+                                    egui::Label::new(
+                                        coursecraft_render::caption(tl!(group.label()))
+                                            .color(p.text_secondary),
+                                    )
+                                    .truncate(),
+                                );
+                            },
                         );
                         ui.end_row();
                         for b in members {
                             rendered += 1;
-                            ui.label(b.name());
-                            ui.label(tl!(value_kind_name(b.kind())));
-                            ui.label(state.uses_of(b.name()).to_string());
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.set_max_width(cols.name);
+                                    ui.add(egui::Label::new(b.name()).truncate())
+                                        .on_hover_text(b.name());
+                                },
+                            );
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(cols.kind, coursecraft_render::CONTROL_COMPACT),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.label(tl!(value_kind_name(b.kind())));
+                                },
+                            );
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.label(state.uses_of(b.name()).to_string());
+                                },
+                            );
                             let description = tl!(b.description());
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(description).color(p.text_secondary),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text(description);
-                            copy_reference_button(ui, b.name());
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(cols.description, coursecraft_render::CONTROL_COMPACT),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.set_max_width(cols.description);
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(description).color(p.text_secondary),
+                                        )
+                                        .truncate(),
+                                    )
+                                    .on_hover_text(description);
+                                },
+                            );
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(cols.copy, coursecraft_render::CONTROL_COMPACT),
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    copy_reference_button(ui, b.name());
+                                },
+                            );
                             ui.end_row();
                         }
                     }
@@ -715,4 +909,47 @@ fn variable_name_error(
         return Some(tl!("Enter a unique variable name"));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m91_t5_course_cols_fit_and_switch_to_compact_when_narrow() {
+        let wide = compute_course_cols(700.0);
+        assert!(!wide.compact_actions);
+        assert!(
+            wide.name + wide.kind + wide.initial + wide.uses + wide.actions + 4.0 * COL_SPACING
+                <= 700.0 + 0.01
+        );
+
+        let compact = compute_course_cols(460.0);
+        assert!(compact.compact_actions);
+        assert!(
+            compact.name
+                + compact.kind
+                + compact.initial
+                + compact.uses
+                + compact.actions
+                + 4.0 * COL_SPACING
+                <= 460.0 + 0.01
+        );
+    }
+
+    #[test]
+    fn m91_t5_builtin_cols_fit_within_available_width() {
+        for w in [430.0, 600.0, 900.0] {
+            let cols = compute_builtin_cols(w);
+            assert!(
+                cols.name
+                    + cols.kind
+                    + cols.uses
+                    + cols.description
+                    + cols.copy
+                    + 4.0 * COL_SPACING
+                    <= w + 0.01
+            );
+        }
+    }
 }

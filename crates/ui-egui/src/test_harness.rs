@@ -235,21 +235,36 @@ impl TestHarness {
     /// `label`, where `clip_rect` is the clip the text was painted with (so callers can tell
     /// "laid out" from "actually visible").
     pub fn find_text_clipped(&mut self, label: &str) -> Option<(Pos2, Rect)> {
-        fn walk(shape: &egui::epaint::Shape, label: &str) -> Option<Pos2> {
+        self.find_texts_clipped(label).into_iter().next()
+    }
+
+    /// Run an idle frame and return `(center, clip_rect)` for every painted text equal to `label`.
+    pub fn find_texts_clipped(&mut self, label: &str) -> Vec<(Pos2, Rect)> {
+        fn walk(shape: &egui::epaint::Shape, label: &str, out: &mut Vec<Pos2>) {
             match shape {
-                egui::epaint::Shape::Text(t) if t.galley.text() == label => Some(text_center(t)),
-                egui::epaint::Shape::Vec(v) => v.iter().find_map(|s| walk(s, label)),
-                _ => None,
+                egui::epaint::Shape::Text(t) if t.galley.text() == label => {
+                    out.push(text_center(t));
+                }
+                egui::epaint::Shape::Vec(v) => {
+                    for s in v {
+                        walk(s, label, out);
+                    }
+                }
+                _ => {}
             }
         }
         let raw_input = self.next_raw_input(Vec::new());
         let output = self.ctx.run_ui(raw_input, |ui| {
             let _ = self.editor.show(ui);
         });
-        let found = output
-            .shapes
-            .iter()
-            .find_map(|cs| walk(&cs.shape, label).map(|p| (p, cs.clip_rect)));
+        let mut found = Vec::new();
+        for cs in &output.shapes {
+            let mut centers = Vec::new();
+            walk(&cs.shape, label, &mut centers);
+            for p in centers {
+                found.push((p, cs.clip_rect));
+            }
+        }
         output.drop_without_applying_deltas();
         found
     }
