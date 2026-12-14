@@ -2148,19 +2148,24 @@ fn m92_t4_media_panel_and_ribbon_video_controls_edit_undo_and_guards() {
     h.editor.ui.editing_state = None;
 
     // Course settings › Text labels lists videoPlay and videoPosition.
+    // Assert both the grid key (>= 2 occurrences: search box + grid row) and the
+    // English label so the search box text alone cannot satisfy the check.
     h.editor.ui.show_course_settings_window = true;
     h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Labels;
-    h.editor.ui.course_settings.label_search = "videoPlay".into();
-    frames(&mut h, 2);
+    assert_text_label_listed(&mut h, "videoPlay", "Play video");
+    assert_text_label_listed(&mut h, "videoPosition", "Video position");
+}
+
+fn assert_text_label_listed(h: &mut TestHarness, key: &str, english: &str) {
+    h.editor.ui.course_settings.label_search = key.into();
+    frames(h, 2);
     assert!(
-        h.find_text("videoPlay").is_some(),
-        "videoPlay missing in Text labels"
+        h.find_texts(key).len() >= 2,
+        "{key} row missing in Text labels grid"
     );
-    h.editor.ui.course_settings.label_search = "videoPosition".into();
-    frames(&mut h, 2);
     assert!(
-        h.find_text("videoPosition").is_some(),
-        "videoPosition missing in Text labels"
+        h.find_text(english).is_some(),
+        "{english} English label missing in Text labels grid"
     );
 }
 

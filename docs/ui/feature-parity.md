@@ -20,12 +20,12 @@
 | Media | 17 | 0 | 1 | 1 |
 | Interactivity | 22 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 29 | 1 | 1 | 0 |
-| Questions and quizzes | 16 | 0 | 0 | 0 |
+| Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 30 | 0 | 0 | 2 |
-| Editor shell and panels | 25 | 1 | 1 | 0 |
+| Editor shell and panels | 26 | 1 | 1 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **233** | **7** | **4** | **12** |
+| **Total** | **235** | **7** | **4** | **12** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -149,7 +149,7 @@ Counted from the tables below; recount when a row changes.
 | Text-to-speech narration | `audio_ai.rs`, `system_voice.rs`, `kokoro_voice.rs` | ✅ | AI provider, ElevenLabs, this computer's own voices, or the free Kokoro voice downloaded once (both offline, desktop only) |
 | Background audio | `course.set_background_audio` | ✅ | — |
 | Video from file, from website | `object.add`, `web_insert.rs`; files `.mp4`, `.webm`, `.mov` and `.m4v` (the last two stored as `.mp4`), up to 512 MiB | ✅ | — |
-| Video play options, controls, volume | `object.set_media`, Video Tools › Volume & Video Controls split buttons, Media panel › Video, Format inspector: per-video control bar (`None`, `On hover`, `Always`) with play/pause, seekbar, mute, captions, accessible focus/DOM mirror, and `CHROME_STRINGS` labels | ✅ | M92 |
+| Video play options, controls, volume | `object.set_media`, Video Tools › Volume & Video Controls split buttons, Media panel › Video, Format inspector: per-video control bar (`None`, `On hover`, `Always`) with play/pause, seek bar (with elapsed/total time), mute, accessible focus/DOM mirror, and `CHROME_STRINGS` labels | ✅ | M92 |
 | Video cue points and in-video questions | `video.*` | ✅ | — |
 | Web object | `object.add`, `object.set_web_source`, `object.set_web_trusted` (HTML files, folders, embed code, local PDF); YouTube and Vimeo embeds send a referrer so they play over http(s), and a course opened from disk shows a thumbnail card with a Watch link (`docs/spec/triggers.md` › Video embeds) | ✅ | M87 |
 | Media library (list, replace, save to disk, unused) | `media_library.rs` | ✅ | — |
