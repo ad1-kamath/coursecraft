@@ -225,9 +225,9 @@ fn show_picture_section(
         );
         return;
     };
-    if !matches!(obj.kind, ObjectKind::Image { .. }) {
+    let ObjectKind::Image { compression, .. } = &obj.kind else {
         return;
-    }
+    };
     let frame = obj.frame;
     let base_id = egui::Id::unique("media_panel_scale_base");
     let stored = ui.data(|d| d.get_temp::<(String, f32, f32, f32, f32)>(base_id));
@@ -327,15 +327,13 @@ fn show_picture_section(
         }
     });
 
-    inspector_row(ui, "Compression", |ui| {
-        ui.add_enabled_ui(false, |ui| {
-            let _ = ui.button(tl!("Course setting"));
-        })
-        .response
-        .on_disabled_hover_text(tl!(
-            "Per-picture compression is not supported yet; use Course settings › Output quality."
-        ));
+    let mut single_action: Option<(&'static str, Json)> = None;
+    gated_locked(ui, obj.locked, |ui| {
+        show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single_action);
     });
+    if let Some(act) = single_action {
+        actions.push(act);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

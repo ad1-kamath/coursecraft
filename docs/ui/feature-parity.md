@@ -159,7 +159,7 @@ Counted from the tables below; recount when a row changes.
 | AI audio (sound effects, music) | — (left out of M43, 2026-12-09) | ⛔ | later |
 | Audio options dialog | Media panel › Audio (`fade_in_ms`, `fade_out_ms`, `loop`, volume, trim, autoplay, captions, compression) | ✅ | M40, M91 |
 | Export audio / video / picture to disk | Export Video, Export Audio, Save as Picture, Media Library ▸ Save to disk (`ExportMedia`) | ✅ | — |
-| Compression setting | Per-clip `compression` on audio and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40 |
+| Compression setting | Per-object `compression` on pictures (Media panel › Picture), audio, and video (`object.set_media`, Video/Audio Tools › Compression, Format inspector), honoured in publish and package size estimate | ✅ | M40, M92 |
 | Show video in a new window | `object.set_media` `{new_window}` (Video Tools › Show Video, Format inspector); poster + play badge on the slide, modal overlay window in player and preview with focus trap and dialog announcement | ✅ | M40 |
 | Record webcam | Record Webcam (`record_webcam.rs`, desktop only; disabled on web) | ✅ | M40 |
 | 360° images | — | 🚫 | — |

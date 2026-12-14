@@ -1859,6 +1859,120 @@ fn m91_t3_media_panel_picture_numeric_crop_and_video_fades() {
 }
 
 #[test]
+fn m92_t2_media_panel_picture_compression_edits_and_undoes() {
+    let mut h = media_harness();
+    h.editor.selection.object = Some("img1".into());
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaPicture),
+    );
+    frames(&mut h, 3);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+
+    let read_compression = |h: &TestHarness| -> Option<coursecraft_course::MediaCompression> {
+        let slide = h.editor.session.course.slide("sl1").expect("slide");
+        match &slide.object("img1").expect("img1").0.kind {
+            coursecraft_course::ObjectKind::Image { compression, .. } => *compression,
+            other => panic!("expected image, got {other:?}"),
+        }
+    };
+    assert_eq!(read_compression(&h), None);
+
+    let comp_label = h
+        .find_text_in("Compression", rect)
+        .expect("Compression label");
+    let find_combo = |h: &mut TestHarness, current: &str| {
+        h.find_texts(current)
+            .into_iter()
+            .find(|p| rect.contains(*p) && (p.y - comp_label.y).abs() < 16.0)
+            .unwrap_or_else(|| panic!("Compression combo showing {current:?}"))
+    };
+
+    let u0 = h.editor.undo_len_for_test();
+    let combo_pos = find_combo(&mut h, "Course setting");
+    h.click_at(combo_pos);
+    frames(&mut h, 2);
+    let light_opt = h.find_text("Light").expect("Light option");
+    h.click_at(light_opt);
+    frames(&mut h, 2);
+    assert_eq!(
+        read_compression(&h),
+        Some(coursecraft_course::MediaCompression::Light)
+    );
+    assert_eq!(h.editor.undo_len_for_test(), u0 + 1, "Light = 1 undo step");
+
+    let combo_pos = find_combo(&mut h, "Light");
+    h.click_at(combo_pos);
+    frames(&mut h, 2);
+    let original_opt = h.find_text("Original").expect("Original option");
+    h.click_at(original_opt);
+    frames(&mut h, 2);
+    assert_eq!(
+        read_compression(&h),
+        Some(coursecraft_course::MediaCompression::Original)
+    );
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u0 + 2,
+        "Original = 1 undo step"
+    );
+
+    let combo_pos = find_combo(&mut h, "Original");
+    h.click_at(combo_pos);
+    frames(&mut h, 2);
+    let course_opt = h
+        .find_texts("Course setting")
+        .into_iter()
+        .find(|p| !rect.contains(*p) || (p.y - comp_label.y).abs() >= 16.0)
+        .expect("Course setting option in popup");
+    h.click_at(course_opt);
+    frames(&mut h, 2);
+    assert_eq!(read_compression(&h), None);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u0 + 3,
+        "Course setting = 1 undo step"
+    );
+
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(
+        read_compression(&h),
+        Some(coursecraft_course::MediaCompression::Original)
+    );
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(
+        read_compression(&h),
+        Some(coursecraft_course::MediaCompression::Light)
+    );
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(read_compression(&h), None);
+
+    assert!(
+        h.editor
+            .run(
+                "object.lock",
+                serde_json::json!({ "slide": "sl1", "object": "img1", "locked": true }),
+            )
+            .is_some()
+    );
+    frames(&mut h, 2);
+    let combo_pos = find_combo(&mut h, "Course setting");
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.bounds.contains(combo_pos) && w.disabled),
+        "Compression combo must be disabled when picture is locked"
+    );
+}
+
+#[test]
 fn m91_t3_media_panel_reachable_on_laptop_sizes() {
     let course = media_harness().editor.session.course;
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
@@ -1872,7 +1986,7 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
             (
                 "img1",
                 panels::Section::MediaPicture,
-                &["Scale width", "Crop left"],
+                &["Scale width", "Crop left", "Compression"],
             ),
             (
                 "vid1",

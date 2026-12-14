@@ -640,7 +640,7 @@ pub(crate) fn media_compression_param(compression: Option<MediaCompression>) -> 
     }
 }
 
-/// The inspector's Compression row for audio and video clips.
+/// The inspector's Compression row for pictures, audio, and video clips.
 pub(crate) fn show_media_compression_row(
     ui: &mut Ui,
     slide_id: &str,
@@ -650,34 +650,39 @@ pub(crate) fn show_media_compression_row(
 ) {
     inspector_row(ui, "Compression", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        crate::widgets::styled_combo(ui, "prop_media_compression", rem_w)
-            .selected_text(media_compression_label(compression))
-            .show_ui(ui, |ui| {
-                let choices: [Option<MediaCompression>; 5] = [
-                    None,
-                    Some(MediaCompression::Original),
-                    Some(MediaCompression::High),
-                    Some(MediaCompression::Standard),
-                    Some(MediaCompression::Light),
-                ];
-                for choice in choices {
-                    let selected = compression == choice;
-                    if ui
-                        .selectable_label(selected, media_compression_label(choice))
-                        .clicked()
-                        && !selected
-                    {
-                        *action_to_run = Some((
-                            "object.set_media",
-                            serde_json::json!({
-                                "slide": slide_id,
-                                "object": object_id,
-                                "compression": media_compression_param(choice),
-                            }),
-                        ));
-                    }
+        crate::widgets::styled_combo(
+            ui,
+            ui.scope_id()
+                .with(("media_compression", slide_id, object_id)),
+            rem_w,
+        )
+        .selected_text(media_compression_label(compression))
+        .show_ui(ui, |ui| {
+            let choices: [Option<MediaCompression>; 5] = [
+                None,
+                Some(MediaCompression::Original),
+                Some(MediaCompression::High),
+                Some(MediaCompression::Standard),
+                Some(MediaCompression::Light),
+            ];
+            for choice in choices {
+                let selected = compression == choice;
+                if ui
+                    .selectable_label(selected, media_compression_label(choice))
+                    .clicked()
+                    && !selected
+                {
+                    *action_to_run = Some((
+                        "object.set_media",
+                        serde_json::json!({
+                            "slide": slide_id,
+                            "object": object_id,
+                            "compression": media_compression_param(choice),
+                        }),
+                    ));
                 }
-            });
+            }
+        });
     });
 }
 
