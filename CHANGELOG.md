@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor**
+- Fixed: scrolling the slide list no longer jitters or jumps. The scroll bar kept changing size because the list's height depended on which scene header was on screen, and a trackpad scroll to the end bounced back a few slides; the masters list had the same fault.
 - Per-video player controls: choose `None`, `On hover`, or `Always` for each video from Media › Video, the Format inspector, or Video Tools › Video Controls, with play/pause, seek bar (with elapsed/total time), and mute controls in preview, desktop player, and web player.
 - Table style options: live `Total row`, `First column`, `Last column`, and `Banded columns` options in the Table panel's Style section, rendered across all 9 table presets, included in WCAG contrast checks, and imported from PowerPoint.
 - Per-picture publish compression: override the course's output quality per picture (`Course setting`, `Original`, `High`, `Standard`, `Light`) from the Media panel's Picture section, honoured in publish and package size estimates.

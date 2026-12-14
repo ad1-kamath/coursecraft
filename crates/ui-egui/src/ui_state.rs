@@ -458,6 +458,9 @@ impl SyncRevision {
 pub struct CourseUiState {
     /// Vertical scroll offset of the slides panel (tracked for tests).
     pub slides_scroll_y: f32,
+    /// Height of the slides panel's scroll content last frame (tracked for tests: it must
+    /// not change with the scroll offset).
+    pub slides_content_height: f32,
     /// Slide id last scrolled into view in the slides panel.
     pub slides_scrolled_to: Option<String>,
     /// Scene/slide order at the last seen revision, for keeping place on delete/undo.
@@ -732,6 +735,7 @@ impl Default for CourseUiState {
     fn default() -> Self {
         Self {
             slides_scroll_y: 0.0,
+            slides_content_height: 0.0,
             slides_scrolled_to: None,
             last_known_slides: Vec::new(),
             pending_undo_redo: false,

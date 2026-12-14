@@ -1065,6 +1065,7 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             show_slides_content(editor, ui, origin);
         });
     editor.ui.slides_scroll_y = out.state.clamped_offset().y;
+    editor.ui.slides_content_height = out.content_size.y;
 }
 
 /// Pinned top strip of the left navigator panel: shows the scene combo when two or
@@ -1769,9 +1770,14 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
             }
 
             let total_height = y - origin.min.y;
-            ui.allocate_space(vec2(origin.width(), total_height));
+            // From the list's own top edge, as in the slides list: see there.
+            ui.expand_to_include_rect(Rect::from_min_size(
+                origin.min,
+                vec2(origin.width(), total_height),
+            ));
         });
     editor.ui.slides_scroll_y = out.state.clamped_offset().y;
+    editor.ui.slides_content_height = out.content_size.y;
 
     if let Some(id) = select {
         editor.selection.slide = id;
@@ -3158,15 +3164,16 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     add_size,
                 );
                 let add_tooltip = format!("New slide in {}", scene.title);
-                let add_resp = ui
-                    .scope_builder(egui::UiBuilder::new().max_rect(add_rect), |ui| {
-                        crate::widgets::icon_button(
-                            ui,
-                            coursecraft_render::Icon::Plus,
-                            &add_tooltip,
-                        )
-                    })
-                    .inner;
+                // A child ui, not `scope_builder`: the scope would move this list's cursor
+                // down to the header, and the list's height (reserved from the cursor
+                // below) would then change with which scene header is on screen, so the
+                // scroll bar grew and shrank and the list jumped while scrolling.
+                let mut add_ui = ui.new_child(egui::UiBuilder::new().max_rect(add_rect));
+                let add_resp = crate::widgets::icon_button(
+                    &mut add_ui,
+                    coursecraft_render::Icon::Plus,
+                    &add_tooltip,
+                );
                 if add_resp.clicked() && !editor.ui.master_view {
                     action_to_run = Some((
                         "slide.add",
@@ -3868,7 +3875,12 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     }
 
     let total_height = current_y - panel_rect.min.y;
-    ui.allocate_space(vec2(panel_rect.width(), total_height));
+    // The list's height comes from its own top edge, never from wherever a widget above
+    // left the cursor, so the scroll content stays the same size at every scroll offset.
+    ui.expand_to_include_rect(Rect::from_min_size(
+        panel_rect.min,
+        vec2(panel_rect.width(), total_height),
+    ));
 
     // Blank space below the last slide: the usual way to add or paste.
     show_slides_empty_area(editor, ui, panel_rect, total_height);
@@ -4245,6 +4257,75 @@ mod tests {
             slides.join(",")
         );
         Course::from_json(&json).expect("generated slides course parses")
+    }
+
+    fn scenes_course(scenes: usize, per_scene: usize) -> Course {
+        let mut scene_json = Vec::with_capacity(scenes);
+        for s in 0..scenes {
+            let slides: Vec<String> = (0..per_scene)
+                .map(|i| format!(r#"{{"id":"s-{s}-{i}","title":"Slide {s}.{i}","objects":[]}}"#))
+                .collect();
+            scene_json.push(format!(
+                r#"{{"id":"sc{s}","title":"Scene {s}","slides":[{}]}}"#,
+                slides.join(",")
+            ));
+        }
+        let json = format!(
+            r#"{{"schema_version":1,"id":"scenes","title":"Scenes","slide_size":{{"w":1280,"h":720}},"scenes":[{}]}}"#,
+            scene_json.join(",")
+        );
+        Course::from_json(&json).expect("generated scenes course parses")
+    }
+
+    /// Owner report (2026-12-14): the slide list's scroll bar grew and shrank and the list
+    /// jumped while scrolling, and a trackpad scroll to the end bounced back several slides.
+    /// The scene headers' "+" button moved the layout cursor, so the list's height depended
+    /// on which header was on screen. The height must be the same at every scroll offset, and
+    /// a scroll to the end must stay at the end.
+    #[test]
+    fn slide_list_height_is_steady_while_scrolling_through_scenes() {
+        let mut h = TestHarness::new(scenes_course(4, 12));
+        for _ in 0..3 {
+            let _ = h.idle_frame();
+        }
+        let slides_panel = h.left_panel_rect();
+        let list_pos = h
+            .find_text_in("Slide 0.0", slides_panel)
+            .unwrap_or_else(|| pos2(90.0, 200.0));
+        h.frame(vec![Event::PointerMoved(list_pos)]);
+        let first = h.editor.ui.slides_content_height;
+        assert!(
+            first > slides_panel.height(),
+            "the list must be taller than the panel"
+        );
+        let mut last_y = h.editor.ui.slides_scroll_y;
+        let mut moved = false;
+        for step in 0..120 {
+            h.frame(vec![wheel(-90.0)]);
+            let height = h.editor.ui.slides_content_height;
+            assert!(
+                (height - first).abs() < 0.5,
+                "list height changed while scrolling (step {step}): {first} -> {height}"
+            );
+            let y = h.editor.ui.slides_scroll_y;
+            assert!(
+                y + 0.5 >= last_y,
+                "scrolling down moved the list up (step {step}): {last_y} -> {y}"
+            );
+            moved |= y > last_y;
+            last_y = y;
+        }
+        assert!(moved, "the wheel must scroll the list");
+        // At the end, more frames keep it there: no bounce back.
+        let end = h.editor.ui.slides_scroll_y;
+        for _ in 0..10 {
+            let _ = h.idle_frame();
+        }
+        assert!(
+            (h.editor.ui.slides_scroll_y - end).abs() < 0.5,
+            "the list moved after reaching the end: {end} -> {}",
+            h.editor.ui.slides_scroll_y
+        );
     }
 
     fn wheel(dy: f32) -> Event {
