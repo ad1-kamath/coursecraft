@@ -460,4 +460,28 @@ fn m92_t3_pptx_imports_total_first_last_and_banded_column_flags() {
         ),
         (false, false, false, false, false, false)
     );
+    assert_eq!(
+        import_flags(r#"firstRow="1""#),
+        (true, false, false, false, false, false)
+    );
+    assert_eq!(
+        import_flags(r#"lastRow="1""#),
+        (false, true, false, false, false, false)
+    );
+    assert_eq!(
+        import_flags(r#"firstCol="1""#),
+        (false, false, true, false, false, false)
+    );
+    assert_eq!(
+        import_flags(r#"lastCol="1""#),
+        (false, false, false, true, false, false)
+    );
+    assert_eq!(
+        import_flags(r#"bandRow="1""#),
+        (false, false, false, false, true, false)
+    );
+    assert_eq!(
+        import_flags(r#"bandCol="1""#),
+        (false, false, false, false, false, true)
+    );
 }

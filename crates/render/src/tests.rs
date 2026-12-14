@@ -14381,53 +14381,86 @@ fn assert_m92_t3_dark1_flags() {
 
 #[test]
 fn m92_t3_render_and_contrast_check_agree_on_table_flags() {
-    use coursecraft_course::{
-        CellPlace, ContrastStatus, TablePreset, TableStyleOptions, check_selection_contrast,
-    };
+    use coursecraft_course::{ContrastStatus, Rgba, TablePreset, check_selection_contrast};
 
-    let obj = m92_t3_table_object(TablePreset::Dark1, true, true, true, true, true, true);
+    let to_rgba = |c: Color32| Rgba {
+        r: c.r(),
+        g: c.g(),
+        b: c.b(),
+        a: c.a(),
+    };
+    let slide_bg = Rgba {
+        r: 0xFF,
+        g: 0xFF,
+        b: 0xFF,
+        a: 0xFF,
+    };
     let mut course = Course::from_json(HELLO_JSON).expect("valid course");
     course.theme.background = Color("#FFFFFF".into());
     course.theme.text = Color("#1F1F1F".into());
-    course.scenes[0].slides[0].objects = vec![obj.clone()];
 
-    let check = check_selection_contrast(&course, &course.scenes[0].slides[0], "t1");
-    assert_eq!(check.status, ContrastStatus::Pass);
+    // Isolate one representative cell per table-style region so `check_selection_contrast`
+    // evaluates that exact cell instead of only the worst-contrast plain body cell:
+    // header_row (0, 1), first_column (1, 0), last_column (1, 3), total_row (3, 1),
+    // plain body (1, 1), banded_rows (2, 1), banded_columns (1, 2), and both bands (2, 2).
+    let coords = [
+        (0, 1),
+        (1, 0),
+        (1, 3),
+        (3, 1),
+        (1, 1),
+        (2, 1),
+        (1, 2),
+        (2, 2),
+    ];
 
-    let item = crate::compose::compose_object_with_theme(&obj, "normal", Some(&course.theme))
-        .expect("composed table");
-    let Visual::Table(resolved) = item.visual else {
-        panic!("expected Visual::Table");
-    };
-    let opts = TableStyleOptions {
-        header_row: true,
-        total_row: true,
-        first_column: true,
-        last_column: true,
-        banded_rows: true,
-        banded_columns: true,
-    };
-    let style = coursecraft_course::TableStyle {
-        preset: TablePreset::Dark1,
-        color: Color("#2F6FEB".into()),
-    };
-    for (r, row) in resolved.rows.iter().enumerate() {
-        for (c, cell) in row.cells.iter().enumerate() {
-            let expected = coursecraft_course::cell_look(
-                &style,
-                CellPlace::at(r, c, 4, 4, opts),
-                &course.theme.text,
-            );
-            let expected_fill = expected.fill.as_ref().and_then(parse_color);
-            let expected_fg = expected.text.as_ref().and_then(parse_color).unwrap();
-            assert_eq!(cell.fill, expected_fill, "fill mismatch at ({r}, {c})");
+    for preset in [TablePreset::Light2, TablePreset::Dark1] {
+        for (target_r, target_c) in coords {
+            let mut obj = m92_t3_table_object(preset, true, true, true, true, true, true);
+            if let coursecraft_course::ObjectKind::Table { rows, .. } = &mut obj.kind {
+                for (r, row) in rows.iter_mut().enumerate() {
+                    for (c, cell) in row.cells.iter_mut().enumerate() {
+                        if (r, c) != (target_r, target_c) {
+                            cell.text.clear();
+                        }
+                    }
+                }
+            }
+            course.scenes[0].slides[0].objects = vec![obj.clone()];
+
+            let check = check_selection_contrast(&course, &course.scenes[0].slides[0], "t1");
             assert_eq!(
-                cell.text.runs[0].color, expected_fg,
-                "fg mismatch at ({r}, {c})"
+                check.status,
+                ContrastStatus::Pass,
+                "expected pass for {preset:?} at ({target_r}, {target_c})"
+            );
+
+            let item =
+                crate::compose::compose_object_with_theme(&obj, "normal", Some(&course.theme))
+                    .expect("composed table");
+            let Visual::Table(resolved) = item.visual else {
+                panic!("expected Visual::Table");
+            };
+            let cell = &resolved.rows[target_r].cells[target_c];
+            let composed_bg = cell
+                .fill
+                .map_or(slide_bg, |fill| to_rgba(fill).over(slide_bg));
+            let composed_fg = to_rgba(cell.text.runs[0].color).over(composed_bg);
+
+            assert_eq!(
+                check.foreground,
+                Some(composed_fg),
+                "foreground mismatch for {preset:?} at ({target_r}, {target_c})"
             );
             assert_eq!(
-                cell.text.runs[0].bold, expected.bold,
-                "bold mismatch at ({r}, {c})"
+                check.background,
+                Some(composed_bg),
+                "background mismatch for {preset:?} at ({target_r}, {target_c})"
+            );
+            // Default cell text size is 20 px, which is WCAG large text iff bold.
+            assert_eq!(
+                check.large_text, cell.text.runs[0].bold,
+                "large_text/bold mismatch for {preset:?} at ({target_r}, {target_c})"
             );
         }
     }
