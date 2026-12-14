@@ -156,6 +156,7 @@ fn m92b_t1_mid_trip_restart_returns_to_home_no_drift_relative_and_absolute() {
     );
     rel.orient = true;
     let c = course_with_paths(&[rel]);
+    let rel_obj = c.slide("s1").and_then(|s| s.object("o")).expect("o").0;
     let mut player = Player::new(&c).expect("player");
     player.handle(&Input::Start);
 
@@ -163,19 +164,22 @@ fn m92b_t1_mid_trip_restart_returns_to_home_no_drift_relative_and_absolute() {
         object: "go".into(),
     });
     player.handle(&Input::Tick { ms: 750 });
-    let mid = offset(&player, "o");
-    assert!(mid.0 > 90.0 && mid.1 > 40.0);
+    let mid = player.motion_pose(rel_obj);
+    assert!(mid.offset.0 > 90.0 && mid.offset.1 > 40.0);
+    assert!((mid.rotation_deg - 90.0).abs() < 0.01);
 
     // Mid-trip restart returns to home (0, 0) with rotation 0, not drifting from mid-trip pose.
     player.handle(&Input::Click {
         object: "go".into(),
     });
-    let pose = player.motion_pose(c.slide("s1").and_then(|s| s.object("o")).expect("o").0);
+    let pose = player.motion_pose(rel_obj);
     assert!(near(pose.offset, (0.0, 0.0), 0.01));
     assert!(pose.rotation_deg.abs() < 0.01);
 
     player.handle(&Input::Tick { ms: 1000 });
-    assert!(near(offset(&player, "o"), (100.0, 100.0), 0.01));
+    let final_rel = player.motion_pose(rel_obj);
+    assert!(near(final_rel.offset, (100.0, 100.0), 0.01));
+    assert!((final_rel.rotation_deg - 90.0).abs() < 0.01);
     assert_eq!(player.variable("done"), Some(&Value::Number(1.0)));
 
     // Absolute path (relative: false) with orient: true also restarts from home cleanly.
@@ -187,17 +191,28 @@ fn m92b_t1_mid_trip_restart_returns_to_home_no_drift_relative_and_absolute() {
     abs.relative = false;
     abs.orient = true;
     let c_abs = course_with_paths(&[abs]);
+    let abs_obj = c_abs.slide("s1").and_then(|s| s.object("o")).expect("o").0;
     let mut p_abs = Player::new(&c_abs).expect("player abs");
     p_abs.handle(&Input::Start);
     p_abs.handle(&Input::Click {
         object: "go".into(),
     });
     p_abs.handle(&Input::Tick { ms: 700 });
+    let mid_abs = p_abs.motion_pose(abs_obj);
+    assert!((mid_abs.rotation_deg - 90.0).abs() < 0.01);
+
     p_abs.handle(&Input::Click {
         object: "go".into(),
     });
+    let restart_abs = p_abs.motion_pose(abs_obj);
+    assert!(near(restart_abs.offset, (0.0, 0.0), 0.01));
+    assert!(restart_abs.rotation_deg.abs() < 0.01);
+
     p_abs.handle(&Input::Tick { ms: 1000 });
-    assert!(near(offset(&p_abs, "o"), (200.0, 100.0), 0.01));
+    let final_abs = p_abs.motion_pose(abs_obj);
+    assert!(near(final_abs.offset, (200.0, 100.0), 0.01));
+    assert!((final_abs.rotation_deg - 90.0).abs() < 0.01);
+    assert_eq!(p_abs.variable("done"), Some(&Value::Number(1.0)));
 }
 
 #[test]
@@ -453,6 +468,7 @@ fn m92b_t1_timeline_start_and_timeline_path_pose_follow_restart_rule() {
         "id": "m92b-layer",
         "title": "Layer timeline",
         "slide_size": { "w": 1280, "h": 720 },
+        "variables": [{ "name": "done", "value": 0.0 }],
         "scenes": [{
             "id": "sc1",
             "title": "Scene 1",
@@ -473,12 +489,16 @@ fn m92b_t1_timeline_start_and_timeline_path_pose_follow_restart_rule() {
                         "id": "lo",
                         "kind": { "type": "shape", "shape": "rectangle", "fill": "#00FF00" },
                         "frame": { "x": 200.0, "y": 200.0, "w": 100.0, "h": 100.0 },
-                        "motion_paths": [p1]
+                        "motion_paths": [p1.clone()]
                     }]
                 }],
                 "triggers": [
                     { "when": { "event": "click", "object": "show" }, "action": { "action": "show_layer", "layer": "l1" } },
-                    { "when": { "event": "click", "object": "hide" }, "action": { "action": "hide_layer", "layer": "l1" } }
+                    { "when": { "event": "click", "object": "hide" }, "action": { "action": "hide_layer", "layer": "l1" } },
+                    {
+                        "when": { "event": "animation_completes", "object": "lo", "path": "p" },
+                        "action": { "action": "set_variable", "variable": "done", "op": "add", "value": 1.0 }
+                    }
                 ]
             }]
         }]
@@ -489,17 +509,28 @@ fn m92b_t1_timeline_start_and_timeline_path_pose_follow_restart_rule() {
     player.handle(&Input::Click {
         object: "show".into(),
     });
-    player.handle(&Input::Tick { ms: 600 });
+    player.handle(&Input::Tick { ms: 250 });
+    let expected_mid = timeline_path_pose(&[p1.clone()], 250, frame);
+    assert!(near(expected_mid.offset, (50.0, 0.0), 0.01));
+    assert!(near(offset(&player, "lo"), expected_mid.offset, 0.01));
+
+    player.handle(&Input::Tick { ms: 350 });
     assert!(near(offset(&player, "lo"), (100.0, 0.0), 0.01));
+    assert_eq!(player.variable("done"), Some(&Value::Number(1.0)));
 
     // Hide and re-show with revisit: reset — `finished_paths` still marks "p" as finished on this
-    // slide visit, so `Stay` does not drift on re-show.
+    // slide visit, so `Stay` ignores the timeline start and does not restart or re-fire completion.
     player.handle(&Input::Click {
         object: "hide".into(),
     });
     player.handle(&Input::Click {
         object: "show".into(),
     });
-    player.handle(&Input::Tick { ms: 600 });
+    player.handle(&Input::Tick { ms: 250 });
+    assert!(player.state().running_paths.is_empty());
     assert!(near(offset(&player, "lo"), (100.0, 0.0), 0.01));
+
+    player.handle(&Input::Tick { ms: 350 });
+    assert!(near(offset(&player, "lo"), (100.0, 0.0), 0.01));
+    assert_eq!(player.variable("done"), Some(&Value::Number(1.0)));
 }
