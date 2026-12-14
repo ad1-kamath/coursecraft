@@ -1543,7 +1543,13 @@ fn show_pinned_quick_access_button(
         help::effective_help(item),
         &state,
     );
-    let resp = crate::widgets::icon_button_enabled_reason(bar, item.icon, enabled, &tip, &tip);
+    let resp = crate::widgets::icon_button_enabled_reason(
+        bar,
+        item_icon(editor, item),
+        enabled,
+        &tip,
+        &tip,
+    );
     let menu_only = is_menu_only(item);
     let text_menu_only = matches!(item.action, Action::Text(op) if op.main_opens());
     if enabled && !menu_only && !text_menu_only && resp.clicked() {

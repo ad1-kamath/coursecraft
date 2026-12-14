@@ -1096,6 +1096,7 @@ impl UiState {
         self.preview_state = None;
         self.properties = PropertiesState::default();
         self.properties_lists = PropertiesListCache::default();
+        self.ribbon.last_media_volume.clear();
         self.replace_crop = None;
         self.last_shrunk_note = None;
         self.show_course_settings_window = false;

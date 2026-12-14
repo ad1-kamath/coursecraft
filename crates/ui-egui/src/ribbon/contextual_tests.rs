@@ -761,14 +761,21 @@ fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
         ("100%", 1.0),
     ];
 
-    for (id, tab, arrow_label, options_label) in [
+    for (id, tab, arrow_label, options_label, expected_section) in [
         (
             "aud1",
             "audio_options",
             "Audio Volume options",
             "Audio options…",
+            crate::panels::Section::MediaAudio,
         ),
-        ("vid1", "video_options", "Volume options", "Video options…"),
+        (
+            "vid1",
+            "video_options",
+            "Volume options",
+            "Video options…",
+            crate::panels::Section::MediaVideo,
+        ),
     ] {
         let mut h = media_course_harness();
         h.editor.selection.set_many([id]);
@@ -827,6 +834,11 @@ fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
             .find_text_in(options_label, menu_bounds)
             .unwrap_or_else(|| panic!("menu item '{options_label}' not found"));
         h.click_at(more_pos);
+        assert_eq!(
+            h.editor.ui.panels.focus,
+            Some(expected_section),
+            "{options_label} should focus {expected_section:?}"
+        );
         frames(&mut h, 2);
         assert!(crate::panels::is_shown(
             &h.editor,
@@ -935,5 +947,112 @@ fn m92_t1_volume_disabled_when_locked_or_edit_state() {
     assert_eq!(
         super::contextual::available(&h.editor, ContextOp::MediaVolume),
         Err(super::STATE)
+    );
+}
+
+#[test]
+fn m92_t1_volume_memory_clears_on_replace_course() {
+    let mut h = media_course_harness();
+    h.editor.selection.set_many(["vid1"]);
+    h.editor.ui.ribbon.tab = "video_options";
+    frames(&mut h, 2);
+
+    // Mute vid1 (0.75 -> 0.0) so (sl1, vid1) -> 0.75 is recorded in last_media_volume.
+    h.click_at(widget_center(&h, "Volume"));
+    frames(&mut h, 2);
+    assert!((media_volume(&h, "vid1") - 0.0).abs() < 1e-4);
+    assert!(!h.editor.ui.ribbon.last_media_volume.is_empty());
+
+    // Load a different course whose (sl1, vid1) starts muted (0.0).
+    let course_b_json = serde_json::json!({
+        "schema_version": 1,
+        "id": "course_b",
+        "title": "Course B",
+        "slide_size": { "w": 1000, "h": 600 },
+        "scenes": [{
+            "id": "sc1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "sl1",
+                "title": "Slide 1",
+                "duration_ms": 5000,
+                "objects": [{
+                    "id": "vid1",
+                    "kind": { "type": "video", "src": "other.mp4", "volume": 0.0 },
+                    "frame": { "x": 120, "y": 40, "w": 320, "h": 180 }
+                }]
+            }]
+        }]
+    });
+    let course_b = Course::from_json(&course_b_json.to_string()).expect("valid course B");
+    h.editor.replace_course(course_b);
+    assert!(h.editor.ui.ribbon.last_media_volume.is_empty());
+
+    h.editor.selection.set_many(["vid1"]);
+    h.editor.ui.ribbon.tab = "video_options";
+    frames(&mut h, 2);
+
+    // Unmuting in Course B must fall back to 1.0, not Course A's 0.75.
+    h.click_at(widget_center(&h, "Volume"));
+    frames(&mut h, 2);
+    assert!(
+        (media_volume(&h, "vid1") - 1.0).abs() < 1e-4,
+        "expected 1.0 fallback after replace_course, got {}",
+        media_volume(&h, "vid1")
+    );
+}
+
+#[test]
+fn m92_t1_pinned_quick_access_volume_uses_dynamic_icon() {
+    use coursecraft_render::Icon;
+
+    let mut h = media_course_harness();
+    h.editor.ui.ribbon.quick_access = vec!["video_opt.volume".to_owned()];
+    h.editor.selection.set_many(["vid1"]);
+    h.editor.ui.ribbon.tab = "home";
+    frames(&mut h, 2);
+
+    let qat_strip = egui::Rect::from_min_max(
+        egui::pos2(0.0, 0.0),
+        egui::pos2(h.editor.ui.ribbon.rect.max.x, super::STRIP_H + 4.0),
+    );
+    let qat_vol = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            qat_strip.contains(w.bounds.center())
+                && w.label.as_deref().is_some_and(|l| l.starts_with("Volume"))
+        })
+        .expect("pinned Volume button in Quick Access Toolbar")
+        .bounds;
+
+    assert!(
+        h.find_text_in(&Icon::SpeakerHigh.codepoint().to_string(), qat_vol)
+            .is_some(),
+        "pinned QAT Volume at 75% should draw SpeakerHigh"
+    );
+
+    // Clicking the pinned QAT button mutes to 0% and switches its glyph to SpeakerSlash.
+    h.click_at(qat_vol.center());
+    frames(&mut h, 2);
+    assert!((media_volume(&h, "vid1") - 0.0).abs() < 1e-4);
+    assert!(
+        h.find_text_in(&Icon::SpeakerSlash.codepoint().to_string(), qat_vol)
+            .is_some(),
+        "pinned QAT Volume when muted should draw SpeakerSlash"
+    );
+
+    // Setting volume to 50% switches the pinned QAT glyph to SpeakerLow.
+    h.editor
+        .run(
+            "object.set_media",
+            serde_json::json!({ "slide": "sl1", "object": "vid1", "volume": 0.5 }),
+        )
+        .expect("set 0.5");
+    frames(&mut h, 2);
+    assert!(
+        h.find_text_in(&Icon::SpeakerLow.codepoint().to_string(), qat_vol)
+            .is_some(),
+        "pinned QAT Volume at 50% should draw SpeakerLow"
     );
 }
