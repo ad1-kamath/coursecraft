@@ -1,7 +1,7 @@
 //! The contextual tabs (docs/ui/contextual-tabs.md): which ones the selection
 //! shows, and the controls that act on the selected object.
 
-use coursecraft_course::{MediaCompression, Object, ObjectKind, Rect, Slide};
+use coursecraft_course::{MediaCompression, Object, ObjectKind, Rect, Slide, VideoControls};
 use egui::{Response, Ui};
 use serde_json::json;
 
@@ -193,6 +193,7 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             matches!(kind, Some(ObjectKind::Video { .. })),
             "Select one video",
         ),
+        ContextOp::VideoControls => video_controls_available(editor),
         ContextOp::MediaVolume => media_volume_available(editor),
         ContextOp::EditCaptions | ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
@@ -1296,6 +1297,7 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::PictureEffects
         | ContextOp::ChangeShape
         | ContextOp::VideoShowMode
+        | ContextOp::VideoControls
         | ContextOp::MediaCompression => {}
         ContextOp::MediaVolume => toggle_media_mute(editor),
         ContextOp::TableDistributeRows | ContextOp::TableDistributeColumns => {
@@ -1746,6 +1748,59 @@ pub fn video_show_mode_menu(editor: &mut Editor, ui: &mut Ui) {
             }
             ui.close();
         }
+    }
+}
+
+/// Video Tools › Video Controls ▾.
+pub fn video_controls_menu(editor: &mut Editor, ui: &mut Ui) {
+    let Some((slide, obj)) = one(editor) else {
+        return;
+    };
+    if obj.locked {
+        return;
+    }
+    let ObjectKind::Video { controls, .. } = &obj.kind else {
+        return;
+    };
+    let current = *controls;
+    let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
+    let choices: [(VideoControls, &str); 3] = [
+        (VideoControls::None, "None"),
+        (VideoControls::OnHover, "On hover"),
+        (VideoControls::Always, "Always"),
+    ];
+    for (choice, label) in choices {
+        let selected = current == choice;
+        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        if selected {
+            button = button.shortcut_text("✓");
+        }
+        if ui.add(button).clicked() {
+            if !selected {
+                editor.run(
+                    "object.set_media",
+                    json!({
+                        "slide": slide_id,
+                        "object": obj_id,
+                        "controls": crate::properties::media::video_controls_param(choice),
+                    }),
+                );
+            }
+            ui.close();
+        }
+    }
+}
+
+fn video_controls_available(editor: &Editor) -> Result<(), &'static str> {
+    match one(editor) {
+        Some((_, o)) if matches!(o.kind, ObjectKind::Video { .. }) => {
+            if o.locked {
+                Err(crate::size_panel::LOCKED_TOOLTIP)
+            } else {
+                Ok(())
+            }
+        }
+        _ => Err("Select one video"),
     }
 }
 

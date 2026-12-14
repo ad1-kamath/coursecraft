@@ -2357,6 +2357,7 @@ fn is_menu_only(item: &Item) -> bool {
                         | spec::ContextOp::PictureEffects
                         | spec::ContextOp::ChangeShape
                         | spec::ContextOp::VideoShowMode
+                        | spec::ContextOp::VideoControls
                         | spec::ContextOp::MediaCompression
                         | spec::ContextOp::ExportCaptions
                 )
@@ -3320,6 +3321,7 @@ fn menu(
         Menu::Ui(UiMenu::PictureBorder) => crate::picture_style::border_menu(editor, ui),
         Menu::Ui(UiMenu::ChangeShape) => contextual::change_shape_menu(editor, ui),
         Menu::Ui(UiMenu::VideoShowMode) => contextual::video_show_mode_menu(editor, ui),
+        Menu::Ui(UiMenu::VideoControls) => contextual::video_controls_menu(editor, ui),
         Menu::Ui(UiMenu::MediaVolume) => contextual::media_volume_menu(editor, ui),
         Menu::Ui(UiMenu::MediaCompression) => contextual::media_compression_menu(editor, ui),
         Menu::Ui(UiMenu::ExportCaptions) => contextual::export_captions_menu(editor, ui),

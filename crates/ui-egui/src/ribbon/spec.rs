@@ -519,6 +519,8 @@ pub enum ContextOp {
     VideoEditor,
     /// Video Tools › Show Video ▾ (On slide / In new window).
     VideoShowMode,
+    /// Video Tools › Video Controls ▾ (None / On hover / Always).
+    VideoControls,
     /// Video Tools › Volume / Audio Tools › Audio Volume (mute toggle + level menu).
     MediaVolume,
     /// Video Tools / Audio Tools › Compression ▾.
@@ -685,6 +687,8 @@ pub enum UiMenu {
     ChangeShape,
     /// Video Tools › Show Video ▾.
     VideoShowMode,
+    /// Video Tools › Video Controls ▾.
+    VideoControls,
     /// Video Tools › Volume ▾ / Audio Tools › Audio Volume ▾.
     MediaVolume,
     /// Video Tools / Audio Tools › Compression ▾.
@@ -3616,12 +3620,16 @@ const VIDEO_OPTIONS: &[Group] = &[
                 SmallSplit,
                 NotYet(WIRING_MEDIA),
             ),
-            item(
-                "video_opt.controls",
-                "Video Controls",
-                Icon::SlidersHorizontal,
-                SmallSplit,
-                NotYet(WIRING_MEDIA),
+            helped(
+                split(
+                    "video_opt.controls",
+                    "Video Controls",
+                    Icon::SlidersHorizontal,
+                    SmallSplit,
+                    ctx(ContextOp::VideoControls),
+                    Menu::Ui(UiMenu::VideoControls),
+                ),
+                "Choose when the learner sees playback controls on this video.",
             ),
             helped(
                 split(

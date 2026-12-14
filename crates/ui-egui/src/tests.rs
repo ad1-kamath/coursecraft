@@ -16144,7 +16144,7 @@ fn timeline_cue_marker_drags_with_snapping_and_shift_unsnaps() {
 
 #[test]
 fn inspector_pause_point_button_adds_a_pausing_cue_and_add_cue_does_not() {
-    let mut harness = TestHarness::new(cue_ui_course());
+    let mut harness = TestHarness::new_with_size(cue_ui_course(), (1400.0, 960.0));
     harness.editor.selection.slide = "s1".into();
     harness.editor.selection.set_many(["vid"]);
     harness.editor.ui.timeline.playhead_ms = 2000;

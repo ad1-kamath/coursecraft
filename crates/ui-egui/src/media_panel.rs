@@ -12,7 +12,7 @@ use crate::panels::{Section, section_header};
 use crate::properties::media::{
     CropAction, handle_image_actions, is_loaded_image, show_audio_loop_row, show_captions_row,
     show_crop_row, show_media_compression_row, show_media_fade_rows, show_media_trim_row,
-    show_media_volume_row, show_picture_numeric_crop_rows,
+    show_media_volume_row, show_picture_numeric_crop_rows, show_video_controls_row,
 };
 use crate::properties::{inspector_row, inspector_separator, prepare};
 use crate::size_panel::{
@@ -122,11 +122,13 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
 
                     inspector_separator(ui);
                     section_header(&mut panels_state, ui, Section::MediaVideo);
+                    let editing_state = editor.ui.editing_state.is_some();
                     show_video_section(
                         ui,
                         &mut editor.ui.properties,
                         selected_obj.as_ref(),
                         &slide_id,
+                        editing_state,
                         desktop_video_edit,
                         video_source_ok,
                         caption_source_ok,
@@ -202,6 +204,21 @@ fn gated_locked(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
             .on_disabled_hover_text(tl!(LOCKED_TOOLTIP));
     } else {
         add(ui);
+    }
+}
+
+fn gated_locked_or_state(
+    ui: &mut Ui,
+    locked: bool,
+    editing_state: bool,
+    add: impl FnOnce(&mut Ui),
+) {
+    if editing_state {
+        ui.add_enabled_ui(false, add)
+            .response
+            .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
+    } else {
+        gated_locked(ui, locked, add);
     }
 }
 
@@ -342,6 +359,7 @@ fn show_video_section(
     props: &mut crate::properties::PropertiesState,
     selected_obj: Option<&Object>,
     slide_id: &str,
+    editing_state: bool,
     desktop_video_edit: bool,
     video_source_ok: bool,
     caption_source_ok: bool,
@@ -364,6 +382,7 @@ fn show_video_section(
         trim,
         compression,
         new_window,
+        controls,
         ..
     } = &obj.kind
     else {
@@ -419,11 +438,12 @@ fn show_video_section(
             ));
         }
     });
-    inspector_row(ui, "Player controls", |ui| {
-        let mut dummy = true;
-        ui.add_enabled(false, egui::Checkbox::new(&mut dummy, ""))
-            .on_disabled_hover_text(tl!("Per-video control bar toggle is not in the model yet."));
+    gated_locked_or_state(ui, obj.locked, editing_state, |ui| {
+        show_video_controls_row(ui, slide_id, &obj.id, *controls, &mut single_action);
     });
+    if let Some(act) = single_action.take() {
+        actions.push(act);
+    }
 
     inspector_row(ui, "Captions", |ui| {
         show_captions_row(

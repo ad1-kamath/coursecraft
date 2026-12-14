@@ -14,7 +14,7 @@ use self::inputs::{
 use self::media::{
     CropAction, ImagePropTarget, commit_web_folder, handle_image_actions, is_loaded_image,
     show_audio_loop_row, show_captions_row, show_image_properties, show_media_compression_row,
-    show_media_fade_rows, show_media_trim_row, show_media_volume_row,
+    show_media_fade_rows, show_media_trim_row, show_media_volume_row, show_video_controls_row,
 };
 use self::shape_text::{
     TextControlsOptions, effects_hidden_reason, fill_style_json, outline_json, shape_fill_rows,
@@ -6315,6 +6315,7 @@ fn show_object_properties(
             trim,
             compression,
             new_window,
+            controls,
             ..
         } => {
             let p = coursecraft_render::palette(ui.ctx());
@@ -6377,6 +6378,7 @@ fn show_object_properties(
 
             show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
             show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, &mut action_to_run);
+            show_video_controls_row(ui, &slide.id, &obj.id, *controls, &mut action_to_run);
             show_media_compression_row(ui, &slide.id, &obj.id, *compression, &mut action_to_run);
 
             inspector_row(ui, "Captions", |ui| {

@@ -3,7 +3,9 @@ use super::{
     is_committed, patch_object_kind, patch_state_action,
 };
 use crate::Editor;
-use coursecraft_course::{CropRect, MediaCompression, Object, ObjectKind, Rect, ShapeKind, Trim};
+use coursecraft_course::{
+    CropRect, MediaCompression, Object, ObjectKind, Rect, ShapeKind, Trim, VideoControls,
+};
 use egui::{RichText, TextEdit, Ui};
 use serde_json::Value as Json;
 
@@ -678,6 +680,66 @@ pub(crate) fn show_media_compression_row(
                             "slide": slide_id,
                             "object": object_id,
                             "compression": media_compression_param(choice),
+                        }),
+                    ));
+                }
+            }
+        });
+    });
+}
+
+pub(crate) fn video_controls_label(controls: VideoControls) -> &'static str {
+    match controls {
+        VideoControls::None => tl!("None"),
+        VideoControls::OnHover => tl!("On hover"),
+        VideoControls::Always => tl!("Always"),
+    }
+}
+
+/// JSON value passed to `object.set_media`'s `"controls"` parameter.
+pub(crate) fn video_controls_param(controls: VideoControls) -> &'static str {
+    match controls {
+        VideoControls::None => "none",
+        VideoControls::OnHover => "on_hover",
+        VideoControls::Always => "always",
+    }
+}
+
+/// The inspector's Player controls row for video clips.
+pub(crate) fn show_video_controls_row(
+    ui: &mut Ui,
+    slide_id: &str,
+    object_id: &str,
+    controls: VideoControls,
+    action_to_run: &mut Option<(&'static str, Json)>,
+) {
+    inspector_row(ui, "Player controls", |ui| {
+        let rem_w = ui.available_width().max(30.0);
+        crate::widgets::styled_combo(
+            ui,
+            ui.scope_id().with(("video_controls", slide_id, object_id)),
+            rem_w,
+        )
+        .selected_text(video_controls_label(controls))
+        .show_ui(ui, |ui| {
+            let choices = [
+                VideoControls::None,
+                VideoControls::OnHover,
+                VideoControls::Always,
+            ];
+            for choice in choices {
+                let selected = controls == choice;
+                if ui
+                    .selectable_label(selected, video_controls_label(choice))
+                    .clicked()
+                    && !selected
+                {
+                    *action_to_run = Some((
+                        "object.set_media",
+                        serde_json::json!({
+                            "slide": slide_id,
+                            "object": object_id,
+                            "controls": video_controls_param(choice),
                         }),
                     ));
                 }

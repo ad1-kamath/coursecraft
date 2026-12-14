@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 **Editor**
+- Per-video player controls: choose `None`, `On hover`, or `Always` for each video from Media › Video, the Format inspector, or Video Tools › Video Controls, with play/pause, seek, mute, and captions controls in preview, desktop player, and web player.
 - Table style options: live `Total row`, `First column`, `Last column`, and `Banded columns` options in the Table panel's Style section, rendered across all 9 table presets, included in WCAG contrast checks, and imported from PowerPoint.
 - Per-picture publish compression: override the course's output quality per picture (`Course setting`, `Original`, `High`, `Standard`, `Light`) from the Media panel's Picture section, honoured in publish and package size estimates.
 - Hotspot objects: draw invisible clickable Rectangle, Oval, or Freeform areas from Insert › Interactive › Hotspot, with real-shape hit-testing, keyboard focus ring, and accessible name.

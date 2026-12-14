@@ -122,7 +122,7 @@ Mirrors Audio Tools plus video specifics.
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
 | | Show Video: On Slide / In New Window | SS | `object.set_media` `{new_window}` | ✅ wired (On slide / In new window) |
 | | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
-| | Video Controls: Show / Hide | C | `object.set_media` `{controls}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Video Controls: None / On hover / Always | SS | `object.set_media` `{controls}` | ✅ wired (None, On hover, Always) |
 | | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add Captions (L), Import / Export ▾ / Delete (S) | | `object.set_captions` | ✅ wired (Captions Editor, WebVTT or SRT import & export, delete) |
 | Cue points | Add Cue / Question at time | | `video.add_cue`, `video.add_question_cue` | ⛔ (no ribbon control; cues are added in the timeline) |

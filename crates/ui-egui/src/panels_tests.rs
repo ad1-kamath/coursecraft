@@ -1973,6 +1973,198 @@ fn m92_t2_media_panel_picture_compression_edits_and_undoes() {
 }
 
 #[test]
+fn m92_t4_media_panel_and_ribbon_video_controls_edit_undo_and_guards() {
+    use coursecraft_course::VideoControls;
+
+    let mut h = media_harness();
+    h.editor.selection.object = Some("vid1".into());
+    frames(&mut h, 1);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaVideo),
+    );
+    frames(&mut h, 4);
+    let rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Media)
+        .expect("Media panel drawn");
+
+    let read_controls = |h: &TestHarness| -> VideoControls {
+        let slide = h.editor.session.course.slide("sl1").expect("slide");
+        match &slide.object("vid1").expect("vid1").0.kind {
+            coursecraft_course::ObjectKind::Video { controls, .. } => *controls,
+            other => panic!("expected video, got {other:?}"),
+        }
+    };
+    assert_eq!(read_controls(&h), VideoControls::None);
+
+    let ctrl_label = h
+        .find_text_in("Player controls", rect)
+        .expect("Player controls label");
+    let find_combo = |h: &mut TestHarness, current: &str| {
+        h.find_texts(current)
+            .into_iter()
+            .find(|p| rect.contains(*p) && (p.y - ctrl_label.y).abs() < 16.0)
+            .unwrap_or_else(|| panic!("Player controls combo showing {current:?}"))
+    };
+
+    let u0 = h.editor.undo_len_for_test();
+    let combo_pos = find_combo(&mut h, "None");
+    h.click_at(combo_pos);
+    frames(&mut h, 2);
+    let on_hover_opt = h.find_text("On hover").expect("On hover option");
+    h.click_at(on_hover_opt);
+    frames(&mut h, 2);
+    assert_eq!(read_controls(&h), VideoControls::OnHover);
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        u0 + 1,
+        "On hover = 1 undo step"
+    );
+
+    let combo_pos = find_combo(&mut h, "On hover");
+    h.click_at(combo_pos);
+    frames(&mut h, 2);
+    let always_opt = h.find_text("Always").expect("Always option");
+    h.click_at(always_opt);
+    frames(&mut h, 2);
+    assert_eq!(read_controls(&h), VideoControls::Always);
+    assert_eq!(h.editor.undo_len_for_test(), u0 + 2, "Always = 1 undo step");
+
+    let combo_pos = find_combo(&mut h, "Always");
+    h.click_at(combo_pos);
+    frames(&mut h, 2);
+    let none_opt = h
+        .find_texts("None")
+        .into_iter()
+        .find(|p| !rect.contains(*p) || (p.y - ctrl_label.y).abs() >= 16.0)
+        .expect("None option in popup");
+    h.click_at(none_opt);
+    frames(&mut h, 2);
+    assert_eq!(read_controls(&h), VideoControls::None);
+    assert_eq!(h.editor.undo_len_for_test(), u0 + 3, "None = 1 undo step");
+
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(read_controls(&h), VideoControls::Always);
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(read_controls(&h), VideoControls::OnHover);
+    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
+    assert_eq!(read_controls(&h), VideoControls::None);
+
+    // Ribbon Video Tools › Video Options › Video Controls menu.
+    h.editor.ui.ribbon.tab = "video_options";
+    frames(&mut h, 2);
+    assert!(
+        crate::ribbon::contextual::available(
+            &h.editor,
+            crate::ribbon::spec::ContextOp::VideoControls
+        )
+        .is_ok()
+    );
+    let ribbon_btn = h
+        .find_text_in("Video Controls", h.editor.ui.ribbon.rect)
+        .expect("Video Controls ribbon button");
+    h.click_at(ribbon_btn);
+    frames(&mut h, 2);
+    let on_hover_menu = h
+        .find_texts("On hover")
+        .into_iter()
+        .find(|p| !rect.contains(*p))
+        .expect("On hover menu item");
+    h.click_at(on_hover_menu);
+    frames(&mut h, 2);
+    assert_eq!(read_controls(&h), VideoControls::OnHover);
+
+    // Locked video disables both Media panel combo and ribbon op.
+    assert!(
+        h.editor
+            .run(
+                "object.lock",
+                serde_json::json!({ "slide": "sl1", "object": "vid1", "locked": true }),
+            )
+            .is_some()
+    );
+    frames(&mut h, 2);
+    let combo_pos = find_combo(&mut h, "On hover");
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.bounds.contains(combo_pos) && w.disabled),
+        "Player controls combo must be disabled when video is locked"
+    );
+    assert!(
+        crate::ribbon::contextual::available(
+            &h.editor,
+            crate::ribbon::spec::ContextOp::VideoControls
+        )
+        .is_err()
+    );
+    assert!(
+        h.editor
+            .run(
+                "object.lock",
+                serde_json::json!({ "slide": "sl1", "object": "vid1", "locked": false }),
+            )
+            .is_some()
+    );
+
+    // Edit-State Mode disables both Media panel combo and ribbon op.
+    assert!(
+        h.editor
+            .run(
+                "object.add_state",
+                serde_json::json!({
+                    "slide": "sl1",
+                    "object": "vid1",
+                    "state": { "name": "Hover" }
+                }),
+            )
+            .is_some()
+    );
+    h.editor.enter_edit_state("sl1", "vid1", "Hover");
+    panels::open_at(
+        &mut h.editor,
+        Panel::Media,
+        Some(panels::Section::MediaVideo),
+    );
+    frames(&mut h, 2);
+    let combo_pos = find_combo(&mut h, "On hover");
+    assert!(
+        h.last_widgets
+            .iter()
+            .any(|w| w.bounds.contains(combo_pos) && w.disabled),
+        "Player controls combo must be disabled in Edit-State Mode"
+    );
+    assert!(
+        crate::ribbon::contextual::available(
+            &h.editor,
+            crate::ribbon::spec::ContextOp::VideoControls
+        )
+        .is_err()
+    );
+    h.editor.ui.editing_state = None;
+
+    // Course settings › Text labels lists videoPlay and videoPosition.
+    h.editor.ui.show_course_settings_window = true;
+    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Labels;
+    h.editor.ui.course_settings.label_search = "videoPlay".into();
+    frames(&mut h, 2);
+    assert!(
+        h.find_text("videoPlay").is_some(),
+        "videoPlay missing in Text labels"
+    );
+    h.editor.ui.course_settings.label_search = "videoPosition".into();
+    frames(&mut h, 2);
+    assert!(
+        h.find_text("videoPosition").is_some(),
+        "videoPosition missing in Text labels"
+    );
+}
+
+#[test]
 fn m91_t3_media_panel_reachable_on_laptop_sizes() {
     let course = media_harness().editor.session.course;
     for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
@@ -1991,7 +2183,7 @@ fn m91_t3_media_panel_reachable_on_laptop_sizes() {
             (
                 "vid1",
                 panels::Section::MediaVideo,
-                &["Volume", "Fade in", "Fade out"],
+                &["Volume", "Fade in", "Fade out", "Player controls"],
             ),
             (
                 "aud1",
