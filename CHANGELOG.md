@@ -2,28 +2,42 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
-## Unreleased
+## 0.14.0
 
-**Groups**
-- **Regroup** (`Arrange › Regroup`, the canvas right-click menu, and the contextual Arrange and Align ribbon group) puts ungrouped objects back into their former group in one undo step, even when only one surviving former member is selected.
+A release about object states, groups and dialogs. Buttons now come with their states ready to go, editing a state is easier, and a slide layer can open as a real dialog. Built in three milestones (M93, M96 and M97). Most of it came from following beginner tutorials step by step and fixing what got in the way.
 
 **States**
-- Drop targets now support the automatic **Drag over** (`drag_over`) built-in state while a dragged item or draggable object is held over them (in both pointer and keyboard drag, across preview and web player), with a one-click **+ Drag over** chip in the States panel.
-- Automatic built-in state cards (`hover`, `down`, `visited`, `selected`, `disabled`, `drop_correct`, `drop_incorrect`, `drag_over`) now display an **Auto** pill badge; renaming a built-in state to a custom name asks for confirmation, and renaming a custom state to a built-in name shows a non-blocking notice.
-- Picture objects now offer **Add states from pictures…** in the States panel and picture right-click menu, importing multiple picture files as states in one undo step and matching built-in state names from file names.
-- The Edit-State Mode banner now has a **Dim other objects** toggle (on by default, remembered for the session); the colour eyedropper always samples undimmed colours even while dimming is on.
-- Hovering a state card in the States panel (outside Edit-State Mode) now previews that state on the canvas without changing selection or undo history.
-- Newly inserted buttons now start with theme-derived **Hover**, **Down**, **Visited** and **Disabled** states in one undo step.
-- Joining a button set (`Selection Group` or `Button set`) now automatically adds a theme-derived **Selected** state to any member that lacks one in the same undo step.
-- Fixes: changing the wording of a state in the States panel, Format inspector, or on the canvas now keeps its text formatting (bold, italic, underline, colour, font and size), including in older courses that stored plain state text without runs.
-- **Edit state** now works on `Normal` as well as custom states, and clicking another state card or adding a new state while in Edit-State Mode switches to editing that state without leaving the mode.
-- The States panel header now leads with a single **Edit state** / **Done** toggle button next to the state cards.
-- Custom states can now override an object's size and position, using canvas drag and resize, arrow-key nudging, the Size and Position panel, the Format inspector, or the contextual ribbon fields, with **Reset size and position** in each state's `⋯` menu.
+- **Buttons start ready.** A new button already has Hover, Down, Visited and Disabled states in your theme's colours, added in one undo step.
+  - Joining a button set adds a Selected state to any member that lacks one.
+- **Editing a state is simpler.**
+  - One **Edit state** / **Done** button at the top of the States panel.
+  - Edit state works on Normal too.
+  - While you edit, click another state card or add a new state to switch to it straight away.
+  - A **Dim other objects** switch in the editing banner (on by default). The eyedropper always picks the real, undimmed colours.
+- **A state can move and resize its object.** Drag or resize it on the canvas, nudge it with the arrow keys, or type values in the Size and Position panel. **Reset size and position** is in each state's `⋯` menu.
+- **Hover a state card** to preview that state on the slide, without selecting anything or adding to undo.
+- **Add states from pictures:** pick several picture files and each becomes a state in one step. A file named like a built-in state (for example `hover.png`) becomes that state.
+- **Drag over**, a new automatic state for drop targets, shows while something is dragged over them, with the mouse or the keyboard. Add it with the **+ Drag over** chip.
+- Automatic states (Hover, Down, Visited, Selected, Disabled, Drop correct, Drop incorrect, Drag over) carry an **Auto** badge. Renaming one asks first, because a custom name stops it from switching on by itself.
 - Thanks to nexariusol.
 
-**Layers and sliders**
-- **Dialog layers:** show a slide layer as a modal dialog from Layer settings (**Show as** › Dialog, with optional **Dialog title** and **Dialog description**). The rest of the slide is dimmed and cannot be clicked, the player's controls pause, keyboard focus stays inside the dialog, and Esc closes it. Choosing Dialog checks and disables **Pause the base timeline** and **Block clicks on the base layer**, and editing a dialog layer dims the canvas outside it.
-- **Slider handle size:** set the slider thumb size in the slider's settings (**Handle size**, 8–96 px, default 20 px). The larger hit area is easier to grab on touch screens and applies in the editor, preview and both players; the track and stops keep their layout.
+**Groups**
+- **Regroup** (Arrange › Regroup, or right-click) puts ungrouped objects back into their group in one step, even if you select only one of them.
+
+**Dialog layers**
+- Any slide layer can open as a **dialog**: in Layer settings, choose **Show as › Dialog**, with an optional title and description.
+  - The rest of the slide dims and can't be clicked, the player's buttons pause, and the slide's timeline waits.
+  - Keyboard focus stays inside the dialog, and Esc closes it.
+  - Screen readers announce it as a dialog with its title and description.
+  - While you edit a dialog layer, the canvas outside it is dimmed.
+
+**Sliders**
+- **Handle size:** set the size of a slider's handle (8–96 px, default 20 px). A bigger handle is easier to grab on touch screens; the track and stops keep their layout.
+
+**Fixes**
+- Changing a state's wording keeps its formatting (bold, italic, underline, colour, font and size), including in older courses.
+
+**Size:** the web player is about the same size as in 0.13.0 (10.68 MiB). Editor speed tests are unchanged.
 
 ## 0.13.0
 
