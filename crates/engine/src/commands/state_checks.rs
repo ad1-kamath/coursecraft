@@ -108,7 +108,7 @@ fn check_exclusive_pairs(cmd: &str, s: &StateDef) -> Result<()> {
 }
 
 /// Check a whole state definition before it replaces an existing one.
-pub(super) fn validate_state_def(cmd: &str, s: &StateDef) -> Result<()> {
+pub(crate) fn validate_state_def(cmd: &str, s: &StateDef) -> Result<()> {
     // `validate` errors only on `normal`; `hidden` is a warning, so it is allowed.
     if s.name == "normal" {
         return Err(bad(cmd, "`normal` is built in and cannot be redefined"));

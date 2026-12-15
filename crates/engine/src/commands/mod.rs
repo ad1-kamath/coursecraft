@@ -30,6 +30,8 @@ use question::{
     add_feedback_layers, add_finish_button, add_submit_button, default_multiple_choice_question,
     move_to, question_insert,
 };
+#[cfg(test)]
+pub(crate) use state_checks::validate_state_def;
 mod slide;
 pub(crate) use slide::{blank_master, build_standard_layouts, propagate_master_placeholder_edits};
 mod spotlight;

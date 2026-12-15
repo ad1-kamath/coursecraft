@@ -1571,7 +1571,39 @@ fn m93_t4_patch_state_sets_clamps_resets_and_undoes_frame() {
             "patch": { "frame": { "x": 12.0, "y": 24.0, "w": 200.0, "h": 80.0 } }
         }),
     );
-    assert!(frame_of(&s).is_some());
+    let expected_before_invalid = Some(coursecraft_course::Rect {
+        x: 12.0,
+        y: 24.0,
+        w: 200.0,
+        h: 80.0,
+    });
+    assert_eq!(frame_of(&s), expected_before_invalid);
+
+    let course_before_invalid = s.course.clone();
+    for bad_frame in [
+        json!({ "x": 1e39, "y": 0.0, "w": 100.0, "h": 50.0 }),
+        json!({ "x": 0.0, "y": -1e39, "w": 100.0, "h": 50.0 }),
+        json!({ "x": 0.0, "y": 0.0, "w": 1e39, "h": 50.0 }),
+        json!({ "x": 0.0, "y": 0.0, "w": 100.0, "h": -1e39 }),
+    ] {
+        let err = s
+            .execute(
+                "object.patch_state",
+                &json!({
+                    "slide": "slide1",
+                    "object": "btn",
+                    "name": "expanded",
+                    "patch": { "frame": bad_frame }
+                }),
+            )
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("finite"),
+            "expected finiteness error for {bad_frame}, got: {err}"
+        );
+        assert_eq!(frame_of(&s), expected_before_invalid);
+        assert_eq!(s.course, course_before_invalid);
+    }
 
     ok(
         &mut s,
@@ -1597,6 +1629,7 @@ fn m93_t4_patch_state_sets_clamps_resets_and_undoes_frame() {
         1
     );
 
+    let course_after_reset = s.course.clone();
     assert!(
         s.execute(
             "object.patch_state",
@@ -1609,6 +1642,7 @@ fn m93_t4_patch_state_sets_clamps_resets_and_undoes_frame() {
         )
         .is_err()
     );
+    assert_eq!(s.course, course_after_reset);
 }
 
 #[test]
@@ -1645,6 +1679,32 @@ fn m93_t4_add_and_update_state_with_frame() {
             w: 160.0,
             h: 120.0,
         })
+    );
+
+    assert!(
+        s.execute(
+            "object.add_state",
+            &json!({
+                "slide": "slide1",
+                "object": "btn",
+                "state": {
+                    "name": "bad_add",
+                    "frame": { "x": "bad", "y": 0, "w": 100, "h": 50 }
+                }
+            }),
+        )
+        .is_err()
+    );
+    assert_eq!(
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object("btn")
+            .unwrap()
+            .0
+            .states
+            .len(),
+        1
     );
 
     ok(
@@ -1692,4 +1752,80 @@ fn m93_t4_add_and_update_state_with_frame() {
             h: 90.0,
         })
     );
+
+    // Direct in-memory checks on `validate_state_def` (deserializing `StateDef`
+    // clamps hostile numbers before `validate_state_def` runs).
+    let valid_def = coursecraft_course::StateDef {
+        name: "tall".to_owned(),
+        frame: Some(coursecraft_course::Rect {
+            x: -100_000.0,
+            y: 100_000.0,
+            w: coursecraft_course::MIN_STATE_FRAME_SIZE,
+            h: 100_000.0,
+        }),
+        ..Default::default()
+    };
+    crate::commands::validate_state_def("object.update_state", &valid_def).unwrap();
+
+    for bad_rect in [
+        coursecraft_course::Rect {
+            x: f32::NAN,
+            y: 0.0,
+            w: 100.0,
+            h: 50.0,
+        },
+        coursecraft_course::Rect {
+            x: 0.0,
+            y: f32::INFINITY,
+            w: 100.0,
+            h: 50.0,
+        },
+        coursecraft_course::Rect {
+            x: 100_001.0,
+            y: 0.0,
+            w: 100.0,
+            h: 50.0,
+        },
+        coursecraft_course::Rect {
+            x: 0.0,
+            y: -100_001.0,
+            w: 100.0,
+            h: 50.0,
+        },
+        coursecraft_course::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 50.0,
+        },
+        coursecraft_course::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.5,
+            h: 50.0,
+        },
+        coursecraft_course::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: 100_001.0,
+        },
+        coursecraft_course::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: f32::NEG_INFINITY,
+        },
+    ] {
+        let bad_def = coursecraft_course::StateDef {
+            name: "tall".to_owned(),
+            frame: Some(bad_rect),
+            ..Default::default()
+        };
+        let err = crate::commands::validate_state_def("object.update_state", &bad_def).unwrap_err();
+        assert!(
+            err.to_string().contains("frame"),
+            "expected frame error for {bad_rect:?}, got: {err}"
+        );
+    }
 }

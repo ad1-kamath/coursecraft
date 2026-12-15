@@ -1410,6 +1410,38 @@ fn m93_t4_state_frame_clamps_hostile_and_validates_in_memory() {
         })
     );
 
+    // Non-finite components fall back to 0.0 for x/y and MIN_STATE_FRAME_SIZE for w/h.
+    let expected_non_finite_fallback = crate::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: crate::MIN_STATE_FRAME_SIZE,
+        h: crate::MIN_STATE_FRAME_SIZE,
+    };
+    assert_eq!(
+        crate::clamp_state_frame(crate::Rect {
+            x: f32::NAN,
+            y: f32::INFINITY,
+            w: f32::NEG_INFINITY,
+            h: f32::NAN,
+        }),
+        expected_non_finite_fallback
+    );
+    assert_eq!(
+        crate::clamp_state_frame(crate::Rect {
+            x: f32::NEG_INFINITY,
+            y: f32::NAN,
+            w: f32::INFINITY,
+            h: f32::NEG_INFINITY,
+        }),
+        expected_non_finite_fallback
+    );
+    let json_overflow: crate::StateDef = serde_json::from_value(serde_json::json!({
+        "name": "hover",
+        "frame": { "x": 1e39, "y": -1e39, "w": 1e39, "h": -1e39 }
+    }))
+    .unwrap();
+    assert_eq!(json_overflow.frame, Some(expected_non_finite_fallback));
+
     let mut course = course_with_slide_object(serde_json::json!({
         "id": "btn-1",
         "name": "Button 1",
@@ -1418,31 +1450,59 @@ fn m93_t4_state_frame_clamps_hostile_and_validates_in_memory() {
         "states": [{ "name": "hover" }]
     }));
 
-    course.scenes[0].slides[0].objects[0].states[0].frame = Some(crate::Rect {
-        x: f32::NAN,
-        y: 10.0,
-        w: 100.0,
-        h: 50.0,
-    });
-    assert!(
-        course
-            .validate()
-            .iter()
-            .any(|i| i.severity == Severity::Error && i.path.ends_with("/frame"))
-    );
-
-    course.scenes[0].slides[0].objects[0].states[0].frame = Some(crate::Rect {
-        x: 10.0,
-        y: 10.0,
-        w: 0.0,
-        h: 50.0,
-    });
-    assert!(
-        course
-            .validate()
-            .iter()
-            .any(|i| i.severity == Severity::Error && i.path.ends_with("/frame"))
-    );
+    for bad_frame in [
+        crate::Rect {
+            x: f32::NAN,
+            y: 10.0,
+            w: 100.0,
+            h: 50.0,
+        },
+        crate::Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 0.0,
+            h: 50.0,
+        },
+        crate::Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 100.0,
+            h: 0.5,
+        },
+        crate::Rect {
+            x: 100_001.0,
+            y: 10.0,
+            w: 100.0,
+            h: 50.0,
+        },
+        crate::Rect {
+            x: 10.0,
+            y: -100_001.0,
+            w: 100.0,
+            h: 50.0,
+        },
+        crate::Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 100_001.0,
+            h: 50.0,
+        },
+        crate::Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 100.0,
+            h: 100_001.0,
+        },
+    ] {
+        course.scenes[0].slides[0].objects[0].states[0].frame = Some(bad_frame);
+        assert!(
+            course
+                .validate()
+                .iter()
+                .any(|i| i.severity == Severity::Error && i.path.ends_with("/frame")),
+            "expected /frame validation error for {bad_frame:?}"
+        );
+    }
 
     course.scenes[0].slides[0].objects[0].states[0].frame = Some(crate::Rect {
         x: 10.0,
